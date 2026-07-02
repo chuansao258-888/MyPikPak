@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PikPak · 登录</title>
+<style>
+  :root{
+    --bg:        oklch(21% 0.006 264);
+    --surface:   oklch(24.5% 0.006 264);
+    --surface-2: oklch(27.5% 0.007 264);
+    --surface-3: oklch(31% 0.008 264);
+    --fg:        oklch(96% 0.004 264);
+    --fg-dim:    oklch(82% 0.008 264);
+    --muted:     oklch(63% 0.012 264);
+    --muted-2:   oklch(50% 0.012 264);
+    --border:    oklch(34% 0.008 264);
+    --border-2:  oklch(40% 0.009 264);
+    --accent:    oklch(64% 0.18 256);
+    --accent-hi: oklch(70% 0.16 256);
+    --accent-soft: color-mix(in oklch, var(--accent) 16%, transparent);
+    --ok:        oklch(72% 0.15 152);
+    --warn:      oklch(78% 0.14 80);
+    --danger:    oklch(66% 0.19 25);
+    --r-sm: 7px; --r-md: 10px; --r-lg: 14px;
+    --shadow-pop: 0 18px 48px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.4);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--fg);
+    font:14px/1.5 var(--font);
+    -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+    overflow:hidden;letter-spacing:0;font-variant-numeric:tabular-nums;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  input{font:inherit;color:inherit;background:none;border:0;outline:0}
+  a{color:inherit;text-decoration:none}
+  .icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  /* split layout: brand panel (left) + form card (right) */
+  .wrap{display:grid;grid-template-columns:1fr 1fr;height:100vh}
+
+  /* brand side */
+  .brand-side{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:48px;overflow:hidden;border-right:1px solid var(--border)}
+  .brand-side::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:var(--accent);filter:blur(90px);opacity:.4;left:-150px;top:-120px;animation:drift 20s ease-in-out infinite}
+  .brand-side::after{content:"";position:absolute;width:360px;height:360px;border-radius:50%;background:oklch(58% 0.12 290);filter:blur(90px);opacity:.32;right:-100px;bottom:-80px;animation:drift 26s ease-in-out infinite reverse}
+  @keyframes drift{0%,100%{transform:translate(0,0)}50%{transform:translate(34px,28px)}}
+  .topbar-back{position:relative;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);opacity:0;animation:up .6s ease .1s forwards}
+  .topbar-back a{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+  .topbar-back a:hover{color:var(--fg-dim)}
+  .topbar-back .brand{display:flex;align-items:center;gap:10px;margin-left:auto}
+  .topbar-back .mark{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#fff}
+  .topbar-back .mark .icon{width:17px;height:17px;stroke-width:2}
+  .topbar-back .nm{font-weight:600;font-size:14px;letter-spacing:-.01em}
+  .topbar-back .nm b{color:var(--accent-hi)}
+
+  .pitch{position:relative;max-width:380px;opacity:0;animation:up .7s ease .35s forwards}
+  .pitch h1{font-size:38px;line-height:1.12;font-weight:700;letter-spacing:-.025em}
+  .pitch h1 b{color:var(--accent-hi)}
+  .pitch p{margin-top:16px;font-size:15px;color:var(--fg-dim);line-height:1.6;max-width:340px}
+  .pitch .stats{margin-top:28px;display:flex;gap:30px}
+  .pitch .stat .n{font:600 22px/1 var(--mono);color:var(--fg)}
+  .pitch .stat .l{font-size:11.5px;color:var(--muted);margin-top:5px}
+
+  .quotes{position:relative;opacity:0;animation:up .7s ease .6s forwards}
+  .quotes .q{font-size:13px;color:var(--muted);max-width:340px}
+  .quotes .q b{color:var(--fg-dim);font-weight:500}
+
+  /* form side */
+  .form-side{display:grid;place-items:center;padding:40px;overflow:auto}
+  .card{width:400px;max-width:100%;opacity:0;animation:cardIn .7s cubic-bezier(.2,.8,.2,1) .2s forwards}
+  @keyframes cardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  .h{font-size:24px;font-weight:700;letter-spacing:-.02em}
+  .sub{font-size:13.5px;color:var(--muted);margin-top:8px}
+
+  .field{position:relative;margin-bottom:14px}
+  .field label{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:13.5px;color:var(--muted);pointer-events:none;transition:.16s;background:transparent;padding:0 4px}
+  .field input{width:100%;height:48px;padding:0 14px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);color:var(--fg);font-size:14px;transition:.16s}
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .field input:focus + label,.field input:not(:placeholder-shown) + label{top:0;transform:translateY(-50%) scale(.85);color:var(--accent-hi);background:var(--bg)}
+  .field.has-eye input{padding-right:46px}
+  .field .toggle-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;color:var(--muted);border-radius:6px}
+  .field .toggle-eye:hover{color:var(--fg-dim);background:var(--surface-2)}
+   .field .icon{width:17px;height:17px}
+    .field.err input{border-color:var(--danger);box-shadow:0 0 0 3px color-mix(in oklch,var(--danger) 16%,transparent)}
+    .field.err input:focus + label,.field.err input:not(:placeholder-shown) + label{color:var(--danger)}
+    .field .err-msg{font-size:12px;color:var(--danger);margin:6px 2px 0;display:none;line-height:1.4}
+    .field.err .err-msg{display:block}
+
+  .row{display:flex;align-items:center;justify-content:space-between;margin:2px 0 20px;font-size:13px}
+  .check{display:inline-flex;align-items:center;gap:9px;color:var(--fg-dim);cursor:pointer;user-select:none}
+  .check input{display:none}
+  .check .box{width:17px;height:17px;border-radius:5px;border:1.5px solid var(--border-2);display:grid;place-items:center;transition:.16s}
+  .check .box .icon{width:12px;height:12px;stroke-width:2.6;color:#fff;opacity:0;transform:scale(.5);transition:.16s}
+  .check input:checked + .box{background:var(--accent);border-color:var(--accent)}
+  .check input:checked + .box .icon{opacity:1;transform:none}
+  .row a{color:var(--accent-hi);font-weight:500}
+  .row a:hover{text-decoration:underline}
+
+  .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:var(--r-md);font-size:14.5px;font-weight:600;transition:transform .12s,background .16s,border-color .16s,box-shadow .16s}
+  .btn:active{transform:translateY(1px) scale(.992)}
+  .btn.primary{background:var(--accent);border:1px solid var(--accent);color:#fff;box-shadow:0 8px 22px -10px var(--accent)}
+  .btn.primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+  .btn.primary.loading{pointer-events:none}
+  .btn.primary.loading .lt{visibility:hidden}
+  .btn.primary.loading::after{content:"";position:absolute;width:18px;height:18px;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .divider{display:flex;align-items:center;gap:14px;margin:22px 0;color:var(--muted-2);font-size:11.5px;letter-spacing:.04em}
+  .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--border)}
+
+  .oauth{display:flex;gap:10px}
+  .oauth button{flex:1;height:46px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);color:var(--fg-dim);font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:.16s}
+  .oauth button:hover{background:var(--surface-2);border-color:var(--border-2);color:var(--fg);transform:translateY(-1px)}
+  .oauth button:active{transform:translateY(0)}
+  .oauth button.loading{pointer-events:none;opacity:.72;transform:none}
+  .oauth .g{width:18px;height:18px;flex:none}
+  .oauth .fb{width:18px;height:18px;flex:none;color:#1877f2}
+  .oauth .ap{width:17px;height:17px;flex:none}
+  .method-icons{display:flex;justify-content:center;gap:18px;margin-top:16px}
+  .method-icons button{width:46px;height:46px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:var(--fg-dim);transition:.16s}
+  .method-icons button:hover{background:var(--surface-2);border-color:var(--border-2);color:var(--fg);transform:translateY(-1px)}
+  .method-icons .icon{width:20px;height:20px}
+  .qr-panel{margin-top:16px;padding:14px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border)}
+  .qr-panel[hidden]{display:none}
+  .qr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:var(--fg-dim);font-size:13px;font-weight:600}
+  .qr-close{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+  .qr-close:hover{background:var(--surface-2);color:var(--fg)}
+  .qr-body{display:grid;place-items:center;gap:8px}
+  .qr-body img{width:168px;height:168px;border-radius:8px;background:#fff;padding:6px}
+  .qr-code{font:600 12px/1.2 var(--mono);color:var(--muted)}
+  .status{min-height:18px;margin-top:12px;color:var(--muted);font-size:12.5px;line-height:1.45}
+  .status.err{color:var(--danger)}
+
+  .switch{text-align:center;margin-top:22px;font-size:13px;color:var(--muted)}
+  .switch a{color:var(--accent-hi);font-weight:600}
+  .switch a:hover{text-decoration:underline}
+
+  .footnote{position:fixed;left:0;right:0;bottom:16px;text-align:center;font-size:11.5px;color:var(--muted-2);opacity:0;animation:fade 1s ease .9s forwards}
+  .footnote a{color:var(--muted)} .footnote a:hover{color:var(--fg-dim)}
+  @keyframes fade{to{opacity:1}}
+
+  @media (max-width:880px){
+    .wrap{grid-template-columns:1fr}
+    .brand-side{display:none}
+    .form-side{padding:24px}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <aside class="brand-side">
+      <div class="topbar-back">
+        <a href="start.html"><svg class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>返回</a>
+        <div class="brand"><div class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M3 14a9 9 0 1 0 9-9"/><path d="M3 5v6h6"/><path d="m12 8 2.5 4.5L20 14l-4 1.8L13 21l-1-5-4-2.5z"/></svg></div><div class="nm">Pik<b>Pak</b></div></div>
+      </div>
+
+      <div class="pitch">
+        <h1>把整个互联网<br><b>存进你的云盘</b></h1>
+        <p>粘贴链接秒存离线，原画质在线播放，所有设备一处同步。登录后即可继续。</p>
+        <div class="stats">
+          <div class="stat"><div class="n">6 TB</div><div class="l">VIP 存储空间</div></div>
+          <div class="stat"><div class="n">无广告</div><div class="l">纯净播放体验</div></div>
+          <div class="stat"><div class="n">全平台</div><div class="l">桌面 / 手机 / 网页</div></div>
+        </div>
+      </div>
+
+      <div class="quotes">
+        <div class="q">「文件存进去，到哪都能看，不用再拷来拷去。」 <b>— 一位长期用户</b></div>
+      </div>
+    </aside>
+
+    <main class="form-side">
+      <div class="card">
+        <div class="h">欢迎回来</div>
+        <div class="sub">登录你的 PikPak 账号，继续未完成的操作</div>
+
+        <form class="login-form" id="p1" onsubmit="return false;">
+          <div class="field">
+           <input type="email" id="email" placeholder=" " autocomplete="username" />
+           <label for="email">邮箱 / 用户名</label>
+            <p class="err-msg"></p>
+         </div>
+         <div class="field has-eye">
+           <input type="password" id="pwd" placeholder=" " autocomplete="current-password" />
+           <label for="pwd">密码</label>
+           <button type="button" class="toggle-eye" id="eye" aria-label="显示或隐藏密码">
+             <svg class="icon" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+           </button>
+            <p class="err-msg"></p>
+         </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" checked /><span class="box"><svg class="icon" viewBox="0 0 24 24"><path d="m5 12 5 5 9-11"/></svg></span>记住我</label>
+            <a href="#">忘记密码？</a>
+          </div>
+          <button type="submit" class="btn primary" id="loginBtn">
+            <span class="lt">登录</span>
+            <svg class="icon" viewBox="0 0 24 24" style="width:17px;height:17px"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </button>
+        </form>
+
+        <div class="divider">其他登录方式</div>
+        <div class="oauth">
+          <button type="button" id="gLogin">
+            <svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.5 2.5 30.1 0 24 0 14.6 0 6.4 5.4 2.5 13.3l7.8 6.1C12.2 13.7 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.5 2.9-2.2 5.3-4.7 7l7.3 5.7c4.3-4 6.8-9.9 6.8-17.2z"/><path fill="#FBBC05" d="M10.3 28.6c-.5-1.4-.8-2.9-.8-4.6s.3-3.2.8-4.6l-7.8-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.5 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.3-5.7c-2 1.4-4.7 2.2-8.6 2.2-6.4 0-11.8-4.2-13.7-9.9l-7.8 6.1C6.4 42.6 14.6 48 24 48z"/></svg>
+            Google
+          </button>
+          <button type="button" id="facebookLogin">
+            <svg class="fb" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12.06C22 6.48 17.52 2 11.94 2S2 6.48 2 12.06c0 5.04 3.69 9.22 8.52 9.98v-7.06H7.99v-2.92h2.53V9.84c0-2.5 1.49-3.88 3.77-3.88 1.09 0 2.23.2 2.23.2v2.45h-1.25c-1.24 0-1.62.77-1.62 1.56v1.89h2.76l-.44 2.92h-2.32v7.06A10.01 10.01 0 0 0 22 12.06z"/></svg>
+            Facebook
+          </button>
+          <button type="button" id="appleLogin">
+            <svg class="ap" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.69c-.03-2.6 2.12-3.85 2.22-3.91-1.21-1.77-3.09-2.01-3.76-2.04-1.6-.16-3.12.94-3.93.94-.81 0-2.06-.92-3.39-.89-1.74.03-3.35 1.01-4.25 2.57-1.81 3.14-.46 7.79 1.3 10.34.86 1.25 1.89 2.65 3.23 2.6 1.3-.05 1.79-.84 3.36-.84 1.57 0 2.01.84 3.39.81 1.4-.02 2.29-1.27 3.14-2.53.99-1.45 1.4-2.86 1.42-2.93-.03-.01-2.72-1.04-2.75-4.13zM14.6 5.34c.71-.86 1.19-2.06 1.06-3.25-1.02.04-2.26.68-2.99 1.54-.66.76-1.23 1.98-1.08 3.15 1.14.09 2.3-.58 3.01-1.44z"/></svg>
+            Apple
+          </button>
+        </div>
+        <div class="method-icons">
+          <button type="button" id="qrLogin" aria-label="扫码登录">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z"/><path d="M14 4h6v6h-6z"/><path d="M4 14h6v6H4z"/><path d="M14 14h2v2h-2z"/><path d="M18 14h2v6h-4v-2h2z"/><path d="M14 18h2v2h-2z"/></svg>
+          </button>
+        </div>
+        <div class="qr-panel" id="qrPanel" hidden>
+          <div class="qr-head">
+            <span>扫码登录</span>
+            <button type="button" class="qr-close" id="qrClose" aria-label="关闭扫码登录">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="qr-body">
+            <img id="qrImage" alt="PikPak 扫码登录二维码" />
+            <div class="qr-code" id="qrCodeText"></div>
+          </div>
+        </div>
+        <p id="loginStatus" class="status" aria-live="polite"></p>
+
+        <div class="switch">还没有 PikPak 账号？<a href="#">立即注册</a></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="footnote">
+    登录即表示同意 <a href="#">服务协议</a> 与 <a href="#">隐私政策</a>　·　© PikPak
+  </div>
+
+  <script>
+    (function(){
+      var eye = document.getElementById('eye');
+      var pwd = document.getElementById('pwd');
+      eye.addEventListener('click', function(){
+        var show = pwd.type === 'password';
+        pwd.type = show ? 'text' : 'password';
+        eye.style.opacity = show ? '.4' : '1';
+      });
+    })();
+
+    function status(msg, isError){
+      var el = document.getElementById('loginStatus');
+      el.textContent = msg || '';
+      el.classList.toggle('err', !!isError);
+    }
+    function isSmokeMode(){
+      try {
+        return new URLSearchParams(window.location.search).get('smoke') === '1';
+      } catch (e) {
+        return false;
+      }
+    }
+    async function resumeSavedSession(){
+      if(isSmokeMode()) return;
+      if(!window.pikpak || typeof window.pikpak.invoke !== 'function') return;
+      try {
+        var res = await window.pikpak.invoke('auth', 'status');
+        var value = res && res.value;
+        if(res && res.ok && value && value.canResume){
+          status('正在恢复登录状态...', false);
+          window.location.href = 'index.html';
+        }
+      } catch (e) {
+        /* Stay on the login form when local status cannot be read. */
+      }
+    }
+    function _err(input, msg){
+      var f = input.closest('.field'); if(!f) return;
+      f.classList.add('err'); var m = f.querySelector('.err-msg'); if(m) m.textContent = msg;
+      status('', false);
+      input.focus();
+    }
+    function _clr(input){
+      var f = input.closest('.field'); if(!f) return;
+      f.classList.remove('err'); var m = f.querySelector('.err-msg'); if(m) m.textContent = '';
+    }
+    ['email','pwd'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.addEventListener('input', function(){ _clr(el); });
+    });
+    async function doLogin(btn){
+      if(btn.classList.contains('loading')) return;
+      var ok = true;
+      var email = document.getElementById('email'), pwd = document.getElementById('pwd');
+      var ev = email.value.trim();
+      if(!ev){ _err(email,'请输入邮箱或用户名'); ok=false; }
+      else if(ev.indexOf('@')>-1 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ev)){ _err(email,'邮箱格式不正确'); ok=false; }
+      if(!pwd.value){ _err(pwd,'请输入密码'); ok=false; }
+      else if(pwd.value.length<6){ _err(pwd,'密码至少 6 位'); ok=false; }
+      if(!ok) return;
+      btn.classList.add('loading');
+      try {
+        var res = await window.pikpak.invoke('auth', 'login', ev, pwd.value);
+        if(res && res.ok){
+          window.location.href = 'index.html';
+          return;
+        }
+        var reason = res && res.reason ? res.reason : '登录失败';
+        if(res && res.code === 'captcha_required') reason = '需要验证码，请稍后重试';
+        _err(pwd, reason);
+      } catch (e) {
+        _err(pwd, e && e.message ? e.message : '登录失败');
+      } finally {
+        btn.classList.remove('loading');
+      }
+    }
+    async function doProviderLogin(btn, providerId, label){
+      if(btn.classList.contains('loading')) return;
+      btn.classList.add('loading');
+      status('正在打开 ' + label + ' 登录...', false);
+      try {
+        if(!window.pikpak || typeof window.pikpak.loginWithProvider !== 'function'){
+          throw new Error(label + ' 登录未接入');
+        }
+        var res = await window.pikpak.loginWithProvider(providerId);
+        if(res && res.ok){
+          window.location.href = 'index.html';
+          return;
+        }
+        status(res && res.reason ? res.reason : (label + ' 登录失败'), true);
+      } catch (e) {
+        status(e && e.message ? e.message : (label + ' 登录失败'), true);
+      } finally {
+        btn.classList.remove('loading');
+      }
+    }
+    var qrTimer = null;
+    var qrDeviceCode = '';
+    var qrExpiresAt = 0;
+    var qrInterval = 2;
+    function stopQrPolling(){
+      if(qrTimer){ clearTimeout(qrTimer); qrTimer = null; }
+      qrDeviceCode = '';
+      qrExpiresAt = 0;
+    }
+    function hideQrPanel(){
+      stopQrPolling();
+      var panel = document.getElementById('qrPanel');
+      if(panel) panel.hidden = true;
+    }
+    function scheduleQrPoll(){
+      if(!qrDeviceCode) return;
+      qrTimer = setTimeout(pollQrLogin, Math.max(1, qrInterval) * 1000);
+    }
+    async function pollQrLogin(){
+      qrTimer = null;
+      if(!qrDeviceCode) return;
+      if(Date.now() >= qrExpiresAt){
+        status('二维码已过期，请重新生成', true);
+        hideQrPanel();
+        return;
+      }
+      try {
+        var res = await window.pikpak.invoke('auth', 'pollQrLogin', qrDeviceCode);
+        if(res && res.ok && res.value && res.value.signedIn){
+          window.location.href = 'index.html';
+          return;
+        }
+        if(res && res.ok && res.value && res.value.pending){
+          status('等待手机确认...', false);
+          if(res.value.slowDown) qrInterval = Math.max(qrInterval + 1, 3);
+          scheduleQrPoll();
+          return;
+        }
+        status(res && res.reason ? res.reason : '扫码登录失败', true);
+      } catch (e) {
+        status(e && e.message ? e.message : '扫码登录失败', true);
+      }
+    }
+    async function doQrLogin(btn){
+      if(btn.classList.contains('loading')) return;
+      btn.classList.add('loading');
+      status('正在生成二维码...', false);
+      stopQrPolling();
+      try {
+        var res = await window.pikpak.invoke('auth', 'startQrLogin');
+        if(!res || !res.ok || !res.value) throw new Error(res && res.reason ? res.reason : '二维码生成失败');
+        var value = res.value;
+        qrDeviceCode = value.deviceCode || '';
+        qrInterval = Number(value.interval || 2);
+        qrExpiresAt = Date.now() + Math.max(30, Number(value.expiresIn || 300)) * 1000;
+        var panel = document.getElementById('qrPanel');
+        var img = document.getElementById('qrImage');
+        var code = document.getElementById('qrCodeText');
+        if(img) img.src = value.qrDataUrl || '';
+        if(code) code.textContent = value.userCode || '';
+        if(panel) panel.hidden = false;
+        status('请使用 PikPak App 扫描二维码', false);
+        scheduleQrPoll();
+      } catch (e) {
+        status(e && e.message ? e.message : '二维码生成失败', true);
+      } finally {
+        btn.classList.remove('loading');
+      }
+    }
+    document.getElementById('p1').addEventListener('submit', function(e){ e.preventDefault(); doLogin(document.getElementById('loginBtn')); });
+    document.getElementById('gLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('gLogin'), 'google.com', 'Google'); });
+    document.getElementById('facebookLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('facebookLogin'), 'facebook.v2.com', 'Facebook'); });
+    document.getElementById('appleLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('appleLogin'), 'apple.com', 'Apple'); });
+    document.getElementById('qrLogin').addEventListener('click', function(){ doQrLogin(document.getElementById('qrLogin')); });
+    document.getElementById('qrClose').addEventListener('click', hideQrPanel);
+    resumeSavedSession();
+  </script>
+</body>
+</html>

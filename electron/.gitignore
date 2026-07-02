@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+*.log
+smoke-*.png
+artifacts/
+native/mpv-addon/build/

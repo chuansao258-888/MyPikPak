@@ -1,0 +1,2085 @@
+'use strict';
+
+(function () {
+  const $ = (s, r = document) => r.querySelector(s)
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
+  const icon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`
+
+  const state = {
+    mode: 'files',
+    parentId: '',
+    crumbs: [{ id: '', name: '我的文件' }],
+    files: [],
+    folderViews: new Map(),
+    trash: [],
+    filesNextPage: '',
+    trashNextPage: '',
+    tasks: [],
+    shares: [],
+    transfers: [],
+    selected: null,
+    layout: 'grid',
+    query: '',
+    searchResults: null,
+    sort: 'modified',
+    busy: false,
+    transferFloatOpen: false,
+    transferFloatTab: 'down',
+    openedShare: null,
+   player: {
+      file: null,
+      media: null,
+      playlist: [],
+      playlistIndex: -1,
+      quality: 'auto',
+      qualityOptions: [],
+      duration: 0,
+      position: 0,
+      paused: false,
+      volume: 80,
+     speed: 1,
+     seeking: false,
+     seekDrag: null,
+     framePending: false,
+      stopPromise: null,
+      canvasPump: null,
+      sharedFrameSupport: null,
+    },
+  }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"]/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+    })[c])
+  }
+
+  function invoke(moduleName, methodName, ...args) {
+    if (!window.pikpak || typeof window.pikpak.invoke !== 'function') {
+      return Promise.resolve({ ok: false, reason: 'IPC bridge unavailable' })
+    }
+    try {
+      return Promise.resolve(window.pikpak.invoke(moduleName, methodName, ...args)).catch((err) => ({
+        ok: false,
+        reason: err && err.message ? err.message : String(err),
+      }))
+    } catch (err) {
+      return Promise.resolve({ ok: false, reason: err && err.message ? err.message : String(err) })
+    }
+  }
+
+  function toast(message, ok = true) {
+    const box = $('#toast')
+    if (!box) return
+    const msg = $('#toastMsg')
+    const use = box.querySelector('use')
+    if (msg) msg.textContent = message
+    if (use) use.setAttribute('href', ok ? '#i-check' : '#i-x')
+    box.classList.add('show')
+    clearTimeout(toast._timer)
+    toast._timer = setTimeout(() => box.classList.remove('show'), 2200)
+  }
+
+  function setBusy(on) {
+    state.busy = on
+    for (const id of ['refreshBtn', 'newFolderBtn', 'addTaskBtn', 'refreshTasksBtn', 'refreshSharesBtn']) {
+      const el = $('#' + id)
+      if (el) el.disabled = on
+    }
+  }
+
+  function normalizeFile(file) {
+    const mime = file.mimeType || file.mime || ''
+    return {
+      id: file.id || '',
+      parentId: file.parentId || file.parent_id || '',
+      name: file.name || '未命名',
+      kind: file.kind || '',
+      mimeType: mime,
+      size: Number(file.size || 0),
+      modified: Number(file.modified || file.modifiedTime || 0),
+      duration: Number(file.duration || file.durationSec || file.duration_secs || 0),
+      starred: !!file.starred,
+      thumbnailUrl: file.thumbnailUrl || '',
+    }
+  }
+
+  function isFolder(file) {
+    return file.kind === 'drive#folder'
+  }
+
+  function mediaTypeOf(file) {
+    if (!file) return ''
+    const mime = String(file.mimeType || '').toLowerCase()
+    if (mime.startsWith('image/')) return 'image'
+    if (mime.startsWith('video/')) return 'video'
+    const name = String(file.name || '').toLowerCase()
+    if (/\.(avif|bmp|gif|heic|heif|jpe?g|png|svg|tiff?|webp)$/.test(name)) return 'image'
+    if (/\.(3gp|avi|flv|m2ts|m4v|mkv|mov|mp4|mpe?g|ogm|ogv|rmvb?|ts|webm|wmv)$/.test(name)) return 'video'
+    return ''
+  }
+
+  function isImage(file) {
+    return mediaTypeOf(file) === 'image'
+  }
+
+  function isVideo(file) {
+    return mediaTypeOf(file) === 'video'
+  }
+
+  function kindOf(file) {
+    if (isFolder(file)) return 'folder'
+    const mime = file.mimeType || ''
+    if (isVideo(file)) return 'video'
+    if (isImage(file)) return 'img'
+    if (mime.startsWith('audio')) return 'audio'
+    if (mime.includes('zip') || mime.includes('rar') || mime.includes('7z')) return 'zip'
+    return 'doc'
+  }
+
+  function fileIcon(file) {
+    const k = kindOf(file)
+    if (k === 'video') return 'film'
+    if (k === 'img') return 'image'
+    if (k === 'audio') return 'music'
+    return k
+  }
+
+  function fmtSize(value) {
+    if (value == null || value === '' || Number.isNaN(Number(value))) return '—'
+    if (Number(value) <= 0) return '0 B'
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']
+    let n = Number(value)
+    let i = 0
+    while (n >= 1024 && i < units.length - 1) {
+      n /= 1024
+      i++
+    }
+    return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`
+  }
+
+  function fmtDur(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0))
+    const s = String(total % 60).padStart(2, '0')
+    const m = Math.floor(total / 60) % 60
+    const h = Math.floor(total / 3600)
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+  }
+
+  function fmtDate(value) {
+    if (!value) return '—'
+    const raw = String(value)
+    const d = typeof value === 'number' || /^[0-9]+$/.test(raw)
+      ? new Date(Number(value) > 1e12 ? Number(value) : Number(value) * 1000)
+      : new Date(raw)
+    if (Number.isNaN(d.getTime())) return '—'
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  function storageRatio(used, total) {
+    const u = Math.max(0, Number(used) || 0)
+    const t = Math.max(0, Number(total) || 0)
+    if (!t) return 0
+    return Math.max(0, Math.min(1, u / t))
+  }
+
+  function setWidth(el, pct) {
+    if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`
+  }
+
+  function updateAccountSummary(info) {
+    if (!info) return
+    const used = Number(info.used || 0)
+    const total = Number(info.total || 0)
+    const ratio = storageRatio(used, total)
+    const percent = Math.round(ratio * 100)
+    const usedText = fmtSize(used)
+    const totalText = total > 0 ? fmtSize(total) : '—'
+    const remaining = total > 0 ? Math.max(0, total - used) : 0
+    const sidebarText = $('#sidebarStorageText')
+    if (sidebarText) sidebarText.innerHTML = `${esc(usedText)} <span style="color:var(--muted);font-weight:400">/ ${esc(totalText)}</span>`
+    const sidebarStatus = $('#sidebarStorageStatus')
+    if (sidebarStatus) {
+      sidebarStatus.textContent = total > 0
+        ? `剩余 ${fmtSize(remaining)} · 已用 ${percent}%`
+        : (info.vipActive ? 'VIP 已开通' : '容量信息暂不可用')
+    }
+    setWidth($('#sidebarStorageBar'), ratio * 100)
+    setWidth($('#topQuotaBar'), ratio * 100)
+    const topQuotaText = $('#topQuotaText')
+    if (topQuotaText) topQuotaText.textContent = `${usedText} / ${totalText}`
+    const vipPill = $('#sidebarVipPill')
+    if (vipPill) {
+      let textNode = Array.from(vipPill.childNodes).find((node) => node.nodeType === 3)
+      if (!textNode) {
+        textNode = document.createTextNode('')
+        vipPill.appendChild(textNode)
+      }
+      textNode.textContent = info.vipActive ? vipLabel(info) : '未开通 VIP'
+    }
+    const vipExpiry = $('#sidebarVipExpiry')
+    if (vipExpiry) vipExpiry.textContent = info.vipActive ? `${fmtDate(info.vipExpiresAt)} 到期` : '—'
+  }
+
+  function vipLabel(info) {
+    const type = String((info && info.vipType) || '').toLowerCase()
+    if (type === 'platinum') return '白金会员'
+    if (type === 'premium') return '高级会员'
+    return 'VIP 会员'
+  }
+
+  async function loadAccountSummary() {
+    try {
+      const info = await checked(() => invoke('client', 'loadAccountInfo'))
+      updateAccountSummary(info)
+    } catch {
+      /* Account summary is decorative; file browsing should still load. */
+    }
+  }
+
+  function filteredFiles() {
+    const q = state.query.trim().toLowerCase()
+    let out = state.files
+    // When searching, prefer cloud-wide index results over the current folder.
+    if (q && state.searchResults && state.searchResults.length) out = state.searchResults
+    else if (q) out = out.filter((f) => f.name.toLowerCase().includes(q))
+    return out.slice().sort((a, b) => {
+      if (isFolder(a) !== isFolder(b)) return isFolder(a) ? -1 : 1
+      if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN')
+      if (state.sort === 'size') return (b.size || 0) - (a.size || 0)
+      return (b.modified || 0) - (a.modified || 0)
+    })
+  }
+
+  function activeList() {
+    return state.mode === 'trash' ? state.trash : state.files
+  }
+
+  function folderViewKey(parentId) {
+    return parentId || '__root__'
+  }
+
+  function fileScroller() {
+    return $('#content') || document.scrollingElement || document.documentElement
+  }
+
+  function currentFileScrollTop() {
+    const scroller = fileScroller()
+    return scroller ? scroller.scrollTop : 0
+  }
+
+  function rememberFolderView(parentId = state.parentId, scrollTop = currentFileScrollTop()) {
+    state.folderViews.set(folderViewKey(parentId), {
+      files: state.files.slice(),
+      filesNextPage: state.filesNextPage || '',
+      selected: state.selected || null,
+      scrollTop: Math.max(0, Number(scrollTop) || 0),
+    })
+  }
+
+  function restoreFileScroll(scrollTop) {
+    const scroller = fileScroller()
+    if (!scroller) return
+    const y = Math.max(0, Number(scrollTop) || 0)
+    requestAnimationFrame(() => {
+      scroller.scrollTop = y
+      setTimeout(() => { scroller.scrollTop = y }, 0)
+    })
+  }
+
+  function applyFolderView(snapshot) {
+    state.files = snapshot.files.slice()
+    state.filesNextPage = snapshot.filesNextPage || ''
+    state.selected = snapshot.selected || null
+    renderFiles()
+    restoreFileScroll(snapshot.scrollTop)
+  }
+
+  function selectedFile() {
+    return activeList().find((f) => f.id === state.selected) || null
+  }
+
+  function emptyHTML(iconId, title, body) {
+    return `<div class="empty">${icon(iconId, 'icon eic')}<h3>${esc(title)}</h3><p>${esc(body)}</p></div>`
+  }
+
+  function renderCrumbs() {
+    const node = $('#crumb')
+    if (!node) return
+    node.innerHTML = state.crumbs.map((c, i) => {
+      if (i === state.crumbs.length - 1) return `<span class="here">${esc(c.name)}</span>`
+      return `<a data-crumb="${i}">${esc(c.name)}</a><span class="sep">/</span>`
+    }).join('')
+    $$('[data-crumb]', node).forEach((a) => {
+      a.onclick = () => {
+        const idx = Number(a.dataset.crumb)
+        rememberFolderView()
+        state.crumbs = state.crumbs.slice(0, idx + 1)
+        state.parentId = state.crumbs[state.crumbs.length - 1].id
+        state.selected = null
+        loadFiles({ preferCache: true })
+      }
+    })
+    const up = $('#upBtn')
+    if (up) up.disabled = state.mode !== 'files' || state.crumbs.length <= 1
+  }
+
+  function renderBadges() {
+    const files = $('[data-count="files"]')
+    const trash = $('[data-count="trash"]')
+    const tasks = $('[data-count="tasks"]')
+    const transfers = $('[data-count="transfers"]')
+    if (files) files.textContent = state.files.length ? String(state.files.length) : '—'
+    if (trash) trash.textContent = state.trash.length ? String(state.trash.length) : '—'
+    if (tasks) tasks.textContent = state.tasks.length ? String(state.tasks.length) : '—'
+    const activeTransfers = state.transfers.filter((t) => t.state === 'running').length
+    if (transfers) transfers.textContent = state.transfers.length ? String(activeTransfers) : '0'
+  }
+
+  function tileHTML(file) {
+    const k = kindOf(file)
+    const star = file.starred ? `<span class="star">${icon('star')}</span>` : ''
+    const thumb = file.thumbnailUrl
+      ? `<img src="${esc(file.thumbnailUrl)}" alt="" style="width:100%;height:100%;object-fit:cover">`
+      : `<div class="ph">${icon(fileIcon(file), 'icon ic')}</div>`
+    const sub = isFolder(file)
+      ? '文件夹'
+      : `<span>${fmtSize(file.size)}</span><span class="dot"></span>${fmtDate(file.modified)}`
+    return `<div class="tile ${state.selected === file.id ? 'selected' : ''}" data-file-id="${esc(file.id)}">
+      <div class="thumb ${k}">${star}${thumb}<button class="more" data-more>${icon('more', 'icon icon-sm')}</button></div>
+      <div class="meta"><div class="name" title="${esc(file.name)}">${esc(file.name)}</div><div class="sub">${sub}</div></div>
+    </div>`
+  }
+
+  function rowHTML(file) {
+    const star = file.starred ? icon('star', 'icon icon-sm star-i') : '<span style="color:var(--muted-2)">—</span>'
+    return `<div class="list-row ${state.selected === file.id ? 'selected' : ''}" data-file-id="${esc(file.id)}">
+      <div class="lc1"><span class="mini ${isFolder(file) ? 'folder' : ''}">${icon(fileIcon(file), 'icon icon-sm')}</span><span class="ln">${esc(file.name)}</span></div>
+      <div class="lc2">${isFolder(file) ? '—' : fmtSize(file.size)}</div>
+      <div class="lc3">${fmtDate(file.modified)}</div>
+      <div class="lc4">${star}</div>
+      <div><button class="iconbtn" data-more>${icon('more')}</button></div>
+    </div>`
+  }
+
+  function renderFiles() {
+    renderCrumbs()
+    renderBadges()
+    const area = $('#fileArea')
+    const count = $('#filesCount')
+    if (!area) return
+    const list = filteredFiles()
+    if (count) count.textContent = state.busy ? '正在加载…' : `${list.length} 项`
+    if (state.busy) {
+      area.innerHTML = emptyHTML('cloud', '正在加载', '正在读取 PikPak 云端文件')
+      return
+    }
+    if (!list.length) {
+      area.innerHTML = emptyHTML('inbox', state.query ? '没有匹配的文件' : '此文件夹为空', state.query ? '试试别的关键词' : '上传或新建内容开始使用')
+      return
+    }
+    area.innerHTML = state.layout === 'grid'
+      ? `<div class="grid">${list.map(tileHTML).join('')}</div>`
+      : `<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>${list.map(rowHTML).join('')}`
+    bindFileRows(area, list)
+    // Auto-load more when a next page is available: append a sentinel and
+    // fire loadMoreFiles when it scrolls into view (with a manual button fallback).
+    if (state.filesNextPage) {
+      const sentinel = document.createElement('div')
+      sentinel.className = 'load-more'
+      sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+      area.appendChild(sentinel)
+      const btn = $('.load-more-btn', sentinel)
+      if (btn) btn.onclick = loadMoreFiles
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect()
+            loadMoreFiles()
+          }
+        }, { rootMargin: '400px' })
+        io.observe(sentinel)
+      }
+    }
+  }
+
+  function bindFileRows(area, list) {
+    $$('[data-file-id]', area).forEach((el) => {
+      const file = list.find((f) => f.id === el.dataset.fileId)
+      if (!file) return
+      el.onclick = (e) => {
+        if (e.target.closest('[data-more]')) return
+        state.selected = file.id
+        renderFiles()
+      }
+      el.ondblclick = () => openFile(file)
+      el.oncontextmenu = (e) => {
+        e.preventDefault()
+        state.selected = file.id
+        renderFiles()
+        openContext(e.clientX, e.clientY, file)
+      }
+      const more = $('[data-more]', el)
+      if (more) more.onclick = (e) => {
+        e.stopPropagation()
+        state.selected = file.id
+        renderFiles()
+        openContext(e.clientX, e.clientY, file)
+      }
+    })
+  }
+
+  function openFile(file) {
+    if (isFolder(file)) {
+      rememberFolderView()
+      state.parentId = file.id
+      state.crumbs.push({ id: file.id, name: file.name })
+      state.selected = null
+      state.query = ''
+      const input = $('#searchInput')
+      if (input) input.value = ''
+      loadFiles({ preferCache: true, resetScroll: true })
+      return
+    }
+    if (isImage(file) || isVideo(file)) {
+      openMediaWindow(file)
+    }
+  }
+
+  async function openMediaWindow(file) {
+    if (!file || !window.pikpak || typeof window.pikpak.openMediaViewer !== 'function') {
+      toast('媒体窗口不可用', false)
+      return
+    }
+    try {
+      const mediaItems = (state.mode === 'files' ? filteredFiles() : activeList())
+        .filter((item) => item && !isFolder(item) && (isImage(item) || isVideo(item)))
+      if (!mediaItems.some((item) => item.id === file.id)) mediaItems.unshift(file)
+      const result = await window.pikpak.openMediaViewer(file, mediaItems)
+      if (!result || !result.ok) toast((result && result.reason) || '无法打开媒体窗口', false)
+    } catch (err) {
+      toast(err && err.message ? err.message : String(err), false)
+    }
+  }
+
+  async function queueDownload(file) {
+    if (!file || isFolder(file)) return
+    await runMutation(async () => {
+      const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
+      let queued = await invoke('transfers', 'downloadUrl', file.id, file.name, resolved.url)
+      if (!queued || !queued.ok) {
+        const dir = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
+        if (!dir) return { ok: false, reason: '未选择下载目录' }
+        await checked(() => invoke('transfers', 'setDownloadDirectory', dir))
+        queued = await invoke('transfers', 'downloadUrl', file.id, file.name, resolved.url)
+      }
+      return queued
+    }, async () => {
+      await loadTransfers()
+      setMode('transfers')
+    }, '已加入下载队列')
+  }
+
+  function renderTrash() {
+    renderBadges()
+    const area = $('#trashArea')
+    if (!area) return
+    if (state.busy) {
+      area.innerHTML = emptyHTML('trash', '正在加载', '正在读取回收站')
+      return
+    }
+    if (!state.trash.length) {
+      area.innerHTML = emptyHTML('trash', '回收站为空', '删除的文件会暂存在这里')
+      return
+    }
+    area.innerHTML = `<div class="grid">${state.trash.map(tileHTML).join('')}</div>`
+    bindTrashRows(area)
+    if (state.trashNextPage) {
+      const sentinel = document.createElement('div')
+      sentinel.className = 'load-more'
+      sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+      area.appendChild(sentinel)
+      const btn = $('.load-more-btn', sentinel)
+      if (btn) btn.onclick = loadMoreTrash
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect()
+            loadMoreTrash()
+          }
+        }, { rootMargin: '400px' })
+        io.observe(sentinel)
+      }
+    }
+  }
+
+  function bindTrashRows(area) {
+    $$('[data-file-id]', area).forEach((el) => {
+      const file = state.trash.find((f) => f.id === el.dataset.fileId)
+      if (!file) return
+      el.onclick = (e) => openContext(e.clientX + 8, e.clientY + 8, file)
+      el.oncontextmenu = (e) => {
+        e.preventDefault()
+        openContext(e.clientX, e.clientY, file)
+      }
+    })
+  }
+
+  function taskPhase(task) {
+    const phase = (task.phase || '').toLowerCase()
+    if (phase.includes('complete') || phase.includes('success') || phase === 'done') return ['s-done', '已完成']
+    if (phase.includes('fail') || phase.includes('error')) return ['s-paused', '失败']
+    if (phase.includes('down') || phase.includes('running') || phase.includes('active')) return ['s-active', '下载中']
+    return ['s-queued', phase || '排队中']
+  }
+
+  function renderTasks() {
+    renderBadges()
+    const area = $('#tasksArea')
+    if (!area) return
+    if (state.busy) {
+      area.innerHTML = emptyHTML('magnet', '正在加载', '正在读取离线任务')
+      return
+    }
+    if (!state.tasks.length) {
+      area.innerHTML = emptyHTML('magnet', '暂无离线任务', '添加链接后会显示在这里')
+      return
+    }
+    area.innerHTML = state.tasks.map((task) => {
+      const [cls, label] = taskPhase(task)
+      const pct = Math.max(0, Math.min(100, Math.round((task.progress || 0) * 100)))
+      const blink = cls === 's-active' ? '<span class="blink"></span>' : ''
+      const detail = [task.message || '', task.size ? fmtSize(task.size) : ''].filter(Boolean).join(' · ')
+      return `<div class="row-card">
+        <span class="ava tl">${icon('magnet')}</span>
+        <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(task.name || task.id)}</span><span class="state ${cls}">${blink}${esc(label)}</span></div>
+        <div class="detail">${esc(detail || '—')}</div><div class="progress"><i style="width:${pct}%"></i></div></div>
+        <div class="row-actions"><button class="mini-btn danger" data-delete-task="${esc(task.id)}">${icon('trash')}删除</button></div>
+      </div>`
+    }).join('')
+    $$('[data-delete-task]', area).forEach((b) => {
+      b.onclick = () => runMutation(() => invoke('client', 'deleteTask', b.dataset.deleteTask), loadTasks, '已删除任务')
+    })
+  }
+
+  function renderShares() {
+    const area = $('#sharesArea')
+    if (!area) return
+    if (state.busy) {
+      area.innerHTML = emptyHTML('share', '正在加载', '正在读取分享列表')
+      return
+    }
+    if (!state.shares.length) {
+      area.innerHTML = emptyHTML('share', '暂无分享', '创建或打开分享后会显示在这里')
+      return
+    }
+    area.innerHTML = state.shares.map((share) => {
+      const title = share.title || share.name || share.shareId || share.id || '分享'
+      const url = share.url || share.shareUrl || share.link || ''
+      const count = share.fileCount || (share.files && share.files.length) || 0
+      return `<div class="row-card">
+        <span class="ava">${icon('share')}</span>
+        <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(title)}</span></div>
+        <div class="detail">${url ? icon('link', 'icon icon-sm') : ''}<span style="font-family:var(--mono);font-size:11.5px">${esc(url || share.id || '')}</span><span class="dot"></span>${count} 个文件</div></div>
+        <div class="row-actions">${url ? `<button class="mini-btn" data-copy="${esc(url)}">${icon('copy')}复制</button>` : ''}<button class="mini-btn danger" data-delete-share="${esc(share.id || share.shareId || '')}">${icon('trash')}删除</button></div>
+      </div>`
+    }).join('')
+    $$('[data-copy]', area).forEach((b) => {
+      b.onclick = () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy)
+        toast('链接已复制')
+      }
+    })
+    $$('[data-delete-share]', area).forEach((b) => {
+      b.onclick = () => runMutation(() => invoke('client', 'shareBatchDelete', [b.dataset.deleteShare]), loadShares, '已删除分享')
+    })
+  }
+
+  function normalizeTransfer(item) {
+    return {
+      id: item.id || '',
+      name: item.name || '传输任务',
+      direction: item.direction || 'down',
+      state: item.state || 'queued',
+      done: Number(item.done || 0),
+      total: Number(item.total || 0),
+      progress: Number(item.progress || 0),
+      speed: Number(item.speed || 0),
+      eta: Number(item.eta == null ? -1 : item.eta),
+      error: item.error || '',
+    }
+  }
+
+  function transferStateMeta(stateName) {
+    if (stateName === 'running') return ['s-active', '传输中']
+    if (stateName === 'finished') return ['s-done', '已完成']
+    if (stateName === 'paused') return ['s-paused', '已暂停']
+    if (stateName === 'failed') return ['s-failed', '失败']
+    if (stateName === 'canceled') return ['s-paused', '已取消']
+    return ['s-queued', '排队中']
+  }
+
+  function fmtEta(seconds) {
+    if (seconds == null || seconds < 0) return ''
+    if (seconds < 60) return `${seconds}s`
+    const m = Math.floor(seconds / 60)
+    const s = seconds % 60
+    return s ? `${m}m ${s}s` : `${m}m`
+  }
+
+  function transferDetail(t) {
+    const parts = [`${fmtSize(t.done)} / ${fmtSize(t.total)}`]
+    if (t.speed > 0) parts.push(`${fmtSize(t.speed)}/s`)
+    const eta = fmtEta(t.eta)
+    if (eta) parts.push(`剩余 ${eta}`)
+    if (t.error) parts.push(t.error)
+    return parts.join(' · ')
+  }
+
+  function transferFloatGroups() {
+    return {
+      down: state.transfers.filter((t) => t.direction !== 'up' && t.state !== 'finished'),
+      up: state.transfers.filter((t) => t.direction === 'up' && t.state !== 'finished'),
+      done: state.transfers.filter((t) => t.state === 'finished'),
+    }
+  }
+
+  function transferFloatTitle(tab) {
+    if (tab === 'up') return 'Upload'
+    if (tab === 'done') return 'Transfer Complete'
+    return 'Cloud Download'
+  }
+
+  function transferFloatEmpty(tab) {
+    if (tab === 'up') return ['upload', 'No Upload Task']
+    if (tab === 'done') return ['check', 'No Completed Transfer']
+    return ['cloud', 'No Cloud Download Task']
+  }
+
+  function transferFloatDetail(t, tab) {
+    const source = t.direction === 'up' ? 'Upload' : 'Cloud Download'
+    if (tab === 'done') {
+      return [t.size ? fmtSize(t.size) : '', source].filter(Boolean).join('  ')
+    }
+    return transferDetail(t) || source
+  }
+
+  function renderTransferFloatRows(items, tab) {
+    if (!items.length) {
+      const [emptyIcon, label] = transferFloatEmpty(tab)
+      return `<div class="tf-empty"><div class="tf-empty-art">${icon(emptyIcon)}</div><div>${esc(label)}</div></div>`
+    }
+    return `<div class="tf-list">${items.map((t) => {
+      const [cls, stateLabel] = transferStateMeta(t.state)
+      const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
+      const dirIcon = t.direction === 'up' ? 'upload' : 'folder'
+      const dirClass = t.direction === 'up' ? 'up' : 'down'
+      const detail = transferFloatDetail(t, tab)
+      const tail = tab === 'done'
+        ? `<span class="tf-tail">${icon('folder', 'icon icon-sm')}</span>`
+        : `<span class="tf-state">${esc(stateLabel)}</span>`
+      const progress = tab === 'done'
+        ? ''
+        : `<div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div>`
+      return `<div class="tf-row">
+        <span class="tf-ava ${dirClass}">${icon(dirIcon, 'icon icon-sm')}</span>
+        <div class="tf-main"><div class="tf-name" title="${esc(t.name)}">${esc(t.name)}</div><div class="tf-detail">${esc(detail)}</div>${progress}</div>
+        ${tail}
+      </div>`
+    }).join('')}</div>`
+  }
+
+  function renderTransferFloat() {
+    const chip = $('#transferFloatChip')
+    const chipCount = $('#transferFloatChipCount')
+    const panel = $('#transferFloat')
+    const body = $('#transferFloatBody')
+    const title = $('#transferFloatTitle')
+    const groups = transferFloatGroups()
+    const activeTotal = groups.down.length + groups.up.length
+    if (chip) chip.hidden = state.transferFloatOpen
+    if (chipCount) chipCount.textContent = String(activeTotal || state.transfers.length || 0)
+    if (panel) panel.hidden = !state.transferFloatOpen
+    if (!panel || !body) return
+    const tab = state.transferFloatTab
+    if (title) title.textContent = transferFloatTitle(tab)
+    const del = $('#transferFloatDelete')
+    if (del) del.hidden = true
+    for (const [key, id] of Object.entries({ down: '#tfDownCount', up: '#tfUpCount', done: '#tfDoneCount' })) {
+      const el = $(id)
+      if (el) el.textContent = String(groups[key].length)
+    }
+    $$('[data-transfer-float-tab]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.transferFloatTab === tab)
+    })
+    body.innerHTML = renderTransferFloatRows(groups[tab] || [], tab)
+  }
+
+  function renderTransfers() {
+    renderBadges()
+    renderTransferFloat()
+    const area = $('#transfersArea')
+    const sub = $('#transfersSub')
+    const active = state.transfers.filter((t) => t.state === 'running').length
+    if (sub) sub.textContent = `${active} 个进行中 · 共 ${state.transfers.length} 项`
+    if (!area) return
+    if (state.busy && state.mode === 'transfers') {
+      area.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
+      return
+    }
+    if (!state.transfers.length) {
+      area.innerHTML = emptyHTML('download', '暂无传输任务', '上传或下载文件时会显示在这里')
+      return
+    }
+    area.innerHTML = state.transfers.map((t) => {
+      const [cls, label] = transferStateMeta(t.state)
+      const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
+      const canToggle = t.state === 'running' || t.state === 'paused'
+      const toggleLabel = t.state === 'paused' ? '继续' : '暂停'
+      const toggleIcon = t.state === 'paused' ? 'play' : 'pause'
+      const canCancel = ['queued', 'running', 'paused'].includes(t.state)
+      const dirClass = t.direction === 'up' ? 'up' : 'down'
+      const dirIcon = t.direction === 'up' ? 'upload' : 'download'
+      return `<div class="row-card">
+        <span class="ava ${dirClass}">${icon(dirIcon)}</span>
+        <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
+        <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
+        <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}">${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}">${icon('x')}取消</button>` : ''}</div>
+      </div>`
+    }).join('')
+    $$('[data-transfer-toggle]', area).forEach((b) => {
+      b.onclick = () => {
+        const item = state.transfers.find((t) => t.id === b.dataset.transferToggle)
+        if (!item) return
+        const method = item.state === 'paused' ? 'resume' : 'pause'
+        runMutation(() => invoke('transfers', method, item.id), loadTransfers, item.state === 'paused' ? '已继续传输' : '已暂停传输')
+      }
+    })
+    $$('[data-transfer-cancel]', area).forEach((b) => {
+      b.onclick = () => runMutation(() => invoke('transfers', 'cancel', b.dataset.transferCancel), loadTransfers, '已取消传输')
+    })
+  }
+
+  function setMode(mode) {
+    if (state.mode === 'files' && (state.files.length || state.filesNextPage || state.folderViews.has(folderViewKey(state.parentId)))) {
+      rememberFolderView()
+    }
+    state.mode = mode
+    state.selected = null
+    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === mode))
+    for (const key of Object.keys({ files: 1, trash: 1, transfers: 1, tasks: 1, shares: 1 })) {
+      const panel = $(`#panel-${key}`)
+      if (panel) panel.classList.toggle('active', key === mode)
+    }
+    if (mode === 'files') loadFiles({ preferCache: true })
+    else if (mode === 'trash') loadTrash()
+    else if (mode === 'tasks') loadTasks()
+    else if (mode === 'shares') loadShares()
+    else loadTransfers()
+  }
+
+  async function checked(call) {
+    const res = await call()
+    if (!res || !res.ok) throw new Error((res && res.reason) || '请求失败')
+    return res.value
+  }
+
+  async function loadFiles(options = {}) {
+    const parentId = state.parentId
+    const cached = options.preferCache ? state.folderViews.get(folderViewKey(parentId)) : null
+    if (cached && !options.force) {
+      setBusy(false)
+      applyFolderView(cached)
+      return
+    }
+    const restoreTop = options.resetScroll ? 0 : currentFileScrollTop()
+    setBusy(true)
+    renderFiles()
+    try {
+      const page = await checked(() => invoke('client', 'listFiles', parentId, ''))
+      state.files = (page.files || []).map(normalizeFile)
+      state.filesNextPage = page.nextPageToken || ''
+      rememberFolderView(parentId, restoreTop)
+    } catch (err) {
+      state.files = []
+      state.filesNextPage = ''
+      rememberFolderView(parentId, 0)
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderFiles()
+      restoreFileScroll(restoreTop)
+    }
+  }
+
+  async function loadTrash() {
+    setBusy(true)
+    renderTrash()
+    try {
+      const page = await checked(() => invoke('client', 'listTrash', ''))
+      state.trash = (page.files || []).map(normalizeFile)
+      state.trashNextPage = page.nextPageToken || ''
+    } catch (err) {
+      state.trash = []
+      state.trashNextPage = ''
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderTrash()
+    }
+  }
+
+  // Append the next page of files/trash when the user scrolls to the bottom.
+  async function loadMoreFiles() {
+    if (!state.filesNextPage || state.busy) return
+    try {
+      const page = await checked(() => invoke('client', 'listFiles', state.parentId, state.filesNextPage))
+      state.files = state.files.concat((page.files || []).map(normalizeFile))
+      state.filesNextPage = page.nextPageToken || ''
+      renderFiles()
+      rememberFolderView()
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  async function loadMoreTrash() {
+    if (!state.trashNextPage || state.busy) return
+    try {
+      const page = await checked(() => invoke('client', 'listTrash', state.trashNextPage))
+      state.trash = state.trash.concat((page.files || []).map(normalizeFile))
+      state.trashNextPage = page.nextPageToken || ''
+      renderTrash()
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  async function loadTransfers() {
+    setBusy(true)
+    renderTransfers()
+    try {
+      const list = await checked(() => invoke('transfers', 'list'))
+      state.transfers = (list || []).map(normalizeTransfer)
+    } catch (err) {
+      state.transfers = []
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderTransfers()
+    }
+  }
+
+  async function loadTasks() {
+    setBusy(true)
+    renderTasks()
+    try {
+      const data = await checked(() => invoke('client', 'listTasks'))
+      state.tasks = data.tasks || []
+    } catch (err) {
+      state.tasks = []
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderTasks()
+    }
+  }
+
+  async function loadShares() {
+    setBusy(true)
+    renderShares()
+    try {
+      const data = await checked(() => invoke('client', 'shareList'))
+      state.shares = data.shares || data.items || []
+    } catch (err) {
+      state.shares = []
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderShares()
+    }
+  }
+
+  async function runMutation(action, reload, success) {
+    try {
+      setBusy(true)
+      const value = await checked(action)
+      if (value && value.ok === false) throw new Error(value.error || '请求失败')
+      toast(success)
+      await reload()
+    } catch (err) {
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function playerVisible() {
+    const player = $('#player')
+    return !!player && player.classList.contains('show')
+  }
+
+  function showPlayerBusy(on) {
+    const busy = $('#playerBusy')
+    if (busy) busy.classList.toggle('show', !!on)
+  }
+
+  function setPlayerSeek(position) {
+    const duration = Math.max(0, state.player.duration || 0)
+    const pos = clampPlayerSeekPosition(position)
+    const pct = duration ? Math.min(100, (pos / duration) * 100) : 0
+    const fill = $('#seekFill')
+    const knob = $('#seekKnob')
+    const input = $('#playerSeek')
+    const posLabel = $('#playerPos')
+    const buf = $('#seekBuf')
+    if (fill) fill.style.width = `${pct}%`
+    if (knob) knob.style.left = `${pct}%`
+    if (input) {
+      input.max = duration || 100
+      input.value = pos
+    }
+    if (posLabel) posLabel.textContent = fmtDur(pos)
+    if (buf) buf.style.width = `${Math.min(100, Math.max(pct, pct + 6))}%`
+  }
+
+  function clampPlayerSeekPosition(position) {
+    const value = Number(position) || 0
+    const duration = Math.max(0, state.player.duration || 0)
+    return Math.max(0, Math.min(duration || value, value))
+  }
+
+  function seekPositionFromClientX(clientX, wrap) {
+    const duration = Math.max(0, state.player.duration || 0)
+    if (!duration || !wrap) return 0
+    const rect = wrap.getBoundingClientRect()
+    const width = Math.max(1, rect.width)
+    const x = Math.max(0, Math.min(width, clientX - rect.left))
+    return clampPlayerSeekPosition(duration * x / width)
+  }
+
+  function updateSeekTipForClientX(clientX, wrap) {
+    if (!wrap) return
+    const rect = wrap.getBoundingClientRect()
+    const width = Math.max(1, rect.width)
+    const x = Math.max(0, Math.min(width, clientX - rect.left))
+    const tip = $('#seekTip')
+    if (tip) {
+      tip.style.left = `${x}px`
+      tip.textContent = fmtDur((state.player.duration || 0) * x / width)
+    }
+  }
+
+  function activeSeekPositionFromPointer(e, wrap) {
+    const drag = state.player.seekDrag
+    if (drag && drag.fromKnob) {
+      const rect = wrap.getBoundingClientRect()
+      const width = Math.max(1, rect.width)
+      const duration = Math.max(0, state.player.duration || 0)
+      return clampPlayerSeekPosition(drag.startPosition + ((e.clientX - drag.startX) / width) * duration)
+    }
+    return seekPositionFromClientX(e.clientX, wrap)
+  }
+
+  function beginPlayerSeekPointer(e) {
+    if (e.button != null && e.button !== 0) return
+    const wrap = e.currentTarget
+    if (!wrap || !Math.max(0, state.player.duration || 0)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const fromKnob = !!(e.target && e.target.closest && e.target.closest('#seekKnob'))
+    const startPosition = fromKnob ? clampPlayerSeekPosition(state.player.position) : seekPositionFromClientX(e.clientX, wrap)
+    state.player.seekDrag = {
+      pointerId: e.pointerId,
+      fromKnob,
+      startX: e.clientX,
+      startPosition,
+    }
+    state.player.seeking = true
+    state.player.position = startPosition
+    wrap.classList.add('dragging')
+    if (typeof wrap.setPointerCapture === 'function' && e.pointerId != null) {
+      try { wrap.setPointerCapture(e.pointerId) } catch {}
+    }
+    setPlayerSeek(startPosition)
+    updateSeekTipForClientX(e.clientX, wrap)
+  }
+
+  function movePlayerSeekPointer(e) {
+    const wrap = e.currentTarget
+    updateSeekTipForClientX(e.clientX, wrap)
+    const drag = state.player.seekDrag
+    if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return
+    e.preventDefault()
+    const position = activeSeekPositionFromPointer(e, wrap)
+    state.player.position = position
+    setPlayerSeek(position)
+  }
+
+  function endPlayerSeekPointer(e) {
+    const wrap = e.currentTarget
+    const drag = state.player.seekDrag
+    if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return
+    e.preventDefault()
+    const position = activeSeekPositionFromPointer(e, wrap)
+    const shouldCommit = !drag.fromKnob || Math.abs(e.clientX - drag.startX) > 2
+    state.player.seekDrag = null
+    if (wrap) wrap.classList.remove('dragging')
+    if (wrap && typeof wrap.releasePointerCapture === 'function' && e.pointerId != null) {
+      try { wrap.releasePointerCapture(e.pointerId) } catch {}
+    }
+    if (shouldCommit) {
+      state.player.position = position
+      setPlayerSeek(position)
+      seekPlayerTo(position)
+    } else {
+      state.player.seeking = false
+      setPlayerSeek(state.player.position)
+    }
+  }
+
+  function cancelPlayerSeekPointer(e) {
+    const drag = state.player.seekDrag
+    if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return
+    state.player.seekDrag = null
+    state.player.seeking = false
+    if (e.currentTarget) e.currentTarget.classList.remove('dragging')
+    setPlayerSeek(state.player.position)
+  }
+
+  function setPlayerPlaying(playing) {
+    const href = playing ? '#i-pause' : '#i-play'
+    for (const sel of ['#bigPlay .icon use', '#playerPP .icon use']) {
+      const use = $(sel)
+      if (use) use.setAttribute('href', href)
+    }
+    const player = $('#player')
+    if (player && !playing) player.classList.remove('hide-chrome')
+  }
+
+  function setPlayerVolumeUI(volume) {
+    state.player.volume = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)))
+    const input = $('#playerVol')
+    const use = $('#playerVolBtn .icon use')
+    if (input) input.value = state.player.volume
+    if (use) use.setAttribute('href', state.player.volume === 0 ? '#i-mute' : '#i-vol')
+  }
+
+  function setPlayerSpeedUI(speed) {
+    state.player.speed = Math.max(0.25, Math.min(4, Number(speed) || 1))
+    const btn = $('#speedBtn')
+    if (btn) btn.textContent = `${state.player.speed}x`
+    $$('#speedPop button').forEach((b) => b.classList.toggle('on', Number(b.dataset.speed || b.dataset.sp) === state.player.speed))
+    const seg = $('#playerSpeed')
+    if (seg) seg.classList.toggle('on', state.player.speed !== 1)
+  }
+
+  function applyPlayerSnapshot(snapshot) {
+    if (!snapshot) return
+    if (snapshot.current && snapshot.current.fileId && state.player.file && snapshot.current.fileId !== state.player.file.id) return
+    state.player.duration = Number(snapshot.duration || state.player.duration || 0)
+    // While the user is dragging the seek bar, don't let mpv's in-flight
+    // time-pos events yank the knob back to the old position. The seek call
+    // resolves with the authoritative position once mpv catches up.
+    if (!state.player.seeking) {
+      state.player.position = Number(snapshot.position || 0)
+    }
+    state.player.paused = !!snapshot.paused
+    if (snapshot.volume != null) setPlayerVolumeUI(snapshot.volume)
+    if (snapshot.speed != null) setPlayerSpeedUI(snapshot.speed)
+    if (snapshot.renderer && snapshot.renderer.buffer) configurePlayerCanvas(snapshot.renderer)
+    const file = state.player.file || (snapshot.current && { name: snapshot.current.title, size: 0 })
+    const title = $('#playerTitle')
+    const sub = $('#playerSub')
+    const dur = $('#playerDur')
+    if (title) title.textContent = (file && file.name) || (snapshot.current && snapshot.current.title) || '视频'
+    if (sub) sub.textContent = `${file ? fmtSize(file.size) : '—'} · ${fmtDur(state.player.duration)}`
+    if (dur) dur.textContent = fmtDur(state.player.duration)
+    setPlayerSeek(state.player.position)
+    setPlayerPlaying(!state.player.paused)
+  }
+
+  function resetPlayerCanvas() {
+    const pump = getPlayerCanvasPump()
+    if (pump) {
+      pump.reset()
+      return
+    }
+    const player = $('#player')
+    if (player) player.classList.remove('has-frame')
+  }
+
+  function getPlayerCanvasPump() {
+    if (state.player.canvasPump) return state.player.canvasPump
+    const factory = window.PikPakPlayerCanvas && window.PikPakPlayerCanvas.create
+    if (typeof factory !== 'function') return null
+    state.player.canvasPump = factory({
+      canvas: $('#playerCanvas'),
+      player: $('#player'),
+      onBusy: showPlayerBusy,
+    })
+    return state.player.canvasPump
+  }
+
+  function configurePlayerCanvas(renderer) {
+    const pump = getPlayerCanvasPump()
+    return !!pump && pump.configure(renderer)
+  }
+
+  function drawPlayerFrame(frame) {
+    const pump = getPlayerCanvasPump()
+    return !!pump && pump.draw(frame)
+  }
+
+  function withTimeout(promise, ms, reason) {
+    let timer = null
+    const guarded = Promise.resolve(promise).catch((err) => ({
+      ok: false,
+      reason: err && err.message ? err.message : String(err),
+    }))
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false, reason }), ms)
+    })
+    return Promise.race([guarded, timeout]).finally(() => clearTimeout(timer))
+  }
+
+  async function canUseSharedFrameBuffer() {
+    if (state.player.sharedFrameSupport != null) return state.player.sharedFrameSupport
+    if (typeof SharedArrayBuffer !== 'function') {
+      state.player.sharedFrameSupport = false
+      return false
+    }
+    const probeBuffer = new SharedArrayBuffer(4)
+    const probe = await withTimeout(
+      invoke('player', 'probeSharedFrameBuffer', probeBuffer),
+      1000,
+      'shared frame probe timed out'
+    )
+    state.player.sharedFrameSupport = !!(probe && probe.ok && probe.value && probe.value.supported)
+    return state.player.sharedFrameSupport
+  }
+
+  function schedulePlayerFrame() {
+    if (state.player.framePending || !playerVisible()) return
+    state.player.framePending = true
+    requestAnimationFrame(async () => {
+      state.player.framePending = false
+      if (!playerVisible()) return
+      const res = await invoke('player', 'renderFrame')
+      if (res && res.ok) drawPlayerFrame(res.value)
+    })
+  }
+
+  function buildPlayerPlaylist(file) {
+    const videos = activeList().filter((f) => !isFolder(f) && (f.mimeType || '').startsWith('video'))
+    if (file && !videos.some((f) => f.id === file.id)) videos.unshift(file)
+    state.player.playlist = videos
+    state.player.playlistIndex = file ? videos.findIndex((f) => f.id === file.id) : -1
+    renderPlayerPlaylist()
+    updatePlayerNav()
+  }
+
+  function renderPlayerPlaylist() {
+    const list = $('#plList')
+    if (!list) return
+    if (!state.player.playlist.length) {
+      list.innerHTML = '<div style="padding:30px 16px;color:#7a8194;font-size:12.5px;text-align:center;line-height:1.6">当前文件夹没有其他视频</div>'
+      return
+    }
+    list.innerHTML = state.player.playlist.map((file, index) => `<div class="pli ${index === state.player.playlistIndex ? 'cur' : ''}" data-player-index="${index}">
+      <div class="thumb">${icon('film')}</div><div style="min-width:0"><div class="pn">${esc(file.name)}</div><div class="pd">${fmtDur(file.duration || 0)} · ${fmtSize(file.size)}</div></div>
+    </div>`).join('')
+    $$('[data-player-index]', list).forEach((el) => {
+      el.onclick = () => playPlayerIndex(Number(el.dataset.playerIndex))
+    })
+  }
+
+  function updatePlayerNav() {
+    const prev = $('#playerPrev')
+    const next = $('#playerNext')
+    if (prev) prev.disabled = state.player.playlistIndex <= 0
+    if (next) next.disabled = state.player.playlistIndex < 0 || state.player.playlistIndex >= state.player.playlist.length - 1
+  }
+
+  function badgeFor(file) {
+    const name = (file && file.name ? file.name : '').toLowerCase()
+    if (name.includes('4k')) return '4K'
+    if (name.includes('1080')) return '1080p'
+    if (name.includes('720')) return '720p'
+    return file && file.duration ? fmtDur(file.duration) : '视频'
+  }
+
+  function updateQualityMenu(media) {
+    const options = []
+    if (media && media.preferredUrl) options.push({ key: 'auto', label: '自动', url: media.preferredUrl })
+    for (const [index, item] of (media && Array.isArray(media.renditions) ? media.renditions : []).entries()) {
+      if (!item || !item.url) continue
+      options.push({ key: `r${index}`, label: item.quality || item.category || `源 ${index + 1}`, url: item.url })
+    }
+    if (!options.length && media && media.originalUrl) options.push({ key: 'original', label: '原画', url: media.originalUrl })
+    state.player.qualityOptions = options
+    state.player.quality = options.some((item) => item.key === state.player.quality) ? state.player.quality : (options[0] && options[0].key) || 'auto'
+    const pop = $('#qualPop')
+    if (pop) {
+      pop.innerHTML = options.map((item) => `<button data-quality="${esc(item.key)}">${esc(item.label)}</button>`).join('')
+      $$('[data-quality]', pop).forEach((b) => {
+        b.onclick = () => setPlayerQuality(b.dataset.quality)
+      })
+    }
+    updateQualityActive()
+  }
+
+  function updateQualityActive() {
+    const active = state.player.qualityOptions.find((item) => item.key === state.player.quality)
+    const btn = $('#qualBtn')
+    if (btn) btn.textContent = active ? active.label : '自动'
+    $$('#qualPop button').forEach((b) => b.classList.toggle('on', b.dataset.quality === state.player.quality))
+  }
+
+  function selectedPlayerUrl() {
+    const active = state.player.qualityOptions.find((item) => item.key === state.player.quality)
+    return active ? active.url : ''
+  }
+
+  async function startCurrentPlayerUrl(keepPosition = 0) {
+    const file = state.player.file
+    const url = selectedPlayerUrl()
+    if (!file || !url) throw new Error('未找到播放地址')
+    if (state.player.stopPromise) {
+      await state.player.stopPromise.catch(() => {})
+    }
+    const shouldRemainPaused = state.player.paused
+    const meta = {
+      fileId: file.id,
+      title: file.name,
+      duration: file.duration || 0,
+      width: 640,
+      height: 360,
+      volume: state.player.volume,
+      speed: state.player.speed,
+    }
+    let snapshot = null
+    if (await canUseSharedFrameBuffer()) {
+      const frameBuffer = new SharedArrayBuffer(meta.width * meta.height * 4)
+      const sharedStart = await withTimeout(
+        invoke('player', 'start', url, { ...meta, sharedFrames: true, frameBuffer }),
+        3000,
+        'shared frame start timed out'
+      )
+      if (sharedStart && sharedStart.ok) {
+        snapshot = sharedStart.value
+        if (!configurePlayerCanvas({ ...(snapshot.renderer || {}), buffer: frameBuffer })) {
+          snapshot = null
+        }
+      }
+    }
+    if (!snapshot) {
+      snapshot = await checked(() => invoke('player', 'start', url, { ...meta, sharedFrames: false }))
+      configurePlayerCanvas(snapshot.renderer)
+    }
+    applyPlayerSnapshot(snapshot)
+    if (keepPosition > 0) {
+      const seeked = await checked(() => invoke('player', 'seek', keepPosition))
+      applyPlayerSnapshot(seeked)
+    }
+    if (shouldRemainPaused) {
+      const paused = await checked(() => invoke('player', 'setPaused', true))
+      applyPlayerSnapshot(paused)
+    }
+  }
+
+  async function openPlayer(file) {
+    if (!file) return
+    state.player.file = file
+    state.player.media = null
+    state.player.quality = 'auto'
+    state.player.duration = Number(file.duration || 0)
+    state.player.position = 0
+    state.player.paused = false
+    buildPlayerPlaylist(file)
+    resetPlayerCanvas()
+    const player = $('#player')
+    const badge = $('#playerBadge')
+    if (badge) badge.textContent = badgeFor(file)
+    if (player) {
+      player.classList.add('show')
+      player.classList.remove('hide-chrome')
+    }
+    state.player.refreshedOnError = false
+    applyPlayerSnapshot({
+      current: { fileId: file.id, title: file.name },
+      duration: state.player.duration,
+      position: 0,
+      paused: false,
+      volume: state.player.volume,
+      speed: state.player.speed,
+    })
+    showPlayerBusy(true)
+    try {
+      const media = await checked(() => invoke('client', 'getMedias', file.id))
+      state.player.media = media
+      updateQualityMenu(media)
+      await startCurrentPlayerUrl()
+    } catch (mediasErr) {
+      // PikPak's /medias endpoint 404s for many files (non-VIP, unsupported
+      // codecs, etc.). Fall back to the download URL, mirroring the C++ player's
+      // mediasFailed -> resolveFileUrl -> fileUrlReady chain.
+      try {
+        const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
+        state.player.media = { preferredUrl: resolved, originalUrl: resolved, renditions: [{ quality: 'Original', url: resolved, category: 'download', transcode: 'none' }] }
+        updateQualityMenu(state.player.media)
+        await startCurrentPlayerUrl()
+      } catch (resolveErr) {
+        closePlayer(true)
+        toast(mediasErr.message || String(mediasErr), false)
+      }
+    } finally {
+      showPlayerBusy(false)
+    }
+  }
+
+  async function playPlayerIndex(index) {
+    if (index < 0 || index >= state.player.playlist.length) return
+    await openPlayer(state.player.playlist[index])
+  }
+
+  function closePlayer(stopRemote = true) {
+    const player = $('#player')
+    if (player) player.classList.remove('show', 'hide-chrome', 'has-frame')
+    state.player.file = null
+    state.player.media = null
+    state.player.position = 0
+    state.player.duration = 0
+    state.player.paused = false
+    state.player.seekDrag = null
+    state.player.seeking = false
+    state.player.framePending = false
+    if (stopRemote) {
+      const stop = invoke('player', 'stop')
+      const tracked = stop.finally(() => {
+        if (state.player.stopPromise === tracked) state.player.stopPromise = null
+      })
+      state.player.stopPromise = tracked
+    }
+  }
+
+  async function togglePlayer() {
+    if (!state.player.file) return
+    try {
+      const snapshot = await checked(() => invoke('player', 'setPaused', !state.player.paused))
+      applyPlayerSnapshot(snapshot)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  async function seekPlayerTo(position) {
+    if (!state.player.file) return
+    setPlayerSeek(position)
+    // Hold off mpv's position events until the seek settles, otherwise the
+    // in-flight time-pos snaps the knob back before mpv jumps.
+    state.player.seeking = true
+    try {
+      const snapshot = await checked(() => invoke('player', 'seek', position))
+      state.player.position = Number(position)
+      setPlayerSeek(position)
+      applyPlayerSnapshot(snapshot)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    } finally {
+      // Release after a short grace so mpv's post-seek time-pos lines up.
+      setTimeout(() => { state.player.seeking = false }, 400)
+    }
+  }
+
+  async function setPlayerVolume(volume) {
+    setPlayerVolumeUI(volume)
+    if (!state.player.file) return
+    try {
+      const snapshot = await checked(() => invoke('player', 'setVolume', state.player.volume))
+      applyPlayerSnapshot(snapshot)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  async function setPlayerSpeed(speed) {
+    setPlayerSpeedUI(speed)
+    if (!state.player.file) return
+    try {
+      const snapshot = await checked(() => invoke('player', 'setSpeed', state.player.speed))
+      applyPlayerSnapshot(snapshot)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  async function setPlayerQuality(key) {
+    state.player.quality = key
+    updateQualityActive()
+    if (!state.player.file) return
+    try {
+      showPlayerBusy(true)
+      await startCurrentPlayerUrl(state.player.position)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    } finally {
+      showPlayerBusy(false)
+      closePlayerMenus()
+    }
+  }
+
+  function closePlayerMenus() {
+    const speed = $('#playerSpeed')
+    const qual = $('#playerQual')
+    if (speed) speed.classList.remove('open')
+    if (qual) qual.classList.remove('open')
+  }
+
+  function togglePlayerMenu(el) {
+    if (!el) return
+    const wasOpen = el.classList.contains('open')
+    closePlayerMenus()
+    if (!wasOpen) el.classList.add('open')
+  }
+
+  function handlePlayerEvent(event) {
+    if (!event || !event.type) return
+    if (event.snapshot) applyPlayerSnapshot(event.snapshot)
+    if (event.type === 'frame-ready') schedulePlayerFrame()
+    else if (event.type === 'error') {
+      // A cached playback URL may have expired; refresh medias once and retry.
+      if (!state.player.refreshedOnError && state.player.file) {
+        state.player.refreshedOnError = true
+        checked(() => invoke('client', 'refreshMedias', state.player.file.id))
+          .then((media) => {
+            if (media) {
+              state.player.media = media
+              updateQualityMenu(media)
+              return startCurrentPlayerUrl()
+            }
+          })
+          .then(() => {}, () => toast(event.message || '播放失败', false))
+      } else {
+        toast(event.message || '播放失败', false)
+      }
+    }
+    else if (event.type === 'eof') {
+      if (state.player.playlistIndex >= 0 && state.player.playlistIndex < state.player.playlist.length - 1) {
+        playPlayerIndex(state.player.playlistIndex + 1)
+      } else {
+        state.player.paused = true
+        setPlayerPlaying(false)
+      }
+    }
+  }
+
+  function bindPlayerControls() {
+    const back = $('#playerBack')
+    if (back) back.onclick = () => closePlayer(true)
+    const pp = $('#playerPP')
+    if (pp) pp.onclick = togglePlayer
+    const big = $('#bigPlay')
+    if (big) big.onclick = togglePlayer
+    const scrim = $('#playerScrim')
+    if (scrim) {
+      scrim.onclick = togglePlayer
+      scrim.ondblclick = toggleFullscreen
+    }
+    const full = $('#playerFull')
+    if (full) full.onclick = toggleFullscreen
+    const prev = $('#playerPrev')
+    if (prev) prev.onclick = () => playPlayerIndex(state.player.playlistIndex - 1)
+    const next = $('#playerNext')
+    if (next) next.onclick = () => playPlayerIndex(state.player.playlistIndex + 1)
+    const back10 = $('#playerBack10')
+    if (back10) back10.onclick = () => seekPlayerTo(Math.max(0, state.player.position - 10))
+    const fwd10 = $('#playerFwd10')
+    if (fwd10) fwd10.onclick = () => seekPlayerTo(Math.min(state.player.duration || 0, state.player.position + 10))
+    const seek = $('#playerSeek')
+    if (seek) {
+      seek.oninput = (e) => {
+        state.player.seeking = true
+        state.player.position = clampPlayerSeekPosition(e.target.value)
+        setPlayerSeek(state.player.position)
+      }
+      seek.onchange = (e) => seekPlayerTo(Number(e.target.value || 0))
+    }
+    const volume = $('#playerVol')
+    if (volume) volume.oninput = (e) => setPlayerVolume(Number(e.target.value || 0))
+    const volBtn = $('#playerVolBtn')
+    if (volBtn) volBtn.onclick = () => setPlayerVolume(state.player.volume > 0 ? 0 : 80)
+    const speedBtn = $('#speedBtn')
+    if (speedBtn) speedBtn.onclick = (e) => {
+      e.stopPropagation()
+      togglePlayerMenu($('#playerSpeed'))
+    }
+    const qualBtn = $('#qualBtn')
+    if (qualBtn) qualBtn.onclick = (e) => {
+      e.stopPropagation()
+      togglePlayerMenu($('#playerQual'))
+    }
+    $$('#speedPop button').forEach((b) => {
+      b.onclick = () => {
+        setPlayerSpeed(Number(b.dataset.speed || b.dataset.sp || 1))
+        closePlayerMenus()
+      }
+    })
+    const list = $('#playerList')
+    if (list) list.onclick = () => {
+      const panel = $('#playerPl')
+      if (panel) panel.classList.toggle('show')
+      const player = $('#player')
+      if (player) player.classList.remove('hide-chrome')
+    }
+    const closeList = $('#plClose')
+    if (closeList) closeList.onclick = () => {
+      const panel = $('#playerPl')
+      if (panel) panel.classList.remove('show')
+    }
+    const more = $('#playerMore')
+    if (more) more.onclick = () => toast('更多播放设置将在后续版本开放')
+    const cc = $('#playerCC')
+    if (cc) cc.onclick = () => toast('字幕加载将在后续版本开放')
+    const pip = $('#playerPip')
+    if (pip) pip.onclick = () => toast('画中画将在后续版本开放')
+    const seekWrap = $('#seekWrap')
+    if (seekWrap) {
+      seekWrap.onpointerdown = beginPlayerSeekPointer
+      seekWrap.onpointermove = movePlayerSeekPointer
+      seekWrap.onpointerup = endPlayerSeekPointer
+      seekWrap.onpointercancel = cancelPlayerSeekPointer
+    }
+    const player = $('#player')
+    if (player) player.onmousemove = () => armPlayerAutohide(true)
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.pseg')) closePlayerMenus()
+    })
+    document.addEventListener('fullscreenchange', () => {
+      const use = $('#playerFull .icon use')
+      if (use) use.setAttribute('href', document.fullscreenElement ? '#i-min' : '#i-max')
+    })
+    document.addEventListener('keydown', handlePlayerKeydown)
+  }
+
+  function armPlayerAutohide(force) {
+    const player = $('#player')
+    if (!player) return
+    clearTimeout(armPlayerAutohide.timer)
+    if (force || state.player.paused) player.classList.remove('hide-chrome')
+    armPlayerAutohide.timer = setTimeout(() => {
+      if (playerVisible() && !state.player.paused) player.classList.add('hide-chrome')
+    }, 2800)
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      const target = $('#player') || document.documentElement
+      if (target.requestFullscreen) target.requestFullscreen()
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen()
+    }
+  }
+
+  function handlePlayerKeydown(e) {
+    if (!playerVisible()) {
+      if (e.key === 'Escape') {
+        $$('.overlay.show').forEach((o) => o.classList.remove('show'))
+        const ctx = $('#ctx')
+        if (ctx) ctx.classList.remove('show')
+      }
+      return
+    }
+    const target = e.target
+    const inField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    if (e.key === 'Escape') {
+      closePlayer(true)
+      e.preventDefault()
+      return
+    }
+    if (inField) return
+    if (e.key === ' ') {
+      togglePlayer()
+      e.preventDefault()
+    } else if (e.key === 'ArrowLeft') {
+      seekPlayerTo(Math.max(0, state.player.position - 10))
+      e.preventDefault()
+    } else if (e.key === 'ArrowRight') {
+      seekPlayerTo(Math.min(state.player.duration || 0, state.player.position + 10))
+      e.preventDefault()
+    } else if (e.key === 'ArrowUp') {
+      setPlayerVolume(Math.min(100, state.player.volume + 10))
+      e.preventDefault()
+    } else if (e.key === 'ArrowDown') {
+      setPlayerVolume(Math.max(0, state.player.volume - 10))
+      e.preventDefault()
+    } else if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen()
+      e.preventDefault()
+    } else if (e.key === 'n' || e.key === 'N') {
+      playPlayerIndex(state.player.playlistIndex + 1)
+    } else if (e.key === 'p' || e.key === 'P') {
+      playPlayerIndex(state.player.playlistIndex - 1)
+    }
+  }
+
+  function openDialog(id) {
+    const dlg = $('#' + id)
+    if (dlg) dlg.classList.add('show')
+  }
+
+ function closeDialogs() {
+   $$('.overlay').forEach((d) => d.classList.remove('show'))
+ }
+
+ // Collect file ids from a shareGet value. Tolerant of several response shapes:
+ //   { files: [{id}, ...] }  |  [{id}, ...]  |  { shares: [{ files: [{id}] }] }
+  function extractShareFileIds(value) {
+     const fromArray = (arr) => (Array.isArray(arr) ? arr.map((f) => f && f.id).filter(Boolean) : [])
+     if (!value) return []
+     if (Array.isArray(value)) return fromArray(value)
+    if (Array.isArray(value.files)) return fromArray(value.files)
+    if (Array.isArray(value.shares)) {
+      const ids = []
+      for (const s of value.shares) {
+        if (s && Array.isArray(s.files)) ids.push(...fromArray(s.files))
+      }
+      return ids
+    }
+     return []
+   }
+
+  function extractShareIdFromLink(text) {
+    const trimmed = (text || '').trim()
+    if (!trimmed) return ''
+    let url = null
+    try {
+      url = new URL(trimmed)
+    } catch {
+      url = null
+    }
+    if (url) {
+      const fromQuery = (url.searchParams.get('share_id') || url.searchParams.get('id') || '').trim()
+      if (fromQuery) return fromQuery
+      const parts = url.pathname.split('/').filter(Boolean)
+      for (let i = 0; i + 1 < parts.length; i++) {
+        if (parts[i] === 's') return decodeURIComponent(parts[i + 1]).trim()
+      }
+    }
+    let match = trimmed.match(/(?:share_id|id)=([A-Za-z0-9_-]+)/i)
+    if (match) return match[1]
+    match = trimmed.match(/\/s\/([A-Za-z0-9_-]+)/i)
+    return match ? match[1] : ''
+  }
+
+  function extractSharePassCodeFromLink(text) {
+    const trimmed = (text || '').trim()
+    if (!trimmed) return ''
+    let url = null
+    try {
+      url = new URL(trimmed)
+    } catch {
+      url = null
+    }
+    if (url) {
+      for (const key of ['pass_code', 'passcode', 'pwd', 'code']) {
+        const value = (url.searchParams.get(key) || '').trim()
+        if (value) return value
+      }
+    }
+    const match = trimmed.match(/(?:pass_code|passcode|pwd|code)=([A-Za-z0-9_-]+)/i)
+    return match ? match[1] : ''
+  }
+
+  function shareInputFromFields(urlText, passText) {
+    const raw = (urlText || '').trim()
+    const typedPass = (passText || '').trim()
+    return {
+      id: extractShareIdFromLink(raw) || raw,
+      pass: typedPass || extractSharePassCodeFromLink(raw),
+    }
+  }
+
+  function toggleSaveShareBtn(show) {
+    const btn = $('#saveShareBtn')
+    if (!btn) return
+   btn.hidden = !show
+   btn.style.display = show ? '' : 'none'
+ }
+
+  // Folder picker: resolves to a chosen folder id ('' for root) or rejects on cancel.
+  function pickFolder(title) {
+    return new Promise(async (resolve, reject) => {
+      const titleEl = $('#folderPickTitle')
+      if (titleEl) titleEl.textContent = title || '选择目标文件夹'
+      const listEl = $('#folderList')
+      if (!listEl) { reject(new Error('文件夹选择器不可用')); return }
+      listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">正在加载…</div>'
+      let folders = []
+      try {
+        const page = await checked(() => invoke('client', 'listFiles', '', ''))
+        const files = (page && page.files) || []
+        folders = files.filter(isFolder)
+      } catch (err) {
+        listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">加载失败</div>'
+      }
+      listEl.innerHTML = folders.length
+        ? folders.map((f) => `<div class="fitem" data-id="${esc(f.id)}">${icon('folder')}<span>${esc(f.name)}</span></div>`).join('')
+        : '<div class="fitem" style="color:var(--muted)">没有子文件夹</div>'
+      const closeClosers = []
+      const cleanup = () => {
+        closeClosers.forEach((fn) => fn())
+      }
+      const done = (val) => { cleanup(); closeDialogs(); resolve(val) }
+      const cancel = () => { cleanup(); closeDialogs(); reject(new Error('cancelled')) }
+      $$('[data-id]', listEl).forEach((el) => {
+        const onClick = () => done(el.dataset.id)
+        el.onclick = onClick
+      })
+      const rootBtn = $('#folderPickRoot')
+      if (rootBtn) {
+        const onRoot = () => done('')
+        rootBtn.onclick = onRoot
+        closeClosers.push(() => { rootBtn.onclick = null })
+      }
+      $$('[data-close]', $('#dlg-folder') || document).forEach((el) => {
+        const onClose = () => cancel()
+        el.addEventListener('click', onClose)
+        closeClosers.push(() => el.removeEventListener('click', onClose))
+      })
+      openDialog('dlg-folder')
+    })
+  }
+
+  async function moveOrCopy(file, op) {
+    try {
+      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到')
+      await runMutation(
+        () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
+        loadFiles,
+        op === 'move' ? '已移动' : '已复制'
+      )
+    } catch (err) {
+      // pickFolder rejects on cancel; silently ignore those. Surface real errors.
+      if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
+    }
+  }
+
+  function openContext(x, y, file) {
+    const ctx = $('#ctx')
+    if (!ctx || !file) return
+    const trash = state.mode === 'trash'
+    const image = isImage(file)
+    const video = isVideo(file)
+    const media = image || video
+    const actions = trash
+      ? [
+        ['restore', '恢复', () => runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, '已恢复')],
+        ['trash', '彻底删除', () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除'), true],
+      ]
+      : [
+        [isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)],
+        ...(!isFolder(file) ? [['download', '下载', () => queueDownload(file)]] : []),
+       ['edit', '重命名', () => {
+         const input = $('#rnName')
+         if (input) input.value = file.name
+         openDialog('dlg-rename')
+       }],
+        ['move', '移动到…', () => moveOrCopy(file, 'move')],
+        ['copy', '复制到…', () => moveOrCopy(file, 'copy')],
+       ['star', file.starred ? '取消收藏' : '收藏', () => runMutation(() => invoke('client', 'starFile', file.id, !file.starred), loadFiles, file.starred ? '已取消收藏' : '已收藏')],
+        ['share', '创建分享', () => openDialog('dlg-share')],
+        ['trash', '移到回收站', () => runMutation(() => invoke('client', 'trashFile', file.id), loadFiles, '已移至回收站'), true],
+      ]
+    ctx.innerHTML = actions.map(([i, t, _fn, danger]) => `<button class="${danger ? 'danger' : ''}" data-action="${esc(t)}">${icon(i)}${esc(t)}</button>`).join('')
+    actions.forEach(([, t, fn], i) => {
+      const b = ctx.children[i]
+      if (b) b.onclick = () => {
+        ctx.classList.remove('show')
+        fn()
+      }
+    })
+    ctx.style.left = `${Math.min(x, window.innerWidth - 230)}px`
+    ctx.style.top = `${Math.min(y, window.innerHeight - 240)}px`
+    ctx.classList.add('show')
+  }
+
+  function bindControls() {
+    resetInteractiveNodes()
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#ctx')) {
+        const ctx = $('#ctx')
+        if (ctx) ctx.classList.remove('show')
+      }
+    })
+    $$('.nav-item[data-nav]').forEach((n) => {
+      n.onclick = (e) => {
+        e.preventDefault()
+        setMode(n.dataset.nav)
+      }
+    })
+    const up = $('#upBtn')
+    if (up) up.onclick = () => {
+      if (state.crumbs.length <= 1) return
+      rememberFolderView()
+      state.crumbs.pop()
+      state.parentId = state.crumbs[state.crumbs.length - 1].id
+      loadFiles({ preferCache: true })
+    }
+    const refresh = $('#refreshBtn')
+    if (refresh) refresh.onclick = () => {
+      if (state.mode === 'files') loadFiles({ force: true })
+      else setMode(state.mode)
+    }
+    let searchTimer = null
+    function runSearch(q) {
+      if (!q) { state.searchResults = null; renderFiles(); return }
+      checked(() => invoke('client', 'search', q, 100, 0)).then((res) => {
+        // Only apply if the query is still current.
+        if (state.query.trim().toLowerCase() !== q.trim().toLowerCase()) return
+        state.searchResults = (res && res.files) ? res.files : []
+        renderFiles()
+      }).catch(() => { state.searchResults = []; renderFiles() })
+    }
+    const search = $('#searchInput')
+    if (search) search.oninput = () => {
+      state.query = search.value
+      const clear = $('#searchClear')
+      if (clear) clear.hidden = !state.query
+      if (!state.query.trim()) { state.searchResults = null; renderFiles() }
+      else { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(state.query), 280) }
+    }
+    const clear = $('#searchClear')
+    if (clear) clear.onclick = () => {
+      state.query = ''
+      state.searchResults = null
+      if (search) search.value = ''
+      clear.hidden = true
+      renderFiles()
+    }
+    const viewSeg = $('#viewSeg')
+    if (viewSeg) viewSeg.onclick = (e) => {
+      const b = e.target.closest('[data-view]')
+      if (!b) return
+      state.layout = b.dataset.view
+      $$('#viewSeg button').forEach((x) => x.classList.toggle('active', x === b))
+      renderFiles()
+    }
+    const sort = $('#sortBtn')
+    if (sort) sort.onclick = () => {
+      const choices = [
+        ['modified', '修改时间'],
+        ['name', '文件名'],
+        ['size', '大小'],
+      ]
+      const idx = choices.findIndex(([key]) => key === state.sort)
+      const next = choices[(idx + 1) % choices.length]
+      state.sort = next[0]
+      const label = $('#sortLabel')
+      if (label) label.textContent = next[1]
+      renderFiles()
+    }
+    const upload = $('#uploadBtn')
+    if (upload) upload.onclick = () => {
+      runMutation(async () => {
+        const localPath = await checked(() => invoke('transfers', 'pickUploadFile'))
+        if (!localPath) return { ok: false, reason: '未选择上传文件' }
+        return invoke('transfers', 'uploadFile', localPath, state.parentId)
+      }, async () => {
+        await loadTransfers()
+        setMode('transfers')
+      }, '已加入上传队列')
+    }
+    const transferFloatChip = $('#transferFloatChip')
+    if (transferFloatChip) transferFloatChip.onclick = () => {
+      state.transferFloatOpen = true
+      renderTransferFloat()
+    }
+    const transferFloatClose = $('#transferFloatClose')
+    if (transferFloatClose) transferFloatClose.onclick = () => {
+      state.transferFloatOpen = false
+      renderTransferFloat()
+    }
+    const transferFloatCollapse = $('#transferFloatCollapse')
+    if (transferFloatCollapse) transferFloatCollapse.onclick = () => {
+      state.transferFloatOpen = false
+      renderTransferFloat()
+    }
+    $$('[data-transfer-float-tab]').forEach((button) => {
+      button.onclick = () => {
+        state.transferFloatTab = button.dataset.transferFloatTab || 'down'
+        state.transferFloatOpen = true
+        renderTransferFloat()
+      }
+    })
+    const newFolder = $('#newFolderBtn')
+    if (newFolder) newFolder.onclick = () => {
+      const input = $('#nfName')
+      if (input) input.value = ''
+      openDialog('dlg-newfolder')
+      setTimeout(() => input && input.focus(), 40)
+    }
+    const create = $('#nfCreate')
+    if (create) create.onclick = () => {
+      const name = ($('#nfName') && $('#nfName').value.trim()) || '未命名文件夹'
+      closeDialogs()
+      runMutation(() => invoke('client', 'createFolder', name, state.parentId), loadFiles, `已创建：${name}`)
+    }
+    const nfName = $('#nfName')
+    if (nfName) nfName.onkeydown = (e) => {
+      if (e.key === 'Enter') create && create.click()
+    }
+    const saveRename = $('#rnSave')
+    if (saveRename) saveRename.onclick = () => {
+      const file = selectedFile()
+      const name = ($('#rnName') && $('#rnName').value.trim()) || (file && file.name)
+      if (!file || !name) return
+      closeDialogs()
+      runMutation(() => invoke('client', 'renameFile', file.id, name), loadFiles, '已重命名')
+    }
+    const rnName = $('#rnName')
+    if (rnName) rnName.onkeydown = (e) => {
+      if (e.key === 'Enter') saveRename && saveRename.click()
+    }
+    const shareCreate = $('#shCreate')
+    if (shareCreate) shareCreate.onclick = () => {
+      const file = selectedFile()
+      if (!file) return
+      const pass = ($('#shPass') && $('#shPass').value.trim()) || ''
+      const days = Number(($('#shExpire') && $('#shExpire').value) || 7)
+      closeDialogs()
+      runMutation(() => invoke('client', 'shareCreate', [file.id], pass, days), loadShares, '已创建分享')
+    }
+    const addTask = $('#addTaskBtn')
+    if (addTask) addTask.onclick = () => {
+      const input = $('#taskInput')
+      const url = input && input.value.trim()
+      if (!url) return
+      input.value = ''
+      runMutation(() => invoke('client', 'offlineAdd', url, state.parentId), loadTasks, '已添加离线任务')
+    }
+    const taskInput = $('#taskInput')
+    if (taskInput) taskInput.onkeydown = (e) => {
+      if (e.key === 'Enter') addTask && addTask.click()
+    }
+    const clearTasks = $('#clearTasksBtn')
+    if (clearTasks) clearTasks.onclick = () => runMutation(() => invoke('client', 'clearTasks'), loadTasks, '已清除任务')
+    const refreshTasks = $('#refreshTasksBtn')
+    if (refreshTasks) refreshTasks.onclick = loadTasks
+    const refreshShares = $('#refreshSharesBtn')
+    if (refreshShares) refreshShares.onclick = loadShares
+   const openShare = $('#openShareBtn')
+   if (openShare) openShare.onclick = () => {
+     const shareInput = shareInputFromFields(
+       ($('#openShareUrl') && $('#openShareUrl').value) || '',
+       ($('#openSharePass') && $('#openSharePass').value) || ''
+     )
+     if (!shareInput.id) return
+      runMutation(async () => {
+        const res = await invoke('client', 'shareGet', shareInput.id, shareInput.pass)
+        if (!res || !res.ok) return res
+        // Capture the opened share so shareSave can reuse its id/pass/file ids.
+        const value = res.value
+        if (value && value.ok === false) return { ok: false, reason: value.error || '分享内容解析失败' }
+        const shares = value && Array.isArray(value.shares) ? value.shares : (Array.isArray(value) ? value : [])
+        const fileIds = extractShareFileIds(value)
+        const opened = shares[0] || {}
+        state.openedShare = {
+          id: opened.id || shareInput.id,
+          pass: opened.passCode != null ? opened.passCode : shareInput.pass,
+          fileIds,
+        }
+        toggleSaveShareBtn(true)
+        return res
+      }, loadShares, '已打开分享')
+   }
+    const saveShare = $('#saveShareBtn')
+    if (saveShare) saveShare.onclick = async () => {
+      const opened = state.openedShare
+      if (!opened) return
+      if (!opened.fileIds || !opened.fileIds.length) {
+        toast('未获取到分享文件列表', false)
+        return
+      }
+      try {
+        const dest = await pickFolder('保存到')
+        await runMutation(
+          () => invoke('client', 'shareSave', opened.id, opened.pass, opened.fileIds, dest),
+          loadShares,
+          '已保存分享'
+        )
+      } catch (err) {
+        if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
+      }
+    }
+    const emptyTrash = $('#emptyTrashBtn')
+    if (emptyTrash) emptyTrash.onclick = () => {
+      runMutation(() => invoke('client', 'deleteFiles', state.trash.map((f) => f.id)), loadTrash, '已清空回收站')
+    }
+    $$('[data-close]').forEach((b) => {
+      b.onclick = closeDialogs
+    })
+    $$('.overlay').forEach((o) => {
+      o.onmousedown = (e) => {
+        if (e.target === o) o.classList.remove('show')
+      }
+    })
+    bindPlayerControls()
+  }
+
+  function resetInteractiveNodes() {
+    const ids = [
+      'upBtn', 'refreshBtn', 'newFolderBtn', 'uploadBtn', 'nfCreate', 'nfName',
+      'rnSave', 'rnName', 'shCreate', 'moveConfirm', 'searchInput', 'searchClear',
+      'viewSeg', 'sortBtn', 'addTaskBtn', 'taskInput', 'clearTasksBtn',
+     'refreshTasksBtn', 'refreshSharesBtn', 'openShareBtn', 'emptyTrashBtn',
+      'folderPickRoot', 'saveShareBtn',
+     'playerBack', 'playerPP', 'bigPlay', 'playerScrim', 'playerFull',
+      'playerPrev', 'playerNext', 'playerBack10', 'playerFwd10', 'playerSeek',
+      'playerVol', 'playerVolBtn', 'speedBtn', 'qualBtn', 'playerList',
+      'plClose', 'playerMore', 'playerCC', 'playerPip', 'seekWrap',
+    ]
+    for (const id of ids) {
+      const el = $('#' + id)
+      if (el && el.parentNode) el.parentNode.replaceChild(el.cloneNode(true), el)
+    }
+    $$('[data-close]').forEach((el) => {
+      if (el.parentNode) el.parentNode.replaceChild(el.cloneNode(true), el)
+    })
+  }
+
+  function start() {
+    bindControls()
+    if (window.pikpak && typeof window.pikpak.onTransfersChanged === 'function') {
+      window.pikpak.onTransfersChanged((snapshots) => {
+        state.transfers = (snapshots || []).map(normalizeTransfer)
+        if (state.mode === 'transfers') renderTransfers()
+        else {
+          renderBadges()
+          renderTransferFloat()
+        }
+      })
+    }
+    if (window.pikpak && typeof window.pikpak.onPlayerEvent === 'function') {
+      window.pikpak.onPlayerEvent(handlePlayerEvent)
+    }
+    // Probe native player availability once; store for UI gating.
+    checked(() => invoke('player', 'available')).then((available) => {
+      state.player.available = !!available
+    }).catch(() => { state.player.available = false })
+    // Pull an initial player snapshot (event-push is the canonical path, but a
+    // one-shot pull seeds state before the first event arrives).
+    checked(() => invoke('player', 'snapshot')).then((snapshot) => {
+      if (snapshot) applyPlayerSnapshot(snapshot)
+    }).catch(() => {})
+    loadAccountSummary()
+    renderTransfers()
+    renderTransferFloat()
+    setMode('files')
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start)
+  } else {
+    start()
+  }
+})()

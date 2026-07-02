@@ -1,0 +1,35 @@
+# Build output
+build/
+build-*/
+
+# Vendored native dependencies
+third_party/mpv/
+
+# Secrets — PikPak client credentials (never commit)
+src/api/Secrets.h
+
+# Official installer binary (freely downloadable; too large to track)
+official_PikPak.exe
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.user.*
+CMakeSettings.json
+*.swp
+*~
+
+# OS cruft
+Thumbs.db
+desktop.ini
+
+# Local-only runtime files
+*.ini.local
+
+# Subagent-driven dev scratch (briefs/reports/diffs)
+.superpowers/
+
+# Claude Code local settings
+.claude/

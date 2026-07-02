@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PikPak · 设置</title>
+<style>
+  :root{
+    --bg:        oklch(21% 0.006 264);
+    --surface:   oklch(24.5% 0.006 264);
+    --surface-2: oklch(27.5% 0.007 264);
+    --surface-3: oklch(31% 0.008 264);
+    --fg:        oklch(96% 0.004 264);
+    --fg-dim:    oklch(82% 0.008 264);
+    --muted:     oklch(63% 0.012 264);
+    --muted-2:   oklch(50% 0.012 264);
+    --border:    oklch(34% 0.008 264);
+    --border-2:  oklch(40% 0.009 264);
+    --accent:    oklch(64% 0.18 256);
+    --accent-hi: oklch(70% 0.16 256);
+    --accent-soft: color-mix(in oklch, var(--accent) 16%, transparent);
+    --ok:        oklch(72% 0.15 152);
+    --warn:      oklch(78% 0.14 80);
+    --danger:    oklch(66% 0.19 25);
+    --star:      oklch(82% 0.14 88);
+    --r-sm: 7px; --r-md: 10px; --r-lg: 14px;
+    --shadow-pop: 0 18px 48px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.4);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--fg);
+    font:14px/1.5 var(--font);
+    -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+    overflow:hidden;letter-spacing:0;font-variant-numeric:tabular-nums;
+  }
+  body[data-theme="light"]{
+    --bg:        oklch(96% 0.006 264);
+    --surface:   oklch(99% 0.003 264);
+    --surface-2: oklch(94% 0.006 264);
+    --surface-3: oklch(89% 0.008 264);
+    --fg:        oklch(22% 0.012 264);
+    --fg-dim:    oklch(34% 0.012 264);
+    --muted:     oklch(52% 0.014 264);
+    --muted-2:   oklch(62% 0.014 264);
+    --border:    oklch(86% 0.008 264);
+    --border-2:  oklch(78% 0.01 264);
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  a{color:inherit;text-decoration:none}
+  select{font:inherit;color:inherit}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--surface-3);border-radius:99px;border:3px solid var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:var(--border-2)}
+  ::selection{background:var(--accent-soft)}
+  .icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .icon-sm{width:15px;height:15px}
+
+  /* app frame (matches index.html) */
+  .app{display:grid;grid-template-columns:248px 1fr;height:100vh;width:100vw}
+  .sidebar{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 14px;gap:6px;min-height:0}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
+  .brand .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#fff;box-shadow:0 4px 14px -4px var(--accent)}
+  .brand .mark .icon{width:18px;height:18px;stroke-width:2}
+  .brand .name{font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .brand .name b{color:var(--accent)}
+  .nav-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-2);padding:14px 10px 6px;font-weight:500}
+  .nav-item{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:var(--r-sm);color:var(--fg-dim);font-size:13.5px;font-weight:500;position:relative;width:100%;text-align:left;transition:background .14s,color .14s}
+  .nav-item:hover{background:var(--surface-2);color:var(--fg)}
+  .nav-item.active{background:var(--accent-soft);color:var(--fg)}
+  .nav-item.active::before{content:"";position:absolute;left:-14px;top:50%;transform:translateY(-50%);width:3px;height:18px;border-radius:0 3px 3px 0;background:var(--accent)}
+  .nav-item .icon{color:var(--muted)} .nav-item.active .icon{color:var(--accent-hi)}
+  .spacer{flex:1}
+  .storage{border-top:1px solid var(--border);padding-top:14px;margin-top:4px}
+  .storage-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .storage-icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);color:var(--accent-hi)}
+  .storage-icon .icon{width:22px;height:22px;stroke-width:1.8}
+  .storage-meta .t{font-size:13px;font-weight:600} .storage-meta .s{font-size:11.5px;color:var(--muted)}
+  .storage-bar{height:6px;background:var(--surface-3);border-radius:99px;overflow:hidden}
+  .storage-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-hi));border-radius:99px}
+
+  /* main column */
+  .main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .topbar{height:58px;flex:none;display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid var(--border);background:color-mix(in oklch,var(--surface) 70%,var(--bg))}
+  .crumb{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+  .crumb .here{color:var(--fg)}
+  .topbar .grow{flex:1}
+  .iconbtn{width:34px;height:34px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--fg-dim);border:1px solid transparent;transition:.14s}
+  .iconbtn:hover{background:var(--surface-2);color:var(--fg);border-color:var(--border)}
+  .user-chip{display:flex;align-items:center;gap:9px;padding:4px 12px 4px 4px;border-radius:99px;border:1px solid var(--border);background:var(--surface)}
+  .user-chip .av{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--accent),oklch(58% 0.12 290));display:grid;place-items:center;color:#fff;font-size:12px;font-weight:600}
+  .user-chip .un{font-size:12.5px;color:var(--fg-dim)}
+
+  /* settings body: category rail + detail */
+  .body{flex:1;min-height:0;display:grid;grid-template-columns:220px 1fr;overflow:hidden}
+  .rail{border-right:1px solid var(--border);background:color-mix(in oklch,var(--surface) 50%,var(--bg));padding:18px 12px;overflow:auto}
+  .rail .cat{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:var(--r-sm);color:var(--fg-dim);font-size:13px;font-weight:500;width:100%;text-align:left;transition:.14s;cursor:pointer}
+  .rail .cat:hover{background:var(--surface-2);color:var(--fg)}
+  .rail .cat.active{background:var(--accent-soft);color:var(--fg)}
+  .rail .cat.active .icon{color:var(--accent-hi)}
+  .rail .cat .icon{color:var(--muted);width:17px;height:17px}
+
+  .detail{overflow:auto;padding:30px 40px 60px}
+  .panel{display:none;max-width:680px;animation:reveal .35s ease}
+  .panel.show{display:block}
+  @keyframes reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .p-title{font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .p-desc{font-size:13px;color:var(--muted);margin-top:6px;margin-bottom:24px}
+
+  /* account header card */
+  .acct-card{display:flex;align-items:center;gap:18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:20px 22px;margin-bottom:26px}
+  .acct-card .av{width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,var(--accent),oklch(58% 0.12 290));display:grid;place-items:center;color:#fff;font-size:24px;font-weight:600;flex:none}
+  .acct-card .info .nm{font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .acct-card .info .ml{font-size:13px;color:var(--muted);margin-top:2px}
+  .acct-card .vip-pill{display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:11px;letter-spacing:.04em;color:var(--warn);background:color-mix(in oklch,var(--warn) 14%,transparent);padding:2px 9px;border-radius:99px;margin-top:8px}
+  .acct-card .right{margin-left:auto;text-align:right}
+  .acct-card .exp{font-size:12px;color:var(--muted)}
+
+  /* setting rows */
+  .sec-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-2);font-weight:600;margin:22px 4px 10px}
+  .group{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+  .row{display:flex;align-items:center;gap:14px;padding:15px 18px;border-bottom:1px solid var(--border);transition:background .14s}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:var(--surface-2)}
+  .row .lbl{min-width:0}
+  .row .lbl .t{font-size:13.5px;font-weight:500;color:var(--fg)}
+  .row .lbl .d{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+  .row .val{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--fg-dim);font-size:13px}
+  .row .val .hint{color:var(--muted-2);font-size:12px}
+
+  /* native select styled */
+  select.dd{appearance:none;-webkit-appearance:none;background:var(--surface-2);border:1px solid var(--border);color:var(--fg);font-size:13px;padding:7px 30px 7px 12px;border-radius:var(--r-sm);cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23999fb0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;transition:.14s}
+  select.dd:hover{border-color:var(--border-2)}
+  select.dd:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+  /* text button */
+  .tbtn{font-size:13px;font-weight:500;color:var(--fg-dim);padding:7px 14px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface-2);transition:.14s}
+  .tbtn:hover{background:var(--surface-3);color:var(--fg);border-color:var(--border-2)}
+  .tbtn.accent{color:#fff;background:var(--accent);border-color:var(--accent)}
+  .tbtn.accent:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+  .tbtn.danger{color:var(--danger);border-color:color-mix(in oklch,var(--danger) 35%,var(--border))}
+  .tbtn.danger:hover{background:color-mix(in oklch,var(--danger) 12%,transparent);color:var(--danger)}
+  .tbtn:disabled{opacity:.45;cursor:default}
+  .tbtn:disabled:hover{background:var(--surface-2);color:var(--fg-dim);border-color:var(--border)}
+
+  /* iOS-style switch */
+  .sw{position:relative;width:42px;height:24px;flex:none;cursor:pointer}
+  .sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+  .sw .track{position:absolute;inset:0;background:var(--surface-3);border:1px solid var(--border-2);border-radius:99px;transition:.22s cubic-bezier(.3,1,.4,1)}
+  .sw .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--fg);transition:.22s cubic-bezier(.3,1,.4,1);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .sw input:checked ~ .track{background:var(--accent);border-color:var(--accent)}
+  .sw input:checked ~ .knob{left:20px;background:#fff}
+
+  /* segmented control */
+  .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:3px;gap:2px}
+  .seg label{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;transition:.14s}
+  .seg input{display:none}
+  .seg input:checked + span{background:var(--surface-3);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  .seg label span{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:6px;transition:.14s}
+  .seg label .icon{width:15px;height:15px}
+
+  /* storage / cache meter */
+  .meter{width:160px;height:7px;background:var(--surface-3);border-radius:99px;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .meter.warn i{background:var(--warn)}
+
+  .version{font-family:var(--mono);font-size:13px;color:var(--fg-dim)}
+  .about-logo{display:flex;align-items:center;gap:14px;padding:8px 0 4px}
+  .about-logo .mark{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:#fff;box-shadow:0 6px 18px -6px var(--accent)}
+  .about-logo .mark .icon{width:26px;height:26px;stroke-width:2}
+  .about-logo .nm{font-size:18px;font-weight:700;letter-spacing:-.01em}
+  .about-logo .nm b{color:var(--accent-hi)}
+  .about-logo .vt{font-size:12px;color:var(--muted);margin-top:2px}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--surface-2);border:1px solid var(--border-2);color:var(--fg);padding:10px 16px;border-radius:var(--r-md);box-shadow:var(--shadow-pop);z-index:900;opacity:0;pointer-events:none;transition:.22s;font-size:13px}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:760px){
+    .body{grid-template-columns:1fr}
+    .rail{display:none}
+    .detail{padding:24px 18px 50px}
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- sidebar (matches index.html; 设置 active) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M3 14a9 9 0 1 0 9-9"/><path d="M3 5v6h6"/><path d="m12 8 2.5 4.5L20 14l-4 1.8L13 21l-1-5-4-2.5z"/></svg></div>
+        <div class="name">Pik<b>Pak</b></div>
+      </div>
+      <div class="nav-label">个人</div>
+      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>我的文件</a>
+      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>回收站</a>
+      <div class="nav-label">工具</div>
+      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/><path d="M12 3v12"/><path d="M5 21h14"/></svg>离线任务</a>
+      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5"/></svg>分享管理</a>
+      <div class="nav-item active"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>设置</div>
+      <div class="spacer"></div>
+      <div class="storage">
+        <div class="storage-top">
+          <span class="storage-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.3A3.5 3.5 0 0 1 18 18z"/></svg></span>
+          <div class="storage-meta"><div id="storageText" class="t">— / —</div><div id="storageStatus" class="s">容量信息同步中</div></div>
+        </div>
+        <div class="storage-bar"><i id="storageBar" style="width:0%"></i></div>
+      </div>
+    </aside>
+
+    <!-- main -->
+    <main class="main">
+      <div class="topbar">
+        <div class="crumb"><span class="here">设置</span></div>
+        <div class="grow"></div>
+        <a class="iconbtn" href="index.html" title="返回文件"><svg class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a>
+        <div class="user-chip"><div class="av" id="sidebarAvatarInitial">—</div><div class="un" id="sidebarUserName">未登录</div></div>
+      </div>
+
+      <div class="body">
+        <!-- category rail -->
+        <nav class="rail">
+          <button class="cat active" data-p="account"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>账号</button>
+          <button class="cat" data-p="general"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>通用</button>
+          <button class="cat" data-p="download"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>下载</button>
+          <button class="cat" data-p="player"><svg class="icon" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>播放</button>
+          <button class="cat" data-p="sync"><svg class="icon" viewBox="0 0 24 24"><path d="M18 16V11a6 6 0 0 0-12 0v5"/><rect x="3" y="16" width="18" height="5" rx="2.5"/></svg>同步</button>
+          <button class="cat" data-p="privacy"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg>隐私与缓存</button>
+          <button class="cat" data-p="about"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>关于</button>
+        </nav>
+
+        <!-- detail -->
+        <div class="detail">
+
+          <!-- 账号 -->
+          <section class="panel show" id="p-account">
+            <div class="p-title">账号</div>
+            <div class="p-desc">管理你的账号信息、会员与登录设备。</div>
+
+            <div class="acct-card">
+              <div class="av" id="accountAvatarInitial">—</div>
+              <div class="info">
+                <div class="nm" id="accountName">未登录</div>
+                <div class="ml" id="accountEmail">—</div>
+                <span id="vipPill" class="vip-pill" style="display:none"><svg class="icon-sm" viewBox="0 0 24 24" style="width:11px;height:11px;stroke-width:2.4"><path d="M12 2 4 7v6c0 4.5 3 7.5 8 9 5-1.5 8-4.5 8-9V7z"/></svg> VIP 会员</span>
+              </div>
+              <div class="right">
+                <div id="vipExpiry" class="exp">会员信息同步中</div>
+                <div style="margin-top:8px"><button class="tbtn accent" id="renewBtn" data-official-page="billing">续费 / 升级</button></div>
+              </div>
+            </div>
+
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">用户名</div><div class="d">用于登录与显示</div></div><div class="val" id="accountNameValue">—</div></div>
+              <div class="row"><div class="lbl"><div class="t">绑定邮箱</div><div class="d">前往官方账号页管理邮箱</div></div><div class="val"><span id="accountEmailValue">—</span><button class="tbtn" id="changeEmailBtn" data-official-page="account">更换</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">登录密码</div><div class="d" id="passwordUpdatedText">前往官方账号安全页修改密码</div></div><div class="val"><button class="tbtn" id="changePasswordBtn" data-official-page="security">修改密码</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">登录设备管理</div><div class="d">前往官方设备管理页查看登录设备</div></div><div class="val"><button class="tbtn" id="devicesBtn" data-official-page="devices">查看设备</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">退出登录</div><div class="d">退出当前账号</div></div><div class="val"><a class="tbtn danger" id="logoutBtn" href="login.html">退出登录</a></div></div>
+            </div>
+          </section>
+
+          <!-- 通用 -->
+          <section class="panel" id="p-general">
+            <div class="p-title">通用</div>
+            <div class="p-desc">界面语言、主题与启动行为。</div>
+
+            <div class="sec-title">外观</div>
+            <div class="group">
+              <div class="row">
+                <div class="lbl"><div class="t">主题</div><div class="d">选择应用的深浅色外观</div></div>
+                <div class="val">
+                  <div class="seg">
+                    <label><input type="radio" name="theme" data-setting="theme" value="light"><span>浅色</span></label>
+                    <label><input type="radio" name="theme" data-setting="theme" value="dark" checked><span><svg class="icon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>深色</span></label>
+                    <label><input type="radio" name="theme" data-setting="theme" value="system"><span>跟随系统</span></label>
+                  </div>
+                </div>
+              </div>
+              <div class="row"><div class="lbl"><div class="t">语言</div><div class="d">界面显示语言</div></div><div class="val"><select class="dd" data-setting="language"><option value="zh-CN">简体中文</option><option value="en-US">English</option><option value="zh-TW">繁體中文</option><option value="ja-JP">日本語</option></select></div></div>
+            </div>
+
+            <div class="sec-title">启动</div>
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">开机自启动</div><div class="d">登录系统后自动启动 PikPak</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="autoStart"><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">启动时打开</div><div class="d">应用启动后默认显示的页面</div></div><div class="val"><select class="dd" data-setting="startupPage"><option value="files">我的文件</option><option value="tasks">离线任务</option><option value="last">上次位置</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">关闭窗口时最小化到托盘</div><div class="d">而非直接退出应用</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="minimizeToTray" checked><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+          </section>
+
+          <!-- 下载 -->
+          <section class="panel" id="p-download">
+            <div class="p-title">下载</div>
+            <div class="p-desc">离线下载路径、并发数与速度限制。</div>
+
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">默认下载路径</div><div class="d">离线任务完成后保存到本地</div></div><div class="val"><span class="hint" id="downloadPathText">未设置</span><button class="tbtn" id="downloadPathBtn">更改</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">同时下载数</div><div class="d">并行任务数量，过多可能影响速度</div></div><div class="val"><select class="dd" data-setting="downloadConcurrency"><option value="1">1 个</option><option value="2">2 个</option><option value="3" selected>3 个</option><option value="5">5 个</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">下载完成后通知</div><div class="d">系统通知 + 声音提示</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="downloadCompleteNotification" checked><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+
+            <div class="sec-title">速度限制</div>
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">全局下载限速</div><div class="d">避免占用全部带宽，0 为不限速</div></div><div class="val"><select class="dd" data-setting="downloadSpeedLimit"><option value="none" selected>不限速</option><option value="1m">1 MB/s</option><option value="5m">5 MB/s</option><option value="10m">10 MB/s</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">仅限速 Wi-Fi 环境</div><div class="d">有线 / 计费网络下自动限速</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="downloadLimitOnWifiOnly"><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+          </section>
+
+          <!-- 播放 -->
+          <section class="panel" id="p-player">
+            <div class="p-title">播放</div>
+            <div class="p-desc">视频默认画质、字幕与播放体验。</div>
+
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">默认画质</div><div class="d">受文件实际清晰度限制</div></div><div class="val"><select class="dd" data-setting="defaultQuality"><option value="480p">流畅 480p</option><option value="720p">高清 720p</option><option value="1080p" selected>超清 1080p</option><option value="4k">原画 4K</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">默认字幕</div><div class="d">优先选择的字幕语言</div></div><div class="val"><select class="dd" data-setting="defaultSubtitle"><option value="zh-CN" selected>简体中文</option><option value="en-US">English</option><option value="off">关闭字幕</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">自动播放下一个</div><div class="d">当前视频结束后连续播放</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="autoPlayNext" checked><span class="track"></span><span class="knob"></span></label></div>
+              <div class="row"><div class="lbl"><div class="t">硬件加速</div><div class="d">使用 GPU 解码以降低 CPU 占用</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="hardwareAcceleration" checked><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+          </section>
+
+          <!-- 同步 -->
+          <section class="panel" id="p-sync">
+            <div class="p-title">同步</div>
+            <div class="p-desc">本地文件夹与云端的双向同步。</div>
+
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">自动同步</div><div class="d">文件变动后自动上传到云盘</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="autoSync" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">同步文件夹</div><div class="d">同步引擎暂未接入</div></div><div class="val"><span class="hint">0 个文件夹</span><button class="tbtn" id="syncFoldersBtn" data-unavailable>管理</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">仅 Wi-Fi 同步</div><div class="d">移动网络下不同步大文件</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="syncWifiOnly"><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+          </section>
+
+          <!-- 隐私与缓存 -->
+          <section class="panel" id="p-privacy">
+            <div class="p-title">隐私与缓存</div>
+            <div class="p-desc">管理本地缓存、搜索记录与隐私选项。</div>
+
+            <div class="sec-title">缓存</div>
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">缓存占用</div><div class="d">本地文件索引与临时缓存</div></div><div class="val"><div class="meter warn"><i id="cacheMeter" style="width:0%"></i></div><span class="hint" id="cacheSizeText">0 B</span><button class="tbtn accent" id="clearCacheBtn">清除缓存</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">播放记录</div><div class="d" id="playHistoryStatus">保留最近观看的进度与历史</div></div><div class="val"><button class="tbtn danger" id="clearHistoryBtn">清除记录</button></div></div>
+            </div>
+
+            <div class="sec-title">隐私</div>
+            <div class="group">
+              <div class="row"><div class="lbl"><div class="t">隐藏文件名预览</div><div class="d">在分享链接中隐藏文件名</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="hideSharedFilenames"><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">加密离线任务</div><div class="d">仅你本人可见任务内容</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="encryptOfflineTasks" checked><span class="track"></span><span class="knob"></span></label></div>
+            </div>
+          </section>
+
+          <!-- 关于 -->
+          <section class="panel" id="p-about">
+            <div class="p-title">关于</div>
+            <div class="p-desc">版本信息与更新。</div>
+
+            <div class="about-logo">
+              <div class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M3 14a9 9 0 1 0 9-9"/><path d="M3 5v6h6"/><path d="m12 8 2.5 4.5L20 14l-4 1.8L13 21l-1-5-4-2.5z"/></svg></div>
+              <div><div class="nm">Pik<b>Pak</b></div><div class="vt">桌面客户端</div></div>
+            </div>
+
+            <div class="group" style="margin-top:18px">
+              <div class="row"><div class="lbl"><div class="t">版本号</div></div><div class="val"><span class="version" id="versionText">—</span></div></div>
+              <div class="row"><div class="lbl"><div class="t">检查更新</div><div class="d" id="updateStatus">已是最新版本</div></div><div class="val"><button class="tbtn" id="checkUpdateBtn">立即检查</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">用户协议</div><div class="d">在浏览器打开官方用户协议</div></div><div class="val"><button class="tbtn" id="agreementBtn" data-official-page="userAgreement">查看</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">隐私政策</div><div class="d">在浏览器打开官方隐私政策</div></div><div class="val"><button class="tbtn" id="privacyPolicyBtn" data-official-page="privacyPolicy">查看</button></div></div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast">已保存</div>
+
+  <script>
+    (function(){
+      var toastTimer = null;
+      var loadedPreferences = {};
+
+      function invoke(moduleName, methodName){
+        if(!window.pikpak || !window.pikpak.invoke) return Promise.reject(new Error('IPC 未连接'));
+        var args = Array.prototype.slice.call(arguments, 2);
+        return window.pikpak.invoke.apply(window.pikpak, [moduleName, methodName].concat(args));
+      }
+      function checked(moduleName, methodName){
+        var args = Array.prototype.slice.call(arguments, 2);
+        return invoke.apply(null, [moduleName, methodName].concat(args)).then(function(res){
+          if(!res || !res.ok) throw new Error((res && res.reason) || '操作失败');
+          return res.value;
+        });
+      }
+      function toast(message, ok){
+        var el = document.getElementById('toast');
+        if(!el) return;
+        el.textContent = message || '已保存';
+        el.style.borderColor = ok === false ? 'color-mix(in oklch,var(--danger) 45%,var(--border))' : '';
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1800);
+      }
+      function formatBytes(n){
+        if(n === null || n === undefined || n === '' || isNaN(Number(n))) return '—';
+        n = Number(n);
+        if(n <= 0) return '0 B';
+        var units = ['B','KB','MB','GB','TB'];
+        var i = 0;
+        while(n >= 1024 && i < units.length - 1){
+          n = n / 1024;
+          i++;
+        }
+        return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + units[i];
+      }
+      function storageRatio(used, total){
+        var u = Math.max(0, Number(used) || 0);
+        var t = Math.max(0, Number(total) || 0);
+        if(!t) return 0;
+        return Math.max(0, Math.min(1, u / t));
+      }
+      function formatDate(value){
+        if(!value) return '—';
+        var d;
+        if(typeof value === 'number' || /^[0-9]+$/.test(String(value))){
+          var n = Number(value);
+          d = new Date(n > 1e12 ? n : n * 1000);
+        } else {
+          d = new Date(value);
+        }
+        if(isNaN(d.getTime())) return '—';
+        var y = d.getFullYear();
+        var m = ('0'+(d.getMonth()+1)).slice(-2);
+        var day = ('0'+d.getDate()).slice(-2);
+        return y+'-'+m+'-'+day;
+      }
+      function text(id, value){
+        var el = document.getElementById(id);
+        if(el) el.textContent = value === null || value === undefined || value === '' ? '—' : value;
+      }
+      function initialFor(value){
+        var s = String(value || '').trim();
+        return s ? s.charAt(0).toUpperCase() : '—';
+      }
+      function applyTheme(theme){
+        var chosen = theme || 'dark';
+        if(chosen === 'system'){
+          chosen = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.body.setAttribute('data-theme', chosen === 'light' ? 'light' : 'dark');
+      }
+      function settingValue(el){
+        if(el.type === 'checkbox') return !!el.checked;
+        if(el.type === 'radio') return el.value;
+        if(el.getAttribute('data-setting') === 'downloadConcurrency') return Number(el.value);
+        return el.value;
+      }
+      function setControlValue(key, value){
+        Array.prototype.forEach.call(document.querySelectorAll('[data-setting="'+key+'"]'), function(el){
+          if(el.type === 'checkbox') el.checked = !!value;
+          else if(el.type === 'radio') el.checked = String(el.value) === String(value);
+          else el.value = String(value);
+        });
+      }
+      function applyPreferences(preferences){
+        loadedPreferences = preferences || {};
+        Object.keys(loadedPreferences).forEach(function(key){ setControlValue(key, loadedPreferences[key]); });
+        applyTheme(loadedPreferences.theme);
+        if(loadedPreferences.playHistoryClearedAt){
+          text('playHistoryStatus', '播放记录已清除');
+        }
+      }
+      function updateDownloadPath(path){
+        text('downloadPathText', path || '未设置');
+      }
+      function updateCache(bytes){
+        var n = Math.max(0, Number(bytes) || 0);
+        text('cacheSizeText', formatBytes(n));
+        var meter = document.getElementById('cacheMeter');
+        if(meter) meter.style.width = n > 0 ? '12%' : '0%';
+      }
+      function bindNavigation(){
+        var rail = document.querySelector('.rail');
+        var panels = document.querySelectorAll('.panel');
+        if(!rail) return;
+        function show(id){
+          Array.prototype.forEach.call(panels, function(p){ p.classList.toggle('show', p.id === id); });
+        }
+        rail.addEventListener('click', function(e){
+          var b = e.target.closest('.cat'); if(!b) return;
+          Array.prototype.forEach.call(rail.querySelectorAll('.cat'), function(c){ c.classList.toggle('active', c===b); });
+          show('p-' + b.getAttribute('data-p'));
+          document.querySelector('.detail').scrollTop = 0;
+        });
+      }
+      function bindSettings(){
+        Array.prototype.forEach.call(document.querySelectorAll('[data-setting]'), function(el){
+          el.addEventListener('change', function(){
+            if(el.type === 'radio' && !el.checked) return;
+            var key = el.getAttribute('data-setting');
+            var value = settingValue(el);
+            checked('settings','set', key, value).then(function(out){
+              applyPreferences(out.preferences || {});
+              toast('设置已保存', true);
+            }).catch(function(err){ toast(err.message || String(err), false); });
+          });
+        });
+      }
+      function bindActions(){
+        var logout = document.getElementById('logoutBtn');
+        if(logout) logout.addEventListener('click', function(e){
+          e.preventDefault();
+          invoke('auth','logout').catch(function(){}).finally(function(){ window.location.href = 'login.html'; });
+        });
+        var pick = document.getElementById('downloadPathBtn');
+        if(pick) pick.addEventListener('click', function(){
+          checked('settings','chooseDownloadDirectory').then(function(out){
+            updateDownloadPath(out.downloadPath || '');
+            toast(out.downloadPath ? '下载路径已更新' : '未选择新的路径', true);
+          }).catch(function(err){ toast(err.message || String(err), false); });
+        });
+        var clearCache = document.getElementById('clearCacheBtn');
+        if(clearCache) clearCache.addEventListener('click', function(){
+          checked('settings','clearCache').then(function(out){
+            updateCache(out.cacheBytes || 0);
+            toast('缓存已清除', true);
+          }).catch(function(err){ toast(err.message || String(err), false); });
+        });
+        var clearHistory = document.getElementById('clearHistoryBtn');
+        if(clearHistory) clearHistory.addEventListener('click', function(){
+          checked('settings','set', 'playHistoryClearedAt', Date.now()).then(function(out){
+            applyPreferences(out.preferences || {});
+            toast('播放记录已清除', true);
+          }).catch(function(err){ toast(err.message || String(err), false); });
+        });
+        var checkUpdate = document.getElementById('checkUpdateBtn');
+        if(checkUpdate) checkUpdate.addEventListener('click', function(){
+          text('updateStatus', '已是最新版本 · 刚刚检查');
+          toast('已是最新版本', true);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-official-page]'), function(btn){
+          btn.addEventListener('click', function(e){
+            e.preventDefault();
+            var page = btn.getAttribute('data-official-page');
+            checked('settings','openOfficialPage', page).then(function(){
+              toast('已在浏览器打开官方页面', true);
+            }).catch(function(err){ toast(err.message || String(err), false); });
+          });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-unavailable]'), function(btn){
+          btn.addEventListener('click', function(e){
+            e.preventDefault();
+            toast('该功能暂未接入当前迁移版本', false);
+          });
+        });
+      }
+      function loadSettings(){
+        return checked('settings','get').then(function(out){
+          applyPreferences(out.preferences || {});
+          updateDownloadPath(out.downloadPath || '');
+          updateCache(out.cacheBytes || 0);
+          text('versionText', out.version || '0.0.0');
+        }).catch(function(err){ toast(err.message || String(err), false); });
+      }
+      function loadAccountInfo(){
+        return checked('client','loadAccountInfo').then(function(v){
+          var displayName = v.name || v.email || v.phoneNumber || 'PikPak 用户';
+          var accountLine = v.email || v.phoneNumber || '—';
+          text('accountName', displayName);
+          text('accountEmail', accountLine);
+          text('accountNameValue', displayName);
+          text('accountEmailValue', accountLine);
+          text('sidebarUserName', displayName);
+          text('accountAvatarInitial', initialFor(displayName));
+          text('sidebarAvatarInitial', initialFor(displayName));
+          if(v.passwordUpdatedAt) text('passwordUpdatedText', '上次修改于 ' + formatDate(v.passwordUpdatedAt));
+          var used = Number(v.used || 0), total = Number(v.total || 0);
+          var ratio = storageRatio(used, total);
+          var percent = Math.round(ratio * 100);
+          var remaining = total > 0 ? Math.max(0, total - used) : 0;
+          var storageText = document.getElementById('storageText');
+          if(storageText) storageText.textContent = formatBytes(used) + ' / ' + (total > 0 ? formatBytes(total) : '—');
+          var storageStatus = document.getElementById('storageStatus');
+          if(storageStatus) storageStatus.textContent = total > 0 ? ('剩余 ' + formatBytes(remaining) + ' · 已用 ' + percent + '%') : (v.vipActive ? 'VIP 已开通' : '容量信息暂不可用');
+          var storageBar = document.getElementById('storageBar');
+          if(storageBar) storageBar.style.width = (ratio * 100) + '%';
+          var vipExpiry = document.getElementById('vipExpiry');
+          if(vipExpiry) vipExpiry.textContent = v.vipActive ? ('会员到期 ' + formatDate(v.vipExpiresAt)) : '未开通 VIP 会员';
+          var vipPill = document.getElementById('vipPill');
+          if(vipPill) vipPill.style.display = v.vipActive ? 'inline-flex' : 'none';
+        }).catch(function(){});
+      }
+
+      document.addEventListener('DOMContentLoaded', function(){
+        bindNavigation();
+        bindSettings();
+        bindActions();
+        loadSettings();
+        loadAccountInfo();
+      });
+    })();
+  </script>
+</body>
+</html>

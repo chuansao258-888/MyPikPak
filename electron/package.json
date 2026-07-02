@@ -1,0 +1,25 @@
+{
+  "name": "pikpak-electron",
+  "version": "0.0.0",
+  "description": "PikPak desktop client (Electron + Node migration)",
+  "private": true,
+  "main": "main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "verify:live:phase1": "node tools/live-phase1.js",
+    "rebuild:electron-deps": "electron-builder install-app-deps",
+    "rebuild:node-deps": "npm rebuild better-sqlite3",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "electron": "^42.5.0",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "qrcode": "^1.5.4"
+  }
+}

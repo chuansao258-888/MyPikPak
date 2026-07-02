@@ -1,0 +1,364 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const path = require('node:path')
+
+// Regression guards: the renderer must actually invoke the service routes that
+// were previously renderer-unwired. Static checks (no DOM) so they run under
+// plain node --test alongside the rest of the suite. Whitespace around commas
+// is tolerated via \s* so both 'invoke('a','b')' and 'invoke('a', 'b')' match.
+
+function read(file) {
+  return fs.readFileSync(path.join(__dirname, '..', 'renderer', file), 'utf8')
+}
+
+function readRepo(...parts) {
+  return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8')
+}
+
+test('bridge.js invokes client.search for cloud-wide search', () => {
+  const js = read('bridge.js')
+  assert.match(js, /invoke\('client',\s*'search'/)
+  assert.match(js, /state\.searchResults/)
+})
+
+test('bridge.js invokes client.refreshMedias on player error', () => {
+  const js = read('bridge.js')
+  assert.match(js, /invoke\('client',\s*'refreshMedias'/)
+})
+
+test('index.html account quota widgets are refreshed from loadAccountInfo', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  assert.match(html, /id="sidebarStorageText"/)
+  assert.match(html, /id="sidebarStorageStatus"/)
+  assert.match(html, /id="sidebarStorageBar"/)
+  assert.match(html, /class="storage-icon"/)
+  assert.match(html, /id="topQuotaText"/)
+  assert.match(html, /id="topQuotaBar"/)
+  assert.match(html, /id="sidebarVipPill"/)
+  assert.match(html, /id="sidebarVipExpiry"/)
+  assert.doesNotMatch(html, /id="ring-bar"/)
+  assert.doesNotMatch(js, /#ring-bar/)
+  assert.doesNotMatch(html, /2\.8 TB/)
+  assert.doesNotMatch(html, /6&nbsp;TB/)
+  assert.doesNotMatch(html, /剩余 3\.2 TB/)
+  assert.match(js, /function loadAccountSummary\(\)/)
+  assert.match(js, /invoke\('client',\s*'loadAccountInfo'\)/)
+  assert.match(js, /function updateAccountSummary\(info\)/)
+  assert.match(js, /loadAccountSummary\(\)/)
+})
+
+test('settings.html loads real account info via loadAccountInfo', () => {
+  const html = read('settings.html')
+  assert.match(html, /checked\('client',\s*'loadAccountInfo'/)
+  assert.match(html, /id="storageText"/)
+  assert.match(html, /id="storageBar"/)
+  assert.match(html, /class="storage-icon"/)
+  assert.match(html, /id="vipExpiry"/)
+  assert.match(html, /id="accountName"/)
+  assert.match(html, /id="accountEmail"/)
+  assert.match(html, /id="accountNameValue"/)
+  assert.match(html, /id="accountEmailValue"/)
+  assert.match(html, /id="sidebarUserName"/)
+  assert.match(html, /var displayName = v\.name \|\| v\.email \|\| v\.phoneNumber/)
+  assert.match(html, /while\(n >= 1024 && i < units\.length - 1\)/)
+  assert.match(html, /function storageRatio\(used, total\)/)
+  assert.match(html, /剩余 ' \+ formatBytes\(remaining\) \+ ' · 已用 ' \+ percent \+ '%/)
+  assert.match(html, /storageBar\.style\.width = \(ratio \* 100\) \+ '%'/)
+  assert.doesNotMatch(html, /id="storageRing"/)
+  assert.doesNotMatch(html, /stroke-dashoffset="119\.4"/)
+  assert.match(html, /new Date\(value\)/)
+  assert.doesNotMatch(html, />林先生</)
+  assert.doesNotMatch(html, /lin\.dev@gmail\.com/)
+  assert.doesNotMatch(html, /2026-12-31/)
+  assert.doesNotMatch(html, />2\.8 \/ 6 TB</)
+  assert.doesNotMatch(html, />VIP 已开通</)
+  assert.doesNotMatch(html, /n\/1e12/)
+  assert.doesNotMatch(html, /n\/1e9/)
+  assert.doesNotMatch(html, /n\/1e6/)
+  assert.doesNotMatch(html, /n\/1e3/)
+})
+
+test('settings.html logout calls auth.logout before navigating', () => {
+  const html = read('settings.html')
+  assert.match(html, /invoke\('auth',\s*'logout'/)
+})
+
+test('settings.html persists preferences and settings actions through IPC', () => {
+  const html = read('settings.html')
+  assert.match(html, /checked\('settings',\s*'get'\)/)
+  assert.match(html, /checked\('settings',\s*'set',\s*key,\s*value\)/)
+  assert.match(html, /checked\('settings',\s*'chooseDownloadDirectory'\)/)
+  assert.match(html, /checked\('settings',\s*'clearCache'\)/)
+  assert.match(html, /checked\('settings',\s*'openOfficialPage',\s*page\)/)
+  assert.match(html, /data-setting="theme"/)
+  assert.match(html, /data-setting="downloadConcurrency"/)
+  assert.match(html, /data-setting="defaultQuality"/)
+  assert.match(html, /data-setting="autoSync"/)
+  assert.match(html, /data-setting="hideSharedFilenames"/)
+  assert.match(html, /id="downloadPathText"/)
+  assert.match(html, /id="cacheMeter"/)
+  assert.match(html, /id="versionText"/)
+  assert.match(html, /data-official-page="billing"/)
+  assert.match(html, /data-official-page="account"/)
+  assert.match(html, /data-official-page="security"/)
+  assert.match(html, /data-official-page="devices"/)
+  assert.match(html, /data-official-page="userAgreement"/)
+  assert.match(html, /data-official-page="privacyPolicy"/)
+  assert.doesNotMatch(html, /id="renewBtn"[^>]*data-unavailable/)
+  assert.doesNotMatch(html, /id="changeEmailBtn"[^>]*data-unavailable/)
+  assert.doesNotMatch(html, /id="changePasswordBtn"[^>]*data-unavailable/)
+  assert.doesNotMatch(html, /id="devicesBtn"[^>]*data-unavailable/)
+  assert.match(html, /data-unavailable/)
+})
+
+test('settings service routes have renderer IPC entry points', () => {
+  const html = read('settings.html')
+  for (const method of ['get', 'set', 'chooseDownloadDirectory', 'clearCache', 'openOfficialPage']) {
+    assert.match(html, new RegExp(`checked\\('settings',\\s*'${method}'`))
+  }
+})
+
+test('smoke login load is marked so saved-session redirect stays disabled', () => {
+  const js = readRepo('main', 'index.js')
+  assert.match(js, /process\.argv\.includes\('--smoke'\) \? \{ smoke: '1' \} : null/)
+  assert.match(js, /rendererUrl\(`\$\{page\}\.html`, query\)/)
+})
+
+
+test('bridge.js invokes player.available at startup', () => {
+  const js = read('bridge.js')
+  assert.match(js, /invoke\('player',\s*'available'/)
+})
+
+test('bridge.js invokes player.snapshot at startup', () => {
+  const js = read('bridge.js')
+  assert.match(js, /invoke\('player',\s*'snapshot'/)
+})
+
+test('workspace has a global transfer floating bar', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  assert.match(html, /id="transferFloatChip"/)
+  assert.match(html, /id="transferFloat"/)
+  assert.match(html, /class="transfer-float"/)
+  assert.match(html, /data-transfer-float-tab="down"/)
+  assert.match(html, /data-transfer-float-tab="up"/)
+  assert.match(html, /data-transfer-float-tab="done"/)
+  assert.match(html, /id="tfDownCount"/)
+  assert.match(html, /id="tfUpCount"/)
+  assert.match(html, /id="tfDoneCount"/)
+  assert.match(html, /\.transfer-float\{[^}]*background:#fff/)
+  assert.match(html, /\.tf-tabs\{[^}]*background:#f4f5f8/)
+  assert.match(html, /\.tf-tab\.active\{background:#e0e9ff;color:#246cff/)
+  assert.match(html, /id="transferFloatChipCount"[\s\S]*i-arrow-down/)
+  assert.match(js, /transferFloatOpen: false/)
+  assert.match(js, /transferFloatTab: 'down'/)
+  assert.match(js, /function transferFloatGroups\(\)/)
+  assert.match(js, /function transferFloatDetail\(t, tab\)/)
+  assert.match(js, /function renderTransferFloat\(\)/)
+  assert.match(js, /tf-empty-art/)
+  assert.match(js, /tf-ava \$\{dirClass\}/)
+  assert.match(js, /tab === 'done'\s*\?\s*''/)
+  assert.match(js, /transferFloatChip\.onclick = \(\) =>/)
+  assert.match(js, /button\.dataset\.transferFloatTab/)
+  assert.match(js, /renderTransferFloatRows\(groups\[tab\] \|\| \[\], tab\)/)
+})
+
+test('media files open in a dedicated viewer window', () => {
+  const bridge = read('bridge.js')
+  const preload = readRepo('preload', 'index.js')
+  const ipc = readRepo('main', 'ipc.js')
+  assert.match(preload, /openMediaViewer:\s*\(file,\s*playlist\)\s*=>\s*ipcRenderer\.invoke\('pikpak:open-media-viewer',\s*file,\s*playlist\)/)
+  assert.match(preload, /resizeMediaViewer:\s*\(size\)\s*=>\s*ipcRenderer\.invoke\('pikpak:resize-media-viewer'/)
+  assert.match(ipc, /ipcMain\.handle\('pikpak:open-media-viewer'/)
+  assert.match(ipc, /openMediaViewer\(BrowserWindow\.fromWebContents\(event\.sender\),\s*file,\s*playlist\)/)
+  assert.match(ipc, /ipcMain\.handle\('pikpak:resize-media-viewer'/)
+  assert.match(bridge, /function isImage\(file\)/)
+  assert.match(bridge, /function isVideo\(file\)/)
+  assert.match(bridge, /function openMediaWindow\(file\)/)
+  assert.match(bridge, /if \(isImage\(file\) \|\| isVideo\(file\)\) \{\s*openMediaWindow\(file\)/)
+  assert.match(bridge, /const mediaItems = \(state\.mode === 'files' \? filteredFiles\(\) : activeList\(\)\)/)
+  assert.match(bridge, /openMediaViewer\(file,\s*mediaItems\)/)
+})
+
+test('media viewer resolves images and videos from PikPak APIs', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  assert.match(html, /id="imageView"/)
+  assert.match(html, /id="videoCanvas"/)
+  assert.match(html, /id="fitBtn"/)
+  assert.match(html, /id="qualitySelect"/)
+  assert.match(html, /id="prevMediaBtn"/)
+  assert.match(html, /id="nextMediaBtn"/)
+  assert.match(html, /id="filmstrip"/)
+  assert.match(html, /id="thumbTrack"/)
+  assert.match(html, /player-canvas\.js/)
+  assert.match(js, /invoke\('client',\s*'resolveFileUrl',\s*media\.id\)/)
+  assert.match(js, /invoke\('client',\s*'getMedias',\s*media\.id\)/)
+  assert.match(js, /if \(options\.length\) return options/)
+  assert.match(js, /invoke\('player',\s*'start'/)
+  assert.match(js, /invoke\('player',\s*'renderFrame'/)
+  assert.match(js, /invoke\('player',\s*'stop'/)
+  assert.match(js, /window\.pikpak\.onPlayerEvent\(handlePlayerEvent\)/)
+  assert.match(js, /async function showImage\(\)/)
+  assert.match(js, /async function showVideo\(\)/)
+})
+
+test('media viewer supports previous next navigation and thumbnails', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  assert.match(html, /\.filmstrip\{/)
+  assert.match(html, /\.thumb-item/)
+  assert.match(html, /\.nav-arrow/)
+  assert.match(html, /\.nav-arrow\{[^}]*display:flex[^}]*align-items:center[^}]*justify-content:center/)
+  assert.match(html, /id="prevMediaIcon"/)
+  assert.match(html, /id="nextMediaIcon"/)
+  assert.match(html, /id="thumbPrevIcon"/)
+  assert.match(html, /id="thumbNextIcon"/)
+  assert.match(js, /function initializeGallery\(payload\)/)
+  assert.match(js, /function renderFilmstrip\(\)/)
+  assert.match(js, /data-gallery-index/)
+  assert.match(js, /function updateGalleryButtons\(\)/)
+  assert.match(js, /async function goMedia\(delta\)/)
+  assert.match(js, /async function openGalleryIndex\(index\)/)
+  assert.match(js, /prev\.onclick = \(\) => goMedia\(-1\)/)
+  assert.match(js, /next\.onclick = \(\) => goMedia\(1\)/)
+})
+
+test('image viewer supports mouse zoom and panning', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  assert.match(html, /\.stage\.image-mode\.can-pan\{cursor:grab/)
+  assert.match(html, /\.stage\.image-mode\.dragging\{cursor:grabbing/)
+  assert.match(html, /\.stage\{[^}]*bottom:var\(--preview-bar-height\)[^}]*background:#000/)
+  assert.match(html, /\.image\{[^}]*position:absolute[^}]*z-index:1/)
+  assert.match(html, /\.image\.fit\{[^}]*width:100%[^}]*height:100%[^}]*object-fit:contain/)
+  assert.match(html, /\.image\.zoomed\{[^}]*position:relative/)
+  assert.match(js, /function zoomImageAt\(factor,\s*clientX,\s*clientY\)/)
+  assert.match(js, /function setViewerMode\(mediaType\)/)
+  assert.match(js, /viewer\.classList\.toggle\('image-active'/)
+  assert.doesNotMatch(js, /resizeWindowToMedia/)
+  assert.doesNotMatch(js, /resizeWindowToImage/)
+  assert.match(js, /stage\.onwheel = handleImageWheel/)
+  assert.match(js, /event\.deltaY < 0 \? 1\.15 : 1 \/ 1\.15/)
+  assert.match(js, /stage\.onpointerdown = beginImagePan/)
+  assert.match(js, /stage\.scrollLeft = drag\.scrollLeft - \(event\.clientX - drag\.startX\)/)
+  assert.match(js, /stage\.ondblclick = \(event\) =>/)
+})
+
+test('media viewer follows the official fixed preview layout and keeps video controls interactive', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  assert.match(html, /--preview-bar-height:88px/)
+  assert.match(html, /\.stage\{[^}]*position:absolute[^}]*bottom:var\(--preview-bar-height\)[^}]*display:flex/)
+  assert.match(html, /\.nav-arrow\{[^}]*top:calc\(50% - 23px - var\(--preview-bar-height\) \/ 2\)[^}]*width:56px[^}]*height:56px[^}]*border-radius:50%/)
+  assert.match(html, /\.filmstrip\{[^}]*height:var\(--preview-bar-height\)[^}]*background:#292929/)
+  assert.match(html, /\.thumb-item\{[^}]*width:84px[^}]*height:84px/)
+  assert.match(html, /\.preview-counter\{[^}]*top:-28px[^}]*height:28px/)
+  assert.match(html, /\.bottom\{[^}]*bottom:var\(--preview-bar-height\)[^}]*background:linear-gradient/)
+  assert.match(html, /\.viewer\.video-active \.bottom\{display:flex\}/)
+  assert.match(html, /\.video-controls\{[^}]*display:grid[^}]*grid-template-columns:auto auto minmax\(180px,1fr\)/)
+  assert.match(html, /\.video-controls \.btn:disabled\{[^}]*opacity:\.3/)
+  assert.match(html, /\.video-player\{[^}]*z-index:1/)
+  assert.match(html, /\.nav-arrow\{[^}]*z-index:6/)
+  assert.match(js, /viewer\.classList\.toggle\('video-active'/)
+  assert.match(js, /setVideoControlsEnabled\(true\)/)
+  assert.doesNotMatch(js, /resizeWindowToMedia/)
+  assert.doesNotMatch(js, /resizeWindowToVideo/)
+})
+
+test('player seek knob uses pointer drag instead of native range mouse hit testing', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  assert.match(html, /\.player \.seek-wrap\{[^}]*touch-action:none/)
+  assert.match(html, /\.player \.seek-wrap input\[type=range\]\{[^}]*pointer-events:none/)
+  assert.match(js, /seekWrap\.onpointerdown = beginPlayerSeekPointer/)
+  assert.match(js, /seekWrap\.onpointermove = movePlayerSeekPointer/)
+  assert.match(js, /seekWrap\.onpointerup = endPlayerSeekPointer/)
+  assert.match(js, /e\.target\.closest && e\.target\.closest\('#seekKnob'\)/)
+  assert.match(js, /drag\.startPosition \+ \(\(e\.clientX - drag\.startX\) \/ width\) \* duration/)
+})
+
+test('bridge.js wires client.moveFile and client.copyFile via folder picker', () => {
+  const js = read('bridge.js')
+  assert.match(js, /'moveFile'/)
+  assert.match(js, /'copyFile'/)
+  assert.match(js, /pickFolder/)
+})
+
+test('bridge.js invokes client.shareSave via folder picker', () => {
+  const js = read('bridge.js')
+  assert.match(js, /invoke\('client',\s*'shareSave'/)
+})
+
+test('bridge.js restores folder list snapshots when navigating back', () => {
+  const js = read('bridge.js')
+  assert.match(js, /folderViews:\s*new Map\(\)/)
+  assert.match(js, /function rememberFolderView\(/)
+  assert.match(js, /function restoreFileScroll\(/)
+  assert.match(js, /loadFiles\(\{\s*preferCache:\s*true\s*\}\)/)
+  assert.match(js, /loadFiles\(\{\s*preferCache:\s*true,\s*resetScroll:\s*true\s*\}\)/)
+})
+
+test('bridge.js parses share links before opening and saving shares', () => {
+  const js = read('bridge.js')
+  assert.match(js, /function extractShareIdFromLink\(/)
+  assert.match(js, /function extractSharePassCodeFromLink\(/)
+  assert.match(js, /const shareInput = shareInputFromFields/)
+  assert.match(js, /invoke\('client',\s*'shareGet',\s*shareInput\.id,\s*shareInput\.pass\)/)
+  assert.match(js, /未获取到分享文件列表/)
+})
+
+test('share parser retains file ids for shareSave', () => {
+  const helpers = fs.readFileSync(path.join(__dirname, '..', 'services', 'api', 'pikpak-helpers.js'), 'utf8')
+  assert.match(helpers, /share\.fileIds/)
+})
+
+test('user-facing service routes have renderer or main IPC entry points', () => {
+  const source = [
+    readRepo('renderer', 'bridge.js'),
+    readRepo('renderer', 'login.html'),
+    readRepo('renderer', 'settings.html'),
+    readRepo('main', 'index.js'),
+    readRepo('main', 'ipc.js'),
+    readRepo('preload', 'index.js'),
+  ].join('\n')
+  const routes = {
+    auth: ['status', 'login', 'logout', 'startProviderLogin', 'completeProviderLogin', 'startQrLogin', 'pollQrLogin'],
+    client: [
+      'listFiles', 'listTrash', 'search', 'createFolder', 'renameFile',
+      'moveFile', 'copyFile', 'starFile', 'trashFile', 'restoreFiles',
+      'deleteFiles', 'offlineAdd', 'listTasks', 'deleteTask', 'clearTasks',
+      'shareCreate', 'shareList', 'shareBatchDelete', 'shareGet', 'shareSave',
+      'loadAccountInfo', 'resolveFileUrl', 'getMedias', 'refreshMedias',
+    ],
+    transfers: [
+      'list', 'pickUploadFile', 'pickDownloadDirectory', 'downloadUrl',
+      'uploadFile', 'pause', 'resume', 'cancel', 'setDownloadDirectory',
+    ],
+    player: [
+      'available', 'start', 'stop', 'snapshot', 'setPaused', 'seek',
+      'setVolume', 'setSpeed', 'renderFrame', 'probeSharedFrameBuffer',
+    ],
+    settings: ['get', 'set', 'chooseDownloadDirectory', 'clearCache', 'openOfficialPage'],
+  }
+  for (const [moduleName, methods] of Object.entries(routes)) {
+    for (const method of methods) {
+      const invokePattern = new RegExp(`invoke\\('${moduleName}',\\s*'${method}'`)
+      const servicePattern = new RegExp(`services\\.${moduleName}\\.${method}\\b`)
+      const literalPattern = new RegExp(`['"]${method}['"]`)
+      assert.ok(
+        invokePattern.test(source) || servicePattern.test(source) || literalPattern.test(source),
+        `${moduleName}.${method} has no renderer/main entry point`
+      )
+    }
+  }
+})
+
+test('orphaned Phase 0 files are removed', () => {
+  const root = path.join(__dirname, '..')
+  assert.strictEqual(fs.existsSync(path.join(root, 'login.html')), false, 'electron/login.html should be deleted')
+  assert.strictEqual(fs.existsSync(path.join(root, 'tools', 'capture-page.js')), false, 'tools/capture-page.js should be deleted')
+})

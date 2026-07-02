@@ -1,0 +1,301 @@
+const { app, BrowserWindow, protocol } = require('electron')
+const path = require('node:path')
+const fs = require('node:fs/promises')
+const { registerIpc } = require('./ipc')
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'pikpak',
+  privileges: {
+    standard: true,
+    secure: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+    stream: true,
+  },
+}])
+
+// Entry point for the PikPak Electron client. The window loads the Open Design
+// login HTML while the preload exposes a narrow IPC bridge into Phase 1
+// services.
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: '#17181b', // oklch(21% 0.006 264) — matches the design tokens
+    title: 'PikPak',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  const pageArg = process.argv.find((arg) => arg.startsWith('--page='))
+  const page = pageArg ? pageArg.slice('--page='.length) : 'login'
+  win._pikpakSmokePage = page
+  const query = process.argv.includes('--smoke') ? { smoke: '1' } : null
+  win.loadURL(rendererUrl(`${page}.html`, query))
+  return win
+}
+
+function rendererUrl(file, query) {
+  const base = `pikpak://app/${encodeURIComponent(file)}`
+  if (!query) return base
+  const search = new URLSearchParams(query).toString()
+  return search ? `${base}?${search}` : base
+}
+
+function registerRendererProtocol() {
+  const root = path.resolve(__dirname, '..', 'renderer')
+  protocol.handle('pikpak', async (request) => {
+    try {
+      const url = new URL(request.url)
+      const pathname = decodeURIComponent(url.pathname || '/login.html').replace(/^\/+/, '')
+      const filePath = path.resolve(root, pathname || 'login.html')
+      if (!filePath.startsWith(root + path.sep)) {
+        return new Response('not found', { status: 404 })
+      }
+      const body = await fs.readFile(filePath)
+      return new Response(body, {
+        headers: {
+          'Content-Type': mimeType(filePath),
+          'Content-Security-Policy': [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: https:",
+            "connect-src 'self' https:",
+            "font-src 'self' data:",
+            "media-src 'self' https: blob:",
+            "worker-src 'self' blob:",
+          ].join('; '),
+        },
+      })
+    } catch {
+      return new Response('not found', { status: 404 })
+    }
+  })
+}
+
+function mimeType(filePath) {
+  const ext = path.extname(filePath).toLowerCase()
+  if (ext === '.html') return 'text/html; charset=utf-8'
+  if (ext === '.js') return 'text/javascript; charset=utf-8'
+  if (ext === '.css') return 'text/css; charset=utf-8'
+  if (ext === '.svg') return 'image/svg+xml'
+  if (ext === '.png') return 'image/png'
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
+  if (ext === '.webp') return 'image/webp'
+  return 'application/octet-stream'
+}
+
+// Smoke mode (--smoke): load the page, round-trip one IPC call through the
+// preload bridge, report, and quit. Add --probe to also verify the Phase 1
+// service registry without credentials, or --player-probe to render a local
+// generated video frame through the player IPC path.
+function runSmoke(win) {
+  win.show()
+  win.webContents.on('console-message', (_e, level, message) => {
+    if (level >= 2) console.log(`renderer error: ${message}`)
+  })
+  // Wait for the compositor to actually paint a frame, not just parse the
+  // DOM, otherwise capturePage() can fail with UnknownVizError.
+  win.webContents.on('did-finish-load', () => {
+    setTimeout(() => smokeProbe(win, {
+      probeServices: process.argv.includes('--probe'),
+      probePlayer: process.argv.includes('--player-probe'),
+    }).catch(() => {}), 600)
+  })
+}
+
+async function smokeProbe(win, options = {}) {
+  try {
+    const res = await win.webContents.executeJavaScript(
+      "window.pikpak.invoke('smoke', 'ping')"
+    )
+    smokeLine(`SMOKE:ipc=${JSON.stringify(res)}`)
+    if (options.probeServices) {
+      // Probe the real service wiring without making a network request.
+      // This proves AuthManager/TokenStore are live behind the router while
+      // keeping live API validation as an explicit manual gate.
+      const probe = await win.webContents.executeJavaScript(
+        "window.pikpak.invoke('auth', 'status')"
+      )
+      smokeLine(`SMOKE:probe=${JSON.stringify(probe)}`)
+    }
+    if (options.probePlayer) {
+      const sample = makeSmokeVideo()
+      if (sample) {
+        const { pathToFileURL } = require('node:url')
+        const playerProbe = await win.webContents.executeJavaScript(`
+          (async () => {
+            const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const safeInvoke = (...args) => {
+              try {
+                return Promise.resolve(window.pikpak.invoke(...args)).catch((err) => ({
+                  ok: false,
+                  reason: err && err.message ? err.message : String(err)
+                }));
+              } catch (err) {
+                return Promise.resolve({
+                  ok: false,
+                  reason: err && err.message ? err.message : String(err)
+                });
+              }
+            };
+            const meta = {
+              title: 'smoke-player.mp4',
+              width: 160,
+              height: 90,
+              volume: 0,
+            };
+            let start = null;
+            let sharedRequested = false;
+            let sharedBuffer = null;
+            if (typeof SharedArrayBuffer === 'function') {
+              sharedBuffer = new SharedArrayBuffer(meta.width * meta.height * 4);
+              const probe = await Promise.race([
+                safeInvoke('player', 'probeSharedFrameBuffer', sharedBuffer),
+                delay(1000).then(() => ({ ok: false, reason: 'shared probe timed out' }))
+              ]);
+              if (probe && probe.ok && probe.value && probe.value.supported) {
+                sharedRequested = true;
+                start = await Promise.race([
+                  safeInvoke('player', 'start', ${JSON.stringify(pathToFileURL(sample).toString())}, {
+                    ...meta,
+                    sharedFrames: true,
+                    frameBuffer: sharedBuffer
+                  }),
+                  delay(2500).then(() => ({ ok: false, reason: 'shared start timed out' }))
+                ]);
+                if (!start || !start.ok) sharedRequested = false;
+              }
+            }
+            if (!start || !start.ok) {
+              start = await safeInvoke('player', 'start', ${JSON.stringify(pathToFileURL(sample).toString())}, {
+                ...meta,
+                sharedFrames: false
+              });
+            }
+            let frame = null;
+            let pixels = null;
+            let visible = false;
+            for (let attempt = 0; attempt < 20; attempt += 1) {
+              await delay(50);
+              frame = await safeInvoke('player', 'renderFrame');
+              const value = frame && frame.value;
+              pixels = value && value.pixels;
+              let bytes = value && value.shared && sharedBuffer instanceof SharedArrayBuffer ? new Uint8Array(sharedBuffer)
+                : pixels instanceof Uint8Array ? pixels
+                  : pixels instanceof ArrayBuffer ? new Uint8Array(pixels)
+                    : pixels && pixels.type === 'Buffer' && Array.isArray(pixels.data) ? Uint8Array.from(pixels.data)
+                      : Array.isArray(pixels) ? Uint8Array.from(pixels)
+                        : new Uint8Array();
+              for (let offset = 0; offset + 2 < bytes.length; offset += 4 * 17) {
+                if (bytes[offset] + bytes[offset + 1] + bytes[offset + 2] > 48) {
+                  visible = true;
+                  break;
+                }
+              }
+              if (visible) break;
+            }
+            await safeInvoke('player', 'stop');
+            return {
+              startOk: !!(start && start.ok),
+              frameOk: !!(frame && frame.ok),
+              shared: !!(frame && frame.value && frame.value.shared),
+              sharedRequested,
+              byteLength: frame && frame.value && frame.value.shared && sharedBuffer ? sharedBuffer.byteLength : (pixels && pixels.byteLength ? pixels.byteLength : (pixels && pixels.data ? pixels.data.length : 0)),
+              visible
+            };
+          })()
+        `)
+        smokeLine(`SMOKE:player=${JSON.stringify(playerProbe)}`)
+      } else {
+        smokeLine('SMOKE:player=skipped ffmpeg unavailable')
+      }
+    }
+    const fs = require('node:fs')
+    const shot = path.join(smokeOutputDir(), `smoke-${win._pikpakSmokePage || 'login'}.png`)
+    const img = await captureWhenReady(win)
+    fs.mkdirSync(path.dirname(shot), { recursive: true })
+    fs.writeFileSync(shot, img.toPNG())
+    smokeLine(`SMOKE:shot=${shot}`)
+    smokeLine('SMOKE:ok')
+  } catch (err) {
+    smokeLine(`SMOKE:fail=${err && err.message ? err.message : err}`)
+  } finally {
+    app.quit()
+  }
+}
+
+function smokeLine(line) {
+  console.log(line)
+  if (!process.env.PIKPAK_SMOKE_LOG) return
+  try {
+    const fs = require('node:fs')
+    fs.mkdirSync(path.dirname(process.env.PIKPAK_SMOKE_LOG), { recursive: true })
+    fs.appendFileSync(process.env.PIKPAK_SMOKE_LOG, `${line}\n`, 'utf8')
+  } catch {
+    /* Smoke logging must not change app behavior. */
+  }
+}
+
+function smokeOutputDir() {
+  if (process.env.PIKPAK_SMOKE_DIR) return process.env.PIKPAK_SMOKE_DIR
+  if (app.isPackaged) return path.join(app.getPath('temp'), 'pikpak-electron-smoke')
+  return path.join(__dirname, '..')
+}
+
+function makeSmokeVideo() {
+  const { spawnSync } = require('node:child_process')
+  const fs = require('node:fs')
+  const os = require('node:os')
+  const ffmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' })
+  if (ffmpeg.status !== 0) return ''
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-player-smoke-'))
+  const file = path.join(dir, 'sample.mp4')
+  const out = spawnSync('ffmpeg', [
+    '-y',
+    '-v', 'error',
+    '-f', 'lavfi',
+    '-i', 'testsrc=size=160x90:rate=5',
+    '-t', '1',
+    '-pix_fmt', 'yuv420p',
+    '-an',
+    file,
+  ], { encoding: 'utf8' })
+  return out.status === 0 ? file : ''
+}
+
+// capturePage() can race the compositor and throw UnknownVizError before the
+// first frame is produced. Retry briefly until a frame is available rather
+// than relying on a single fixed delay.
+async function captureWhenReady(win) {
+  for (let i = 0; i < 20; i++) {
+    try {
+      return await win.webContents.capturePage()
+    } catch {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  }
+  return win.webContents.capturePage()
+}
+
+app.whenReady().then(() => {
+  registerRendererProtocol()
+  registerIpc()
+  const win = createWindow()
+  if (process.argv.includes('--smoke')) runSmoke(win)
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

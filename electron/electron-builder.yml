@@ -1,0 +1,26 @@
+appId: com.pikpak.desktop.electron
+productName: PikPak
+directories:
+  buildResources: build
+  output: dist
+files:
+  - main/**
+  - preload/**
+  - renderer/**
+  - services/**
+  - package.json
+asar: true
+asarUnpack:
+  - node_modules/**/*.node
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+publish: null
