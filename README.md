@@ -78,14 +78,6 @@ npm run pack
 npm run dist
 ```
 
-## Privacy And Secrets
-
-Do not commit local tokens, account data, app storage, generated builds,
-runtime binaries, screenshots, logs, or local agent configuration.
-
-Runtime credentials and provider settings should be supplied through environment
-variables or local-only configuration when testing live API flows.
-
 ## Disclaimer
 
 This project is unofficial and is not affiliated with PikPak. Use it only with
