@@ -20,6 +20,8 @@ function sanitizeErrorReason(value, fallback = 'request failed') {
     .replace(/\b(Bearer)\s+[^\s"']+/gi, '$1 [redacted]')
     .replace(/\b(access_token|refresh_token|captcha_token|provider_token|device_code|client_secret|password)\b\s*[:=]\s*[^\s,;}]+/gi, '$1=[redacted]')
     .replace(/[?&](access_token|refresh_token|captcha_token|provider_token|device_code|code|password)=[^&#\s]*/gi, '$1=[redacted]')
+    .replace(/\b[A-Za-z]:\\[^\r\n"']*/g, '[redacted-path]')
+    .replace(/\\\\[^\\\s]+\\[^\r\n"']*/g, '[redacted-path]')
     .replace(/[\r\n\t]+/g, ' ')
     .trim()
   return (reason || fallback).slice(0, 240)

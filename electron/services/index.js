@@ -73,30 +73,23 @@ function bindResult(fn) {
   }
 }
 
-// Default HTTP transport: Electron's net.fetch when running inside Electron
-// (honors system proxy / Chromium networking), else Node's global fetch
-// (unit tests run under plain Node with a stubbed fetch).
-let defaultFetch = globalThis.fetch
+// Production transport is Electron's net.fetch so API and transfer traffic use
+// Chromium networking and the system proxy. Plain Node tests inject a stub.
+let electronFetch = null
 try {
-  // `require('electron')` is only resolvable inside the Electron main process.
   const electron = require('electron')
   if (electron && electron.net && typeof electron.net.fetch === 'function') {
-    defaultFetch = electron.net.fetch
+    electronFetch = electron.net.fetch
   }
 } catch {
-  // plain Node (tests) — keep globalThis.fetch
+  // Plain Node tests must inject transport explicitly for production wiring.
 }
 
 function buildServices(options = {}) {
   const tokenStore = options.tokenStore || new TokenStore()
   const settings = options.settingsStore || new SettingsStore()
   const fileIndex = options.fileIndex || new FileIndexDb()
-  // HTTP transport. In production we inject Electron's net.fetch (Chromium
-  // stack, honors the system proxy — Node's undici fetch ignores it, which
-  // silently 404s/times out for anyone reaching PikPak via proxy). When no
-  // fetch is injected (tests), pass null so the clients fall back to
-  // globalThis.fetch at call time, letting tests stub global.fetch freely.
-  const httpFetch = options.fetch || (defaultFetch && defaultFetch !== globalThis.fetch ? defaultFetch : null)
+  const httpFetch = options.fetch || electronFetch
   const auth = new AuthManager(tokenStore, { fetch: httpFetch })
   auth.setDeviceId(settings.deviceId())
   const captchaCoordinator = options.captchaCoordinator || null
@@ -124,9 +117,10 @@ function buildServices(options = {}) {
   }
   const transferManager = options.transferManager || new TransferManager({
     downloadDirectory: typeof settings.downloadPath === 'function' ? settings.downloadPath() : '',
-    requestCustomizer: (request) => {
-      request.headers = auth.applyAuth(request.headers || {})
-    },
+    dataTransport: options.dataTransport || httpFetch,
+    requestUploadProbe: (request, requestOptions = {}) =>
+      client.requestUploadProbe(request, requestOptions.signal),
+    sanitizeError: sanitizeErrorReason,
   })
   const playerService = options.playerService || new PlayerService()
   const openExternal = typeof options.openExternal === 'function' ? options.openExternal : openExternalUrl

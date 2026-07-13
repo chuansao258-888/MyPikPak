@@ -203,9 +203,38 @@ test('a second captcha rejection fails without another init or request replay', 
   assert.strictEqual(captchaInits, 1)
 })
 
+test('upload probe composes preflight refresh, one 401 recovery, and one captcha recovery', async () => {
+  const auth = fakeAuth({ hasValidAccessToken: () => false })
+  const headers = []
+  let requests = 0
+  const transport = new PikPakApiTransport(auth, {
+    fetch: async (_url, options) => {
+      requests += 1
+      headers.push(options.headers)
+      if (requests === 1) return response(401, { error: 'expired' })
+      if (requests === 2) return response(403, { error_code: 'captcha_required' })
+      return response(200, { file: { id: 'f1', phase: 'PHASE_TYPE_COMPLETE' } })
+    },
+  })
+
+  const raw = await transport.request({
+    url: 'https://api-drive.mypikpak.com/drive/v1/files',
+    method: 'POST',
+    operation: 'uploadProbe',
+    captchaAction: 'POST:/drive/v1/files',
+    body: '{}',
+  })
+
+  assert.strictEqual(JSON.parse(raw).file.id, 'f1')
+  assert.strictEqual(auth.refreshCalls, 2)
+  assert.strictEqual(requests, 3)
+  assert.strictEqual(headers[2]['x-captcha-token'], 'captcha-token')
+})
+
 test('public errors redact URLs, token-like fields, and line breaks', () => {
-  const reason = sanitizeErrorReason('bad\naccess_token=secret https://cdn.example/file?code=abc')
+  const reason = sanitizeErrorReason('bad\naccess_token=secret https://cdn.example/file?code=abc C:\\Users\\name\\private.bin')
   assert.equal(reason.includes('secret'), false)
   assert.equal(reason.includes('cdn.example'), false)
+  assert.equal(reason.includes('Users\\name'), false)
   assert.equal(reason.includes('\n'), false)
 })

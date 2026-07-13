@@ -41,9 +41,27 @@ function headerValue(headers, name) {
   return headers[name] || headers[name.toLowerCase()] || ''
 }
 
-function parseTotalFromContentRange(value) {
-  const m = String(value || '').match(/\/(\d+)$/)
-  return m ? Number(m[1]) : 0
+function parseContentRange(value) {
+  const match = String(value || '').match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i)
+  if (!match) return null
+  const start = Number(match[1])
+  const end = Number(match[2])
+  const total = Number(match[3])
+  if (![start, end, total].every(Number.isSafeInteger) || start > end || end >= total) return null
+  return { start, end, total }
+}
+
+function parseUnsatisfiedTotal(value) {
+  const match = String(value || '').match(/^bytes\s+\*\/(\d+)$/i)
+  if (!match) return 0
+  const total = Number(match[1])
+  return Number.isSafeInteger(total) && total >= 0 ? total : 0
+}
+
+function abortError() {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
 }
 
 async function * bodyChunks(body) {
@@ -51,6 +69,18 @@ async function * bodyChunks(body) {
   if (typeof body[Symbol.asyncIterator] === 'function') {
     for await (const chunk of body) yield Buffer.from(chunk)
     return
+  }
+  if (typeof body.getReader === 'function') {
+    const reader = body.getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) return
+        yield Buffer.from(value)
+      }
+    } finally {
+      if (typeof reader.releaseLock === 'function') reader.releaseLock()
+    }
   }
   if (typeof body[Symbol.iterator] === 'function' && !Buffer.isBuffer(body) && typeof body !== 'string') {
     for (const chunk of body) yield Buffer.from(chunk)
@@ -65,7 +95,7 @@ class DownloadJob extends EventEmitter {
     this.fileId = fileId || ''
     this.url = new URL(String(url))
     this.destPath = destPath
-    this.fetchImpl = options.fetchImpl || null
+    this.transport = options.transport || null
     this.failoverUrls = buildFailoverUrls(this.url)
     this.failoverIndex = 0
     this.resumeOffset = 0
@@ -73,7 +103,9 @@ class DownloadJob extends EventEmitter {
     this.total = 0
     this.controller = null
     this.paused = false
+    this.canceled = false
     this.running = false
+    this.restartRequested = false
   }
 
   partPath() {
@@ -103,96 +135,145 @@ class DownloadJob extends EventEmitter {
     }
   }
 
-  start(fetchImpl) {
+  start(transport) {
     if (this.running) return
-    if (fetchImpl) this.fetchImpl = fetchImpl
-    if (!this.fetchImpl && typeof fetch === 'function') this.fetchImpl = fetch
-    if (!this.fetchImpl) {
+    if (transport) this.transport = transport
+    if (typeof this.transport !== 'function') {
       this.emit('failed', 'network not wired')
       return
     }
+    this.canceled = false
     this.paused = false
+    this.restartRequested = false
     this._startCurrentRequest()
   }
 
   pause() {
-    if (!this.controller) return
+    if (this.canceled || this.paused) return
     this.paused = true
-    this.controller.abort()
+    this.restartRequested = false
+    if (this.controller) this.controller.abort()
   }
 
   resume() {
-    if (this.running || !this.fetchImpl) return
+    if (this.canceled || typeof this.transport !== 'function') return
     this.paused = false
+    if (this.running) {
+      this.restartRequested = true
+      return
+    }
     this._startCurrentRequest()
   }
 
   cancel() {
-    this.pause()
+    if (this.canceled) return
+    this.canceled = true
+    this.paused = false
+    this.restartRequested = false
+    if (this.controller) this.controller.abort()
   }
 
   async _startCurrentRequest() {
+    if (this.running || this.paused || this.canceled) return
     this.running = true
-    this.controller = new AbortController()
+    const controller = new AbortController()
+    this.controller = controller
     let fd = null
+    let retry = false
     try {
       fs.mkdirSync(path.dirname(this.destPath), { recursive: true })
       this.resumeOffset = this.existingPartSize()
       this.done = this.resumeOffset
       const request = this.buildResumeRequest()
-      const res = await this.fetchImpl(request.url, {
+      const res = await this.transport(request.url, {
         method: 'GET',
         headers: request.headers,
-        signal: this.controller.signal,
+        signal: controller.signal,
       })
 
-      if (this.paused) return
-      if ((res.status >= 500 || !res.ok) && res.status >= 500 && this._rotateFailover()) return
+      if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
+      if (res.status === 416) {
+        const total = parseUnsatisfiedTotal(headerValue(res.headers, 'content-range'))
+        if (total > 0 && this.resumeOffset === total) {
+          this.total = total
+          this.done = total
+          this.emit('progress', total, total)
+          this._finalizePartFile()
+          if (!this.canceled) this.emit('finished', this.destPath)
+          return
+        }
+        throw new Error('download range not satisfiable')
+      }
+      if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (res.status !== 200 && res.status !== 206) throw new Error(`unsupported download status ${res.status}`)
 
-      fd = fs.openSync(this.partPath(), 'a')
       if (this.resumeOffset > 0 && res.status === 200) {
-        fs.closeSync(fd)
-        fd = null
         fs.truncateSync(this.partPath(), 0)
         this.resumeOffset = 0
         this.done = 0
-        fd = fs.openSync(this.partPath(), 'a')
       }
 
-      const rangeTotal = parseTotalFromContentRange(headerValue(res.headers, 'content-range'))
       const length = Number(headerValue(res.headers, 'content-length')) || 0
-      this.total = rangeTotal || (length > 0 ? this.resumeOffset + length : this.total)
+      let expectedResponseBytes = length
+      if (res.status === 206) {
+        const range = parseContentRange(headerValue(res.headers, 'content-range'))
+        if (!range || range.start !== this.resumeOffset) {
+          throw new Error('download invalid Content-Range')
+        }
+        expectedResponseBytes = range.end - range.start + 1
+        if (length > 0 && length !== expectedResponseBytes) {
+          throw new Error('download Content-Length does not match Content-Range')
+        }
+        if (this.total > 0 && this.total !== range.total) {
+          throw new Error('download total changed during resume')
+        }
+        this.total = range.total
+      } else {
+        this.total = length > 0 ? length : 0
+      }
+
+      fd = fs.openSync(this.partPath(), 'a')
       this.emit('progress', this.done, this.total)
 
+      let received = 0
       for await (const chunk of bodyChunks(res.body)) {
-        if (this.paused) break
+        if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
         if (!chunk.length) continue
         fs.writeSync(fd, chunk)
+        received += chunk.length
         this.done += chunk.length
         this.emit('progress', this.done, this.total)
       }
       fs.closeSync(fd)
       fd = null
 
-      if (this.paused) {
-        this.emit('paused')
-        return
+      if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
+      if (expectedResponseBytes > 0 && received !== expectedResponseBytes) {
+        throw new Error(`download incomplete: expected ${expectedResponseBytes} bytes, received ${received}`)
+      }
+      if (this.total > 0 && this.done !== this.total) {
+        throw new Error(`download incomplete: expected total ${this.total} bytes, received ${this.done}`)
       }
       this._finalizePartFile()
-      this.emit('finished', this.destPath)
+      if (!this.canceled) this.emit('finished', this.destPath)
     } catch (err) {
-      if (this.paused || (err && err.name === 'AbortError')) {
-        this.emit('paused')
-      } else if (this._rotateFailover()) {
-        return
+      if (this.canceled) {
+        // Cancellation is already authoritative in TransferManager.
+      } else if (controller.signal.aborted || (err && err.name === 'AbortError')) {
+        if (this.paused && !this.restartRequested) this.emit('paused')
+      } else if (!err.noFailover && this._rotateFailover()) {
+        retry = true
       } else {
         this.emit('failed', err && err.message ? err.message : String(err))
       }
     } finally {
       if (fd !== null) fs.closeSync(fd)
       this.running = false
-      this.controller = null
+      if (this.controller === controller) this.controller = null
+      const shouldRestart = !this.canceled && !this.paused && (retry || this.restartRequested)
+      this.restartRequested = false
+      if (shouldRestart) setImmediate(() => this._startCurrentRequest())
     }
   }
 
@@ -200,12 +281,15 @@ class DownloadJob extends EventEmitter {
     if (this.failoverIndex + 1 >= this.failoverUrls.length) return false
     this.failoverIndex += 1
     this.url = this.failoverUrls[this.failoverIndex]
-    setImmediate(() => this._startCurrentRequest())
     return true
   }
 
   _finalizePartFile() {
-    if (fs.existsSync(this.destPath)) fs.rmSync(this.destPath)
+    if (fs.existsSync(this.destPath)) {
+      const error = new Error('download destination already exists')
+      error.noFailover = true
+      throw error
+    }
     fs.renameSync(this.partPath(), this.destPath)
   }
 }

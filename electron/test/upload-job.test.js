@@ -120,25 +120,25 @@ test('buildOssPutRequest signs a deterministic AWS4-compatible PUT request', () 
   assert.strictEqual(req.headers['x-amz-date'], '20240102T030405Z')
   assert.strictEqual(req.headers['x-amz-content-sha256'], 'abcdef')
   assert.strictEqual(req.headers['x-amz-security-token'], 'TOKEN')
+  assert.strictEqual(req.headers['Content-Length'], undefined)
   assert.match(
     req.headers.Authorization,
     /^AWS4-HMAC-SHA256 Credential=AKID\/20240102\/pikpak\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$/
   )
 })
 
-test('UploadJob sends probe then chunk PUT requests with auth customizer headers', async () => {
+test('UploadJob sends the probe through the API owner and keeps PikPak auth off chunk PUTs', async () => {
   const file = tempFile('movie.bin', 'abcdef')
-  const calls = []
+  const probeCalls = []
+  const dataCalls = []
   const job = new UploadJob(file, 'parent', {
     chunkSize: 3,
-    requestCustomizer: (req) => {
-      req.headers.Authorization = 'Bearer token'
+    probeRequest: async (request, options) => {
+      probeCalls.push({ request, options })
+      return JSON.stringify({ upload_url: 'https://upload.example/u', file_id: 'file-1' })
     },
-    fetchImpl: async (url, opts) => {
-      calls.push({ url, method: opts.method, headers: opts.headers, body: opts.body })
-      if (calls.length === 1) {
-        return response(200, JSON.stringify({ upload_url: 'https://upload.example/u', file_id: 'file-1' }))
-      }
+    transport: async (url, opts) => {
+      dataCalls.push({ url, method: opts.method, headers: opts.headers, body: opts.body })
       return response(200, '')
     },
   })
@@ -151,12 +151,92 @@ test('UploadJob sends probe then chunk PUT requests with auth customizer headers
     job.start()
   })
 
-  assert.strictEqual(calls.length, 3)
-  assert.strictEqual(calls[0].method, 'POST')
-  assert.strictEqual(calls[0].headers.Authorization, 'Bearer token')
-  assert.strictEqual(calls[1].headers['Content-Range'], 'bytes 0-2/6')
-  assert.strictEqual(calls[1].headers.Authorization, 'Bearer token')
-  assert.strictEqual(Buffer.from(calls[1].body).toString('utf8'), 'abc')
-  assert.strictEqual(calls[2].headers['Content-Range'], 'bytes 3-5/6')
+  assert.strictEqual(probeCalls.length, 1)
+  assert.strictEqual(probeCalls[0].request.method, 'POST')
+  assert.ok(probeCalls[0].options.signal)
+  assert.strictEqual(dataCalls.length, 2)
+  assert.strictEqual(dataCalls[0].headers['Content-Range'], 'bytes 0-2/6')
+  assert.strictEqual(dataCalls[0].headers['Content-Length'], undefined)
+  assert.strictEqual(dataCalls[0].headers.Authorization, undefined)
+  assert.strictEqual(Buffer.from(dataCalls[0].body).toString('utf8'), 'abc')
+  assert.strictEqual(dataCalls[1].headers['Content-Range'], 'bytes 3-5/6')
+  assert.strictEqual(dataCalls[1].headers['Content-Length'], undefined)
+  assert.strictEqual(dataCalls[1].headers.Authorization, undefined)
   assert.deepStrictEqual(progress.at(-1), [6, 6])
+})
+
+test('OSS upload uses only AWS authorization and never PikPak bearer headers', async () => {
+  const file = tempFile('oss.bin', 'hello')
+  const calls = []
+  const job = new UploadJob(file, 'parent', {
+    probeRequest: async () => JSON.stringify({
+      file: { id: 'file-oss' },
+      resumable: {
+        params: {
+          access_key_id: 'AKID',
+          access_key_secret: 'SECRET',
+          bucket: 'bucket',
+          endpoint: 'oss.example.com',
+          key: 'dir/oss.bin',
+          security_token: 'TOKEN',
+        },
+      },
+    }),
+    transport: async (url, options) => {
+      calls.push({ url, options })
+      return response(200)
+    },
+  })
+
+  await new Promise((resolve, reject) => {
+    job.on('finished', resolve)
+    job.on('failed', reject)
+    job.start()
+  })
+
+  assert.strictEqual(calls.length, 1)
+  assert.match(calls[0].options.headers.Authorization, /^AWS4-HMAC-SHA256 /)
+  assert.doesNotMatch(calls[0].options.headers.Authorization, /^Bearer /)
+  assert.strictEqual(calls[0].options.headers['x-device-id'], undefined)
+  assert.strictEqual(calls[0].options.headers['x-captcha-token'], undefined)
+  assert.strictEqual(calls[0].options.headers['Content-Length'], undefined)
+  assert.strictEqual(typeof calls[0].options.body.getReader, 'function')
+  assert.strictEqual(calls[0].options.duplex, 'half')
+})
+
+test('rapid upload pause then resume restarts after the aborted probe settles', async () => {
+  const file = tempFile('pause-resume.bin', 'hello')
+  let probes = 0
+  let firstStarted
+  const started = new Promise((resolve) => { firstStarted = resolve })
+  const job = new UploadJob(file, 'parent', {
+    probeRequest: async (_request, options) => {
+      probes += 1
+      if (probes === 1) {
+        firstStarted()
+        return new Promise((_resolve, reject) => {
+          options.signal.addEventListener('abort', () => {
+            const error = new Error('aborted')
+            error.name = 'AbortError'
+            reject(error)
+          }, { once: true })
+        })
+      }
+      return JSON.stringify({ file: { id: 'f1', phase: 'PHASE_TYPE_COMPLETE' } })
+    },
+    transport: async () => response(200),
+  })
+
+  const finished = new Promise((resolve, reject) => {
+    job.on('finished', resolve)
+    job.on('failed', reject)
+  })
+  job.start()
+  await started
+  job.pause()
+  job.resume()
+  await finished
+
+  assert.strictEqual(probes, 2)
+  assert.strictEqual(job.bytesDone(), 5)
 })

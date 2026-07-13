@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 const {
   TransferManager,
   State,
@@ -39,7 +40,7 @@ test('filename and local path helpers match the Qt transfer behavior', () => {
 })
 
 test('TransferManager pumps queued jobs up to max concurrency and advances after finish', () => {
-  const manager = new TransferManager({ maxConcurrent: 1, fetchImpl: async () => ({ ok: true, status: 200 }) })
+  const manager = new TransferManager({ maxConcurrent: 1, dataTransport: async () => ({ ok: true, status: 200 }) })
   const first = new FakeJob()
   const second = new FakeJob()
 
@@ -61,7 +62,7 @@ test('TransferManager pumps queued jobs up to max concurrency and advances after
 })
 
 test('TransferManager pause resume and cancel update snapshots and jobs', () => {
-  const manager = new TransferManager({ maxConcurrent: 1, fetchImpl: async () => ({ ok: true, status: 200 }) })
+  const manager = new TransferManager({ maxConcurrent: 1, dataTransport: async () => ({ ok: true, status: 200 }) })
   const job = new FakeJob()
   const id = manager.enqueueUpload(job, 'upload.bin')
 
@@ -76,4 +77,93 @@ test('TransferManager pause resume and cancel update snapshots and jobs', () => 
   manager.cancel(id)
   assert.strictEqual(job.canceled, 1)
   assert.strictEqual(manager.snapshot(id).state, State.Canceled)
+})
+
+test('late job events cannot overwrite canceled transfer state', () => {
+  const manager = new TransferManager({ maxConcurrent: 1, dataTransport: async () => ({ ok: true, status: 200 }) })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  manager.cancel(id)
+  job.emit('paused')
+  job.emit('progress', 8, 10)
+  job.emit('finished')
+  job.emit('failed', 'late failure')
+
+  assert.deepStrictEqual(manager.snapshot(id), {
+    id,
+    name: 'download.bin',
+    direction: 'down',
+    state: State.Canceled,
+    done: 0,
+    total: 0,
+    progress: 0,
+    speed: 0,
+    eta: -1,
+    error: '',
+  })
+})
+
+test('a late paused event from the aborted run cannot undo a rapid resume', () => {
+  const manager = new TransferManager({ maxConcurrent: 1, dataTransport: async () => ({ ok: true, status: 200 }) })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  manager.pause(id)
+  manager.resume(id)
+  job.emit('paused')
+
+  assert.strictEqual(manager.snapshot(id).state, State.Running)
+  assert.strictEqual(job.resumed, 1)
+})
+
+test('a failed transfer can retry through the existing resume command', () => {
+  const manager = new TransferManager({ maxConcurrent: 1, dataTransport: async () => ({ ok: true, status: 200 }) })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  job.emit('failed', 'temporary network failure')
+  assert.strictEqual(manager.snapshot(id).state, State.Failed)
+
+  manager.resume(id)
+
+  assert.strictEqual(manager.snapshot(id).state, State.Running)
+  assert.strictEqual(manager.snapshot(id).error, '')
+  assert.strictEqual(job.resumed, 1)
+})
+
+test('transfer snapshots sanitize provider URLs, tokens, and local paths', () => {
+  const manager = new TransferManager({
+    maxConcurrent: 1,
+    dataTransport: async () => ({ ok: true, status: 200 }),
+    sanitizeError: sanitizeErrorReason,
+  })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  job.emit('failed', 'failed https://cdn.example/file?access_token=secret at C:\\Users\\name\\private.bin')
+
+  const error = manager.snapshot(id).error
+  assert.strictEqual(error.includes('cdn.example'), false)
+  assert.strictEqual(error.includes('secret'), false)
+  assert.strictEqual(error.includes('Users\\name'), false)
+})
+
+test('TransferManager never falls back to global fetch when data transport is absent', () => {
+  const previousFetch = global.fetch
+  let globalCalls = 0
+  global.fetch = async () => {
+    globalCalls += 1
+    return { ok: true, status: 200 }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-transfer-no-fallback-'))
+  try {
+    const manager = new TransferManager({ downloadDirectory: dir })
+    const id = manager.downloadUrl('f1', 'file.bin', 'https://example.com/file.bin')
+
+    assert.strictEqual(id, '')
+    assert.strictEqual(globalCalls, 0)
+  } finally {
+    global.fetch = previousFetch
+  }
 })

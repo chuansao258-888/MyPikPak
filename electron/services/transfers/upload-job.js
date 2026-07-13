@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
-const { Transform } = require('node:stream')
+const { Readable, Transform } = require('node:stream')
 const ec = require('../api/endpoint-config')
 
 const GCID_BLOCK_SIZE = 256 * 1024
@@ -188,7 +188,6 @@ function buildOssPutRequest(params, size, payloadSha256, nowUtc = new Date()) {
     url: `https://${host}${canonicalUri}`,
     method: 'PUT',
     headers: {
-      'Content-Length': String(size),
       Authorization: authorization,
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
@@ -203,19 +202,16 @@ function buildChunkRequest(uploadUrl, start, size, total) {
     url: uploadUrl,
     method: 'PUT',
     headers: {
-      'Content-Length': String(size),
       'Content-Range': `bytes ${start}-${start + size - 1}/${total}`,
       Accept: 'application/json',
     },
   }
 }
 
-async function responseText(res) {
-  if (!res) return ''
-  if (typeof res.text === 'function') return res.text()
-  if (res.body === undefined || res.body === null) return ''
-  if (Buffer.isBuffer(res.body)) return res.body.toString('utf8')
-  return String(res.body)
+function uploadAbortError() {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
 }
 
 class UploadJob extends EventEmitter {
@@ -223,28 +219,21 @@ class UploadJob extends EventEmitter {
     super()
     this.filePath = filePath
     this.parentId = parentId || ''
-    this.probeEndpoint = options.probeEndpoint || ''
     this.chunkSize = options.chunkSize || (8 * 1024 * 1024)
-    this.requestCustomizer = options.requestCustomizer || null
-    this.fetchImpl = options.fetchImpl || null
+    this.probeRequest = options.probeRequest || null
+    this.transport = options.transport || null
     this.controller = null
     this.paused = false
+    this.canceled = false
     this.running = false
+    this.restartRequested = false
     this.uploaded = 0
     this.total = 0
     this.fileId = ''
   }
 
-  setProbeEndpoint(url) {
-    this.probeEndpoint = url || ''
-  }
-
   setChunkSize(bytes) {
     if (bytes > 0) this.chunkSize = bytes
-  }
-
-  setRequestCustomizer(fn) {
-    this.requestCustomizer = fn
   }
 
   bytesDone() {
@@ -255,37 +244,48 @@ class UploadJob extends EventEmitter {
     return this.total
   }
 
-  start(fetchImpl) {
+  start() {
     if (this.running) return
-    if (fetchImpl) this.fetchImpl = fetchImpl
-    if (!this.fetchImpl && typeof fetch === 'function') this.fetchImpl = fetch
-    if (!this.fetchImpl) {
+    if (typeof this.transport !== 'function' || typeof this.probeRequest !== 'function') {
       this.emit('failed', 'network not wired')
       return
     }
+    this.canceled = false
     this.paused = false
+    this.restartRequested = false
     this._run()
   }
 
   pause() {
-    if (!this.controller) return
+    if (this.canceled || this.paused) return
     this.paused = true
-    this.controller.abort()
+    this.restartRequested = false
+    if (this.controller) this.controller.abort()
   }
 
   resume() {
-    if (this.running) return
+    if (this.canceled) return
     this.paused = false
+    if (this.running) {
+      this.restartRequested = true
+      return
+    }
     this._run()
   }
 
   cancel() {
-    this.pause()
+    if (this.canceled) return
+    this.canceled = true
+    this.paused = false
+    this.restartRequested = false
+    if (this.controller) this.controller.abort()
   }
 
   async _run() {
+    if (this.running || this.paused || this.canceled) return
     this.running = true
-    this.controller = new AbortController()
+    const controller = new AbortController()
+    this.controller = controller
     try {
       const stat = fs.statSync(this.filePath)
       if (!stat.isFile()) throw new Error('upload file does not exist')
@@ -293,12 +293,10 @@ class UploadJob extends EventEmitter {
       this.emit('progress', this.uploaded, this.total)
 
       const hashes = await calculateUploadHashesAsync(this.filePath)
+      this._assertActive(controller)
       const probe = buildProbeRequest(path.basename(this.filePath), this.parentId, this.total, hashes.hash)
-      if (this.probeEndpoint) probe.url = this.probeEndpoint
-      this._customize(probe)
-      const probeRes = await this._fetch(probe, probe.body)
-      const probeRaw = await responseText(probeRes)
-      if (!probeRes.ok) throw new Error(`HTTP ${probeRes.status}: upload probe failed`)
+      const probeRaw = await this.probeRequest(probe, { signal: controller.signal })
+      this._assertActive(controller)
       const session = parseProbeResponse(probeRaw)
       if (!session.ok) throw new Error(`upload probe malformed response (${session.error})`)
       this.fileId = session.fileId
@@ -307,51 +305,65 @@ class UploadJob extends EventEmitter {
       if (session.completed || this.total === 0) {
         this.uploaded = this.total
         this.emit('progress', this.total, this.total)
+        this._assertActive(controller)
         this.emit('finished', this.fileId, this.parentId)
       } else if (isValidOss(session.oss)) {
-        await this._sendOssObject(session.oss, hashes.payloadSha256)
+        await this._sendOssObject(session.oss, hashes.payloadSha256, controller)
       } else {
-        await this._sendChunks(session.uploadUrl)
+        await this._sendChunks(session.uploadUrl, controller)
       }
     } catch (err) {
-      if (this.paused || (err && err.name === 'AbortError')) this.emit('paused')
-      else this.emit('failed', err && err.message ? err.message : String(err))
+      if (this.canceled) {
+        // Cancellation is already authoritative in TransferManager.
+      } else if (controller.signal.aborted || (err && err.name === 'AbortError')) {
+        if (this.paused && !this.restartRequested) this.emit('paused')
+      } else {
+        this.emit('failed', err && err.message ? err.message : String(err))
+      }
     } finally {
       this.running = false
-      this.controller = null
+      if (this.controller === controller) this.controller = null
+      const shouldRestart = !this.canceled && !this.paused && this.restartRequested
+      this.restartRequested = false
+      if (shouldRestart) setImmediate(() => this._run())
     }
   }
 
-  async _sendOssObject(oss, payloadSha256) {
+  async _sendOssObject(oss, payloadSha256, controller) {
     const request = buildOssPutRequest(oss, this.total, payloadSha256)
     let sent = 0
     const progress = new Transform({
       transform: (chunk, _encoding, callback) => {
-        sent += chunk.length
-        this.uploaded = sent
-        this.emit('progress', sent, this.total)
+        if (!controller.signal.aborted && !this.paused && !this.canceled) {
+          sent += chunk.length
+          this.uploaded = sent
+          this.emit('progress', sent, this.total)
+        }
         callback(null, chunk)
       },
     })
     const body = fs.createReadStream(this.filePath).pipe(progress)
-    const res = await this._fetch(request, body)
+    const res = await this._fetch(request, body, controller)
+    this._assertActive(controller)
     if (!res.ok) throw new Error(`HTTP ${res.status}: oss upload failed`)
     this.uploaded = this.total
     this.emit('progress', this.total, this.total)
+    this._assertActive(controller)
     this.emit('finished', this.fileId, this.parentId)
   }
 
-  async _sendChunks(uploadUrl) {
+  async _sendChunks(uploadUrl, controller) {
     const fd = fs.openSync(this.filePath, 'r')
     try {
       while (this.uploaded < this.total) {
+        this._assertActive(controller)
         const nextSize = Math.min(this.chunkSize, this.total - this.uploaded)
         const chunk = Buffer.allocUnsafe(nextSize)
         const read = fs.readSync(fd, chunk, 0, nextSize, this.uploaded)
         if (read !== nextSize) throw new Error('could not read upload chunk')
         const request = buildChunkRequest(uploadUrl, this.uploaded, read, this.total)
-        this._customize(request)
-        const res = await this._fetch(request, chunk)
+        const res = await this._fetch(request, chunk, controller)
+        this._assertActive(controller)
         if (!res.ok) throw new Error(`HTTP ${res.status}: upload chunk failed`)
         this.uploaded += read
         this.emit('progress', this.uploaded, this.total)
@@ -359,22 +371,24 @@ class UploadJob extends EventEmitter {
     } finally {
       fs.closeSync(fd)
     }
+    this._assertActive(controller)
     this.emit('finished', this.fileId, this.parentId)
   }
 
-  _customize(request) {
-    if (this.requestCustomizer) this.requestCustomizer(request)
+  _assertActive(controller) {
+    if (this.canceled || this.paused || controller.signal.aborted) throw uploadAbortError()
   }
 
-  _fetch(request, body) {
+  _fetch(request, body, controller) {
+    const nodeStream = body && typeof body.pipe === 'function'
     const opts = {
       method: request.method,
       headers: request.headers || {},
-      body,
-      signal: this.controller.signal,
+      body: nodeStream ? Readable.toWeb(body) : body,
+      signal: controller.signal,
     }
-    if (body && typeof body.pipe === 'function') opts.duplex = 'half'
-    return this.fetchImpl(request.url, opts)
+    if (nodeStream) opts.duplex = 'half'
+    return this.transport(request.url, opts)
   }
 }
 

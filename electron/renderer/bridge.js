@@ -465,12 +465,13 @@
     if (!file || isFolder(file)) return
     await runMutation(async () => {
       const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
-      let queued = await invoke('transfers', 'downloadUrl', file.id, file.name, resolved.url)
+      const directUrl = typeof resolved === 'string' ? resolved : resolved.url
+      let queued = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
       if (!queued || !queued.ok) {
         const dir = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
         if (!dir) return { ok: false, reason: '未选择下载目录' }
         await checked(() => invoke('transfers', 'setDownloadDirectory', dir))
-        queued = await invoke('transfers', 'downloadUrl', file.id, file.name, resolved.url)
+        queued = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
       }
       return queued
     }, async () => {
@@ -733,9 +734,9 @@
     area.innerHTML = state.transfers.map((t) => {
       const [cls, label] = transferStateMeta(t.state)
       const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
-      const canToggle = t.state === 'running' || t.state === 'paused'
-      const toggleLabel = t.state === 'paused' ? '继续' : '暂停'
-      const toggleIcon = t.state === 'paused' ? 'play' : 'pause'
+      const canToggle = ['running', 'paused', 'failed'].includes(t.state)
+      const toggleLabel = t.state === 'failed' ? '重试' : (t.state === 'paused' ? '继续' : '暂停')
+      const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
       const canCancel = ['queued', 'running', 'paused'].includes(t.state)
       const dirClass = t.direction === 'up' ? 'up' : 'down'
       const dirIcon = t.direction === 'up' ? 'upload' : 'download'
@@ -750,8 +751,9 @@
       b.onclick = () => {
         const item = state.transfers.find((t) => t.id === b.dataset.transferToggle)
         if (!item) return
-        const method = item.state === 'paused' ? 'resume' : 'pause'
-        runMutation(() => invoke('transfers', method, item.id), loadTransfers, item.state === 'paused' ? '已继续传输' : '已暂停传输')
+        const method = item.state === 'running' ? 'pause' : 'resume'
+        const message = item.state === 'failed' ? '已重试传输' : (item.state === 'paused' ? '已继续传输' : '已暂停传输')
+        runMutation(() => invoke('transfers', method, item.id), loadTransfers, message)
       }
     })
     $$('[data-transfer-cancel]', area).forEach((b) => {

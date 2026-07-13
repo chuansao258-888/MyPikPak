@@ -1,6 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const { EventEmitter } = require('node:events')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { buildServices, bindResult, OFFICIAL_PAGES } = require('../services')
 const { MemoryTokenStore } = require('../services/persistence/memory-token-store')
 
@@ -739,6 +742,50 @@ test('transfer service routes expose snapshots and queue ids', async () => {
     ['settings.setDownloadPath', 'D:\\PikPak'],
     ['setDownloadDirectory', 'D:\\PikPak'],
   ])
+})
+
+test('default transfer manager uses only the explicitly injected data transport', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-service-transfer-'))
+  const transportCalls = []
+  const previousFetch = global.fetch
+  global.fetch = async () => { throw new Error('global fetch must not be used by transfers') }
+  try {
+    const services = buildServices({
+      tokenStore: new MemoryTokenStore(),
+      settingsStore: {
+        deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
+        downloadPath: () => dir,
+      },
+      fileIndex: { searchByName: () => [], upsert() {} },
+      fetch: async (url, options) => {
+        transportCalls.push({ url, options })
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: (name) => String(name).toLowerCase() === 'content-length' ? '5' : '' },
+          body: [Buffer.from('hello')],
+        }
+      },
+    })
+
+    const queued = await services.transfers.downloadUrl('f1', 'hello.bin', 'https://cdn.example/hello.bin')
+    assert.strictEqual(queued.ok, true)
+    const id = queued.value.id
+    let snapshot = null
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const list = await services.transfers.list()
+      snapshot = list.value.find((entry) => entry.id === id)
+      if (snapshot && snapshot.state !== 'running' && snapshot.state !== 'queued') break
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+
+    assert.strictEqual(snapshot.state, 'finished')
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'hello.bin'), 'utf8'), 'hello')
+    assert.strictEqual(transportCalls.length, 1)
+  } finally {
+    global.fetch = previousFetch
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('settings service routes persist preferences and clear local cache', async () => {

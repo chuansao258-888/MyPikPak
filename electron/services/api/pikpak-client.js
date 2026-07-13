@@ -302,6 +302,15 @@ constructor(auth, store, options = {}) {
     })
   }
 
+  async requestUploadProbe(request, signal) {
+    return this._transport.request({
+      ...request,
+      signal,
+      operation: 'uploadProbe',
+      captchaAction: 'POST:/drive/v1/files',
+    })
+  }
+
   // --- browse ---
   async listFiles(parentId = '', pageToken = '') {
     const raw = await this._driveGet('listFiles', helpers.buildListFilesRequest(parentId, pageToken), 'GET:/drive/v1/files')

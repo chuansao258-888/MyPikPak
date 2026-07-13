@@ -166,6 +166,30 @@ test('workspace has a global transfer floating bar', () => {
   assert.match(js, /renderTransferFloatRows\(groups\[tab\] \|\| \[\], tab\)/)
 })
 
+test('full and floating transfer views share every public transfer state label', () => {
+  const js = read('bridge.js')
+  for (const state of ['running', 'paused', 'finished', 'failed', 'canceled']) {
+    assert.match(js, new RegExp(`stateName === '${state}'`))
+  }
+  assert.match(js, /renderTransferFloatRows[\s\S]*transferStateMeta\(t\.state\)/)
+  assert.match(js, /function renderTransfers\(\)[\s\S]*transferStateMeta\(t\.state\)/)
+  assert.match(js, /\['queued', 'running', 'paused'\]\.includes\(t\.state\)/)
+})
+
+test('failed transfers expose retry through the existing resume IPC', () => {
+  const js = read('bridge.js')
+  assert.match(js, /\['running', 'paused', 'failed'\]\.includes\(t\.state\)/)
+  assert.match(js, /t\.state === 'failed' \? '重试'/)
+  assert.match(js, /item\.state === 'running' \? 'pause' : 'resume'/)
+})
+
+test('workspace download uses the PikPakClient string URL contract', () => {
+  const js = read('bridge.js')
+  assert.match(js, /const directUrl = typeof resolved === 'string' \? resolved : resolved\.url/)
+  assert.match(js, /invoke\('transfers', 'downloadUrl', file\.id, file\.name, directUrl\)/)
+  assert.doesNotMatch(js, /downloadUrl', file\.id, file\.name, resolved\.url/)
+})
+
 test('media files open in a dedicated viewer window', () => {
   const bridge = read('bridge.js')
   const preload = readRepo('preload', 'index.js')

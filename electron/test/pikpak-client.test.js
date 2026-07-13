@@ -41,6 +41,35 @@ function makeFetch(responses) {
   return fn
 }
 
+test('requestUploadProbe delegates authenticated recovery policy to PikPakApiTransport', async () => {
+  const calls = []
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: {
+      request: async (descriptor) => {
+        calls.push(descriptor)
+        return JSON.stringify({ file: { id: 'f1', phase: 'PHASE_TYPE_COMPLETE' } })
+      },
+    },
+  })
+  const controller = new AbortController()
+  const request = {
+    url: 'https://api-drive.mypikpak.com/drive/v1/files',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }
+
+  const raw = await client.requestUploadProbe(request, controller.signal)
+
+  assert.strictEqual(JSON.parse(raw).file.id, 'f1')
+  assert.deepStrictEqual(calls, [{
+    ...request,
+    signal: controller.signal,
+    operation: 'uploadProbe',
+    captchaAction: 'POST:/drive/v1/files',
+  }])
+})
+
 test('listFiles parses a successful page and applies auth headers', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)

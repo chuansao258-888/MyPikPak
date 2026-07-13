@@ -52,8 +52,11 @@ class TransferManager extends EventEmitter {
     super()
     this.maxConcurrent = Math.max(1, Number(options.maxConcurrent) || 5)
     this.downloadDirectory = options.downloadDirectory || ''
-    this.fetchImpl = options.fetchImpl || null
-    this.requestCustomizer = options.requestCustomizer || null
+    this.dataTransport = options.dataTransport || null
+    this.requestUploadProbe = options.requestUploadProbe || null
+    this.sanitizeError = typeof options.sanitizeError === 'function'
+      ? options.sanitizeError
+      : () => 'transfer failed'
     this.entries = []
   }
 
@@ -67,10 +70,6 @@ class TransferManager extends EventEmitter {
 
   setDownloadDirectory(dirPath) {
     this.downloadDirectory = dirPath || ''
-  }
-
-  setRequestCustomizer(fn) {
-    this.requestCustomizer = fn
   }
 
   activeCount() {
@@ -105,7 +104,7 @@ class TransferManager extends EventEmitter {
 
   enqueueDownload(job, name) {
     const entry = this._newEntry(job, name, 'down')
-    entry.start = () => job && job.start(this.fetchImpl)
+    entry.start = () => job && job.start()
     entry.resume = () => job && job.resume()
     entry.pause = () => job && job.pause()
     entry.cancel = () => job && (job.cancel ? job.cancel() : job.pause())
@@ -117,7 +116,7 @@ class TransferManager extends EventEmitter {
 
   enqueueUpload(job, name) {
     const entry = this._newEntry(job, name, 'up')
-    entry.start = () => job && job.start(this.fetchImpl)
+    entry.start = () => job && job.start()
     entry.resume = () => job && job.resume()
     entry.pause = () => job && job.pause()
     entry.cancel = () => job && (job.cancel ? job.cancel() : job.pause())
@@ -134,8 +133,7 @@ class TransferManager extends EventEmitter {
   }
 
   downloadUrl(fileId, name, url) {
-    if (!this.fetchImpl && typeof fetch === 'function') this.fetchImpl = fetch
-    if (!this.fetchImpl) return ''
+    if (typeof this.dataTransport !== 'function') return ''
     let parsed
     try {
       parsed = new URL(String(url || ''))
@@ -146,13 +144,12 @@ class TransferManager extends EventEmitter {
     if (!this.downloadDirectory) return ''
     fs.mkdirSync(this.downloadDirectory, { recursive: true })
     const destPath = uniquePath(this.downloadDirectory, name)
-    const job = new DownloadJob(fileId, parsed, destPath, { fetchImpl: this.fetchImpl })
+    const job = new DownloadJob(fileId, parsed, destPath, { transport: this.dataTransport })
     return this.enqueueDownload(job, safeFileName(name))
   }
 
   uploadFile(filePathOrUrl, parentId) {
-    if (!this.fetchImpl && typeof fetch === 'function') this.fetchImpl = fetch
-    if (!this.fetchImpl) return ''
+    if (typeof this.dataTransport !== 'function' || typeof this.requestUploadProbe !== 'function') return ''
     const filePath = localPathFromInput(filePathOrUrl)
     let stat
     try {
@@ -162,8 +159,8 @@ class TransferManager extends EventEmitter {
     }
     if (!stat.isFile()) return ''
     const job = new UploadJob(filePath, parentId, {
-      fetchImpl: this.fetchImpl,
-      requestCustomizer: this.requestCustomizer,
+      transport: this.dataTransport,
+      probeRequest: this.requestUploadProbe,
     })
     return this.enqueueUpload(job, path.basename(filePath))
   }
@@ -171,6 +168,7 @@ class TransferManager extends EventEmitter {
   pause(id) {
     const entry = this.entryById(id)
     if (!entry || this._isTerminal(entry.snapshot.state)) return
+    entry.pauseRequested = true
     if (entry.pause) entry.pause()
     this.setState(entry, State.Paused)
     this.pumpQueue()
@@ -178,7 +176,9 @@ class TransferManager extends EventEmitter {
 
   resume(id) {
     const entry = this.entryById(id)
-    if (!entry || entry.snapshot.state !== State.Paused) return
+    if (!entry || (entry.snapshot.state !== State.Paused && entry.snapshot.state !== State.Failed)) return
+    entry.pauseRequested = false
+    entry.snapshot.error = ''
     this.setState(entry, State.Queued)
     this.pumpQueue()
   }
@@ -186,6 +186,7 @@ class TransferManager extends EventEmitter {
   cancel(id) {
     const entry = this.entryById(id)
     if (!entry || this._isTerminal(entry.snapshot.state)) return
+    entry.pauseRequested = false
     if (entry.cancel) entry.cancel()
     this.setState(entry, State.Canceled)
     this.pumpQueue()
@@ -193,7 +194,7 @@ class TransferManager extends EventEmitter {
 
   updateProgress(id, done, total) {
     const entry = this.entryById(id)
-    if (!entry) return
+    if (!entry || entry.snapshot.state !== State.Running) return
     entry.snapshot.done = done
     entry.snapshot.total = total
     entry.snapshot.progress = total > 0 ? done / total : 0
@@ -209,7 +210,7 @@ class TransferManager extends EventEmitter {
 
   markFinished(id) {
     const entry = this.entryById(id)
-    if (!entry) return
+    if (!entry || entry.snapshot.state !== State.Running) return
     entry.snapshot.state = State.Finished
     if (entry.snapshot.total > 0) entry.snapshot.progress = 1
     this.emitEntryChanged(entry)
@@ -219,8 +220,12 @@ class TransferManager extends EventEmitter {
 
   markFailed(id, reason) {
     const entry = this.entryById(id)
-    if (!entry) return
-    entry.snapshot.error = reason || ''
+    if (!entry || entry.snapshot.state !== State.Running) return
+    try {
+      entry.snapshot.error = this.sanitizeError(reason || 'transfer failed')
+    } catch {
+      entry.snapshot.error = 'transfer failed'
+    }
     this.setState(entry, State.Failed)
     this.pumpQueue()
   }
@@ -295,6 +300,7 @@ class TransferManager extends EventEmitter {
       cancel: null,
       startedOnce: false,
       startedAt: 0,
+      pauseRequested: false,
     }
   }
 
@@ -304,7 +310,9 @@ class TransferManager extends EventEmitter {
     job.on('failed', (reason) => this.markFailed(id, reason))
     job.on('paused', () => {
       const entry = this.entryById(id)
-      if (entry && entry.snapshot.state !== State.Paused) this.setState(entry, State.Paused)
+      if (entry && entry.pauseRequested && entry.snapshot.state === State.Running) {
+        this.setState(entry, State.Paused)
+      }
     })
   }
 
