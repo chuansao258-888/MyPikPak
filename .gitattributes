@@ -1,0 +1,3 @@
+# These tracked third-party notices are verified by byte-level SHA-256 during
+# packaging. Keep their canonical Git bytes stable in Windows worktrees.
+/electron/third_party_notices/mpv/* text eol=lf

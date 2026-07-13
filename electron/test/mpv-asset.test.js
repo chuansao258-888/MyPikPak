@@ -42,6 +42,19 @@ function writeExtracted(root, contract, dll = 'dll') {
   }
 }
 
+test('byte-hashed mpv notices keep canonical LF bytes in Windows worktrees', () => {
+  const repositoryRoot = path.resolve(__dirname, '..', '..')
+  const attributes = fs.readFileSync(path.join(repositoryRoot, '.gitattributes'), 'utf8')
+  assert.match(
+    attributes,
+    /^\/electron\/third_party_notices\/mpv\/\*\s+text\s+eol=lf$/m
+  )
+  for (const [name, expected] of Object.entries(CONTRACT.noticeSha256)) {
+    const file = path.join(__dirname, '..', 'third_party_notices', 'mpv', name)
+    assert.equal(digest(fs.readFileSync(file)), expected, name)
+  }
+})
+
 test('fixed libmpv contract pins the release asset and both hashes', () => {
   assert.equal(CONTRACT.assetName, 'mpv-dev-x86_64-20260607-git-71ebd08.7z')
   assert.equal(CONTRACT.archiveSha256, 'faa0be46643cd889a1d816696f60b9962d7bb70e9d9d6e619da368d0b22211d6')
