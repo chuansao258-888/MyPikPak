@@ -1,5 +1,6 @@
 appId: com.pikpak.desktop.electron
 productName: PikPak
+npmRebuild: false
 directories:
   buildResources: build
   output: dist

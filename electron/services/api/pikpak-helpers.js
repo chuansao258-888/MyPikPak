@@ -495,9 +495,12 @@ function buildShareCreateRequest(fileIds, passCode, expireDays) {
   if (expireDays > 0) body.expiration_days = expireDays
   return buildJsonMutation('/drive/v1/share', body)
 }
-function buildShareListRequest(options = {}) {
-  const u = new URL(`https://${ec.driveHost()}/drive/v1/share`)
-  if (options.includeLimit !== false) u.searchParams.set('limit', '100')
+function buildShareListRequest(pageToken = '', options = {}) {
+  const path = options.legacy ? '/drive/v1/share' : '/drive/v1/share/list'
+  const u = new URL(`https://${ec.driveHost()}${path}`)
+  u.searchParams.set('limit', '100')
+  if (!options.legacy) u.searchParams.set('thumbnail_size', 'SIZE_SMALL')
+  if (String(pageToken || '').trim()) u.searchParams.set('page_token', String(pageToken).trim())
   return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
 }
 function buildShareBatchDeleteRequest(ids) {
@@ -612,19 +615,40 @@ function parseShareListResponse(raw) {
   try {
     doc = JSON.parse(raw)
   } catch (e) {
-    return { ok: false, error: e.message, shares: [] }
+    return { ok: false, error: e.message, shares: [], nextPageToken: '' }
   }
-  if (!doc || typeof doc !== 'object') return { ok: false, error: 'response is not an object', shares: [] }
+  if (!doc || typeof doc !== 'object') return { ok: false, error: 'response is not an object', shares: [], nextPageToken: '' }
   let root = doc
-  if (root.data && typeof root.data === 'object') root = root.data
+  if (root.data && typeof root.data === 'object' && !Array.isArray(root.data)) root = root.data
   // The shares array hides under several possible keys.
-  let sharesValue = root.shares
+  let sharesValue = Array.isArray(doc.data) ? doc.data : root.shares
   if (!Array.isArray(sharesValue)) sharesValue = root.share_list
   if (!Array.isArray(sharesValue)) sharesValue = root.shareList
   if (!Array.isArray(sharesValue)) sharesValue = root.list
-  if (!Array.isArray(sharesValue)) return { ok: false, error: 'response missing shares array', shares: [] }
-  const shares = sharesValue.map((obj) => (obj && typeof obj === 'object' ? parseShareInfoObject(obj) : null)).filter(Boolean)
-  return { ok: true, error: '', shares }
+  if (!Array.isArray(sharesValue)) return { ok: false, error: 'response missing shares array', shares: [], nextPageToken: '' }
+  if (sharesValue.some((obj) => !obj || typeof obj !== 'object' || Array.isArray(obj))) {
+    return { ok: false, error: 'response contains malformed share row', shares: [], nextPageToken: '' }
+  }
+  const shares = sharesValue.map((obj) => parseShareInfoObject(obj))
+  if (shares.some((share) => !share.id)) {
+    return { ok: false, error: 'response contains share without id', shares: [], nextPageToken: '' }
+  }
+  let nextPageToken = ''
+  let pageTokenFound = false
+  const tokenRoots = root === doc ? [root] : [root, doc]
+  for (const tokenRoot of tokenRoots) {
+    for (const key of ['next_page_token', 'nextPageToken', 'page_token']) {
+      if (!Object.prototype.hasOwnProperty.call(tokenRoot, key)) continue
+      if (typeof tokenRoot[key] !== 'string') {
+        return { ok: false, error: 'response contains malformed page token', shares: [], nextPageToken: '' }
+      }
+      nextPageToken = tokenRoot[key]
+      pageTokenFound = true
+      break
+    }
+    if (pageTokenFound) break
+  }
+  return { ok: true, error: '', shares, nextPageToken }
 }
 
 module.exports = {

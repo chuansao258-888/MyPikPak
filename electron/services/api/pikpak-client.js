@@ -386,14 +386,41 @@ constructor(auth, store, options = {}) {
     return helpers.parseShareCreateResponse(raw)
   }
   async shareList() {
-    let raw
     try {
-      raw = await this._driveGet('shareList', helpers.buildShareListRequest(), 'GET:/drive/v1/share')
+      return await this._shareListFromEndpoint(false)
     } catch (err) {
-      if (!err || !/^HTTP 400: shareList failed:/.test(err.message || '')) throw err
-      raw = await this._driveGet('shareList', helpers.buildShareListRequest({ includeLimit: false }), 'GET:/drive/v1/share')
+      if (!err || (err.status !== 404 && err.status !== 405)) throw err
+      return this._shareListFromEndpoint(true)
     }
-    return helpers.parseShareListResponse(raw)
+  }
+  async _shareListFromEndpoint(legacy) {
+    const shares = []
+    const seenIds = new Set()
+    const seenPageTokens = new Set()
+    let pageToken = ''
+    for (let page = 0; page < 100; page++) {
+      const request = helpers.buildShareListRequest(pageToken, { legacy })
+      const raw = await this._driveGet(
+        'shareList',
+        request,
+        legacy ? 'GET:/drive/v1/share' : 'GET:/drive/v1/share/list'
+      )
+      const parsed = helpers.parseShareListResponse(raw)
+      if (!parsed.ok) throw clientError('owned share list response is malformed', 'share_list_malformed')
+      for (const share of parsed.shares) {
+        if (seenIds.has(share.id)) continue
+        seenIds.add(share.id)
+        shares.push(share)
+      }
+      const nextPageToken = String(parsed.nextPageToken || '').trim()
+      if (!nextPageToken) return { ok: true, error: '', shares }
+      if (seenPageTokens.has(nextPageToken)) {
+        throw clientError('owned share list page cycle detected', 'share_list_page_cycle')
+      }
+      seenPageTokens.add(nextPageToken)
+      pageToken = nextPageToken
+    }
+    throw clientError('owned share list page limit exceeded', 'share_list_page_limit')
   }
   async shareBatchDelete(ids) {
     await this._driveMutation('shareBatchDelete', helpers.buildShareBatchDeleteRequest(ids))

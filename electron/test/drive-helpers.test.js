@@ -46,10 +46,12 @@ test('task list / share list / share get request shapes', () => {
   assert.strictEqual(tlq.get('type'), 'offline')
   assert.strictEqual(tlq.get('limit'), '100')
 
-  assert.strictEqual(new URL(h.buildShareListRequest().url).pathname, '/drive/v1/share')
-  const slq = new URL(h.buildShareListRequest().url).searchParams
+  assert.strictEqual(new URL(h.buildShareListRequest().url).pathname, '/drive/v1/share/list')
+  const slq = new URL(h.buildShareListRequest('share-page').url).searchParams
   assert.strictEqual(slq.get('limit'), '100')
-  assert.strictEqual(slq.has('thumbnail_size'), false)
+  assert.strictEqual(slq.get('thumbnail_size'), 'SIZE_SMALL')
+  assert.strictEqual(slq.get('page_token'), 'share-page')
+  assert.strictEqual(new URL(h.buildShareListRequest('', { legacy: true }).url).pathname, '/drive/v1/share')
 
   const sg = new URL(h.buildShareGetRequest('s1', '2468').url)
   assert.strictEqual(sg.pathname, '/drive/v1/share')
@@ -164,7 +166,7 @@ test('parseShareCreateResponse and parseShareListResponse', () => {
   const list = JSON.stringify({ data: { share_list: [
     { id: 's1', name: 'One', url: 'https://mypikpak.com/s/s1', file_count: '3' },
     { share_id: 's2', share_text: 'Two', shareUrl: 'https://mypikpak.com/s/s2', file_num: 1 },
-  ] } })
+  ], next_page_token: 'share-next' } })
   const l = h.parseShareListResponse(list)
   assert.ok(l.ok, l.error)
   assert.strictEqual(l.shares.length, 2)
@@ -174,6 +176,34 @@ test('parseShareCreateResponse and parseShareListResponse', () => {
   assert.strictEqual(l.shares[1].id, 's2')
   assert.strictEqual(l.shares[1].title, 'Two')
   assert.strictEqual(l.shares[1].fileCount, 1)
+  assert.strictEqual(l.nextPageToken, 'share-next')
+})
+
+test('parseShareListResponse accepts the current top-level data array envelope', () => {
+  const result = h.parseShareListResponse(JSON.stringify({
+    data: [
+      { share_id: 'current-1', title: 'Current', share_url: 'https://mypikpak.com/s/current-1', file_num: '2' },
+    ],
+    next_page_token: 'current-next',
+  }))
+  assert.ok(result.ok, result.error)
+  assert.strictEqual(result.shares.length, 1)
+  assert.strictEqual(result.shares[0].id, 'current-1')
+  assert.strictEqual(result.shares[0].title, 'Current')
+  assert.strictEqual(result.shares[0].fileCount, 2)
+  assert.strictEqual(result.nextPageToken, 'current-next')
+})
+
+test('parseShareListResponse rejects malformed share rows and page tokens', () => {
+  for (const raw of [
+    JSON.stringify({ share_list: [null] }),
+    JSON.stringify({ share_list: [], next_page_token: 42 }),
+  ]) {
+    const result = h.parseShareListResponse(raw)
+    assert.strictEqual(result.ok, false)
+    assert.deepStrictEqual(result.shares, [])
+    assert.strictEqual(result.nextPageToken, '')
+  }
 })
 
 test('extractShareIdFromLink / extractSharePassCodeFromLink', () => {

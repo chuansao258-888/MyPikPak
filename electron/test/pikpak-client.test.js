@@ -687,29 +687,128 @@ test('shareGet parses the shared file list response', async () => {
   }
 })
 
-test('shareList retries the bare endpoint after parameter 400', async () => {
+test('shareList traverses the owned-share endpoint with stable de-duplication', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
   const origFetch = global.fetch
+  let page = 0
   const fetchMock = makeFetch({
-    'https://api-drive.mypikpak.com/drive/v1/share?limit=100': {
-      status: 400,
-      body: JSON.stringify({ error: '请求参数错误' }),
-    },
-    'https://api-drive.mypikpak.com/drive/v1/share': {
-      status: 200,
-      body: JSON.stringify({ share_list: [{ share_id: 's1', share_text: 'One' }] }),
-    },
+    'GET /drive/v1/share/list': () => ++page === 1
+      ? { status: 200, body: JSON.stringify({ share_list: [{ share_id: 's1', share_text: 'One' }], next_page_token: 'p2' }) }
+      : { status: 200, body: JSON.stringify({ share_list: [{ share_id: 's1', share_text: 'Duplicate' }, { share_id: 's2', share_text: 'Two' }] }) },
   })
   global.fetch = fetchMock
   try {
     const r = await client.shareList()
     assert.strictEqual(r.ok, true)
-    assert.strictEqual(r.shares.length, 1)
+    assert.strictEqual(r.shares.length, 2)
     assert.strictEqual(r.shares[0].id, 's1')
+    assert.strictEqual(r.shares[0].title, 'One')
+    assert.strictEqual(r.shares[1].id, 's2')
     assert.strictEqual(fetchMock.calls.length, 2)
-    assert.strictEqual(new URL(fetchMock.calls[0].url).search, '?limit=100')
-    assert.strictEqual(new URL(fetchMock.calls[1].url).search, '')
+    assert.strictEqual(new URL(fetchMock.calls[0].url).pathname, '/drive/v1/share/list')
+    assert.strictEqual(new URL(fetchMock.calls[0].url).searchParams.get('thumbnail_size'), 'SIZE_SMALL')
+    assert.strictEqual(new URL(fetchMock.calls[1].url).searchParams.get('page_token'), 'p2')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList traverses the current top-level data array envelope', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  let page = 0
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': () => ++page === 1
+      ? { status: 200, body: JSON.stringify({ data: [{ share_id: 'current-1', title: 'Current' }], next_page_token: 'p2' }) }
+      : { status: 200, body: JSON.stringify({ data: [{ share_id: 'current-2', title: 'Second' }], next_page_token: '' }) },
+  })
+  global.fetch = fetchMock
+  try {
+    const result = await client.shareList()
+    assert.deepStrictEqual(result.shares.map((share) => share.id), ['current-1', 'current-2'])
+    assert.strictEqual(fetchMock.calls.length, 2)
+    assert.strictEqual(new URL(fetchMock.calls[1].url).searchParams.get('page_token'), 'p2')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList falls back to the legacy endpoint only when the new endpoint is unavailable', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': { status: 404, body: JSON.stringify({ error: 'not found' }) },
+    'GET /drive/v1/share': { status: 200, body: JSON.stringify({ share_list: [{ share_id: 'legacy-1' }] }) },
+  })
+  global.fetch = fetchMock
+  try {
+    const r = await client.shareList()
+    assert.strictEqual(r.shares[0].id, 'legacy-1')
+    assert.deepStrictEqual(fetchMock.calls.map((call) => call.path), ['/drive/v1/share/list', '/drive/v1/share'])
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList does not hide a request-shape 400 behind a legacy fallback', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': { status: 400, body: JSON.stringify({ error: '请求参数错误' }) },
+  })
+  global.fetch = fetchMock
+  try {
+    await assert.rejects(() => client.shareList(), (error) => error && error.status === 400)
+    assert.strictEqual(fetchMock.calls.length, 1)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList rejects a repeated page token instead of looping', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': { status: 200, body: JSON.stringify({ share_list: [], next_page_token: 'same' }) },
+  })
+  global.fetch = fetchMock
+  try {
+    await assert.rejects(() => client.shareList(), (error) => error && error.code === 'share_list_page_cycle')
+    assert.strictEqual(fetchMock.calls.length, 2)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList rejects a malformed owned-share payload', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': { status: 200, body: JSON.stringify({ unexpected: [] }) },
+  })
+  global.fetch = fetchMock
+  try {
+    await assert.rejects(() => client.shareList(), (error) => error && error.code === 'share_list_malformed')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('shareList stops after the bounded page limit', async () => {
+  const client = new PikPakClient(makeAuth())
+  const origFetch = global.fetch
+  let calls = 0
+  const fetchMock = makeFetch({
+    'GET /drive/v1/share/list': () => ({
+      status: 200,
+      body: JSON.stringify({ share_list: [], next_page_token: `page-${++calls}` }),
+    }),
+  })
+  global.fetch = fetchMock
+  try {
+    await assert.rejects(() => client.shareList(), (error) => error && error.code === 'share_list_page_limit')
+    assert.strictEqual(fetchMock.calls.length, 100)
   } finally {
     global.fetch = origFetch
   }
