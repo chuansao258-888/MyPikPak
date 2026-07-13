@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol } = require('electron')
+const { app, BrowserWindow, Menu, protocol } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { registerIpc } = require('./ipc')
@@ -286,6 +286,7 @@ async function captureWhenReady(win) {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
   registerRendererProtocol()
   registerIpc()
   const win = createWindow()

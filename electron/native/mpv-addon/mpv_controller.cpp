@@ -25,6 +25,9 @@ struct MpvApi {
     int (*setOptionString)(mpv_handle *, const char *, const char *) = nullptr;
     int (*command)(mpv_handle *, const char *[]) = nullptr;
     int (*setProperty)(mpv_handle *, const char *, mpv_format, void *) = nullptr;
+    int (*getProperty)(mpv_handle *, const char *, mpv_format, void *) = nullptr;
+    char *(*getPropertyString)(mpv_handle *, const char *) = nullptr;
+    void (*freeData)(void *) = nullptr;
     int (*observeProperty)(mpv_handle *, uint64_t, const char *, mpv_format) = nullptr;
     mpv_event *(*waitEvent)(mpv_handle *, double) = nullptr;
     const char *(*errorString)(int) = nullptr;
@@ -99,6 +102,14 @@ public:
             InstanceMethod("seek", &NativeMpvController::Seek),
             InstanceMethod("setVolume", &NativeMpvController::SetVolume),
             InstanceMethod("setSpeed", &NativeMpvController::SetSpeed),
+            InstanceMethod("loadSubtitle", &NativeMpvController::LoadSubtitle),
+            InstanceMethod("setSubtitleVisibility", &NativeMpvController::SetSubtitleVisibility),
+            InstanceMethod("setSubtitlePosition", &NativeMpvController::SetSubtitlePosition),
+            InstanceMethod("setSubtitleScale", &NativeMpvController::SetSubtitleScale),
+            InstanceMethod("audioTracks", &NativeMpvController::AudioTracks),
+            InstanceMethod("setAudioTrack", &NativeMpvController::SetAudioTrack),
+            InstanceMethod("setAudioDelay", &NativeMpvController::SetAudioDelay),
+            InstanceMethod("setHardwareAcceleration", &NativeMpvController::SetHardwareAcceleration),
             InstanceMethod("createSoftwareRenderer", &NativeMpvController::CreateSoftwareRenderer),
             InstanceMethod("renderFrame", &NativeMpvController::RenderFrame),
             InstanceMethod("destroyRenderer", &NativeMpvController::DestroyRenderer),
@@ -147,6 +158,9 @@ private:
             !loadSymbol(&api_, &api_.setOptionString, "mpv_set_option_string") ||
             !loadSymbol(&api_, &api_.command, "mpv_command") ||
             !loadSymbol(&api_, &api_.setProperty, "mpv_set_property") ||
+            !loadSymbol(&api_, &api_.getProperty, "mpv_get_property") ||
+            !loadSymbol(&api_, &api_.getPropertyString, "mpv_get_property_string") ||
+            !loadSymbol(&api_, &api_.freeData, "mpv_free") ||
             !loadSymbol(&api_, &api_.observeProperty, "mpv_observe_property") ||
             !loadSymbol(&api_, &api_.waitEvent, "mpv_wait_event") ||
             !loadSymbol(&api_, &api_.errorString, "mpv_error_string") ||
@@ -231,6 +245,9 @@ private:
             switch (event->event_id) {
             case MPV_EVENT_PROPERTY_CHANGE:
                 handlePropertyChange(static_cast<mpv_event_property *>(event->data));
+                break;
+            case MPV_EVENT_FILE_LOADED:
+                emitSimple("tracks-changed");
                 break;
             case MPV_EVENT_END_FILE:
                 handleEndFile(static_cast<mpv_event_end_file *>(event->data));
@@ -451,6 +468,116 @@ private:
         check(api_.setProperty(handle_, "speed", MPV_FORMAT_DOUBLE, &speed), "set speed");
         speed_ = speed;
         emitNumber("speed", speed);
+        return info.Env().Undefined();
+    }
+
+    Napi::Value LoadSubtitle(const Napi::CallbackInfo &info)
+    {
+        if (info.Length() < 1 || !info[0].IsString())
+            throw Napi::TypeError::New(info.Env(), "subtitle path is required");
+        const std::string filePath = info[0].As<Napi::String>().Utf8Value();
+        if (filePath.empty())
+            throw Napi::TypeError::New(info.Env(), "subtitle path is required");
+        const char *args[] = { "sub-add", filePath.c_str(), "select", nullptr };
+        check(api_.command(handle_, args), "load subtitle");
+        return info.Env().Undefined();
+    }
+
+    Napi::Value SetSubtitleVisibility(const Napi::CallbackInfo &info)
+    {
+        int visible = info.Length() > 0 && info[0].ToBoolean() ? 1 : 0;
+        check(api_.setProperty(handle_, "sub-visibility", MPV_FORMAT_FLAG, &visible), "set subtitle visibility");
+        return info.Env().Undefined();
+    }
+
+    Napi::Value SetSubtitlePosition(const Napi::CallbackInfo &info)
+    {
+        double position = info.Length() > 0 ? info[0].ToNumber().DoubleValue() : 100.0;
+        if (position < 0.0)
+            position = 0.0;
+        if (position > 100.0)
+            position = 100.0;
+        check(api_.setProperty(handle_, "sub-pos", MPV_FORMAT_DOUBLE, &position), "set subtitle position");
+        return info.Env().Undefined();
+    }
+
+    Napi::Value SetSubtitleScale(const Napi::CallbackInfo &info)
+    {
+        double scale = info.Length() > 0 ? info[0].ToNumber().DoubleValue() : 1.0;
+        if (scale < 0.5)
+            scale = 0.5;
+        if (scale > 2.0)
+            scale = 2.0;
+        check(api_.setProperty(handle_, "sub-scale", MPV_FORMAT_DOUBLE, &scale), "set subtitle scale");
+        return info.Env().Undefined();
+    }
+
+    std::string getPropertyString(const std::string &name)
+    {
+        char *value = api_.getPropertyString(handle_, name.c_str());
+        if (!value)
+            return {};
+        std::string out(value);
+        api_.freeData(value);
+        return out;
+    }
+
+    Napi::Value AudioTracks(const Napi::CallbackInfo &info)
+    {
+        Napi::Array tracks = Napi::Array::New(info.Env());
+        int64_t count = 0;
+        if (api_.getProperty(handle_, "track-list/count", MPV_FORMAT_INT64, &count) < 0)
+            return tracks;
+        uint32_t outIndex = 0;
+        for (int64_t index = 0; index < count; ++index) {
+            const std::string prefix = "track-list/" + std::to_string(index) + "/";
+            if (getPropertyString(prefix + "type") != "audio")
+                continue;
+            int64_t id = 0;
+            if (api_.getProperty(handle_, (prefix + "id").c_str(), MPV_FORMAT_INT64, &id) < 0)
+                continue;
+            const std::string title = getPropertyString(prefix + "title");
+            const std::string language = getPropertyString(prefix + "lang");
+            const std::string codec = getPropertyString(prefix + "codec");
+            int selected = 0;
+            api_.getProperty(handle_, (prefix + "selected").c_str(), MPV_FORMAT_FLAG, &selected);
+            Napi::Object track = Napi::Object::New(info.Env());
+            track.Set("id", Napi::Number::New(info.Env(), static_cast<double>(id)));
+            track.Set("label", title.empty() ? (!language.empty() ? language : (!codec.empty() ? codec : "Audio " + std::to_string(id))) : title);
+            track.Set("language", language);
+            track.Set("codec", codec);
+            track.Set("selected", Napi::Boolean::New(info.Env(), selected != 0));
+            tracks.Set(outIndex++, track);
+        }
+        return tracks;
+    }
+
+    Napi::Value SetAudioTrack(const Napi::CallbackInfo &info)
+    {
+        int64_t trackId = info.Length() > 0 ? info[0].ToNumber().Int64Value() : 0;
+        if (trackId <= 0)
+            throw Napi::RangeError::New(info.Env(), "audio track id must be positive");
+        check(api_.setProperty(handle_, "aid", MPV_FORMAT_INT64, &trackId), "set audio track");
+        return info.Env().Undefined();
+    }
+
+    Napi::Value SetAudioDelay(const Napi::CallbackInfo &info)
+    {
+        double delay = info.Length() > 0 ? info[0].ToNumber().DoubleValue() : 0.0;
+        if (delay < -30.0)
+            delay = -30.0;
+        if (delay > 30.0)
+            delay = 30.0;
+        check(api_.setProperty(handle_, "audio-delay", MPV_FORMAT_DOUBLE, &delay), "set audio delay");
+        return info.Env().Undefined();
+    }
+
+    Napi::Value SetHardwareAcceleration(const Napi::CallbackInfo &info)
+    {
+        const bool enabled = info.Length() == 0 || info[0].ToBoolean();
+        const char *value = enabled ? "auto-safe" : "no";
+        const char *args[] = { "set", "hwdec", value, nullptr };
+        check(api_.command(handle_, args), "set hardware acceleration");
         return info.Env().Undefined();
     }
 

@@ -11,6 +11,7 @@ const {
   loadNativeAddon,
   mpvDllPath,
 } = require('../services/player/mpv-controller')
+const { PlayerService } = require('../services/player/player-service')
 
 const nativeAvailable = !!loadNativeAddon()
 
@@ -54,6 +55,31 @@ function makeSampleVideo(t) {
   return file
 }
 
+function makeDualAudioVideo(t) {
+  const ffmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' })
+  if (ffmpeg.status !== 0) {
+    t.skip('ffmpeg is not available for mpv track smoke')
+    return null
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-mpv-tracks-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const video = path.join(dir, 'dual-audio.mkv')
+  const subtitle = path.join(dir, 'captions.srt')
+  fs.writeFileSync(subtitle, '1\n00:00:00,000 --> 00:00:01,000\nPikPak subtitle test\n')
+  const out = spawnSync('ffmpeg', [
+    '-y', '-v', 'error',
+    '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=5',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+    '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=44100',
+    '-t', '1.5', '-map', '0:v', '-map', '1:a', '-map', '2:a',
+    '-metadata:s:a:0', 'title=English', '-metadata:s:a:0', 'language=eng',
+    '-metadata:s:a:1', 'title=Japanese', '-metadata:s:a:1', 'language=jpn',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video,
+  ], { encoding: 'utf8' })
+  assert.strictEqual(out.status, 0, out.stderr)
+  return { video, subtitle }
+}
+
 function bufferHasVisiblePixels(frame) {
   for (let offset = 0; offset + 2 < frame.length; offset += 4 * 17) {
     if (frame[offset] + frame[offset + 1] + frame[offset + 2] > 48) return true
@@ -63,6 +89,38 @@ function bufferHasVisiblePixels(frame) {
 
 test('mpv wrapper resolves the bundled dll path', () => {
   assert.ok(mpvDllPath().endsWith('third_party\\mpv\\libmpv-2.dll') || mpvDllPath().endsWith('third_party/mpv/libmpv-2.dll'))
+})
+
+test('mpv wrapper exposes only restricted subtitle, audio, and hardware controls', () => {
+  const calls = []
+  class NativeController {
+    available() { return true }
+    loadSubtitle(value) { calls.push(['subtitle', value]) }
+    setSubtitleVisibility(value) { calls.push(['sub-visible', value]) }
+    setSubtitlePosition(value) { calls.push(['sub-position', value]) }
+    setSubtitleScale(value) { calls.push(['sub-scale', value]) }
+    audioTracks() { return [{ id: 2, label: 'Audio', selected: true }] }
+    setAudioTrack(value) { calls.push(['audio-track', value]) }
+    setAudioDelay(value) { calls.push(['audio-delay', value]) }
+    setHardwareAcceleration(value) { calls.push(['hwdec', value]) }
+    dispose() {}
+  }
+  const controller = new MpvController({ nativeAddon: { NativeMpvController: NativeController }, dllPath: 'fake.dll' })
+  controller.loadSubtitle('captions.srt')
+  controller.setSubtitleVisibility(false)
+  controller.setSubtitlePosition(10)
+  controller.setSubtitleScale(1.2)
+  assert.deepStrictEqual(controller.audioTracks(), [{ id: 2, label: 'Audio', selected: true }])
+  controller.setAudioTrack(2)
+  controller.setAudioDelay(0.1)
+  controller.setHardwareAcceleration(false)
+  assert.deepStrictEqual(calls, [
+    ['subtitle', 'captions.srt'], ['sub-visible', false], ['sub-position', 10], ['sub-scale', 1.2],
+    ['audio-track', 2], ['audio-delay', 0.1], ['hwdec', false],
+  ])
+  assert.strictEqual(controller.command, undefined)
+  assert.strictEqual(controller.setProperty, undefined)
+  controller.dispose()
 })
 
 test('mpv native addon initializes command surface', { skip: nativeAvailable ? false : `native addon not built at ${addonPath()}` }, async () => {
@@ -117,6 +175,88 @@ test('mpv native addon loads generated local media and observes properties', { s
     assert.strictEqual(controller.volume(), 42)
     controller.stop()
     await waitFor(() => controller.position() === 0)
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('mpv-backed player restart restores playback after file-loaded without native errors', { skip: nativeAvailable ? false : `native addon not built at ${addonPath()}` }, async (t) => {
+  const sample = makeSampleVideo(t)
+  if (!sample) return
+  const url = pathToFileURL(sample).toString()
+  const service = new PlayerService({ width: 160, height: 120 })
+  const events = []
+  service.on('event', (event) => events.push(event))
+  try {
+    service.start(url, { fileId: 'f1', duration: 1, sharedFrames: false })
+    await waitFor(() => events.some((event) => event.type === 'tracks-changed'), 10000)
+    service.seek(0.2)
+    service.setPaused(true)
+    const loadedCount = events.filter((event) => event.type === 'tracks-changed').length
+
+    const restarted = service.restart(url, { fileId: 'f1', duration: 1, sharedFrames: false })
+    assert.strictEqual(restarted.active, true)
+    assert.strictEqual(restarted.position, 0.2)
+    assert.strictEqual(restarted.paused, true)
+    await waitFor(
+      () => events.filter((event) => event.type === 'tracks-changed').length > loadedCount ||
+        events.some((event) => event.type === 'error'),
+      10000
+    )
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.deepStrictEqual(events.filter((event) => event.type === 'error'), [])
+    assert.strictEqual(service.snapshot().active, true)
+    assert.strictEqual(service.snapshot().paused, true)
+  } finally {
+    service.stop()
+  }
+})
+
+test('mpv-backed player exposes EOF as a stable paused terminal state', { skip: nativeAvailable ? false : `native addon not built at ${addonPath()}` }, async (t) => {
+  const sample = makeSampleVideo(t)
+  if (!sample) return
+  const service = new PlayerService({ width: 160, height: 120 })
+  const events = []
+  service.on('event', (event) => events.push(event))
+  try {
+    service.start(pathToFileURL(sample).toString(), { fileId: 'f1', duration: 1, sharedFrames: false })
+    await waitFor(() => events.some((event) => event.type === 'tracks-changed'), 10000)
+    service.seek(0.8)
+    service.setPaused(false)
+    await waitFor(() => events.some((event) => event.type === 'eof'), 10000)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.deepStrictEqual(events.filter((event) => event.type === 'error'), [])
+    assert.strictEqual(service.snapshot().paused, true)
+    assert.ok(service.snapshot().position >= service.snapshot().duration)
+  } finally {
+    service.stop()
+  }
+})
+
+test('mpv native addon exposes real audio tracks and applies bounded media settings', { skip: nativeAvailable ? false : `native addon not built at ${addonPath()}` }, async (t) => {
+  const fixture = makeDualAudioVideo(t)
+  if (!fixture) return
+  let tracksChanged = false
+  const errors = []
+  const controller = new MpvController()
+  controller.on('tracks-changed', () => { tracksChanged = true })
+  controller.on('mpv-error', (event) => errors.push(event.message))
+  try {
+    controller.setHardwareAcceleration(false)
+    controller.load(pathToFileURL(fixture.video).toString())
+    await waitFor(() => tracksChanged || errors.length, 10000)
+    assert.deepStrictEqual(errors, [])
+    const tracks = controller.audioTracks()
+    assert.strictEqual(tracks.length, 2)
+    assert.deepStrictEqual(tracks.map((track) => track.id), [1, 2])
+    assert.ok(tracks.some((track) => track.selected))
+    controller.setAudioTrack(2)
+    controller.setAudioDelay(0.1)
+    controller.loadSubtitle(fixture.subtitle)
+    controller.setSubtitleVisibility(true)
+    controller.setSubtitlePosition(0)
+    controller.setSubtitleScale(1.2)
+    controller.setHardwareAcceleration(true)
   } finally {
     controller.dispose()
   }

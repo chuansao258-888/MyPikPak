@@ -1,6 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const { EventEmitter } = require('node:events')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { PlayerService, clampSize, clampVolume, clampSpeed } = require('../services/player/player-service')
 
 class FakeController extends EventEmitter {
@@ -14,6 +17,10 @@ class FakeController extends EventEmitter {
     this.positionValue = 0
     this.durationValue = 0
     this.pausedValue = false
+    this.audioTrackItems = []
+    this.subtitleValues = {}
+    this.audioDelayValue = 0
+    this.hardwareAccelerationValue = true
   }
 
   createSoftwareRenderer(width, height) {
@@ -40,6 +47,14 @@ class FakeController extends EventEmitter {
   position() { return this.positionValue }
   duration() { return this.durationValue }
   paused() { return this.pausedValue }
+  loadSubtitle(filePath) { this.subtitlePath = filePath }
+  setSubtitleVisibility(value) { this.subtitleValues.visible = value }
+  setSubtitlePosition(value) { this.subtitleValues.position = value }
+  setSubtitleScale(value) { this.subtitleValues.scale = value }
+  audioTracks() { return this.audioTrackItems }
+  setAudioTrack(value) { this.audioTrackValue = value }
+  setAudioDelay(value) { this.audioDelayValue = value }
+  setHardwareAcceleration(value) { this.hardwareAccelerationValue = value }
   dispose() { this.disposed = true }
 }
 
@@ -65,7 +80,7 @@ test('player service starts mpv, forwards events, and returns frame buffers', ()
   })
 
   assert.strictEqual(snapshot.active, true)
-  assert.deepStrictEqual(snapshot.current, { url: 'file:///sample.mp4', fileId: 'f1', title: 'Sample' })
+  assert.deepStrictEqual(snapshot.current, { fileId: 'f1', title: 'Sample' })
   assert.strictEqual(snapshot.renderer.width, 160)
   assert.strictEqual(FakeController.last.url, 'file:///sample.mp4')
   assert.strictEqual(FakeController.last.volumeValue, 42)
@@ -153,4 +168,179 @@ test('player service accepts renderer-owned shared frame buffers without echoing
   assert.strictEqual(frame.byteLength, 160 * 90 * 4)
 
   service.stop()
+})
+
+test('player service loads local subtitles without exposing their path and controls real subtitle state', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-subtitle-'))
+  const subtitlePath = path.join(dir, 'captions.srt')
+  fs.writeFileSync(subtitlePath, '1\n00:00:00,000 --> 00:00:01,000\nHello\n')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const service = new PlayerService({ Controller: FakeController })
+  service.start('file:///sample.mp4', { fileId: 'f1' })
+
+  assert.deepStrictEqual(service.loadSubtitle(subtitlePath), { loaded: true, name: 'captions.srt' })
+  assert.strictEqual(FakeController.last.subtitlePath, subtitlePath)
+  assert.strictEqual(service.snapshot().subtitle.name, 'captions.srt')
+  assert.strictEqual(service.snapshot().subtitle.path, undefined)
+  assert.strictEqual(service.setSubtitleVisibility(false).subtitle.visible, false)
+  assert.strictEqual(service.setSubtitlePosition(0).subtitle.position, 0)
+  assert.strictEqual(service.setSubtitleScale(2).subtitle.scale, 2)
+  assert.throws(() => service.setSubtitleScale(2.1), /subtitle scale/)
+  assert.throws(() => service.loadSubtitle(path.join(dir, 'captions.txt')), /subtitle format/)
+  assert.throws(() => service.loadSubtitle(path.join(dir, 'missing.srt')), /subtitle file is unavailable/)
+  const rejectedPath = path.join(dir, 'rejected.srt')
+  fs.writeFileSync(rejectedPath, 'rejected')
+  const loadSubtitle = FakeController.last.loadSubtitle
+  FakeController.last.loadSubtitle = () => { throw new Error('native rejected subtitle') }
+  assert.throws(() => service.loadSubtitle(rejectedPath), /subtitle could not be loaded/)
+  assert.strictEqual(service.snapshot().subtitle.name, 'captions.srt')
+  FakeController.last.loadSubtitle = loadSubtitle
+  assert.doesNotMatch(JSON.stringify(service.snapshot()), /pikpak-subtitle/)
+
+  service.start('file:///other.mp4', { fileId: 'f2', preserveMediaState: true })
+  assert.strictEqual(service.snapshot().subtitle, null, 'public start metadata cannot preserve another file subtitle')
+})
+
+test('player service refreshes audio tracks only after file-loaded and bounds audio delay', () => {
+  const events = []
+  const service = new PlayerService({ Controller: FakeController })
+  service.on('event', (event) => events.push(event))
+  service.start('file:///sample.mp4', { fileId: 'f1' })
+  FakeController.last.audioTrackItems = [
+    { id: 1, label: 'English', selected: true },
+    { id: 2, label: 'Japanese', selected: false },
+  ]
+  assert.deepStrictEqual(service.audioTracks(), [])
+  FakeController.last.emit('tracks-changed')
+  assert.strictEqual(service.audioTracks().length, 2)
+  assert.strictEqual(events.at(-1).type, 'tracks-changed')
+  assert.strictEqual(service.setAudioTrack(2).audio.selectedId, 2)
+  assert.strictEqual(service.setAudioDelay(-30).audio.delay, -30)
+  assert.strictEqual(service.setAudioDelay(30).audio.delay, 30)
+  assert.throws(() => service.setAudioDelay(30.1), /audio delay/)
+  assert.throws(() => service.setAudioTrack(99), /audio track/)
+})
+
+test('player service applies hardware acceleration and rolls a failed restart back', () => {
+  class RestartController extends FakeController {
+    load(url) {
+      if (url.includes('broken')) throw new Error('new URL failed')
+      super.load(url)
+    }
+  }
+  const service = new PlayerService({ Controller: RestartController })
+  const oldFrameBuffer = new SharedArrayBuffer(640 * 360 * 4)
+  const failedFrameBuffer = new SharedArrayBuffer(640 * 360 * 4)
+  service.start('file:///old.mp4', {
+    fileId: 'f1',
+    hardwareAcceleration: true,
+    sharedFrames: true,
+    frameBuffer: oldFrameBuffer,
+  })
+  service.seek(4)
+  service.setPaused(true)
+  assert.strictEqual(service.snapshot().hardwareAcceleration, true)
+  assert.throws(
+    () => service.restart('file:///broken.mp4', {
+      fileId: 'f1',
+      hardwareAcceleration: false,
+      sharedFrames: true,
+      frameBuffer: failedFrameBuffer,
+    }),
+    /restart failed; previous playback restored/
+  )
+  assert.deepStrictEqual(service.snapshot().current, { fileId: 'f1', title: '视频' })
+  assert.strictEqual(service.snapshot().hardwareAcceleration, true)
+  assert.strictEqual(service.snapshot().position, 4)
+  assert.strictEqual(service.snapshot().paused, true)
+  assert.strictEqual(FakeController.last.renderer.buffer, oldFrameBuffer, 'rollback reuses the buffer already bound by Renderer')
+})
+
+test('player service restores restart position only after the replacement file is loaded', () => {
+  const service = new PlayerService({ Controller: FakeController })
+  service.start('file:///sample.mp4', { fileId: 'f1', duration: 12 })
+  service.seek(4)
+  service.setPaused(true)
+
+  const snapshot = service.restart('file:///sample-hd.mp4', { fileId: 'f1', duration: 12 })
+  const replacement = FakeController.last
+  assert.strictEqual(snapshot.position, 4)
+  assert.strictEqual(snapshot.duration, 12)
+  assert.strictEqual(snapshot.paused, true)
+  assert.strictEqual(replacement.positionValue, 0, 'seek waits for file-loaded')
+  assert.strictEqual(replacement.pausedValue, false, 'pause waits for file-loaded')
+
+  replacement.emit('tracks-changed')
+  assert.strictEqual(replacement.positionValue, 4)
+  assert.strictEqual(replacement.pausedValue, true)
+})
+
+test('player service keeps EOF paused until playback is explicitly restarted', () => {
+  const events = []
+  const service = new PlayerService({ Controller: FakeController })
+  service.on('event', (event) => events.push(event))
+  service.start('file:///sample.mp4', { fileId: 'f1', duration: 12 })
+  FakeController.last.durationValue = 12
+  FakeController.last.emit('duration', { value: 12 })
+  FakeController.last.positionValue = 11.9
+  FakeController.last.emit('position', { value: 11.9 })
+
+  FakeController.last.emit('eof')
+  FakeController.last.emit('position', { value: 11.9 })
+  FakeController.last.emit('paused', { value: false })
+  assert.strictEqual(events.find((event) => event.type === 'eof').snapshot.paused, true)
+  assert.strictEqual(service.snapshot().position, 12)
+  assert.strictEqual(service.snapshot().paused, true)
+
+  const restarted = service.restart('file:///sample-hd.mp4', { fileId: 'f1', duration: 12 })
+  const replacement = FakeController.last
+  assert.strictEqual(restarted.position, 12)
+  assert.strictEqual(restarted.paused, true)
+  assert.strictEqual(replacement.positionValue, 0, 'EOF restore waits for file-loaded')
+  assert.strictEqual(replacement.pausedValue, false, 'EOF pause restore waits for file-loaded')
+  replacement.emit('tracks-changed')
+  assert.strictEqual(replacement.positionValue, 12)
+  assert.strictEqual(replacement.pausedValue, true)
+
+  service.seek(0)
+  service.setPaused(false)
+  assert.strictEqual(service.snapshot().position, 0)
+  assert.strictEqual(service.snapshot().paused, false)
+})
+
+test('player restart rejects a different file id without carrying media state across files', () => {
+  const service = new PlayerService({ Controller: FakeController })
+  service.start('file:///old.mp4', { fileId: 'f1' })
+  service.setAudioDelay(0.4)
+  const activeController = FakeController.last
+
+  assert.throws(
+    () => service.restart('file:///other.mp4', { fileId: 'f2' }),
+    /does not match the active media/
+  )
+  assert.strictEqual(FakeController.last, activeController)
+  assert.deepStrictEqual(service.snapshot().current, { fileId: 'f1', title: '视频' })
+  assert.strictEqual(service.snapshot().audio.delay, 0.4)
+})
+
+test('player service enters an explicit inactive state when restart and rollback both fail', () => {
+  class DoubleFailureController extends FakeController {
+    load(url) {
+      DoubleFailureController.loads += 1
+      if (DoubleFailureController.loads > 1) throw new Error('load failed')
+      super.load(url)
+    }
+  }
+  DoubleFailureController.loads = 0
+  const service = new PlayerService({ Controller: DoubleFailureController })
+  service.start('file:///old.mp4', { fileId: 'f1' })
+
+  assert.throws(
+    () => service.restart('file:///new.mp4', { fileId: 'f1', hardwareAcceleration: false }),
+    (error) => error && error.code === 'player_restart_rollback_failed'
+  )
+  const snapshot = service.snapshot()
+  assert.strictEqual(snapshot.active, false)
+  assert.strictEqual(snapshot.current, null)
+  assert.strictEqual(snapshot.renderer, null)
 })

@@ -1,27 +1,56 @@
 'use strict';
 
-(function () {
-  const $ = (s) => document.querySelector(s)
+function nextGalleryIndex(index, length, delta) {
+  const size = Math.max(0, Number(length) || 0)
+  if (!size) return 0
+  return (Math.max(0, Number(index) || 0) + Number(delta || 0) + size) % size
+}
+
+function endPlaybackAction(policy, index, length) {
+  if (policy === 'pause') return { type: 'pause' }
+  if (policy === 'single') return { type: 'restart' }
+  return { type: 'switch', index: nextGalleryIndex(index, length, 1) }
+}
+
+function shouldHideVideoChrome(value) {
+  return !!value && value.mediaType === 'video' &&
+    !value.paused && !value.buffering && !value.seeking && !value.settingsOpen &&
+    !value.controlsFocused
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { nextGalleryIndex, endPlaybackAction, shouldHideVideoChrome }
+}
+
+if (typeof window !== 'undefined') (function () {
+  const $ = (selector) => document.querySelector(selector)
+  const VIDEO_SPEEDS = [0.5, 1, 1.25, 1.5, 2, 3]
   const initialPayload = readPayload()
-  let media = null
   const viewer = $('.viewer')
-  const image = $('#imageView')
   const stage = $('#stage')
-  const status = $('#status')
-  const zoomText = $('#zoomText')
-  const qualitySelect = $('#qualitySelect')
+  const imageScroll = $('#imageScroll')
+  const image = $('#imageView')
   const videoPlayer = $('#videoPlayer')
   const videoControls = $('#videoControls')
+  const qualitySelect = $('#qualitySelect')
+  const speedSelect = $('#speedSelect')
   const filmstrip = $('#filmstrip')
   const thumbTrack = $('#thumbTrack')
   const mediaCounter = $('#mediaCounter')
+  const status = $('#status')
+  const runMediaSwitch = window.PikPakRequestState.createLatestTaskRunner()
+  let media = null
+
   const state = {
     gallery: [],
     index: 0,
-    loadId: 0,
+    mediaTicket: 0,
     zoom: 1,
     fit: true,
     rotate: 0,
+    imageDrag: null,
+    filmstripOpen: true,
+    alwaysOnTop: false,
     video: {
       qualityOptions: [],
       quality: 'auto',
@@ -39,8 +68,16 @@
       controlsEnabled: false,
       stopPromise: null,
       eventBound: false,
+      buffering: true,
+      chromeTimer: null,
+      settingsOpen: false,
+      endPolicy: 'list',
+      hardwareAcceleration: true,
+      subtitle: { name: '', visible: true, position: 100, scale: 1 },
+      audioTracks: [],
+      audioSelectedId: null,
+      audioDelay: 0,
     },
-    imageDrag: null,
   }
 
   function readPayload() {
@@ -70,7 +107,7 @@
     const current = normalizedItem(payload)
     if (!current) return false
     const seen = new Set()
-    const items = (Array.isArray(payload.playlist) ? payload.playlist : [current])
+    state.gallery = (Array.isArray(payload.playlist) ? payload.playlist : [current])
       .map(normalizedItem)
       .filter(Boolean)
       .filter((item) => {
@@ -78,13 +115,12 @@
         seen.add(item.id)
         return true
       })
-    if (!items.some((item) => item.id === current.id)) items.unshift(current)
-    state.gallery = items.length ? items : [current]
-    const payloadIndex = Number(payload.index)
-    const idIndex = state.gallery.findIndex((item) => item.id === current.id)
-    state.index = payloadIndex >= 0 && payloadIndex < state.gallery.length
-      ? payloadIndex
-      : Math.max(0, idIndex)
+    if (!state.gallery.some((item) => item.id === current.id)) state.gallery.unshift(current)
+    const requestedIndex = Number(payload.index)
+    const currentIndex = state.gallery.findIndex((item) => item.id === current.id)
+    state.index = requestedIndex >= 0 && requestedIndex < state.gallery.length
+      ? requestedIndex
+      : Math.max(0, currentIndex)
     media = state.gallery[state.index]
     return true
   }
@@ -93,21 +129,34 @@
     if (!window.pikpak || typeof window.pikpak.invoke !== 'function') {
       return Promise.resolve({ ok: false, reason: 'IPC bridge unavailable' })
     }
-    return Promise.resolve(window.pikpak.invoke(moduleName, methodName, ...args)).catch((err) => ({
+    return Promise.resolve(window.pikpak.invoke(moduleName, methodName, ...args)).catch((error) => ({
       ok: false,
-      reason: err && err.message ? err.message : String(err),
+      reason: error && error.message ? error.message : String(error),
     }))
   }
 
   async function checked(call) {
-    const res = await call()
-    if (!res || !res.ok) throw new Error((res && res.reason) || '请求失败')
-    return res.value
+    const result = await call()
+    if (!result || !result.ok) throw new Error((result && result.reason) || '请求失败')
+    return result.value
   }
 
-  function setText(id, value) {
-    const el = $(id)
-    if (el) el.textContent = value
+  function currentVideoContext(fileId) {
+    return {
+      ticket: state.mediaTicket,
+      fileId: String(fileId == null ? (media && media.id) || '' : fileId),
+    }
+  }
+
+  function isCurrentVideoContext(context) {
+    return !!context && runMediaSwitch.isCurrent(context.ticket) &&
+      context.ticket === state.mediaTicket && !!media && media.mediaType === 'video' &&
+      context.fileId === media.id
+  }
+
+  function setText(selector, value) {
+    const element = $(selector)
+    if (element) element.textContent = value
   }
 
   function setStatus(text, isError) {
@@ -117,48 +166,38 @@
   }
 
   function setViewerMode(mediaType) {
-    if (!viewer) return
     viewer.classList.toggle('image-active', mediaType === 'image')
     viewer.classList.toggle('video-active', mediaType === 'video')
   }
 
   function esc(value) {
-    return String(value == null ? '' : value).replace(/[&<>"]/g, (c) => ({
+    return String(value == null ? '' : value).replace(/[&<>"]/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
-    })[c])
-  }
-
-  function fmtSize(value) {
-    const n = Number(value || 0)
-    if (!n) return ''
-    const units = ['B', 'KB', 'MB', 'GB', 'TB']
-    let v = n
-    let i = 0
-    while (v >= 1024 && i < units.length - 1) {
-      v /= 1024
-      i += 1
-    }
-    return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+    })[character])
   }
 
   function fmtDur(value) {
-    const total = Math.max(0, Math.floor(Number(value || 0)))
-    const h = Math.floor(total / 3600)
-    const m = Math.floor((total % 3600) / 60)
-    const s = total % 60
-    const two = (n) => String(n).padStart(2, '0')
-    return h ? `${h}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`
+    const total = Math.max(0, Math.round(Number(value || 0)))
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    const seconds = total % 60
+    const two = (number) => String(number).padStart(2, '0')
+    return hours ? `${hours}:${two(minutes)}:${two(seconds)}` : `${two(minutes)}:${two(seconds)}`
   }
 
   function showError(message) {
-    const empty = $('#empty')
-    const emptyText = $('#emptyText')
-    if (empty) empty.hidden = false
-    if (emptyText) emptyText.textContent = message
-    if (image) image.hidden = true
+    $('#empty').hidden = false
+    setText('#emptyText', message)
+    if (imageScroll) imageScroll.hidden = true
     if (videoPlayer) videoPlayer.hidden = true
     if (videoControls) videoControls.hidden = true
     setStatus(message, true)
+    showVideoChrome()
+  }
+
+  function reportControlError(message) {
+    setStatus(message, true)
+    showVideoChrome()
   }
 
   function mediaUrl(value) {
@@ -173,11 +212,7 @@
   function updateMediaHeader() {
     document.title = (media && media.name) || 'PikPak Viewer'
     setText('#mediaName', (media && media.name) || 'PikPak Viewer')
-    setText('#mediaMeta', media ? [media.mediaType === 'image' ? '图片' : '视频', media.mimeType || '', fmtSize(media.size)].filter(Boolean).join(' · ') : '媒体参数无效')
-    if (mediaCounter) {
-      mediaCounter.hidden = state.gallery.length <= 1
-      mediaCounter.textContent = `${state.index + 1} / ${state.gallery.length}`
-    }
+    if (mediaCounter) mediaCounter.textContent = `${state.index + 1} / ${state.gallery.length}`
   }
 
   function renderFilmstrip() {
@@ -191,10 +226,10 @@
     thumbTrack.innerHTML = state.gallery.map((item, index) => {
       const active = index === state.index ? ' active' : ''
       const type = item.mediaType === 'video' ? '视频' : '图片'
-      const mediaThumb = item.thumbnailUrl
+      const thumbnail = item.thumbnailUrl
         ? `<img src="${esc(item.thumbnailUrl)}" alt="">`
         : `<div class="thumb-fallback">${esc(type)}</div>`
-      return `<button class="thumb-item${active}" data-gallery-index="${index}" title="${esc(item.name)}">${mediaThumb}<span class="thumb-kind">${esc(type)}</span></button>`
+      return `<button class="thumb-item${active}" data-gallery-index="${index}" title="${esc(item.name)}">${thumbnail}<span class="thumb-kind">${type}</span></button>`
     }).join('')
     thumbTrack.querySelectorAll('[data-gallery-index]').forEach((button) => {
       button.onclick = () => openGalleryIndex(Number(button.dataset.galleryIndex))
@@ -207,8 +242,8 @@
 
   function updateGalleryButtons() {
     const disabled = state.gallery.length <= 1
-    for (const id of ['#prevMediaBtn', '#nextMediaBtn', '#thumbPrevBtn', '#thumbNextBtn']) {
-      const button = $(id)
+    for (const selector of ['#prevMediaBtn', '#nextMediaBtn', '#thumbPrevBtn', '#thumbNextBtn']) {
+      const button = $(selector)
       if (button) {
         button.disabled = disabled
         button.hidden = disabled
@@ -217,6 +252,7 @@
   }
 
   function resetVideoState() {
+    clearVideoChromeTimer()
     state.video.qualityOptions = []
     state.video.quality = 'auto'
     state.video.duration = media && media.mediaType === 'video' ? Number(media.duration || 0) : 0
@@ -227,67 +263,75 @@
     state.video.framePending = false
     state.video.refreshedOnError = false
     state.video.controlsEnabled = false
+    state.video.buffering = true
+    state.video.settingsOpen = false
+    state.video.subtitle = { name: '', visible: true, position: 100, scale: 1 }
+    state.video.audioTracks = []
+    state.video.audioSelectedId = null
+    state.video.audioDelay = 0
   }
 
   function resetCurrentMediaView() {
-    state.loadId += 1
     state.zoom = 1
     state.fit = true
     state.rotate = 0
     state.imageDrag = null
     resetVideoState()
     setViewerMode(media && media.mediaType)
+    viewer.classList.remove('chrome-hidden')
     if (image) {
       image.onload = null
       image.onerror = null
       image.removeAttribute('src')
-      image.hidden = true
       image.style.width = ''
       image.style.height = ''
       image.style.transform = ''
       image.classList.add('fit')
       image.classList.remove('zoomed')
     }
+    if (imageScroll) imageScroll.hidden = true
     if (videoPlayer) videoPlayer.hidden = true
     if (videoControls) videoControls.hidden = true
-    const empty = $('#empty')
-    const imageTools = $('#imageTools')
-    const videoTools = $('#videoTools')
-    if (empty) empty.hidden = false
-    if (imageTools) imageTools.hidden = true
-    if (videoTools) videoTools.hidden = true
-    if (qualitySelect) qualitySelect.hidden = true
+    $('#empty').hidden = false
+    $('#imageMoreBtn').hidden = media.mediaType !== 'image'
+    $('#videoSettingsBtn').hidden = media.mediaType !== 'video'
+    $('#imageMenu').hidden = true
+    closeSettingsPanel()
     setVideoControlsEnabled(false)
-    if (stage) stage.classList.remove('image-mode', 'can-pan', 'dragging')
-    if (zoomText) zoomText.textContent = ''
+    if (imageScroll) imageScroll.classList.remove('can-pan', 'dragging')
     resetVideoCanvas()
+    updateSubtitleUi()
+    updateAudioUi()
   }
 
   async function goMedia(delta) {
     if (state.gallery.length <= 1) return
-    const next = (state.index + delta + state.gallery.length) % state.gallery.length
+    const next = nextGalleryIndex(state.index, state.gallery.length, delta)
     await openGalleryIndex(next)
   }
 
-  async function openGalleryIndex(index) {
-    if (!state.gallery.length) return
-    const nextIndex = Math.max(0, Math.min(state.gallery.length - 1, Number(index) || 0))
-    const previous = media
-    if (previous && previous.mediaType === 'video') await stopVideo()
-    state.index = nextIndex
-    media = state.gallery[state.index]
-    resetCurrentMediaView()
-    updateMediaHeader()
-    renderFilmstrip()
-    updateGalleryButtons()
-    setStatus('正在解析媒体地址')
-    try {
-      if (media.mediaType === 'image') await showImage()
-      else if (media.mediaType === 'video') await showVideo()
-      else showError('不支持的媒体类型')
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
-    }
+  function openGalleryIndex(index) {
+    return runMediaSwitch(async ({ ticket, isCurrent }) => {
+      if (!state.gallery.length) return
+      const nextIndex = Math.max(0, Math.min(state.gallery.length - 1, Number(index) || 0))
+      const previous = media
+      if (previous && previous.mediaType === 'video') await stopVideo()
+      if (!isCurrent()) return
+      state.mediaTicket = ticket
+      state.index = nextIndex
+      media = state.gallery[state.index]
+      resetCurrentMediaView()
+      updateMediaHeader()
+      renderFilmstrip()
+      updateGalleryButtons()
+      setStatus('正在解析媒体地址')
+      try {
+        if (media.mediaType === 'image') await showImage(isCurrent)
+        else await showVideo(isCurrent)
+      } catch (error) {
+        if (isCurrent()) showError(error && error.message ? error.message : String(error))
+      }
+    })
   }
 
   async function resolveImageUrl() {
@@ -312,7 +356,7 @@
       const options = videoOptionsFromMedia(result)
       if (options.length) return options
     } catch {
-      /* Fall through to the direct download URL below. */
+      /* The direct URL below is the compatibility fallback. */
     }
     const resolved = mediaUrl(await checked(() => invoke('client', 'resolveFileUrl', media.id)))
     return resolved ? [{ key: 'original', label: '原画', url: resolved }] : []
@@ -322,27 +366,28 @@
     if (!image) return
     image.classList.toggle('fit', state.fit)
     image.classList.toggle('zoomed', !state.fit)
-    if (stage) stage.classList.toggle('can-pan', !state.fit)
+    if (imageScroll) imageScroll.classList.toggle('can-pan', !state.fit)
     image.style.transform = `rotate(${state.rotate}deg)`
     if (state.fit) {
       image.style.width = ''
       image.style.height = ''
+      if (imageScroll) {
+        imageScroll.scrollLeft = 0
+        imageScroll.scrollTop = 0
+      }
     } else {
-      const width = Math.max(1, image.naturalWidth || 1) * state.zoom
-      image.style.width = `${width}px`
+      image.style.width = `${Math.max(1, image.naturalWidth || 1) * state.zoom}px`
       image.style.height = 'auto'
     }
-    if (zoomText) zoomText.textContent = state.fit ? '适应窗口' : `${Math.round(state.zoom * 100)}%`
   }
 
   function currentImageZoom() {
     if (!image || !image.naturalWidth) return state.zoom
-    const rect = image.getBoundingClientRect()
-    return Math.max(0.1, rect.width / image.naturalWidth)
+    return Math.max(0.1, image.getBoundingClientRect().width / image.naturalWidth)
   }
 
   function zoomImageAt(factor, clientX, clientY) {
-    if (!image || image.hidden) return
+    if (!image || !imageScroll || imageScroll.hidden) return
     const before = image.getBoundingClientRect()
     const focusX = before.width > 0 ? (clientX - before.left) / before.width : 0.5
     const focusY = before.height > 0 ? (clientY - before.top) / before.height : 0.5
@@ -351,102 +396,104 @@
     state.zoom = Math.max(0.1, Math.min(8, state.zoom * factor))
     applyImageTransform()
     const after = image.getBoundingClientRect()
-    if (stage) {
-      stage.scrollLeft += (after.left + focusX * after.width) - clientX
-      stage.scrollTop += (after.top + focusY * after.height) - clientY
-    }
+    imageScroll.scrollLeft += (after.left + focusX * after.width) - clientX
+    imageScroll.scrollTop += (after.top + focusY * after.height) - clientY
   }
 
   function handleImageWheel(event) {
-    if (!media || media.mediaType !== 'image' || !image || image.hidden) return
+    if (!media || media.mediaType !== 'image' || imageScroll.hidden) return
     event.preventDefault()
     zoomImageAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY)
   }
 
   function beginImagePan(event) {
-    if (!media || media.mediaType !== 'image' || state.fit || event.button !== 0 || !stage) return
-    event.preventDefault()
+    if (!media || media.mediaType !== 'image' || state.fit || event.button !== 0) return
+    if (event.target && event.target.closest && event.target.closest('button,input,select,[role="button"],[data-interactive]')) return
     state.imageDrag = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      scrollLeft: stage.scrollLeft,
-      scrollTop: stage.scrollTop,
+      scrollLeft: imageScroll.scrollLeft,
+      scrollTop: imageScroll.scrollTop,
     }
-    stage.classList.add('dragging')
-    if (typeof stage.setPointerCapture === 'function' && event.pointerId != null) {
-      try { stage.setPointerCapture(event.pointerId) } catch {}
+    imageScroll.classList.add('dragging')
+    if (typeof imageScroll.setPointerCapture === 'function') {
+      try { imageScroll.setPointerCapture(event.pointerId) } catch {}
     }
+    event.preventDefault()
   }
 
   function moveImagePan(event) {
     const drag = state.imageDrag
-    if (!drag || (drag.pointerId != null && event.pointerId !== drag.pointerId) || !stage) return
+    if (!drag || drag.pointerId !== event.pointerId) return
+    imageScroll.scrollLeft = drag.scrollLeft - (event.clientX - drag.startX)
+    imageScroll.scrollTop = drag.scrollTop - (event.clientY - drag.startY)
     event.preventDefault()
-    stage.scrollLeft = drag.scrollLeft - (event.clientX - drag.startX)
-    stage.scrollTop = drag.scrollTop - (event.clientY - drag.startY)
   }
 
   function endImagePan(event) {
     const drag = state.imageDrag
-    if (!drag || (drag.pointerId != null && event.pointerId !== drag.pointerId)) return
+    if (!drag || drag.pointerId !== event.pointerId) return
     state.imageDrag = null
-    if (stage) {
-      stage.classList.remove('dragging')
-      if (typeof stage.releasePointerCapture === 'function' && event.pointerId != null) {
-        try { stage.releasePointerCapture(event.pointerId) } catch {}
-      }
+    imageScroll.classList.remove('dragging')
+    if (typeof imageScroll.releasePointerCapture === 'function') {
+      try { imageScroll.releasePointerCapture(event.pointerId) } catch {}
     }
   }
 
   function bindImageMouse() {
-    if (!stage) return
-    stage.onwheel = handleImageWheel
-    stage.onpointerdown = beginImagePan
-    stage.onpointermove = moveImagePan
-    stage.onpointerup = endImagePan
-    stage.onpointercancel = endImagePan
-    stage.ondblclick = (event) => {
-      if (!media || media.mediaType !== 'image' || !image || image.hidden) return
-      if (state.fit) {
-        state.fit = false
-        state.zoom = 1
-      } else {
-        state.fit = true
-      }
+    if (!imageScroll) return
+    imageScroll.onwheel = handleImageWheel
+    imageScroll.onpointerdown = beginImagePan
+    imageScroll.onpointermove = moveImagePan
+    imageScroll.onpointerup = endImagePan
+    imageScroll.onpointercancel = endImagePan
+    imageScroll.ondblclick = (event) => {
+      if (!media || media.mediaType !== 'image' || event.target !== image) return
+      state.fit = !state.fit
+      if (!state.fit) state.zoom = 1
       applyImageTransform()
       event.preventDefault()
     }
   }
 
+  function imageZoom(factor) {
+    const wasFit = state.fit
+    state.fit = false
+    state.zoom = Math.max(0.1, Math.min(8, (wasFit ? currentImageZoom() : state.zoom) * factor))
+    applyImageTransform()
+  }
+
   function bindImageTools() {
-    const fit = $('#fitBtn')
-    const actual = $('#actualBtn')
-    const out = $('#zoomOutBtn')
-    const inc = $('#zoomInBtn')
-    const left = $('#rotateLeftBtn')
-    const right = $('#rotateRightBtn')
-    if (fit) fit.onclick = () => { state.fit = true; applyImageTransform() }
-    if (actual) actual.onclick = () => { state.fit = false; state.zoom = 1; applyImageTransform() }
-    if (out) out.onclick = () => { state.fit = false; state.zoom = Math.max(0.1, state.zoom / 1.25); applyImageTransform() }
-    if (inc) inc.onclick = () => { state.fit = false; state.zoom = Math.min(8, state.zoom * 1.25); applyImageTransform() }
-    if (left) left.onclick = () => { state.rotate = (state.rotate - 90) % 360; applyImageTransform() }
-    if (right) right.onclick = () => { state.rotate = (state.rotate + 90) % 360; applyImageTransform() }
+    $('#fitBtn').onclick = () => { state.fit = true; applyImageTransform(); closeImageMenu() }
+    $('#actualBtn').onclick = () => { state.fit = false; state.zoom = 1; applyImageTransform(); closeImageMenu() }
+    $('#zoomOutBtn').onclick = () => imageZoom(1 / 1.25)
+    $('#zoomInBtn').onclick = () => imageZoom(1.25)
+    $('#rotateLeftBtn').onclick = () => { state.rotate = (state.rotate - 90) % 360; applyImageTransform() }
+    $('#rotateRightBtn').onclick = () => { state.rotate = (state.rotate + 90) % 360; applyImageTransform() }
+    $('#imageRotateBtn').onclick = () => { state.rotate = (state.rotate + 90) % 360; applyImageTransform() }
+    $('#imageFullBtn').onclick = toggleFullscreen
+    $('#imageMoreBtn').onclick = (event) => {
+      event.stopPropagation()
+      $('#imageMenu').hidden = !$('#imageMenu').hidden
+    }
+  }
+
+  function closeImageMenu() {
+    $('#imageMenu').hidden = true
   }
 
   function updateQualitySelect() {
     if (!qualitySelect) return
-    const options = state.video.qualityOptions
-    qualitySelect.hidden = options.length <= 1
-    qualitySelect.disabled = !state.video.controlsEnabled || options.length <= 1
-    qualitySelect.innerHTML = options.map((item) => `<option value="${esc(item.key)}">${esc(item.label)}</option>`).join('')
+    qualitySelect.innerHTML = state.video.qualityOptions.map((item) => `<option value="${esc(item.key)}">${esc(item.label)}</option>`).join('')
     qualitySelect.value = state.video.quality
+    qualitySelect.disabled = !state.video.controlsEnabled || state.video.qualityOptions.length <= 1
   }
 
   function setVideoControlsEnabled(enabled) {
     state.video.controlsEnabled = !!enabled
-    for (const id of ['#playBtn', '#volumeRange', '#speedBtn', '#fullBtn']) {
-      const control = $(id)
+    for (const selector of ['#playBtn', '#volumeRange', '#speedSelect', '#settingsBtn', '#fullBtn']) {
+      const control = $(selector)
       if (control) control.disabled = !state.video.controlsEnabled
     }
     const seek = $('#videoSeek')
@@ -454,28 +501,27 @@
       seek.classList.toggle('disabled', !state.video.controlsEnabled)
       seek.setAttribute('aria-disabled', state.video.controlsEnabled ? 'false' : 'true')
     }
-    if (qualitySelect) qualitySelect.disabled = !state.video.controlsEnabled || qualitySelect.hidden
+    updateQualitySelect()
   }
 
   function selectedVideoUrl() {
-    const active = state.video.qualityOptions.find((item) => item.key === state.video.quality)
-    return active ? active.url : ''
+    const selected = state.video.qualityOptions.find((item) => item.key === state.video.quality)
+    return selected ? selected.url : ''
   }
 
   function showVideoBusy(on) {
+    state.video.buffering = !!on
     const busy = $('#videoBusy')
     if (busy) busy.style.opacity = on ? '1' : ''
+    if (on) showVideoChrome()
+    else scheduleVideoChromeHide()
   }
 
   function getVideoCanvasPump() {
     if (state.video.canvasPump) return state.video.canvasPump
     const factory = window.PikPakPlayerCanvas && window.PikPakPlayerCanvas.create
     if (typeof factory !== 'function') return null
-    state.video.canvasPump = factory({
-      canvas: $('#videoCanvas'),
-      player: videoPlayer,
-      onBusy: showVideoBusy,
-    })
+    state.video.canvasPump = factory({ canvas: $('#videoCanvas'), player: videoPlayer, onBusy: showVideoBusy })
     return state.video.canvasPump
   }
 
@@ -495,31 +541,21 @@
     if (videoPlayer) videoPlayer.classList.remove('has-frame')
   }
 
-  function withTimeout(promise, ms, reason) {
+  function withTimeout(promise, milliseconds, reason) {
     let timer = null
-    const guarded = Promise.resolve(promise).catch((err) => ({
-      ok: false,
-      reason: err && err.message ? err.message : String(err),
-    }))
+    const guarded = Promise.resolve(promise).catch((error) => ({ ok: false, reason: error.message || String(error) }))
     const timeout = new Promise((resolve) => {
-      timer = setTimeout(() => resolve({ ok: false, reason }), ms)
+      timer = setTimeout(() => resolve({ ok: false, reason }), milliseconds)
     })
     return Promise.race([guarded, timeout]).finally(() => clearTimeout(timer))
   }
 
   async function canUseSharedFrameBuffer() {
     if (state.video.sharedFrameSupport != null) return state.video.sharedFrameSupport
-    if (typeof SharedArrayBuffer !== 'function') {
-      state.video.sharedFrameSupport = false
-      return false
-    }
+    if (typeof SharedArrayBuffer !== 'function') return false
     const probeBuffer = new SharedArrayBuffer(4)
-    const probe = await withTimeout(
-      invoke('player', 'probeSharedFrameBuffer', probeBuffer),
-      1000,
-      'shared frame probe timed out'
-    )
-    state.video.sharedFrameSupport = !!(probe && probe.ok && probe.value && probe.value.supported)
+    const result = await withTimeout(invoke('player', 'probeSharedFrameBuffer', probeBuffer), 1000, 'shared frame probe timed out')
+    state.video.sharedFrameSupport = !!(result && result.ok && result.value && result.value.supported)
     return state.video.sharedFrameSupport
   }
 
@@ -530,14 +566,12 @@
   }
 
   function setVideoSeek(position) {
-    const pos = clampVideoPosition(position)
+    const value = clampVideoPosition(position)
     const duration = Math.max(0, state.video.duration || 0)
-    const pct = duration ? Math.min(100, (pos / duration) * 100) : 0
-    const fill = $('#videoSeekFill')
-    const knob = $('#videoSeekKnob')
-    if (fill) fill.style.width = `${pct}%`
-    if (knob) knob.style.left = `${pct}%`
-    setText('#posText', fmtDur(pos))
+    const percent = duration ? Math.min(100, (value / duration) * 100) : 0
+    $('#videoSeekFill').style.width = `${percent}%`
+    $('#videoSeekKnob').style.left = `${percent}%`
+    setText('#posText', fmtDur(value))
     setText('#durText', fmtDur(duration))
   }
 
@@ -549,33 +583,42 @@
     state.video.paused = !!snapshot.paused
     if (snapshot.volume != null) state.video.volume = Number(snapshot.volume)
     if (snapshot.speed != null) state.video.speed = Number(snapshot.speed)
-    const play = $('#playBtn')
-    const volume = $('#volumeRange')
-    const speed = $('#speedBtn')
-    if (play) play.textContent = state.video.paused ? '播放' : '暂停'
-    if (volume) volume.value = state.video.volume
-    if (speed) speed.textContent = `${state.video.speed}x`
+    if (snapshot.hardwareAcceleration != null) state.video.hardwareAcceleration = !!snapshot.hardwareAcceleration
+    if (snapshot.subtitle) state.video.subtitle = { ...state.video.subtitle, ...snapshot.subtitle }
+    if (snapshot.audio) {
+      state.video.audioTracks = Array.isArray(snapshot.audio.tracks) ? snapshot.audio.tracks : state.video.audioTracks
+      state.video.audioSelectedId = snapshot.audio.selectedId
+      state.video.audioDelay = Number(snapshot.audio.delay || 0)
+    }
+    $('#playBtn').textContent = state.video.paused ? '播放' : '暂停'
+    $('#centerPlayBtn').hidden = !state.video.paused
+    $('#volumeRange').value = state.video.volume
+    if (VIDEO_SPEEDS.includes(state.video.speed)) speedSelect.value = String(state.video.speed)
+    $('#hardwareAcceleration').checked = state.video.hardwareAcceleration
     setVideoSeek(state.video.position)
-    setStatus(`播放中 · ${fmtDur(state.video.duration)}`)
+    updateSubtitleUi()
+    updateAudioUi()
+    setStatus(state.video.paused ? '已暂停' : '播放中')
+    if (state.video.paused) showVideoChrome()
+    else scheduleVideoChromeHide()
   }
 
-  function scheduleVideoFrame() {
-    if (state.video.framePending || !videoPlayer || videoPlayer.hidden) return
+  function scheduleVideoFrame(context = currentVideoContext()) {
+    if (!isCurrentVideoContext(context) || state.video.framePending || !videoPlayer || videoPlayer.hidden) return
     state.video.framePending = true
     requestAnimationFrame(async () => {
       state.video.framePending = false
-      if (!videoPlayer || videoPlayer.hidden) return
-      const res = await invoke('player', 'renderFrame')
-      if (res && res.ok) drawVideoFrame(res.value)
+      if (!isCurrentVideoContext(context) || !videoPlayer || videoPlayer.hidden) return
+      const result = await invoke('player', 'renderFrame')
+      if (isCurrentVideoContext(context) && result && result.ok) {
+        drawVideoFrame(result.value)
+        showVideoBusy(false)
+      }
     })
   }
 
-  async function startCurrentVideoUrl(keepPosition = 0) {
-    const url = selectedVideoUrl()
-    if (!url) throw new Error('未找到播放地址')
-    if (state.video.stopPromise) await state.video.stopPromise.catch(() => {})
-    const shouldRemainPaused = state.video.paused
-    const meta = {
+  function videoStartMeta(extra = {}) {
+    return {
       fileId: media.id,
       title: media.name,
       duration: media.duration || 0,
@@ -583,65 +626,121 @@
       height: 540,
       volume: state.video.volume,
       speed: state.video.speed,
+      hardwareAcceleration: state.video.hardwareAcceleration,
+      ...extra,
     }
-    let snapshot = null
+  }
+
+  async function startCurrentVideoUrl(isCurrent) {
+    const url = selectedVideoUrl()
+    if (!url) throw new Error('未找到播放地址')
+    if (state.video.stopPromise) await state.video.stopPromise.catch(() => {})
+    if (!isCurrent()) return null
     showVideoBusy(true)
+    let snapshot = null
+    const meta = videoStartMeta()
     if (await canUseSharedFrameBuffer()) {
+      if (!isCurrent()) return null
       const frameBuffer = new SharedArrayBuffer(meta.width * meta.height * 4)
-      const sharedStart = await withTimeout(
+      const shared = await withTimeout(
         invoke('player', 'start', url, { ...meta, sharedFrames: true, frameBuffer }),
         3000,
         'shared frame start timed out'
       )
-      if (sharedStart && sharedStart.ok) {
-        snapshot = sharedStart.value
+      if (shared && shared.ok) {
+        if (!isCurrent()) {
+          await invoke('player', 'stop')
+          return null
+        }
+        snapshot = shared.value
         if (!configureVideoCanvas({ ...(snapshot.renderer || {}), buffer: frameBuffer })) snapshot = null
       }
     }
     if (!snapshot) {
+      if (!isCurrent()) return null
       snapshot = await checked(() => invoke('player', 'start', url, { ...meta, sharedFrames: false }))
+      if (!isCurrent()) {
+        await invoke('player', 'stop')
+        return null
+      }
       configureVideoCanvas(snapshot.renderer)
     }
     applyVideoSnapshot(snapshot)
-    if (keepPosition > 0) {
-      const seeked = await checked(() => invoke('player', 'seek', keepPosition))
-      applyVideoSnapshot(seeked)
-    }
-    if (shouldRemainPaused) {
-      const paused = await checked(() => invoke('player', 'setPaused', true))
-      applyVideoSnapshot(paused)
+    return snapshot
+  }
+
+  async function restartCurrentVideo(extra = {}, context = currentVideoContext()) {
+    if (!isCurrentVideoContext(context)) return false
+    const url = selectedVideoUrl()
+    if (!url) throw new Error('未找到播放地址')
+    showVideoBusy(true)
+    const meta = videoStartMeta(extra)
+    try {
+      if (await canUseSharedFrameBuffer()) {
+        if (!isCurrentVideoContext(context)) return false
+        const frameBuffer = new SharedArrayBuffer(meta.width * meta.height * 4)
+        const snapshot = await checked(() => invoke('player', 'restart', url, {
+          ...meta,
+          sharedFrames: true,
+          frameBuffer,
+        }))
+        if (!isCurrentVideoContext(context)) return false
+        configureVideoCanvas({ ...(snapshot.renderer || {}), buffer: frameBuffer })
+        applyVideoSnapshot(snapshot)
+        return true
+      }
+      if (!isCurrentVideoContext(context)) return false
+      const snapshot = await checked(() => invoke('player', 'restart', url, { ...meta, sharedFrames: false }))
+      if (!isCurrentVideoContext(context)) return false
+      configureVideoCanvas(snapshot.renderer)
+      applyVideoSnapshot(snapshot)
+      return true
+    } catch (error) {
+      if (!isCurrentVideoContext(context)) return false
+      const recovery = await invoke('player', 'snapshot')
+      if (!isCurrentVideoContext(context)) return false
+      if (recovery && recovery.ok && recovery.value && recovery.value.active) {
+        applyVideoSnapshot(recovery.value)
+      } else {
+        setVideoControlsEnabled(false)
+        resetVideoCanvas()
+        showError(error.message || String(error))
+      }
+      throw error
     }
   }
 
   async function stopVideo() {
     if (!media || media.mediaType !== 'video') return
-    const stop = invoke('player', 'stop')
-    state.video.stopPromise = stop.finally(() => {
-      if (state.video.stopPromise === stop) state.video.stopPromise = null
-    })
-    await state.video.stopPromise.catch(() => {})
+    const pending = invoke('player', 'stop')
+    state.video.stopPromise = pending
+    try { await pending } catch {}
+    if (state.video.stopPromise === pending) state.video.stopPromise = null
   }
 
   async function toggleVideo() {
+    if (!state.video.controlsEnabled) return
     try {
-      const snapshot = await checked(() => invoke('player', 'setPaused', !state.video.paused))
-      applyVideoSnapshot(snapshot)
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
+      if (state.video.paused && state.video.duration && state.video.position >= state.video.duration - 0.25) {
+        await checked(() => invoke('player', 'seek', 0))
+      }
+      applyVideoSnapshot(await checked(() => invoke('player', 'setPaused', !state.video.paused)))
+    } catch (error) {
+      reportControlError(error.message || String(error))
     }
   }
 
   async function seekVideoTo(position) {
     state.video.seeking = true
+    showVideoChrome()
     state.video.position = clampVideoPosition(position)
     setVideoSeek(state.video.position)
     try {
-      const snapshot = await checked(() => invoke('player', 'seek', state.video.position))
-      applyVideoSnapshot(snapshot)
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
+      applyVideoSnapshot(await checked(() => invoke('player', 'seek', state.video.position)))
+    } catch (error) {
+      reportControlError(error.message || String(error))
     } finally {
-      setTimeout(() => { state.video.seeking = false }, 350)
+      setTimeout(() => { state.video.seeking = false; scheduleVideoChromeHide() }, 350)
     }
   }
 
@@ -649,55 +748,52 @@
     const duration = Math.max(0, state.video.duration || 0)
     if (!duration || !wrap) return 0
     const rect = wrap.getBoundingClientRect()
-    const width = Math.max(1, rect.width)
-    const x = Math.max(0, Math.min(width, clientX - rect.left))
-    return clampVideoPosition(duration * x / width)
+    const x = Math.max(0, Math.min(Math.max(1, rect.width), clientX - rect.left))
+    return clampVideoPosition(duration * x / Math.max(1, rect.width))
   }
 
   function activeSeekPositionFromPointer(event, wrap) {
     const drag = state.video.seekDrag
     if (drag && drag.fromKnob) {
-      const rect = wrap.getBoundingClientRect()
-      const width = Math.max(1, rect.width)
+      const width = Math.max(1, wrap.getBoundingClientRect().width)
       return clampVideoPosition(drag.startPosition + ((event.clientX - drag.startX) / width) * state.video.duration)
     }
     return seekPositionFromClientX(event.clientX, wrap)
   }
 
   function beginVideoSeekPointer(event) {
-    if (!state.video.controlsEnabled) return
-    if (event.button != null && event.button !== 0) return
-    const wrap = event.currentTarget
-    if (!wrap || !Math.max(0, state.video.duration || 0)) return
+    if (!state.video.controlsEnabled || (event.button != null && event.button !== 0) || !state.video.duration) return
     event.preventDefault()
+    const wrap = event.currentTarget
     const fromKnob = !!(event.target && event.target.closest && event.target.closest('#videoSeekKnob'))
-    const startPosition = fromKnob ? clampVideoPosition(state.video.position) : seekPositionFromClientX(event.clientX, wrap)
+    const startPosition = fromKnob ? state.video.position : seekPositionFromClientX(event.clientX, wrap)
     state.video.seekDrag = { pointerId: event.pointerId, fromKnob, startX: event.clientX, startPosition }
     state.video.seeking = true
-    state.video.position = startPosition
-    if (typeof wrap.setPointerCapture === 'function' && event.pointerId != null) {
+    showVideoChrome()
+    if (typeof wrap.setPointerCapture === 'function') {
       try { wrap.setPointerCapture(event.pointerId) } catch {}
     }
+    state.video.position = startPosition
     setVideoSeek(startPosition)
   }
 
   function moveVideoSeekPointer(event) {
     const drag = state.video.seekDrag
-    if (!drag || (drag.pointerId != null && event.pointerId !== drag.pointerId)) return
+    if (!drag || drag.pointerId !== event.pointerId) return
     event.preventDefault()
     state.video.position = activeSeekPositionFromPointer(event, event.currentTarget)
     setVideoSeek(state.video.position)
   }
 
   function endVideoSeekPointer(event) {
-    const wrap = event.currentTarget
     const drag = state.video.seekDrag
-    if (!drag || (drag.pointerId != null && event.pointerId !== drag.pointerId)) return
+    if (!drag || drag.pointerId !== event.pointerId) return
     event.preventDefault()
+    const wrap = event.currentTarget
     const position = activeSeekPositionFromPointer(event, wrap)
     const shouldCommit = !drag.fromKnob || Math.abs(event.clientX - drag.startX) > 2
     state.video.seekDrag = null
-    if (wrap && typeof wrap.releasePointerCapture === 'function' && event.pointerId != null) {
+    if (typeof wrap.releasePointerCapture === 'function') {
       try { wrap.releasePointerCapture(event.pointerId) } catch {}
     }
     if (shouldCommit) seekVideoTo(position)
@@ -708,148 +804,392 @@
   }
 
   function cancelVideoSeekPointer(event) {
-    const drag = state.video.seekDrag
-    if (!drag || (drag.pointerId != null && event.pointerId !== drag.pointerId)) return
+    if (!state.video.seekDrag || state.video.seekDrag.pointerId !== event.pointerId) return
     state.video.seekDrag = null
     state.video.seeking = false
     setVideoSeek(state.video.position)
+    scheduleVideoChromeHide()
   }
 
   async function setVideoVolume(value) {
     state.video.volume = Math.max(0, Math.min(100, Math.round(Number(value) || 0)))
     try {
-      const snapshot = await checked(() => invoke('player', 'setVolume', state.video.volume))
-      applyVideoSnapshot(snapshot)
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
+      applyVideoSnapshot(await checked(() => invoke('player', 'setVolume', state.video.volume)))
+    } catch (error) {
+      reportControlError(error.message || String(error))
     }
   }
 
-  async function cycleVideoSpeed() {
-    const speeds = [1, 1.25, 1.5, 2, 0.75]
-    const index = speeds.indexOf(state.video.speed)
-    state.video.speed = speeds[(index + 1) % speeds.length]
+  async function setVideoSpeed(value) {
+    const speed = Number(value)
+    if (!VIDEO_SPEEDS.includes(speed)) return
     try {
-      const snapshot = await checked(() => invoke('player', 'setSpeed', state.video.speed))
-      applyVideoSnapshot(snapshot)
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
+      applyVideoSnapshot(await checked(() => invoke('player', 'setSpeed', speed)))
+    } catch (error) {
+      speedSelect.value = String(state.video.speed)
+      reportControlError(error.message || String(error))
     }
   }
 
   async function setVideoQuality(key) {
+    const context = currentVideoContext()
+    const previous = state.video.quality
     state.video.quality = key
-    updateQualitySelect()
     setVideoControlsEnabled(false)
     try {
-      await startCurrentVideoUrl(state.video.position)
+      if (!await restartCurrentVideo({}, context)) return
       setVideoControlsEnabled(true)
-    } catch (err) {
-      showError(err && err.message ? err.message : String(err))
+    } catch (error) {
+      if (!isCurrentVideoContext(context)) return
+      state.video.quality = previous
+      updateQualitySelect()
+      setVideoControlsEnabled(true)
+      reportControlError(error.message || String(error))
     } finally {
-      showVideoBusy(false)
+      if (isCurrentVideoContext(context)) showVideoBusy(false)
     }
   }
 
+  function clearVideoChromeTimer() {
+    if (state.video.chromeTimer) clearTimeout(state.video.chromeTimer)
+    state.video.chromeTimer = null
+  }
+
+  function videoChromeState() {
+    const active = document.activeElement
+    const controlsFocused = !!(active && ['INPUT', 'SELECT'].includes(active.tagName) &&
+      active.closest && active.closest('.bottom,#settingsPanel'))
+    return { mediaType: media && media.mediaType, ...state.video, controlsFocused }
+  }
+
+  function hideVideoChrome() {
+    state.video.chromeTimer = null
+    if (!shouldHideVideoChrome(videoChromeState())) return
+    viewer.classList.add('chrome-hidden')
+  }
+
+  function scheduleVideoChromeHide() {
+    clearVideoChromeTimer()
+    if (!shouldHideVideoChrome(videoChromeState())) return
+    state.video.chromeTimer = setTimeout(hideVideoChrome, 3000)
+  }
+
+  function showVideoChrome() {
+    viewer.classList.remove('chrome-hidden')
+    scheduleVideoChromeHide()
+  }
+
+  function updateSubtitleUi() {
+    const subtitle = state.video.subtitle
+    setText('#subtitleName', subtitle.name || '无字幕')
+    $('#subtitleVisible').checked = !!subtitle.visible
+    $('#subtitleVisible').disabled = !subtitle.name
+    $('#subtitlePosition').value = subtitle.position
+    setText('#subtitleScaleValue', Math.round(subtitle.scale * 100))
+  }
+
+  async function loadLocalSubtitle() {
+    if (!window.pikpak || typeof window.pikpak.loadSubtitle !== 'function') return reportControlError('字幕选择不可用')
+    const context = currentVideoContext()
+    try {
+      const value = await checked(() => window.pikpak.loadSubtitle())
+      if (!isCurrentVideoContext(context)) return
+      if (!value || value.cancelled) return
+      state.video.subtitle = { name: value.name, visible: true, position: 100, scale: 1 }
+      updateSubtitleUi()
+      const snapshot = await checked(() => invoke('player', 'snapshot'))
+      if (!isCurrentVideoContext(context)) return
+      applyVideoSnapshot(snapshot)
+      setStatus(`已加载字幕：${value.name}`)
+    } catch (error) {
+      if (isCurrentVideoContext(context)) reportControlError(error.message || String(error))
+    }
+  }
+
+  async function setSubtitleValue(method, value) {
+    try {
+      applyVideoSnapshot(await checked(() => invoke('player', method, value)))
+    } catch (error) {
+      updateSubtitleUi()
+      reportControlError(error.message || String(error))
+    }
+  }
+
+  function updateAudioUi() {
+    const select = $('#audioTrackSelect')
+    const tracks = state.video.audioTracks
+    if (tracks.length) {
+      select.disabled = false
+      select.innerHTML = tracks.map((track) => `<option value="${track.id}">${esc(track.label)}</option>`).join('')
+      if (state.video.audioSelectedId != null) select.value = String(state.video.audioSelectedId)
+    } else {
+      select.disabled = true
+      select.innerHTML = '<option>无可选音轨</option>'
+    }
+    setText('#audioDelayValue', state.video.audioDelay.toFixed(1))
+  }
+
+  async function setAudioDelay(value) {
+    const delay = Math.max(-30, Math.min(30, Math.round(Number(value) * 10) / 10))
+    try {
+      applyVideoSnapshot(await checked(() => invoke('player', 'setAudioDelay', delay)))
+    } catch (error) {
+      reportControlError(error.message || String(error))
+    }
+  }
+
+  async function setHardwareAcceleration(enabled) {
+    const context = currentVideoContext()
+    const previous = state.video.hardwareAcceleration
+    $('#hardwareAcceleration').disabled = true
+    try {
+      if (!await restartCurrentVideo({ hardwareAcceleration: !!enabled }, context)) return
+      state.video.hardwareAcceleration = !!enabled
+      $('#hardwareAcceleration').checked = !!enabled
+    } catch (error) {
+      if (!isCurrentVideoContext(context)) return
+      state.video.hardwareAcceleration = previous
+      $('#hardwareAcceleration').checked = previous
+      reportControlError(error.message || String(error))
+    } finally {
+      $('#hardwareAcceleration').disabled = false
+      if (isCurrentVideoContext(context)) showVideoBusy(false)
+    }
+  }
+
+  function openSettingsPanel(tab = 'subtitle') {
+    state.video.settingsOpen = true
+    $('#settingsPanel').hidden = false
+    showPanelTab(tab)
+    showVideoChrome()
+  }
+
+  function closeSettingsPanel() {
+    state.video.settingsOpen = false
+    $('#settingsPanel').hidden = true
+    scheduleVideoChromeHide()
+  }
+
+  function showPanelTab(tab) {
+    document.querySelectorAll('[data-panel-tab]').forEach((button) => button.classList.toggle('active', button.dataset.panelTab === tab))
+    document.querySelectorAll('[data-panel-body]').forEach((body) => { body.hidden = body.dataset.panelBody !== tab })
+  }
+
+  function bindSettingsPanel() {
+    for (const selector of ['#settingsBtn', '#videoSettingsBtn']) {
+      $(selector).onclick = (event) => {
+        event.stopPropagation()
+        if (state.video.settingsOpen) closeSettingsPanel()
+        else openSettingsPanel()
+      }
+    }
+    document.querySelectorAll('[data-panel-tab]').forEach((button) => {
+      button.onclick = () => showPanelTab(button.dataset.panelTab)
+    })
+    $('#subtitleLocalBtn').onclick = loadLocalSubtitle
+    $('#subtitleVisible').onchange = (event) => setSubtitleValue('setSubtitleVisibility', event.target.checked)
+    $('#subtitlePosition').onchange = (event) => setSubtitleValue('setSubtitlePosition', Number(event.target.value))
+    $('#subtitlePositionDefault').onclick = () => setSubtitleValue('setSubtitlePosition', 100)
+    $('#subtitleScaleDefault').onclick = () => setSubtitleValue('setSubtitleScale', 1)
+    $('#subtitleScaleDown').onclick = () => setSubtitleValue('setSubtitleScale', Math.max(0.5, state.video.subtitle.scale - 0.1))
+    $('#subtitleScaleUp').onclick = () => setSubtitleValue('setSubtitleScale', Math.min(2, state.video.subtitle.scale + 0.1))
+    $('#audioTrackSelect').onchange = async (event) => {
+      try {
+        applyVideoSnapshot(await checked(() => invoke('player', 'setAudioTrack', Number(event.target.value))))
+      } catch (error) {
+        updateAudioUi()
+        reportControlError(error.message || String(error))
+      }
+    }
+    $('#audioDelayDefault').onclick = () => setAudioDelay(0)
+    $('#audioDelayDown').onclick = () => setAudioDelay(state.video.audioDelay - 0.1)
+    $('#audioDelayUp').onclick = () => setAudioDelay(state.video.audioDelay + 0.1)
+    document.querySelectorAll('input[name="endPolicy"]').forEach((input) => {
+      input.onchange = () => { if (input.checked) state.video.endPolicy = input.value }
+    })
+    $('#hardwareAcceleration').onchange = (event) => setHardwareAcceleration(event.target.checked)
+  }
+
   function bindVideoControls() {
-    const play = $('#playBtn')
+    $('#playBtn').onclick = toggleVideo
+    $('#centerPlayBtn').onclick = toggleVideo
     const seek = $('#videoSeek')
-    const volume = $('#volumeRange')
-    const speed = $('#speedBtn')
-    const full = $('#fullBtn')
-    if (play) play.onclick = toggleVideo
-    if (seek) {
-      seek.onpointerdown = beginVideoSeekPointer
-      seek.onpointermove = moveVideoSeekPointer
-      seek.onpointerup = endVideoSeekPointer
-      seek.onpointercancel = cancelVideoSeekPointer
+    seek.onpointerdown = beginVideoSeekPointer
+    seek.onpointermove = moveVideoSeekPointer
+    seek.onpointerup = endVideoSeekPointer
+    seek.onpointercancel = cancelVideoSeekPointer
+    $('#volumeRange').oninput = (event) => setVideoVolume(event.target.value)
+    speedSelect.onchange = () => setVideoSpeed(speedSelect.value)
+    $('#fullBtn').onclick = toggleFullscreen
+    qualitySelect.onchange = () => setVideoQuality(qualitySelect.value)
+  }
+
+  async function handleEof(context) {
+    if (!isCurrentVideoContext(context)) return
+    state.video.paused = true
+    applyVideoSnapshot({ paused: true, position: state.video.duration, duration: state.video.duration })
+    const action = endPlaybackAction(state.video.endPolicy, state.index, state.gallery.length)
+    if (action.type === 'pause') return
+    if (action.type === 'restart') {
+      try {
+        await checked(() => invoke('player', 'seek', 0))
+        if (!isCurrentVideoContext(context)) return
+        const snapshot = await checked(() => invoke('player', 'setPaused', false))
+        if (isCurrentVideoContext(context)) applyVideoSnapshot(snapshot)
+      } catch (error) {
+        if (isCurrentVideoContext(context)) reportControlError(error.message || String(error))
+      }
+      return
     }
-    if (volume) volume.oninput = (event) => setVideoVolume(event.target.value)
-    if (speed) speed.onclick = cycleVideoSpeed
-    if (full) full.onclick = () => {
-      if (!document.fullscreenElement && videoPlayer && videoPlayer.requestFullscreen) videoPlayer.requestFullscreen()
-      else if (document.exitFullscreen) document.exitFullscreen()
-    }
-    if (qualitySelect) qualitySelect.onchange = () => setVideoQuality(qualitySelect.value)
+    if (isCurrentVideoContext(context)) await openGalleryIndex(action.index)
   }
 
   function handlePlayerEvent(event) {
     if (!event || !media || media.mediaType !== 'video') return
-    if (event.snapshot && event.snapshot.current && event.snapshot.current.fileId && event.snapshot.current.fileId !== media.id) return
+    const eventFileId = event.snapshot && event.snapshot.current && event.snapshot.current.fileId
+    const context = currentVideoContext(eventFileId || media.id)
+    if (!isCurrentVideoContext(context)) return
     if (event.snapshot) applyVideoSnapshot(event.snapshot)
-    if (event.type === 'frame-ready') scheduleVideoFrame()
+    if (event.type === 'frame-ready') scheduleVideoFrame(context)
+    else if (event.type === 'tracks-changed') updateAudioUi()
     else if (event.type === 'error') {
       if (!state.video.refreshedOnError) {
         state.video.refreshedOnError = true
         checked(() => invoke('client', 'refreshMedias', media.id))
           .then((fresh) => {
+            if (!isCurrentVideoContext(context)) return false
             const options = videoOptionsFromMedia(fresh)
-            if (options.length) {
-              state.video.qualityOptions = options
-              state.video.quality = options[0].key
-              updateQualitySelect()
-              return startCurrentVideoUrl(state.video.position)
-            }
-            throw new Error(event.message || '播放失败')
+            if (!options.length) throw new Error(event.message || '播放失败')
+            state.video.qualityOptions = options
+            state.video.quality = options[0].key
+            updateQualitySelect()
+            return restartCurrentVideo({}, context)
           })
-          .catch((err) => showError(err && err.message ? err.message : String(err)))
-      } else {
-        showError(event.message || '播放失败')
-      }
+          .catch((error) => {
+            if (isCurrentVideoContext(context)) showError(error.message || String(error))
+          })
+      } else showError(event.message || '播放失败')
     } else if (event.type === 'eof') {
-      state.video.paused = true
-      const play = $('#playBtn')
-      if (play) play.textContent = '播放'
+      handleEof(context)
     }
   }
 
-  async function showImage() {
-    $('#imageTools').hidden = false
-    stage.classList.add('image-mode')
-    bindImageTools()
+  async function showImage(isCurrent) {
     bindImageMouse()
-    const loadId = state.loadId
     const url = await resolveImageUrl()
+    if (!isCurrent()) return
     if (!url) throw new Error('未获取到图片地址')
     image.onload = () => {
-      if (loadId !== state.loadId) return
+      if (!isCurrent()) return
       $('#empty').hidden = true
-      image.hidden = false
+      imageScroll.hidden = false
       applyImageTransform()
-      setStatus(`图片已加载${image.naturalWidth ? ` · ${image.naturalWidth} x ${image.naturalHeight}` : ''}`)
     }
-    image.onerror = () => {
-      if (loadId === state.loadId) showError('图片加载失败')
-    }
+    image.onerror = () => { if (isCurrent()) showError('图片加载失败') }
+    if (!isCurrent()) return
     image.src = url
   }
 
-  async function showVideo() {
-    $('#videoTools').hidden = false
+  async function showVideo(isCurrent) {
+    if (!isCurrent()) return
     if (videoControls) videoControls.hidden = false
     setVideoControlsEnabled(false)
-    bindVideoControls()
     if (!state.video.eventBound && window.pikpak && typeof window.pikpak.onPlayerEvent === 'function') {
       window.pikpak.onPlayerEvent(handlePlayerEvent)
       state.video.eventBound = true
     }
-    const available = await checked(() => invoke('player', 'available'))
-    if (!available) throw new Error('播放器不可用')
+    if (!await checked(() => invoke('player', 'available'))) throw new Error('播放器不可用')
+    if (!isCurrent()) return
     const options = await resolveVideoOptions()
+    if (!isCurrent()) return
     if (!options.length) throw new Error('未获取到视频地址')
     state.video.qualityOptions = options
     state.video.quality = options[0].key
     updateQualitySelect()
     resetVideoCanvas()
     $('#empty').hidden = true
-    if (videoPlayer) videoPlayer.hidden = false
+    videoPlayer.hidden = false
     setVideoSeek(0)
-    await startCurrentVideoUrl()
+    await startCurrentVideoUrl(isCurrent)
+    if (!isCurrent()) return
     setVideoControlsEnabled(true)
     showVideoBusy(false)
   }
 
+  function toggleFilmstrip() {
+    state.filmstripOpen = !state.filmstripOpen
+    viewer.classList.toggle('filmstrip-collapsed', !state.filmstripOpen)
+  }
+
+  async function togglePin() {
+    if (!window.pikpak || typeof window.pikpak.setMediaViewerAlwaysOnTop !== 'function') return
+    const previous = state.alwaysOnTop
+    const desired = !previous
+    try {
+      const value = await checked(() => window.pikpak.setMediaViewerAlwaysOnTop(desired))
+      state.alwaysOnTop = !!value.enabled
+      $('#pinBtn').classList.toggle('active', state.alwaysOnTop)
+    } catch (error) {
+      state.alwaysOnTop = previous
+      $('#pinBtn').classList.toggle('active', previous)
+      reportControlError(error.message || String(error))
+    }
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen()
+    else if (document.exitFullscreen) document.exitFullscreen()
+  }
+
+  function bindGlobalControls() {
+    $('#prevMediaBtn').onclick = () => goMedia(-1)
+    $('#nextMediaBtn').onclick = () => goMedia(1)
+    $('#thumbPrevBtn').onclick = () => goMedia(-1)
+    $('#thumbNextBtn').onclick = () => goMedia(1)
+    mediaCounter.onclick = toggleFilmstrip
+    $('#pinBtn').onclick = togglePin
+    bindImageTools()
+    bindVideoControls()
+    bindSettingsPanel()
+    document.addEventListener('pointermove', showVideoChrome)
+    document.addEventListener('focusin', showVideoChrome)
+    document.addEventListener('focusout', () => setTimeout(scheduleVideoChromeHide, 0))
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('#imageMenu,#imageMoreBtn')) closeImageMenu()
+      if (state.video.settingsOpen && !event.target.closest('#settingsPanel,#settingsBtn,#videoSettingsBtn')) closeSettingsPanel()
+    })
+  }
+
+  window.addEventListener('keydown', (event) => {
+    showVideoChrome()
+    const inField = event.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)
+    if (event.key === 'Escape') {
+      if (state.video.settingsOpen) closeSettingsPanel()
+      else if (!$('#imageMenu').hidden) closeImageMenu()
+      else window.close()
+      return
+    }
+    if (media && media.mediaType === 'image') {
+      if (event.key === 'ArrowLeft' && state.gallery.length > 1) { goMedia(-1); event.preventDefault() }
+      else if (event.key === 'ArrowRight' && state.gallery.length > 1) { goMedia(1); event.preventDefault() }
+      else if (event.key === '0') { state.fit = false; state.zoom = 1; applyImageTransform() }
+      else if (event.key === '+' || event.key === '=') imageZoom(1.25)
+      else if (event.key === '-') imageZoom(1 / 1.25)
+    } else if (media && media.mediaType === 'video' && !inField) {
+      if (event.key === ' ') { toggleVideo(); event.preventDefault() }
+      else if (event.key === 'ArrowLeft') { seekVideoTo(Math.max(0, state.video.position - 10)); event.preventDefault() }
+      else if (event.key === 'ArrowRight') { seekVideoTo(Math.min(state.video.duration || 0, state.video.position + 10)); event.preventDefault() }
+      else if (event.key === 'f' || event.key === 'F') toggleFullscreen()
+    }
+  })
+
+  window.addEventListener('beforeunload', () => {
+    clearVideoChromeTimer()
+    if (media && media.mediaType === 'video') invoke('player', 'stop')
+  })
+
   async function start() {
+    bindGlobalControls()
     if (!initializeGallery(initialPayload)) {
       setViewerMode(null)
       renderFilmstrip()
@@ -857,47 +1197,8 @@
       showError('媒体参数无效')
       return
     }
-    bindGalleryControls()
     await openGalleryIndex(state.index)
   }
-
-  function bindGalleryControls() {
-    const prev = $('#prevMediaBtn')
-    const next = $('#nextMediaBtn')
-    const thumbPrev = $('#thumbPrevBtn')
-    const thumbNext = $('#thumbNextBtn')
-    if (prev) prev.onclick = () => goMedia(-1)
-    if (next) next.onclick = () => goMedia(1)
-    if (thumbPrev) thumbPrev.onclick = () => goMedia(-1)
-    if (thumbNext) thumbNext.onclick = () => goMedia(1)
-  }
-
-  window.addEventListener('keydown', (event) => {
-    const inField = event.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)
-    if (event.key === 'Escape') {
-      window.close()
-      return
-    }
-    if (media && media.mediaType === 'image') {
-      if (event.key === 'ArrowLeft' && state.gallery.length > 1) { goMedia(-1); event.preventDefault(); return }
-      if (event.key === 'ArrowRight' && state.gallery.length > 1) { goMedia(1); event.preventDefault(); return }
-      if (event.key === '0') { state.fit = false; state.zoom = 1; applyImageTransform() }
-      if (event.key === '+' || event.key === '=') { state.fit = false; state.zoom = Math.min(8, state.zoom * 1.25); applyImageTransform() }
-      if (event.key === '-') { state.fit = false; state.zoom = Math.max(0.1, state.zoom / 1.25); applyImageTransform() }
-    } else if (media && media.mediaType === 'video' && !inField) {
-      if (event.key === ' ') { toggleVideo(); event.preventDefault() }
-      else if (event.key === 'ArrowLeft') { seekVideoTo(Math.max(0, state.video.position - 10)); event.preventDefault() }
-      else if (event.key === 'ArrowRight') { seekVideoTo(Math.min(state.video.duration || 0, state.video.position + 10)); event.preventDefault() }
-      else if (event.key === 'f' || event.key === 'F') {
-        const full = $('#fullBtn')
-        if (full) full.click()
-      }
-    }
-  })
-
-  window.addEventListener('beforeunload', () => {
-    if (media && media.mediaType === 'video') invoke('player', 'stop')
-  })
 
   start()
 })()

@@ -1,4 +1,4 @@
-const { BrowserWindow, ipcMain, screen, session } = require('electron')
+const { BrowserWindow, dialog, ipcMain, screen, session } = require('electron')
 const path = require('node:path')
 const { buildServices } = require('../services')
 const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
@@ -13,6 +13,7 @@ const MAIN_ONLY_AUTH_METHODS = new Set([
   'completeProviderLogin',
   'cancelProviderLogin',
 ])
+const MAIN_ONLY_PLAYER_METHODS = new Set(['loadSubtitle'])
 
 function getServices() {
   if (!services) {
@@ -66,6 +67,16 @@ function registerIpc() {
   ipcMain.handle('pikpak:resize-media-viewer', async (event, size) => {
     return resizeMediaViewer(BrowserWindow.fromWebContents(event.sender), size)
   })
+  ipcMain.handle('pikpak:load-subtitle', async (event) => {
+    return loadSubtitleFromDialog(
+      BrowserWindow.fromWebContents(event.sender),
+      dialog,
+      getServices()
+    )
+  })
+  ipcMain.handle('pikpak:set-media-viewer-always-on-top', async (event, enabled) => {
+    return setMediaViewerAlwaysOnTop(BrowserWindow.fromWebContents(event.sender), enabled)
+  })
 }
 
 // Pure dispatch decision extracted so it can be unit-tested without Electron.
@@ -73,6 +84,9 @@ function registerIpc() {
 // { ok: false, reason }. Every renderer call funnels through this shape.
 async function dispatch(services, moduleName, methodName, args) {
   if (moduleName === 'auth' && MAIN_ONLY_AUTH_METHODS.has(methodName)) {
+    return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
+  }
+  if (moduleName === 'player' && MAIN_ONLY_PLAYER_METHODS.has(methodName)) {
     return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
   }
   const service = services[moduleName]
@@ -189,15 +203,21 @@ async function runProviderLogin(services, parentWindow, methodKey, WindowClass =
   })
 }
 
-async function openMediaViewer(parentWindow, file, playlist) {
+async function openMediaViewer(parentWindow, file, playlist, WindowClass = BrowserWindow) {
   const payload = mediaViewerPayload(file, playlist)
   if (!payload) return { ok: false, reason: 'unsupported media file' }
-  const win = new BrowserWindow({
+  const win = new WindowClass({
     width: payload.mediaType === 'video' ? 1180 : 980,
     height: payload.mediaType === 'video' ? 720 : 760,
     minWidth: payload.mediaType === 'video' ? 640 : 180,
     minHeight: payload.mediaType === 'video' ? 420 : 140,
     title: payload.name || 'PikPak Viewer',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#000000',
+      symbolColor: '#ffffff',
+      height: 48,
+    },
     parent: parentWindow || undefined,
     backgroundColor: '#08090c',
     webPreferences: {
@@ -207,6 +227,7 @@ async function openMediaViewer(parentWindow, file, playlist) {
       sandbox: true,
     },
   })
+  win._pikpakMediaViewer = true
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.on('closed', () => {
     if (payload.mediaType === 'video') {
@@ -215,6 +236,54 @@ async function openMediaViewer(parentWindow, file, playlist) {
   })
   await win.loadURL(mediaViewerUrl(payload))
   return { ok: true, value: { mediaType: payload.mediaType } }
+}
+
+function isMediaViewerWindow(win) {
+  return !!(win && !win.isDestroyed() && win._pikpakMediaViewer === true)
+}
+
+async function loadSubtitleFromDialog(win, dialogApi, serviceRegistry) {
+  if (!isMediaViewerWindow(win)) {
+    return { ok: false, reason: 'media viewer window unavailable' }
+  }
+  if (!dialogApi || typeof dialogApi.showOpenDialog !== 'function') {
+    return { ok: false, reason: 'subtitle picker is unavailable' }
+  }
+  let result
+  try {
+    result = await dialogApi.showOpenDialog({
+      title: '打开本地字幕',
+      properties: ['openFile'],
+      filters: [{ name: '字幕文件', extensions: ['srt', 'ass', 'ssa', 'vtt'] }],
+    })
+  } catch {
+    return { ok: false, reason: 'subtitle picker failed' }
+  }
+  if (!result || result.canceled || !Array.isArray(result.filePaths) || !result.filePaths.length) {
+    return { ok: true, value: { cancelled: true } }
+  }
+  const filePath = String(result.filePaths[0] || '')
+  if (!/\.(srt|ass|ssa|vtt)$/i.test(filePath)) {
+    return { ok: false, reason: 'unsupported subtitle format' }
+  }
+  const loaded = await serviceRegistry.player.loadSubtitle(filePath)
+  if (loaded && loaded.ok === false) {
+    return {
+      ...loaded,
+      reason: String(loaded.reason || 'subtitle could not be loaded').split(filePath).join('subtitle file'),
+    }
+  }
+  return loaded
+}
+
+function setMediaViewerAlwaysOnTop(win, enabled) {
+  if (!isMediaViewerWindow(win)) return { ok: false, reason: 'media viewer window unavailable' }
+  try {
+    win.setAlwaysOnTop(!!enabled)
+    return { ok: true, value: { enabled: !!win.isAlwaysOnTop() } }
+  } catch {
+    return { ok: false, reason: 'could not change always-on-top state' }
+  }
 }
 
 async function resizeMediaViewer(win, size) {
@@ -323,6 +392,9 @@ module.exports = {
   mediaViewerResizeBounds,
   mediaViewerPayload,
   mediaViewerUrl,
+  loadSubtitleFromDialog,
+  isMediaViewerWindow,
+  setMediaViewerAlwaysOnTop,
   isOAuthRedirect,
   isHttpsNavigation,
 }

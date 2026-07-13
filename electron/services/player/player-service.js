@@ -1,6 +1,7 @@
 'use strict'
 
 const fs = require('node:fs')
+const path = require('node:path')
 const { EventEmitter } = require('node:events')
 const { MpvController, loadNativeAddon, mpvDllPath } = require('./mpv-controller')
 
@@ -23,6 +24,25 @@ function clampSpeed(value) {
   return Math.max(0.25, Math.min(4, n))
 }
 
+function boundedNumber(value, min, max, label) {
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < min || number > max) {
+    throw new Error(`${label} must be between ${min} and ${max}`)
+  }
+  return number
+}
+
+function normalizeAudioTracks(value) {
+  if (!Array.isArray(value)) return []
+  return value.map((track) => ({
+    id: Number(track && track.id),
+    label: String((track && track.label) || `音轨 ${track && track.id}`),
+    language: String((track && track.language) || ''),
+    codec: String((track && track.codec) || ''),
+    selected: !!(track && track.selected),
+  })).filter((track) => Number.isInteger(track.id))
+}
+
 class PlayerService extends EventEmitter {
   constructor(options = {}) {
     super()
@@ -32,12 +52,20 @@ class PlayerService extends EventEmitter {
     this._controller = null
     this._renderer = null
     this._rendererBufferFromCaller = false
+    this._pendingPlaybackRestore = null
     this._current = null
     this._volume = 80
     this._speed = 1
     this._paused = false
+    this._ended = false
     this._position = 0
     this._duration = 0
+    this._subtitle = null
+    this._audioTracks = []
+    this._audioSelectedId = null
+    this._audioDelay = 0
+    this._hardwareAcceleration = true
+    this._tracksReady = false
   }
 
   available() {
@@ -49,8 +77,19 @@ class PlayerService extends EventEmitter {
   }
 
   start(url, meta = {}) {
+    const nextFileId = String(meta.fileId || '')
+    return this._start(url, meta, {
+      preserveMediaState: !!(this._current && nextFileId && this._current.fileId === nextFileId),
+    })
+  }
+
+  _start(url, meta = {}, options = {}) {
     if (!url || typeof url !== 'string') throw new Error('media url is required')
-    this.stop({ silent: true })
+    const preserveMediaState = options.preserveMediaState === true
+    this.stop({ silent: true, preserveMediaState })
+    if (typeof meta.hardwareAcceleration === 'boolean') {
+      this._hardwareAcceleration = meta.hardwareAcceleration
+    }
     const controller = new this._Controller()
     this._controller = controller
     this._current = {
@@ -61,10 +100,21 @@ class PlayerService extends EventEmitter {
     this._position = 0
     this._duration = Number(meta.duration || 0)
     this._paused = false
+    this._ended = false
+    this._pendingPlaybackRestore = options.playbackRestore
+      ? {
+          position: Math.max(0, Number(options.playbackRestore.position) || 0),
+          duration: Math.max(0, Number(options.playbackRestore.duration) || 0),
+          paused: !!options.playbackRestore.paused,
+        }
+      : null
     this._volume = clampVolume(meta.volume == null ? this._volume : meta.volume)
     this._speed = clampSpeed(meta.speed == null ? this._speed : meta.speed)
     try {
       this._wireController(controller)
+      if (typeof controller.setHardwareAcceleration === 'function') {
+        controller.setHardwareAcceleration(this._hardwareAcceleration)
+      }
       const width = clampSize(meta.width, this._defaultWidth)
       const height = clampSize(meta.height, this._defaultHeight)
       this._renderer = controller.createSoftwareRenderer(
@@ -76,12 +126,64 @@ class PlayerService extends EventEmitter {
       controller.setVolume(this._volume)
       if (typeof controller.setSpeed === 'function') controller.setSpeed(this._speed)
       controller.load(url)
+      if (preserveMediaState) this._restoreMediaState(controller)
       this._emit({ type: 'started' })
       return this.snapshot({ includeFrameBuffer: !this._rendererBufferFromCaller })
     } catch (err) {
       this._rendererBufferFromCaller = false
+      this._pendingPlaybackRestore = null
       this._disposeController()
+      this._current = null
+      this._renderer = null
       throw err
+    }
+  }
+
+  restart(url, meta = {}) {
+    if (!this._current) throw new Error('player is not active')
+    const requestedFileId = String(meta.fileId || '')
+    if (requestedFileId && requestedFileId !== String(this._current.fileId || '')) {
+      throw new Error('player restart file does not match the active media')
+    }
+    const previous = this._restartSnapshot()
+    try {
+      const started = this._start(url, {
+        ...meta,
+        fileId: previous.current.fileId,
+        title: meta.title || previous.current.title,
+        volume: previous.volume,
+        speed: previous.speed,
+      }, { preserveMediaState: true, playbackRestore: previous })
+      return this.snapshot({ includeFrameBuffer: !!(started.renderer && started.renderer.buffer) })
+    } catch (restartError) {
+      try {
+        const rollbackMeta = {
+          ...meta,
+          fileId: previous.current.fileId,
+          title: previous.current.title,
+          volume: previous.volume,
+          speed: previous.speed,
+          hardwareAcceleration: previous.hardwareAcceleration,
+        }
+        if (previous.renderer && previous.renderer.shared && previous.renderer.buffer) {
+          rollbackMeta.sharedFrames = true
+          rollbackMeta.frameBuffer = previous.renderer.buffer
+        } else {
+          rollbackMeta.sharedFrames = false
+          delete rollbackMeta.frameBuffer
+        }
+        this._start(previous.current.url, rollbackMeta, {
+          preserveMediaState: true,
+          playbackRestore: previous,
+        })
+      } catch {
+        const error = new Error('player restart and rollback failed')
+        error.code = 'player_restart_rollback_failed'
+        throw error
+      }
+      const error = new Error('player restart failed; previous playback restored')
+      error.code = 'player_restart_rolled_back'
+      throw error
     }
   }
 
@@ -90,10 +192,15 @@ class PlayerService extends EventEmitter {
     this._disposeController()
     this._renderer = null
     this._rendererBufferFromCaller = false
+    this._pendingPlaybackRestore = null
     this._current = null
     this._position = 0
     this._duration = 0
     this._paused = false
+    this._ended = false
+    this._tracksReady = false
+    this._audioTracks = []
+    if (!options.preserveMediaState) this._resetMediaState()
     if (hadController && !options.silent) this._emit({ type: 'stopped' })
     return this.snapshot()
   }
@@ -101,6 +208,7 @@ class PlayerService extends EventEmitter {
   setPaused(paused) {
     this._requireController().setPaused(!!paused)
     this._paused = !!paused
+    if (!this._paused) this._ended = false
     this._emit({ type: 'paused', value: this._paused })
     return this.snapshot()
   }
@@ -108,6 +216,7 @@ class PlayerService extends EventEmitter {
   seek(seconds) {
     const value = Math.max(0, Number(seconds) || 0)
     this._requireController().seek(value)
+    this._ended = false
     this._position = value
     this._emit({ type: 'position', value })
     return this.snapshot()
@@ -126,6 +235,95 @@ class PlayerService extends EventEmitter {
     if (typeof controller.setSpeed !== 'function') throw new Error('player speed is not supported')
     controller.setSpeed(this._speed)
     this._emit({ type: 'speed', value: this._speed })
+    return this.snapshot()
+  }
+
+  loadSubtitle(filePath) {
+    const controller = this._requireController()
+    const extension = path.extname(String(filePath || '')).toLowerCase()
+    if (!['.srt', '.ass', '.ssa', '.vtt'].includes(extension)) {
+      throw new Error('unsupported subtitle format')
+    }
+    let stat
+    try {
+      stat = fs.statSync(filePath)
+    } catch {
+      throw new Error('subtitle file is unavailable')
+    }
+    if (!stat.isFile()) throw new Error('subtitle file is unavailable')
+    try {
+      controller.loadSubtitle(filePath)
+    } catch {
+      throw new Error('subtitle could not be loaded')
+    }
+    this._subtitle = {
+      fileId: this._current ? this._current.fileId : '',
+      path: filePath,
+      name: path.basename(filePath),
+      visible: true,
+      position: 100,
+      scale: 1,
+    }
+    this._emit({ type: 'subtitle-loaded', name: this._subtitle.name })
+    return { loaded: true, name: this._subtitle.name }
+  }
+
+  setSubtitleVisibility(visible) {
+    if (!this._subtitle) throw new Error('subtitle is not loaded')
+    const value = !!visible
+    this._requireController().setSubtitleVisibility(value)
+    this._subtitle.visible = value
+    this._emit({ type: 'subtitle', value: this._subtitleSnapshot() })
+    return this.snapshot()
+  }
+
+  setSubtitlePosition(position) {
+    if (!this._subtitle) throw new Error('subtitle is not loaded')
+    const value = boundedNumber(position, 0, 100, 'subtitle position')
+    this._requireController().setSubtitlePosition(value)
+    this._subtitle.position = value
+    this._emit({ type: 'subtitle', value: this._subtitleSnapshot() })
+    return this.snapshot()
+  }
+
+  setSubtitleScale(scale) {
+    if (!this._subtitle) throw new Error('subtitle is not loaded')
+    const value = boundedNumber(scale, 0.5, 2, 'subtitle scale')
+    this._requireController().setSubtitleScale(value)
+    this._subtitle.scale = value
+    this._emit({ type: 'subtitle', value: this._subtitleSnapshot() })
+    return this.snapshot()
+  }
+
+  audioTracks() {
+    return this._tracksReady ? this._audioTracks.map((track) => ({ ...track })) : []
+  }
+
+  setAudioTrack(trackId) {
+    const id = Number(trackId)
+    if (!this._tracksReady || !this._audioTracks.some((track) => track.id === id)) {
+      throw new Error('audio track is unavailable')
+    }
+    this._requireController().setAudioTrack(id)
+    this._audioSelectedId = id
+    this._audioTracks = this._audioTracks.map((track) => ({ ...track, selected: track.id === id }))
+    this._emit({ type: 'audio-track', value: id })
+    return this.snapshot()
+  }
+
+  setAudioDelay(delay) {
+    const value = boundedNumber(delay, -30, 30, 'audio delay')
+    this._requireController().setAudioDelay(value)
+    this._audioDelay = value
+    this._emit({ type: 'audio-delay', value })
+    return this.snapshot()
+  }
+
+  setHardwareAcceleration(enabled) {
+    const value = !!enabled
+    this._requireController().setHardwareAcceleration(value)
+    this._hardwareAcceleration = value
+    this._emit({ type: 'hardware-acceleration', value })
     return this.snapshot()
   }
 
@@ -159,16 +357,31 @@ class PlayerService extends EventEmitter {
   }
 
   snapshot(options = {}) {
+    const pending = this._pendingPlaybackRestore
     return {
       available: this.available(),
       active: !!this._controller,
-      current: this._current ? { ...this._current } : null,
+      current: this._current ? {
+        fileId: this._current.fileId,
+        title: this._current.title,
+      } : null,
       renderer: this._renderer ? this._rendererSnapshot(!!options.includeFrameBuffer) : null,
-      position: this._readNumber('position', this._position),
-      duration: this._readNumber('duration', this._duration),
-      paused: this._readBool('paused', this._paused),
+      position: pending
+        ? pending.position
+        : (this._ended && this._duration > 0 ? this._duration : this._readNumber('position', this._position)),
+      duration: pending && pending.duration > 0
+        ? pending.duration
+        : this._readNumber('duration', this._duration),
+      paused: pending ? pending.paused : (this._ended || this._readBool('paused', this._paused)),
       volume: this._volume,
       speed: this._speed,
+      subtitle: this._subtitleSnapshot(),
+      audio: {
+        tracks: this.audioTracks(),
+        selectedId: this._audioSelectedId,
+        delay: this._audioDelay,
+      },
+      hardwareAcceleration: this._hardwareAcceleration,
     }
   }
 
@@ -194,7 +407,31 @@ class PlayerService extends EventEmitter {
       this._emit({ type: 'speed', value: this._speed })
     })
     controller.on('frame-ready', () => this._emit({ type: 'frame-ready' }))
-    controller.on('eof', () => this._emit({ type: 'eof' }))
+    controller.on('tracks-changed', () => {
+      this._applyPendingPlaybackRestore(controller)
+      this._tracksReady = true
+      try {
+        this._audioTracks = normalizeAudioTracks(controller.audioTracks())
+        const selected = this._audioTracks.find((track) => track.selected)
+        if (selected) this._audioSelectedId = selected.id
+        if (this._audioSelectedId != null && this._audioTracks.some((track) => track.id === this._audioSelectedId)) {
+          controller.setAudioTrack(this._audioSelectedId)
+          this._audioTracks = this._audioTracks.map((track) => ({
+            ...track,
+            selected: track.id === this._audioSelectedId,
+          }))
+        }
+      } catch {
+        this._audioTracks = []
+      }
+      this._emit({ type: 'tracks-changed', value: this.audioTracks() })
+    })
+    controller.on('eof', () => {
+      this._ended = true
+      this._paused = true
+      if (this._duration > 0) this._position = this._duration
+      this._emit({ type: 'eof' })
+    })
     controller.on('mpv-error', (event) => this._emit({ type: 'error', message: event.message || 'mpv error' }))
   }
 
@@ -219,6 +456,55 @@ class PlayerService extends EventEmitter {
     this._controller = null
     if (typeof controller.removeAllListeners === 'function') controller.removeAllListeners()
     if (typeof controller.dispose === 'function') controller.dispose()
+  }
+
+  _subtitleSnapshot() {
+    if (!this._subtitle) return null
+    const { name, visible, position, scale } = this._subtitle
+    return { name, visible, position, scale }
+  }
+
+  _resetMediaState() {
+    this._subtitle = null
+    this._audioSelectedId = null
+    this._audioDelay = 0
+    this._hardwareAcceleration = true
+  }
+
+  _restoreMediaState(controller) {
+    if (this._subtitle) {
+      controller.loadSubtitle(this._subtitle.path)
+      controller.setSubtitleVisibility(this._subtitle.visible)
+      controller.setSubtitlePosition(this._subtitle.position)
+      controller.setSubtitleScale(this._subtitle.scale)
+    }
+    if (typeof controller.setAudioDelay === 'function') controller.setAudioDelay(this._audioDelay)
+  }
+
+  _restartSnapshot() {
+    return {
+      current: { ...this._current },
+      renderer: this._renderer ? { ...this._renderer } : null,
+      position: this._ended && this._duration > 0
+        ? this._duration
+        : this._readNumber('position', this._position),
+      duration: Math.max(this._duration, this._readNumber('duration', this._duration)),
+      paused: this._ended || this._readBool('paused', this._paused),
+      volume: this._volume,
+      speed: this._speed,
+      hardwareAcceleration: this._hardwareAcceleration,
+    }
+  }
+
+  _applyPendingPlaybackRestore(controller) {
+    const previous = this._pendingPlaybackRestore
+    if (!previous || controller !== this._controller) return
+    this._pendingPlaybackRestore = null
+    this._position = previous.position
+    this._duration = Math.max(this._duration, previous.duration)
+    this._paused = previous.paused
+    if (previous.position > 0) controller.seek(previous.position)
+    if (previous.paused) controller.setPaused(true)
   }
 
   _readNumber(method, fallback) {
@@ -251,4 +537,12 @@ function isSharedFrameBuffer(buffer) {
   return Object.prototype.toString.call(buffer) === '[object SharedArrayBuffer]'
 }
 
-module.exports = { PlayerService, clampSize, clampVolume, clampSpeed, isSharedFrameBuffer }
+module.exports = {
+  PlayerService,
+  clampSize,
+  clampVolume,
+  clampSpeed,
+  boundedNumber,
+  normalizeAudioTracks,
+  isSharedFrameBuffer,
+}

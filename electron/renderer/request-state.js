@@ -20,5 +20,21 @@
     })
   }
 
-  return { responseIsCurrent, uniqueNewFiles }
+  function createLatestTaskRunner() {
+    let generation = 0
+    let tail = Promise.resolve()
+    function runLatest(task) {
+      const ticket = ++generation
+      const isCurrent = () => ticket === generation
+      const pending = tail
+        .catch(() => {})
+        .then(() => (isCurrent() ? task({ ticket, isCurrent }) : undefined))
+      tail = pending
+      return pending
+    }
+    runLatest.isCurrent = (ticket) => ticket === generation
+    return runLatest
+  }
+
+  return { responseIsCurrent, uniqueNewFiles, createLatestTaskRunner }
 })

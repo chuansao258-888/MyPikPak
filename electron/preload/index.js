@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('pikpak', {
   loginWithProvider: (methodKey) => ipcRenderer.invoke('pikpak:provider-login', methodKey),
   openMediaViewer: (file, playlist) => ipcRenderer.invoke('pikpak:open-media-viewer', file, playlist),
   resizeMediaViewer: (size) => ipcRenderer.invoke('pikpak:resize-media-viewer', size),
+  loadSubtitle: () => ipcRenderer.invoke('pikpak:load-subtitle'),
+  setMediaViewerAlwaysOnTop: (enabled) =>
+    ipcRenderer.invoke('pikpak:set-media-viewer-always-on-top', !!enabled),
   onTransfersChanged: (handler) => {
     if (typeof handler !== 'function') return () => {}
     const listener = (_event, snapshots) => handler(snapshots)

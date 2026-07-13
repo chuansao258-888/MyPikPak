@@ -993,6 +993,15 @@ test('service registry wires player event notifications when requested', () => {
     seek() { return { position: 1 } }
     setVolume() { return { volume: 10 } }
     setSpeed() { return { speed: 1.5 } }
+    restart() { return { active: true } }
+    loadSubtitle() { return { loaded: true, name: 'captions.srt' } }
+    setSubtitleVisibility() { return { subtitle: { visible: true } } }
+    setSubtitlePosition() { return { subtitle: { position: 100 } } }
+    setSubtitleScale() { return { subtitle: { scale: 1 } } }
+    audioTracks() { return [] }
+    setAudioTrack() { return { audio: { selectedId: 1 } } }
+    setAudioDelay() { return { audio: { delay: 0 } } }
+    setHardwareAcceleration() { return { hardwareAcceleration: true } }
     renderFrame() { return { width: 1, height: 1, format: 'rgb0', pixels: Buffer.alloc(4) } }
     probeSharedFrameBuffer(buffer) { return { supported: buffer instanceof SharedArrayBuffer } }
   }
@@ -1009,4 +1018,31 @@ test('service registry wires player event notifications when requested', () => {
   playerService.emit('event', { type: 'frame-ready' })
 
   assert.deepStrictEqual(notifications, [{ type: 'frame-ready' }])
+})
+
+test('service registry exposes bounded media controls and keeps subtitle path loading internal', async () => {
+  class FakePlayerService extends EventEmitter {
+    restart(url, meta) { return { url, meta } }
+    loadSubtitle(filePath) { return { loaded: true, name: path.basename(filePath) } }
+    setSubtitleVisibility(value) { return { visible: value } }
+    setSubtitlePosition(value) { return { position: value } }
+    setSubtitleScale(value) { return { scale: value } }
+    audioTracks() { return [{ id: 1, selected: true }] }
+    setAudioTrack(value) { return { selectedId: value } }
+    setAudioDelay(value) { return { delay: value } }
+    setHardwareAcceleration(value) { return { hardwareAcceleration: value } }
+  }
+  const services = buildServices({
+    tokenStore: new MemoryTokenStore(),
+    settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
+    fileIndex: { upsert() {} },
+    transferManager: {
+      listSnapshots: () => [], downloadUrl() {}, uploadFile() {}, pause() {}, resume() {}, cancel() {}, snapshot() {}, setDownloadDirectory() {},
+    },
+    playerService: new FakePlayerService(),
+  })
+  assert.strictEqual((await services.player.restart('u', { fileId: 'f1' })).ok, true)
+  assert.deepStrictEqual(await services.player.setAudioDelay(0.1), { ok: true, value: { delay: 0.1 } })
+  assert.deepStrictEqual(await services.player.setHardwareAcceleration(false), { ok: true, value: { hardwareAcceleration: false } })
+  assert.deepStrictEqual(await services.player.loadSubtitle('C:\\private\\captions.srt'), { ok: true, value: { loaded: true, name: 'captions.srt' } })
 })

@@ -56,6 +56,14 @@ class MpvController extends EventEmitter {
   seek(seconds) { return this._native.seek(Number(seconds) || 0) }
   setVolume(volume) { return this._native.setVolume(Number(volume) || 0) }
   setSpeed(speed) { return this._native.setSpeed(Number(speed) || 1) }
+  loadSubtitle(filePath) { return this._native.loadSubtitle(String(filePath || '')) }
+  setSubtitleVisibility(visible) { return this._native.setSubtitleVisibility(!!visible) }
+  setSubtitlePosition(position) { return this._native.setSubtitlePosition(Number(position)) }
+  setSubtitleScale(scale) { return this._native.setSubtitleScale(Number(scale)) }
+  audioTracks() { return this._native.audioTracks() }
+  setAudioTrack(trackId) { return this._native.setAudioTrack(Number(trackId)) }
+  setAudioDelay(delay) { return this._native.setAudioDelay(Number(delay)) }
+  setHardwareAcceleration(enabled) { return this._native.setHardwareAcceleration(!!enabled) }
   createSoftwareRenderer(width, height, options) { return this._native.createSoftwareRenderer(width, height, options || {}) }
   renderFrame() { return this._native.renderFrame() }
   destroyRenderer() { return this._native.destroyRenderer() }

@@ -9,6 +9,10 @@ const {
   mediaViewerResizeBounds,
   mediaViewerPayload,
   mediaViewerUrl,
+  openMediaViewer,
+  loadSubtitleFromDialog,
+  isMediaViewerWindow,
+  setMediaViewerAlwaysOnTop,
 } = require('../main/ipc')
 
 // Locks the pikpak.invoke router contract that Phase 1 grows with real routes.
@@ -49,6 +53,84 @@ test('generic Renderer RPC cannot call Main-only provider attempt methods', asyn
     assert.match(result.reason, new RegExp(`unknown route auth\\.${method}`))
   }
   assert.strictEqual(calls, 0)
+})
+
+test('generic Renderer RPC cannot pass a subtitle path to player service', async () => {
+  let calls = 0
+  const services = { player: { loadSubtitle: async () => { calls += 1; return { ok: true } } } }
+  const result = await dispatch(services, 'player', 'loadSubtitle', ['C:\\private\\secret.srt'])
+  assert.strictEqual(result.ok, false)
+  assert.match(result.reason, /unknown route player\.loadSubtitle/)
+  assert.strictEqual(calls, 0)
+})
+
+test('subtitle dialog is Main-owned and returns no absolute path', async () => {
+  let receivedPath = ''
+  const services = { player: { loadSubtitle: async (filePath) => {
+    receivedPath = filePath
+    return { ok: true, value: { loaded: true, name: 'captions.srt' } }
+  } } }
+  const dialog = { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\captions.srt'] }) }
+  const win = { _pikpakMediaViewer: true, isDestroyed: () => false }
+  const result = await loadSubtitleFromDialog(win, dialog, services)
+  assert.strictEqual(receivedPath, 'C:\\private\\captions.srt')
+  assert.deepStrictEqual(result, { ok: true, value: { loaded: true, name: 'captions.srt' } })
+  assert.doesNotMatch(JSON.stringify(result), /C:\\\\private/)
+
+  const cancelled = await loadSubtitleFromDialog(win, { showOpenDialog: async () => ({ canceled: true }) }, services)
+  assert.deepStrictEqual(cancelled, { ok: true, value: { cancelled: true } })
+
+  const unsupported = await loadSubtitleFromDialog(
+    win,
+    { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\captions.txt'] }) },
+    services
+  )
+  assert.deepStrictEqual(unsupported, { ok: false, reason: 'unsupported subtitle format' })
+
+  const pickerFailure = await loadSubtitleFromDialog(
+    win,
+    { showOpenDialog: async () => { throw new Error('dialog failed') } },
+    services
+  )
+  assert.deepStrictEqual(pickerFailure, { ok: false, reason: 'subtitle picker failed' })
+
+  const sanitizedFailure = await loadSubtitleFromDialog(
+    win,
+    { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\captions.srt'] }) },
+    { player: { loadSubtitle: async () => ({ ok: false, reason: 'C:\\private\\captions.srt was rejected' }) } }
+  )
+  assert.deepStrictEqual(sanitizedFailure, { ok: false, reason: 'subtitle file was rejected' })
+
+  let pickerCalls = 0
+  const rejected = await loadSubtitleFromDialog(
+    { _pikpakMediaViewer: false, isDestroyed: () => false },
+    { showOpenDialog: async () => { pickerCalls += 1; return { canceled: true } } },
+    services
+  )
+  assert.strictEqual(rejected.ok, false)
+  assert.strictEqual(pickerCalls, 0)
+})
+
+test('always-on-top operates only on the sender media window', () => {
+  const calls = []
+  const win = {
+    _pikpakMediaViewer: true,
+    isDestroyed: () => false,
+    setAlwaysOnTop: (enabled) => calls.push(enabled),
+    isAlwaysOnTop: () => calls.at(-1),
+  }
+  assert.deepStrictEqual(setMediaViewerAlwaysOnTop(win, true), { ok: true, value: { enabled: true } })
+  assert.deepStrictEqual(setMediaViewerAlwaysOnTop(win, false), { ok: true, value: { enabled: false } })
+  assert.deepStrictEqual(calls, [true, false])
+  assert.strictEqual(setMediaViewerAlwaysOnTop(null, true).ok, false)
+  assert.strictEqual(setMediaViewerAlwaysOnTop({ isDestroyed: () => false }, true).ok, false)
+  assert.strictEqual(setMediaViewerAlwaysOnTop({ _pikpakMediaViewer: true, isDestroyed: () => true }, true).ok, false)
+  assert.deepStrictEqual(setMediaViewerAlwaysOnTop({
+    _pikpakMediaViewer: true,
+    isDestroyed: () => false,
+    setAlwaysOnTop: () => { throw new Error('window failure') },
+  }, true), { ok: false, reason: 'could not change always-on-top state' })
+  assert.strictEqual(isMediaViewerWindow(win), true)
 })
 
 test('a thrown handler error is normalized to ok:false, not rethrown', async () => {
@@ -297,6 +379,38 @@ test('media viewer URL carries encoded payload to renderer page', () => {
   const payload = JSON.parse(new URL(url).searchParams.get('media'))
   assert.strictEqual(payload.id, 'v1')
   assert.strictEqual(payload.mediaType, 'video')
+})
+
+test('media viewer window uses hidden native titlebar controls and an isolated preload', async () => {
+  let options
+  let instance
+  class FakeWindow extends EventEmitter {
+    constructor(value) {
+      super()
+      instance = this
+      options = value
+      this.webContents = { setWindowOpenHandler: (handler) => { this.windowHandler = handler } }
+    }
+    async loadURL(url) { this.url = url }
+  }
+
+  const result = await openMediaViewer(null, {
+    id: 'i1',
+    name: 'Photo.jpg',
+    mimeType: 'image/jpeg',
+  }, [], FakeWindow)
+  assert.deepStrictEqual(result, { ok: true, value: { mediaType: 'image' } })
+  assert.strictEqual(options.titleBarStyle, 'hidden')
+  assert.deepStrictEqual(options.titleBarOverlay, {
+    color: '#000000',
+    symbolColor: '#ffffff',
+    height: 48,
+  })
+  assert.strictEqual(options.webPreferences.contextIsolation, true)
+  assert.strictEqual(options.webPreferences.nodeIntegration, false)
+  assert.strictEqual(options.webPreferences.sandbox, true)
+  assert.strictEqual(instance._pikpakMediaViewer, true)
+  assert.deepStrictEqual(instance.windowHandler(), { action: 'deny' })
 })
 
 test('media viewer resize matches image size while staying on screen', () => {
