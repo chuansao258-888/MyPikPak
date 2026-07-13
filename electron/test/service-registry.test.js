@@ -10,7 +10,6 @@ const { MemoryTokenStore } = require('../services/persistence/memory-token-store
 function buildTestServices(options = {}) {
   const fileIndex = {
     indexed: [],
-    searchByName: () => [],
     upsert(parentId, files, replaceParent) {
       this.indexed.push({ parentId, files, replaceParent })
     },
@@ -19,6 +18,16 @@ function buildTestServices(options = {}) {
     tokenStore: new MemoryTokenStore(),
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
     fileIndex,
+    globalFileIndexer: {
+      status: () => ({ status: 'ready', hasCompleteIndex: true }),
+      rebuild: () => ({ status: 'ready', hasCompleteIndex: true }),
+      cancel: () => ({ cancelled: false }),
+      query: () => ({ files: [], nextOffset: null }),
+      markStale: () => false,
+      sessionChanged: () => {},
+      initialize: () => {},
+      clearCurrentAccount: () => ({ cleared: false }),
+    },
     transferManager: {
       listSnapshots: () => [],
       downloadUrl: () => '',
@@ -60,7 +69,6 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
   const clientMethods = [
     'listFiles',
     'listTrash',
-    'search',
     'createFolder',
     'renameFile',
     'moveFile',
@@ -133,6 +141,9 @@ test('auth.login keeps issued tokens out of the renderer response', async () => 
         refresh_token_expires_in: 7200,
       }),
     }
+  }
+  for (const method of ['status', 'rebuild', 'cancel', 'query']) {
+    assert.strictEqual(typeof services.search[method], 'function', method)
   }
   try {
     const res = await services.auth.login('user@example.com', 'password123')
@@ -427,7 +438,7 @@ test('auth.logout clears tokens and persisted store', async () => {
   const services = buildServices({
     tokenStore,
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     transferManager: {
       listSnapshots: () => [], downloadUrl: () => '', uploadFile: () => '',
       pause: () => {}, resume: () => {}, cancel: () => {}, snapshot: () => ({}),
@@ -462,7 +473,7 @@ test('auth.logout invalidates captcha work and clears the isolated OAuth session
   const services = buildServices({
     tokenStore,
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     captchaCoordinator: { reset: () => { captchaResets += 1 } },
     clearOAuthSession: async () => { oauthClears += 1 },
     transferManager: {
@@ -527,7 +538,7 @@ test('auth.status reports local token state without exposing token values', asyn
   const services = buildServices({
     tokenStore,
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     transferManager: {
       listSnapshots: () => [],
       downloadUrl: () => '',
@@ -571,7 +582,7 @@ test('auth.status reports resumable sessions from a valid refresh token without 
   const services = buildServices({
     tokenStore,
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
   })
   const origFetch = global.fetch
   global.fetch = async () => {
@@ -600,7 +611,7 @@ test('auth.status does not mark expired refresh tokens as resumable', async () =
   const services = buildServices({
     tokenStore,
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
   })
 
   const status = await services.auth.status()
@@ -610,35 +621,98 @@ test('auth.status does not mark expired refresh tokens as resumable', async () =
   })
 })
 
-test('client.search reads through the injected file index provider', async () => {
+test('search.query reads through the dedicated global index owner', async () => {
+  const calls = []
   const services = buildServices({
     tokenStore: new MemoryTokenStore(),
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: {
-      searchByName(keywords, limit, offset) {
+    fileIndex: { upsert() {} },
+    globalFileIndexer: {
+      query(keywords, limit, offset) {
         assert.strictEqual(keywords, 'movie')
         assert.strictEqual(limit, 5)
         assert.strictEqual(offset, 10)
-        return [{ id: 'folder-1', name: 'Movie Folder', kind: 'drive#folder' }]
+        calls.push('query')
+        return {
+          files: [{ id: 'folder-1', name: 'Movie Folder', kind: 'drive#folder' }],
+          nextOffset: null,
+          status: { status: 'ready', hasCompleteIndex: true },
+        }
       },
-      upsert() {},
+      status: () => ({ status: 'ready', hasCompleteIndex: true }),
+      rebuild: () => ({ status: 'ready', hasCompleteIndex: true }),
+      cancel: () => ({ cancelled: false }),
+      sessionChanged: () => {},
+      clearCurrentAccount: () => ({}),
     },
   })
 
-  const res = await services.client.search('movie', 5, 10)
+  const res = await services.search.query('movie', 5, 10)
   assert.deepStrictEqual(res, {
     ok: true,
     value: {
       files: [{ id: 'folder-1', name: 'Movie Folder', kind: 'drive#folder' }],
-      nextPageToken: '',
+      nextOffset: null,
+      status: { status: 'ready', hasCompleteIndex: true },
     },
   })
+  assert.deepStrictEqual(calls, ['query'])
+})
+
+test('successful cloud mutations mark the complete search generation stale', async () => {
+  const tokenStore = new MemoryTokenStore()
+  tokenStore.save({
+    access: 'access-token',
+    refresh: 'refresh-token',
+    accessExpiresAt: 1e12,
+    refreshExpiresAt: 1e12,
+  })
+  let staleCalls = 0
+  const globalFileIndexer = {
+    status: () => ({ status: 'ready', hasCompleteIndex: true }),
+    rebuild: () => ({}),
+    cancel: () => ({}),
+    query: () => ({ files: [] }),
+    markStale: () => { staleCalls += 1; return true },
+    sessionChanged: () => {},
+    clearCurrentAccount: () => ({}),
+  }
+  let status = 200
+  const services = buildTestServices({
+    tokenStore,
+    globalFileIndexer,
+    fetch: async () => ({
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => JSON.stringify(status === 200 ? {} : { error: 'bad request' }),
+      headers: { get: () => null },
+    }),
+  })
+
+  assert.strictEqual((await services.client.createFolder('New', '')).ok, true)
+  assert.strictEqual(staleCalls, 1)
+  status = 400
+  assert.strictEqual((await services.client.createFolder('Bad', '')).ok, false)
+  assert.strictEqual(staleCalls, 1)
+})
+
+test('logout asks the index owner to delete the current account scope', async () => {
+  let clearCalls = 0
+  const services = buildTestServices({
+    globalFileIndexer: {
+      status: () => ({}), rebuild: () => ({}), cancel: () => ({}), query: () => ({}),
+      markStale: () => false, sessionChanged: () => {},
+      clearCurrentAccount: () => { clearCalls += 1; return { cleared: true } },
+    },
+  })
+  const result = await services.auth.logout()
+  assert.strictEqual(result.ok, true)
+  assert.strictEqual(clearCalls, 1)
 })
 
 test('client.listFiles indexes successful pages without leaking cache errors', async () => {
   const fileIndex = {
     indexed: [],
-    searchByName: () => [],
     upsert(parentId, files, replaceParent) {
       this.indexed.push({ parentId, files, replaceParent })
       if (parentId === 'bad-cache') throw new Error('disk full')
@@ -711,7 +785,7 @@ test('transfer service routes expose snapshots and queue ids', async () => {
   const services = buildServices({
     tokenStore: new MemoryTokenStore(),
     settingsStore,
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     transferManager,
   })
 
@@ -756,7 +830,7 @@ test('default transfer manager uses only the explicitly injected data transport'
         deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
         downloadPath: () => dir,
       },
-      fileIndex: { searchByName: () => [], upsert() {} },
+      fileIndex: { upsert() {} },
       fetch: async (url, options) => {
         transportCalls.push({ url, options })
         return {
@@ -807,7 +881,6 @@ test('settings service routes persist preferences and clear local cache', async 
     },
   }
   const fileIndex = {
-    searchByName: () => [],
     upsert() {},
     clear: () => calls.push(['clearCache']),
   }
@@ -857,7 +930,7 @@ test('settings service opens only mapped official pages', async () => {
   const services = buildServices({
     tokenStore: new MemoryTokenStore(),
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     transferManager: {
       listSnapshots: () => [],
       downloadUrl: () => '',
@@ -900,7 +973,7 @@ test('service registry wires transfer change notifications when requested', () =
   buildServices({
     tokenStore: new MemoryTokenStore(),
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     transferManager,
     onTransfersChanged: (snapshots) => notifications.push(snapshots),
   })
@@ -928,7 +1001,7 @@ test('service registry wires player event notifications when requested', () => {
   buildServices({
     tokenStore: new MemoryTokenStore(),
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
-    fileIndex: { searchByName: () => [], upsert() {} },
+    fileIndex: { upsert() {} },
     playerService,
     onPlayerEvent: (event) => notifications.push(event),
   })

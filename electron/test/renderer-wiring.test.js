@@ -16,10 +16,15 @@ function readRepo(...parts) {
   return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8')
 }
 
-test('bridge.js invokes client.search for cloud-wide search', () => {
+test('bridge.js invokes the dedicated search service for cloud-wide search', () => {
   const js = read('bridge.js')
-  assert.match(js, /invoke\('client',\s*'search'/)
+  assert.match(js, /invoke\('search',\s*'query'/)
+  assert.match(js, /invoke\('search',\s*'status'/)
+  assert.match(js, /invoke\('search',\s*'rebuild'/)
+  assert.match(js, /invoke\('search',\s*'cancel'/)
   assert.match(js, /state\.searchResults/)
+  assert.match(js, /searchRequestGeneration/)
+  assert.match(js, /searchPageInFlight/)
 })
 
 test('bridge.js invokes client.refreshMedias on player error', () => {
@@ -315,6 +320,7 @@ test('bridge.js wires client.moveFile and client.copyFile via folder picker', ()
 test('bridge.js invokes client.shareSave via folder picker', () => {
   const js = read('bridge.js')
   assert.match(js, /invoke\('client',\s*'shareSave'/)
+  assert.match(js, /await refreshFolderSnapshot\(dest\)/)
 })
 
 test('bridge.js restores folder list snapshots when navigating back', () => {
@@ -326,13 +332,48 @@ test('bridge.js restores folder list snapshots when navigating back', () => {
   assert.match(js, /loadFiles\(\{\s*preferCache:\s*true,\s*resetScroll:\s*true\s*\}\)/)
 })
 
+test('folder and pagination responses are generation guarded and deduplicated', () => {
+  const js = read('bridge.js')
+  assert.match(js, /fileRequestGeneration/)
+  assert.match(js, /filePageInFlight/)
+  assert.match(js, /responseIsCurrent/)
+  assert.match(js, /uniqueNewFiles/)
+  assert.match(js, /uniqueNewFiles\(state\.files/)
+  assert.match(read('index.html'), /<script src="request-state\.js"><\/script>/)
+})
+
+test('folder picker owns nested navigation, breadcrumb, and pagination', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  assert.match(html, /id="folderPickCrumb"/)
+  assert.match(html, /id="folderPickMore"/)
+  assert.match(html, /id="folderPickCurrent"/)
+  assert.match(js, /data-folder-crumb/)
+  assert.match(js, /loadPickerPage\(true\)/)
+  assert.match(js, /pageInFlight/)
+  assert.match(js, /file\.id !== excludedFolderId/)
+  assert.match(html, /id="i-chev-r"/)
+  assert.match(js, /icon\('chev-r'/)
+  assert.doesNotMatch(js, /chev-right/)
+})
+
+test('successful mutations are not reported as failed when only the reload fails', () => {
+  const js = read('bridge.js')
+  assert.match(js, /toast\(`操作已成功，但刷新失败：/)
+  assert.match(js, /value = await checked\(action\)/)
+  assert.match(js, /return value/)
+})
+
 test('bridge.js parses share links before opening and saving shares', () => {
   const js = read('bridge.js')
   assert.match(js, /function extractShareIdFromLink\(/)
   assert.match(js, /function extractSharePassCodeFromLink\(/)
   assert.match(js, /const shareInput = shareInputFromFields/)
-  assert.match(js, /invoke\('client',\s*'shareGet',\s*shareInput\.id,\s*shareInput\.pass\)/)
-  assert.match(js, /未获取到分享文件列表/)
+  assert.match(js, /invoke\('client',\s*'shareGet',\s*opened\.id,\s*opened\.pass/)
+  assert.match(js, /请选择要保存的分享项目/)
+  assert.match(js, /selectedIds:\s*new Set\(\)/)
+  assert.match(js, /data-share-more/)
+  assert.doesNotMatch(js, /\},\s*loadShares,\s*'已打开分享'/)
 })
 
 test('share parser retains file ids for shareSave', () => {
@@ -352,12 +393,13 @@ test('user-facing service routes have renderer or main IPC entry points', () => 
   const routes = {
     auth: ['status', 'login', 'logout', 'startProviderLogin', 'completeProviderLogin', 'startQrLogin', 'pollQrLogin'],
     client: [
-      'listFiles', 'listTrash', 'search', 'createFolder', 'renameFile',
+      'listFiles', 'listTrash', 'createFolder', 'renameFile',
       'moveFile', 'copyFile', 'starFile', 'trashFile', 'restoreFiles',
       'deleteFiles', 'offlineAdd', 'listTasks', 'deleteTask', 'clearTasks',
       'shareCreate', 'shareList', 'shareBatchDelete', 'shareGet', 'shareSave',
       'loadAccountInfo', 'resolveFileUrl', 'getMedias', 'refreshMedias',
     ],
+    search: ['status', 'rebuild', 'cancel', 'query'],
     transfers: [
       'list', 'pickUploadFile', 'pickDownloadDirectory', 'downloadUrl',
       'uploadFile', 'pause', 'resume', 'cancel', 'setDownloadDirectory',

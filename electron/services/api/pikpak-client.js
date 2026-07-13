@@ -36,16 +36,11 @@ constructor(auth, store, options = {}) {
     fetch: options.fetch || null,
     captchaCoordinator: options.captchaCoordinator || null,
   })
-  this._fileSearchProvider = null
   this._oauthAttempts = new Map()
   if (auth && typeof auth.onSessionChanged === 'function') {
     auth.onSessionChanged(() => this.clearOAuthAttempts())
   }
 }
-
-  setFileSearchProvider(fn) {
-    this._fileSearchProvider = fn
-  }
 
   // --- password login ---
   async login(user, pass) {
@@ -290,8 +285,14 @@ constructor(auth, store, options = {}) {
     return set
   }
 
-  async _driveGet(operation, request, captchaAction) {
-    return this._transport.request({ ...request, method: 'GET', operation, captchaAction })
+  async _driveGet(operation, request, captchaAction, options = {}) {
+    return this._transport.request({
+      ...request,
+      method: 'GET',
+      operation,
+      captchaAction,
+      signal: options.signal,
+    })
   }
 
   async _driveMutation(operation, request) {
@@ -312,24 +313,19 @@ constructor(auth, store, options = {}) {
   }
 
   // --- browse ---
-  async listFiles(parentId = '', pageToken = '') {
-    const raw = await this._driveGet('listFiles', helpers.buildListFilesRequest(parentId, pageToken), 'GET:/drive/v1/files')
+  async listFiles(parentId = '', pageToken = '', options = {}) {
+    const raw = await this._driveGet(
+      'listFiles',
+      helpers.buildListFilesRequest(parentId, pageToken),
+      'GET:/drive/v1/files',
+      options
+    )
     return helpers.parseFileListResponse(raw)
   }
 
   async listTrash(pageToken = '') {
     const raw = await this._driveGet('listTrash', helpers.buildListTrashRequest(pageToken), 'GET:/drive/v1/files')
     return helpers.parseFileListResponse(raw)
-  }
-
-  // Local search via the injected FileIndexDb provider (Phase 3); falls back to
-  // a no-op error when no provider is wired.
-  async search(keywords, limit = 100, offset = 0) {
-    if (!this._fileSearchProvider) throw new Error('search provider not configured')
-    const error = { value: '' }
-    const files = this._fileSearchProvider(keywords, limit, offset, error)
-    if (error.value) throw new Error(error.value)
-    return { files, nextPageToken: '' }
   }
 
   // --- file operations ---
@@ -403,8 +399,12 @@ constructor(auth, store, options = {}) {
     await this._driveMutation('shareBatchDelete', helpers.buildShareBatchDeleteRequest(ids))
     return { operation: 'shareBatchDelete', parentId: '' }
   }
-  async shareGet(shareId, passCode) {
-    const raw = await this._driveGet('shareGet', helpers.buildShareGetRequest(shareId, passCode), 'GET:/drive/v1/share')
+  async shareGet(shareId, passCode, pageToken = '') {
+    const raw = await this._driveGet(
+      'shareGet',
+      helpers.buildShareGetRequest(shareId, passCode, pageToken),
+      'GET:/drive/v1/share'
+    )
     return helpers.parseFileListResponse(raw)
   }
   async shareSave(shareId, passCode, fileIds, destId) {

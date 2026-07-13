@@ -4,6 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s)
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
   const icon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`
+  const { responseIsCurrent, uniqueNewFiles } = window.PikPakRequestState
 
   const state = {
     mode: 'files',
@@ -21,6 +22,15 @@
     layout: 'grid',
     query: '',
     searchResults: null,
+    searchNextOffset: null,
+    searchRequestGeneration: 0,
+    searchPageInFlight: '',
+    searchMessage: '',
+    searchBusy: false,
+    searchIndexStatus: null,
+    fileRequestGeneration: 0,
+    filePageInFlight: '',
+    shareRequestGeneration: 0,
     sort: 'modified',
     busy: false,
     transferFloatOpen: false,
@@ -239,9 +249,8 @@
   function filteredFiles() {
     const q = state.query.trim().toLowerCase()
     let out = state.files
-    // When searching, prefer cloud-wide index results over the current folder.
-    if (q && state.searchResults && state.searchResults.length) out = state.searchResults
-    else if (q) out = out.filter((f) => f.name.toLowerCase().includes(q))
+    // Search is authoritative only from the last complete global-index generation.
+    if (q) out = Array.isArray(state.searchResults) ? state.searchResults : []
     return out.slice().sort((a, b) => {
       if (isFolder(a) !== isFolder(b)) return isFolder(a) ? -1 : 1
       if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN')
@@ -292,6 +301,21 @@
     state.selected = snapshot.selected || null
     renderFiles()
     restoreFileScroll(snapshot.scrollTop)
+  }
+
+  async function refreshFolderSnapshot(parentId) {
+    const page = await checked(() => invoke('client', 'listFiles', parentId, ''))
+    const snapshot = {
+      files: uniqueNewFiles([], (page.files || []).map(normalizeFile)),
+      filesNextPage: page.nextPageToken || '',
+      selected: null,
+      scrollTop: 0,
+    }
+    state.folderViews.set(folderViewKey(parentId), snapshot)
+    if (state.mode === 'files' && state.parentId === parentId && !state.query.trim()) {
+      applyFolderView(snapshot)
+    }
+    return snapshot
   }
 
   function selectedFile() {
@@ -374,7 +398,12 @@
       return
     }
     if (!list.length) {
-      area.innerHTML = emptyHTML('inbox', state.query ? '没有匹配的文件' : '此文件夹为空', state.query ? '试试别的关键词' : '上传或新建内容开始使用')
+      const searchBody = state.searchMessage || '试试别的关键词'
+      area.innerHTML = emptyHTML(
+        'inbox',
+        state.searchBusy ? '正在搜索' : (state.query && state.searchMessage ? '全局索引暂不可用' : (state.query ? '没有匹配的文件' : '此文件夹为空')),
+        state.searchBusy ? '正在查询最后一个完整的全局索引' : (state.query ? searchBody : '上传或新建内容开始使用')
+      )
       return
     }
     area.innerHTML = state.layout === 'grid'
@@ -383,18 +412,21 @@
     bindFileRows(area, list)
     // Auto-load more when a next page is available: append a sentinel and
     // fire loadMoreFiles when it scrolls into view (with a manual button fallback).
-    if (state.filesNextPage) {
+    const searchMode = !!state.query.trim()
+    const hasNextPage = searchMode ? state.searchNextOffset !== null : !!state.filesNextPage
+    if (hasNextPage) {
       const sentinel = document.createElement('div')
       sentinel.className = 'load-more'
       sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
       area.appendChild(sentinel)
       const btn = $('.load-more-btn', sentinel)
-      if (btn) btn.onclick = loadMoreFiles
+      if (btn) btn.onclick = searchMode ? loadMoreSearch : loadMoreFiles
       if ('IntersectionObserver' in window) {
         const io = new IntersectionObserver((entries) => {
           if (entries.some((e) => e.isIntersecting)) {
             io.disconnect()
-            loadMoreFiles()
+            if (searchMode) loadMoreSearch()
+            else loadMoreFiles()
           }
         }, { rootMargin: '400px' })
         io.observe(sentinel)
@@ -565,6 +597,46 @@
   function renderShares() {
     const area = $('#sharesArea')
     if (!area) return
+    const opened = state.openedShare
+    if (opened) {
+      const files = opened.files || []
+      const selected = opened.selectedIds || new Set()
+      if (opened.busy && !files.length) {
+        area.innerHTML = emptyHTML('share', '正在打开分享', '正在读取该分享的实际内容')
+      } else if (opened.error) {
+        area.innerHTML = `<button class="btn" data-share-back>${icon('up')}返回我的分享</button>${emptyHTML('share', '无法打开分享', opened.error)}`
+      } else {
+        const rows = files.length
+          ? files.map((file) => `<label class="row-card" data-share-file="${esc(file.id)}">
+              <input type="checkbox" ${selected.has(file.id) ? 'checked' : ''} />
+              <span class="ava">${icon(isFolder(file) ? 'folder' : fileIcon(file))}</span>
+              <div><div class="ic-line"><span>${esc(file.name)}</span></div><div class="detail">${isFolder(file) ? '文件夹' : `${fmtSize(file.size)} · ${fmtDate(file.modified)}`}</div></div>
+            </label>`).join('')
+          : emptyHTML('inbox', '分享内容为空', '该分享当前没有可保存的项目')
+        area.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button class="btn" data-share-back>${icon('up')}返回我的分享</button><b>分享内容</b><span class="count">${files.length} 项</span></div>${rows}${opened.nextPageToken ? '<button class="btn" data-share-more>加载更多</button>' : ''}`
+      }
+      $$('[data-share-back]', area).forEach((button) => {
+        button.onclick = () => {
+          state.shareRequestGeneration += 1
+          state.openedShare = null
+          toggleSaveShareBtn(false)
+          loadShares()
+        }
+      })
+      $$('[data-share-file]', area).forEach((row) => {
+        const checkbox = $('input[type="checkbox"]', row)
+        if (!checkbox) return
+        checkbox.onchange = () => {
+          if (checkbox.checked) selected.add(row.dataset.shareFile)
+          else selected.delete(row.dataset.shareFile)
+          toggleSaveShareBtn(selected.size > 0)
+        }
+      })
+      const more = $('[data-share-more]', area)
+      if (more) more.onclick = loadMoreOpenedShare
+      toggleSaveShareBtn(!opened.busy && !opened.error && selected.size > 0)
+      return
+    }
     if (state.busy) {
       area.innerHTML = emptyHTML('share', '正在加载', '正在读取分享列表')
       return
@@ -766,16 +838,28 @@
       rememberFolderView()
     }
     state.mode = mode
+    if (mode !== 'files') {
+      state.fileRequestGeneration += 1
+      state.filePageInFlight = ''
+      state.searchRequestGeneration += 1
+      state.searchPageInFlight = ''
+    }
     state.selected = null
     $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === mode))
     for (const key of Object.keys({ files: 1, trash: 1, transfers: 1, tasks: 1, shares: 1 })) {
       const panel = $(`#panel-${key}`)
       if (panel) panel.classList.toggle('active', key === mode)
     }
-    if (mode === 'files') loadFiles({ preferCache: true })
+    if (mode === 'files') {
+      if (state.query.trim()) runSearch(state.query)
+      else loadFiles({ preferCache: true })
+    }
     else if (mode === 'trash') loadTrash()
     else if (mode === 'tasks') loadTasks()
-    else if (mode === 'shares') loadShares()
+    else if (mode === 'shares') {
+      if (state.openedShare) renderShares()
+      else loadShares()
+    }
     else loadTransfers()
   }
 
@@ -787,6 +871,9 @@
 
   async function loadFiles(options = {}) {
     const parentId = state.parentId
+    const viewKey = folderViewKey(parentId)
+    const generation = ++state.fileRequestGeneration
+    state.filePageInFlight = ''
     const cached = options.preferCache ? state.folderViews.get(folderViewKey(parentId)) : null
     if (cached && !options.force) {
       setBusy(false)
@@ -798,15 +885,27 @@
     renderFiles()
     try {
       const page = await checked(() => invoke('client', 'listFiles', parentId, ''))
+      if (state.mode !== 'files' || !responseIsCurrent(
+        { generation, viewKey },
+        { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
+      )) return
       state.files = (page.files || []).map(normalizeFile)
       state.filesNextPage = page.nextPageToken || ''
       rememberFolderView(parentId, restoreTop)
     } catch (err) {
+      if (state.mode !== 'files' || !responseIsCurrent(
+        { generation, viewKey },
+        { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
+      )) return
       state.files = []
       state.filesNextPage = ''
       rememberFolderView(parentId, 0)
       toast(err.message || String(err), false)
     } finally {
+      if (state.mode !== 'files' || !responseIsCurrent(
+        { generation, viewKey },
+        { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
+      )) return
       setBusy(false)
       renderFiles()
       restoreFileScroll(restoreTop)
@@ -832,15 +931,132 @@
 
   // Append the next page of files/trash when the user scrolls to the bottom.
   async function loadMoreFiles() {
-    if (!state.filesNextPage || state.busy) return
+    if (!state.filesNextPage || state.filePageInFlight) return
+    const parentId = state.parentId
+    const viewKey = folderViewKey(parentId)
+    const generation = state.fileRequestGeneration
+    const pageToken = state.filesNextPage
+    const requestToken = `${generation}:${viewKey}:${pageToken}`
+    state.filePageInFlight = requestToken
     try {
-      const page = await checked(() => invoke('client', 'listFiles', state.parentId, state.filesNextPage))
-      state.files = state.files.concat((page.files || []).map(normalizeFile))
+      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
+      if (state.mode !== 'files' || state.filePageInFlight !== requestToken || !responseIsCurrent(
+        { generation, viewKey },
+        { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
+      )) return
+      const appended = uniqueNewFiles(state.files, (page.files || []).map(normalizeFile))
+      state.files = state.files.concat(appended)
       state.filesNextPage = page.nextPageToken || ''
       renderFiles()
       rememberFolderView()
     } catch (err) {
+      if (state.mode !== 'files' || state.filePageInFlight !== requestToken || !responseIsCurrent(
+        { generation, viewKey },
+        { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
+      )) return
       toast(err.message || String(err), false)
+    } finally {
+      if (state.filePageInFlight === requestToken) state.filePageInFlight = ''
+    }
+  }
+
+  function renderSearchIndexStatus() {
+    const status = state.searchIndexStatus
+    const node = $('#searchIndexStatus')
+    const rebuild = $('#searchRebuildBtn')
+    const cancel = $('#searchCancelBtn')
+    if (!node) return
+    const labels = {
+      not_started: '未建立',
+      building: '构建中',
+      ready: '已就绪',
+      cancelled: '已取消',
+      failed: '失败',
+      stale: '可能已过期',
+    }
+    const key = status && status.status || 'not_started'
+    const count = status && Number(status.indexedFileCount || 0)
+    node.textContent = `全局索引：${labels[key] || key}${count ? ` · ${count} 项` : ''}`
+    if (rebuild) rebuild.disabled = key === 'building'
+    if (cancel) {
+      cancel.hidden = key !== 'building'
+      cancel.disabled = key !== 'building'
+    }
+  }
+
+  async function loadSearchIndexStatus() {
+    clearTimeout(loadSearchIndexStatus.timer)
+    const res = await invoke('search', 'status')
+    if (res && res.ok) state.searchIndexStatus = res.value || null
+    else state.searchIndexStatus = {
+      status: 'failed',
+      hasCompleteIndex: false,
+      lastErrorCode: res && res.code || '',
+    }
+    renderSearchIndexStatus()
+    if (state.searchIndexStatus && state.searchIndexStatus.status === 'building') {
+      loadSearchIndexStatus.timer = setTimeout(loadSearchIndexStatus, 1000)
+    }
+  }
+
+  async function runSearch(q) {
+    const query = String(q || '').trim()
+    const generation = ++state.searchRequestGeneration
+    state.searchPageInFlight = ''
+    state.searchNextOffset = null
+    state.searchMessage = ''
+    state.searchBusy = !!query
+    if (!query) { state.searchResults = null; renderFiles(); return }
+    state.searchResults = []
+    renderFiles()
+    const res = await invoke('search', 'query', query, 100, 0)
+    if (state.mode !== 'files' || !responseIsCurrent(
+      { generation, viewKey: query.toLowerCase() },
+      { generation: state.searchRequestGeneration, viewKey: state.query.trim().toLowerCase() }
+    )) return
+    if (!res || !res.ok) {
+      state.searchBusy = false
+      state.searchResults = []
+      state.searchNextOffset = null
+      state.searchMessage = res && res.code === 'index_not_ready'
+        ? '首次全局索引仍在构建，完成前不会展示局部结果。'
+        : ((res && res.reason) || '全局搜索失败')
+      renderFiles()
+      loadSearchIndexStatus()
+      return
+    }
+    const value = res.value || {}
+    state.searchBusy = false
+    state.searchResults = uniqueNewFiles([], (value.files || []).map(normalizeFile))
+    state.searchNextOffset = value.nextOffset == null ? null : Number(value.nextOffset)
+    state.searchIndexStatus = value.status || state.searchIndexStatus
+    renderSearchIndexStatus()
+    renderFiles()
+  }
+
+  async function loadMoreSearch() {
+    const query = state.query.trim()
+    const offset = state.searchNextOffset
+    if (!query || offset === null || state.searchPageInFlight) return
+    const generation = state.searchRequestGeneration
+    const requestToken = `${generation}:${query.toLowerCase()}:${offset}`
+    state.searchPageInFlight = requestToken
+    try {
+      const res = await invoke('search', 'query', query, 100, offset)
+      if (state.mode !== 'files' || state.searchPageInFlight !== requestToken || !responseIsCurrent(
+        { generation, viewKey: query.toLowerCase() },
+        { generation: state.searchRequestGeneration, viewKey: state.query.trim().toLowerCase() }
+      )) return
+      if (!res || !res.ok) throw new Error((res && res.reason) || '搜索失败')
+      const value = res.value || {}
+      const appended = uniqueNewFiles(state.searchResults || [], (value.files || []).map(normalizeFile))
+      state.searchResults = (state.searchResults || []).concat(appended)
+      state.searchNextOffset = value.nextOffset == null ? null : Number(value.nextOffset)
+      renderFiles()
+    } catch (err) {
+      if (state.searchPageInFlight === requestToken) toast(err.message || String(err), false)
+    } finally {
+      if (state.searchPageInFlight === requestToken) state.searchPageInFlight = ''
     }
   }
 
@@ -848,7 +1064,7 @@
     if (!state.trashNextPage || state.busy) return
     try {
       const page = await checked(() => invoke('client', 'listTrash', state.trashNextPage))
-      state.trash = state.trash.concat((page.files || []).map(normalizeFile))
+      state.trash = state.trash.concat(uniqueNewFiles(state.trash, (page.files || []).map(normalizeFile)))
       state.trashNextPage = page.nextPageToken || ''
       renderTrash()
     } catch (err) {
@@ -902,17 +1118,26 @@
   }
 
   async function runMutation(action, reload, success) {
+    let value
+    setBusy(true)
     try {
-      setBusy(true)
-      const value = await checked(action)
+      value = await checked(action)
       if (value && value.ok === false) throw new Error(value.error || '请求失败')
       toast(success)
+      loadSearchIndexStatus()
+    } catch (err) {
+      setBusy(false)
+      toast(err.message || String(err), false)
+      return null
+    }
+    try {
       await reload()
     } catch (err) {
-      toast(err.message || String(err), false)
+      toast(`操作已成功，但刷新失败：${err.message || String(err)}`, false)
     } finally {
       setBusy(false)
     }
+    return value
   }
 
   function playerVisible() {
@@ -1633,23 +1858,6 @@
    $$('.overlay').forEach((d) => d.classList.remove('show'))
  }
 
- // Collect file ids from a shareGet value. Tolerant of several response shapes:
- //   { files: [{id}, ...] }  |  [{id}, ...]  |  { shares: [{ files: [{id}] }] }
-  function extractShareFileIds(value) {
-     const fromArray = (arr) => (Array.isArray(arr) ? arr.map((f) => f && f.id).filter(Boolean) : [])
-     if (!value) return []
-     if (Array.isArray(value)) return fromArray(value)
-    if (Array.isArray(value.files)) return fromArray(value.files)
-    if (Array.isArray(value.shares)) {
-      const ids = []
-      for (const s of value.shares) {
-        if (s && Array.isArray(s.files)) ids.push(...fromArray(s.files))
-      }
-      return ids
-    }
-     return []
-   }
-
   function extractShareIdFromLink(text) {
     const trimmed = (text || '').trim()
     if (!trimmed) return ''
@@ -1708,40 +1916,167 @@
    btn.style.display = show ? '' : 'none'
  }
 
-  // Folder picker: resolves to a chosen folder id ('' for root) or rejects on cancel.
-  function pickFolder(title) {
-    return new Promise(async (resolve, reject) => {
+  async function openSharedContent(shareInput) {
+    const generation = ++state.shareRequestGeneration
+    const opened = {
+      id: shareInput.id,
+      pass: shareInput.pass,
+      files: [],
+      nextPageToken: '',
+      selectedIds: new Set(),
+      pageInFlight: '',
+      busy: true,
+      error: '',
+      generation,
+    }
+    state.openedShare = opened
+    toggleSaveShareBtn(false)
+    renderShares()
+    const res = await invoke('client', 'shareGet', opened.id, opened.pass, '')
+    if (state.shareRequestGeneration !== generation || state.openedShare !== opened) return
+    if (!res || !res.ok) {
+      opened.busy = false
+      opened.error = (res && res.reason) || '打开分享失败'
+      renderShares()
+      return
+    }
+    const value = res.value || {}
+    if (value.ok === false) {
+      opened.busy = false
+      opened.error = value.error || '分享内容解析失败'
+      renderShares()
+      return
+    }
+    opened.files = (value.files || []).map(normalizeFile)
+    opened.nextPageToken = value.nextPageToken || ''
+    opened.busy = false
+    renderShares()
+  }
+
+  async function loadMoreOpenedShare() {
+    const opened = state.openedShare
+    if (!opened || !opened.nextPageToken || opened.pageInFlight) return
+    const generation = opened.generation
+    const pageToken = opened.nextPageToken
+    const requestToken = `${generation}:${pageToken}`
+    opened.pageInFlight = requestToken
+    try {
+      const res = await invoke('client', 'shareGet', opened.id, opened.pass, pageToken)
+      if (state.openedShare !== opened || state.shareRequestGeneration !== generation ||
+          opened.pageInFlight !== requestToken) return
+      if (!res || !res.ok) throw new Error((res && res.reason) || '分享分页加载失败')
+      const value = res.value || {}
+      if (value.ok === false) throw new Error(value.error || '分享分页解析失败')
+      const incoming = uniqueNewFiles(opened.files, (value.files || []).map(normalizeFile))
+      opened.files = opened.files.concat(incoming)
+      opened.nextPageToken = value.nextPageToken || ''
+      renderShares()
+    } catch (err) {
+      if (state.openedShare === opened && opened.pageInFlight === requestToken) {
+        toast(err.message || String(err), false)
+      }
+    } finally {
+      if (state.openedShare === opened && opened.pageInFlight === requestToken) {
+        opened.pageInFlight = ''
+      }
+    }
+  }
+
+  // Folder picker owns navigation, breadcrumbs, pagination and request generation.
+  function pickFolder(title, excludedFolderId = '') {
+    return new Promise((resolve, reject) => {
       const titleEl = $('#folderPickTitle')
       if (titleEl) titleEl.textContent = title || '选择目标文件夹'
       const listEl = $('#folderList')
       if (!listEl) { reject(new Error('文件夹选择器不可用')); return }
-      listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">正在加载…</div>'
+      const crumbEl = $('#folderPickCrumb')
+      const moreBtn = $('#folderPickMore')
+      const currentBtn = $('#folderPickCurrent')
+      let parentId = ''
+      let crumbs = [{ id: '', name: '我的文件' }]
       let folders = []
-      try {
-        const page = await checked(() => invoke('client', 'listFiles', '', ''))
-        const files = (page && page.files) || []
-        folders = files.filter(isFolder)
-      } catch (err) {
-        listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">加载失败</div>'
-      }
-      listEl.innerHTML = folders.length
-        ? folders.map((f) => `<div class="fitem" data-id="${esc(f.id)}">${icon('folder')}<span>${esc(f.name)}</span></div>`).join('')
-        : '<div class="fitem" style="color:var(--muted)">没有子文件夹</div>'
+      let nextPageToken = ''
+      let requestGeneration = 0
+      let pageInFlight = ''
       const closeClosers = []
       const cleanup = () => {
+        requestGeneration += 1
         closeClosers.forEach((fn) => fn())
       }
       const done = (val) => { cleanup(); closeDialogs(); resolve(val) }
       const cancel = () => { cleanup(); closeDialogs(); reject(new Error('cancelled')) }
-      $$('[data-id]', listEl).forEach((el) => {
-        const onClick = () => done(el.dataset.id)
-        el.onclick = onClick
-      })
+      const renderPicker = () => {
+        if (crumbEl) {
+          crumbEl.innerHTML = crumbs.map((crumb, index) =>
+            `<a data-folder-crumb="${index}">${esc(crumb.name)}</a>${index < crumbs.length - 1 ? '<span class="sep">/</span>' : ''}`
+          ).join('')
+          $$('[data-folder-crumb]', crumbEl).forEach((node) => {
+            node.onclick = () => {
+              const index = Number(node.dataset.folderCrumb)
+              crumbs = crumbs.slice(0, index + 1)
+              parentId = crumbs[crumbs.length - 1].id
+              loadPickerPage(false)
+            }
+          })
+        }
+        listEl.innerHTML = folders.length
+          ? folders.map((folder) => `<div class="fitem" data-folder-id="${esc(folder.id)}">${icon('folder')}<span>${esc(folder.name)}</span><span class="grow"></span>${icon('chev-r', 'icon icon-sm')}</div>`).join('')
+          : '<div class="fitem" style="color:var(--muted)">没有子文件夹</div>'
+        $$('[data-folder-id]', listEl).forEach((node) => {
+          node.onclick = () => {
+            const folder = folders.find((item) => item.id === node.dataset.folderId)
+            if (!folder) return
+            parentId = folder.id
+            crumbs.push({ id: folder.id, name: folder.name })
+            loadPickerPage(false)
+          }
+        })
+        if (moreBtn) moreBtn.hidden = !nextPageToken
+        if (currentBtn) currentBtn.textContent = `选择“${crumbs[crumbs.length - 1].name}”`
+      }
+      const loadPickerPage = async (append) => {
+        if (append && (!nextPageToken || pageInFlight)) return
+        const generation = ++requestGeneration
+        const viewId = parentId
+        const token = append ? nextPageToken : ''
+        pageInFlight = `${generation}:${viewId}:${token}`
+        if (!append) {
+          folders = []
+          listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">正在加载…</div>'
+        }
+        try {
+          const page = await checked(() => invoke('client', 'listFiles', viewId, token))
+          if (generation !== requestGeneration || parentId !== viewId) return
+          const incoming = uniqueNewFiles(
+            folders,
+            (page.files || []).map(normalizeFile)
+              .filter((file) => isFolder(file) && file.id !== excludedFolderId)
+          )
+          folders = append ? folders.concat(incoming) : incoming
+          nextPageToken = page.nextPageToken || ''
+          renderPicker()
+        } catch (err) {
+          if (generation !== requestGeneration || parentId !== viewId) return
+          listEl.innerHTML = `<div class="fitem" style="color:var(--muted)">${esc(err.message || '加载失败')}</div>`
+          nextPageToken = ''
+          if (moreBtn) moreBtn.hidden = true
+        } finally {
+          if (generation === requestGeneration) pageInFlight = ''
+        }
+      }
       const rootBtn = $('#folderPickRoot')
       if (rootBtn) {
         const onRoot = () => done('')
         rootBtn.onclick = onRoot
         closeClosers.push(() => { rootBtn.onclick = null })
+      }
+      if (currentBtn) {
+        currentBtn.onclick = () => done(parentId)
+        closeClosers.push(() => { currentBtn.onclick = null })
+      }
+      if (moreBtn) {
+        moreBtn.onclick = () => loadPickerPage(true)
+        closeClosers.push(() => { moreBtn.onclick = null })
       }
       $$('[data-close]', $('#dlg-folder') || document).forEach((el) => {
         const onClose = () => cancel()
@@ -1749,12 +2084,13 @@
         closeClosers.push(() => el.removeEventListener('click', onClose))
       })
       openDialog('dlg-folder')
+      loadPickerPage(false)
     })
   }
 
   async function moveOrCopy(file, op) {
     try {
-      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到')
+      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到', file.id)
       await runMutation(
         () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
         loadFiles,
@@ -1829,34 +2165,57 @@
     }
     const refresh = $('#refreshBtn')
     if (refresh) refresh.onclick = () => {
-      if (state.mode === 'files') loadFiles({ force: true })
+      if (state.mode === 'files' && state.query.trim()) runSearch(state.query)
+      else if (state.mode === 'files') loadFiles({ force: true })
       else setMode(state.mode)
     }
     let searchTimer = null
-    function runSearch(q) {
-      if (!q) { state.searchResults = null; renderFiles(); return }
-      checked(() => invoke('client', 'search', q, 100, 0)).then((res) => {
-        // Only apply if the query is still current.
-        if (state.query.trim().toLowerCase() !== q.trim().toLowerCase()) return
-        state.searchResults = (res && res.files) ? res.files : []
-        renderFiles()
-      }).catch(() => { state.searchResults = []; renderFiles() })
-    }
     const search = $('#searchInput')
     if (search) search.oninput = () => {
       state.query = search.value
+      if (state.mode !== 'files') setMode('files')
       const clear = $('#searchClear')
       if (clear) clear.hidden = !state.query
-      if (!state.query.trim()) { state.searchResults = null; renderFiles() }
+      if (!state.query.trim()) {
+        state.searchRequestGeneration += 1
+        state.searchResults = null
+        state.searchNextOffset = null
+        state.searchMessage = ''
+        state.searchBusy = false
+        renderFiles()
+      }
       else { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(state.query), 280) }
     }
     const clear = $('#searchClear')
     if (clear) clear.onclick = () => {
       state.query = ''
+      state.searchRequestGeneration += 1
       state.searchResults = null
+      state.searchNextOffset = null
+      state.searchMessage = ''
+      state.searchBusy = false
       if (search) search.value = ''
       clear.hidden = true
       renderFiles()
+    }
+    const rebuildSearch = $('#searchRebuildBtn')
+    if (rebuildSearch) rebuildSearch.onclick = async () => {
+      state.searchIndexStatus = {
+        ...(state.searchIndexStatus || {}),
+        status: 'building',
+      }
+      renderSearchIndexStatus()
+      const started = await invoke('search', 'rebuild')
+      if (!started || !started.ok) toast((started && started.reason) || '索引重建失败', false)
+      else toast('全局索引已重建')
+      await loadSearchIndexStatus()
+      if (state.query.trim()) runSearch(state.query)
+    }
+    const cancelSearch = $('#searchCancelBtn')
+    if (cancelSearch) cancelSearch.onclick = async () => {
+      const cancelled = await invoke('search', 'cancel')
+      if (!cancelled || !cancelled.ok) toast((cancelled && cancelled.reason) || '取消失败', false)
+      await loadSearchIndexStatus()
     }
     const viewSeg = $('#viewSeg')
     if (viewSeg) viewSeg.onclick = (e) => {
@@ -1968,45 +2327,41 @@
     const refreshTasks = $('#refreshTasksBtn')
     if (refreshTasks) refreshTasks.onclick = loadTasks
     const refreshShares = $('#refreshSharesBtn')
-    if (refreshShares) refreshShares.onclick = loadShares
-   const openShare = $('#openShareBtn')
-   if (openShare) openShare.onclick = () => {
-     const shareInput = shareInputFromFields(
-       ($('#openShareUrl') && $('#openShareUrl').value) || '',
-       ($('#openSharePass') && $('#openSharePass').value) || ''
-     )
-     if (!shareInput.id) return
-      runMutation(async () => {
-        const res = await invoke('client', 'shareGet', shareInput.id, shareInput.pass)
-        if (!res || !res.ok) return res
-        // Capture the opened share so shareSave can reuse its id/pass/file ids.
-        const value = res.value
-        if (value && value.ok === false) return { ok: false, reason: value.error || '分享内容解析失败' }
-        const shares = value && Array.isArray(value.shares) ? value.shares : (Array.isArray(value) ? value : [])
-        const fileIds = extractShareFileIds(value)
-        const opened = shares[0] || {}
-        state.openedShare = {
-          id: opened.id || shareInput.id,
-          pass: opened.passCode != null ? opened.passCode : shareInput.pass,
-          fileIds,
-        }
-        toggleSaveShareBtn(true)
-        return res
-      }, loadShares, '已打开分享')
-   }
+    if (refreshShares) refreshShares.onclick = () => {
+      const opened = state.openedShare
+      if (opened) openSharedContent({ id: opened.id, pass: opened.pass })
+      else loadShares()
+    }
+    const openShare = $('#openShareBtn')
+    if (openShare) openShare.onclick = () => {
+      const shareInput = shareInputFromFields(
+        ($('#openShareUrl') && $('#openShareUrl').value) || '',
+        ($('#openSharePass') && $('#openSharePass').value) || ''
+      )
+      if (!shareInput.id) {
+        toast('请输入分享链接或 ID', false)
+        return
+      }
+      openSharedContent(shareInput)
+    }
     const saveShare = $('#saveShareBtn')
     if (saveShare) saveShare.onclick = async () => {
       const opened = state.openedShare
       if (!opened) return
-      if (!opened.fileIds || !opened.fileIds.length) {
-        toast('未获取到分享文件列表', false)
+      const fileIds = Array.from(opened.selectedIds || [])
+      if (!fileIds.length) {
+        toast('请选择要保存的分享项目', false)
         return
       }
       try {
         const dest = await pickFolder('保存到')
         await runMutation(
-          () => invoke('client', 'shareSave', opened.id, opened.pass, opened.fileIds, dest),
-          loadShares,
+          () => invoke('client', 'shareSave', opened.id, opened.pass, fileIds, dest),
+          async () => {
+            await refreshFolderSnapshot(dest)
+            renderShares()
+            loadSearchIndexStatus()
+          },
           '已保存分享'
         )
       } catch (err) {
@@ -2034,7 +2389,8 @@
       'rnSave', 'rnName', 'shCreate', 'moveConfirm', 'searchInput', 'searchClear',
       'viewSeg', 'sortBtn', 'addTaskBtn', 'taskInput', 'clearTasksBtn',
      'refreshTasksBtn', 'refreshSharesBtn', 'openShareBtn', 'emptyTrashBtn',
-      'folderPickRoot', 'saveShareBtn',
+      'folderPickRoot', 'folderPickCurrent', 'folderPickMore', 'saveShareBtn',
+      'searchRebuildBtn', 'searchCancelBtn',
      'playerBack', 'playerPP', 'bigPlay', 'playerScrim', 'playerFull',
       'playerPrev', 'playerNext', 'playerBack10', 'playerFwd10', 'playerSeek',
       'playerVol', 'playerVolBtn', 'speedBtn', 'qualBtn', 'playerList',
@@ -2051,6 +2407,7 @@
 
   function start() {
     bindControls()
+    loadSearchIndexStatus()
     if (window.pikpak && typeof window.pikpak.onTransfersChanged === 'function') {
       window.pikpak.onTransfersChanged((snapshots) => {
         state.transfers = (snapshots || []).map(normalizeTransfer)

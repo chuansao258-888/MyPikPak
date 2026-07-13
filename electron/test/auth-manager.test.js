@@ -154,6 +154,22 @@ test('a failed refresh clears single-flight state so the next attempt can retry'
   assert.strictEqual(tokens.access, 'fresh-access')
 })
 
+test('refresh errors redact provider camel-case token labels', async () => {
+  const mgr = new AuthManager(null, {
+    fetch: async () => jsonResponse(400, {
+      error: 'invalid refresh token; RefreshToken secret-token-value-123456',
+    }),
+  })
+  mgr.setTokens(expiredTokens())
+
+  await assert.rejects(
+    mgr.refresh(),
+    (error) => error.code === 'refresh_failed' &&
+      !error.message.includes('secret-token-value-123456') &&
+      error.message.includes('[redacted]')
+  )
+})
+
 test('logout invalidates an in-flight refresh and prevents late token persistence', async () => {
   let release
   let saved = 0

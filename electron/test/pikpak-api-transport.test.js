@@ -8,13 +8,57 @@ const {
   sanitizeErrorReason,
 } = require('../services/api/pikpak-api-transport')
 
-function response(status, body = {}) {
+function response(status, body = {}, headers = {}) {
   return {
     ok: status >= 200 && status < 300,
     status,
     text: async () => typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { get: (name) => headers[String(name).toLowerCase()] || null },
   }
 }
+
+test('429 exposes Retry-After without retrying inside the transport', async () => {
+  const auth = fakeAuth()
+  let calls = 0
+  const transport = new PikPakApiTransport(auth, {
+    fetch: async () => {
+      calls += 1
+      return response(429, { error: 'rate limited' }, { 'retry-after': '17' })
+    },
+  })
+  await assert.rejects(
+    transport.request({
+      url: 'https://api-drive.mypikpak.com/drive/v1/files',
+      operation: 'listFiles',
+    }),
+    (error) => error.code === 'api_http_429' && error.status === 429 && error.retryAfterSeconds === 17
+  )
+  assert.equal(calls, 1)
+})
+
+test('an aborted GET does not fail over and returns a stable code', async () => {
+  const auth = fakeAuth()
+  const controller = new AbortController()
+  let calls = 0
+  const transport = new PikPakApiTransport(auth, {
+    fetch: async () => {
+      calls += 1
+      controller.abort()
+      const error = new Error('aborted with secret URL https://secret.invalid')
+      error.name = 'AbortError'
+      throw error
+    },
+  })
+  await assert.rejects(
+    transport.request({
+      url: 'https://api-drive.mypikpak.com/drive/v1/files',
+      operation: 'listFiles',
+      signal: controller.signal,
+    }),
+    (error) => error.code === 'request_aborted' && !error.message.includes('secret.invalid')
+  )
+  assert.equal(calls, 1)
+})
 
 function fakeAuth(overrides = {}) {
   const auth = {
@@ -237,4 +281,11 @@ test('public errors redact URLs, token-like fields, and line breaks', () => {
   assert.equal(reason.includes('cdn.example'), false)
   assert.equal(reason.includes('Users\\name'), false)
   assert.equal(reason.includes('\n'), false)
+})
+
+test('public errors redact provider camel-case token labels followed by whitespace', () => {
+  const raw = 'invalid refresh token; RefreshToken secret-token-value-123456'
+  const sanitized = sanitizeErrorReason(raw)
+  assert.doesNotMatch(sanitized, /secret-token-value-123456/)
+  assert.match(sanitized, /RefreshToken \[redacted\]/)
 })

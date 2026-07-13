@@ -16,13 +16,14 @@
     "verify:mpv-package": "node tools/libmpv-asset.js verify-package",
     "prepare:mpv": "npm run fetch:mpv && npm run build:mpv && npm run verify:mpv-package",
     "verify:live:phase1": "node tools/live-phase1.js",
-    "rebuild:electron-deps": "electron-builder install-app-deps",
+    "rebuild:electron-deps": "electron-builder install-app-deps && electron-rebuild -f -w better-sqlite3 -v 42.5.0",
     "rebuild:node-deps": "npm rebuild better-sqlite3",
     "pack": "npm run prepare:mpv && electron-builder --dir",
     "dist": "npm run prepare:mpv && electron-builder",
     "test": "npm run verify:electron && node --test \"test/**/*.test.js\""
   },
   "devDependencies": {
+    "@electron/rebuild": "4.0.4",
     "electron": "42.5.0",
     "electron-builder": "26.15.3",
     "node-addon-api": "8.9.0",

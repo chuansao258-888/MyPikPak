@@ -96,6 +96,7 @@ function safeApiReason(doc, fallback) {
   return String(value || fallback)
     .replace(/https?:\/\/[^\s"']+/gi, '[redacted-url]')
     .replace(/\b(access_token|refresh_token|captcha_token|provider_token|device_code|password)\b\s*[:=]\s*[^\s,;}]+/gi, '$1=[redacted]')
+    .replace(/\b(access[ _-]?token|refresh[ _-]?token|captcha[ _-]?token|provider[ _-]?token|device[ _-]?code|password)\b\s+[^\s,;}]{8,}/gi, '$1 [redacted]')
     .replace(/[\r\n\t]+/g, ' ')
     .slice(0, 200)
 }

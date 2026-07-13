@@ -501,12 +501,13 @@ function buildShareListRequest(options = {}) {
 function buildShareBatchDeleteRequest(ids) {
   return buildJsonMutation('/drive/v1/share:batchDelete', { ids })
 }
-function buildShareGetRequest(shareId, passCode) {
+function buildShareGetRequest(shareId, passCode, pageToken = '') {
   const u = new URL(`https://${ec.driveHost()}/drive/v1/share`)
   u.searchParams.set('share_id', shareId.trim())
   if (passCode.trim()) u.searchParams.set('pass_code', passCode.trim())
   u.searchParams.set('limit', '100')
   u.searchParams.set('thumbnail_size', 'SIZE_LARGE')
+  if (String(pageToken || '').trim()) u.searchParams.set('page_token', String(pageToken).trim())
   return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
 }
 function buildShareSaveRequest(shareId, passCode, fileIds, destId) {

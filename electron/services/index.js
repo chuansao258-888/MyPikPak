@@ -10,6 +10,7 @@ const { sanitizeErrorReason } = require('./api/pikpak-api-transport')
 const { TokenStore } = require('./persistence/token-store')
 const { SettingsStore } = require('./persistence/settings-store')
 const { FileIndexDb } = require('./persistence/file-index-db')
+const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
 const { PlayerService } = require('./player/player-service')
 const { randomBytes } = require('node:crypto')
@@ -100,6 +101,23 @@ function buildServices(options = {}) {
     fetch: httpFetch,
     captchaCoordinator,
   })
+  const globalFileIndexer = options.globalFileIndexer || new GlobalFileIndexer({
+    db: fileIndex,
+    client,
+    auth,
+  })
+  const synchronizeIndexSession = () => {
+    if (typeof globalFileIndexer.sessionChanged !== 'function') return
+    Promise.resolve(globalFileIndexer.sessionChanged()).catch(() => {})
+  }
+  auth.onSessionChanged(synchronizeIndexSession)
+  if (accountScopeFromAccessToken(auth.accessToken)) {
+    queueMicrotask(() => {
+      if (typeof globalFileIndexer.initialize === 'function') {
+        Promise.resolve(globalFileIndexer.initialize()).catch(() => {})
+      }
+    })
+  }
   const qrEncode = typeof options.qrEncode === 'function'
     ? options.qrEncode
     : (text) => QRCode.toDataURL(text, { margin: 1, width: 224 })
@@ -140,14 +158,18 @@ function buildServices(options = {}) {
     playerService.on('event', options.onPlayerEvent)
     playerService.__pikpakNotifyWired = true
   }
-  client.setFileSearchProvider((keywords, limit, offset, error) => {
+  const markSearchStale = () => {
     try {
-      return fileIndex.searchByName(keywords, limit, offset)
-    } catch (err) {
-      error.value = err && err.message ? err.message : String(err)
-      return []
+      if (typeof globalFileIndexer.markStale === 'function') globalFileIndexer.markStale()
+    } catch {
+      /* A successful cloud mutation remains successful if local index invalidation fails. */
     }
-  })
+  }
+  const mutateAndInvalidate = async (mutation) => {
+    const result = await mutation()
+    markSearchStale()
+    return result
+  }
   const localAuthStatus = () => {
     const signedIn = auth.hasValidAccessToken()
     const hasRefreshToken = !!(auth.tokens && auth.tokens.refresh)
@@ -180,6 +202,9 @@ function buildServices(options = {}) {
         client.clearOAuthAttempts()
         invalidateQrAttempt()
         auth.logout()
+        if (typeof globalFileIndexer.clearCurrentAccount === 'function') {
+          await globalFileIndexer.clearCurrentAccount()
+        }
         if (typeof options.clearOAuthSession === 'function') await options.clearOAuthSession()
         return { signedIn: false }
       }),
@@ -269,15 +294,14 @@ function buildServices(options = {}) {
         return page
       }),
       listTrash: bindResult((pageToken) => client.listTrash(pageToken)),
-      search: bindResult((keywords, limit, offset) => client.search(keywords, limit, offset)),
-      createFolder: bindResult((name, parentId) => client.createFolder(name, parentId)),
-      renameFile: bindResult((fileId, name) => client.renameFile(fileId, name)),
-      moveFile: bindResult((fileId, toParentId) => client.moveFile(fileId, toParentId)),
-      copyFile: bindResult((fileId, toParentId) => client.copyFile(fileId, toParentId)),
-      starFile: bindResult((fileId, starred) => client.starFile(fileId, starred)),
-      trashFile: bindResult((fileId) => client.trashFile(fileId)),
-      restoreFiles: bindResult((ids) => client.restoreFiles(ids)),
-      deleteFiles: bindResult((ids) => client.deleteFiles(ids)),
+      createFolder: bindResult((name, parentId) => mutateAndInvalidate(() => client.createFolder(name, parentId))),
+      renameFile: bindResult((fileId, name) => mutateAndInvalidate(() => client.renameFile(fileId, name))),
+      moveFile: bindResult((fileId, toParentId) => mutateAndInvalidate(() => client.moveFile(fileId, toParentId))),
+      copyFile: bindResult((fileId, toParentId) => mutateAndInvalidate(() => client.copyFile(fileId, toParentId))),
+      starFile: bindResult((fileId, starred) => mutateAndInvalidate(() => client.starFile(fileId, starred))),
+      trashFile: bindResult((fileId) => mutateAndInvalidate(() => client.trashFile(fileId))),
+      restoreFiles: bindResult((ids) => mutateAndInvalidate(() => client.restoreFiles(ids))),
+      deleteFiles: bindResult((ids) => mutateAndInvalidate(() => client.deleteFiles(ids))),
       offlineAdd: bindResult((url, parentId) => client.offlineAdd(url, parentId)),
       listTasks: bindResult(() => client.listTasks()),
       deleteTask: bindResult((taskId) => client.deleteTask(taskId)),
@@ -285,12 +309,19 @@ function buildServices(options = {}) {
       shareCreate: bindResult((fileIds, passCode, expireDays) => client.shareCreate(fileIds, passCode, expireDays)),
       shareList: bindResult(() => client.shareList()),
       shareBatchDelete: bindResult((ids) => client.shareBatchDelete(ids)),
-      shareGet: bindResult((shareId, passCode) => client.shareGet(shareId, passCode)),
-      shareSave: bindResult((shareId, passCode, fileIds, destId) => client.shareSave(shareId, passCode, fileIds, destId)),
+      shareGet: bindResult((shareId, passCode, pageToken) => client.shareGet(shareId, passCode, pageToken)),
+      shareSave: bindResult((shareId, passCode, fileIds, destId) =>
+        mutateAndInvalidate(() => client.shareSave(shareId, passCode, fileIds, destId))),
       loadAccountInfo: bindResult(() => client.loadAccountInfo()),
       resolveFileUrl: bindResult((fileId) => client.resolveFileUrl(fileId)),
       getMedias: bindResult((fileId) => client.getMedias(fileId)),
       refreshMedias: bindResult((fileId) => client.refreshMedias(fileId)),
+    },
+    search: {
+      status: bindResult(() => globalFileIndexer.status()),
+      rebuild: bindResult(() => globalFileIndexer.rebuild()),
+      cancel: bindResult(() => globalFileIndexer.cancel()),
+      query: bindResult((keywords, limit, offset) => globalFileIndexer.query(keywords, limit, offset)),
     },
     transfers: {
       list: bindResult(() => transferManager.listSnapshots()),

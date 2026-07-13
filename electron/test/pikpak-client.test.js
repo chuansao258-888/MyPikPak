@@ -162,6 +162,23 @@ test('captcha-required login initializes captcha and replays the password reques
   }
 })
 
+test('listFiles forwards its AbortSignal to the API transport', async () => {
+  const auth = makeAuth()
+  const controller = new AbortController()
+  let descriptor
+  const client = new PikPakClient(auth, null, {
+    transport: {
+      async request(value) {
+        descriptor = value
+        return JSON.stringify({ files: [], next_page_token: '' })
+      },
+    },
+  })
+
+  await client.listFiles('root', 'next', { signal: controller.signal })
+  assert.strictEqual(descriptor.signal, controller.signal)
+})
+
 test('password login rejects only empty account or password before network', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
@@ -657,13 +674,14 @@ test('shareGet parses the shared file list response', async () => {
   })
   global.fetch = fetchMock
   try {
-    const r = await client.shareGet('share-123', '2468')
+    const r = await client.shareGet('share-123', '2468', 'next-page')
     assert.strictEqual(r.ok, true)
     assert.strictEqual(r.files.length, 1)
     assert.strictEqual(r.files[0].id, 'shared-file-1')
     const url = new URL(fetchMock.calls[0].url)
     assert.strictEqual(url.searchParams.get('share_id'), 'share-123')
     assert.strictEqual(url.searchParams.get('pass_code'), '2468')
+    assert.strictEqual(url.searchParams.get('page_token'), 'next-page')
   } finally {
     global.fetch = origFetch
   }
