@@ -190,10 +190,12 @@ function parseFileListResponse(raw) {
       kind: obj.kind || '',
       mimeType: obj.mime_type || '',
       size: valueToInt64(obj.size),
+      created: 0,
       modified: 0,
       starred: !!obj.starred,
       thumbnailUrl: firstString(obj, ['thumbnail_link', 'thumbnail_url', 'web_content_link']),
     }
+    entry.created = valueToInt64(obj.created_time) || valueToInt64(obj.user_created_time)
     entry.modified = valueToInt64(obj.modified_time) || valueToInt64(obj.user_modified_time) || valueToInt64(obj.updated_time)
     return entry
   }).filter(Boolean)

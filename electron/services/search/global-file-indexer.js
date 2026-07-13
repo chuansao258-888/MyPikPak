@@ -110,6 +110,18 @@ class GlobalFileIndexer {
     return this._db.querySearch(this.accountScope(), keywords, limit, offset)
   }
 
+  recent(limit, offset) {
+    return this._db.queryCollection(this.accountScope(), 'recent', limit, offset)
+  }
+
+  starred(limit, offset) {
+    return this._db.queryCollection(this.accountScope(), 'starred', limit, offset)
+  }
+
+  patchStarred(fileId, starred) {
+    return this._db.patchSearchStarred(this.accountScope(), fileId, starred)
+  }
+
   markStale() {
     const scope = this.accountScope()
     const build = this._build

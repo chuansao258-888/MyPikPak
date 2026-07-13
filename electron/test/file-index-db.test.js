@@ -3,6 +3,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const Database = require('better-sqlite3')
 const { FileIndexDb, escapedLikePattern } = require('../services/persistence/file-index-db')
 
 function tempDb() {
@@ -27,6 +28,7 @@ test('upsert stores children in folder-first name order and invalidates a parent
       kind: 'drive#file',
       mimeType: 'text/plain',
       size: 12,
+      created: 50,
       modified: 100,
       starred: false,
       thumbnailUrl: 'https://thumb/1',
@@ -49,6 +51,7 @@ test('upsert stores children in folder-first name order and invalidates a parent
   assert.strictEqual(cached[0].kind, 'drive#folder')
   assert.strictEqual(cached[0].name, 'A folder')
   assert.strictEqual(cached[1].size, 12)
+  assert.strictEqual(cached[1].created, 50)
   assert.strictEqual(cached[1].thumbnailUrl, 'https://thumb/1')
 
   db.invalidate('parent')
@@ -234,5 +237,80 @@ test('mark stale and clear search scope do not alter the browse cache', () => {
 
   assert.strictEqual(db.children('parent').length, 1)
   assert.strictEqual(db.searchStatus('scope').status, 'not_started')
+  db.close()
+})
+
+test('recent and starred collections use active-generation metadata and stable pagination', () => {
+  const { dbPath } = tempDb()
+  const db = new FileIndexDb(dbPath)
+  const generation = db.beginSearchGeneration('scope')
+  db.appendSearchFiles('scope', generation, '', [
+    { id: 'fallback', name: 'Fallback', kind: 'drive#file', created: 0, modified: 500, starred: false },
+    { id: 'b', name: 'B', kind: 'drive#file', created: 400, modified: 450, starred: true },
+    { id: 'a', name: 'A', kind: 'drive#file', created: 400, modified: 450, starred: true },
+    { id: 'old', name: 'Old', kind: 'drive#file', created: 100, modified: 200, starred: false },
+  ])
+  assert.throws(() => db.queryCollection('scope', 'recent', 2, 0), { code: 'index_not_ready' })
+  db.completeSearchGeneration('scope', generation)
+
+  const first = db.queryCollection('scope', 'recent', 2, 0)
+  assert.deepStrictEqual(first.files.map((file) => file.id), ['fallback', 'a'])
+  assert.strictEqual(first.nextOffset, 2)
+  assert.deepStrictEqual(db.queryCollection('scope', 'recent', 2, 2).files.map((file) => file.id), ['b', 'old'])
+  assert.deepStrictEqual(db.queryCollection('scope', 'starred', 10, 0).files.map((file) => file.id), ['a', 'b'])
+  assert.strictEqual(db.querySearch('scope', 'A', 10, 0).files[0].starred, true)
+  assert.strictEqual(db.patchSearchStarred('scope', 'a', false), true)
+  assert.deepStrictEqual(db.queryCollection('scope', 'starred', 10, 0).files.map((file) => file.id), ['b'])
+  db.close()
+})
+
+test('old global-index schema migrates once and invalidates incompatible generations', () => {
+  const { dbPath } = tempDb()
+  const legacy = new Database(dbPath)
+  legacy.exec(
+    'CREATE TABLE search_files (' +
+      'account_scope TEXT NOT NULL, generation INTEGER NOT NULL, id TEXT NOT NULL, ' +
+      "parent_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', " +
+      "size TEXT NOT NULL DEFAULT '', mime_type TEXT NOT NULL DEFAULT '', modified_time TEXT NOT NULL DEFAULT '', " +
+      'PRIMARY KEY (account_scope, generation, id));' +
+    'CREATE TABLE search_index_meta (' +
+      'account_scope TEXT PRIMARY KEY, active_generation INTEGER, building_generation INTEGER, status TEXT NOT NULL, ' +
+      'discovered_folder_count INTEGER NOT NULL DEFAULT 0, indexed_file_count INTEGER NOT NULL DEFAULT 0, ' +
+      'started_at TEXT, completed_at TEXT, updated_at TEXT NOT NULL, last_error_code TEXT);' +
+    "INSERT INTO search_files(account_scope,generation,id,name) VALUES('scope',1,'legacy','Legacy');" +
+    "INSERT INTO search_index_meta(account_scope,active_generation,status,updated_at) VALUES('scope',1,'ready','2026-01-01T00:00:00.000Z');"
+  )
+  legacy.close()
+
+  const db = new FileIndexDb(dbPath)
+  db.open()
+  assert.strictEqual(db.searchStatus('scope').status, 'not_started')
+  assert.throws(() => db.queryCollection('scope', 'recent', 10, 0), { code: 'index_not_ready' })
+  const columns = new Database(dbPath, { readonly: true })
+  const names = columns.prepare('PRAGMA table_info(search_files)').all().map((row) => row.name)
+  columns.close()
+  assert.ok(names.includes('created_time'))
+  assert.ok(names.includes('starred'))
+  db.close()
+
+  const reopened = new FileIndexDb(dbPath)
+  reopened.open()
+  assert.strictEqual(reopened.searchStatus('scope').status, 'not_started')
+  reopened.close()
+})
+
+test('star patches affect only the active generation and report missing ids', () => {
+  const { dbPath } = tempDb()
+  const db = new FileIndexDb(dbPath)
+  const active = db.beginSearchGeneration('scope')
+  db.appendSearchFiles('scope', active, '', [{ id: 'file', name: 'File', starred: true }])
+  db.completeSearchGeneration('scope', active)
+  const building = db.beginSearchGeneration('scope')
+  db.appendSearchFiles('scope', building, '', [{ id: 'file', name: 'File', starred: true }])
+  assert.strictEqual(db.patchSearchStarred('scope', 'missing', true), false)
+  assert.strictEqual(db.patchSearchStarred('scope', 'file', false), true)
+  assert.deepStrictEqual(db.queryCollection('scope', 'starred', 10, 0).files, [])
+  db.abandonSearchGeneration('scope', building, 'cancelled', 'index_cancelled')
+  assert.deepStrictEqual(db.queryCollection('scope', 'starred', 10, 0).files, [])
   db.close()
 })

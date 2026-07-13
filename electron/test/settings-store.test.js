@@ -49,6 +49,7 @@ test('SettingsStore persists typed preferences', () => {
   assert.strictEqual(loaded.downloadConcurrency, 5)
   assert.strictEqual(loaded.autoSync, false)
   assert.strictEqual(loaded.minimizeToTray, true)
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(loaded, 'playHistoryClearedAt'), false)
 })
 
 test('SettingsStore rejects unknown preferences', () => {

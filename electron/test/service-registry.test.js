@@ -23,6 +23,9 @@ function buildTestServices(options = {}) {
       rebuild: () => ({ status: 'ready', hasCompleteIndex: true }),
       cancel: () => ({ cancelled: false }),
       query: () => ({ files: [], nextOffset: null }),
+      recent: () => ({ files: [], nextOffset: null }),
+      starred: () => ({ files: [], nextOffset: null }),
+      patchStarred: () => true,
       markStale: () => false,
       sessionChanged: () => {},
       initialize: () => {},
@@ -144,6 +147,12 @@ test('auth.login keeps issued tokens out of the renderer response', async () => 
   }
   for (const method of ['status', 'rebuild', 'cancel', 'query']) {
     assert.strictEqual(typeof services.search[method], 'function', method)
+  }
+  for (const method of ['recent', 'starred']) {
+    assert.strictEqual(typeof services.search[method], 'function', method)
+  }
+  for (const method of ['list', 'clear']) {
+    assert.strictEqual(typeof services.history[method], 'function', method)
   }
   try {
     const res = await services.auth.login('user@example.com', 'password123')
@@ -694,6 +703,66 @@ test('successful cloud mutations mark the complete search generation stale', asy
   status = 400
   assert.strictEqual((await services.client.createFolder('Bad', '')).ok, false)
   assert.strictEqual(staleCalls, 1)
+})
+
+test('successful star mutations patch the active index without staling it', async () => {
+  const tokenStore = new MemoryTokenStore()
+  tokenStore.save({ access: 'access-token', refresh: 'refresh-token', accessExpiresAt: 1e12, refreshExpiresAt: 1e12 })
+  const patches = []
+  let staleCalls = 0
+  const services = buildTestServices({
+    tokenStore,
+    globalFileIndexer: {
+      status: () => ({}), rebuild: () => ({}), cancel: () => ({}), query: () => ({}),
+      recent: () => ({}), starred: () => ({}),
+      patchStarred: (fileId, starred) => { patches.push({ fileId, starred }); return true },
+      markStale: () => { staleCalls += 1; return true },
+      sessionChanged: () => {}, clearCurrentAccount: () => ({}),
+    },
+    fetch: async () => ({ ok: true, status: 200, text: async () => '{}', headers: { get: () => null } }),
+  })
+  const result = await services.client.starFile('file-1', true)
+  assert.strictEqual(result.ok, true)
+  assert.deepStrictEqual(patches, [{ fileId: 'file-1', starred: true }])
+  assert.strictEqual(staleCalls, 0)
+})
+
+test('failed provider star mutation leaves the local index untouched', async () => {
+  const tokenStore = new MemoryTokenStore()
+  tokenStore.save({ access: 'access-token', refresh: 'refresh-token', accessExpiresAt: 1e12, refreshExpiresAt: 1e12 })
+  let patchCalls = 0
+  let staleCalls = 0
+  const services = buildTestServices({
+    tokenStore,
+    globalFileIndexer: {
+      status: () => ({}), rebuild: () => ({}), cancel: () => ({}), query: () => ({}),
+      recent: () => ({}), starred: () => ({}),
+      patchStarred: () => { patchCalls += 1; return true },
+      markStale: () => { staleCalls += 1; return true },
+      sessionChanged: () => {}, clearCurrentAccount: () => ({}),
+    },
+    fetch: async () => ({
+      ok: false, status: 400, text: async () => JSON.stringify({ error: 'bad request' }), headers: { get: () => null },
+    }),
+  })
+  const result = await services.client.starFile('file-1', true)
+  assert.strictEqual(result.ok, false)
+  assert.strictEqual(patchCalls, 0)
+  assert.strictEqual(staleCalls, 0)
+})
+
+test('history routes expose only Main-owned list and clear operations', async () => {
+  const calls = []
+  const services = buildTestServices({
+    playbackHistoryObserver: {
+      list: async () => { calls.push('list'); return [{ fileId: 'v1' }] },
+      clear: async () => { calls.push('clear'); return { cleared: true } },
+    },
+  })
+  assert.deepStrictEqual(await services.history.list(), { ok: true, value: [{ fileId: 'v1' }] })
+  assert.deepStrictEqual(await services.history.clear(), { ok: true, value: { cleared: true } })
+  assert.deepStrictEqual(calls, ['list', 'clear'])
+  assert.strictEqual(services.history.record, undefined)
 })
 
 test('logout asks the index owner to delete the current account scope', async () => {

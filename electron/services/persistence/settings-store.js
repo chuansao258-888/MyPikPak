@@ -23,7 +23,6 @@ const DEFAULT_PREFERENCES = {
   syncWifiOnly: false,
   hideSharedFilenames: false,
   encryptOfflineTasks: true,
-  playHistoryClearedAt: 0,
 }
 
 const PREFERENCE_TYPES = {
@@ -44,7 +43,6 @@ const PREFERENCE_TYPES = {
   syncWifiOnly: 'boolean',
   hideSharedFilenames: 'boolean',
   encryptOfflineTasks: 'boolean',
-  playHistoryClearedAt: 'number',
 }
 
 class SettingsStore {

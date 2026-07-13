@@ -71,20 +71,24 @@ test('download url + medias request shapes encode the file id', () => {
 test('parseFileListResponse maps entries + next page token', () => {
   const raw = JSON.stringify({
     files: [
-      { id: 'f1', parent_id: 'p', name: 'Folder', kind: 'drive#folder', mime_type: '', size: '0', modified_time: '2026-06-21T10:30:00.000Z', starred: false, thumbnail_link: 'https://thumb/f1' },
-      { id: 'f2', parent_id: 'p', name: 'Movie', kind: 'drive#file', mime_type: 'video/mp4', size: 1048576, modified_time: '1718955000', starred: true, thumbnail_url: 'https://thumb/f2' },
+      { id: 'f1', parent_id: 'p', name: 'Folder', kind: 'drive#folder', mime_type: '', size: '0', created_time: '2026-06-20T10:30:00.000Z', modified_time: '2026-06-21T10:30:00.000Z', starred: false, thumbnail_link: 'https://thumb/f1' },
+      { id: 'f2', parent_id: 'p', name: 'Movie', kind: 'drive#file', mime_type: 'video/mp4', size: 1048576, created_time: '1718954000', modified_time: '1718955000', starred: true, thumbnail_url: 'https://thumb/f2' },
+      { id: 'f3', name: 'Malformed time', created_time: 'not-a-date' },
     ],
     next_page_token: 'next',
   })
   const r = h.parseFileListResponse(raw)
   assert.ok(r.ok, r.error)
-  assert.strictEqual(r.files.length, 2)
+  assert.strictEqual(r.files.length, 3)
   assert.strictEqual(r.files[0].id, 'f1')
   assert.strictEqual(r.files[0].parentId, 'p')
   assert.strictEqual(r.files[0].thumbnailUrl, 'https://thumb/f1')
   assert.ok(r.files[0].modified > 0)
+  assert.ok(r.files[0].created > 0)
+  assert.strictEqual(r.files[1].created, 1718954000)
   assert.strictEqual(r.files[1].size, 1048576)
   assert.strictEqual(r.files[1].starred, true)
+  assert.strictEqual(r.files[2].created, 0)
   assert.strictEqual(r.nextPageToken, 'next')
 })
 

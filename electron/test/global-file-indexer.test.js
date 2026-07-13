@@ -294,3 +294,23 @@ test('a repeated page token fails the private generation instead of looping', as
   assert.strictEqual(indexer.status().hasCompleteIndex, false)
   db.close()
 })
+
+test('collection and star patch methods stay behind the account-scoped index owner', async () => {
+  const { db, auth } = fixture()
+  const indexer = new GlobalFileIndexer({
+    db,
+    auth,
+    client: { async listFiles() {
+      return page([
+        { id: 'new', name: 'New', kind: 'drive#file', created: 200, modified: 200, starred: true },
+        { id: 'old', name: 'Old', kind: 'drive#file', created: 100, modified: 100, starred: false },
+      ])
+    } },
+  })
+  await indexer.rebuild()
+  assert.deepStrictEqual(indexer.recent(10, 0).files.map((file) => file.id), ['new', 'old'])
+  assert.deepStrictEqual(indexer.starred(10, 0).files.map((file) => file.id), ['new'])
+  assert.strictEqual(indexer.patchStarred('old', true), true)
+  assert.deepStrictEqual(indexer.starred(10, 0).files.map((file) => file.id), ['new', 'old'])
+  db.close()
+})

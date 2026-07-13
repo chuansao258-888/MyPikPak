@@ -16,6 +16,67 @@ function readRepo(...parts) {
   return fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8')
 }
 
+function primaryNavigation(html) {
+  const match = html.match(/<nav class="primary-nav"[\s\S]*?<\/nav>/)
+  assert.ok(match, 'primary navigation is missing')
+  return Array.from(match[0].matchAll(/<(button|a)[^>]*data-nav="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)).map((entry) => ({
+    mode: entry[2],
+    label: entry[3].replace(/<[^>]+>/g, '').trim(),
+  }))
+}
+
+test('workspace and Settings share the exact reviewed seven-item navigation contract', () => {
+  const expected = [
+    { mode: 'files', label: '全部文件' },
+    { mode: 'recent', label: '最近添加' },
+    { mode: 'trash', label: '回收站' },
+    { mode: 'shares', label: '我的分享' },
+    { mode: 'downloads', label: 'PC 上的下载' },
+    { mode: 'history', label: '播放历史' },
+    { mode: 'starred', label: '已加星标' },
+  ]
+  assert.deepStrictEqual(primaryNavigation(read('index.html')), expected)
+  assert.deepStrictEqual(primaryNavigation(read('settings.html')), expected)
+  assert.match(read('settings.html'), /class="nav-item active"[\s\S]*>设置<\/div>/)
+  assert.match(read('index.html'), /@media \(max-width:1180px\)[\s\S]*\.app\{grid-template-columns:64px 1fr\}/)
+  assert.match(read('settings.html'), /@media \(max-width:1180px\)[\s\S]*\.app\{grid-template-columns:64px 1fr\}/)
+})
+
+test('startup routing, real collections, history, and secondary transfer tabs are wired', () => {
+  const html = read('index.html')
+  const settings = read('settings.html')
+  const js = read('bridge.js')
+  const contentStart = html.indexOf('<div class="content" id="content">')
+  const contentEnd = html.indexOf('</section>', contentStart)
+  const collectionPanel = html.indexOf('id="panel-collection"')
+  assert.match(js, /PRIMARY_MODES = new Set\(\['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred'\]\)/)
+  assert.match(js, /new URLSearchParams\(window\.location\.search\)\.get\('mode'\)/)
+  assert.match(js, /invoke\('search', mode, 100, offset\)/)
+  assert.match(js, /invoke\('history', 'list'\)/)
+  assert.match(js, /invoke\('history', 'clear'\)/)
+  assert.ok(contentStart >= 0 && collectionPanel > contentStart && collectionPanel < contentEnd,
+    'recent/starred collection panel must be owned by the main content region')
+  assert.match(html, /data-transfer-tab="downloads"/)
+  assert.match(html, /data-transfer-tab="uploads"/)
+  assert.match(html, /data-transfer-tab="offline"/)
+  assert.doesNotMatch(html, /data-nav="tasks"|data-nav="transfers"/)
+  for (const mode of ['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred']) {
+    assert.match(settings, new RegExp(`<option value="${mode}">`))
+  }
+  assert.doesNotMatch(settings, /option value="(?:tasks|last)"|playHistoryClearedAt/)
+  assert.doesNotMatch(html, /design-demo-script|const NAVPANEL=|let FILES=\{/)
+})
+
+test('starred DTOs render the same accessible filled accent marker across file surfaces', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  assert.match(js, /aria-label="已加星标" title="已加星标"/)
+  assert.match(js, /function patchStarredInMemory\(fileId, starred\)/)
+  assert.match(js, /state\.collectionFiles = state\.collectionFiles\.filter/)
+  assert.match(html, /\.tile \.star \.icon,\.list-row \.star-i\{fill:currentColor;stroke:currentColor\}/)
+  assert.match(html, /\.list-row \.star-i\{color:var\(--accent\)\}/)
+})
+
 test('bridge.js invokes the dedicated search service for cloud-wide search', () => {
   const js = read('bridge.js')
   assert.match(js, /invoke\('search',\s*'query'/)
@@ -434,7 +495,8 @@ test('user-facing service routes have renderer or main IPC entry points', () => 
       'shareCreate', 'shareList', 'shareBatchDelete', 'shareGet', 'shareSave',
       'loadAccountInfo', 'resolveFileUrl', 'getMedias', 'refreshMedias',
     ],
-    search: ['status', 'rebuild', 'cancel', 'query'],
+    search: ['status', 'rebuild', 'cancel', 'query', 'recent', 'starred'],
+    history: ['list', 'clear'],
     transfers: [
       'list', 'pickUploadFile', 'pickDownloadDirectory', 'downloadUrl',
       'uploadFile', 'pause', 'resume', 'cancel', 'setDownloadDirectory',

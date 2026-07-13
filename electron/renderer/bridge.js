@@ -5,11 +5,16 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
   const icon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`
   const { responseIsCurrent, uniqueNewFiles } = window.PikPakRequestState
+  const PRIMARY_MODES = new Set(['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred'])
+  const MODE_LABELS = {
+    files: '全部文件', recent: '最近添加', trash: '回收站', shares: '我的分享',
+    downloads: 'PC 上的下载', history: '播放历史', starred: '已加星标',
+  }
 
   const state = {
     mode: 'files',
     parentId: '',
-    crumbs: [{ id: '', name: '我的文件' }],
+    crumbs: [{ id: '', name: '全部文件' }],
     files: [],
     folderViews: new Map(),
     trash: [],
@@ -28,6 +33,13 @@
     searchMessage: '',
     searchBusy: false,
     searchIndexStatus: null,
+    collectionFiles: [],
+    collectionNextOffset: null,
+    collectionRequestGeneration: 0,
+    collectionPageInFlight: '',
+    collectionMessage: '',
+    history: [],
+    historyRequestGeneration: 0,
     fileRequestGeneration: 0,
     filePageInFlight: '',
     shareRequestGeneration: 0,
@@ -35,6 +47,7 @@
     busy: false,
     transferFloatOpen: false,
     transferFloatTab: 'down',
+    transferTab: 'downloads',
     openedShare: null,
    player: {
       file: null,
@@ -106,6 +119,7 @@
       kind: file.kind || '',
       mimeType: mime,
       size: Number(file.size || 0),
+      created: Number(file.created || file.createdTime || 0),
       modified: Number(file.modified || file.modifiedTime || 0),
       duration: Number(file.duration || file.durationSec || file.duration_secs || 0),
       starred: !!file.starred,
@@ -260,7 +274,10 @@
   }
 
   function activeList() {
-    return state.mode === 'trash' ? state.trash : state.files
+    if (state.mode === 'trash') return state.trash
+    if (state.mode === 'recent' || state.mode === 'starred') return state.collectionFiles
+    if (state.mode === 'history') return state.history.map(historyFile)
+    return state.files
   }
 
   function folderViewKey(parentId) {
@@ -361,7 +378,9 @@
 
   function tileHTML(file) {
     const k = kindOf(file)
-    const star = file.starred ? `<span class="star">${icon('star')}</span>` : ''
+    const star = file.starred
+      ? `<span class="star" role="img" aria-label="已加星标" title="已加星标">${icon('star')}</span>`
+      : ''
     const thumb = file.thumbnailUrl
       ? `<img src="${esc(file.thumbnailUrl)}" alt="" style="width:100%;height:100%;object-fit:cover">`
       : `<div class="ph">${icon(fileIcon(file), 'icon ic')}</div>`
@@ -375,7 +394,9 @@
   }
 
   function rowHTML(file) {
-    const star = file.starred ? icon('star', 'icon icon-sm star-i') : '<span style="color:var(--muted-2)">—</span>'
+    const star = file.starred
+      ? `<span class="star-marker" role="img" aria-label="已加星标" title="已加星标">${icon('star', 'icon icon-sm star-i')}</span>`
+      : '<span style="color:var(--muted-2)">—</span>'
     return `<div class="list-row ${state.selected === file.id ? 'selected' : ''}" data-file-id="${esc(file.id)}">
       <div class="lc1"><span class="mini ${isFolder(file) ? 'folder' : ''}">${icon(fileIcon(file), 'icon icon-sm')}</span><span class="ln">${esc(file.name)}</span></div>
       <div class="lc2">${isFolder(file) ? '—' : fmtSize(file.size)}</div>
@@ -441,20 +462,20 @@
       el.onclick = (e) => {
         if (e.target.closest('[data-more]')) return
         state.selected = file.id
-        renderFiles()
+        renderActiveFileSurface()
       }
       el.ondblclick = () => openFile(file)
       el.oncontextmenu = (e) => {
         e.preventDefault()
         state.selected = file.id
-        renderFiles()
+        renderActiveFileSurface()
         openContext(e.clientX, e.clientY, file)
       }
       const more = $('[data-more]', el)
       if (more) more.onclick = (e) => {
         e.stopPropagation()
         state.selected = file.id
-        renderFiles()
+        renderActiveFileSurface()
         openContext(e.clientX, e.clientY, file)
       }
     })
@@ -462,14 +483,17 @@
 
   function openFile(file) {
     if (isFolder(file)) {
-      rememberFolderView()
+      if (state.mode === 'files') rememberFolderView()
       state.parentId = file.id
-      state.crumbs.push({ id: file.id, name: file.name })
+      state.crumbs = state.mode === 'files'
+        ? state.crumbs.concat({ id: file.id, name: file.name })
+        : [{ id: '', name: '全部文件' }, { id: file.id, name: file.name }]
       state.selected = null
       state.query = ''
       const input = $('#searchInput')
       if (input) input.value = ''
-      loadFiles({ preferCache: true, resetScroll: true })
+      if (state.mode !== 'files') setMode('files')
+      else loadFiles({ preferCache: true, resetScroll: true })
       return
     }
     if (isImage(file) || isVideo(file)) {
@@ -508,7 +532,7 @@
       return queued
     }, async () => {
       await loadTransfers()
-      setMode('transfers')
+      setMode('downloads')
     }, '已加入下载队列')
   }
 
@@ -790,20 +814,38 @@
   function renderTransfers() {
     renderBadges()
     renderTransferFloat()
+    $$('[data-transfer-tab]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.transferTab === state.transferTab)
+    })
+    const transferArea = $('#transfersArea')
+    const taskPane = $('#tasksPane')
+    if (transferArea) transferArea.hidden = state.transferTab === 'offline'
+    if (taskPane) taskPane.hidden = state.transferTab !== 'offline'
+    if (state.transferTab === 'offline') {
+      renderTasks()
+      return
+    }
     const area = $('#transfersArea')
     const sub = $('#transfersSub')
-    const active = state.transfers.filter((t) => t.state === 'running').length
-    if (sub) sub.textContent = `${active} 个进行中 · 共 ${state.transfers.length} 项`
+    const transfers = state.transfers.filter((item) => state.transferTab === 'uploads'
+      ? item.direction === 'up'
+      : item.direction !== 'up')
+    const active = transfers.filter((t) => t.state === 'running').length
+    if (sub) sub.textContent = `${active} 个进行中 · 共 ${transfers.length} 项`
     if (!area) return
-    if (state.busy && state.mode === 'transfers') {
+    if (state.busy && state.mode === 'downloads') {
       area.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
       return
     }
-    if (!state.transfers.length) {
-      area.innerHTML = emptyHTML('download', '暂无传输任务', '上传或下载文件时会显示在这里')
+    if (!transfers.length) {
+      area.innerHTML = emptyHTML(
+        state.transferTab === 'uploads' ? 'upload' : 'download',
+        state.transferTab === 'uploads' ? '暂无上传任务' : '暂无下载任务',
+        state.transferTab === 'uploads' ? '上传文件时会显示在这里' : '下载到 PC 的文件会显示在这里'
+      )
       return
     }
-    area.innerHTML = state.transfers.map((t) => {
+    area.innerHTML = transfers.map((t) => {
       const [cls, label] = transferStateMeta(t.state)
       const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
       const canToggle = ['running', 'paused', 'failed'].includes(t.state)
@@ -834,33 +876,57 @@
   }
 
   function setMode(mode) {
+    const nextMode = PRIMARY_MODES.has(mode) ? mode : 'files'
     if (state.mode === 'files' && (state.files.length || state.filesNextPage || state.folderViews.has(folderViewKey(state.parentId)))) {
       rememberFolderView()
     }
-    state.mode = mode
-    if (mode !== 'files') {
+    state.mode = nextMode
+    if (nextMode !== 'files') {
       state.fileRequestGeneration += 1
       state.filePageInFlight = ''
       state.searchRequestGeneration += 1
       state.searchPageInFlight = ''
     }
+    state.collectionRequestGeneration += 1
+    state.collectionPageInFlight = ''
+    state.historyRequestGeneration += 1
     state.selected = null
-    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === mode))
-    for (const key of Object.keys({ files: 1, trash: 1, transfers: 1, tasks: 1, shares: 1 })) {
-      const panel = $(`#panel-${key}`)
-      if (panel) panel.classList.toggle('active', key === mode)
+    $$('.nav-item[data-nav]').forEach((n) => n.classList.toggle('active', n.dataset.nav === nextMode))
+    const panelForMode = {
+      files: 'panel-files',
+      recent: 'panel-collection',
+      starred: 'panel-collection',
+      trash: 'panel-trash',
+      shares: 'panel-shares',
+      downloads: 'panel-transfers',
+      history: 'panel-history',
     }
-    if (mode === 'files') {
+    $$('.content > .panel').forEach((panel) => panel.classList.toggle('active', panel.id === panelForMode[nextMode]))
+    const up = $('#upBtn')
+    const crumb = $('#crumb')
+    if (nextMode !== 'files') {
+      if (up) up.disabled = true
+      if (crumb) crumb.innerHTML = `<span class="here">${esc(MODE_LABELS[nextMode])}</span>`
+    }
+    const newFolder = $('#newFolderBtn')
+    const upload = $('#uploadBtn')
+    if (newFolder) newFolder.hidden = nextMode !== 'files'
+    if (upload) upload.hidden = nextMode !== 'files'
+    if (nextMode === 'files') {
       if (state.query.trim()) runSearch(state.query)
       else loadFiles({ preferCache: true })
     }
-    else if (mode === 'trash') loadTrash()
-    else if (mode === 'tasks') loadTasks()
-    else if (mode === 'shares') {
+    else if (nextMode === 'recent' || nextMode === 'starred') loadCollection(false)
+    else if (nextMode === 'trash') loadTrash()
+    else if (nextMode === 'history') loadHistory()
+    else if (nextMode === 'shares') {
       if (state.openedShare) renderShares()
       else loadShares()
     }
-    else loadTransfers()
+    else {
+      state.transferTab = 'downloads'
+      loadTransfers()
+    }
   }
 
   async function checked(call) {
@@ -958,6 +1024,67 @@
     } finally {
       if (state.filePageInFlight === requestToken) state.filePageInFlight = ''
     }
+  }
+
+  async function loadCollection(append = false) {
+    const mode = state.mode
+    if (mode !== 'recent' && mode !== 'starred') return
+    if (append && (state.collectionNextOffset === null || state.collectionPageInFlight)) return
+    const generation = append ? state.collectionRequestGeneration : ++state.collectionRequestGeneration
+    const offset = append ? state.collectionNextOffset : 0
+    const requestToken = `${generation}:${mode}:${offset}`
+    state.collectionPageInFlight = requestToken
+    if (!append) {
+      state.collectionFiles = []
+      state.collectionNextOffset = null
+      state.collectionMessage = ''
+      setBusy(true)
+      renderCollection()
+    }
+    const res = await invoke('search', mode, 100, offset)
+    if (state.mode !== mode || generation !== state.collectionRequestGeneration || state.collectionPageInFlight !== requestToken) return
+    if (!res || !res.ok) {
+      state.collectionMessage = res && res.code === 'index_not_ready'
+        ? '首次全局索引仍在构建，完成后会自动提供完整结果。'
+        : ((res && res.reason) || '云端集合加载失败')
+      if (!append) state.collectionFiles = []
+      state.collectionNextOffset = null
+      setBusy(false)
+      renderCollection()
+      loadSearchIndexStatus()
+      state.collectionPageInFlight = ''
+      return
+    }
+    const value = res.value || {}
+    const incoming = uniqueNewFiles(
+      append ? state.collectionFiles : [],
+      (value.files || []).map(normalizeFile)
+    )
+    state.collectionFiles = append ? state.collectionFiles.concat(incoming) : incoming
+    state.collectionNextOffset = value.nextOffset == null ? null : Number(value.nextOffset)
+    state.searchIndexStatus = value.status || state.searchIndexStatus
+    setBusy(false)
+    renderSearchIndexStatus()
+    renderCollection()
+    state.collectionPageInFlight = ''
+  }
+
+  async function loadHistory() {
+    const generation = ++state.historyRequestGeneration
+    setBusy(true)
+    renderHistory()
+    const res = await invoke('history', 'list')
+    if (state.mode !== 'history' || generation !== state.historyRequestGeneration) return
+    if (!res || !res.ok) {
+      state.history = []
+      setBusy(false)
+      renderHistory()
+      toast((res && res.reason) || '播放历史加载失败', false)
+      return
+    }
+    state.history = Array.isArray(res.value) ? res.value : []
+    setBusy(false)
+    renderHistory()
   }
 
   function renderSearchIndexStatus() {
@@ -1138,6 +1265,40 @@
       setBusy(false)
     }
     return value
+  }
+
+  function patchStarredInMemory(fileId, starred) {
+    const patch = (items) => {
+      if (!Array.isArray(items)) return
+      for (const item of items) {
+        if (item && item.id === fileId) item.starred = !!starred
+      }
+    }
+    patch(state.files)
+    patch(state.trash)
+    patch(state.searchResults)
+    patch(state.collectionFiles)
+    for (const snapshot of state.folderViews.values()) patch(snapshot && snapshot.files)
+    if (!starred && state.mode === 'starred') {
+      state.collectionFiles = state.collectionFiles.filter((item) => item.id !== fileId)
+    }
+  }
+
+  async function toggleStar(file) {
+    const starred = !file.starred
+    setBusy(true)
+    try {
+      await checked(() => invoke('client', 'starFile', file.id, starred))
+      patchStarredInMemory(file.id, starred)
+      toast(starred ? '已加星标' : '已取消星标')
+      renderActiveFileSurface()
+      loadSearchIndexStatus()
+    } catch (err) {
+      toast(err.message || String(err), false)
+    } finally {
+      setBusy(false)
+      renderActiveFileSurface()
+    }
   }
 
   function playerVisible() {
@@ -1478,6 +1639,7 @@
     const meta = {
       fileId: file.id,
       title: file.name,
+      mimeType: file.mimeType || 'video/*',
       duration: file.duration || 0,
       width: 640,
       height: 360,
@@ -2088,18 +2250,118 @@
     })
   }
 
+  function renderActiveFileSurface() {
+    if (state.mode === 'recent' || state.mode === 'starred') renderCollection()
+    else renderFiles()
+  }
+
+  function collectionTitle() {
+    return state.mode === 'starred' ? '已加星标' : '最近添加'
+  }
+
+  function renderCollection() {
+    const area = $('#collectionArea')
+    const title = $('#collectionTitle')
+    const sub = $('#collectionSub')
+    const status = $('#collectionStatus')
+    if (title) title.textContent = collectionTitle()
+    if (sub) sub.textContent = state.mode === 'starred'
+      ? '显示整个云盘中已加星标的文件与文件夹'
+      : '按创建时间显示整个云盘最近添加的内容'
+    if (status) {
+      const indexState = state.searchIndexStatus && state.searchIndexStatus.status
+      status.textContent = state.busy
+        ? '正在读取索引'
+        : (state.collectionMessage || (indexState === 'stale' ? '索引可能已过期' : `${state.collectionFiles.length} 项`))
+    }
+    if (!area) return
+    if (state.busy) {
+      area.innerHTML = emptyHTML('cloud', '正在加载', `正在读取${collectionTitle()}`)
+      return
+    }
+    if (!state.collectionFiles.length) {
+      area.innerHTML = emptyHTML(
+        state.mode === 'starred' ? 'star' : 'inbox',
+        state.collectionMessage ? '全局索引暂不可用' : `${collectionTitle()}为空`,
+        state.collectionMessage || (state.mode === 'starred' ? '加星后的文件会显示在这里' : '云盘中还没有可显示的内容')
+      )
+      return
+    }
+    area.innerHTML = state.layout === 'grid'
+      ? `<div class="grid">${state.collectionFiles.map(tileHTML).join('')}</div>`
+      : `<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>${state.collectionFiles.map(rowHTML).join('')}`
+    bindFileRows(area, state.collectionFiles)
+    if (state.collectionNextOffset !== null) {
+      const more = document.createElement('div')
+      more.className = 'load-more'
+      more.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+      area.appendChild(more)
+      const button = $('.load-more-btn', more)
+      if (button) button.onclick = () => loadCollection(true)
+    }
+  }
+
+  function historyFile(entry) {
+    return normalizeFile({
+      id: entry.fileId,
+      name: entry.name,
+      mimeType: entry.mimeType || 'video/*',
+      kind: 'drive#file',
+      duration: entry.duration,
+      modified: Math.floor(Number(entry.viewedAt || 0) / 1000),
+    })
+  }
+
+  function renderHistory() {
+    const area = $('#historyArea')
+    const count = $('#historyCount')
+    if (count) count.textContent = `${state.history.length} 项`
+    if (!area) return
+    if (state.busy) {
+      area.innerHTML = emptyHTML('film', '正在加载', '正在读取当前账号的播放历史')
+      return
+    }
+    if (!state.history.length) {
+      area.innerHTML = emptyHTML('film', '暂无播放历史', '播放云端视频后会在这里记录进度')
+      return
+    }
+    area.innerHTML = state.history.map((entry) => {
+      const duration = Math.max(0, Number(entry.duration) || 0)
+      const position = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, Number(entry.position) || 0))
+      const pct = duration ? Math.min(100, position / duration * 100) : 0
+      return `<button class="row-card history-row" data-history-id="${esc(entry.fileId)}">
+        <span class="ava">${icon('film')}</span>
+        <div><div class="ic-line"><span>${esc(entry.name)}</span></div>
+        <div class="detail">观看至 ${fmtDur(position)} / ${fmtDur(duration)} · ${fmtDate(entry.viewedAt)}</div>
+        <div class="progress"><i style="width:${pct}%"></i></div></div>
+        <span class="row-actions">${icon('play')}</span>
+      </button>`
+    }).join('')
+    $$('[data-history-id]', area).forEach((row) => {
+      row.onclick = () => {
+        const entry = state.history.find((item) => item.fileId === row.dataset.historyId)
+        if (entry) openMediaWindow(historyFile(entry))
+      }
+    })
+  }
+
   async function moveOrCopy(file, op) {
     try {
       const dest = await pickFolder(op === 'move' ? '移动到' : '复制到', file.id)
       await runMutation(
         () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
-        loadFiles,
+        reloadFileSurface,
         op === 'move' ? '已移动' : '已复制'
       )
     } catch (err) {
       // pickFolder rejects on cancel; silently ignore those. Surface real errors.
       if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
     }
+  }
+
+  function reloadFileSurface() {
+    if (state.mode === 'recent' || state.mode === 'starred') return loadCollection(false)
+    return loadFiles({ force: true })
   }
 
   function openContext(x, y, file) {
@@ -2124,9 +2386,9 @@
        }],
         ['move', '移动到…', () => moveOrCopy(file, 'move')],
         ['copy', '复制到…', () => moveOrCopy(file, 'copy')],
-       ['star', file.starred ? '取消收藏' : '收藏', () => runMutation(() => invoke('client', 'starFile', file.id, !file.starred), loadFiles, file.starred ? '已取消收藏' : '已收藏')],
+       ['star', file.starred ? '取消星标' : '加星标', () => toggleStar(file)],
         ['share', '创建分享', () => openDialog('dlg-share')],
-        ['trash', '移到回收站', () => runMutation(() => invoke('client', 'trashFile', file.id), loadFiles, '已移至回收站'), true],
+        ['trash', '移到回收站', () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站'), true],
       ]
     ctx.innerHTML = actions.map(([i, t, _fn, danger]) => `<button class="${danger ? 'danger' : ''}" data-action="${esc(t)}">${icon(i)}${esc(t)}</button>`).join('')
     actions.forEach(([, t, fn], i) => {
@@ -2223,7 +2485,7 @@
       if (!b) return
       state.layout = b.dataset.view
       $$('#viewSeg button').forEach((x) => x.classList.toggle('active', x === b))
-      renderFiles()
+      renderActiveFileSurface()
     }
     const sort = $('#sortBtn')
     if (sort) sort.onclick = () => {
@@ -2237,7 +2499,7 @@
       state.sort = next[0]
       const label = $('#sortLabel')
       if (label) label.textContent = next[1]
-      renderFiles()
+      renderActiveFileSurface()
     }
     const upload = $('#uploadBtn')
     if (upload) upload.onclick = () => {
@@ -2247,7 +2509,9 @@
         return invoke('transfers', 'uploadFile', localPath, state.parentId)
       }, async () => {
         await loadTransfers()
-        setMode('transfers')
+        setMode('downloads')
+        state.transferTab = 'uploads'
+        renderTransfers()
       }, '已加入上传队列')
     }
     const transferFloatChip = $('#transferFloatChip')
@@ -2270,6 +2534,13 @@
         state.transferFloatTab = button.dataset.transferFloatTab || 'down'
         state.transferFloatOpen = true
         renderTransferFloat()
+      }
+    })
+    $$('[data-transfer-tab]').forEach((button) => {
+      button.onclick = () => {
+        state.transferTab = button.dataset.transferTab || 'downloads'
+        if (state.transferTab === 'offline') loadTasks()
+        else renderTransfers()
       }
     })
     const newFolder = $('#newFolderBtn')
@@ -2295,7 +2566,7 @@
       const name = ($('#rnName') && $('#rnName').value.trim()) || (file && file.name)
       if (!file || !name) return
       closeDialogs()
-      runMutation(() => invoke('client', 'renameFile', file.id, name), loadFiles, '已重命名')
+      runMutation(() => invoke('client', 'renameFile', file.id, name), reloadFileSurface, '已重命名')
     }
     const rnName = $('#rnName')
     if (rnName) rnName.onkeydown = (e) => {
@@ -2372,6 +2643,18 @@
     if (emptyTrash) emptyTrash.onclick = () => {
       runMutation(() => invoke('client', 'deleteFiles', state.trash.map((f) => f.id)), loadTrash, '已清空回收站')
     }
+    const clearHistory = $('#clearHistoryBtn')
+    if (clearHistory) clearHistory.onclick = async () => {
+      state.historyRequestGeneration += 1
+      const res = await invoke('history', 'clear')
+      if (!res || !res.ok) {
+        toast((res && res.reason) || '清除播放历史失败', false)
+        return
+      }
+      state.history = []
+      renderHistory()
+      toast('播放历史已清除')
+    }
     $$('[data-close]').forEach((b) => {
       b.onclick = closeDialogs
     })
@@ -2391,6 +2674,7 @@
      'refreshTasksBtn', 'refreshSharesBtn', 'openShareBtn', 'emptyTrashBtn',
       'folderPickRoot', 'folderPickCurrent', 'folderPickMore', 'saveShareBtn',
       'searchRebuildBtn', 'searchCancelBtn',
+      'clearHistoryBtn',
      'playerBack', 'playerPP', 'bigPlay', 'playerScrim', 'playerFull',
       'playerPrev', 'playerNext', 'playerBack10', 'playerFwd10', 'playerSeek',
       'playerVol', 'playerVolBtn', 'speedBtn', 'qualBtn', 'playerList',
@@ -2411,7 +2695,7 @@
     if (window.pikpak && typeof window.pikpak.onTransfersChanged === 'function') {
       window.pikpak.onTransfersChanged((snapshots) => {
         state.transfers = (snapshots || []).map(normalizeTransfer)
-        if (state.mode === 'transfers') renderTransfers()
+        if (state.mode === 'downloads') renderTransfers()
         else {
           renderBadges()
           renderTransferFloat()
@@ -2433,7 +2717,20 @@
     loadAccountSummary()
     renderTransfers()
     renderTransferFloat()
-    setMode('files')
+    initializeStartupMode()
+  }
+
+  async function initializeStartupMode() {
+    const queryMode = new URLSearchParams(window.location.search).get('mode')
+    if (PRIMARY_MODES.has(queryMode)) {
+      setMode(queryMode)
+      return
+    }
+    const res = await invoke('settings', 'get')
+    const preferred = res && res.ok && res.value && res.value.preferences
+      ? res.value.preferences.startupPage
+      : ''
+    setMode(PRIMARY_MODES.has(preferred) ? preferred : 'files')
   }
 
   if (document.readyState === 'loading') {

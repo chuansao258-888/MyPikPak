@@ -72,6 +72,7 @@
   .nav-item.active{background:var(--accent-soft);color:var(--fg)}
   .nav-item.active::before{content:"";position:absolute;left:-14px;top:50%;transform:translateY(-50%);width:3px;height:18px;border-radius:0 3px 3px 0;background:var(--accent)}
   .nav-item .icon{color:var(--muted)} .nav-item.active .icon{color:var(--accent-hi)}
+  .primary-nav{display:flex;flex-direction:column;gap:6px}
   .spacer{flex:1}
   .storage{border-top:1px solid var(--border);padding-top:14px;margin-top:4px}
   .storage-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -176,6 +177,20 @@
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--surface-2);border:1px solid var(--border-2);color:var(--fg);padding:10px 16px;border-radius:var(--r-md);box-shadow:var(--shadow-pop);z-index:900;opacity:0;pointer-events:none;transition:.22s;font-size:13px}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+  @media (max-width:1180px){
+    .app{grid-template-columns:64px 1fr}
+    .sidebar{padding:18px 8px}
+    .brand{justify-content:center;padding:6px 0 16px}
+    .brand .name{display:none}
+    .nav-label{display:none}
+    .nav-item{justify-content:center;gap:0;padding:11px 0;font-size:0}
+    .nav-item.active::before{left:-8px}
+    .storage-meta,.storage-bar{display:none}
+    .storage-top{justify-content:center}
+    .storage-icon{width:38px;height:38px;border-radius:10px}
+    .storage-icon .icon{width:18px;height:18px}
+  }
+
   @media (max-width:760px){
     .body{grid-template-columns:1fr}
     .rail{display:none}
@@ -191,12 +206,15 @@
         <div class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M3 14a9 9 0 1 0 9-9"/><path d="M3 5v6h6"/><path d="m12 8 2.5 4.5L20 14l-4 1.8L13 21l-1-5-4-2.5z"/></svg></div>
         <div class="name">Pik<b>Pak</b></div>
       </div>
-      <div class="nav-label">个人</div>
-      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>我的文件</a>
-      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>回收站</a>
-      <div class="nav-label">工具</div>
-      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/><path d="M12 3v12"/><path d="M5 21h14"/></svg>离线任务</a>
-      <a class="nav-item" href="index.html"><svg class="icon" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5"/></svg>分享管理</a>
+      <nav class="primary-nav" aria-label="主导航">
+        <a class="nav-item" data-nav="files" href="index.html?mode=files" title="全部文件"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>全部文件</a>
+        <a class="nav-item" data-nav="recent" href="index.html?mode=recent" title="最近添加"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>最近添加</a>
+        <a class="nav-item" data-nav="trash" href="index.html?mode=trash" title="回收站"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/></svg>回收站</a>
+        <a class="nav-item" data-nav="shares" href="index.html?mode=shares" title="我的分享"><svg class="icon" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5 8.6 10.5"/></svg>我的分享</a>
+        <a class="nav-item" data-nav="downloads" href="index.html?mode=downloads" title="PC 上的下载"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>PC 上的下载</a>
+        <a class="nav-item" data-nav="history" href="index.html?mode=history" title="播放历史"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l3 2"/></svg>播放历史</a>
+        <a class="nav-item" data-nav="starred" href="index.html?mode=starred" title="已加星标"><svg class="icon" viewBox="0 0 24 24"><path d="m12 3 2.6 5.5 6 .8-4.4 4.2 1.1 6L12 16.9 6.7 19.5l1.1-6L3.4 9.3l6-.8z"/></svg>已加星标</a>
+      </nav>
       <div class="nav-item active"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>设置</div>
       <div class="spacer"></div>
       <div class="storage">
@@ -282,7 +300,7 @@
             <div class="sec-title">启动</div>
             <div class="group">
               <div class="row"><div class="lbl"><div class="t">开机自启动</div><div class="d">登录系统后自动启动 PikPak</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="autoStart"><span class="track"></span><span class="knob"></span></label></div></div>
-              <div class="row"><div class="lbl"><div class="t">启动时打开</div><div class="d">应用启动后默认显示的页面</div></div><div class="val"><select class="dd" data-setting="startupPage"><option value="files">我的文件</option><option value="tasks">离线任务</option><option value="last">上次位置</option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t">启动时打开</div><div class="d">应用启动后默认显示的页面</div></div><div class="val"><select class="dd" data-setting="startupPage"><option value="files">全部文件</option><option value="recent">最近添加</option><option value="trash">回收站</option><option value="shares">我的分享</option><option value="downloads">PC 上的下载</option><option value="history">播放历史</option><option value="starred">已加星标</option></select></div></div>
               <div class="row"><div class="lbl"><div class="t">关闭窗口时最小化到托盘</div><div class="d">而非直接退出应用</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="minimizeToTray" checked><span class="track"></span><span class="knob"></span></label></div>
             </div>
           </section>
@@ -462,11 +480,10 @@
       }
       function applyPreferences(preferences){
         loadedPreferences = preferences || {};
+        var startupModes = ['files','recent','trash','shares','downloads','history','starred'];
+        if(startupModes.indexOf(loadedPreferences.startupPage) < 0) loadedPreferences.startupPage = 'files';
         Object.keys(loadedPreferences).forEach(function(key){ setControlValue(key, loadedPreferences[key]); });
         applyTheme(loadedPreferences.theme);
-        if(loadedPreferences.playHistoryClearedAt){
-          text('playHistoryStatus', '播放记录已清除');
-        }
       }
       function updateDownloadPath(path){
         text('downloadPathText', path || '未设置');
@@ -526,8 +543,8 @@
         });
         var clearHistory = document.getElementById('clearHistoryBtn');
         if(clearHistory) clearHistory.addEventListener('click', function(){
-          checked('settings','set', 'playHistoryClearedAt', Date.now()).then(function(out){
-            applyPreferences(out.preferences || {});
+          checked('history','clear').then(function(){
+            text('playHistoryStatus', '播放记录已清除');
             toast('播放记录已清除', true);
           }).catch(function(err){ toast(err.message || String(err), false); });
         });

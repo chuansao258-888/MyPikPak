@@ -35,6 +35,7 @@ function entryFromRow(row) {
     kind: row.kind || '',
     mimeType: row.mime_type || '',
     size: integer(row.size),
+    created: integer(row.created),
     modified: integer(row.modified),
     starred: !!row.starred,
     thumbnailUrl: row.thumbnail_url || '',
@@ -49,8 +50,9 @@ function searchEntryFromRow(row) {
     kind: row.kind || '',
     mimeType: row.mime_type || '',
     size: integer(row.size),
+    created: integer(row.created_time),
     modified: integer(row.modified_time),
-    starred: false,
+    starred: !!row.starred,
     thumbnailUrl: '',
   }
 }
@@ -103,8 +105,8 @@ class FileIndexDb {
     const rows = Array.isArray(files) ? files : []
     const insert = this._db.prepare(
       'INSERT OR REPLACE INTO files ' +
-        '(id, parent_id, name, kind, mime_type, size, modified, starred, thumbnail_url, cached_at) ' +
-        'VALUES (@id, @parent_id, @name, @kind, @mime_type, @size, @modified, @starred, @thumbnail_url, @cached_at)'
+        '(id, parent_id, name, kind, mime_type, size, created, modified, starred, thumbnail_url, cached_at) ' +
+        'VALUES (@id, @parent_id, @name, @kind, @mime_type, @size, @created, @modified, @starred, @thumbnail_url, @cached_at)'
     )
     const tx = this._db.transaction(() => {
       if (replaceParent) this._deleteChildren(parent)
@@ -118,6 +120,7 @@ class FileIndexDb {
           kind: text(file.kind),
           mime_type: text(file.mimeType),
           size: integer(file.size),
+          created: integer(file.created),
           modified: integer(file.modified),
           starred: file.starred ? 1 : 0,
           thumbnail_url: text(file.thumbnailUrl),
@@ -132,7 +135,7 @@ class FileIndexDb {
   children(parentId) {
     this.open()
     return this._db.prepare(
-      'SELECT id, parent_id, name, kind, mime_type, size, modified, starred, thumbnail_url ' +
+      'SELECT id, parent_id, name, kind, mime_type, size, created, modified, starred, thumbnail_url ' +
         'FROM files WHERE parent_id = ? ' +
         "ORDER BY CASE WHEN kind = 'drive#folder' THEN 0 ELSE 1 END, name COLLATE NOCASE"
     ).all(text(parentId)).map(entryFromRow)
@@ -265,8 +268,8 @@ class FileIndexDb {
       this._assertBuilding(scope, gen)
       const insert = this._db.prepare(
         'INSERT OR REPLACE INTO search_files ' +
-          '(account_scope, generation, id, parent_id, name, kind, size, mime_type, modified_time) ' +
-          'VALUES (@account_scope, @generation, @id, @parent_id, @name, @kind, @size, @mime_type, @modified_time)'
+          '(account_scope, generation, id, parent_id, name, kind, size, mime_type, created_time, modified_time, starred) ' +
+          'VALUES (@account_scope, @generation, @id, @parent_id, @name, @kind, @size, @mime_type, @created_time, @modified_time, @starred)'
       )
       let inserted = 0
       for (const file of rows) {
@@ -280,7 +283,9 @@ class FileIndexDb {
           kind: text(file.kind),
           size: text(file.size),
           mime_type: text(file.mimeType),
+          created_time: text(file.created),
           modified_time: text(file.modified),
+          starred: file.starred ? 1 : 0,
         })
         inserted += 1
       }
@@ -365,7 +370,7 @@ class FileIndexDb {
     const status = this.searchStatus(scope)
     if (!status.hasCompleteIndex) throw indexError('search index is not ready', 'index_not_ready')
     const rows = this._db.prepare(
-      'SELECT id, parent_id, name, kind, size, mime_type, modified_time FROM search_files ' +
+      'SELECT id, parent_id, name, kind, size, mime_type, created_time, modified_time, starred FROM search_files ' +
         "WHERE account_scope = ? AND generation = ? AND name LIKE ? ESCAPE '\\' " +
         "ORDER BY CASE WHEN kind = 'drive#folder' THEN 0 ELSE 1 END, name COLLATE NOCASE, id " +
         'LIMIT ? OFFSET ?'
@@ -377,6 +382,51 @@ class FileIndexDb {
       nextOffset: hasMore ? safeOffset + files.length : null,
       status,
     }
+  }
+
+  queryCollection(accountScope, collection, limit = 100, offset = 0) {
+    this.open()
+    const scope = text(accountScope)
+    const safeLimit = integer(limit)
+    const safeOffset = integer(offset)
+    if (!scope) throw indexError('account scope is required', 'index_account_required')
+    if (collection !== 'recent' && collection !== 'starred') {
+      throw indexError('invalid file collection', 'index_collection_invalid')
+    }
+    if (safeLimit <= 0 || safeLimit > 500 || safeOffset < 0) {
+      throw indexError('invalid search pagination', 'index_pagination_invalid')
+    }
+    const status = this.searchStatus(scope)
+    if (!status.hasCompleteIndex) throw indexError('search index is not ready', 'index_not_ready')
+    const starredClause = collection === 'starred' ? ' AND starred = 1' : ''
+    const rows = this._db.prepare(
+      'SELECT id, parent_id, name, kind, size, mime_type, created_time, modified_time, starred ' +
+        'FROM search_files WHERE account_scope = ? AND generation = ?' + starredClause + ' ' +
+        'ORDER BY CASE WHEN CAST(created_time AS INTEGER) > 0 THEN CAST(created_time AS INTEGER) ' +
+          'ELSE CAST(modified_time AS INTEGER) END DESC, CAST(modified_time AS INTEGER) DESC, id ' +
+        'LIMIT ? OFFSET ?'
+    ).all(scope, status.activeGeneration, safeLimit + 1, safeOffset)
+    const hasMore = rows.length > safeLimit
+    const files = rows.slice(0, safeLimit).map(searchEntryFromRow)
+    return {
+      files,
+      nextOffset: hasMore ? safeOffset + files.length : null,
+      status,
+    }
+  }
+
+  patchSearchStarred(accountScope, fileId, starred) {
+    this.open()
+    const scope = text(accountScope)
+    const id = text(fileId)
+    if (!scope) throw indexError('account scope is required', 'index_account_required')
+    if (!id) throw indexError('file id is required', 'index_file_required')
+    const status = this.searchStatus(scope)
+    if (!status.hasCompleteIndex) return false
+    const result = this._db.prepare(
+      'UPDATE search_files SET starred = ? WHERE account_scope = ? AND generation = ? AND id = ?'
+    ).run(starred ? 1 : 0, scope, status.activeGeneration, id)
+    return result.changes === 1
   }
 
   clearSearchScope(accountScope) {
@@ -399,6 +449,7 @@ class FileIndexDb {
         'kind TEXT,' +
         'mime_type TEXT,' +
         'size INTEGER,' +
+        'created INTEGER,' +
         'modified INTEGER,' +
         'starred INTEGER,' +
         'thumbnail_url TEXT,' +
@@ -414,7 +465,9 @@ class FileIndexDb {
         "kind TEXT NOT NULL DEFAULT ''," +
         "size TEXT NOT NULL DEFAULT ''," +
         "mime_type TEXT NOT NULL DEFAULT ''," +
+        "created_time TEXT NOT NULL DEFAULT ''," +
         "modified_time TEXT NOT NULL DEFAULT ''," +
+        'starred INTEGER NOT NULL DEFAULT 0,' +
         'PRIMARY KEY (account_scope, generation, id));' +
       'CREATE INDEX IF NOT EXISTS search_files_name_idx ' +
         'ON search_files(account_scope, generation, name COLLATE NOCASE);' +
@@ -433,6 +486,28 @@ class FileIndexDb {
         'updated_at TEXT NOT NULL,' +
         'last_error_code TEXT);'
     )
+    this._migrateSchema()
+  }
+
+  _migrateSchema() {
+    const filesColumns = new Set(this._db.prepare('PRAGMA table_info(files)').all().map((row) => row.name))
+    if (!filesColumns.has('created')) this._db.exec('ALTER TABLE files ADD COLUMN created INTEGER')
+
+    const searchColumns = new Set(this._db.prepare('PRAGMA table_info(search_files)').all().map((row) => row.name))
+    const missingCreated = !searchColumns.has('created_time')
+    const missingStarred = !searchColumns.has('starred')
+    if (!missingCreated && !missingStarred) return
+    const migrate = this._db.transaction(() => {
+      if (missingCreated) {
+        this._db.exec("ALTER TABLE search_files ADD COLUMN created_time TEXT NOT NULL DEFAULT ''")
+      }
+      if (missingStarred) {
+        this._db.exec('ALTER TABLE search_files ADD COLUMN starred INTEGER NOT NULL DEFAULT 0')
+      }
+      this._db.prepare('DELETE FROM search_files').run()
+      this._db.prepare('DELETE FROM search_index_meta').run()
+    })
+    migrate()
   }
 
   _assertBuilding(accountScope, generation) {

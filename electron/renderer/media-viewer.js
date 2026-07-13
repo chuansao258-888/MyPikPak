@@ -621,6 +621,7 @@ if (typeof window !== 'undefined') (function () {
     return {
       fileId: media.id,
       title: media.name,
+      mimeType: media.mimeType || 'video/*',
       duration: media.duration || 0,
       width: 960,
       height: 540,

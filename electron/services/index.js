@@ -10,9 +10,11 @@ const { sanitizeErrorReason } = require('./api/pikpak-api-transport')
 const { TokenStore } = require('./persistence/token-store')
 const { SettingsStore } = require('./persistence/settings-store')
 const { FileIndexDb } = require('./persistence/file-index-db')
+const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
 const { PlayerService } = require('./player/player-service')
+const { PlaybackHistoryObserver } = require('./player/playback-history-observer')
 const { randomBytes } = require('node:crypto')
 const QRCode = require('qrcode')
 
@@ -141,6 +143,12 @@ function buildServices(options = {}) {
     sanitizeError: sanitizeErrorReason,
   })
   const playerService = options.playerService || new PlayerService()
+  const playbackHistoryStore = options.playbackHistoryStore || new PlaybackHistoryStore()
+  const playbackHistory = options.playbackHistoryObserver || new PlaybackHistoryObserver({
+    store: playbackHistoryStore,
+    auth,
+    player: playerService,
+  })
   const openExternal = typeof options.openExternal === 'function' ? options.openExternal : openExternalUrl
   if (typeof options.onTransfersChanged === 'function' &&
       typeof transferManager.on === 'function' &&
@@ -168,6 +176,17 @@ function buildServices(options = {}) {
   const mutateAndInvalidate = async (mutation) => {
     const result = await mutation()
     markSearchStale()
+    return result
+  }
+  const mutateStar = async (fileId, starred) => {
+    const result = await client.starFile(fileId, starred)
+    try {
+      const patched = typeof globalFileIndexer.patchStarred === 'function' &&
+        globalFileIndexer.patchStarred(fileId, starred)
+      if (!patched) markSearchStale()
+    } catch {
+      markSearchStale()
+    }
     return result
   }
   const localAuthStatus = () => {
@@ -298,7 +317,7 @@ function buildServices(options = {}) {
       renameFile: bindResult((fileId, name) => mutateAndInvalidate(() => client.renameFile(fileId, name))),
       moveFile: bindResult((fileId, toParentId) => mutateAndInvalidate(() => client.moveFile(fileId, toParentId))),
       copyFile: bindResult((fileId, toParentId) => mutateAndInvalidate(() => client.copyFile(fileId, toParentId))),
-      starFile: bindResult((fileId, starred) => mutateAndInvalidate(() => client.starFile(fileId, starred))),
+      starFile: bindResult((fileId, starred) => mutateStar(fileId, starred)),
       trashFile: bindResult((fileId) => mutateAndInvalidate(() => client.trashFile(fileId))),
       restoreFiles: bindResult((ids) => mutateAndInvalidate(() => client.restoreFiles(ids))),
       deleteFiles: bindResult((ids) => mutateAndInvalidate(() => client.deleteFiles(ids))),
@@ -322,6 +341,12 @@ function buildServices(options = {}) {
       rebuild: bindResult(() => globalFileIndexer.rebuild()),
       cancel: bindResult(() => globalFileIndexer.cancel()),
       query: bindResult((keywords, limit, offset) => globalFileIndexer.query(keywords, limit, offset)),
+      recent: bindResult((limit, offset) => globalFileIndexer.recent(limit, offset)),
+      starred: bindResult((limit, offset) => globalFileIndexer.starred(limit, offset)),
+    },
+    history: {
+      list: bindResult(() => playbackHistory.list()),
+      clear: bindResult(() => playbackHistory.clear()),
     },
     transfers: {
       list: bindResult(() => transferManager.listSnapshots()),

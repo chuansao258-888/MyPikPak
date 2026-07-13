@@ -96,6 +96,7 @@ class PlayerService extends EventEmitter {
       url,
       fileId: meta.fileId || '',
       title: meta.title || '视频',
+      mimeType: meta.mimeType || '',
     }
     this._position = 0
     this._duration = Number(meta.duration || 0)
@@ -151,6 +152,7 @@ class PlayerService extends EventEmitter {
         ...meta,
         fileId: previous.current.fileId,
         title: meta.title || previous.current.title,
+        mimeType: meta.mimeType || previous.current.mimeType,
         volume: previous.volume,
         speed: previous.speed,
       }, { preserveMediaState: true, playbackRestore: previous })
@@ -161,6 +163,7 @@ class PlayerService extends EventEmitter {
           ...meta,
           fileId: previous.current.fileId,
           title: previous.current.title,
+          mimeType: previous.current.mimeType,
           volume: previous.volume,
           speed: previous.speed,
           hardwareAcceleration: previous.hardwareAcceleration,
@@ -364,6 +367,7 @@ class PlayerService extends EventEmitter {
       current: this._current ? {
         fileId: this._current.fileId,
         title: this._current.title,
+        ...(this._current.mimeType ? { mimeType: this._current.mimeType } : {}),
       } : null,
       renderer: this._renderer ? this._rendererSnapshot(!!options.includeFrameBuffer) : null,
       position: pending
