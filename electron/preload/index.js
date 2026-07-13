@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('pikpak', {
   invoke: (moduleName, methodName, ...args) =>
     ipcRenderer.invoke('pikpak:invoke', moduleName, methodName, ...args),
   loginWithGoogle: () => ipcRenderer.invoke('pikpak:google-login'),
-  loginWithProvider: (providerId) => ipcRenderer.invoke('pikpak:provider-login', providerId),
+  loginWithProvider: (methodKey) => ipcRenderer.invoke('pikpak:provider-login', methodKey),
   openMediaViewer: (file, playlist) => ipcRenderer.invoke('pikpak:open-media-viewer', file, playlist),
   resizeMediaViewer: (size) => ipcRenderer.invoke('pikpak:resize-media-viewer', size),
   onTransfersChanged: (handler) => {

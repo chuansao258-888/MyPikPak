@@ -68,8 +68,8 @@ class TokenStore {
   clear() {
     try {
       fs.unlinkSync(this._filePath)
-    } catch {
-      /* absent is already clear */
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') throw error
     }
   }
 }

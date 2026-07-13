@@ -6,14 +6,15 @@ const path = require('node:path')
 test('login page routes provider buttons to OAuth instead of password submit', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'login.html'), 'utf8')
   // Google, Facebook, and Apple buttons bind to the generic provider-login
-  // handler with their official domain provider ids.
-  assert.match(html, /doProviderLogin\(document\.getElementById\('gLogin'\), 'google\.com'/)
-  assert.match(html, /doProviderLogin\(document\.getElementById\('facebookLogin'\), 'facebook\.v2\.com'/)
-  assert.match(html, /doProviderLogin\(document\.getElementById\('appleLogin'\), 'apple\.com'/)
+  // handler with constrained method keys; provider ids stay in Main.
+  assert.match(html, /doProviderLogin\(document\.getElementById\('gLogin'\), 'google'/)
+  assert.match(html, /doProviderLogin\(document\.getElementById\('facebookLogin'\), 'facebook'/)
+  assert.match(html, /doProviderLogin\(document\.getElementById\('appleLogin'\), 'apple'/)
+  assert.doesNotMatch(html, /'google\.com'|'facebook\.v2\.com'|'apple\.com'/)
   assert.match(html, /id="facebookLogin"/)
   assert.match(html, /id="appleLogin"/)
   // The provider-login handler calls the preload bridge, not the password submit.
-  assert.match(html, /window\.pikpak\.loginWithProvider\(providerId\)/)
+  assert.match(html, /window\.pikpak\.loginWithProvider\(methodKey\)/)
   // Provider buttons must not fall back to the password submit handler.
   assert.doesNotMatch(html, /gLogin['"]\)\.addEventListener\('click', function\(\)\{ doLogin/)
   assert.doesNotMatch(html, /facebookLogin['"]\)\.addEventListener\('click', function\(\)\{ doLogin/)
@@ -22,7 +23,20 @@ test('login page routes provider buttons to OAuth instead of password submit', (
   assert.match(html, /id="qrLogin"/)
   assert.match(html, /invoke\('auth', 'startQrLogin'\)/)
   assert.match(html, /invoke\('auth', 'pollQrLogin'/)
+  assert.match(html, /invoke\('auth', 'cancelQrLogin'/)
+  assert.match(html, /qrInterval = Math\.max\(1, Number\(res\.value\.interval/)
+  assert.doesNotMatch(html, /qrInterval \+ 1/)
+  assert.match(html, /qrAttemptId/)
+  assert.doesNotMatch(html, /qrDeviceCode|value\.deviceCode/)
   assert.doesNotMatch(html, /id="wechatLogin"|>微信</)
+})
+
+test('password login accepts phone, email, or username and only rejects empty password locally', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'login.html'), 'utf8')
+  assert.match(html, /<input type="text" id="email"/)
+  assert.match(html, /手机号 \/ 邮箱 \/ 用户名/)
+  assert.doesNotMatch(html, /pwd\.value\.length\s*<\s*6|密码至少 6 位/)
+  assert.doesNotMatch(html, /localStorage[^\n]*(pwd|password)|sessionStorage[^\n]*(pwd|password)/i)
 })
 
 test('login page resumes a persisted local session before asking for credentials', () => {

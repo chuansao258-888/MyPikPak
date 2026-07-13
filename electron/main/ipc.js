@@ -1,12 +1,37 @@
-const { BrowserWindow, ipcMain, screen } = require('electron')
+const { BrowserWindow, ipcMain, screen, session } = require('electron')
 const path = require('node:path')
 const { buildServices } = require('../services')
+const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
+const { CaptchaCoordinator } = require('./captcha-coordinator')
 
 let services = null
 
+const MAIN_ONLY_AUTH_METHODS = new Set([
+  'startGoogleLogin',
+  'completeGoogleLogin',
+  'startProviderLogin',
+  'completeProviderLogin',
+  'cancelProviderLogin',
+])
+
 function getServices() {
   if (!services) {
+    const captchaCoordinator = new CaptchaCoordinator({
+      BrowserWindow,
+      parentWindow: () => BrowserWindow.getFocusedWindow(),
+    })
     services = buildServices({
+      captchaCoordinator,
+      clearOAuthSession: async () => {
+        if (!session || typeof session.fromPartition !== 'function') return
+        const oauthSession = session.fromPartition('pikpak-oauth')
+        if (oauthSession && typeof oauthSession.clearStorageData === 'function') {
+          await oauthSession.clearStorageData()
+        }
+        if (oauthSession && typeof oauthSession.clearCache === 'function') {
+          await oauthSession.clearCache()
+        }
+      },
       onTransfersChanged: (snapshots) => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (!win.isDestroyed()) win.webContents.send('pikpak:transfers-changed', snapshots)
@@ -30,10 +55,10 @@ function registerIpc() {
     return dispatch(getServices(), moduleName, methodName, args)
   })
   ipcMain.handle('pikpak:google-login', async (event) => {
-    return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), 'google.com')
+    return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), 'google')
   })
-  ipcMain.handle('pikpak:provider-login', async (event, providerId) => {
-    return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), providerId)
+  ipcMain.handle('pikpak:provider-login', async (event, methodKey) => {
+    return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), methodKey)
   })
   ipcMain.handle('pikpak:open-media-viewer', async (event, file, playlist) => {
     return openMediaViewer(BrowserWindow.fromWebContents(event.sender), file, playlist)
@@ -47,6 +72,9 @@ function registerIpc() {
 // Known async route -> its resolved value; unknown route or thrown error ->
 // { ok: false, reason }. Every renderer call funnels through this shape.
 async function dispatch(services, moduleName, methodName, args) {
+  if (moduleName === 'auth' && MAIN_ONLY_AUTH_METHODS.has(methodName)) {
+    return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
+  }
   const service = services[moduleName]
   const fn = service && service[methodName]
   if (typeof fn !== 'function') {
@@ -55,24 +83,34 @@ async function dispatch(services, moduleName, methodName, args) {
   try {
     return await fn(...args)
   } catch (err) {
-    return { ok: false, reason: err && err.message ? err.message : String(err) }
+    const result = { ok: false, reason: sanitizeErrorReason(err && err.message ? err.message : String(err)) }
+    if (err && err.code) result.code = err.code
+    return result
   }
 }
 
-async function runProviderLogin(services, parentWindow, providerId) {
-  const started = await services.auth.startProviderLogin(providerId)
+async function runProviderLogin(services, parentWindow, methodKey, WindowClass = BrowserWindow) {
+  const started = await services.auth.startProviderLogin(methodKey)
   if (!started || !started.ok) return started
   const value = started.value || {}
-  if (!value.uri) return { ok: false, reason: 'provider/uri response missing uri' }
+  if (!value.uri) {
+    await services.auth.cancelProviderLogin(value.attemptId)
+    return { ok: false, reason: 'provider/uri response missing uri' }
+  }
+  if (!isHttpsNavigation(value.uri)) {
+    await services.auth.cancelProviderLogin(value.attemptId)
+    return { ok: false, reason: 'provider login URI is invalid', code: 'oauth_invalid_uri' }
+  }
 
   return new Promise((resolve) => {
     let settled = false
-    const win = new BrowserWindow({
+    let completionStarted = false
+    const win = new WindowClass({
       width: 520,
       height: 740,
       minWidth: 420,
       minHeight: 560,
-      title: providerLoginTitle(providerId),
+      title: value.title || 'PikPak Login',
       parent: parentWindow || undefined,
       modal: !!parentWindow,
       backgroundColor: '#ffffff',
@@ -93,27 +131,61 @@ async function runProviderLogin(services, parentWindow, providerId) {
       if (!win.isDestroyed()) win.close()
       resolve(result)
     }
+    const cancelAndFinish = (result) => {
+      Promise.resolve(services.auth.cancelProviderLogin(value.attemptId)).finally(() => finish(result))
+    }
     const complete = (url, event) => {
       if (!isOAuthRedirect(url, value.redirectUri)) return false
       if (event && typeof event.preventDefault === 'function') event.preventDefault()
-      services.auth.completeProviderLogin(url)
-        .then(finish)
-        .catch((err) => finish({ ok: false, reason: err && err.message ? err.message : String(err) }))
+      if (completionStarted) return true
+      completionStarted = true
+      services.auth.completeProviderLogin(url, value.attemptId)
+        .then((result) => {
+          if (result && result.ok) finish(result)
+          else cancelAndFinish(result || { ok: false, reason: 'provider login failed' })
+        })
+        .catch((err) => {
+          const result = { ok: false, reason: sanitizeErrorReason(err && err.message ? err.message : String(err)) }
+          if (err && err.code) result.code = err.code
+          cancelAndFinish(result)
+        })
       return true
     }
 
-    win.webContents.on('will-redirect', (event, url) => complete(url, event))
-    win.webContents.on('will-navigate', (event, url) => complete(url, event))
-    win.webContents.on('did-navigate', (_event, url) => complete(url))
+    const inspectNavigation = (event, url) => {
+      if (complete(url, event)) return true
+      if (isHttpsNavigation(url)) return false
+      if (event && typeof event.preventDefault === 'function') event.preventDefault()
+      cancelAndFinish({
+        ok: false,
+        reason: 'provider navigation was blocked',
+        code: 'oauth_navigation_blocked',
+      })
+      return true
+    }
+
+    win.webContents.on('will-redirect', inspectNavigation)
+    win.webContents.on('will-navigate', inspectNavigation)
+    win.webContents.on('did-navigate', (_event, url) => inspectNavigation(null, url))
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (complete(url)) return { action: 'deny' }
-      if (isHttpNavigation(url)) {
-        win.loadURL(url).catch((err) => finish({ ok: false, reason: err && err.message ? err.message : String(err) }))
+      if (isHttpsNavigation(url)) {
+        win.loadURL(url).catch(() => cancelAndFinish({ ok: false, reason: 'provider navigation failed' }))
+      } else {
+        cancelAndFinish({
+          ok: false,
+          reason: 'provider navigation was blocked',
+          code: 'oauth_navigation_blocked',
+        })
       }
       return { action: 'deny' }
     })
-    win.on('closed', () => finish({ ok: false, reason: 'Google login cancelled' }))
-    win.loadURL(value.uri).catch((err) => finish({ ok: false, reason: err && err.message ? err.message : String(err) }))
+    win.on('closed', () => {
+      if (settled || completionStarted) return
+      Promise.resolve(services.auth.cancelProviderLogin(value.attemptId))
+        .finally(() => finish({ ok: false, reason: 'provider login cancelled', code: 'oauth_cancelled' }))
+    })
+    win.loadURL(value.uri).catch(() => cancelAndFinish({ ok: false, reason: 'provider login page failed to load' }))
   })
 }
 
@@ -222,12 +294,6 @@ function mediaViewerUrl(payload) {
   return `pikpak://app/media-viewer.html?media=${encodeURIComponent(JSON.stringify(payload))}`
 }
 
-function providerLoginTitle(providerId) {
-  if (providerId && providerId.startsWith('apple')) return 'Apple Login'
-  if (providerId && providerId.startsWith('facebook')) return 'Facebook Login'
-  return 'Google Login'
-}
-
 function isOAuthRedirect(url, redirectUri) {
   if (!url || !redirectUri) return false
   try {
@@ -239,10 +305,10 @@ function isOAuthRedirect(url, redirectUri) {
   }
 }
 
-function isHttpNavigation(url) {
+function isHttpsNavigation(url) {
   try {
     const protocol = new URL(url).protocol
-    return protocol === 'http:' || protocol === 'https:'
+    return protocol === 'https:'
   } catch {
     return false
   }
@@ -257,7 +323,6 @@ module.exports = {
   mediaViewerResizeBounds,
   mediaViewerPayload,
   mediaViewerUrl,
-  providerLoginTitle,
   isOAuthRedirect,
-  isHttpNavigation,
+  isHttpsNavigation,
 }

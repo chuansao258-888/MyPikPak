@@ -37,6 +37,30 @@ test('state is 32 hex chars and unique', () => {
   assert.notStrictEqual(s1, s2)
 })
 
+test('provider profiles own the fixed method-to-provider mapping', () => {
+  assert.deepStrictEqual(oauth.providerProfile('google'), {
+    method: 'google', label: 'Google', providerType: 'google', providerId: 'google.com',
+  })
+  assert.deepStrictEqual(oauth.providerProfile('facebook'), {
+    method: 'facebook', label: 'Facebook', providerType: 'facebook', providerId: 'facebook.v2.com',
+  })
+  assert.deepStrictEqual(oauth.providerProfile('apple'), {
+    method: 'apple', label: 'Apple', providerType: 'apple', providerId: 'apple.com',
+  })
+  assert.strictEqual(oauth.providerProfile('apple.com'), null)
+  assert.strictEqual(oauth.providerProfile('unknown'), null)
+})
+
+test('provider state payload round-trips nonce and redirect URI', () => {
+  const payload = oauth.buildProviderStatePayload('inner-state', 'https://local.mypikpak.com/auth')
+  assert.deepStrictEqual(oauth.parseProviderStatePayload(payload), {
+    state: 'inner-state',
+    redirectUri: 'https://local.mypikpak.com/auth',
+  })
+  assert.strictEqual(oauth.parseProviderStatePayload('not-json'), null)
+  assert.strictEqual(oauth.parseProviderStatePayload(encodeURIComponent(JSON.stringify({ state: 'x' }))), null)
+})
+
 test('provider/uri request shape (decoded query values)', () => {
   const req = {
     providerId: 'google.com',
@@ -85,6 +109,18 @@ test('provider/token request has no PKCE for Google', () => {
   assert.ok(!('provider_params' in obj))
 })
 
+test('provider/token request uses Apple id token without provider code', () => {
+  const built = oauth.buildProviderTokenRequest({
+    providerIdToken: 'apple-id-token',
+    providerId: 'apple.com',
+    redirectUri: 'https://local.mypikpak.com/auth',
+  })
+  const obj = JSON.parse(built.body)
+  assert.strictEqual(obj.provider_id, 'apple.com')
+  assert.strictEqual(obj.provider_id_token, 'apple-id-token')
+  assert.ok(!('provider_code' in obj))
+})
+
 test('signin/with/provider request exchanges provider_token for PikPak tokens', () => {
   const built = oauth.buildSignInWithProviderRequest('provider-secret')
   assert.strictEqual(built.url, 'https://user.mypikpak.com/v1/auth/signin/with/provider')
@@ -108,34 +144,78 @@ test('device-code QR login request shapes', () => {
   assert.strictEqual(body.device_code, 'device-secret')
 })
 
-test('extractProviderCode basic + state check + missing', () => {
-  assert.strictEqual(
-    oauth.extractProviderCode('https://local.mypikpak.com/auth?code=ABCsecretCODE&state=mystate123'),
-    'ABCsecretCODE'
+test('provider callback parser validates callback and encoded state', () => {
+  const statePayload = oauth.buildProviderStatePayload('inner-state', oauth.oAuthRedirectUri)
+  const result = oauth.parseProviderCallback(
+    `${oauth.oAuthRedirectUri}?code=provider-code&state=${encodeURIComponent(statePayload)}`,
+    { profile: oauth.providerProfile('google'), statePayload, redirectUri: oauth.oAuthRedirectUri }
   )
-  assert.strictEqual(
-    oauth.extractProviderCode('https://local.mypikpak.com/auth?code=ABC&state=good', 'good'),
-    'ABC'
+  assert.deepStrictEqual(result, { ok: true, providerCode: 'provider-code', providerIdToken: '' })
+
+  const wrongState = oauth.parseProviderCallback(
+    `${oauth.oAuthRedirectUri}?code=provider-code&state=${encodeURIComponent(oauth.buildProviderStatePayload('wrong', oauth.oAuthRedirectUri))}`,
+    { profile: oauth.providerProfile('google'), statePayload, redirectUri: oauth.oAuthRedirectUri }
   )
-  assert.strictEqual(
-    oauth.extractProviderCode('https://local.mypikpak.com/auth?code=ABC&state=good', 'bad'),
-    ''
+  assert.deepStrictEqual(wrongState, { ok: false, code: 'oauth_state_mismatch', reason: 'provider login state mismatch' })
+
+  const wrongCallback = oauth.parseProviderCallback(
+    `https://example.com/auth?code=provider-code&state=${encodeURIComponent(statePayload)}`,
+    { profile: oauth.providerProfile('google'), statePayload, redirectUri: oauth.oAuthRedirectUri }
   )
-  assert.strictEqual(oauth.extractProviderCode('https://local.mypikpak.com/auth?state=x'), '')
-  assert.strictEqual(oauth.extractProviderCode('not a url'), '')
+  assert.deepStrictEqual(wrongCallback, { ok: false, code: 'oauth_invalid_callback', reason: 'provider login callback mismatch' })
+})
+
+test('provider callback parser maps Facebook cancellation and Apple id token', () => {
+  const statePayload = oauth.buildProviderStatePayload('inner-state', oauth.oAuthRedirectUri)
+  const state = encodeURIComponent(statePayload)
+  const facebook = oauth.parseProviderCallback(
+    `${oauth.oAuthRedirectUri}?error=access_denied&error_reason=user_denied&state=${state}`,
+    { profile: oauth.providerProfile('facebook'), statePayload, redirectUri: oauth.oAuthRedirectUri }
+  )
+  assert.deepStrictEqual(facebook, { ok: false, code: 'oauth_cancelled', reason: 'provider login cancelled' })
+
+  const apple = oauth.parseProviderCallback(
+    `${oauth.oAuthRedirectUri}?code=apple-code&id_token=apple-id-token&state=${state}`,
+    { profile: oauth.providerProfile('apple'), statePayload, redirectUri: oauth.oAuthRedirectUri }
+  )
+  assert.deepStrictEqual(apple, { ok: true, providerCode: '', providerIdToken: 'apple-id-token' })
+
+  const missingAppleToken = oauth.parseProviderCallback(
+    `${oauth.oAuthRedirectUri}?code=apple-code&state=${state}`,
+    { profile: oauth.providerProfile('apple'), statePayload, redirectUri: oauth.oAuthRedirectUri }
+  )
+  assert.deepStrictEqual(missingAppleToken, { ok: false, code: 'oauth_invalid_response', reason: 'provider login response missing id token' })
 })
 
 test('OAuth client constants match desktop', () => {
   assert.strictEqual(oauth.oAuthClientId, 'YvtoWO6GNHiuCl7x')
   assert.strictEqual(oauth.oAuthRedirectUri, 'https://local.mypikpak.com/auth')
-  assert.strictEqual(oauth.oAuthProviderId, 'google.com')
 })
 
-test('password login request url, grant, client_id, device header', () => {
-  const req = oauth.buildLoginRequest('u', 'p', 'dev1', '123')
-  assert.strictEqual(req.url, 'https://user.mypikpak.com/v1/auth/token')
-  assert.ok(req.body.includes('grant_type=password'))
-  assert.ok(req.body.includes('client_id=YNxGb9QS2hGV9uK1PjJRYgYGQ'))
-  assert.ok(req.body.includes('username=u'))
-  assert.strictEqual(req.headers['X-Device-ID'], 'dev1')
+test('legacy Android password and provider-id override metadata is absent', () => {
+  const secrets = require('../services/api/secrets')
+  const source = require('node:fs').readFileSync(require.resolve('../services/api/secrets'), 'utf8')
+  assert.ok(!('androidClientId' in secrets))
+  assert.ok(!('androidClientSecret' in secrets))
+  assert.ok(!('oAuthProviderId' in secrets))
+  assert.doesNotMatch(source, /PIKPAK_ANDROID_CLIENT_ID|PIKPAK_ANDROID_CLIENT_SECRET|PIKPAK_OAUTH_PROVIDER_ID/)
+})
+
+test('password login uses current JSON signin request without client secret', () => {
+  const req = oauth.buildLoginRequest('u', 'p')
+  assert.strictEqual(req.url, 'https://user.mypikpak.com/v1/auth/signin')
+  assert.strictEqual(req.headers['Content-Type'], 'application/json')
+  assert.deepStrictEqual(JSON.parse(req.body), {
+    client_id: 'YvtoWO6GNHiuCl7x',
+    username: 'u',
+    password: 'p',
+  })
+  assert.ok(!('X-Device-ID' in req.headers))
+  assert.doesNotMatch(req.body, /client_secret|grant_type/)
+})
+
+test('password captcha meta follows phone, email, and username account shapes', () => {
+  assert.deepStrictEqual(oauth.captchaMetaForAccount('+6591234567'), { phone_number: '+6591234567' })
+  assert.deepStrictEqual(oauth.captchaMetaForAccount('user@example.com'), { email: 'user@example.com' })
+  assert.deepStrictEqual(oauth.captchaMetaForAccount('plain-user'), { username: 'plain-user' })
 })

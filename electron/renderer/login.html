@@ -182,8 +182,8 @@
 
         <form class="login-form" id="p1" onsubmit="return false;">
           <div class="field">
-           <input type="email" id="email" placeholder=" " autocomplete="username" />
-           <label for="email">邮箱 / 用户名</label>
+           <input type="text" id="email" placeholder=" " autocomplete="username" />
+           <label for="email">手机号 / 邮箱 / 用户名</label>
             <p class="err-msg"></p>
          </div>
          <div class="field has-eye">
@@ -303,10 +303,8 @@
       var ok = true;
       var email = document.getElementById('email'), pwd = document.getElementById('pwd');
       var ev = email.value.trim();
-      if(!ev){ _err(email,'请输入邮箱或用户名'); ok=false; }
-      else if(ev.indexOf('@')>-1 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ev)){ _err(email,'邮箱格式不正确'); ok=false; }
+      if(!ev){ _err(email,'请输入手机号、邮箱或用户名'); ok=false; }
       if(!pwd.value){ _err(pwd,'请输入密码'); ok=false; }
-      else if(pwd.value.length<6){ _err(pwd,'密码至少 6 位'); ok=false; }
       if(!ok) return;
       btn.classList.add('loading');
       try {
@@ -324,7 +322,7 @@
         btn.classList.remove('loading');
       }
     }
-    async function doProviderLogin(btn, providerId, label){
+    async function doProviderLogin(btn, methodKey, label){
       if(btn.classList.contains('loading')) return;
       btn.classList.add('loading');
       status('正在打开 ' + label + ' 登录...', false);
@@ -332,7 +330,7 @@
         if(!window.pikpak || typeof window.pikpak.loginWithProvider !== 'function'){
           throw new Error(label + ' 登录未接入');
         }
-        var res = await window.pikpak.loginWithProvider(providerId);
+        var res = await window.pikpak.loginWithProvider(methodKey);
         if(res && res.ok){
           window.location.href = 'index.html';
           return;
@@ -345,40 +343,44 @@
       }
     }
     var qrTimer = null;
-    var qrDeviceCode = '';
+    var qrAttemptId = '';
     var qrExpiresAt = 0;
     var qrInterval = 2;
-    function stopQrPolling(){
+    function stopQrPolling(cancelAttempt){
+      var stoppedAttemptId = qrAttemptId;
       if(qrTimer){ clearTimeout(qrTimer); qrTimer = null; }
-      qrDeviceCode = '';
+      qrAttemptId = '';
       qrExpiresAt = 0;
+      if(cancelAttempt && stoppedAttemptId && window.pikpak && typeof window.pikpak.invoke === 'function'){
+        window.pikpak.invoke('auth', 'cancelQrLogin', stoppedAttemptId).catch(function(){ /* best effort */ });
+      }
     }
     function hideQrPanel(){
-      stopQrPolling();
+      stopQrPolling(true);
       var panel = document.getElementById('qrPanel');
       if(panel) panel.hidden = true;
     }
     function scheduleQrPoll(){
-      if(!qrDeviceCode) return;
+      if(!qrAttemptId) return;
       qrTimer = setTimeout(pollQrLogin, Math.max(1, qrInterval) * 1000);
     }
     async function pollQrLogin(){
       qrTimer = null;
-      if(!qrDeviceCode) return;
+      if(!qrAttemptId) return;
       if(Date.now() >= qrExpiresAt){
         status('二维码已过期，请重新生成', true);
         hideQrPanel();
         return;
       }
       try {
-        var res = await window.pikpak.invoke('auth', 'pollQrLogin', qrDeviceCode);
+        var res = await window.pikpak.invoke('auth', 'pollQrLogin', qrAttemptId);
         if(res && res.ok && res.value && res.value.signedIn){
           window.location.href = 'index.html';
           return;
         }
         if(res && res.ok && res.value && res.value.pending){
           status('等待手机确认...', false);
-          if(res.value.slowDown) qrInterval = Math.max(qrInterval + 1, 3);
+          qrInterval = Math.max(1, Number(res.value.interval || qrInterval || 2));
           scheduleQrPoll();
           return;
         }
@@ -391,12 +393,13 @@
       if(btn.classList.contains('loading')) return;
       btn.classList.add('loading');
       status('正在生成二维码...', false);
-      stopQrPolling();
+      stopQrPolling(true);
       try {
         var res = await window.pikpak.invoke('auth', 'startQrLogin');
         if(!res || !res.ok || !res.value) throw new Error(res && res.reason ? res.reason : '二维码生成失败');
         var value = res.value;
-        qrDeviceCode = value.deviceCode || '';
+        qrAttemptId = value.attemptId || '';
+        if(!qrAttemptId) throw new Error('二维码登录会话无效');
         qrInterval = Number(value.interval || 2);
         qrExpiresAt = Date.now() + Math.max(30, Number(value.expiresIn || 300)) * 1000;
         var panel = document.getElementById('qrPanel');
@@ -414,9 +417,9 @@
       }
     }
     document.getElementById('p1').addEventListener('submit', function(e){ e.preventDefault(); doLogin(document.getElementById('loginBtn')); });
-    document.getElementById('gLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('gLogin'), 'google.com', 'Google'); });
-    document.getElementById('facebookLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('facebookLogin'), 'facebook.v2.com', 'Facebook'); });
-    document.getElementById('appleLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('appleLogin'), 'apple.com', 'Apple'); });
+    document.getElementById('gLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('gLogin'), 'google', 'Google'); });
+    document.getElementById('facebookLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('facebookLogin'), 'facebook', 'Facebook'); });
+    document.getElementById('appleLogin').addEventListener('click', function(){ doProviderLogin(document.getElementById('appleLogin'), 'apple', 'Apple'); });
     document.getElementById('qrLogin').addEventListener('click', function(){ doQrLogin(document.getElementById('qrLogin')); });
     document.getElementById('qrClose').addEventListener('click', hideQrPanel);
     resumeSavedSession();

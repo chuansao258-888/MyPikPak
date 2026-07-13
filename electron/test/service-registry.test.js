@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events')
 const { buildServices, bindResult, OFFICIAL_PAGES } = require('../services')
 const { MemoryTokenStore } = require('../services/persistence/memory-token-store')
 
-function buildTestServices() {
+function buildTestServices(options = {}) {
   const fileIndex = {
     indexed: [],
     searchByName: () => [],
@@ -38,6 +38,7 @@ function buildTestServices() {
       renderFrame: () => ({ width: 1, height: 1, format: 'rgb0', pixels: Buffer.alloc(4) }),
       probeSharedFrameBuffer: (buffer) => ({ supported: buffer instanceof SharedArrayBuffer }),
     },
+    ...options,
   })
 }
 
@@ -51,6 +52,7 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
   assert.strictEqual(typeof services.auth.completeProviderLogin, 'function')
   assert.strictEqual(typeof services.auth.startQrLogin, 'function')
   assert.strictEqual(typeof services.auth.pollQrLogin, 'function')
+  assert.strictEqual(typeof services.auth.cancelQrLogin, 'function')
 
   const clientMethods = [
     'listFiles',
@@ -99,21 +101,36 @@ test('bindResult converts success and thrown errors into renderer-safe objects',
     throw err
   })()
   assert.deepStrictEqual(bad, { ok: false, reason: 'needs captcha', code: 'captcha_required' })
+
+  const secretError = new Error('failed https://api.example/file?access_token=secret refresh_token=secret-value')
+  secretError.code = 'safe_code'
+  const sanitized = await bindResult(async () => { throw secretError })()
+  assert.strictEqual(sanitized.code, 'safe_code')
+  assert.doesNotMatch(sanitized.reason, /api\.example|secret-value|access_token=secret/)
 })
 
 test('auth.login keeps issued tokens out of the renderer response', async () => {
   const services = buildTestServices()
   const origFetch = global.fetch
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    text: async () => JSON.stringify({
-      access_token: 'access-secret',
-      refresh_token: 'refresh-secret',
-      expires_in: 3600,
-      refresh_token_expires_in: 7200,
-    }),
-  })
+  global.fetch = async (url, options) => {
+    assert.strictEqual(new URL(url).pathname, '/v1/auth/signin')
+    assert.deepStrictEqual(JSON.parse(options.body), {
+      client_id: 'YvtoWO6GNHiuCl7x',
+      username: 'user@example.com',
+      password: 'password123',
+    })
+    assert.doesNotMatch(options.body, /client_secret|grant_type/)
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        access_token: 'access-secret',
+        refresh_token: 'refresh-secret',
+        expires_in: 3600,
+        refresh_token_expires_in: 7200,
+      }),
+    }
+  }
   try {
     const res = await services.auth.login('user@example.com', 'password123')
     assert.deepStrictEqual(res, { ok: true, value: { signedIn: true } })
@@ -123,27 +140,278 @@ test('auth.login keeps issued tokens out of the renderer response', async () => 
   }
 })
 
-test('auth.startQrLogin returns a local QR data URL and public device-code metadata', async () => {
+test('QR login keeps device_code in Main and exposes only an opaque attempt id', async () => {
   const services = buildTestServices()
   const origFetch = global.fetch
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    text: async () => JSON.stringify({
-      device_code: 'device-secret',
-      user_code: 'USER-CODE',
-      expires_in: 300,
-      interval: 2,
-      verification_url: 'https://mypikpak.com/drive/qr-login',
-      verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
-    }),
-  })
+  let calls = 0
+  global.fetch = async (_url, options) => {
+    calls += 1
+    if (calls === 1) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          device_code: 'device-secret',
+          user_code: 'USER-CODE',
+          expires_in: 300,
+          interval: 2,
+          verification_url: 'https://mypikpak.com/drive/qr-login',
+          verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+        }),
+      }
+    }
+    assert.strictEqual(JSON.parse(options.body).device_code, 'device-secret')
+    return {
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: 'authorization_pending' }),
+    }
+  }
   try {
     const res = await services.auth.startQrLogin()
     assert.strictEqual(res.ok, true)
-    assert.strictEqual(res.value.deviceCode, 'device-secret')
+    assert.match(res.value.attemptId, /^[0-9a-f]{32}$/)
     assert.strictEqual(res.value.userCode, 'USER-CODE')
     assert.match(res.value.qrDataUrl, /^data:image\/png;base64,/)
+    assert.doesNotMatch(JSON.stringify(res), /device-secret|deviceCode|verificationUri/)
+    assert.deepStrictEqual(await services.auth.pollQrLogin(res.value.attemptId), {
+      ok: true,
+      value: { signedIn: false, pending: true, reason: 'authorization_pending', interval: 2 },
+    })
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('QR Main owner prefers short URI, resets interval, and cancels the only attempt', async () => {
+  let encodedText = ''
+  const services = buildTestServices({
+    qrEncode: async (text) => {
+      encodedText = text
+      return 'data:image/png;base64,qr'
+    },
+  })
+  const origFetch = global.fetch
+  let tokenPolls = 0
+  global.fetch = async (url) => {
+    const path = new URL(url).pathname
+    if (path === '/v1/auth/device/code') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          device_code: 'device-secret',
+          user_code: 'USER-CODE',
+          expires_in: 300,
+          interval: 2,
+          verification_url: 'https://mypikpak.com/drive/qr-login',
+          verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+          short_uri_complete: 'https://mypikpak.com/s/short-code',
+        }),
+      }
+    }
+    tokenPolls += 1
+    return {
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: tokenPolls === 1 ? 'slow_down' : 'authorization_pending' }),
+    }
+  }
+  try {
+    const started = await services.auth.startQrLogin()
+    assert.strictEqual(started.ok, true)
+    assert.strictEqual(encodedText, 'https://mypikpak.com/s/short-code')
+    assert.deepStrictEqual(await services.auth.pollQrLogin(started.value.attemptId), {
+      ok: true,
+      value: { signedIn: false, pending: true, slowDown: true, reason: 'slow_down', interval: 4 },
+    })
+    assert.deepStrictEqual(await services.auth.pollQrLogin(started.value.attemptId), {
+      ok: true,
+      value: { signedIn: false, pending: true, reason: 'authorization_pending', interval: 2 },
+    })
+    assert.deepStrictEqual(await services.auth.cancelQrLogin(started.value.attemptId), {
+      ok: true,
+      value: { cancelled: true },
+    })
+    const afterCancel = await services.auth.pollQrLogin(started.value.attemptId)
+    assert.strictEqual(afterCancel.ok, false)
+    assert.strictEqual(afterCancel.code, 'qr_attempt_expired')
+    assert.doesNotMatch(JSON.stringify(started), /device-secret|deviceCode/)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('starting a new QR login invalidates the previous Main-owned attempt', async () => {
+  const services = buildTestServices({ qrEncode: async () => 'data:image/png;base64,qr' })
+  const origFetch = global.fetch
+  let starts = 0
+  global.fetch = async (url) => {
+    if (new URL(url).pathname !== '/v1/auth/device/code') throw new Error('old attempt must not poll')
+    starts += 1
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        device_code: `device-secret-${starts}`,
+        user_code: `CODE-${starts}`,
+        expires_in: 300,
+        interval: 2,
+        verification_uri_complete: `https://mypikpak.com/drive/qr-login?user_code=CODE-${starts}`,
+      }),
+    }
+  }
+  try {
+    const first = await services.auth.startQrLogin()
+    const second = await services.auth.startQrLogin()
+    assert.notStrictEqual(first.value.attemptId, second.value.attemptId)
+    const stale = await services.auth.pollQrLogin(first.value.attemptId)
+    assert.strictEqual(stale.ok, false)
+    assert.strictEqual(stale.code, 'qr_attempt_expired')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('successful QR session replacement returns success and consumes its Main attempt', async () => {
+  const services = buildTestServices({ qrEncode: async () => 'data:image/png;base64,qr' })
+  const origFetch = global.fetch
+  global.fetch = async (url) => {
+    const path = new URL(url).pathname
+    if (path === '/v1/auth/device/code') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          device_code: 'device-secret',
+          user_code: 'USER-CODE',
+          expires_in: 300,
+          interval: 2,
+          verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+        }),
+      }
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        access_token: 'qr-access',
+        refresh_token: 'qr-refresh',
+        expires_in: 3600,
+        refresh_token_expires_in: 7200,
+      }),
+    }
+  }
+  try {
+    const started = await services.auth.startQrLogin()
+    assert.deepStrictEqual(await services.auth.pollQrLogin(started.value.attemptId), {
+      ok: true,
+      value: { signedIn: true, pending: false },
+    })
+    const consumed = await services.auth.pollQrLogin(started.value.attemptId)
+    assert.strictEqual(consumed.ok, false)
+    assert.strictEqual(consumed.code, 'qr_attempt_expired')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('a different successful login invalidates the previous QR attempt immediately', async () => {
+  const services = buildTestServices({ qrEncode: async () => 'data:image/png;base64,qr' })
+  const origFetch = global.fetch
+  let tokenPolls = 0
+  global.fetch = async (url) => {
+    const path = new URL(url).pathname
+    if (path === '/v1/auth/device/code') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          device_code: 'device-secret',
+          user_code: 'USER-CODE',
+          expires_in: 300,
+          interval: 2,
+          verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+        }),
+      }
+    }
+    if (path === '/v1/auth/signin') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          access_token: 'password-access',
+          refresh_token: 'password-refresh',
+          expires_in: 3600,
+          refresh_token_expires_in: 7200,
+        }),
+      }
+    }
+    tokenPolls += 1
+    throw new Error('stale QR attempt must not poll')
+  }
+  try {
+    const started = await services.auth.startQrLogin()
+    assert.strictEqual((await services.auth.login('plain-user', 'password')).ok, true)
+    const stale = await services.auth.pollQrLogin(started.value.attemptId)
+    assert.strictEqual(stale.ok, false)
+    assert.strictEqual(stale.code, 'qr_attempt_expired')
+    assert.strictEqual(tokenPolls, 0)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('cancelling an in-flight QR poll prevents its late success from writing tokens', async () => {
+  const services = buildTestServices({ qrEncode: async () => 'data:image/png;base64,qr' })
+  const origFetch = global.fetch
+  let markPollStarted
+  let releasePoll
+  const pollStarted = new Promise(resolve => { markPollStarted = resolve })
+  const pollGate = new Promise(resolve => { releasePoll = resolve })
+  global.fetch = async (url) => {
+    const path = new URL(url).pathname
+    if (path === '/v1/auth/device/code') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          device_code: 'device-secret',
+          user_code: 'USER-CODE',
+          expires_in: 300,
+          interval: 2,
+          verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+        }),
+      }
+    }
+    markPollStarted()
+    await pollGate
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        access_token: 'late-qr-access',
+        refresh_token: 'late-qr-refresh',
+        expires_in: 3600,
+        refresh_token_expires_in: 7200,
+      }),
+    }
+  }
+  try {
+    const started = await services.auth.startQrLogin()
+    const polling = services.auth.pollQrLogin(started.value.attemptId)
+    await pollStarted
+    assert.strictEqual((await services.auth.cancelQrLogin(started.value.attemptId)).value.cancelled, true)
+    releasePoll()
+    const result = await polling
+    assert.strictEqual(result.ok, false)
+    assert.strictEqual(result.code, 'qr_attempt_changed')
+    assert.deepStrictEqual((await services.auth.status()).value, {
+      signedIn: false,
+      hasRefreshToken: false,
+      canResume: false,
+    })
+    assert.doesNotMatch(JSON.stringify(result), /late-qr-access|late-qr-refresh/)
   } finally {
     global.fetch = origFetch
   }
@@ -181,6 +449,68 @@ test('auth.logout clears tokens and persisted store', async () => {
   assert.strictEqual(status.value.hasRefreshToken, false)
   assert.strictEqual(status.value.canResume, false)
   assert.strictEqual(tokenStore.load(), null)
+})
+
+test('auth.logout invalidates captcha work and clears the isolated OAuth session', async () => {
+  let captchaResets = 0
+  let oauthClears = 0
+  const tokenStore = new MemoryTokenStore()
+  tokenStore.save({ access: 'a', refresh: 'r', accessExpiresAt: 1e12, refreshExpiresAt: 1e12 })
+  const services = buildServices({
+    tokenStore,
+    settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
+    fileIndex: { searchByName: () => [], upsert() {} },
+    captchaCoordinator: { reset: () => { captchaResets += 1 } },
+    clearOAuthSession: async () => { oauthClears += 1 },
+    transferManager: {
+      listSnapshots: () => [], downloadUrl: () => '', uploadFile: () => '',
+      pause: () => {}, resume: () => {}, cancel: () => {}, snapshot: () => ({}),
+      setDownloadDirectory: () => {},
+    },
+    playerService: {
+      available: () => true, start: () => ({}), stop: () => ({}), snapshot: () => ({}),
+      setPaused: () => ({}), seek: () => ({}), setVolume: () => ({}), setSpeed: () => ({}),
+      renderFrame: () => ({ width: 1, height: 1, format: 'rgb0', pixels: Buffer.alloc(4) }),
+      probeSharedFrameBuffer: () => ({ supported: false }),
+    },
+  })
+
+  const result = await services.auth.logout()
+  assert.deepStrictEqual(result, { ok: true, value: { signedIn: false } })
+  assert.strictEqual(captchaResets, 1)
+  assert.strictEqual(oauthClears, 1)
+})
+
+test('logout during QR start prevents a late device code from becoming an IPC attempt', async () => {
+  const services = buildTestServices()
+  const origFetch = global.fetch
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  global.fetch = async () => {
+    await gate
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        device_code: 'late-device-secret',
+        user_code: 'LATE-CODE',
+        expires_in: 300,
+        interval: 2,
+        verification_url: 'https://mypikpak.com/drive/qr-login',
+      }),
+    }
+  }
+  try {
+    const starting = services.auth.startQrLogin()
+    await services.auth.logout()
+    release()
+    const result = await starting
+    assert.strictEqual(result.ok, false)
+    assert.strictEqual(result.code, 'auth_session_changed')
+    assert.doesNotMatch(JSON.stringify(result), /late-device-secret/)
+  } finally {
+    global.fetch = origFetch
+  }
 })
 
 test('auth.status reports local token state without exposing token values', async () => {

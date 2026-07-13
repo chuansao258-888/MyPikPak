@@ -1,13 +1,12 @@
 'use strict'
 
-// Port of src/api/PikPakClient.cpp orchestration. Uses fetch + async/await in
-// place of QNetworkAccessManager + signals. The pure request/parse shapes live
-// in pikpak-helpers.js (golden-vector tested). This class wires auth refresh
-// and the shield/captcha retry loop, then fans out to the helpers.
+// Domain endpoint orchestration and response parsing. Authentication recovery,
+// captcha replay, failover, and headers belong to PikPakApiTransport.
 
 const oauth = require('./oauth')
 const helpers = require('./pikpak-helpers')
-const { looksLikeCaptchaError, jsonErrorReason } = helpers
+const { createHash } = require('node:crypto')
+const { ApiError, PikPakApiTransport, sanitizeErrorReason } = require('./pikpak-api-transport')
 
 // The captcha action for a mutation is "METHOD:URL_PATH" (e.g. "POST:/drive/v1/files").
 function captchaActionForMutation(request) {
@@ -29,147 +28,162 @@ function parseJson(raw) {
 }
 
 class PikPakClient {
-// auth: AuthManager instance. store: optional TokenStore (Phase 3 wires real).
-// options.fetch: HTTP transport — defaults to globalThis.fetch. services/index.js
-// injects Electron's net.fetch so requests honor the system proxy (critical for
-// users who reach PikPak through a proxy); Node's built-in undici fetch ignores it.
+// auth: AuthManager instance. store: optional TokenStore.
+// services/index.js injects Electron net.fetch so API calls honor system proxy.
 constructor(auth, store, options = {}) {
   this._auth = auth
-  this._store = store || null
-  // Lazily resolved: an injected fetch (production = Electron net.fetch)
-  // wins; otherwise fall back to globalThis.fetch at call time so tests that
-  // stub global.fetch after construction still work.
-  this._fetch = options.fetch || null
-  this._lastUser = ''
-  this._lastPass = ''
+  this._transport = options.transport || new PikPakApiTransport(auth, {
+    fetch: options.fetch || null,
+    captchaCoordinator: options.captchaCoordinator || null,
+  })
   this._fileSearchProvider = null
-  this._oauthState = ''
-  this._oauthRedirectUri = ''
-  this._oauthProviderId = ''
+  this._oauthAttempts = new Map()
+  if (auth && typeof auth.onSessionChanged === 'function') {
+    auth.onSessionChanged(() => this.clearOAuthAttempts())
+  }
 }
 
   setFileSearchProvider(fn) {
     this._fileSearchProvider = fn
   }
 
-  // --- login (password grant) ---
+  // --- password login ---
   async login(user, pass) {
     if (!this._auth) throw new Error('auth manager not wired')
-    const deviceId = this._auth.deviceId
-    const ts = String(Date.now())
-    const req = oauth.buildLoginRequest(user, pass, deviceId, ts)
-    const headers = this._auth.applyAuth(req.headers)
-    this._lastUser = user
-    this._lastPass = pass
-    const res = await this._http(req.url, { method: 'POST', headers, body: req.body })
-    const raw = await res.text()
-    let doc = null
-    try {
-      doc = JSON.parse(raw)
-    } catch {
-      /* keep null */
-    }
-    // Captcha-required path: surface a structured error so the caller can drive
-    // the shield/captcha init flow (Phase 1.5 wires the retry at the IPC layer).
-    if (!res.ok && doc && (doc.error_code === 'captcha_required' ||
-        JSON.stringify(doc).toLowerCase().includes('captcha'))) {
-      const err = new Error('captcha_required')
-      err.code = 'captcha_required'
-      err.body = doc
-      throw err
-    }
-    if (!res.ok) {
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: login failed: ${reason}`)
-    }
+    const normalizedUser = String(user || '').trim()
+    const password = String(pass || '')
+    if (!normalizedUser) throw clientError('account is empty', 'login_account_empty')
+    if (!password) throw clientError('password is empty', 'login_password_empty')
+    const expectedEpoch = this._auth.authEpoch
+    const req = oauth.buildLoginRequest(normalizedUser, password)
+    const raw = await this._transport.request({
+      ...req,
+      operation: 'login',
+      authenticated: false,
+      captchaAction: 'POST:/v1/auth/signin',
+      captchaUserId: '',
+      captchaMeta: oauth.captchaMetaForAccount(normalizedUser),
+      accountId: accountKey(normalizedUser),
+    })
+    const doc = parseJson(raw)
     if (!doc || !doc.access_token) throw new Error('login response missing access_token')
+    this._assertAuthEpoch(expectedEpoch)
     this._applyTokenSet(doc)
     return doc
   }
 
   // --- Google provider login (convenience wrapper over the generic flow) ---
   async startGoogleLogin() {
-    return this.startProviderLogin(oauth.oAuthProviderId)
+    return this.startProviderLogin('google')
   }
 
-  // Generic provider login. Google and Apple share one backend flow; the
-  // providerId is the domain string from HANDOFF.md ("google.com"/"apple.com").
-  // A bare "google"/"apple" makes provider/uri return 500 "Provider find error".
-  async startProviderLogin(providerId) {
+  async startProviderLogin(methodKey) {
     if (!this._auth) throw new Error('auth manager not wired')
-    if (!providerId) throw new Error('provider id is empty')
-    this._oauthState = oauth.generateState()
-    this._oauthRedirectUri = oauth.oAuthRedirectUri
-    this._oauthProviderId = providerId
+    const profile = oauth.providerProfile(methodKey)
+    if (!profile) throw clientError('provider login method is unsupported', 'oauth_provider_unsupported')
+    const attemptId = oauth.generateState()
+    const state = oauth.generateState()
+    const attempt = {
+      state,
+      statePayload: oauth.buildProviderStatePayload(state, oauth.oAuthRedirectUri),
+      redirectUri: oauth.oAuthRedirectUri,
+      profile,
+      inProgress: false,
+    }
+    this._oauthAttempts.set(attemptId, attempt)
     const req = oauth.buildProviderUriRequest({
-      providerId,
-      redirectUri: this._oauthRedirectUri,
-      state: this._oauthState,
+      providerId: profile.providerId,
+      redirectUri: attempt.redirectUri,
+      state: attempt.statePayload,
     })
-    const headers = this._auth.applyAuth(req.headers)
-    const res = await this._http(req.url, { method: 'GET', headers })
-    const raw = await res.text()
-    const doc = parseJson(raw)
-    if (!res.ok) {
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: provider/uri failed: ${reason}`)
+    let doc
+    try {
+      doc = await this._fetchJson(req, 'provider/uri', false)
+      this._assertOAuthAttemptActive(attemptId, attempt)
+    } catch (error) {
+      this._oauthAttempts.delete(attemptId)
+      throw error
     }
     if (!doc || typeof doc.uri !== 'string' || !doc.uri) {
+      this._oauthAttempts.delete(attemptId)
       throw new Error('provider/uri response missing uri')
     }
     return {
+      attemptId,
       uri: doc.uri,
-      redirectUri: this._oauthRedirectUri,
+      redirectUri: attempt.redirectUri,
       signoutUri: typeof doc.signout_uri === 'string' ? doc.signout_uri : '',
+      title: `${profile.label} Login`,
     }
   }
 
-  async completeGoogleLogin(redirectUrl) {
-    return this.completeProviderLogin(redirectUrl)
+  async completeGoogleLogin(redirectUrl, attemptId) {
+    return this.completeProviderLogin(redirectUrl, attemptId)
   }
 
-  async completeProviderLogin(redirectUrl) {
-    if (!this._oauthState) {
-      throw new Error('no provider login in progress')
+  async completeProviderLogin(redirectUrl, attemptId) {
+    const resolvedId = this._resolveOAuthAttemptId(attemptId)
+    const attempt = resolvedId && this._oauthAttempts.get(resolvedId)
+    if (!attempt) {
+      throw clientError('no provider login in progress', 'oauth_attempt_missing')
     }
-    const providerCode = oauth.extractProviderCode(redirectUrl, this._oauthState)
-    if (!providerCode) {
-      throw new Error('could not extract provider code from redirect')
+    if (attempt.inProgress) {
+      throw clientError('provider login completion already in progress', 'oauth_completion_in_progress')
     }
-
-    const tokenReq = oauth.buildProviderTokenRequest({
-      providerCode,
-      providerId: this._oauthProviderId || oauth.oAuthProviderId,
-      redirectUri: this._oauthRedirectUri || oauth.oAuthRedirectUri,
+    const callback = oauth.parseProviderCallback(redirectUrl, {
+      profile: attempt.profile,
+      statePayload: attempt.statePayload,
+      redirectUri: attempt.redirectUri,
     })
-    const tokenDoc = await this._fetchJson(tokenReq, 'provider/token')
-    if (tokenDoc.access_token && tokenDoc.refresh_token) {
-      this._applyTokenSet(tokenDoc)
-      this._clearOAuthState()
-      return { signedIn: true }
+    if (!callback.ok) {
+      if (callback.code !== 'oauth_state_mismatch') this._oauthAttempts.delete(resolvedId)
+      throw clientError(callback.reason, callback.code)
     }
+    attempt.inProgress = true
 
-    const providerToken = typeof tokenDoc.provider_token === 'string' ? tokenDoc.provider_token : ''
-    if (!providerToken) {
-      throw new Error('provider/token response missing access_token or provider_token')
+    try {
+      const tokenReq = oauth.buildProviderTokenRequest({
+        providerCode: callback.providerCode,
+        providerIdToken: callback.providerIdToken,
+        providerId: attempt.profile.providerId,
+        redirectUri: attempt.redirectUri,
+      })
+      const tokenDoc = await this._fetchJson(tokenReq, 'provider/token', false)
+      this._assertOAuthAttemptActive(resolvedId, attempt)
+      if (tokenDoc.access_token && tokenDoc.refresh_token) {
+        this._applyTokenSet(tokenDoc)
+        this._oauthAttempts.delete(resolvedId)
+        return { signedIn: true }
+      }
+
+      const providerToken = typeof tokenDoc.provider_token === 'string' ? tokenDoc.provider_token : ''
+      if (!providerToken) {
+        throw new Error('provider/token response missing access_token or provider_token')
+      }
+      const signInReq = oauth.buildSignInWithProviderRequest(providerToken)
+      const signInDoc = await this._fetchJson(signInReq, 'signin/with/provider', false)
+      this._assertOAuthAttemptActive(resolvedId, attempt)
+      if (!signInDoc.access_token || !signInDoc.refresh_token) {
+        throw new Error('signin/with/provider response missing tokens')
+      }
+      this._applyTokenSet(signInDoc)
+      this._oauthAttempts.delete(resolvedId)
+      return { signedIn: true }
+    } catch (error) {
+      if (this._oauthAttempts.get(resolvedId) === attempt) attempt.inProgress = false
+      throw error
     }
-    const signInReq = oauth.buildSignInWithProviderRequest(providerToken)
-    const signInDoc = await this._fetchJson(signInReq, 'signin/with/provider')
-    if (!signInDoc.access_token || !signInDoc.refresh_token) {
-      throw new Error('signin/with/provider response missing tokens')
-    }
-    this._applyTokenSet(signInDoc)
-    this._clearOAuthState()
-    return { signedIn: true }
   }
 
-  async startQrLogin() {
+  async startQrLogin(expectedEpoch = this._auth.authEpoch) {
     const doc = await this._fetchPublicJson(oauth.buildDeviceCodeRequest(), 'device/code')
+    this._assertAuthEpoch(expectedEpoch)
     const deviceCode = typeof doc.device_code === 'string' ? doc.device_code : ''
     const userCode = typeof doc.user_code === 'string' ? doc.user_code : ''
     const verificationUrl = typeof doc.verification_url === 'string' ? doc.verification_url : ''
     const verificationUriComplete = typeof doc.verification_uri_complete === 'string' ? doc.verification_uri_complete : ''
-    if (!deviceCode || !userCode || (!verificationUrl && !verificationUriComplete)) {
+    const shortUriComplete = typeof doc.short_uri_complete === 'string' ? doc.short_uri_complete : ''
+    if (!deviceCode || !userCode || (!shortUriComplete && !verificationUrl && !verificationUriComplete)) {
       throw new Error('device/code response missing qr login fields')
     }
     return {
@@ -179,79 +193,86 @@ constructor(auth, store, options = {}) {
       interval: Number(doc.interval || 2),
       verificationUrl,
       verificationUriComplete,
+      shortUriComplete,
     }
   }
 
-  async pollQrLogin(deviceCode) {
+  async pollQrLogin(deviceCode, expectedEpoch = this._auth.authEpoch, beforeCommit = null) {
     if (!deviceCode) throw new Error('device code is empty')
     const request = oauth.buildDeviceTokenRequest(deviceCode)
-    const res = await this._http(request.url, { method: request.method, headers: request.headers || {}, body: request.body })
-    const raw = await res.text()
+    const response = await this._transport.request({
+      ...request,
+      operation: 'device token',
+      authenticated: false,
+      captcha: false,
+      passthroughStatuses: [400],
+      returnResponse: true,
+    })
+    const raw = response.raw
     const doc = parseJson(raw)
+    this._assertAuthEpoch(expectedEpoch)
     if (!doc) {
-      throw new Error(`HTTP ${res.status}: device token malformed response (not JSON)`)
+      throw new Error(`HTTP ${response.status}: device token malformed response (not JSON)`)
     }
-    if (!res.ok) {
+    if (!response.ok) {
       if (doc.error === 'authorization_pending' || doc.error_code === 4050) {
         return { signedIn: false, pending: true, reason: 'authorization_pending' }
       }
       if (doc.error === 'slow_down') {
         return { signedIn: false, pending: true, slowDown: true, reason: 'slow_down' }
       }
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: device token failed: ${reason}`)
+      throw new ApiError(
+        `HTTP ${response.status}: device token failed: ${sanitizeErrorReason(helpers.jsonErrorReason(doc), `HTTP ${response.status}`)}`,
+        `api_http_${response.status}`,
+        response.status
+      )
     }
     if (!doc.access_token || !doc.refresh_token) {
       throw new Error('device token response missing tokens')
     }
+    if (typeof beforeCommit === 'function') beforeCommit()
     this._applyTokenSet(doc)
     return { signedIn: true, pending: false }
   }
 
-  // Resolve the HTTP transport: an injected fetch (production = Electron
-  // net.fetch, honors system proxy) wins; otherwise globalThis.fetch is read
-  // at call time so tests that stub global.fetch after construction still work.
-  _http(url, opts) {
-    return (this._fetch || globalThis.fetch)(url, opts)
-  }
-
-  async _fetchJson(request, operation) {
-    const headers = this._auth ? this._auth.applyAuth(request.headers || {}) : (request.headers || {})
-    const res = await this._http(request.url, { method: request.method || 'GET', headers, body: request.body })
-    const raw = await res.text()
+  async _fetchJson(request, operation, authenticated = false) {
+    const raw = await this._transport.request({ ...request, operation, authenticated })
     const doc = parseJson(raw)
     if (!doc) {
-      throw new Error(`HTTP ${res.status}: ${operation} malformed response (not JSON)`)
-    }
-    if (!res.ok) {
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: ${operation} failed: ${reason}`)
+      throw new Error(`${operation} malformed response (not JSON)`)
     }
     return doc
   }
 
   async _fetchPublicJson(request, operation) {
-    const res = await this._http(request.url, {
-      method: request.method || 'GET',
-      headers: request.headers || {},
-      body: request.body,
-    })
-    const raw = await res.text()
-    const doc = parseJson(raw)
-    if (!doc) {
-      throw new Error(`HTTP ${res.status}: ${operation} malformed response (not JSON)`)
-    }
-    if (!res.ok) {
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: ${operation} failed: ${reason}`)
-    }
-    return doc
+    return this._fetchJson(request, operation, false)
   }
 
-  _clearOAuthState() {
-    this._oauthState = ''
-    this._oauthRedirectUri = ''
-    this._oauthProviderId = ''
+  _resolveOAuthAttemptId(attemptId) {
+    if (attemptId) return this._oauthAttempts.has(attemptId) ? attemptId : ''
+    return this._oauthAttempts.size === 1 ? this._oauthAttempts.keys().next().value : ''
+  }
+
+  cancelProviderLogin(attemptId) {
+    const resolvedId = this._resolveOAuthAttemptId(attemptId)
+    if (!resolvedId) return false
+    return this._oauthAttempts.delete(resolvedId)
+  }
+
+  clearOAuthAttempts() {
+    this._oauthAttempts.clear()
+  }
+
+  _assertAuthEpoch(expectedEpoch) {
+    if (!this._auth || this._auth.authEpoch !== expectedEpoch) {
+      throw clientError('auth session changed', 'auth_session_changed')
+    }
+  }
+
+  _assertOAuthAttemptActive(attemptId, attempt) {
+    if (!attemptId || this._oauthAttempts.get(attemptId) !== attempt) {
+      throw clientError('auth session changed', 'auth_session_changed')
+    }
   }
 
   // Persist the freshly-issued token set into auth + store.
@@ -266,64 +287,19 @@ constructor(auth, store, options = {}) {
       refreshExpiresAt: refreshExpiresIn > 0 ? nowSecs + refreshExpiresIn : 0,
     }
     this._auth.setTokens(set)
-    if (this._store) this._store.save(set)
     return set
   }
 
-  // Ensure a valid access token, refreshing once if necessary.
-  async _ensureAuthed() {
-    if (this._auth.hasValidAccessToken()) return
-    if (this._auth.isRefreshExpired()) throw new Error('not signed in')
-    await this._auth.refresh()
+  async _driveGet(operation, request, captchaAction) {
+    return this._transport.request({ ...request, method: 'GET', operation, captchaAction })
   }
 
-  // Run a GET against the drive, retrying once after a captcha challenge.
-  // captchaAction identifies the shield action for the retry.
-  async _driveGet(operation, request, captchaAction, { retriedAfterCaptcha = false } = {}) {
-    await this._ensureAuthed()
-    const headers = this._auth.applyAuth(request.headers || {})
-    const res = await this._http(request.url, { method: 'GET', headers })
-    const raw = await res.text()
-    if (!res.ok) {
-      let doc = null
-      try {
-        doc = JSON.parse(raw)
-      } catch {
-        /* keep null */
-      }
-      if (!retriedAfterCaptcha && looksLikeCaptchaError(doc, raw)) {
-        this._auth.setCaptchaToken('')
-        await this._auth.requestCaptchaToken(captchaAction)
-        return this._driveGet(operation, request, captchaAction, { retriedAfterCaptcha: true })
-      }
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: ${operation} failed: ${reason}`)
-    }
-    return raw
-  }
-
-  // Run a mutation (POST/PATCH/DELETE), retrying once after a captcha challenge.
-  async _driveMutation(operation, request, { retriedAfterCaptcha = false } = {}) {
-    await this._ensureAuthed()
-    const headers = this._auth.applyAuth(request.headers || {})
-    const res = await this._http(request.url, { method: request.method, headers, body: request.body })
-    const raw = await res.text()
-    if (!res.ok) {
-      let doc = null
-      try {
-        doc = JSON.parse(raw)
-      } catch {
-        /* keep null */
-      }
-      if (!retriedAfterCaptcha && looksLikeCaptchaError(doc, raw)) {
-        this._auth.setCaptchaToken('')
-        await this._auth.requestCaptchaToken(captchaActionForMutation(request))
-        return this._driveMutation(operation, request, { retriedAfterCaptcha: true })
-      }
-      const reason = jsonErrorReason(doc) || `HTTP ${res.status}`
-      throw new Error(`HTTP ${res.status}: ${operation} failed: ${reason}`)
-    }
-    return raw
+  async _driveMutation(operation, request) {
+    return this._transport.request({
+      ...request,
+      operation,
+      captchaAction: captchaActionForMutation(request),
+    })
   }
 
   // --- browse ---
@@ -492,3 +468,13 @@ constructor(auth, store, options = {}) {
 }
 
 module.exports = { PikPakClient, captchaActionForMutation }
+
+function accountKey(user) {
+  return createHash('sha256').update(String(user || '').trim().toLowerCase()).digest('hex')
+}
+
+function clientError(message, code) {
+  const error = new Error(message)
+  error.code = code
+  return error
+}

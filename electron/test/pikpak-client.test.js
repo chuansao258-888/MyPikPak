@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert')
 const { PikPakClient, captchaActionForMutation } = require('../services/api/pikpak-client')
 const { AuthManager } = require('../services/api/auth-manager')
+const oauth = require('../services/api/oauth')
 
 // Drives the orchestration with a stubbed AuthManager and a recorded fetch.
 // Captures request URLs/methods/bodies so the captcha-retry + auth-refresh
@@ -76,7 +77,7 @@ test('listFiles retries once after a captcha challenge', async () => {
       }
       return { status: 200, body: JSON.stringify({ files: [], next_page_token: '' }) }
     },
-    'POST /v1/shield/captcha/init': { status: 200, body: JSON.stringify({ captcha_token: 'CTOK' }) },
+    'POST /v1/shield/captcha/init': { status: 200, body: JSON.stringify({ captcha_token: 'CTOK', expires_in: 300 }) },
   })
   global.fetch = fetchMock
   try {
@@ -90,15 +91,58 @@ test('listFiles retries once after a captcha challenge', async () => {
   }
 })
 
-test('captcha-required login throws a structured captcha_required error', async () => {
+test('captcha-required login initializes captcha and replays the password request once', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
   const origFetch = global.fetch
-  global.fetch = makeFetch({
-    'POST /v1/auth/token': { status: 401, body: JSON.stringify({ error_code: 'captcha_required' }) },
+  let loginAttempts = 0
+  const fetchMock = makeFetch({
+    'POST /v1/auth/signin': () => {
+      loginAttempts += 1
+      if (loginAttempts === 1) {
+        return { status: 401, body: JSON.stringify({ error_code: 'captcha_required' }) }
+      }
+      return {
+        status: 200,
+        body: JSON.stringify({
+          access_token: 'login-access',
+          refresh_token: 'login-refresh',
+          expires_in: 3600,
+          refresh_token_expires_in: 7200,
+        }),
+      }
+    },
+    'POST /v1/shield/captcha/init': {
+      status: 200,
+      body: JSON.stringify({ captcha_token: 'login-captcha', expires_in: 300 }),
+    },
   })
+  global.fetch = fetchMock
   try {
-    await assert.rejects(() => client.login('u', 'p'), (err) => err.code === 'captcha_required')
+    const result = await client.login('u', 'p')
+    assert.strictEqual(result.access_token, 'login-access')
+    assert.strictEqual(loginAttempts, 2)
+    assert.strictEqual(fetchMock.calls[2].headers['x-captcha-token'], 'login-captcha')
+    const loginBody = JSON.parse(fetchMock.calls[0].body)
+    assert.deepStrictEqual(loginBody, { client_id: 'YvtoWO6GNHiuCl7x', username: 'u', password: 'p' })
+    const captchaBody = JSON.parse(fetchMock.calls[1].body)
+    assert.strictEqual(captchaBody.action, 'POST:/v1/auth/signin')
+    assert.strictEqual(captchaBody.meta.username, 'u')
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('password login rejects only empty account or password before network', async () => {
+  const auth = makeAuth()
+  const client = new PikPakClient(auth)
+  const origFetch = global.fetch
+  let calls = 0
+  global.fetch = async () => { calls += 1; throw new Error('must not fetch') }
+  try {
+    await assert.rejects(client.login('   ', 'password'), error => error.code === 'login_account_empty')
+    await assert.rejects(client.login('plain-user', ''), error => error.code === 'login_password_empty')
+    assert.strictEqual(calls, 0)
   } finally {
     global.fetch = origFetch
   }
@@ -119,7 +163,9 @@ test('startGoogleLogin fetches a provider uri with Google state', async () => {
     const url = new URL(fetchMock.calls[0].url)
     assert.strictEqual(url.searchParams.get('provider_id'), 'google.com')
     assert.strictEqual(url.searchParams.get('redirect_uri'), 'https://local.mypikpak.com/auth')
-    assert.match(url.searchParams.get('state'), /^[0-9a-f]{32}$/)
+    const state = oauth.parseProviderStatePayload(url.searchParams.get('state'))
+    assert.match(state.state, /^[0-9a-f]{32}$/)
+    assert.strictEqual(state.redirectUri, 'https://local.mypikpak.com/auth')
   } finally {
     global.fetch = origFetch
   }
@@ -192,7 +238,7 @@ test('completeGoogleLogin exchanges provider_token when provider/token is indire
 })
 
 
-test('startProviderLogin uses the given provider id (Apple)', async () => {
+test('startProviderLogin maps the Apple method key to its fixed profile', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
   const origFetch = global.fetch
@@ -201,8 +247,9 @@ test('startProviderLogin uses the given provider id (Apple)', async () => {
   })
   global.fetch = fetchMock
   try {
-    const r = await client.startProviderLogin('apple.com')
+    const r = await client.startProviderLogin('apple')
     assert.strictEqual(r.uri, 'https://appleid.apple.com/auth/authorize?x=1')
+    assert.strictEqual(r.title, 'Apple Login')
     const url = new URL(fetchMock.calls[0].url)
     assert.strictEqual(url.searchParams.get('provider_id'), 'apple.com')
   } finally {
@@ -210,7 +257,7 @@ test('startProviderLogin uses the given provider id (Apple)', async () => {
   }
 })
 
-test('startProviderLogin uses the official Facebook provider id', async () => {
+test('startProviderLogin maps the Facebook method key to its fixed profile', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
   const origFetch = global.fetch
@@ -219,7 +266,7 @@ test('startProviderLogin uses the official Facebook provider id', async () => {
   })
   global.fetch = fetchMock
   try {
-    const r = await client.startProviderLogin('facebook.v2.com')
+    const r = await client.startProviderLogin('facebook')
     assert.strictEqual(r.uri, 'https://www.facebook.com/dialog/oauth?x=1')
     const url = new URL(fetchMock.calls[0].url)
     assert.strictEqual(url.searchParams.get('provider_id'), 'facebook.v2.com')
@@ -242,6 +289,7 @@ test('QR login starts with a device code and verification URL', async () => {
         interval: 2,
         verification_url: 'https://mypikpak.com/drive/qr-login',
         verification_uri_complete: 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE',
+        short_uri_complete: 'https://mypikpak.com/s/short-code',
       }),
     },
   })
@@ -252,6 +300,7 @@ test('QR login starts with a device code and verification URL', async () => {
     assert.strictEqual(r.userCode, 'USER-CODE')
     assert.strictEqual(r.interval, 2)
     assert.strictEqual(r.verificationUriComplete, 'https://mypikpak.com/drive/qr-login?user_code=USER-CODE')
+    assert.strictEqual(r.shortUriComplete, 'https://mypikpak.com/s/short-code')
     assert.strictEqual(fetchMock.calls[0].headers.Authorization, undefined)
   } finally {
     global.fetch = origFetch
@@ -325,16 +374,215 @@ test('completeProviderLogin exchanges Apple provider_token end to end', async ()
   })
   global.fetch = fetchMock
   try {
-    await client.startProviderLogin('apple.com')
+    await client.startProviderLogin('apple')
     const state = new URL(fetchMock.calls[0].url).searchParams.get('state')
-    const r = await client.completeProviderLogin(`https://local.mypikpak.com/auth?code=apple-code&state=${state}`)
+    const r = await client.completeProviderLogin(`https://local.mypikpak.com/auth?code=apple-code&id_token=apple-id-token&state=${state}`)
     assert.deepStrictEqual(r, { signedIn: true })
     assert.strictEqual(auth.tokens.access, 'apple-access')
-    // provider/token and signin/with/provider must carry apple.com / the Apple code
+    // Apple exchanges its id token and does not submit the authorization code.
     assert.strictEqual(JSON.parse(fetchMock.calls[1].body).provider_id, 'apple.com')
-    assert.strictEqual(JSON.parse(fetchMock.calls[1].body).provider_code, 'apple-code')
+    assert.strictEqual(JSON.parse(fetchMock.calls[1].body).provider_id_token, 'apple-id-token')
+    assert.ok(!('provider_code' in JSON.parse(fetchMock.calls[1].body)))
   } finally {
     global.fetch = origFetch
+  }
+})
+
+test('startProviderLogin rejects raw or unknown provider ids before network', async () => {
+  const auth = makeAuth()
+  const client = new PikPakClient(auth)
+  const origFetch = global.fetch
+  let calls = 0
+  global.fetch = async () => { calls += 1; throw new Error('must not fetch') }
+  try {
+    await assert.rejects(client.startProviderLogin('apple.com'), error => error.code === 'oauth_provider_unsupported')
+    await assert.rejects(client.startProviderLogin('unknown'), error => error.code === 'oauth_provider_unsupported')
+    assert.strictEqual(calls, 0)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('provider cancellation or malformed Apple callback never starts token exchange', async () => {
+  const auth = makeAuth()
+  const client = new PikPakClient(auth)
+  const origFetch = global.fetch
+  const fetchMock = makeFetch({
+    'GET /v1/auth/provider/uri': {
+      status: 200,
+      body: JSON.stringify({ uri: 'https://provider.example/authorize' }),
+    },
+  })
+  global.fetch = fetchMock
+  try {
+    const facebook = await client.startProviderLogin('facebook')
+    const facebookState = new URL(fetchMock.calls[0].url).searchParams.get('state')
+    await assert.rejects(
+      client.completeProviderLogin(
+        `https://local.mypikpak.com/auth?error=access_denied&error_reason=user_denied&state=${facebookState}`,
+        facebook.attemptId
+      ),
+      error => error.code === 'oauth_cancelled'
+    )
+
+    const apple = await client.startProviderLogin('apple')
+    const appleState = new URL(fetchMock.calls[1].url).searchParams.get('state')
+    await assert.rejects(
+      client.completeProviderLogin(
+        `https://local.mypikpak.com/auth?code=apple-code&state=${appleState}`,
+        apple.attemptId
+      ),
+      error => error.code === 'oauth_invalid_response'
+    )
+    assert.strictEqual(fetchMock.calls.length, 2)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('parallel provider attempts keep independent provider ids and CSRF states', async () => {
+  const auth = makeAuth()
+  const client = new PikPakClient(auth)
+  const origFetch = global.fetch
+  const exchanges = []
+  const fetchMock = makeFetch({
+    'GET /v1/auth/provider/uri': {
+      status: 200,
+      body: JSON.stringify({ uri: 'https://provider.example/authorize' }),
+    },
+    'POST /v1/auth/provider/token': (body) => {
+      const request = JSON.parse(body)
+      exchanges.push(request)
+      const exchangeValue = request.provider_id_token || request.provider_code
+      return {
+        status: 200,
+        body: JSON.stringify({
+          access_token: `access-${exchangeValue}`,
+          refresh_token: `refresh-${exchangeValue}`,
+          expires_in: 3600,
+          refresh_token_expires_in: 7200,
+        }),
+      }
+    },
+  })
+  global.fetch = fetchMock
+  try {
+    const google = await client.startProviderLogin('google')
+    const apple = await client.startProviderLogin('apple')
+    const googleState = new URL(fetchMock.calls[0].url).searchParams.get('state')
+    const appleState = new URL(fetchMock.calls[1].url).searchParams.get('state')
+
+    await assert.rejects(
+      client.completeProviderLogin(
+        `https://local.mypikpak.com/auth?code=wrong&state=${googleState}`,
+        apple.attemptId
+      ),
+      error => error.code === 'oauth_state_mismatch'
+    )
+    await client.completeProviderLogin(
+      `https://local.mypikpak.com/auth?code=apple-code&id_token=apple-id-token&state=${appleState}`,
+      apple.attemptId
+    )
+    await assert.rejects(
+      client.completeProviderLogin(
+        `https://local.mypikpak.com/auth?code=google-code&state=${googleState}`,
+        google.attemptId
+      ),
+      error => error.code === 'oauth_attempt_missing'
+    )
+
+    const replacementGoogle = await client.startProviderLogin('google')
+    const replacementGoogleState = new URL(fetchMock.calls[3].url).searchParams.get('state')
+    await client.completeProviderLogin(
+      `https://local.mypikpak.com/auth?code=google-code&state=${replacementGoogleState}`,
+      replacementGoogle.attemptId
+    )
+
+    assert.deepStrictEqual(exchanges.map(item => [item.provider_id, item.provider_id_token || item.provider_code]), [
+      ['apple.com', 'apple-id-token'],
+      ['google.com', 'google-code'],
+    ])
+    assert.notStrictEqual(google.attemptId, apple.attemptId)
+  } finally {
+    global.fetch = origFetch
+  }
+})
+
+test('logout prevents a late password response from restoring the session', async () => {
+  const auth = makeAuth()
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const client = new PikPakClient(auth, null, {
+    fetch: async () => {
+      await gate
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          access_token: 'late-password-access',
+          refresh_token: 'late-password-refresh',
+          expires_in: 3600,
+          refresh_token_expires_in: 7200,
+        }),
+      }
+    },
+  })
+
+  const login = client.login('user@example.com', 'password')
+  auth.logout()
+  release()
+
+  await assert.rejects(login, error => error.code === 'auth_session_changed')
+  assert.strictEqual(auth.tokens, null)
+})
+
+test('logout prevents late QR and provider exchanges from restoring the session', async () => {
+  for (const flow of ['qr', 'provider']) {
+    const auth = makeAuth()
+    let release
+    let providerState = ''
+    const gate = new Promise(resolve => { release = resolve })
+    const client = new PikPakClient(auth, null, {
+      fetch: async (value) => {
+        const url = new URL(value)
+        if (url.pathname === '/v1/auth/provider/uri') {
+          providerState = url.searchParams.get('state')
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ uri: 'https://provider.example/authorize' }),
+          }
+        }
+        await gate
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            access_token: `late-${flow}-access`,
+            refresh_token: `late-${flow}-refresh`,
+            expires_in: 3600,
+            refresh_token_expires_in: 7200,
+          }),
+        }
+      },
+    })
+
+    let completion
+    if (flow === 'qr') {
+      const epoch = auth.authEpoch
+      completion = client.pollQrLogin('device-code', epoch)
+    } else {
+      const started = await client.startProviderLogin('google')
+      completion = client.completeProviderLogin(
+        `https://local.mypikpak.com/auth?code=provider-code&state=${providerState}`,
+        started.attemptId
+      )
+    }
+    auth.logout()
+    release()
+
+    await assert.rejects(completion, error => error.code === 'auth_session_changed')
+    assert.strictEqual(auth.tokens, null)
   }
 })
 

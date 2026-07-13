@@ -20,6 +20,12 @@ uses Chromium for the desktop UI.
 - Local settings for download path, concurrency, playback quality, cache, and UI
   options.
 
+The authentication request and callback contracts are covered by automated
+tests. Google has also been exercised with a live account; Facebook, Apple, QR,
+and password/captcha remain `USER_ACCEPTED_UNVERIFIED` because their live
+end-to-end paths have not been run. They are supported by contract tests but are
+not claimed as live-verified capabilities.
+
 ## Repository Layout
 
 ```text
@@ -86,6 +92,25 @@ npm run smoke -- --page=media-viewer --probe
 npm run rebuild:node-deps
 npm test
 ```
+
+### Environment overrides
+
+Environment variables are optional. Do not put real credentials or override
+values in issues, logs, screenshots, or committed files.
+
+| Variable | Purpose | Live-test only |
+| --- | --- | --- |
+| `PIKPAK_CLIENT_VERSION` | API client-version override | No |
+| `PIKPAK_PACKAGE_NAME` | API package-name override | No |
+| `PIKPAK_OAUTH_CLIENT_ID` | Desktop OAuth client-id override | No |
+| `PIKPAK_OAUTH_REDIRECT_URI` | Provider callback override | No |
+| `PIKPAK_SHIELD_CAPTCHA_TIMESTAMP` | Shield compatibility metadata override | No |
+| `PIKPAK_ELECTRON_DATA_DIR` | Local Electron data-directory override | No |
+| `PIKPAK_SMOKE_DIR` | Smoke-test working directory | No |
+| `PIKPAK_SMOKE_LOG` | Smoke-test log destination | No |
+| `PIKPAK_USERNAME` | Real account used by the live verifier | Yes |
+| `PIKPAK_PASSWORD` | Real account password used by the live verifier | Yes |
+| `PIKPAK_DEVICE_ID` | Optional fixed device id for the live verifier | Yes |
 
 Build/package:
 

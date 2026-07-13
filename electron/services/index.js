@@ -6,11 +6,13 @@
 
 const { AuthManager } = require('./api/auth-manager')
 const { PikPakClient } = require('./api/pikpak-client')
+const { sanitizeErrorReason } = require('./api/pikpak-api-transport')
 const { TokenStore } = require('./persistence/token-store')
 const { SettingsStore } = require('./persistence/settings-store')
 const { FileIndexDb } = require('./persistence/file-index-db')
 const { TransferManager } = require('./transfers/transfer-manager')
 const { PlayerService } = require('./player/player-service')
+const { randomBytes } = require('node:crypto')
 const QRCode = require('qrcode')
 
 const OFFICIAL_PAGES = Object.freeze({
@@ -61,7 +63,10 @@ function bindResult(fn) {
       const value = await fn(...args)
       return { ok: true, value }
     } catch (err) {
-      const out = { ok: false, reason: err && err.message ? err.message : String(err) }
+      const out = {
+        ok: false,
+        reason: sanitizeErrorReason(err && err.message ? err.message : String(err)),
+      }
       if (err && err.code) out.code = err.code
       return out
     }
@@ -94,7 +99,29 @@ function buildServices(options = {}) {
   const httpFetch = options.fetch || (defaultFetch && defaultFetch !== globalThis.fetch ? defaultFetch : null)
   const auth = new AuthManager(tokenStore, { fetch: httpFetch })
   auth.setDeviceId(settings.deviceId())
-  const client = new PikPakClient(auth, tokenStore, { fetch: httpFetch })
+  const captchaCoordinator = options.captchaCoordinator || null
+  if (captchaCoordinator && typeof captchaCoordinator.reset === 'function') {
+    auth.onSessionChanged(() => captchaCoordinator.reset())
+  }
+  const client = new PikPakClient(auth, tokenStore, {
+    fetch: httpFetch,
+    captchaCoordinator,
+  })
+  const qrEncode = typeof options.qrEncode === 'function'
+    ? options.qrEncode
+    : (text) => QRCode.toDataURL(text, { margin: 1, width: 224 })
+  let qrAttempt = null
+  let qrGeneration = 0
+  const invalidateQrAttempt = () => {
+    qrGeneration += 1
+    qrAttempt = null
+  }
+  auth.onSessionChanged(() => invalidateQrAttempt())
+  const qrError = (message, code) => {
+    const error = new Error(message)
+    error.code = code
+    return error
+  }
   const transferManager = options.transferManager || new TransferManager({
     downloadDirectory: typeof settings.downloadPath === 'function' ? settings.downloadPath() : '',
     requestCustomizer: (request) => {
@@ -155,25 +182,87 @@ function buildServices(options = {}) {
         await client.login(user, pass)
         return { signedIn: true }
       }),
-      logout: bindResult(() => {
-        auth.setTokens(null)
-        auth.setCaptchaToken('')
-        if (typeof tokenStore.clear === 'function') tokenStore.clear()
+      logout: bindResult(async () => {
+        client.clearOAuthAttempts()
+        invalidateQrAttempt()
+        auth.logout()
+        if (typeof options.clearOAuthSession === 'function') await options.clearOAuthSession()
         return { signedIn: false }
       }),
       startGoogleLogin: bindResult(() => client.startGoogleLogin()),
-      startProviderLogin: bindResult((providerId) => client.startProviderLogin(providerId)),
-      completeGoogleLogin: bindResult((redirectUrl) => client.completeGoogleLogin(redirectUrl)),
-      completeProviderLogin: bindResult((redirectUrl) => client.completeProviderLogin(redirectUrl)),
+      startProviderLogin: bindResult((methodKey) => client.startProviderLogin(methodKey)),
+      completeGoogleLogin: bindResult((redirectUrl, attemptId) => client.completeGoogleLogin(redirectUrl, attemptId)),
+      completeProviderLogin: bindResult((redirectUrl, attemptId) => client.completeProviderLogin(redirectUrl, attemptId)),
+      cancelProviderLogin: bindResult((attemptId) => ({ cancelled: client.cancelProviderLogin(attemptId) })),
       startQrLogin: bindResult(async () => {
-        const qr = await client.startQrLogin()
-        const qrText = qr.verificationUriComplete || qr.verificationUrl
+        const generation = ++qrGeneration
+        qrAttempt = null
+        const expectedEpoch = auth.authEpoch
+        const qr = await client.startQrLogin(expectedEpoch)
+        const qrText = qr.shortUriComplete || qr.verificationUriComplete || qr.verificationUrl
+        const attemptId = randomBytes(16).toString('hex')
+        const expiresIn = Math.max(1, Number(qr.expiresIn || 300))
+        const interval = Math.max(1, Number(qr.interval || 2))
+        const qrDataUrl = await qrEncode(qrText)
+        if (expectedEpoch !== auth.authEpoch) {
+          throw qrError('auth session changed', 'auth_session_changed')
+        }
+        if (generation !== qrGeneration) {
+          throw qrError('QR login attempt changed', 'qr_attempt_changed')
+        }
+        qrAttempt = {
+          attemptId,
+          deviceCode: qr.deviceCode,
+          expiresAt: Date.now() + expiresIn * 1000,
+          authEpoch: expectedEpoch,
+          interval,
+        }
         return {
-          ...qr,
-          qrDataUrl: await QRCode.toDataURL(qrText, { margin: 1, width: 224 }),
+          attemptId,
+          userCode: qr.userCode,
+          expiresIn,
+          interval,
+          qrDataUrl,
         }
       }),
-      pollQrLogin: bindResult((deviceCode) => client.pollQrLogin(deviceCode)),
+      pollQrLogin: bindResult(async (attemptId) => {
+        const attempt = qrAttempt
+        if (!attempt || attempt.attemptId !== attemptId || Date.now() >= attempt.expiresAt) {
+          if (attempt && attempt.attemptId === attemptId) invalidateQrAttempt()
+          throw qrError('QR login attempt expired', 'qr_attempt_expired')
+        }
+        try {
+          const result = await client.pollQrLogin(attempt.deviceCode, attempt.authEpoch, () => {
+            if (qrAttempt !== attempt) {
+              throw qrError('QR login attempt changed', 'qr_attempt_changed')
+            }
+            if (Date.now() >= attempt.expiresAt) {
+              invalidateQrAttempt()
+              throw qrError('QR login attempt expired', 'qr_attempt_expired')
+            }
+          })
+          if (result.signedIn) {
+            if (qrAttempt === attempt) invalidateQrAttempt()
+            return result
+          }
+          if (qrAttempt !== attempt) {
+            throw qrError('QR login attempt changed', 'qr_attempt_changed')
+          }
+          if (result.pending) {
+            return { ...result, interval: result.slowDown ? attempt.interval * 2 : attempt.interval }
+          }
+          invalidateQrAttempt()
+          return result
+        } catch (error) {
+          if (qrAttempt === attempt) invalidateQrAttempt()
+          throw error
+        }
+      }),
+      cancelQrLogin: bindResult(async (attemptId) => {
+        if (!qrAttempt || qrAttempt.attemptId !== attemptId) return { cancelled: false }
+        invalidateQrAttempt()
+        return { cancelled: true }
+      }),
     },
     client: {
       listFiles: bindResult(async (parentId, pageToken) => {

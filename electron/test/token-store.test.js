@@ -48,3 +48,20 @@ test('TokenStore without encryption availability is empty and refuses save', () 
   assert.strictEqual(store.load(), null)
   assert.throws(() => store.save({ access: 'a', refresh: 'r' }), /token encryption is not available/)
 })
+
+test('TokenStore clear ignores only an absent file and surfaces other deletion failures', () => {
+  const store = new TokenStore(tempFile('tokens.json'), testCodec())
+  assert.doesNotThrow(() => store.clear())
+
+  const unlinkSync = fs.unlinkSync
+  fs.unlinkSync = () => {
+    const error = new Error('permission denied')
+    error.code = 'EACCES'
+    throw error
+  }
+  try {
+    assert.throws(() => store.clear(), error => error.code === 'EACCES')
+  } finally {
+    fs.unlinkSync = unlinkSync
+  }
+})
