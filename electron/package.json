@@ -2,21 +2,31 @@
   "name": "pikpak-electron",
   "version": "0.0.0",
   "description": "PikPak desktop client (Electron + Node migration)",
+  "license": "GPL-2.0-or-later",
   "private": true,
   "main": "main/index.js",
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
+    "verify:electron": "node -e \"require('electron')\"",
+    "fetch:mpv": "node tools/libmpv-asset.js fetch",
+    "verify:mpv": "node tools/libmpv-asset.js verify",
+    "build:mpv": "node-gyp rebuild --directory native/mpv-addon --target=42.5.0 --dist-url=https://electronjs.org/headers --arch=x64",
+    "verify:mpv:electron": "electron tools/probe-mpv-electron.js",
+    "verify:mpv-package": "node tools/libmpv-asset.js verify-package",
+    "prepare:mpv": "npm run fetch:mpv && npm run build:mpv && npm run verify:mpv-package",
     "verify:live:phase1": "node tools/live-phase1.js",
     "rebuild:electron-deps": "electron-builder install-app-deps",
     "rebuild:node-deps": "npm rebuild better-sqlite3",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder",
-    "test": "node --test \"test/**/*.test.js\""
+    "pack": "npm run prepare:mpv && electron-builder --dir",
+    "dist": "npm run prepare:mpv && electron-builder",
+    "test": "npm run verify:electron && node --test \"test/**/*.test.js\""
   },
   "devDependencies": {
-    "electron": "^42.5.0",
-    "electron-builder": "^26.15.3"
+    "electron": "42.5.0",
+    "electron-builder": "26.15.3",
+    "node-addon-api": "8.9.0",
+    "node-gyp": "12.4.0"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",

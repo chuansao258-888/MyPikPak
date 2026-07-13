@@ -36,14 +36,31 @@ electron/test/            Node test suite
 Requirements:
 
 - Windows 10/11
-- Node.js and npm
+- Node.js 22.12 or newer and npm
+- Python 3 supported by `node-gyp`
+- Visual Studio 2022 Build Tools with the Desktop development with C++ workload
+  and a Windows SDK
+- Windows `tar` (included with supported Windows versions) for the pinned
+  libmpv development archive
+- Network access to npm, Electron headers, and the pinned GitHub release asset
+  on the first build
 
 Install dependencies:
 
 ```powershell
 cd electron
-npm install
+npm ci
 ```
+
+Prepare the pinned player dependency and native addon:
+
+```powershell
+cd electron
+npm run prepare:mpv
+```
+
+The fetch step verifies both the upstream archive SHA-256 and the extracted
+`libmpv-2.dll` SHA-256. Generated third-party binaries remain untracked.
 
 Run tests:
 
@@ -77,6 +94,11 @@ cd electron
 npm run pack
 npm run dist
 ```
+
+`pack` and `dist` run `prepare:mpv` automatically. The bundled libmpv is a
+hash-pinned third-party prebuilt component; see
+`electron/third_party_notices/mpv/SOURCE.txt` for its source, hashes, licenses,
+and the known provenance limitation.
 
 ## Disclaimer
 

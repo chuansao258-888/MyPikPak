@@ -1,0 +1,19 @@
+PikPak v0.1.0 libmpv source and binary notice
+
+mpv source baseline:
+https://github.com/mpv-player/mpv/tree/71ebd0840
+
+Windows x64 development asset provider:
+https://github.com/shinchiro/mpv-winbuild-cmake
+
+Release tag: 20260607
+Asset: mpv-dev-x86_64-20260607-git-71ebd08.7z
+Asset URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20260607/mpv-dev-x86_64-20260607-git-71ebd08.7z
+Asset SHA-256: FAA0BE46643CD889A1D816696F60B9962D7BB70E9D9D6E619DA368D0B22211D6
+libmpv-2.dll SHA-256: 02FA97CBDB32A651ADDBB0EAFCDC8446E3B4CB7A09DA83518DAC4FBF8D62FD81
+Reported FFmpeg baseline: f8af47b64
+
+The Windows DLL is a third-party prebuilt component. This personal project
+records and verifies its upstream release and hashes, but does not claim a full
+transitive dependency audit, SBOM, corresponding-source bundle, or reproducible
+libmpv build. See Copyright, LICENSE.GPL, and LICENSE.LGPL in this directory.
