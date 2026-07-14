@@ -39,3 +39,9 @@ desktop.ini
 
 # Claude Code local settings
 .claude/
+
+# Local agent guidance and implementation planning
+/AGENTS.md
+/CLAUDE.md
+/.agents/
+/docs/
