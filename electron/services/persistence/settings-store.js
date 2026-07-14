@@ -45,6 +45,10 @@ const PREFERENCE_TYPES = {
   encryptOfflineTasks: 'boolean',
 }
 
+const PREFERENCE_VALUES = {
+  theme: new Set(['dark', 'light', 'system']),
+}
+
 class SettingsStore {
   constructor(filePath) {
     this._filePath = filePath || path.join(appDataRoot(), 'settings.json')
@@ -145,7 +149,9 @@ function normalizePreferenceValue(key, value) {
     const n = Number(value)
     return Number.isFinite(n) ? Math.trunc(n) : DEFAULT_PREFERENCES[key]
   }
-  return String(value == null ? '' : value) || DEFAULT_PREFERENCES[key]
+  const text = String(value == null ? '' : value) || DEFAULT_PREFERENCES[key]
+  const allowed = PREFERENCE_VALUES[key]
+  return allowed && !allowed.has(text) ? DEFAULT_PREFERENCES[key] : text
 }
 
 module.exports = { SettingsStore, DEFAULT_PREFERENCES }

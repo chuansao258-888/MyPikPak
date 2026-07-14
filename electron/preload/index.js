@@ -11,8 +11,14 @@ contextBridge.exposeInMainWorld('pikpak', {
   openMediaViewer: (file, playlist) => ipcRenderer.invoke('pikpak:open-media-viewer', file, playlist),
   resizeMediaViewer: (size) => ipcRenderer.invoke('pikpak:resize-media-viewer', size),
   loadSubtitle: () => ipcRenderer.invoke('pikpak:load-subtitle'),
+  loadCloudSubtitle: (subtitleFileId, subtitleName, expectedMediaFileId) =>
+    ipcRenderer.invoke('pikpak:load-cloud-subtitle', subtitleFileId, subtitleName, expectedMediaFileId),
   setMediaViewerAlwaysOnTop: (enabled) =>
     ipcRenderer.invoke('pikpak:set-media-viewer-always-on-top', !!enabled),
+  createCloudTaskFromTorrent: (parentId) =>
+    ipcRenderer.invoke('pikpak:create-cloud-task-from-torrent', String(parentId || '')),
+  queueUploadSelection: (kind, parentId) =>
+    ipcRenderer.invoke('pikpak:queue-upload-selection', String(kind || ''), String(parentId || '')),
   onTransfersChanged: (handler) => {
     if (typeof handler !== 'function') return () => {}
     const listener = (_event, snapshots) => handler(snapshots)

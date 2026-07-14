@@ -4,31 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>PikPak · 桌面客户端</title>
+<link rel="stylesheet" href="theme.css" />
 <style>
-  /* tokens: refined dark "modern-minimal desktop" */
-  :root{
-    --bg:        oklch(21% 0.006 264);
-    --surface:   oklch(24.5% 0.006 264);
-    --surface-2: oklch(27.5% 0.007 264);
-    --surface-3: oklch(31% 0.008 264);
-    --fg:        oklch(96% 0.004 264);
-    --fg-dim:    oklch(82% 0.008 264);
-    --muted:     oklch(63% 0.012 264);
-    --muted-2:   oklch(50% 0.012 264);
-    --border:    oklch(34% 0.008 264);
-    --border-2:  oklch(40% 0.009 264);
-    --accent:    oklch(64% 0.18 256);
-    --accent-hi: oklch(70% 0.16 256);
-    --accent-soft: color-mix(in oklch, var(--accent) 16%, transparent);
-    --ok:        oklch(72% 0.15 152);
-    --warn:      oklch(78% 0.14 80);
-    --danger:    oklch(66% 0.19 25);
-    --star:      oklch(82% 0.14 88);
-    --r-sm: 7px; --r-md: 10px; --r-lg: 14px;
-    --shadow-pop: 0 18px 48px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.4);
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%}
   body{
@@ -50,6 +27,8 @@
   .app{display:grid;grid-template-columns:248px 1fr;height:100vh;width:100vw}
   .sidebar{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 14px;gap:6px;min-height:0}
   .primary-nav{display:flex;flex-direction:column;gap:6px}
+  .cloud-action{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:40px;margin-bottom:6px;border-radius:8px;background:#356dff;color:#fff;font-size:13.5px;font-weight:600;box-shadow:0 5px 14px -7px rgba(53,109,255,.9);transition:background .14s,transform .14s}
+  .cloud-action:hover{background:#4b7cff;transform:translateY(-1px)}.cloud-action .icon{width:18px;height:18px;stroke-width:2}
   .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
   .brand .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#fff;box-shadow:0 4px 14px -4px var(--accent)}
   .brand .mark .icon{width:18px;height:18px;stroke-width:2}
@@ -78,10 +57,32 @@
   /* main column */
   .main{display:flex;flex-direction:column;min-width:0;min-height:0}
   .topbar{height:58px;flex:none;display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid var(--border);background:color-mix(in oklch,var(--surface) 70%,var(--bg))}
-  .crumb{display:flex;align-items:center;gap:4px;min-width:0;font-size:14px;font-weight:600}
-  .crumb .sep{color:var(--muted-2)} .crumb .here{color:var(--fg)}
-  .crumb a{color:var(--fg-dim);font-weight:500;cursor:pointer;white-space:nowrap} .crumb a:hover{color:var(--accent-hi)}
-  .crumb .here{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .crumb-wrap{position:relative;display:flex;align-items:center;min-width:0;max-width:min(420px,36vw)}
+  .crumb{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;font-size:14px;font-weight:600}
+  .crumb .sep{width:15px;height:15px;color:var(--muted-2);flex:none}
+  .crumb .here,.crumb .crumb-link{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .crumb .here{color:var(--fg)}
+  .crumb .crumb-link{display:block;color:var(--fg-dim);font-weight:500;cursor:pointer;text-align:left}
+  .crumb .crumb-link:hover{color:var(--accent-hi)}
+  .crumb-collapse{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;min-width:52px;padding:0 12px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-dim);font-size:17px;font-weight:700;letter-spacing:.08em;box-shadow:none}
+  .crumb-collapse:hover,.crumb-collapse[aria-expanded="true"]{background:transparent;color:var(--fg);outline:none;box-shadow:none}
+  .crumb-collapse:focus-visible{background:transparent;color:var(--fg);outline:2px solid var(--accent);outline-offset:2px;box-shadow:none}
+  .crumb-collapse .trigger-chevron{width:14px;height:14px;transition:transform .14s}
+  .crumb-collapse[aria-expanded="true"] .trigger-chevron{transform:rotate(180deg)}
+  .browser-menu{position:absolute;z-index:80;top:calc(100% + 7px);min-width:228px;padding:7px;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--r-md);box-shadow:var(--shadow-pop)}
+  .browser-menu[hidden]{display:none!important}
+  .browser-menu .menu-item{display:grid;grid-template-columns:24px minmax(0,1fr) 42px;align-items:center;gap:10px;width:100%;height:38px;padding:0 9px;border-radius:7px;color:var(--fg-dim);text-align:left;font-size:13.5px}
+  .browser-menu .menu-item:hover,.browser-menu .menu-item.selected{background:var(--surface-3);color:var(--fg)}
+  .browser-menu .menu-item .icon{width:18px;height:18px;color:var(--muted)}
+  .browser-menu .menu-item.selected .icon{color:var(--accent-hi)}
+  .browser-menu .menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .browser-menu .menu-tail{display:flex;align-items:center;justify-content:flex-end;width:42px;color:var(--accent-hi)}
+  .browser-menu .menu-tail .icon{width:16px;height:16px;color:inherit}
+  .browser-menu .menu-divider{height:1px;margin:6px 7px;background:var(--border)}
+  .crumb-menu{left:0;min-width:250px;max-width:360px}
+  .menu-switch{position:relative;width:34px;height:20px;border-radius:99px;background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--border-2);transition:background .14s}
+  .menu-switch::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--fg-dim);transition:transform .14s,background .14s}
+  .menu-switch.on{background:var(--accent);box-shadow:none}.menu-switch.on::after{transform:translateX(14px);background:#fff}
   .iconbtn{width:34px;height:34px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--fg-dim);border:1px solid transparent;transition:.14s}
   .iconbtn:hover:not(:disabled){background:var(--surface-2);color:var(--fg);border-color:var(--border)}
   .iconbtn:disabled{opacity:.32;cursor:default}
@@ -90,9 +91,6 @@
   .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .search input{border:0;background:none;outline:0;color:var(--fg);width:100%;font-size:13px} .search input::placeholder{color:var(--muted)}
   .search .esc{font-size:10px;color:var(--muted-2);border:1px solid var(--border);border-radius:4px;padding:0 4px;cursor:pointer}
-  .quota-chip{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding-right:4px}
-  .quota-chip .meter{width:74px;height:6px;background:var(--surface-3);border-radius:99px;overflow:hidden} .quota-chip .meter i{display:block;height:100%;background:var(--accent);width:47%}
-  .quota-chip b{color:var(--fg-dim);font-weight:500}
   .btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:var(--r-sm);font-size:13px;font-weight:500;border:1px solid var(--border);color:var(--fg-dim);transition:.14s;white-space:nowrap}
   .btn:hover:not(:disabled){background:var(--surface-2);color:var(--fg);border-color:var(--border-2)} .btn:disabled{opacity:.4;cursor:default}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600} .btn.primary:hover:not(:disabled){background:var(--accent-hi);border-color:var(--accent-hi)}
@@ -104,8 +102,20 @@
   .toolbar-sub .seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:3px}
   .toolbar-sub .seg button{display:inline-grid;place-items:center;width:30px;height:26px;border-radius:6px;color:var(--muted)}
   .toolbar-sub .seg button.active{background:var(--surface-3);color:var(--fg)}
-  .toolbar-sub .sort{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 11px;height:30px;cursor:pointer}
-  .toolbar-sub .sort b{color:var(--fg-dim);font-weight:500}
+  .sort-wrap{position:relative}
+  .upload-wrap{position:relative}
+  .upload-wrap[hidden]{display:none!important}
+  .upload-menu{right:0;left:auto;top:calc(100% + 7px);min-width:196px}
+  .upload-menu .menu-item{grid-template-columns:24px minmax(0,1fr);height:42px}
+  .upload-menu .menu-item .icon{color:var(--accent-hi)}
+  #uploadBtn .trigger-chevron{width:13px;height:13px;margin-left:2px;transition:transform .14s}
+  #uploadBtn[aria-expanded="true"] .trigger-chevron{transform:rotate(180deg)}
+  .toolbar-sub .sort{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 9px;height:30px;cursor:pointer}
+  .toolbar-sub .sort:hover,.toolbar-sub .sort[aria-expanded="true"]{background:var(--surface-2);border-color:var(--border-2)}
+  .toolbar-sub .sort b{min-width:30px;color:var(--fg-dim);font-weight:500;text-align:left}
+  .toolbar-sub .sort .trigger-chevron{width:13px;height:13px;transition:transform .14s}
+  .toolbar-sub .sort[aria-expanded="true"] .trigger-chevron{transform:rotate(180deg)}
+  .sort-menu{left:0;min-width:232px}
   .toolbar-sub .count{font-size:12px;color:var(--muted-2);margin-left:auto}
 
   /* file grid */
@@ -160,6 +170,7 @@
   .state.s-active{background:color-mix(in oklch,var(--accent) 18%,transparent);color:var(--accent-hi)}
   .state.s-done{background:color-mix(in oklch,var(--ok) 16%,transparent);color:var(--ok)}
   .state.s-paused{background:var(--surface-3);color:var(--muted)}
+  .state.s-failed{background:color-mix(in oklch,var(--danger) 14%,transparent);color:var(--danger)}
   .state.s-queued{background:color-mix(in oklch,var(--warn) 16%,transparent);color:var(--warn)}
   .state .blink{width:6px;height:6px;border-radius:99px;background:currentColor;animation:bk 1.1s infinite}
   @keyframes bk{50%{opacity:.25}}
@@ -173,14 +184,15 @@
   .mini-btn .icon{width:14px;height:14px}
 
   /* global transfer float */
-  .transfer-float-chip{position:fixed;right:10px;bottom:10px;z-index:720;width:54px;height:52px;border-radius:14px;background:#f4f6fa;border:1px solid #dde3ed;box-shadow:0 4px 12px rgba(20,29,43,.08);display:flex;align-items:center;justify-content:center;gap:3px;color:#5d6470;font-size:15px;font-weight:600}
-  .transfer-float-chip .icon{width:16px;height:16px;stroke-width:2}
-  .transfer-float-chip:hover{background:#eef3ff;border-color:#cdd9fb;color:#246cff}
-  .transfer-float{position:fixed;right:10px;bottom:10px;z-index:730;width:min(640px,calc(100vw - 20px));height:min(448px,calc(100vh - 28px));background:#fff;color:#171a21;border:1px solid #dfe4ec;border-radius:12px;box-shadow:0 10px 28px rgba(18,28,45,.12);display:grid;grid-template-rows:62px minmax(0,1fr)62px;overflow:hidden}
+  .transfer-float-chip{position:fixed;right:12px;bottom:12px;z-index:720;width:64px;height:64px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border-2);box-shadow:var(--shadow-pop);display:flex;align-items:center;justify-content:center;gap:6px;color:var(--fg-dim);font-size:14px;font-weight:650}
+  .transfer-float-chip .icon{width:24px;height:24px;stroke-width:1.9}
+  .transfer-float-chip:hover{background:var(--surface-3);border-color:var(--accent);color:var(--accent-hi)}
+  .transfer-float-chip:focus-visible,.tf-tab:focus-visible,.tf-head-btn:focus-visible,.tf-close:focus-visible,.tf-delete:focus-visible,.tf-caret:focus-visible,.tf-failed:focus-visible,.tf-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .transfer-float{position:fixed;right:12px;bottom:12px;z-index:730;width:min(680px,calc(100vw - 24px));height:min(520px,calc(100vh - 24px));background:var(--surface);color:var(--fg);border:1px solid var(--border-2);border-radius:16px;box-shadow:var(--shadow-pop);display:grid;grid-template-rows:68px minmax(0,1fr)68px;overflow:hidden}
   .transfer-float[hidden],.transfer-float-chip[hidden]{display:none!important}
-  .tf-head{display:flex;align-items:center;gap:12px;padding:0 26px;background:#fff}.tf-head h2{font-size:16px;font-weight:700;letter-spacing:0;color:#0d1118}.tf-head .grow{flex:1}.tf-close{display:none}.tf-delete{height:30px;padding:0 8px;border-radius:7px;color:#111720;font-size:13px}.tf-delete:hover{background:#f1f3f7}
-  .tf-body{min-height:0;overflow:auto;background:#fff}.tf-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#1e222b;font-size:14px}.tf-empty-art{width:174px;height:118px;margin-bottom:10px;display:grid;place-items:center;color:#d9e0eb;background:radial-gradient(72px 22px at 50% 78%,#f1f4f9 0,#f1f4f9 68%,transparent 70%)}.tf-empty-art .icon{width:54px;height:54px;stroke-width:1.4}.tf-list{padding:0 18px 10px}.tf-row{display:grid;grid-template-columns:40px minmax(0,1fr)34px;gap:10px;align-items:center;min-height:68px;padding:8px 8px;border-radius:8px}.tf-row:hover{background:#f7f8fb}.tf-ava{width:30px;height:30px;border-radius:7px;background:#fff4d9;color:#f1a51d;display:grid;place-items:center;position:relative}.tf-ava.down::after{content:"BT";position:absolute;right:2px;bottom:2px;font-size:7px;font-weight:700;color:#f1a51d;line-height:1}.tf-ava.up{background:#eaf1ff;color:#246cff}.tf-ava .icon{width:22px;height:22px;stroke-width:1.7}.tf-main{min-width:0}.tf-name{font-size:13px;font-weight:500;color:#20242c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tf-detail{font-size:12px;color:#6d7480;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tf-tail{justify-self:end;color:#626a75;display:grid;place-items:center}.tf-tail .icon{width:20px;height:20px;stroke-width:1.8}.tf-state{font-size:11px;color:#687180;white-space:nowrap}.tf-row .progress{max-width:none;margin-top:7px;height:3px;background:#edf1f6}.tf-row .progress i{background:#3578ff}
-  .tf-tabs{height:62px;background:#f4f5f8;border-top:1px solid #edf0f4;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 18px}.tf-tab{height:34px;min-width:66px;border-radius:7px;display:flex;align-items:center;justify-content:center;gap:8px;color:#4f5865;font-size:13px;font-weight:500}.tf-tab .icon{width:19px;height:19px;stroke-width:2}.tf-tab.active{background:#e0e9ff;color:#246cff}.tf-caret{width:30px;height:34px;border-radius:7px;color:#626b77;font-size:20px;line-height:1}.tf-caret:hover{background:#e8ebf1}
+  .tf-head{display:flex;align-items:center;gap:8px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--border)}.tf-head h2{font-size:17px;font-weight:700;letter-spacing:0;color:var(--fg)}.tf-head .grow{flex:1}.tf-head-btn,.tf-close{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:var(--muted)}.tf-head-btn:hover,.tf-close:hover{background:var(--surface-2);color:var(--fg)}.tf-head-btn .icon,.tf-close .icon{width:21px;height:21px}.tf-delete{height:38px;padding:0 11px;border-radius:9px;color:var(--fg-dim);font-size:13px;display:flex;align-items:center;gap:7px}.tf-delete .icon{width:20px;height:20px}.tf-delete:hover:not(:disabled){background:var(--surface-2);color:var(--danger)}.tf-delete:disabled,.tf-head-btn:disabled{opacity:.45;cursor:default}
+  .tf-body{min-height:0;overflow:auto;background:var(--surface)}.tf-empty{height:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--fg-dim);font-size:14px}.tf-empty-art{width:190px;height:130px;margin-bottom:12px;display:grid;place-items:center;color:var(--muted-2);background:radial-gradient(78px 24px at 50% 80%,var(--surface-2) 0,var(--surface-2) 68%,transparent 70%)}.tf-empty-art .icon{width:62px;height:62px;stroke-width:1.35}.tf-list{padding:8px 18px 14px}.tf-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:74px;padding:9px 10px;border-radius:10px}.tf-row:hover{background:var(--surface-2)}.tf-ava{width:38px;height:38px;border-radius:10px;background:color-mix(in oklch,var(--warn) 14%,var(--surface));color:var(--warn);display:grid;place-items:center;position:relative}.tf-ava.cloud::after{content:"BT";position:absolute;right:3px;bottom:2px;font-size:7px;font-weight:750;color:currentColor;line-height:1}.tf-ava.up{background:var(--accent-soft);color:var(--accent-hi)}.tf-ava.down{background:color-mix(in oklch,var(--ok) 14%,var(--surface));color:var(--ok)}.tf-ava .icon{width:24px;height:24px;stroke-width:1.75}.tf-main{min-width:0}.tf-name{font-size:13.5px;font-weight:550;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tf-detail{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tf-state{font-size:11px;color:var(--muted);margin-left:8px;white-space:nowrap}.tf-state.s-active{color:var(--accent-hi)}.tf-state.s-failed{color:var(--danger)}.tf-state.s-done{color:var(--ok)}.tf-row .progress{max-width:none;margin-top:8px;height:4px;background:var(--surface-3)}.tf-row .progress i{background:var(--accent)}.tf-error{min-height:40px;padding:8px 22px;color:var(--danger);font-size:12px;display:flex;align-items:center;gap:8px}.tf-error .icon{width:18px;height:18px;flex:none}.tf-failed,.tf-more{width:100%;min-height:44px;border-radius:9px;display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--fg-dim);text-align:left}.tf-failed:hover,.tf-more:hover{background:var(--surface-2);color:var(--fg)}.tf-failed .icon,.tf-more .icon{width:20px;height:20px}.tf-failed .icon:last-child{margin-left:auto}.tf-more{justify-content:center;margin-top:8px;color:var(--accent-hi)}
+  .tf-tabs{height:68px;background:var(--surface-2);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 18px}.tf-tab{height:42px;min-width:82px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--fg-dim);font-size:13px;font-weight:550}.tf-tab .icon{width:23px;height:23px;stroke-width:1.9}.tf-tab.active{background:var(--accent-soft);color:var(--accent-hi)}.tf-caret{width:42px;height:42px;border-radius:9px;color:var(--fg-dim);display:grid;place-items:center}.tf-caret .icon{width:22px;height:22px}.tf-caret:hover{background:var(--surface-3);color:var(--fg)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
   .share-tabs{display:flex;gap:4px;margin:16px 22px 0;border-bottom:1px solid var(--border)}
   .share-tabs button{padding:10px 4px;font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500;cursor:pointer}
@@ -211,6 +223,11 @@
   .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .cloud-dialog{width:min(640px,94vw);border:1px solid var(--border-2);border-radius:16px;background:var(--surface);color:var(--fg);box-shadow:var(--shadow-pop);overflow:hidden}
+  .cloud-head{display:flex;align-items:center;padding:26px 32px 16px}.cloud-head h2{font-size:18px;font-weight:650}.cloud-head .grow{flex:1}.cloud-x{width:36px;height:36px;border-radius:8px;color:var(--muted);display:grid;place-items:center}.cloud-x .icon{width:20px;height:20px}.cloud-x:hover:not(:disabled){background:var(--surface-2);color:var(--fg)}
+  .cloud-body{padding:0 32px}.cloud-body textarea{display:block;width:100%;height:184px;resize:none;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--fg);padding:13px 15px;font:14px/1.55 var(--font);outline:0}.cloud-body textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.cloud-body textarea::placeholder{color:var(--muted)}
+  .cloud-destination{display:flex;align-items:center;gap:8px;min-height:48px;font-size:13px;color:var(--fg-dim)}.cloud-destination .folder-mark{color:var(--warn)}.cloud-destination .folder-mark .icon{width:18px;height:18px;fill:currentColor;stroke:currentColor}.cloud-destination .help{width:16px;height:16px;border:1px solid var(--border-2);border-radius:50%;display:grid;place-items:center;font-size:10px;color:var(--muted)}.cloud-change{min-height:36px;padding:0 4px;color:var(--accent-hi);font-weight:500}.cloud-change:hover{text-decoration:underline}
+  .cloud-summary{min-height:20px;color:var(--danger);font-size:12px;padding-bottom:4px}.cloud-foot{display:flex;align-items:center;gap:12px;padding:16px 32px 26px}.cloud-foot .torrent-create{min-height:38px;padding:0 4px;color:var(--accent-hi);font-size:13px}.cloud-foot .torrent-create:hover:not(:disabled){text-decoration:underline}.cloud-foot .grow{flex:1}.cloud-cancel{height:38px;padding:0 18px;border-radius:7px;color:var(--fg-dim)}.cloud-cancel:hover:not(:disabled){background:var(--surface-2);color:var(--fg)}.cloud-submit{height:38px;padding:0 18px;border-radius:7px;background:var(--accent);color:var(--fg);font-weight:600}.cloud-submit:hover:not(:disabled){background:var(--accent-hi)}.cloud-x:focus-visible,.cloud-change:focus-visible,.torrent-create:focus-visible,.cloud-cancel:focus-visible,.cloud-submit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.cloud-submit:disabled,.cloud-cancel:disabled,.torrent-create:disabled,.cloud-x:disabled{opacity:.48;cursor:default}
 
   /* player overlay — immersive media player */
   .player{position:fixed;inset:0;z-index:700;background:#04050a;display:none}
@@ -309,6 +326,7 @@
     .nav-item{justify-content:center;gap:0;padding:11px 0;font-size:0}
     .nav-item .badge{position:absolute;top:0;right:6px;margin:0;font-size:10px;line-height:1;padding:1px 5px}
     .nav-item.active::before{left:-8px}
+    .cloud-action{height:40px;padding:0;font-size:0}.cloud-action span{display:none}
     .vip{justify-content:center}
     .vip .pill{width:38px;height:38px;justify-content:center;padding:0;font-size:0}
     .vip .pill .icon{width:18px!important;height:18px!important}
@@ -320,8 +338,6 @@
   }
   @media (max-width:920px){
     .search{width:168px}
-    .quota-chip .meter{display:none}
-    .quota-chip b{font-size:11px}
     .list-head,.list-row{grid-template-columns:1fr 86px 104px 36px;gap:10px}
     .list-head span:nth-child(4),.list-row .lc4{display:none}
   }
@@ -363,6 +379,8 @@
 <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 12h6l2 3h2l2-3h6"/><path d="M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
 <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.3A3.5 3.5 0 0 1 18 18z"/></symbol>
 <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M7 11l5 5 5-5"/></symbol>
+<symbol id="i-transfer" viewBox="0 0 24 24"><path d="M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4"/></symbol>
+<symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l3 2"/></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
@@ -383,6 +401,7 @@
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="brand"><span class="mark"><svg class="icon"><use href="#i-cloud"/></svg></span><span class="name">Pik<b>Pak</b></span></div>
+    <button class="cloud-action" id="cloudDownloadAction" title="云下载" aria-label="云下载"><svg class="icon"><use href="#i-link"/></svg><span>云下载</span></button>
     <nav class="primary-nav" aria-label="主导航">
       <button class="nav-item active" data-nav="files" title="全部文件"><svg class="icon"><use href="#i-folder"/></svg>全部文件</button>
       <button class="nav-item" data-nav="recent" title="最近添加"><svg class="icon"><use href="#i-folder-plus"/></svg>最近添加</button>
@@ -408,12 +427,20 @@
   <section class="main">
     <header class="topbar">
       <button class="iconbtn" id="upBtn" title="返回上一级" disabled><svg class="icon"><use href="#i-up"/></svg></button>
-      <nav class="crumb" id="crumb"></nav>
+      <div class="crumb-wrap" id="crumbWrap">
+        <nav class="crumb" id="crumb" aria-label="当前目录层级"></nav>
+        <div class="browser-menu crumb-menu" id="crumbMenu" role="menu" aria-label="隐藏的上级目录" hidden></div>
+      </div>
       <div class="grow"></div>
       <label class="search" id="searchWrap"><svg class="icon icon-sm"><use href="#i-search"/></svg><input id="searchInput" placeholder="搜索全部云端文件…" /><span class="esc" id="searchClear" hidden>清除</span></label>
-      <div class="quota-chip"><svg class="icon icon-sm"><use href="#i-cloud"/></svg><span class="meter"><i id="topQuotaBar"></i></span><b id="topQuotaText">— / —</b></div>
       <button class="btn" id="newFolderBtn"><svg class="icon"><use href="#i-folder-plus"/></svg>新建文件夹</button>
-      <button class="btn primary" id="uploadBtn"><svg class="icon"><use href="#i-upload"/></svg>上传</button>
+      <div class="upload-wrap" id="uploadWrap">
+        <button class="btn primary" id="uploadBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="icon"><use href="#i-upload"/></svg>上传<svg class="icon trigger-chevron"><use href="#i-chev-down"/></svg></button>
+        <div class="browser-menu upload-menu" id="uploadMenu" role="menu" aria-label="上传方式" hidden>
+          <button class="menu-item" id="uploadFilesOption" type="button" role="menuitem" data-upload-kind="files"><svg class="icon"><use href="#i-upload"/></svg><span class="menu-label">上传文件</span></button>
+          <button class="menu-item" id="uploadFolderOption" type="button" role="menuitem" data-upload-kind="folder"><svg class="icon"><use href="#i-folder-plus"/></svg><span class="menu-label">上传文件夹</span></button>
+        </div>
+      </div>
       <button class="iconbtn" id="refreshBtn" title="刷新"><svg class="icon"><use href="#i-refresh"/></svg></button>
     </header>
     <div class="content" id="content">
@@ -421,7 +448,10 @@
       <div class="panel active" id="panel-files">
         <div class="toolbar-sub">
           <div class="seg" id="viewSeg"><button class="active" data-view="grid" title="网格视图"><svg class="icon"><use href="#i-grid"/></svg></button><button data-view="list" title="列表视图"><svg class="icon"><use href="#i-list"/></svg></button></div>
-          <div class="sort" id="sortBtn"><svg class="icon icon-sm"><use href="#i-arrow-down"/></svg>排序：<b id="sortLabel">修改时间</b></div>
+          <div class="sort-wrap" id="sortWrap">
+            <button class="sort" id="sortBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="icon icon-sm"><use href="#i-history"/></svg><b id="sortLabel">更新</b><svg class="icon trigger-chevron"><use href="#i-chev-down"/></svg></button>
+            <div class="browser-menu sort-menu" id="sortMenu" role="menu" aria-label="排序选项" hidden></div>
+          </div>
           <span class="count" id="searchIndexStatus">全局索引：读取中</span>
           <button class="btn" id="searchRebuildBtn" type="button">重建索引</button>
           <button class="btn ghost" id="searchCancelBtn" type="button" hidden>取消索引</button>
@@ -446,7 +476,6 @@
         <div class="transfer-pane" style="padding:6px 22px 24px" id="transfersArea"></div>
         <div id="tasksPane" hidden>
           <div class="page-head" style="padding-top:12px"><div><div class="sub">通过磁力链接或 HTTP 链接离线下载到云端</div></div><div class="grow"></div><button class="btn" id="clearTasksBtn"><svg class="icon"><use href="#i-check"/></svg>清除已完成</button><button class="iconbtn" id="refreshTasksBtn" title="刷新"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
-          <div class="task-add"><svg class="icon" style="margin-left:6px;color:var(--muted)"><use href="#i-magnet"/></svg><input id="taskInput" placeholder="magnet:?xt=... 或 https://..." /><button class="btn primary" id="addTaskBtn"><svg class="icon"><use href="#i-plus"/></svg>添加</button></div>
           <div style="padding:6px 22px 24px" id="tasksArea"></div>
         </div>
       </div>
@@ -468,15 +497,15 @@
 </div>
 
 <!-- GLOBAL TRANSFER FLOAT -->
-<button class="transfer-float-chip" id="transferFloatChip" title="传输"><span id="transferFloatChipCount">0</span><svg class="icon icon-sm"><use href="#i-arrow-down"/></svg></button>
+<button class="transfer-float-chip" id="transferFloatChip" title="打开传输中心" aria-label="打开传输中心"><span id="transferFloatChipCount">0</span><svg class="icon"><use href="#i-transfer"/></svg></button>
 <section class="transfer-float" id="transferFloat" hidden>
-  <header class="tf-head"><h2 id="transferFloatTitle">Cloud Download</h2><span class="grow"></span><button class="tf-delete" id="transferFloatDelete" hidden>Delete All</button><button class="tf-close" id="transferFloatClose" title="收起">×</button></header>
+  <header class="tf-head"><h2 id="transferFloatTitle">云下载</h2><span class="grow"></span><button class="tf-head-btn" id="transferFloatRefresh" title="刷新" aria-label="刷新传输中心"><svg class="icon"><use href="#i-refresh"/></svg></button><button class="tf-delete" id="transferFloatDelete" hidden><svg class="icon"><use href="#i-trash"/></svg>全部删除</button><button class="tf-close" id="transferFloatClose" title="收起" aria-label="收起传输中心"><svg class="icon"><use href="#i-x"/></svg></button></header>
   <div class="tf-body" id="transferFloatBody"></div>
   <footer class="tf-tabs">
-    <button class="tf-tab active" data-transfer-float-tab="down"><svg class="icon"><use href="#i-cloud"/></svg><span id="tfDownCount">0</span></button>
-    <button class="tf-tab" data-transfer-float-tab="up"><svg class="icon"><use href="#i-upload"/></svg><span id="tfUpCount">0</span></button>
-    <button class="tf-tab" data-transfer-float-tab="done"><svg class="icon"><use href="#i-check"/></svg><span id="tfDoneCount">0</span></button>
-    <button class="tf-caret" id="transferFloatCollapse" title="收起">⌄</button>
+    <button class="tf-tab active" data-transfer-float-tab="cloud" title="云下载" aria-label="云下载"><svg class="icon"><use href="#i-link"/></svg><span id="tfDownCount">0</span><span class="sr-only">云下载</span></button>
+    <button class="tf-tab" data-transfer-float-tab="upload" title="本地上传" aria-label="本地上传"><svg class="icon"><use href="#i-upload"/></svg><span id="tfUpCount">0</span><span class="sr-only">本地上传</span></button>
+    <button class="tf-tab" data-transfer-float-tab="completed" title="传输完成" aria-label="传输完成"><svg class="icon"><use href="#i-check"/></svg><span id="tfDoneCount">0</span><span class="sr-only">传输完成</span></button>
+    <button class="tf-caret" id="transferFloatCollapse" title="收起" aria-label="收起传输中心"><svg class="icon"><use href="#i-chev-down"/></svg></button>
   </footer>
 </section>
 
@@ -487,6 +516,7 @@
 <div class="overlay" id="dlg-newfolder"><div class="dialog"><div class="dh"><h2>新建文件夹</h2><p>将在当前位置创建文件夹</p></div><div class="db"><div class="field"><label>文件夹名称</label><input id="nfName" placeholder="未命名文件夹" /></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="nfCreate">创建</button></div></div></div></div>
 <div class="overlay" id="dlg-rename"><div class="dialog"><div class="dh"><h2>重命名</h2></div><div class="db"><div class="field"><label>名称</label><input id="rnName" /></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="rnSave">保存</button></div></div></div></div>
 <div class="overlay" id="dlg-share"><div class="dialog"><div class="dh"><h2>创建分享</h2><p>为所选文件生成分享链接</p></div><div class="db"><div class="row2"><div class="field"><label>提取码（可选）</label><input id="shPass" placeholder="留空则公开" /></div><div class="field"><label>有效期（天）</label><input id="shExpire" value="7" /></div></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="shCreate">创建分享</button></div></div></div></div>
+<div class="overlay" id="dlg-cloud-download"><div class="cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudDialogTitle"><div class="cloud-head"><h2 id="cloudDialogTitle">创建云下载任务</h2><span class="grow"></span><button class="cloud-x" id="cloudClose" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button></div><div class="cloud-body"><textarea id="cloudLinks" aria-label="云下载链接" placeholder="支持链接格式：&#10;- 各种下载链接，如 magnet。&#10;- YouTube、X（Twitter）、TikTok、Facebook 等分享链接。&#10;通过换行可一次性添加多条链接。"></textarea><div class="cloud-destination"><span>文件将被保存至：</span><span class="folder-mark"><svg class="icon"><use href="#i-folder"/></svg></span><strong id="cloudDestinationName">默认文件夹</strong><span class="help" title="可选择云盘中的目标文件夹">?</span><button class="cloud-change" id="cloudChangeDestination">修改</button></div><div class="cloud-summary" id="cloudSummary" role="status"></div></div><div class="cloud-foot"><button class="torrent-create" id="cloudTorrentCreate">通过 Torrent 创建</button><span class="grow"></span><button class="cloud-cancel" id="cloudCancel">取消</button><button class="cloud-submit" id="cloudSubmit">＋ 立即创建</button></div></div></div>
 <div class="overlay" id="dlg-move"><div class="dialog wide"><div class="dh"><h2 id="moveTitle">移动到…</h2><p id="moveSub">选择目标文件夹</p></div><div class="db"><div class="field"><label>目标文件夹</label><select id="moveDest"><option value="">我的文件（根目录）</option></select></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="moveConfirm">确定</button></div></div></div></div>
 <div class="overlay" id="dlg-preview"><div class="dialog wide"><div class="dh" style="padding-bottom:0"><h2 id="pvTitle">预览</h2></div><div class="db"><div class="preview-tools"><span id="pvMeta">图片 · 1.2 MB</span><span class="grow"></span><button class="iconbtn" id="pvZoomOut"><svg class="icon icon-sm"><use href="#i-zoom-in"/></svg></button><span id="pvScale" style="font:600 11px var(--mono);width:48px;text-align:center">100%</span><button class="iconbtn" id="pvZoomIn"><svg class="icon icon-sm"><use href="#i-zoom-in"/></svg></button><button class="mini-btn" id="pvReset">100%</button></div><div class="preview-stage"><div class="pvph" id="pvEmpty"><svg class="icon"><use href="#i-image"/></svg></div></div><div class="dialog-actions" style="padding-top:16px"><button class="btn" data-close>关闭</button><button class="btn primary" id="pvDl"><svg class="icon"><use href="#i-download"/></svg>下载</button></div></div></div></div>
 
@@ -572,6 +602,8 @@
   </div>
 </div>
 <script src="request-state.js"></script>
+<script src="transfer-center-state.js"></script>
+<script src="file-browser-controls-state.js"></script>
 <script src="bridge.js"></script>
 </body>
 </html>

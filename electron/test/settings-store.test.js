@@ -57,3 +57,12 @@ test('SettingsStore rejects unknown preferences', () => {
   const store = new SettingsStore(file)
   assert.throws(() => store.setPreference('surprise', true), /unknown setting/)
 })
+
+test('SettingsStore bounds theme preferences to the supported global modes', () => {
+  const file = tempFile('settings.json')
+  const store = new SettingsStore(file)
+
+  assert.strictEqual(store.setPreference('theme', 'system').theme, 'system')
+  assert.strictEqual(store.setPreference('theme', 'sepia').theme, 'dark')
+  assert.strictEqual(new SettingsStore(file).preferences().theme, 'dark')
+})

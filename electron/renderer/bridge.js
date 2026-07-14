@@ -5,6 +5,26 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
   const icon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`
   const { responseIsCurrent, uniqueNewFiles } = window.PikPakRequestState
+  const {
+    classifyCloudTask,
+    buildTransferCenterModel,
+    mergeActiveCloudSnapshot,
+    visibleTransferRows,
+    nextTransferRowLimit,
+  } = window.PikPakTransferCenterState
+  const {
+    SORT_OPTIONS,
+    splitBreadcrumbs,
+    sortFiles,
+  } = window.PikPakFileBrowserControlsState
+  const SORT_OPTION_ICONS = {
+    nameAsc: 'arrow-down',
+    nameDesc: 'up',
+    modifiedDesc: 'history',
+    modifiedAsc: 'clock',
+    sizeDesc: 'download',
+    sizeAsc: 'upload',
+  }
   const PRIMARY_MODES = new Set(['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred'])
   const MODE_LABELS = {
     files: '全部文件', recent: '最近添加', trash: '回收站', shares: '我的分享',
@@ -43,12 +63,30 @@
     fileRequestGeneration: 0,
     filePageInFlight: '',
     shareRequestGeneration: 0,
-    sort: 'modified',
+    sortOrder: 'modifiedDesc',
+    folderFirst: true,
+    crumbMenuOpen: false,
+    sortMenuOpen: false,
+    uploadMenuOpen: false,
+    uploadBusy: false,
     busy: false,
     transferFloatOpen: false,
-    transferFloatTab: 'down',
+    transferFloatTab: 'cloud',
+    transferFloatLimits: { cloud: 100, upload: 100, completed: 100 },
+    transferFloatClearBusy: false,
+    taskRefreshGeneration: 0,
+    taskRefreshInFlight: null,
+    taskRefreshKind: '',
+    taskRefreshPendingFull: false,
+    taskRefreshLoaded: false,
+    taskRefreshError: '',
+    taskPollTimer: null,
     transferTab: 'downloads',
     openedShare: null,
+    cloudDialog: {
+      busy: false,
+      destination: { id: '', name: '默认文件夹', path: '默认文件夹' },
+    },
    player: {
       file: null,
       media: null,
@@ -104,10 +142,11 @@
 
   function setBusy(on) {
     state.busy = on
-    for (const id of ['refreshBtn', 'newFolderBtn', 'addTaskBtn', 'refreshTasksBtn', 'refreshSharesBtn']) {
+    for (const id of ['refreshBtn', 'newFolderBtn', 'refreshTasksBtn', 'refreshSharesBtn']) {
       const el = $('#' + id)
       if (el) el.disabled = on
     }
+    syncFileBrowserMenus()
   }
 
   function normalizeFile(file) {
@@ -228,9 +267,6 @@
         : (info.vipActive ? 'VIP 已开通' : '容量信息暂不可用')
     }
     setWidth($('#sidebarStorageBar'), ratio * 100)
-    setWidth($('#topQuotaBar'), ratio * 100)
-    const topQuotaText = $('#topQuotaText')
-    if (topQuotaText) topQuotaText.textContent = `${usedText} / ${totalText}`
     const vipPill = $('#sidebarVipPill')
     if (vipPill) {
       let textNode = Array.from(vipPill.childNodes).find((node) => node.nodeType === 3)
@@ -265,12 +301,7 @@
     let out = state.files
     // Search is authoritative only from the last complete global-index generation.
     if (q) out = Array.isArray(state.searchResults) ? state.searchResults : []
-    return out.slice().sort((a, b) => {
-      if (isFolder(a) !== isFolder(b)) return isFolder(a) ? -1 : 1
-      if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN')
-      if (state.sort === 'size') return (b.size || 0) - (a.size || 0)
-      return (b.modified || 0) - (a.modified || 0)
-    })
+    return sortFiles(out, { order: state.sortOrder, folderFirst: state.folderFirst })
   }
 
   function activeList() {
@@ -343,25 +374,112 @@
     return `<div class="empty">${icon(iconId, 'icon eic')}<h3>${esc(title)}</h3><p>${esc(body)}</p></div>`
   }
 
+  function syncFileBrowserMenus() {
+    const crumbButton = $('#crumbCollapseBtn')
+    const crumbMenu = $('#crumbMenu')
+    const sortButton = $('#sortBtn')
+    const sortMenu = $('#sortMenu')
+    const uploadButton = $('#uploadBtn')
+    const uploadMenu = $('#uploadMenu')
+    const crumbOpen = state.mode === 'files' && state.crumbMenuOpen && !!crumbButton
+    const sortOpen = state.mode === 'files' && state.sortMenuOpen && !!sortButton
+    const uploadOpen = state.mode === 'files' && state.uploadMenuOpen && !state.uploadBusy && !!uploadButton
+    if (crumbButton) crumbButton.setAttribute('aria-expanded', String(crumbOpen))
+    if (crumbMenu) crumbMenu.hidden = !crumbOpen
+    if (sortButton) sortButton.setAttribute('aria-expanded', String(sortOpen))
+    if (sortMenu) sortMenu.hidden = !sortOpen
+    if (uploadButton) {
+      uploadButton.setAttribute('aria-expanded', String(uploadOpen))
+      uploadButton.disabled = state.busy || state.uploadBusy
+    }
+    if (uploadMenu) uploadMenu.hidden = !uploadOpen
+  }
+
+  function closeFileBrowserMenus() {
+    state.crumbMenuOpen = false
+    state.sortMenuOpen = false
+    state.uploadMenuOpen = false
+    syncFileBrowserMenus()
+  }
+
+  function navigateToCrumb(index) {
+    const target = Number(index)
+    if (!Number.isInteger(target) || target < 0 || target >= state.crumbs.length - 1) return
+    closeFileBrowserMenus()
+    rememberFolderView()
+    state.crumbs = state.crumbs.slice(0, target + 1)
+    state.parentId = state.crumbs[state.crumbs.length - 1].id
+    state.selected = null
+    loadFiles({ preferCache: true })
+  }
+
   function renderCrumbs() {
     const node = $('#crumb')
-    if (!node) return
-    node.innerHTML = state.crumbs.map((c, i) => {
-      if (i === state.crumbs.length - 1) return `<span class="here">${esc(c.name)}</span>`
-      return `<a data-crumb="${i}">${esc(c.name)}</a><span class="sep">/</span>`
-    }).join('')
-    $$('[data-crumb]', node).forEach((a) => {
-      a.onclick = () => {
-        const idx = Number(a.dataset.crumb)
-        rememberFolderView()
-        state.crumbs = state.crumbs.slice(0, idx + 1)
-        state.parentId = state.crumbs[state.crumbs.length - 1].id
-        state.selected = null
-        loadFiles({ preferCache: true })
+    const menu = $('#crumbMenu')
+    if (!node || !menu) return
+    const { hidden, visible } = splitBreadcrumbs(state.crumbs)
+    if (!hidden.length) state.crumbMenuOpen = false
+    const visibleStart = state.crumbs.length - visible.length
+    const parts = []
+    if (hidden.length) {
+      parts.push(`<button class="crumb-collapse" id="crumbCollapseBtn" type="button" aria-haspopup="menu" aria-expanded="${state.crumbMenuOpen}" title="展开上级目录"><span aria-hidden="true">…</span>${icon('chev-down', 'icon trigger-chevron')}</button>`)
+      parts.push(icon('chev-r', 'icon sep'))
+    }
+    visible.forEach((crumb, offset) => {
+      const index = visibleStart + offset
+      const name = esc(crumb && crumb.name)
+      if (index === state.crumbs.length - 1) {
+        parts.push(`<span class="here" title="${name}" aria-current="page">${name}</span>`)
+      } else {
+        parts.push(`<button class="crumb-link" type="button" data-crumb="${index}" title="${name}">${name}</button>`)
+        parts.push(icon('chev-r', 'icon sep'))
       }
     })
+    node.innerHTML = parts.join('')
+    menu.innerHTML = hidden.map((crumb, index) => {
+      const name = esc(crumb && crumb.name)
+      return `<button class="menu-item" type="button" role="menuitem" data-crumb="${index}" title="${name}">${icon('folder')}<span class="menu-label">${name}</span><span class="menu-tail">${icon('chev-r')}</span></button>`
+    }).join('')
+    $$('[data-crumb]', $('#crumbWrap')).forEach((button) => {
+      button.onclick = () => navigateToCrumb(button.dataset.crumb)
+    })
+    const collapse = $('#crumbCollapseBtn')
+    if (collapse) collapse.onclick = () => {
+      state.crumbMenuOpen = !state.crumbMenuOpen
+      state.sortMenuOpen = false
+      state.uploadMenuOpen = false
+      syncFileBrowserMenus()
+    }
+    syncFileBrowserMenus()
     const up = $('#upBtn')
     if (up) up.disabled = state.mode !== 'files' || state.crumbs.length <= 1
+  }
+
+  function renderSortMenu() {
+    const menu = $('#sortMenu')
+    const label = $('#sortLabel')
+    if (!menu) return
+    const selected = SORT_OPTIONS.find((option) => option.key === state.sortOrder) || SORT_OPTIONS[2]
+    if (label) label.textContent = selected.label
+    menu.innerHTML = SORT_OPTIONS.map((option) => {
+      const active = option.key === selected.key
+      return `<button class="menu-item${active ? ' selected' : ''}" type="button" role="menuitemradio" aria-checked="${active}" data-sort-order="${option.key}">${icon(SORT_OPTION_ICONS[option.key])}<span class="menu-label">${esc(option.label)}</span><span class="menu-tail">${active ? icon('check') : ''}</span></button>`
+    }).join('') + `<div class="menu-divider" role="separator"></div><button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${state.folderFirst}" data-folder-first>${icon('folder')}<span class="menu-label">文件夹优先</span><span class="menu-tail"><span class="menu-switch${state.folderFirst ? ' on' : ''}" aria-hidden="true"></span></span></button>`
+    $$('[data-sort-order]', menu).forEach((button) => {
+      button.onclick = () => {
+        state.sortOrder = button.dataset.sortOrder
+        state.sortMenuOpen = false
+        renderSortMenu()
+        renderActiveFileSurface()
+      }
+    })
+    const folderFirst = $('[data-folder-first]', menu)
+    if (folderFirst) folderFirst.onclick = () => {
+      state.folderFirst = !state.folderFirst
+      renderSortMenu()
+      renderActiveFileSurface()
+    }
+    syncFileBrowserMenus()
   }
 
   function renderBadges() {
@@ -483,6 +601,7 @@
 
   function openFile(file) {
     if (isFolder(file)) {
+      closeFileBrowserMenus()
       if (state.mode === 'files') rememberFolderView()
       state.parentId = file.id
       state.crumbs = state.mode === 'files'
@@ -582,23 +701,28 @@
   }
 
   function taskPhase(task) {
-    const phase = (task.phase || '').toLowerCase()
-    if (phase.includes('complete') || phase.includes('success') || phase === 'done') return ['s-done', '已完成']
-    if (phase.includes('fail') || phase.includes('error')) return ['s-paused', '失败']
-    if (phase.includes('down') || phase.includes('running') || phase.includes('active')) return ['s-active', '下载中']
-    return ['s-queued', phase || '排队中']
+    const group = classifyCloudTask(task)
+    if (group === 'completed') return ['s-done', '已完成']
+    if (group === 'failed') return ['s-failed', '失败']
+    if (task.phase === 'PHASE_TYPE_PAUSED') return ['s-paused', '已暂停']
+    if (task.phase === 'PHASE_TYPE_RUNNING') return ['s-active', '下载中']
+    return ['s-queued', '排队中']
   }
 
   function renderTasks() {
     renderBadges()
     const area = $('#tasksArea')
     if (!area) return
-    if (state.busy) {
+    if (state.taskRefreshInFlight && !state.taskRefreshLoaded) {
       area.innerHTML = emptyHTML('magnet', '正在加载', '正在读取离线任务')
       return
     }
     if (!state.tasks.length) {
-      area.innerHTML = emptyHTML('magnet', '暂无离线任务', '添加链接后会显示在这里')
+      area.innerHTML = emptyHTML(
+        'magnet',
+        state.taskRefreshError ? '无法读取离线任务' : '暂无离线任务',
+        state.taskRefreshError || '添加链接后会显示在这里'
+      )
       return
     }
     area.innerHTML = state.tasks.map((task) => {
@@ -614,7 +738,7 @@
       </div>`
     }).join('')
     $$('[data-delete-task]', area).forEach((b) => {
-      b.onclick = () => runMutation(() => invoke('client', 'deleteTask', b.dataset.deleteTask), loadTasks, '已删除任务')
+      b.onclick = () => runMutation(() => invoke('cloud', 'deleteTask', b.dataset.deleteTask), loadTasks, '已删除任务')
     })
   }
 
@@ -732,57 +856,60 @@
     return parts.join(' · ')
   }
 
-  function transferFloatGroups() {
-    return {
-      down: state.transfers.filter((t) => t.direction !== 'up' && t.state !== 'finished'),
-      up: state.transfers.filter((t) => t.direction === 'up' && t.state !== 'finished'),
-      done: state.transfers.filter((t) => t.state === 'finished'),
-    }
-  }
-
   function transferFloatTitle(tab) {
-    if (tab === 'up') return 'Upload'
-    if (tab === 'done') return 'Transfer Complete'
-    return 'Cloud Download'
+    if (tab === 'upload') return '本地上传'
+    if (tab === 'completed') return '传输完成'
+    return '云下载'
   }
 
   function transferFloatEmpty(tab) {
-    if (tab === 'up') return ['upload', 'No Upload Task']
-    if (tab === 'done') return ['check', 'No Completed Transfer']
-    return ['cloud', 'No Cloud Download Task']
+    if (tab === 'upload') return ['upload', '暂无本地上传任务']
+    if (tab === 'completed') return ['check', '暂无传输完成记录']
+    return ['link', '暂无云下载任务']
   }
 
-  function transferFloatDetail(t, tab) {
-    const source = t.direction === 'up' ? 'Upload' : 'Cloud Download'
-    if (tab === 'done') {
-      return [t.size ? fmtSize(t.size) : '', source].filter(Boolean).join('  ')
-    }
-    return transferDetail(t) || source
+  function transferFloatRows(model, tab) {
+    if (tab === 'upload') return model.upload
+    if (tab === 'completed') return model.completed
+    return model.cloud
   }
 
-  function renderTransferFloatRows(items, tab) {
-    if (!items.length) {
-      const [emptyIcon, label] = transferFloatEmpty(tab)
-      return `<div class="tf-empty"><div class="tf-empty-art">${icon(emptyIcon)}</div><div>${esc(label)}</div></div>`
+  function clampTransferFloatLimits(model) {
+    for (const tab of ['cloud', 'upload', 'completed']) {
+      const rowCount = transferFloatRows(model, tab).length
+      const maximum = Math.max(100, rowCount)
+      state.transferFloatLimits[tab] = Math.max(100, Math.min(state.transferFloatLimits[tab], maximum))
     }
-    return `<div class="tf-list">${items.map((t) => {
-      const [cls, stateLabel] = transferStateMeta(t.state)
-      const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
-      const dirIcon = t.direction === 'up' ? 'upload' : 'folder'
-      const dirClass = t.direction === 'up' ? 'up' : 'down'
-      const detail = transferFloatDetail(t, tab)
-      const tail = tab === 'done'
-        ? `<span class="tf-tail">${icon('folder', 'icon icon-sm')}</span>`
-        : `<span class="tf-state">${esc(stateLabel)}</span>`
-      const progress = tab === 'done'
-        ? ''
-        : `<div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div>`
+  }
+
+  function transferFloatRowHtml(item, tab) {
+    if (tab === 'cloud') {
+      const [cls, label] = taskPhase(item)
+      const pct = Math.max(0, Math.min(100, Math.round((Number(item.progress) || 0) * 100)))
+      const detail = [item.size ? fmtSize(item.size) : '', label].filter(Boolean).join(' · ')
+      return `<div class="tf-row">
+        <span class="tf-ava cloud">${icon('magnet', 'icon icon-sm')}</span>
+        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || '排队中')}</div><div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
+        <span class="tf-state ${cls}">${esc(label)}</span>
+      </div>`
+    }
+    if (tab === 'completed') {
+      const dirIcon = item.kind === 'cloud' ? 'folder' : (item.direction === 'up' ? 'upload' : 'download')
+      const dirClass = item.kind === 'cloud' ? 'cloud' : (item.direction === 'up' ? 'up' : 'down')
+      const detail = [item.total ? fmtSize(item.total) : '', item.source].filter(Boolean).join(' · ')
       return `<div class="tf-row">
         <span class="tf-ava ${dirClass}">${icon(dirIcon, 'icon icon-sm')}</span>
-        <div class="tf-main"><div class="tf-name" title="${esc(t.name)}">${esc(t.name)}</div><div class="tf-detail">${esc(detail)}</div>${progress}</div>
-        ${tail}
+        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || '已完成')}</div></div>
+        <span class="tf-state s-done">已完成</span>
       </div>`
-    }).join('')}</div>`
+    }
+    const [cls, stateLabel] = transferStateMeta(item.state)
+    const pct = Math.max(0, Math.min(100, Math.round((item.progress || 0) * 100)))
+    return `<div class="tf-row">
+      <span class="tf-ava up">${icon('upload', 'icon icon-sm')}</span>
+      <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(transferDetail(item) || stateLabel)}</div><div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
+      <span class="tf-state ${cls}">${esc(stateLabel)}</span>
+    </div>`
   }
 
   function renderTransferFloat() {
@@ -791,24 +918,65 @@
     const panel = $('#transferFloat')
     const body = $('#transferFloatBody')
     const title = $('#transferFloatTitle')
-    const groups = transferFloatGroups()
-    const activeTotal = groups.down.length + groups.up.length
+    const model = buildTransferCenterModel(state.tasks, state.transfers)
+    clampTransferFloatLimits(model)
     if (chip) chip.hidden = state.transferFloatOpen
-    if (chipCount) chipCount.textContent = String(activeTotal || state.transfers.length || 0)
+    if (chipCount) chipCount.textContent = String(model.counts.chip)
     if (panel) panel.hidden = !state.transferFloatOpen
     if (!panel || !body) return
     const tab = state.transferFloatTab
+    const rows = transferFloatRows(model, tab)
+    const windowed = visibleTransferRows(rows, state.transferFloatLimits[tab])
     if (title) title.textContent = transferFloatTitle(tab)
     const del = $('#transferFloatDelete')
-    if (del) del.hidden = true
-    for (const [key, id] of Object.entries({ down: '#tfDownCount', up: '#tfUpCount', done: '#tfDoneCount' })) {
+    if (del) {
+      del.hidden = tab !== 'completed' || model.counts.completed === 0
+      del.disabled = state.transferFloatClearBusy
+    }
+    const refresh = $('#transferFloatRefresh')
+    if (refresh) {
+      const providerBusy = tab !== 'upload' && !!state.taskRefreshInFlight
+      refresh.disabled = providerBusy || state.busy || state.transferFloatClearBusy
+    }
+    for (const [key, id] of Object.entries({ cloud: '#tfDownCount', upload: '#tfUpCount', completed: '#tfDoneCount' })) {
       const el = $(id)
-      if (el) el.textContent = String(groups[key].length)
+      if (el) el.textContent = String(model.counts[key])
     }
     $$('[data-transfer-float-tab]').forEach((button) => {
       button.classList.toggle('active', button.dataset.transferFloatTab === tab)
+      button.setAttribute('aria-selected', button.dataset.transferFloatTab === tab ? 'true' : 'false')
     })
-    body.innerHTML = renderTransferFloatRows(groups[tab] || [], tab)
+    const fragments = []
+    if (state.taskRefreshError && (tab === 'cloud' || tab === 'completed')) {
+      fragments.push(`<div class="tf-error">${icon('x', 'icon icon-sm')}<span>${esc(state.taskRefreshError)}</span></div>`)
+    }
+    if (windowed.rows.length) {
+      fragments.push(`<div class="tf-list">${windowed.rows.map((item) => transferFloatRowHtml(item, tab)).join('')}</div>`)
+    } else if (!(tab === 'cloud' && model.counts.cloudFailed > 0)) {
+      const [emptyIcon, label] = transferFloatEmpty(tab)
+      fragments.push(`<div class="tf-empty"><div class="tf-empty-art">${icon(emptyIcon)}</div><div>${esc(label)}</div></div>`)
+    }
+    if (tab === 'cloud' && model.counts.cloudFailed > 0) {
+      fragments.push(`<button class="tf-failed" data-transfer-failed>${icon('more', 'icon icon-sm')}<span>更多失败任务（${model.counts.cloudFailed}）</span>${icon('chev-r', 'icon icon-sm')}</button>`)
+    }
+    if (windowed.hasMore) {
+      fragments.push(`<button class="tf-more" data-transfer-more>加载更多（${windowed.visible} / ${windowed.total}）</button>`)
+    }
+    body.innerHTML = fragments.join('')
+    const failed = $('[data-transfer-failed]', body)
+    if (failed) failed.onclick = () => {
+      state.transferFloatOpen = false
+      stopTaskPoll()
+      setMode('downloads')
+      state.transferTab = 'offline'
+      renderTransfers()
+      void loadTasks()
+    }
+    const more = $('[data-transfer-more]', body)
+    if (more) more.onclick = () => {
+      state.transferFloatLimits[tab] = nextTransferRowLimit(state.transferFloatLimits[tab], rows.length)
+      renderTransferFloat()
+    }
   }
 
   function renderTransfers() {
@@ -877,6 +1045,7 @@
 
   function setMode(mode) {
     const nextMode = PRIMARY_MODES.has(mode) ? mode : 'files'
+    closeFileBrowserMenus()
     if (state.mode === 'files' && (state.files.length || state.filesNextPage || state.folderViews.has(folderViewKey(state.parentId)))) {
       rememberFolderView()
     }
@@ -910,8 +1079,10 @@
     }
     const newFolder = $('#newFolderBtn')
     const upload = $('#uploadBtn')
+    const uploadWrap = $('#uploadWrap')
     if (newFolder) newFolder.hidden = nextMode !== 'files'
-    if (upload) upload.hidden = nextMode !== 'files'
+    if (uploadWrap) uploadWrap.hidden = nextMode !== 'files'
+    if (upload) upload.disabled = state.busy || state.uploadBusy
     if (nextMode === 'files') {
       if (state.query.trim()) runSearch(state.query)
       else loadFiles({ preferCache: true })
@@ -1024,6 +1195,75 @@
     } finally {
       if (state.filePageInFlight === requestToken) state.filePageInFlight = ''
     }
+  }
+
+  function uploadSummaryMessage(summary, fallback = '上传处理完成', includeFallback = false) {
+    const value = summary && typeof summary === 'object' ? summary : {}
+    const parts = []
+    if (Number(value.queuedFiles) > 0) parts.push(`已加入 ${Number(value.queuedFiles)} 个文件`)
+    if (Number(value.createdFolders) > 0) parts.push(`已创建 ${Number(value.createdFolders)} 个文件夹`)
+    if (Number(value.skippedEntries) > 0) parts.push(`跳过 ${Number(value.skippedEntries)} 项`)
+    if (Number(value.failedFiles) > 0) parts.push(`${Number(value.failedFiles)} 个文件失败`)
+    if (Number(value.failedFolders) > 0) parts.push(`${Number(value.failedFolders)} 个文件夹失败`)
+    const unattempted = Number(value.unattemptedFiles || 0) + Number(value.unattemptedFolders || 0)
+    if (unattempted > 0) parts.push(`${unattempted} 项未处理`)
+    if (!parts.length) return fallback
+    const detail = parts.join('，')
+    return includeFallback && fallback ? `${fallback}：${detail}` : detail
+  }
+
+  async function queueUploadSelection(kind) {
+    if (state.uploadBusy || state.mode !== 'files') return
+    state.uploadMenuOpen = false
+    state.uploadBusy = true
+    syncFileBrowserMenus()
+    try {
+      if (!window.pikpak || typeof window.pikpak.queueUploadSelection !== 'function') {
+        throw new Error('上传选择不可用')
+      }
+      const result = await window.pikpak.queueUploadSelection(kind, state.parentId)
+      const summary = result && (result.ok ? result.value : result.summary)
+      if (summary && summary.canceled) return
+
+      if (summary && Number(summary.createdFolders) > 0 && state.mode === 'files') {
+        await loadFiles({ force: true })
+      }
+      if (summary && Number(summary.queuedFiles) > 0) {
+        setMode('downloads')
+        state.transferTab = 'uploads'
+        renderTransfers()
+      }
+
+      if (!result || !result.ok) {
+        const reason = result && result.reason ? result.reason : '上传准备失败'
+        toast(uploadSummaryMessage(summary, reason, true), false)
+        return
+      }
+      const hasIssues = !!(summary && (summary.partial || summary.failedFiles || summary.failedFolders ||
+        summary.unattemptedFiles || summary.unattemptedFolders || summary.stopped))
+      toast(uploadSummaryMessage(summary), !hasIssues)
+    } catch (error) {
+      toast(error && error.message ? error.message : '上传准备失败', false)
+    } finally {
+      state.uploadBusy = false
+      syncFileBrowserMenus()
+    }
+  }
+
+  function focusUploadMenuItem(index) {
+    const items = $$('[data-upload-kind]', $('#uploadMenu'))
+    if (!items.length) return
+    const target = Math.max(0, Math.min(items.length - 1, Number(index) || 0))
+    items[target].focus()
+  }
+
+  function openUploadMenu(focusIndex = null) {
+    if (state.mode !== 'files' || state.uploadBusy || state.busy) return
+    state.crumbMenuOpen = false
+    state.sortMenuOpen = false
+    state.uploadMenuOpen = true
+    syncFileBrowserMenus()
+    if (focusIndex !== null) queueMicrotask(() => focusUploadMenuItem(focusIndex))
   }
 
   async function loadCollection(append = false) {
@@ -1214,19 +1454,118 @@
     }
   }
 
-  async function loadTasks() {
-    setBusy(true)
-    renderTasks()
-    try {
-      const data = await checked(() => invoke('client', 'listTasks'))
-      state.tasks = data.tasks || []
-    } catch (err) {
-      state.tasks = []
-      toast(err.message || String(err), false)
-    } finally {
-      setBusy(false)
-      renderTasks()
+  async function refreshCloudTasks(kind = 'full', options = {}) {
+    const requestKind = kind === 'active' ? 'active' : 'full'
+    if (state.taskRefreshInFlight) {
+      if (requestKind === 'full') state.taskRefreshPendingFull = true
+      return state.taskRefreshInFlight
     }
+
+    const generation = ++state.taskRefreshGeneration
+    state.taskRefreshKind = requestKind
+    if (requestKind === 'full') state.taskRefreshPendingFull = false
+    let requestPromise
+    requestPromise = (async () => {
+      try {
+        const data = requestKind === 'active'
+          ? await checked(() => invoke('cloud', 'listActiveTasks'))
+          : await checked(() => invoke('cloud', 'listTasks'))
+        if (generation !== state.taskRefreshGeneration) return false
+        const tasks = Array.isArray(data && data.tasks) ? data.tasks : []
+        if (requestKind === 'full') state.tasks = tasks
+        else {
+          const merged = mergeActiveCloudSnapshot(state.tasks, tasks)
+          state.tasks = merged.tasks
+          if (merged.disappeared) state.taskRefreshPendingFull = true
+        }
+        state.taskRefreshLoaded = true
+        state.taskRefreshError = ''
+        return true
+      } catch (err) {
+        if (generation === state.taskRefreshGeneration) {
+          state.taskRefreshError = err.message || String(err)
+          if (!options.silent) toast(state.taskRefreshError, false)
+        }
+        return false
+      } finally {
+        if (state.taskRefreshInFlight === requestPromise) {
+          state.taskRefreshInFlight = null
+          state.taskRefreshKind = ''
+        }
+        renderTasks()
+        renderTransferFloat()
+      }
+    })()
+    state.taskRefreshInFlight = requestPromise
+    renderTasks()
+    renderTransferFloat()
+    const succeeded = await requestPromise
+    if (state.taskRefreshPendingFull && !state.taskRefreshInFlight) {
+      state.taskRefreshPendingFull = false
+      return refreshCloudTasks('full', { silent: true })
+    }
+    return succeeded
+  }
+
+  function loadTasks() {
+    return refreshCloudTasks('full', { silent: false })
+  }
+
+  function stopTaskPoll() {
+    if (state.taskPollTimer) clearTimeout(state.taskPollTimer)
+    state.taskPollTimer = null
+  }
+
+  function invalidateActiveTaskRefresh() {
+    if (state.taskRefreshInFlight && state.taskRefreshKind === 'active') {
+      state.taskRefreshGeneration += 1
+    }
+  }
+
+  function syncTaskPoll() {
+    stopTaskPoll()
+    if (!state.transferFloatOpen || state.transferFloatTab !== 'cloud') return
+    state.taskPollTimer = setTimeout(async () => {
+      state.taskPollTimer = null
+      await refreshCloudTasks('active', { silent: true })
+      syncTaskPoll()
+    }, 10000)
+  }
+
+  async function clearTransferCompleted() {
+    if (state.transferFloatClearBusy) return
+    state.transferFloatClearBusy = true
+    let cloudCleared = false
+    renderTransferFloat()
+    try {
+      await checked(() => invoke('cloud', 'clearTasks'))
+      cloudCleared = true
+      await checked(() => invoke('transfers', 'clearFinished'))
+      await Promise.all([refreshCloudTasks('full', { silent: true }), loadTransfers()])
+      toast('已清除传输完成记录')
+    } catch (err) {
+      await Promise.allSettled([refreshCloudTasks('full', { silent: true }), loadTransfers()])
+      const message = err.message || String(err)
+      toast(cloudCleared ? `云下载完成记录已清除；本地完成记录清理失败：${message}` : message, false)
+    } finally {
+      state.transferFloatClearBusy = false
+      renderTransferFloat()
+    }
+  }
+
+  async function refreshSelectedTransferFloatTab() {
+    if (state.transferFloatClearBusy || state.busy) return
+    const tab = state.transferFloatTab
+    if (tab === 'upload') {
+      await loadTransfers()
+      return
+    }
+    if (state.taskRefreshInFlight) return
+    if (tab === 'completed') {
+      await Promise.all([refreshCloudTasks('full', { silent: false }), loadTransfers()])
+      return
+    }
+    await refreshCloudTasks('full', { silent: false })
   }
 
   async function loadShares() {
@@ -2018,7 +2357,134 @@
 
  function closeDialogs() {
    $$('.overlay').forEach((d) => d.classList.remove('show'))
- }
+  }
+
+  function defaultCloudDestination() {
+    if (state.mode === 'files' && !state.query.trim()) {
+      const crumbs = Array.isArray(state.crumbs) && state.crumbs.length
+        ? state.crumbs
+        : [{ id: '', name: '全部文件' }]
+      const current = crumbs[crumbs.length - 1]
+      return {
+        id: String(state.parentId || ''),
+        name: state.parentId ? String(current.name || '当前文件夹') : '默认文件夹',
+        path: state.parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : '默认文件夹',
+      }
+    }
+    return { id: '', name: '默认文件夹', path: '默认文件夹' }
+  }
+
+  function renderCloudDestination() {
+    const destination = state.cloudDialog.destination || defaultCloudDestination()
+    const name = $('#cloudDestinationName')
+    if (name) {
+      name.textContent = destination.name || '默认文件夹'
+      name.title = destination.path || destination.name || '默认文件夹'
+    }
+  }
+
+  function setCloudDialogBusy(busy) {
+    state.cloudDialog.busy = !!busy
+    for (const id of ['cloudClose', 'cloudCancel', 'cloudChangeDestination', 'cloudTorrentCreate', 'cloudSubmit']) {
+      const element = $('#' + id)
+      if (element) element.disabled = !!busy
+    }
+    const input = $('#cloudLinks')
+    if (input) input.readOnly = !!busy
+    const submit = $('#cloudSubmit')
+    if (submit) submit.textContent = busy ? '正在创建…' : '＋ 立即创建'
+  }
+
+  function openCloudDownloadDialog() {
+    state.cloudDialog.destination = defaultCloudDestination()
+    const input = $('#cloudLinks')
+    const summary = $('#cloudSummary')
+    if (input) input.value = ''
+    if (summary) summary.textContent = ''
+    renderCloudDestination()
+    setCloudDialogBusy(false)
+    openDialog('dlg-cloud-download')
+    setTimeout(() => input && input.focus(), 40)
+  }
+
+  function cloudLineSummary(result) {
+    const failed = (result.failedLines || []).map((entry) => Number(entry.line)).filter(Number.isFinite)
+    const unattempted = (result.unattemptedLines || []).map(Number).filter(Number.isFinite)
+    const parts = []
+    if (failed.length) parts.push(`第 ${failed.join('、')} 行失败`)
+    if (unattempted.length) parts.push(`第 ${unattempted.join('、')} 行未尝试`)
+    return parts.join('；') || '未创建云下载任务'
+  }
+
+  function remainingCloudLines(text, result) {
+    const wanted = new Set([
+      ...(result.failedLines || []).map((entry) => Number(entry.line)),
+      ...(result.unattemptedLines || []).map(Number),
+    ])
+    return String(text || '').split(/\r?\n/)
+      .filter((_line, index) => wanted.has(index + 1))
+      .join('\n')
+  }
+
+  async function handleCloudCreateResult(result, originalText, fromTorrent = false) {
+    const succeeded = Number(result && result.succeeded) || 0
+    const total = Number(result && result.total) || 0
+    const failed = Number(result && result.failed) || 0
+    const unattempted = Array.isArray(result && result.unattemptedLines) ? result.unattemptedLines.length : 0
+    if (succeeded > 0) await loadTasks()
+    if (succeeded > 0 && succeeded === total && failed === 0 && unattempted === 0) {
+      closeDialogs()
+      toast(succeeded > 1 ? `已创建 ${succeeded} 个云下载任务` : '已创建云下载任务')
+      return
+    }
+    const summary = $('#cloudSummary')
+    if (summary) summary.textContent = cloudLineSummary(result || {})
+    const input = $('#cloudLinks')
+    if (!fromTorrent && input && succeeded > 0) input.value = remainingCloudLines(originalText, result || {})
+  }
+
+  async function submitCloudLinks() {
+    if (state.cloudDialog.busy) return
+    const input = $('#cloudLinks')
+    const originalText = input ? input.value : ''
+    if (!originalText.trim()) {
+      const summary = $('#cloudSummary')
+      if (summary) summary.textContent = '请输入至少一条链接'
+      return
+    }
+    const summary = $('#cloudSummary')
+    if (summary) summary.textContent = ''
+    setCloudDialogBusy(true)
+    try {
+      const response = await invoke('cloud', 'createLinks', originalText, state.cloudDialog.destination.id)
+      if (!response || !response.ok) throw new Error((response && response.reason) || '创建云下载任务失败')
+      await handleCloudCreateResult(response.value || {}, originalText)
+    } catch (error) {
+      if (summary) summary.textContent = error.message || '创建云下载任务失败'
+    } finally {
+      setCloudDialogBusy(false)
+    }
+  }
+
+  async function submitCloudTorrent() {
+    if (state.cloudDialog.busy) return
+    const summary = $('#cloudSummary')
+    if (summary) summary.textContent = ''
+    setCloudDialogBusy(true)
+    try {
+      if (!window.pikpak || typeof window.pikpak.createCloudTaskFromTorrent !== 'function') {
+        throw new Error('Torrent 创建功能不可用')
+      }
+      const response = await window.pikpak.createCloudTaskFromTorrent(state.cloudDialog.destination.id)
+      if (!response || !response.ok) throw new Error((response && response.reason) || 'Torrent 创建失败')
+      if (response.value && response.value.cancelled) return
+      await handleCloudCreateResult(response.value || {}, '', true)
+    } catch (error) {
+      if (summary) summary.textContent = error.message || 'Torrent 创建失败'
+    } finally {
+      setCloudDialogBusy(false)
+    }
+  }
 
   function extractShareIdFromLink(text) {
     const trimmed = (text || '').trim()
@@ -2145,7 +2611,7 @@
   }
 
   // Folder picker owns navigation, breadcrumbs, pagination and request generation.
-  function pickFolder(title, excludedFolderId = '') {
+  function pickFolder(title, excludedFolderId = '', returnDetails = false) {
     return new Promise((resolve, reject) => {
       const titleEl = $('#folderPickTitle')
       if (titleEl) titleEl.textContent = title || '选择目标文件夹'
@@ -2167,6 +2633,19 @@
       }
       const done = (val) => { cleanup(); closeDialogs(); resolve(val) }
       const cancel = () => { cleanup(); closeDialogs(); reject(new Error('cancelled')) }
+      const folderDialog = $('#dlg-folder')
+      if (folderDialog) {
+        const previousBackdropHandler = folderDialog.onmousedown
+        const onFolderBackdrop = (event) => {
+          if (event.target === folderDialog) cancel()
+        }
+        folderDialog.onmousedown = onFolderBackdrop
+        closeClosers.push(() => {
+          if (folderDialog.onmousedown === onFolderBackdrop) {
+            folderDialog.onmousedown = previousBackdropHandler
+          }
+        })
+      }
       const renderPicker = () => {
         if (crumbEl) {
           crumbEl.innerHTML = crumbs.map((crumb, index) =>
@@ -2226,14 +2705,25 @@
           if (generation === requestGeneration) pageInFlight = ''
         }
       }
+      const selectedValue = () => returnDetails
+        ? {
+            id: parentId,
+            name: parentId ? crumbs[crumbs.length - 1].name : '默认文件夹',
+            path: parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : '默认文件夹',
+          }
+        : parentId
       const rootBtn = $('#folderPickRoot')
       if (rootBtn) {
-        const onRoot = () => done('')
+        const onRoot = () => {
+          parentId = ''
+          crumbs = [{ id: '', name: '我的文件' }]
+          done(selectedValue())
+        }
         rootBtn.onclick = onRoot
         closeClosers.push(() => { rootBtn.onclick = null })
       }
       if (currentBtn) {
-        currentBtn.onclick = () => done(parentId)
+        currentBtn.onclick = () => done(selectedValue())
         closeClosers.push(() => { currentBtn.onclick = null })
       }
       if (moreBtn) {
@@ -2410,6 +2900,10 @@
         const ctx = $('#ctx')
         if (ctx) ctx.classList.remove('show')
       }
+      if (!e.target.closest('#crumbWrap') && !e.target.closest('#sortWrap') && !e.target.closest('#uploadWrap')) closeFileBrowserMenus()
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeFileBrowserMenus()
     })
     $$('.nav-item[data-nav]').forEach((n) => {
       n.onclick = (e) => {
@@ -2419,11 +2913,7 @@
     })
     const up = $('#upBtn')
     if (up) up.onclick = () => {
-      if (state.crumbs.length <= 1) return
-      rememberFolderView()
-      state.crumbs.pop()
-      state.parentId = state.crumbs[state.crumbs.length - 1].id
-      loadFiles({ preferCache: true })
+      navigateToCrumb(state.crumbs.length - 2)
     }
     const refresh = $('#refreshBtn')
     if (refresh) refresh.onclick = () => {
@@ -2489,53 +2979,84 @@
     }
     const sort = $('#sortBtn')
     if (sort) sort.onclick = () => {
-      const choices = [
-        ['modified', '修改时间'],
-        ['name', '文件名'],
-        ['size', '大小'],
-      ]
-      const idx = choices.findIndex(([key]) => key === state.sort)
-      const next = choices[(idx + 1) % choices.length]
-      state.sort = next[0]
-      const label = $('#sortLabel')
-      if (label) label.textContent = next[1]
-      renderActiveFileSurface()
+      state.sortMenuOpen = !state.sortMenuOpen
+      state.crumbMenuOpen = false
+      state.uploadMenuOpen = false
+      syncFileBrowserMenus()
     }
+    renderSortMenu()
     const upload = $('#uploadBtn')
     if (upload) upload.onclick = () => {
-      runMutation(async () => {
-        const localPath = await checked(() => invoke('transfers', 'pickUploadFile'))
-        if (!localPath) return { ok: false, reason: '未选择上传文件' }
-        return invoke('transfers', 'uploadFile', localPath, state.parentId)
-      }, async () => {
-        await loadTransfers()
-        setMode('downloads')
-        state.transferTab = 'uploads'
-        renderTransfers()
-      }, '已加入上传队列')
+      if (state.uploadMenuOpen) closeFileBrowserMenus()
+      else openUploadMenu()
+    }
+    if (upload) upload.onkeydown = (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        openUploadMenu(event.key === 'ArrowDown' ? 0 : 1)
+      }
+    }
+    const uploadMenu = $('#uploadMenu')
+    if (uploadMenu) uploadMenu.onclick = (event) => {
+      const option = event.target.closest('[data-upload-kind]')
+      if (!option) return
+      void queueUploadSelection(option.dataset.uploadKind)
+    }
+    if (uploadMenu) uploadMenu.onkeydown = (event) => {
+      const items = $$('[data-upload-kind]', uploadMenu)
+      const index = items.indexOf(document.activeElement)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeFileBrowserMenus()
+        upload.focus()
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        event.preventDefault()
+        let next = index
+        if (event.key === 'Home') next = 0
+        else if (event.key === 'End') next = items.length - 1
+        else if (event.key === 'ArrowDown') next = (Math.max(0, index) + 1) % items.length
+        else next = (index <= 0 ? items.length : index) - 1
+        focusUploadMenuItem(next)
+      }
     }
     const transferFloatChip = $('#transferFloatChip')
     if (transferFloatChip) transferFloatChip.onclick = () => {
       state.transferFloatOpen = true
       renderTransferFloat()
+      syncTaskPoll()
+      void refreshCloudTasks('full', { silent: true })
     }
     const transferFloatClose = $('#transferFloatClose')
     if (transferFloatClose) transferFloatClose.onclick = () => {
       state.transferFloatOpen = false
+      stopTaskPoll()
+      invalidateActiveTaskRefresh()
       renderTransferFloat()
     }
     const transferFloatCollapse = $('#transferFloatCollapse')
     if (transferFloatCollapse) transferFloatCollapse.onclick = () => {
       state.transferFloatOpen = false
+      stopTaskPoll()
+      invalidateActiveTaskRefresh()
       renderTransferFloat()
     }
     $$('[data-transfer-float-tab]').forEach((button) => {
       button.onclick = () => {
-        state.transferFloatTab = button.dataset.transferFloatTab || 'down'
+        state.transferFloatTab = button.dataset.transferFloatTab || 'cloud'
+        state.transferFloatLimits[state.transferFloatTab] = 100
         state.transferFloatOpen = true
+        if (state.transferFloatTab !== 'cloud') invalidateActiveTaskRefresh()
         renderTransferFloat()
+        syncTaskPoll()
+        if (state.transferFloatTab === 'completed') void refreshCloudTasks('full', { silent: true })
       }
     })
+    const transferFloatRefresh = $('#transferFloatRefresh')
+    if (transferFloatRefresh) transferFloatRefresh.onclick = () => { void refreshSelectedTransferFloatTab() }
+    const transferFloatDelete = $('#transferFloatDelete')
+    if (transferFloatDelete) transferFloatDelete.onclick = clearTransferCompleted
+    const cloudAction = $('#cloudDownloadAction')
+    if (cloudAction) cloudAction.onclick = openCloudDownloadDialog
     $$('[data-transfer-tab]').forEach((button) => {
       button.onclick = () => {
         state.transferTab = button.dataset.transferTab || 'downloads'
@@ -2581,22 +3102,42 @@
       closeDialogs()
       runMutation(() => invoke('client', 'shareCreate', [file.id], pass, days), loadShares, '已创建分享')
     }
-    const addTask = $('#addTaskBtn')
-    if (addTask) addTask.onclick = () => {
-      const input = $('#taskInput')
-      const url = input && input.value.trim()
-      if (!url) return
-      input.value = ''
-      runMutation(() => invoke('client', 'offlineAdd', url, state.parentId), loadTasks, '已添加离线任务')
-    }
-    const taskInput = $('#taskInput')
-    if (taskInput) taskInput.onkeydown = (e) => {
-      if (e.key === 'Enter') addTask && addTask.click()
-    }
     const clearTasks = $('#clearTasksBtn')
-    if (clearTasks) clearTasks.onclick = () => runMutation(() => invoke('client', 'clearTasks'), loadTasks, '已清除任务')
+    if (clearTasks) clearTasks.onclick = () => runMutation(() => invoke('cloud', 'clearTasks'), loadTasks, '已清除任务')
     const refreshTasks = $('#refreshTasksBtn')
     if (refreshTasks) refreshTasks.onclick = loadTasks
+    const cloudSubmit = $('#cloudSubmit')
+    if (cloudSubmit) cloudSubmit.onclick = submitCloudLinks
+    const cloudTorrent = $('#cloudTorrentCreate')
+    if (cloudTorrent) cloudTorrent.onclick = submitCloudTorrent
+    const closeCloud = () => {
+      if (!state.cloudDialog.busy) closeDialogs()
+    }
+    const cloudCancel = $('#cloudCancel')
+    if (cloudCancel) cloudCancel.onclick = closeCloud
+    const cloudClose = $('#cloudClose')
+    if (cloudClose) cloudClose.onclick = closeCloud
+    const cloudLinks = $('#cloudLinks')
+    if (cloudLinks) cloudLinks.onkeydown = (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault()
+        submitCloudLinks()
+      }
+    }
+    const cloudChangeDestination = $('#cloudChangeDestination')
+    if (cloudChangeDestination) cloudChangeDestination.onclick = async () => {
+      if (state.cloudDialog.busy) return
+      const cloudOverlay = $('#dlg-cloud-download')
+      if (cloudOverlay) cloudOverlay.classList.remove('show')
+      try {
+        state.cloudDialog.destination = await pickFolder('选择云下载保存位置', '', true)
+        renderCloudDestination()
+      } catch (error) {
+        if (error && error.message !== 'cancelled') toast(error.message || String(error), false)
+      } finally {
+        openDialog('dlg-cloud-download')
+      }
+    }
     const refreshShares = $('#refreshSharesBtn')
     if (refreshShares) refreshShares.onclick = () => {
       const opened = state.openedShare
@@ -2660,7 +3201,9 @@
     })
     $$('.overlay').forEach((o) => {
       o.onmousedown = (e) => {
-        if (e.target === o) o.classList.remove('show')
+        if (e.target === o && !(o.id === 'dlg-cloud-download' && state.cloudDialog.busy)) {
+          o.classList.remove('show')
+        }
       }
     })
     bindPlayerControls()
@@ -2670,8 +3213,10 @@
     const ids = [
       'upBtn', 'refreshBtn', 'newFolderBtn', 'uploadBtn', 'nfCreate', 'nfName',
       'rnSave', 'rnName', 'shCreate', 'moveConfirm', 'searchInput', 'searchClear',
-      'viewSeg', 'sortBtn', 'addTaskBtn', 'taskInput', 'clearTasksBtn',
-     'refreshTasksBtn', 'refreshSharesBtn', 'openShareBtn', 'emptyTrashBtn',
+      'viewSeg', 'sortBtn', 'clearTasksBtn', 'cloudDownloadAction',
+      'refreshTasksBtn', 'refreshSharesBtn', 'openShareBtn', 'emptyTrashBtn',
+      'cloudClose', 'cloudCancel', 'cloudChangeDestination', 'cloudTorrentCreate',
+      'cloudSubmit', 'cloudLinks',
       'folderPickRoot', 'folderPickCurrent', 'folderPickMore', 'saveShareBtn',
       'searchRebuildBtn', 'searchCancelBtn',
       'clearHistoryBtn',
@@ -2691,6 +3236,7 @@
 
   function start() {
     bindControls()
+    window.addEventListener('beforeunload', stopTaskPoll, { once: true })
     loadSearchIndexStatus()
     if (window.pikpak && typeof window.pikpak.onTransfersChanged === 'function') {
       window.pikpak.onTransfersChanged((snapshots) => {
@@ -2721,16 +3267,25 @@
   }
 
   async function initializeStartupMode() {
-    const queryMode = new URLSearchParams(window.location.search).get('mode')
+    const params = new URLSearchParams(window.location.search)
+    const queryMode = params.get('mode')
     if (PRIMARY_MODES.has(queryMode)) {
       setMode(queryMode)
-      return
+    } else {
+      const res = await invoke('settings', 'get')
+      const preferred = res && res.ok && res.value && res.value.preferences
+        ? res.value.preferences.startupPage
+        : ''
+      setMode(PRIMARY_MODES.has(preferred) ? preferred : 'files')
     }
-    const res = await invoke('settings', 'get')
-    const preferred = res && res.ok && res.value && res.value.preferences
-      ? res.value.preferences.startupPage
-      : ''
-    setMode(PRIMARY_MODES.has(preferred) ? preferred : 'files')
+    if (params.get('action') === 'cloud-download') {
+      params.delete('action')
+      try {
+        const query = params.toString()
+        window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
+      } catch {}
+      openCloudDownloadDialog()
+    }
   }
 
   if (document.readyState === 'loading') {

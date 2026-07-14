@@ -1,6 +1,11 @@
 const test = require('node:test')
 const assert = require('node:assert')
-const { PikPakClient, captchaActionForMutation } = require('../services/api/pikpak-client')
+const {
+  PikPakClient,
+  captchaActionForMutation,
+  ACTIVE_TASK_PHASES,
+  COMPLETED_TASK_PHASES,
+} = require('../services/api/pikpak-client')
 const { AuthManager } = require('../services/api/auth-manager')
 const oauth = require('../services/api/oauth')
 
@@ -632,7 +637,7 @@ test('logout prevents late QR and provider exchanges from restoring the session'
   }
 })
 
-test('createFolder posts the mkdir mutation and returns the operation result', async () => {
+test('createFolder posts the epoch-bound mkdir mutation and returns the created id', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)
   const origFetch = global.fetch
@@ -641,9 +646,8 @@ test('createFolder posts the mkdir mutation and returns the operation result', a
   })
   global.fetch = fetchMock
   try {
-    const r = await client.createFolder('Sub', 'root')
-    assert.strictEqual(r.operation, 'mkdir')
-    assert.strictEqual(r.parentId, 'root')
+    const r = await client.createFolder('Sub', 'root', { expectedAuthEpoch: auth.authEpoch })
+    assert.deepStrictEqual(r, { operation: 'mkdir', id: 'newfolder', parentId: 'root' })
     assert.strictEqual(JSON.parse(fetchMock.calls[0].body).name, 'Sub')
   } finally {
     global.fetch = origFetch
@@ -712,6 +716,168 @@ test('shareList traverses the owned-share endpoint with stable de-duplication', 
   } finally {
     global.fetch = origFetch
   }
+})
+
+test('createFolder rejects malformed provider ids with a stable code', async () => {
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: { request: async () => '{"file":{"id":""}}' },
+  })
+  await assert.rejects(
+    client.createFolder('Sub', 'root'),
+    error => error.code === 'mkdir_response_malformed' && !/\{|file/i.test(error.message)
+  )
+})
+
+test('offline create uses the exact destination contract and returns only identifiers', async () => {
+  const descriptors = []
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: {
+      request: async (descriptor) => {
+        descriptors.push(descriptor)
+        return JSON.stringify({
+          task: { id: 'task-1', source_url: 'https://secret.example/source' },
+          file: { id: 'file-1', web_content_link: 'https://secret.example/file' },
+        })
+      },
+    },
+  })
+  const result = await client.offlineAdd('https://example.test/source', 'folder-1', { expectedAuthEpoch: 4 })
+  assert.deepStrictEqual(result, { taskId: 'task-1', fileId: 'file-1' })
+  assert.doesNotMatch(JSON.stringify(result), /secret\.example|example\.test/)
+  assert.strictEqual(descriptors[0].expectedAuthEpoch, 4)
+  assert.deepStrictEqual(JSON.parse(descriptors[0].body), {
+    kind: 'drive#file',
+    upload_type: 'UPLOAD_TYPE_URL',
+    url: { url: 'https://example.test/source' },
+    params: { from: 'manual', with_thumbnail: 'true' },
+    parent_id: 'folder-1',
+  })
+})
+
+test('task listing traverses active then completed pages and active records win de-duplication', async () => {
+  const calls = []
+  const auth = makeAuth()
+  const client = new PikPakClient(auth, null, {
+    transport: {
+      request: async (descriptor) => {
+        const url = new URL(descriptor.url)
+        const filters = JSON.parse(url.searchParams.get('filters'))
+        const phases = filters.phase.in.split(',')
+        const token = url.searchParams.get('page_token') || ''
+        calls.push({ phases, token, url })
+        assert.strictEqual(descriptor.expectedAuthEpoch, auth.authEpoch)
+        if (phases.includes('PHASE_TYPE_RUNNING')) {
+          if (!token) return JSON.stringify({ tasks: [{ id: 'a', name: 'active-a' }], next_page_token: 'active-2' })
+          return JSON.stringify({ tasks: [{ id: 'b', name: 'active-b' }] })
+        }
+        return JSON.stringify({ tasks: [{ id: 'a', name: 'completed-a' }, { id: 'c', name: 'completed-c' }] })
+      },
+    },
+  })
+
+  const result = await client.listTasks()
+  assert.deepStrictEqual(result.tasks.map((task) => task.name), ['active-a', 'active-b', 'completed-c'])
+  assert.deepStrictEqual(calls.map((call) => call.phases), [
+    ACTIVE_TASK_PHASES,
+    ACTIVE_TASK_PHASES,
+    COMPLETED_TASK_PHASES,
+  ])
+  assert.deepStrictEqual(calls.map((call) => call.token), ['', 'active-2', ''])
+  assert.ok(calls.every((call) => call.url.searchParams.get('thumbnail_size') === 'SIZE_SMALL'))
+  assert.ok(calls.every((call) => call.url.searchParams.get('with') === 'reference_resource'))
+})
+
+test('active task listing reuses the bounded active phase pass without reading completed history', async () => {
+  const calls = []
+  const auth = makeAuth()
+  const client = new PikPakClient(auth, null, {
+    transport: {
+      request: async (descriptor) => {
+        const url = new URL(descriptor.url)
+        const phases = JSON.parse(url.searchParams.get('filters')).phase.in.split(',')
+        calls.push({ phases, epoch: descriptor.expectedAuthEpoch })
+        return JSON.stringify({
+          tasks: [{
+            id: 'active-1',
+            phase: 'PHASE_TYPE_RUNNING',
+            source_url: 'https://secret.example/source',
+            reference_resource: { name: 'Active item' },
+          }],
+        })
+      },
+    },
+  })
+
+  const result = await client.listActiveTasks()
+
+  assert.deepStrictEqual(result.tasks.map((task) => task.id), ['active-1'])
+  assert.deepStrictEqual(calls, [{ phases: ACTIVE_TASK_PHASES, epoch: auth.authEpoch }])
+  assert.doesNotMatch(JSON.stringify(result), /secret\.example/)
+})
+
+test('task listing rejects repeated page tokens and malformed pages', async () => {
+  const cyclic = new PikPakClient(makeAuth(), null, {
+    transport: { request: async () => JSON.stringify({ tasks: [], next_page_token: 'same' }) },
+  })
+  await assert.rejects(cyclic.listTasks(), error => error.code === 'offline_task_list_cycle')
+
+  const malformed = new PikPakClient(makeAuth(), null, {
+    transport: { request: async () => JSON.stringify({ data: {} }) },
+  })
+  await assert.rejects(malformed.listTasks(), error => error.code === 'offline_task_list_malformed')
+})
+
+test('clearTasks lists only completed work and deletes in chunks of at most 50', async () => {
+  const deleteCalls = []
+  const tasks = Array.from({ length: 51 }, (_, index) => ({
+    id: `task-${index + 1}`,
+    phase: 'PHASE_TYPE_COMPLETE',
+  }))
+  tasks.push({ id: 'active-must-survive', phase: 'PHASE_TYPE_RUNNING' })
+  const auth = makeAuth()
+  const client = new PikPakClient(auth, null, {
+    transport: {
+      request: async (descriptor) => {
+        assert.strictEqual(descriptor.expectedAuthEpoch, auth.authEpoch)
+        if (descriptor.method === 'GET') {
+          const phases = JSON.parse(new URL(descriptor.url).searchParams.get('filters')).phase.in.split(',')
+          assert.deepStrictEqual(phases, COMPLETED_TASK_PHASES)
+          return JSON.stringify({ tasks })
+        }
+        const url = new URL(descriptor.url)
+        assert.strictEqual(url.searchParams.get('delete_files'), 'false')
+        deleteCalls.push(url.searchParams.getAll('task_ids'))
+        return '{}'
+      },
+    },
+  })
+  assert.deepStrictEqual(await client.clearTasks(), { deleted: 51, chunks: 2 })
+  assert.deepStrictEqual(deleteCalls.map((ids) => ids.length), [50, 1])
+  assert.ok(deleteCalls.flat().every((id) => id !== 'active-must-survive'))
+})
+
+test('deleteTask binds its mutation to the initiating auth epoch', async () => {
+  const auth = makeAuth()
+  let descriptor = null
+  const client = new PikPakClient(auth, null, {
+    transport: { request: async (value) => { descriptor = value; return '{}' } },
+  })
+  assert.deepStrictEqual(await client.deleteTask('task-1'), { deleted: 1 })
+  assert.strictEqual(descriptor.expectedAuthEpoch, auth.authEpoch)
+})
+
+test('clearTasks is a successful no-op when no completed work exists', async () => {
+  let mutations = 0
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: {
+      request: async (descriptor) => {
+        if (descriptor.method !== 'GET') mutations += 1
+        return JSON.stringify({ tasks: [] })
+      },
+    },
+  })
+  assert.deepStrictEqual(await client.clearTasks(), { deleted: 0, chunks: 0 })
+  assert.strictEqual(mutations, 0)
 })
 
 test('shareList traverses the current top-level data array envelope', async () => {

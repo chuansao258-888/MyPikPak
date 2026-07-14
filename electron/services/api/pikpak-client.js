@@ -8,6 +8,15 @@ const helpers = require('./pikpak-helpers')
 const { createHash } = require('node:crypto')
 const { ApiError, PikPakApiTransport, sanitizeErrorReason } = require('./pikpak-api-transport')
 
+const ACTIVE_TASK_PHASES = Object.freeze([
+  'PHASE_TYPE_UNKNOW',
+  'PHASE_TYPE_PENDING',
+  'PHASE_TYPE_RUNNING',
+  'PHASE_TYPE_PAUSED',
+  'PHASE_TYPE_ERROR',
+])
+const COMPLETED_TASK_PHASES = Object.freeze(['PHASE_TYPE_COMPLETE'])
+
 // The captcha action for a mutation is "METHOD:URL_PATH" (e.g. "POST:/drive/v1/files").
 function captchaActionForMutation(request) {
   let path = ''
@@ -292,24 +301,35 @@ constructor(auth, store, options = {}) {
       operation,
       captchaAction,
       signal: options.signal,
+      expectedAuthEpoch: options.expectedAuthEpoch,
     })
   }
 
-  async _driveMutation(operation, request) {
+  async _driveMutation(operation, request, options = {}) {
     return this._transport.request({
       ...request,
       operation,
       captchaAction: captchaActionForMutation(request),
+      expectedAuthEpoch: options.expectedAuthEpoch,
+      signal: options.signal,
     })
   }
 
-  async requestUploadProbe(request, signal) {
-    return this._transport.request({
+  async requestUploadProbe(request, signalOrOptions = {}) {
+    const options = signalOrOptions && typeof signalOrOptions === 'object' &&
+      Object.prototype.hasOwnProperty.call(signalOrOptions, 'signal')
+      ? signalOrOptions
+      : { signal: signalOrOptions }
+    const descriptor = {
       ...request,
-      signal,
+      signal: options.signal,
       operation: 'uploadProbe',
       captchaAction: 'POST:/drive/v1/files',
-    })
+    }
+    if (options.expectedAuthEpoch !== undefined) {
+      descriptor.expectedAuthEpoch = options.expectedAuthEpoch
+    }
+    return this._transport.request(descriptor)
   }
 
   // --- browse ---
@@ -329,9 +349,11 @@ constructor(auth, store, options = {}) {
   }
 
   // --- file operations ---
-  async createFolder(name, parentId) {
-    await this._driveMutation('mkdir', helpers.buildMkdirRequest(name, parentId))
-    return { operation: 'mkdir', parentId }
+  async createFolder(name, parentId, options = {}) {
+    const raw = await this._driveMutation('mkdir', helpers.buildMkdirRequest(name, parentId), options)
+    const parsed = helpers.parseCreateFolderResponse(raw)
+    if (!parsed.ok) throw clientError('mkdir response malformed', 'mkdir_response_malformed')
+    return { operation: 'mkdir', id: parsed.id, parentId }
   }
   async renameFile(fileId, name) {
     await this._driveMutation('rename', helpers.buildRenameRequest(fileId, name))
@@ -363,21 +385,89 @@ constructor(auth, store, options = {}) {
   }
 
   // --- offline tasks ---
-  async offlineAdd(url, parentId) {
-    await this._driveMutation('offlineAdd', helpers.buildOfflineAddRequest(url, parentId))
-    return { operation: 'offlineAdd', parentId }
+  async offlineAdd(url, parentId, options = {}) {
+    const raw = await this._driveMutation(
+      'offlineAdd',
+      helpers.buildOfflineAddRequest(url, parentId),
+      options
+    )
+    const parsed = helpers.parseOfflineAddResponse(raw)
+    if (!parsed.ok) throw clientError('offline create response is malformed', 'offline_create_malformed')
+    return { taskId: parsed.taskId, fileId: parsed.fileId }
   }
   async listTasks() {
-    const raw = await this._driveGet('listTasks', helpers.buildListTasksRequest(), 'GET:/drive/v1/tasks')
-    return helpers.parseTaskListResponse(raw)
+    const expectedAuthEpoch = this._auth ? this._auth.authEpoch : undefined
+    const options = { expectedAuthEpoch }
+    const active = await this._listTaskPass(ACTIVE_TASK_PHASES, options)
+    const completed = await this._listTaskPass(COMPLETED_TASK_PHASES, options)
+    const seenIds = new Set()
+    const tasks = []
+    for (const task of [...active, ...completed]) {
+      if (!task.id || seenIds.has(task.id)) continue
+      seenIds.add(task.id)
+      tasks.push(task)
+    }
+    return { tasks }
+  }
+  async listActiveTasks() {
+    const expectedAuthEpoch = this._auth ? this._auth.authEpoch : undefined
+    const active = await this._listTaskPass(ACTIVE_TASK_PHASES, { expectedAuthEpoch })
+    const seenIds = new Set()
+    return {
+      tasks: active.filter((task) => {
+        if (!task.id || seenIds.has(task.id)) return false
+        seenIds.add(task.id)
+        return true
+      }),
+    }
   }
   async deleteTask(taskId) {
-    await this._driveMutation('deleteTask', helpers.buildDeleteTaskRequest(taskId))
-    return { operation: 'deleteTask', parentId: '' }
+    const id = String(taskId || '').trim()
+    if (!id) throw clientError('task id is empty', 'offline_task_id_empty')
+    const expectedAuthEpoch = this._auth ? this._auth.authEpoch : undefined
+    await this._driveMutation('deleteTask', helpers.buildDeleteTaskRequest(id), { expectedAuthEpoch })
+    return { deleted: 1 }
   }
   async clearTasks() {
-    await this._driveMutation('clearTasks', helpers.buildClearTasksRequest())
-    return { operation: 'clearTasks', parentId: '' }
+    const expectedAuthEpoch = this._auth ? this._auth.authEpoch : undefined
+    const completed = await this._listTaskPass(COMPLETED_TASK_PHASES, { expectedAuthEpoch })
+    const ids = [...new Set(completed
+      .filter((task) => COMPLETED_TASK_PHASES.includes(String(task.phase || '')))
+      .map((task) => task.id)
+      .filter(Boolean))]
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      await this._driveMutation(
+        'clearTasks',
+        helpers.buildDeleteTaskRequest(ids.slice(offset, offset + 50)),
+        { expectedAuthEpoch }
+      )
+    }
+    return { deleted: ids.length, chunks: Math.ceil(ids.length / 50) }
+  }
+
+  async _listTaskPass(phases, options = {}) {
+    const tasks = []
+    const seenTokens = new Set()
+    let pageToken = ''
+    for (let page = 0; page < 100; page++) {
+      const raw = await this._driveGet(
+        'listTasks',
+        helpers.buildListTasksRequest(phases, pageToken),
+        'GET:/drive/v1/tasks',
+        options
+      )
+      const parsed = helpers.parseTaskListResponse(raw)
+      if (!parsed.ok) throw clientError('task list response is malformed', 'offline_task_list_malformed')
+      tasks.push(...parsed.tasks)
+      const nextPageToken = String(parsed.nextPageToken || '').trim()
+      if (!nextPageToken) return tasks
+      if (seenTokens.has(nextPageToken)) {
+        throw clientError('task list page token repeated', 'offline_task_list_cycle')
+      }
+      seenTokens.add(nextPageToken)
+      pageToken = nextPageToken
+    }
+    throw clientError('task list page limit exceeded', 'offline_task_list_page_limit')
   }
 
   // --- sharing ---
@@ -503,7 +593,7 @@ constructor(auth, store, options = {}) {
   }
 }
 
-module.exports = { PikPakClient, captchaActionForMutation }
+module.exports = { PikPakClient, captchaActionForMutation, ACTIVE_TASK_PHASES, COMPLETED_TASK_PHASES }
 
 function accountKey(user) {
   return createHash('sha256').update(String(user || '').trim().toLowerCase()).digest('hex')

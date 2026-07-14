@@ -41,10 +41,15 @@ test('trash list request shape', () => {
 })
 
 test('task list / share list / share get request shapes', () => {
-  assert.strictEqual(new URL(h.buildListTasksRequest().url).pathname, '/drive/v1/tasks')
-  const tlq = new URL(h.buildListTasksRequest().url).searchParams
+  const taskRequest = h.buildListTasksRequest(['PHASE_TYPE_RUNNING'], 'task-page')
+  assert.strictEqual(new URL(taskRequest.url).pathname, '/drive/v1/tasks')
+  const tlq = new URL(taskRequest.url).searchParams
   assert.strictEqual(tlq.get('type'), 'offline')
   assert.strictEqual(tlq.get('limit'), '100')
+  assert.strictEqual(tlq.get('thumbnail_size'), 'SIZE_SMALL')
+  assert.strictEqual(tlq.get('with'), 'reference_resource')
+  assert.strictEqual(tlq.get('page_token'), 'task-page')
+  assert.deepStrictEqual(JSON.parse(tlq.get('filters')), { phase: { in: 'PHASE_TYPE_RUNNING' } })
 
   assert.strictEqual(new URL(h.buildShareListRequest().url).pathname, '/drive/v1/share/list')
   const slq = new URL(h.buildShareListRequest('share-page').url).searchParams
@@ -139,17 +144,33 @@ test('parseMediasResponse live origin shape (single category_origin item)', () =
 
 test('parseTaskListResponse maps tasks and normalizes percent', () => {
   const raw = JSON.stringify({ tasks: [
-    { id: 't1', name: 'Ubuntu', phase: 'PHASE_TYPE_RUNNING', progress: 50, size: '1048576', message: 'ok' },
+    { id: 't1', source_url: 'https://secret.example/a', phase: 'PHASE_TYPE_RUNNING', progress: 50, reference_resource: { id: 'f1', name: 'Ubuntu', size: '1048576', mime_type: 'application/octet-stream' }, message: 'ok' },
     { task_id: 't2', file_name: 'Done', status: 'PHASE_TYPE_COMPLETE', percent: 1 },
-  ] })
+    {
+      task_id: 't3',
+      name: 'https://secret.example/source',
+      phase: 'https://phase.secret.example/source',
+      message: 'access_token=super-secret-token',
+      reference_resource: { mime_type: 'https://mime.secret.example/type' },
+    },
+  ], next_page_token: 'next' })
   const r = h.parseTaskListResponse(raw)
   assert.ok(r.ok, r.error)
-  assert.strictEqual(r.tasks.length, 2)
+  assert.strictEqual(r.tasks.length, 3)
   assert.strictEqual(r.tasks[0].id, 't1')
+  assert.strictEqual(r.tasks[0].fileId, 'f1')
+  assert.strictEqual(r.tasks[0].name, 'Ubuntu')
+  assert.strictEqual(r.tasks[0].mimeType, 'application/octet-stream')
   assert.strictEqual(r.tasks[0].progress, 0.5)
   assert.strictEqual(r.tasks[0].size, 1048576)
   assert.strictEqual(r.tasks[1].id, 't2')
   assert.strictEqual(r.tasks[1].progress, 1.0)
+  assert.strictEqual(r.tasks[2].name, '离线任务')
+  assert.strictEqual(r.tasks[2].phase, '')
+  assert.strictEqual(r.tasks[2].mimeType, '')
+  assert.strictEqual(r.tasks[2].message, '')
+  assert.strictEqual(r.nextPageToken, 'next')
+  assert.doesNotMatch(JSON.stringify(r), /secret\.example|super-secret-token/)
 })
 
 test('parseShareCreateResponse and parseShareListResponse', () => {
@@ -252,18 +273,60 @@ test('offline add request shape', () => {
   assert.strictEqual(oa.url, 'https://api-drive.mypikpak.com/drive/v1/files')
   const body = JSON.parse(oa.body)
   assert.strictEqual(body.upload_type, 'UPLOAD_TYPE_URL')
-  assert.strictEqual(body.folder_type, 'DOWNLOAD')
-  assert.strictEqual(body.params.url, 'magnet:?xt=urn:btih:abc')
-  assert.strictEqual(body.params.parent_folder_id, 'parentX')
+  assert.strictEqual(body.parent_id, 'parentX')
+  assert.ok(!Object.hasOwn(body, 'folder_type'))
+  assert.deepStrictEqual(body.url, { url: 'magnet:?xt=urn:btih:abc' })
+  assert.deepStrictEqual(body.params, { from: 'manual', with_thumbnail: 'true' })
+
+  const root = JSON.parse(h.buildOfflineAddRequest('https://example.test/a').body)
+  assert.strictEqual(root.folder_type, 'DOWNLOAD')
+  assert.ok(!Object.hasOwn(root, 'parent_id'))
 })
 
-test('delete + clear task mutations', () => {
-  const del = h.buildDeleteTaskRequest('task id/1')
+test('folder-create response parser accepts only a bounded file id', () => {
+  assert.deepStrictEqual(h.parseCreateFolderResponse('{"file":{"id":" folder-1 "}}'), {
+    ok: true,
+    error: '',
+    id: 'folder-1',
+  })
+  for (const raw of [
+    'not-json',
+    '{}',
+    '{"file":null}',
+    '{"file":{"id":""}}',
+    '{"file":{"id":"bad\\u0000id"}}',
+    JSON.stringify({ file: { id: 'x'.repeat(1025) } }),
+  ]) {
+    assert.deepStrictEqual(h.parseCreateFolderResponse(raw), {
+      ok: false,
+      error: 'mkdir_response_malformed',
+      id: '',
+    })
+  }
+})
+
+test('task deletion always preserves cloud files', () => {
+  const del = h.buildDeleteTaskRequest(['task id/1', 'task-2'])
   assert.strictEqual(del.method, 'DELETE')
-  assert.ok(del.url.endsWith('/drive/v1/tasks/task%20id%2F1'))
-  const clr = h.buildClearTasksRequest()
-  assert.strictEqual(clr.method, 'POST')
-  assert.strictEqual(clr.url, 'https://api-drive.mypikpak.com/drive/v1/tasks:clear')
+  const url = new URL(del.url)
+  assert.strictEqual(url.pathname, '/drive/v1/tasks')
+  assert.deepStrictEqual(url.searchParams.getAll('task_ids'), ['task id/1', 'task-2'])
+  assert.strictEqual(url.searchParams.get('delete_files'), 'false')
+})
+
+test('offline create response exposes only task and file identifiers', () => {
+  const parsed = h.parseOfflineAddResponse(JSON.stringify({
+    task: { id: 'task-1', source_url: 'https://secret.example/a' },
+    file: { id: 'file-1', web_content_link: 'https://secret.example/b' },
+  }))
+  assert.deepStrictEqual(parsed, { ok: true, error: '', taskId: 'task-1', fileId: 'file-1' })
+  assert.doesNotMatch(JSON.stringify(parsed), /secret\.example/)
+  assert.deepStrictEqual(h.parseOfflineAddResponse('{}'), {
+    ok: false,
+    error: 'response missing task and file identifiers',
+    taskId: '',
+    fileId: '',
+  })
 })
 
 test('share create + batchDelete + save mutations', () => {

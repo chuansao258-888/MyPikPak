@@ -222,6 +222,8 @@ class UploadJob extends EventEmitter {
     this.chunkSize = options.chunkSize || (8 * 1024 * 1024)
     this.probeRequest = options.probeRequest || null
     this.transport = options.transport || null
+    this.expectedAuthEpoch = options.expectedAuthEpoch
+    this.getAuthEpoch = typeof options.getAuthEpoch === 'function' ? options.getAuthEpoch : null
     this.controller = null
     this.paused = false
     this.canceled = false
@@ -287,6 +289,7 @@ class UploadJob extends EventEmitter {
     const controller = new AbortController()
     this.controller = controller
     try {
+      this._assertActive(controller)
       const stat = fs.statSync(this.filePath)
       if (!stat.isFile()) throw new Error('upload file does not exist')
       this.total = stat.size
@@ -295,7 +298,10 @@ class UploadJob extends EventEmitter {
       const hashes = await calculateUploadHashesAsync(this.filePath)
       this._assertActive(controller)
       const probe = buildProbeRequest(path.basename(this.filePath), this.parentId, this.total, hashes.hash)
-      const probeRaw = await this.probeRequest(probe, { signal: controller.signal })
+      const probeRaw = await this.probeRequest(probe, {
+        signal: controller.signal,
+        expectedAuthEpoch: this.expectedAuthEpoch,
+      })
       this._assertActive(controller)
       const session = parseProbeResponse(probeRaw)
       if (!session.ok) throw new Error(`upload probe malformed response (${session.error})`)
@@ -377,6 +383,12 @@ class UploadJob extends EventEmitter {
 
   _assertActive(controller) {
     if (this.canceled || this.paused || controller.signal.aborted) throw uploadAbortError()
+    if (this.expectedAuthEpoch !== undefined && this.getAuthEpoch &&
+        this.getAuthEpoch() !== this.expectedAuthEpoch) {
+      const error = new Error('auth session changed')
+      error.code = 'auth_session_changed'
+      throw error
+    }
   }
 
   _fetch(request, body, controller) {

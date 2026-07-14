@@ -54,6 +54,7 @@ class TransferManager extends EventEmitter {
     this.downloadDirectory = options.downloadDirectory || ''
     this.dataTransport = options.dataTransport || null
     this.requestUploadProbe = options.requestUploadProbe || null
+    this.getAuthEpoch = typeof options.getAuthEpoch === 'function' ? options.getAuthEpoch : null
     this.sanitizeError = typeof options.sanitizeError === 'function'
       ? options.sanitizeError
       : () => 'transfer failed'
@@ -98,6 +99,15 @@ class TransferManager extends EventEmitter {
     return this.entries.map((entry) => ({ ...entry.snapshot }))
   }
 
+  clearFinished() {
+    const retained = this.entries.filter((entry) => entry.snapshot.state !== State.Finished)
+    const cleared = this.entries.length - retained.length
+    if (!cleared) return { cleared: 0 }
+    this.entries = retained
+    this.emit('entriesReset')
+    return { cleared }
+  }
+
   stateName(state) {
     return Object.values(State).includes(state) ? state : 'unknown'
   }
@@ -114,8 +124,9 @@ class TransferManager extends EventEmitter {
     return id
   }
 
-  enqueueUpload(job, name) {
+  enqueueUpload(job, name, options = {}) {
     const entry = this._newEntry(job, name, 'up')
+    entry.expectedAuthEpoch = options.expectedAuthEpoch
     entry.start = () => job && job.start()
     entry.resume = () => job && job.resume()
     entry.pause = () => job && job.pause()
@@ -148,7 +159,7 @@ class TransferManager extends EventEmitter {
     return this.enqueueDownload(job, safeFileName(name))
   }
 
-  uploadFile(filePathOrUrl, parentId) {
+  uploadFile(filePathOrUrl, parentId, options = {}) {
     if (typeof this.dataTransport !== 'function' || typeof this.requestUploadProbe !== 'function') return ''
     const filePath = localPathFromInput(filePathOrUrl)
     let stat
@@ -161,8 +172,10 @@ class TransferManager extends EventEmitter {
     const job = new UploadJob(filePath, parentId, {
       transport: this.dataTransport,
       probeRequest: this.requestUploadProbe,
+      expectedAuthEpoch: options.expectedAuthEpoch,
+      getAuthEpoch: this.getAuthEpoch,
     })
-    return this.enqueueUpload(job, path.basename(filePath))
+    return this.enqueueUpload(job, path.basename(filePath), options)
   }
 
   pause(id) {
@@ -177,6 +190,12 @@ class TransferManager extends EventEmitter {
   resume(id) {
     const entry = this.entryById(id)
     if (!entry || (entry.snapshot.state !== State.Paused && entry.snapshot.state !== State.Failed)) return
+    if (!this._entryAuthEpochCurrent(entry)) {
+      if (entry.cancel) entry.cancel()
+      entry.snapshot.error = ''
+      this.setState(entry, State.Canceled)
+      return
+    }
     entry.pauseRequested = false
     entry.snapshot.error = ''
     this.setState(entry, State.Queued)
@@ -214,6 +233,7 @@ class TransferManager extends EventEmitter {
     entry.snapshot.state = State.Finished
     if (entry.snapshot.total > 0) entry.snapshot.progress = 1
     this.emitEntryChanged(entry)
+    this.emit('transferFinished', { id: entry.snapshot.id, direction: entry.snapshot.direction })
     this.emit('activeCountChanged', this.activeCount())
     this.pumpQueue()
   }
@@ -261,6 +281,11 @@ class TransferManager extends EventEmitter {
 
   startEntry(entry) {
     if (!entry || entry.snapshot.state !== State.Queued) return
+    if (!this._entryAuthEpochCurrent(entry)) {
+      if (entry.cancel) entry.cancel()
+      this.setState(entry, State.Canceled)
+      return
+    }
     entry.snapshot.state = State.Running
     if (!entry.startedAt) entry.startedAt = Date.now()
     this.emitEntryChanged(entry)
@@ -318,6 +343,23 @@ class TransferManager extends EventEmitter {
 
   _isTerminal(state) {
     return state === State.Finished || state === State.Failed || state === State.Canceled
+  }
+
+  cancelUploadsOutsideEpoch(currentEpoch) {
+    for (const entry of this.entries) {
+      if (!entry || entry.snapshot.direction !== 'up' || entry.expectedAuthEpoch === undefined ||
+          entry.expectedAuthEpoch === currentEpoch || entry.snapshot.state === State.Finished ||
+          entry.snapshot.state === State.Canceled) continue
+      if (entry.cancel) entry.cancel()
+      entry.snapshot.error = ''
+      this.setState(entry, State.Canceled)
+    }
+    this.pumpQueue()
+  }
+
+  _entryAuthEpochCurrent(entry) {
+    return !entry || entry.snapshot.direction !== 'up' || entry.expectedAuthEpoch === undefined ||
+      !this.getAuthEpoch || this.getAuthEpoch() === entry.expectedAuthEpoch
   }
 }
 

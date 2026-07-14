@@ -1,7 +1,15 @@
 const { BrowserWindow, dialog, ipcMain, screen, session } = require('electron')
 const path = require('node:path')
-const { buildServices } = require('../services')
+const fs = require('node:fs')
+const {
+  buildServices,
+  disposeServiceRegistry,
+  SERVICE_REGISTRY_CREATE_TORRENT,
+  SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+} = require('../services')
 const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
+const { torrentToMagnet, MAX_TORRENT_BYTES } = require('../services/cloud/torrent-magnet')
+const { validateCloudSubtitleRequest } = require('../services/player/cloud-subtitle-loader')
 const { CaptchaCoordinator } = require('./captcha-coordinator')
 
 let services = null
@@ -13,7 +21,8 @@ const MAIN_ONLY_AUTH_METHODS = new Set([
   'completeProviderLogin',
   'cancelProviderLogin',
 ])
-const MAIN_ONLY_PLAYER_METHODS = new Set(['loadSubtitle'])
+const MAIN_ONLY_PLAYER_METHODS = new Set(['loadSubtitle', 'loadCloudSubtitle'])
+const MAIN_ONLY_TRANSFER_METHODS = new Set(['pickUploadFile', 'uploadFile'])
 
 function getServices() {
   if (!services) {
@@ -23,6 +32,7 @@ function getServices() {
     })
     services = buildServices({
       captchaCoordinator,
+      uploadDialog: dialog,
       clearOAuthSession: async () => {
         if (!session || typeof session.fromPartition !== 'function') return
         const oauthSession = session.fromPartition('pikpak-oauth')
@@ -52,8 +62,11 @@ function getServices() {
 // gets a structured { ok, ... } response. Unknown routes and thrown errors
 // are normalized here so the renderer never sees a raw rejection.
 function registerIpc() {
-  ipcMain.handle('pikpak:invoke', async (_event, moduleName, methodName, ...args) => {
-    return dispatch(getServices(), moduleName, methodName, args)
+  const mediaPlayerOwner = createMediaPlayerOwnerTracker()
+  ipcMain.handle('pikpak:invoke', async (event, moduleName, methodName, ...args) => {
+    const result = await dispatch(getServices(), moduleName, methodName, args)
+    mediaPlayerOwner.observe(BrowserWindow.fromWebContents(event.sender), moduleName, methodName, result)
+    return result
   })
   ipcMain.handle('pikpak:google-login', async (event) => {
     return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), 'google')
@@ -62,7 +75,17 @@ function registerIpc() {
     return runProviderLogin(getServices(), BrowserWindow.fromWebContents(event.sender), methodKey)
   })
   ipcMain.handle('pikpak:open-media-viewer', async (event, file, playlist) => {
-    return openMediaViewer(BrowserWindow.fromWebContents(event.sender), file, playlist)
+    return openMediaViewer(
+      BrowserWindow.fromWebContents(event.sender),
+      file,
+      playlist,
+      BrowserWindow,
+      (win) => {
+        if (mediaPlayerOwner.release(win)) {
+          dispatch(getServices(), 'player', 'stop', []).catch(() => {})
+        }
+      }
+    )
   })
   ipcMain.handle('pikpak:resize-media-viewer', async (event, size) => {
     return resizeMediaViewer(BrowserWindow.fromWebContents(event.sender), size)
@@ -74,9 +97,59 @@ function registerIpc() {
       getServices()
     )
   })
+  ipcMain.handle('pikpak:load-cloud-subtitle', async (event, subtitleFileId, subtitleName, expectedMediaFileId) => {
+    return loadCloudSubtitleFromDrive(
+      BrowserWindow.fromWebContents(event.sender),
+      getServices(),
+      subtitleFileId,
+      subtitleName,
+      expectedMediaFileId
+    )
+  })
   ipcMain.handle('pikpak:set-media-viewer-always-on-top', async (event, enabled) => {
     return setMediaViewerAlwaysOnTop(BrowserWindow.fromWebContents(event.sender), enabled)
   })
+  ipcMain.handle('pikpak:create-cloud-task-from-torrent', async (event, parentId) => {
+    return createCloudTaskFromTorrent(
+      BrowserWindow.fromWebContents(event.sender),
+      dialog,
+      getServices(),
+      parentId
+    )
+  })
+  ipcMain.handle('pikpak:queue-upload-selection', async (event, kind, parentId) => {
+    return queueUploadSelectionFromDialog(
+      event,
+      kind,
+      parentId,
+      getServices(),
+      (sender) => BrowserWindow.fromWebContents(sender)
+    )
+  })
+}
+
+function createMediaPlayerOwnerTracker() {
+  let owner = null
+  return {
+    observe(win, moduleName, methodName, result) {
+      if (!isMediaViewerWindow(win) || moduleName !== 'player' || !result || result.ok !== true) return
+      if (methodName === 'start' || methodName === 'restart') owner = win
+      else if (methodName === 'stop' && owner === win) owner = null
+    },
+    release(win) {
+      if (!win || owner !== win) return false
+      owner = null
+      return true
+    },
+  }
+}
+
+function disposeServices() {
+  const current = services
+  // Keep the disposed registry installed until process exit. Electron emits
+  // before-quit before closing windows, and a later viewer `closed` callback
+  // must not recreate the entire service graph while shutdown is in progress.
+  try { disposeServiceRegistry(current) } catch {}
 }
 
 // Pure dispatch decision extracted so it can be unit-tested without Electron.
@@ -87,6 +160,9 @@ async function dispatch(services, moduleName, methodName, args) {
     return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
   }
   if (moduleName === 'player' && MAIN_ONLY_PLAYER_METHODS.has(methodName)) {
+    return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
+  }
+  if (moduleName === 'transfers' && MAIN_ONLY_TRANSFER_METHODS.has(methodName)) {
     return { ok: false, reason: `unknown route ${moduleName}.${methodName}` }
   }
   const service = services[moduleName]
@@ -203,7 +279,7 @@ async function runProviderLogin(services, parentWindow, methodKey, WindowClass =
   })
 }
 
-async function openMediaViewer(parentWindow, file, playlist, WindowClass = BrowserWindow) {
+async function openMediaViewer(parentWindow, file, playlist, WindowClass = BrowserWindow, onClosed = null) {
   const payload = mediaViewerPayload(file, playlist)
   if (!payload) return { ok: false, reason: 'unsupported media file' }
   const win = new WindowClass({
@@ -230,8 +306,8 @@ async function openMediaViewer(parentWindow, file, playlist, WindowClass = Brows
   win._pikpakMediaViewer = true
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.on('closed', () => {
-    if (payload.mediaType === 'video') {
-      dispatch(getServices(), 'player', 'stop', []).catch(() => {})
+    if (typeof onClosed === 'function') {
+      try { onClosed(win) } catch {}
     }
   })
   await win.loadURL(mediaViewerUrl(payload))
@@ -276,6 +352,38 @@ async function loadSubtitleFromDialog(win, dialogApi, serviceRegistry) {
   return loaded
 }
 
+async function loadCloudSubtitleFromDrive(win, serviceRegistry, subtitleFileId, subtitleName, expectedMediaFileId) {
+  if (!isMediaViewerWindow(win)) {
+    return { ok: false, reason: 'media viewer window unavailable' }
+  }
+  let request
+  try {
+    request = validateCloudSubtitleRequest(subtitleFileId, subtitleName, expectedMediaFileId)
+  } catch (error) {
+    return {
+      ok: false,
+      reason: sanitizeErrorReason(error && error.message ? error.message : 'cloud subtitle request is invalid'),
+      ...(error && error.code ? { code: error.code } : {}),
+    }
+  }
+  if (!serviceRegistry || !serviceRegistry.player || typeof serviceRegistry.player.loadCloudSubtitle !== 'function') {
+    return { ok: false, reason: 'cloud subtitle loading is unavailable', code: 'cloud_subtitle_unavailable' }
+  }
+  try {
+    return await serviceRegistry.player.loadCloudSubtitle(
+      request.subtitleFileId,
+      request.subtitleName,
+      request.expectedMediaFileId
+    )
+  } catch (error) {
+    return {
+      ok: false,
+      reason: sanitizeErrorReason(error && error.message ? error.message : 'cloud subtitle could not be loaded'),
+      ...(error && error.code ? { code: error.code } : {}),
+    }
+  }
+}
+
 function setMediaViewerAlwaysOnTop(win, enabled) {
   if (!isMediaViewerWindow(win)) return { ok: false, reason: 'media viewer window unavailable' }
   try {
@@ -283,6 +391,77 @@ function setMediaViewerAlwaysOnTop(win, enabled) {
     return { ok: true, value: { enabled: !!win.isAlwaysOnTop() } }
   } catch {
     return { ok: false, reason: 'could not change always-on-top state' }
+  }
+}
+
+async function createCloudTaskFromTorrent(parentWindow, dialogApi, serviceRegistry, parentId = '', fsApi = fs.promises) {
+  if (!dialogApi || typeof dialogApi.showOpenDialog !== 'function') {
+    return { ok: false, reason: 'Torrent picker is unavailable', code: 'torrent_picker_unavailable' }
+  }
+  let selection
+  try {
+    selection = await dialogApi.showOpenDialog(parentWindow || undefined, {
+      title: '通过 Torrent 创建',
+      properties: ['openFile'],
+      filters: [{ name: 'Torrent 文件', extensions: ['torrent'] }],
+    })
+  } catch {
+    return { ok: false, reason: 'Torrent picker failed', code: 'torrent_picker_failed' }
+  }
+  if (!selection || selection.canceled || !Array.isArray(selection.filePaths) || !selection.filePaths.length) {
+    return { ok: true, value: { cancelled: true } }
+  }
+
+  const filePath = String(selection.filePaths[0] || '')
+  if (!/\.torrent$/i.test(filePath)) {
+    return { ok: false, reason: 'Selected file is not a Torrent file', code: 'torrent_extension_invalid' }
+  }
+  try {
+    const stat = await fsApi.stat(filePath)
+    if (!stat || !stat.isFile()) {
+      return { ok: false, reason: 'Selected Torrent is not a file', code: 'torrent_not_file' }
+    }
+    if (stat.size > MAX_TORRENT_BYTES) {
+      return { ok: false, reason: 'Torrent file exceeds 4 MiB', code: 'torrent_too_large' }
+    }
+    const content = await fsApi.readFile(filePath)
+    if (content.length > MAX_TORRENT_BYTES) {
+      return { ok: false, reason: 'Torrent file exceeds 4 MiB', code: 'torrent_too_large' }
+    }
+    const magnet = torrentToMagnet(content)
+    const create = serviceRegistry && serviceRegistry[SERVICE_REGISTRY_CREATE_TORRENT]
+    if (typeof create !== 'function') {
+      return { ok: false, reason: 'Torrent creation is unavailable', code: 'torrent_create_unavailable' }
+    }
+    return await create(magnet, String(parentId || '').trim())
+  } catch (error) {
+    return {
+      ok: false,
+      reason: sanitizeErrorReason(error && error.message, 'Torrent could not be processed'),
+      ...(error && error.code ? { code: error.code } : {}),
+    }
+  }
+}
+
+async function queueUploadSelectionFromDialog(event, kind, parentId, serviceRegistry, parentWindowForSender = () => null) {
+  const sender = event && event.sender
+  if (!sender || typeof sender.isDestroyed === 'function' && sender.isDestroyed()) {
+    return { ok: false, reason: 'upload window is unavailable', code: 'upload_sender_destroyed' }
+  }
+  const queue = serviceRegistry && serviceRegistry[SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION]
+  if (typeof queue !== 'function') {
+    return { ok: false, reason: 'upload selection is unavailable', code: 'upload_selection_unavailable' }
+  }
+  let parentWindow = null
+  try { parentWindow = parentWindowForSender(sender) } catch {}
+  try {
+    return await queue(kind, parentId, { sender, parentWindow })
+  } catch (error) {
+    return {
+      ok: false,
+      reason: sanitizeErrorReason(error && error.message, 'upload selection failed'),
+      ...(error && error.code ? { code: error.code } : {}),
+    }
   }
 }
 
@@ -385,7 +564,9 @@ function isHttpsNavigation(url) {
 
 module.exports = {
   registerIpc,
+  disposeServices,
   dispatch,
+  createMediaPlayerOwnerTracker,
   runProviderLogin,
   openMediaViewer,
   resizeMediaViewer,
@@ -393,8 +574,11 @@ module.exports = {
   mediaViewerPayload,
   mediaViewerUrl,
   loadSubtitleFromDialog,
+  loadCloudSubtitleFromDrive,
   isMediaViewerWindow,
   setMediaViewerAlwaysOnTop,
+  createCloudTaskFromTorrent,
+  queueUploadSelectionFromDialog,
   isOAuthRedirect,
   isHttpsNavigation,
 }

@@ -96,6 +96,12 @@ test('AuthManager loads tokens from the store on construction', () => {
   assert.strictEqual(mgr.tokens.access, 'loaded')
 })
 
+test('a refresh token with no provider expiry remains resumable', () => {
+  const mgr = new AuthManager()
+  mgr.setTokens({ access: 'a', refresh: 'r', accessExpiresAt: 1, refreshExpiresAt: 0 })
+  assert.strictEqual(mgr.isRefreshExpired(), false)
+})
+
 function jsonResponse(status, doc) {
   return {
     ok: status >= 200 && status < 300,

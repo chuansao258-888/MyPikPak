@@ -50,7 +50,7 @@ test('startup routing, real collections, history, and secondary transfer tabs ar
   const contentEnd = html.indexOf('</section>', contentStart)
   const collectionPanel = html.indexOf('id="panel-collection"')
   assert.match(js, /PRIMARY_MODES = new Set\(\['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred'\]\)/)
-  assert.match(js, /new URLSearchParams\(window\.location\.search\)\.get\('mode'\)/)
+  assert.match(js, /const params = new URLSearchParams\(window\.location\.search\)[\s\S]*const queryMode = params\.get\('mode'\)/)
   assert.match(js, /invoke\('search', mode, 100, offset\)/)
   assert.match(js, /invoke\('history', 'list'\)/)
   assert.match(js, /invoke\('history', 'clear'\)/)
@@ -93,15 +93,15 @@ test('bridge.js invokes client.refreshMedias on player error', () => {
   assert.match(js, /invoke\('client',\s*'refreshMedias'/)
 })
 
-test('index.html account quota widgets are refreshed from loadAccountInfo', () => {
+test('index.html sidebar account quota remains the only capacity display', () => {
   const html = read('index.html')
   const js = read('bridge.js')
   assert.match(html, /id="sidebarStorageText"/)
   assert.match(html, /id="sidebarStorageStatus"/)
   assert.match(html, /id="sidebarStorageBar"/)
   assert.match(html, /class="storage-icon"/)
-  assert.match(html, /id="topQuotaText"/)
-  assert.match(html, /id="topQuotaBar"/)
+  assert.doesNotMatch(html, /quota-chip|topQuotaText|topQuotaBar/)
+  assert.doesNotMatch(js, /topQuotaText|topQuotaBar/)
   assert.match(html, /id="sidebarVipPill"/)
   assert.match(html, /id="sidebarVipExpiry"/)
   assert.doesNotMatch(html, /id="ring-bar"/)
@@ -206,30 +206,58 @@ test('bridge.js invokes player.snapshot at startup', () => {
 test('workspace has a global transfer floating bar', () => {
   const html = read('index.html')
   const js = read('bridge.js')
+  const helper = read('transfer-center-state.js')
   assert.match(html, /id="transferFloatChip"/)
   assert.match(html, /id="transferFloat"/)
   assert.match(html, /class="transfer-float"/)
-  assert.match(html, /data-transfer-float-tab="down"/)
-  assert.match(html, /data-transfer-float-tab="up"/)
-  assert.match(html, /data-transfer-float-tab="done"/)
+  assert.match(html, /data-transfer-float-tab="cloud"/)
+  assert.match(html, /data-transfer-float-tab="upload"/)
+  assert.match(html, /data-transfer-float-tab="completed"/)
   assert.match(html, /id="tfDownCount"/)
   assert.match(html, /id="tfUpCount"/)
   assert.match(html, /id="tfDoneCount"/)
-  assert.match(html, /\.transfer-float\{[^}]*background:#fff/)
-  assert.match(html, /\.tf-tabs\{[^}]*background:#f4f5f8/)
-  assert.match(html, /\.tf-tab\.active\{background:#e0e9ff;color:#246cff/)
-  assert.match(html, /id="transferFloatChipCount"[\s\S]*i-arrow-down/)
+  assert.match(html, /\.transfer-float-chip\{[^}]*width:64px;height:64px[^}]*background:var\(--surface-2\)/)
+  assert.match(html, /\.transfer-float\{[^}]*width:min\(680px,calc\(100vw - 24px\)\)[^}]*height:min\(520px,calc\(100vh - 24px\)\)[^}]*background:var\(--surface\)/)
+  assert.match(html, /\.tf-tabs\{[^}]*background:var\(--surface-2\)/)
+  assert.match(html, /\.tf-tab\.active\{[^}]*background:var\(--accent-soft\)[^}]*color:var\(--accent-hi\)/)
+  assert.match(html, /id="transferFloatChipCount"[\s\S]*i-transfer/)
+  assert.match(html, /id="transferFloatRefresh"[\s\S]*i-refresh/)
+  assert.match(html, /id="transferFloatDelete"[\s\S]*i-trash/)
+  assert.match(html, /id="transferFloatCollapse"[\s\S]*i-chev-down/)
+  assert.ok(html.indexOf('transfer-center-state.js') < html.indexOf('bridge.js'))
   assert.match(js, /transferFloatOpen: false/)
-  assert.match(js, /transferFloatTab: 'down'/)
-  assert.match(js, /function transferFloatGroups\(\)/)
-  assert.match(js, /function transferFloatDetail\(t, tab\)/)
+  assert.match(js, /transferFloatTab: 'cloud'/)
+  assert.match(js, /buildTransferCenterModel\(state\.tasks, state\.transfers\)/)
+  assert.match(js, /visibleTransferRows\(rows, state\.transferFloatLimits\[tab\]\)/)
+  assert.match(js, /nextTransferRowLimit\(state\.transferFloatLimits\[tab\], rows\.length\)/)
   assert.match(js, /function renderTransferFloat\(\)/)
   assert.match(js, /tf-empty-art/)
-  assert.match(js, /tf-ava \$\{dirClass\}/)
-  assert.match(js, /tab === 'done'\s*\?\s*''/)
   assert.match(js, /transferFloatChip\.onclick = \(\) =>/)
   assert.match(js, /button\.dataset\.transferFloatTab/)
-  assert.match(js, /renderTransferFloatRows\(groups\[tab\] \|\| \[\], tab\)/)
+  assert.match(js, /invoke\('cloud', 'listActiveTasks'\)/)
+  assert.match(js, /setTimeout\([\s\S]*10000\)/)
+  assert.match(js, /if \(state\.taskRefreshInFlight\)[\s\S]*state\.taskRefreshPendingFull = true/)
+  assert.match(js, /mergeActiveCloudSnapshot\(state\.tasks, tasks\)/)
+  assert.match(js, /invalidateActiveTaskRefresh\(\)/)
+  assert.match(js, /invoke\('cloud', 'clearTasks'\)[\s\S]*invoke\('transfers', 'clearFinished'\)/)
+  assert.match(js, /function refreshSelectedTransferFloatTab\(\)[\s\S]*tab === 'upload'[\s\S]*loadTransfers\(\)[\s\S]*tab === 'completed'[\s\S]*Promise\.all\(\[refreshCloudTasks\('full',[\s\S]*loadTransfers\(\)/)
+  assert.match(js, /transferFloatRefresh\.onclick = \(\) => \{ void refreshSelectedTransferFloatTab\(\) \}/)
+  assert.match(js, /更多失败任务/)
+  assert.match(js, /云下载/)
+  assert.match(js, /本地上传/)
+  assert.match(js, /传输完成/)
+  assert.doesNotMatch(`${html}\n${js}`, /Cloud Download|No Cloud Download Task|No Upload Task|Transfer Complete|Delete All/)
+  assert.doesNotMatch(helper, /window\.location|window\.pikpak/)
+  const transferCss = html.slice(html.indexOf('/* global transfer float */'), html.indexOf('.share-tabs'))
+  const cloudCss = html.slice(html.indexOf('.cloud-dialog{'), html.indexOf('/* player overlay'))
+  assert.doesNotMatch(transferCss, /background:#fff|color:#171a21|#f4f5f8|#e0e9ff/)
+  assert.doesNotMatch(cloudCss, /background:#fff|color:#20242c|background:#f4f5f7/)
+  const cloudDialogHtml = html.slice(html.indexOf('id="dlg-cloud-download"'), html.indexOf('id="dlg-move"'))
+  assert.match(cloudDialogHtml, /id="cloudClose"[\s\S]*<svg[\s\S]*#i-x/)
+  assert.doesNotMatch(cloudDialogHtml, />×<|>⌄</)
+  assert.match(transferCss, /\.tf-close:focus-visible/)
+  assert.match(cloudCss, /\.cloud-x:focus-visible,[\s\S]*\.cloud-submit:focus-visible/)
+  assert.doesNotMatch(js, /t\.size|class="tf-tail"/)
 })
 
 test('full and floating transfer views share every public transfer state label', () => {
@@ -237,7 +265,7 @@ test('full and floating transfer views share every public transfer state label',
   for (const state of ['running', 'paused', 'finished', 'failed', 'canceled']) {
     assert.match(js, new RegExp(`stateName === '${state}'`))
   }
-  assert.match(js, /renderTransferFloatRows[\s\S]*transferStateMeta\(t\.state\)/)
+  assert.match(js, /transferFloatRowHtml[\s\S]*transferStateMeta\(item\.state\)/)
   assert.match(js, /function renderTransfers\(\)[\s\S]*transferStateMeta\(t\.state\)/)
   assert.match(js, /\['queued', 'running', 'paused'\]\.includes\(t\.state\)/)
 })
@@ -262,9 +290,12 @@ test('media files open in a dedicated viewer window', () => {
   const ipc = readRepo('main', 'ipc.js')
   assert.match(preload, /openMediaViewer:\s*\(file,\s*playlist\)\s*=>\s*ipcRenderer\.invoke\('pikpak:open-media-viewer',\s*file,\s*playlist\)/)
   assert.match(preload, /resizeMediaViewer:\s*\(size\)\s*=>\s*ipcRenderer\.invoke\('pikpak:resize-media-viewer'/)
+  assert.match(preload, /loadCloudSubtitle:\s*\(subtitleFileId,\s*subtitleName,\s*expectedMediaFileId\)/)
+  assert.match(preload, /ipcRenderer\.invoke\('pikpak:load-cloud-subtitle',\s*subtitleFileId,\s*subtitleName,\s*expectedMediaFileId\)/)
   assert.match(ipc, /ipcMain\.handle\('pikpak:open-media-viewer'/)
-  assert.match(ipc, /openMediaViewer\(BrowserWindow\.fromWebContents\(event\.sender\),\s*file,\s*playlist\)/)
+  assert.match(ipc, /openMediaViewer\([\s\S]{0,180}BrowserWindow\.fromWebContents\(event\.sender\),[\s\S]{0,80}file,[\s\S]{0,80}playlist,/)
   assert.match(ipc, /ipcMain\.handle\('pikpak:resize-media-viewer'/)
+  assert.match(ipc, /ipcMain\.handle\('pikpak:load-cloud-subtitle'/)
   assert.match(bridge, /function isImage\(file\)/)
   assert.match(bridge, /function isVideo\(file\)/)
   assert.match(bridge, /function openMediaWindow\(file\)/)
@@ -319,6 +350,15 @@ test('media viewer supports previous next navigation and thumbnails', () => {
   assert.match(js, /runMediaSwitch\.isCurrent\(context\.ticket\)/)
   assert.match(js, /scheduleVideoFrame\(context\)/)
   assert.match(js, /restartCurrentVideo\(\{\}, context\)/)
+  assert.match(js, /createImageResourceCache\(\{[\s\S]*limit:\s*IMAGE_RESOURCE_CACHE_LIMIT/)
+  assert.match(js, /const resource = await imageResources\.load\(fileId/)
+  assert.match(js, /function preloadAdjacentImages\(\)/)
+  assert.match(js, /for \(const delta of \[-1, 1\]\)/)
+  assert.match(js, /function activateImageResource\(resource\)/)
+  assert.match(js, /image = resource\.preloader/)
+  assert.match(js, /imageResources\.clear\(\)/)
+  assert.doesNotMatch(js, /async function resolveImageUrl\(\)/)
+  assert.doesNotMatch(js, /image\.src = resource\.url/)
   assert.doesNotMatch(js, /state\.loadId/)
   assert.match(js, /\$\('#prevMediaBtn'\)\.onclick = \(\) => goMedia\(-1\)/)
   assert.match(js, /\$\('#nextMediaBtn'\)\.onclick = \(\) => goMedia\(1\)/)
@@ -346,10 +386,149 @@ test('image viewer supports mouse zoom and panning', () => {
   assert.match(js, /imageScroll\.ondblclick = \(event\) =>/)
 })
 
+test('media viewer cloud subtitle picker, centered filmstrip and SVG controls are wired', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  assert.match(html, /id="subtitleCloudBtn"[^>]*>打开云盘字幕<\/button>/)
+  assert.doesNotMatch(html, /subtitleCloudBtn" disabled|暂不可用/)
+  for (const id of ['cloudSubtitlePicker', 'cloudSubtitleBack', 'cloudSubtitleList', 'cloudSubtitleMore', 'cloudSubtitleCancel']) {
+    assert.match(html, new RegExp(`id="${id}"`))
+  }
+  assert.match(js, /window\.pikpak\.loadCloudSubtitle\(entry\.id,\s*entry\.name,\s*context\.fileId\)/)
+  assert.match(js, /CLOUD_PICKER_MAX_PAGES\s*=\s*100/)
+  assert.match(js, /CLOUD_PICKER_MAX_ROWS\s*=\s*10000/)
+  assert.match(js, /aria-current/)
+  assert.match(js, /scrollIntoView\(\{\s*inline:\s*'center',\s*block:\s*'nearest',\s*behavior:\s*'auto'\s*\}\)/)
+  assert.match(html, /\.thumb-scroll::before,.thumb-scroll::after/)
+  for (const glyph of ['♧', '⋮', '☷', '▶', '↻', '⛶']) assert.doesNotMatch(html, new RegExp(glyph))
+  for (const id of ['pinBtn', 'imageMoreBtn', 'videoSettingsBtn', 'centerPlayBtn', 'imageRotateBtn', 'imageFullBtn']) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*>[\\s\\S]{0,400}<svg`))
+  }
+})
+
+test('media viewer action icons and fullscreen filmstrip transaction stay wired', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  for (const id of ['playBtn', 'settingsBtn', 'fullBtn']) {
+    const match = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/button>`))
+    assert.ok(match, `${id} is missing`)
+    assert.match(match[0], /class="[^"]*player-action-icon/)
+    assert.match(match[0], /aria-label="[^"]+"/)
+    assert.match(match[0], /<svg[^>]*aria-hidden="true"/)
+    const visibleText = match[0].replace(/<svg[\s\S]*?<\/svg>/, '').replace(/<[^>]+>/g, '').trim()
+    assert.strictEqual(visibleText, '', `${id} must not retain a visible text label`)
+  }
+  assert.match(html, /id="playStateIcon"/)
+  assert.match(html, /id="videoFullscreenIcon"/)
+  assert.match(html, /id="imageFullscreenIcon"/)
+  assert.match(js, /function nextFullscreenFilmstripState\(/)
+  assert.match(js, /function setFilmstripOpen\(/)
+  assert.match(js, /function syncFullscreenUi\(/)
+  assert.match(js, /document\.addEventListener\('fullscreenchange', syncFullscreenUi\)/)
+  assert.match(js, /if \(document\.fullscreenElement\) return/)
+  assert.doesNotMatch(js, /\$\('#playBtn'\)\.textContent/)
+  assert.match(js, /\$\('#videoCanvas'\)\.onclick = toggleVideo/)
+})
+
+test('global theme tokens and enlarged collapse targets stay wired across renderer pages', () => {
+  const theme = read('theme.css')
+  const services = readRepo('services', 'index.js')
+  const settingsStore = readRepo('services', 'persistence', 'settings-store.js')
+  const index = read('index.html')
+  const settings = read('settings.html')
+  const login = read('login.html')
+  const start = read('start.html')
+  const media = read('media-viewer.html')
+
+  for (const html of [index, settings, login, start, media]) {
+    assert.match(html, /<link rel="stylesheet" href="theme\.css"\s*\/?>/)
+  }
+  assert.match(theme, /color-scheme:\s*dark/)
+  assert.match(theme, /@media\s*\(prefers-color-scheme:\s*light\)/)
+  assert.match(theme, /color-scheme:\s*light/)
+  assert.match(services, /electron\.nativeTheme\.themeSource = themeSource/)
+  assert.match(services, /applyRuntimePreference\('theme', initialPreferences\.theme\)/)
+  assert.match(settingsStore, /theme:\s*new Set\(\['dark', 'light', 'system'\]\)/)
+  assert.doesNotMatch(settings, /body\[data-theme="light"\]|function applyTheme\(/)
+  assert.match(index, /\.crumb-collapse\{[^}]*height:40px[^}]*min-width:52px/)
+  assert.match(media, /\.preview-counter\{[^}]*top:-40px[^}]*height:40px[^}]*min-width:96px/)
+  assert.match(media, /\.popup\{[^}]*background:var\(--surface-2\)[^}]*color:var\(--fg\)/)
+})
+
+test('media filmstrip stays black and keeps the complete counter above video controls', () => {
+  const html = read('media-viewer.html')
+  const filmstrip = html.match(/\.filmstrip\{([^}]*)\}/)
+  const bottom = html.match(/\.bottom\{([^}]*)\}/)
+  const top = html.match(/\.top\{([^}]*)\}/)
+  const popup = html.match(/\.popup\{([^}]*)\}/)
+
+  assert.ok(filmstrip && bottom && top && popup)
+  assert.match(filmstrip[1], /z-index:18/)
+  assert.match(filmstrip[1], /background:#000/)
+  assert.match(filmstrip[1], /color:#fff/)
+  assert.doesNotMatch(filmstrip[1], /var\(--(?:surface|fg|border|accent)/)
+  assert.match(bottom[1], /z-index:15/)
+  assert.match(top[1], /z-index:20/)
+  assert.match(popup[1], /z-index:25/)
+  assert.match(html, /\.thumb-nav\{[^}]*color:rgba\(255,255,255,/)
+  assert.match(html, /\.preview-counter\{[^}]*width:96px[^}]*min-width:96px/)
+})
+
+test('media preview counter is one shared borderless glass full-button target', () => {
+  const html = read('media-viewer.html')
+  const js = read('media-viewer.js')
+  const style = html.match(/\.preview-counter\{([^}]*)\}/)
+
+  assert.ok(style, 'preview counter style is present')
+  assert.match(style[1], /display:flex/)
+  assert.match(style[1], /width:96px/)
+  assert.match(style[1], /height:40px/)
+  assert.match(style[1], /border:0/)
+  assert.match(style[1], /background:rgba\(0,0,0,/)
+  assert.match(style[1], /-webkit-backdrop-filter:blur\(/)
+  assert.match(style[1], /(?:^|;)backdrop-filter:blur\(/)
+  assert.match(style[1], /box-shadow:none/)
+  assert.match(style[1], /color:#fff/)
+  assert.doesNotMatch(style[1], /var\(--(?:surface|fg|border|accent)/)
+  assert.match(html, /\.preview-counter:after\{[^}]*pointer-events:none/)
+  assert.match(html, /\.viewer\.preview-counter-hidden \.preview-counter\{[^}]*opacity:0[^}]*visibility:hidden[^}]*pointer-events:none/)
+  assert.match(html, /<button[^>]*id="mediaCounter"[^>]*type="button"[^>]*>1 \/ 1<\/button>/)
+  assert.strictEqual((html.match(/id="mediaCounter"/g) || []).length, 1)
+  assert.doesNotMatch(html, /\.(?:image|video)-active [^{]*\.preview-counter/)
+  assert.strictEqual((js.match(/mediaCounter\.onclick\s*=/g) || []).length, 1)
+  assert.match(js, /createIdleVisibilityController\(\{[\s\S]*delay:\s*3000/)
+  assert.match(js, /document\.addEventListener\('pointermove', showPreviewCounter\)/)
+  assert.match(js, /document\.addEventListener\('focusin', showPreviewCounter\)/)
+  assert.match(js, /document\.addEventListener\('wheel', showPreviewCounter/)
+  assert.match(js, /previewCounterVisibility\.dispose\(\)/)
+})
+
+test('breadcrumb collapse keeps its full target without a persistent box', () => {
+  const html = read('index.html')
+  const style = html.match(/\.crumb-collapse\{([^}]*)\}/)
+
+  assert.ok(style, 'breadcrumb collapse style is present')
+  assert.match(style[1], /height:40px/)
+  assert.match(style[1], /min-width:52px/)
+  assert.match(style[1], /border:0/)
+  assert.match(style[1], /background:transparent/)
+  assert.match(style[1], /box-shadow:none/)
+  assert.match(html, /\.crumb-collapse:focus-visible\{[^}]*outline:2px solid var\(--accent\)[^}]*box-shadow:none/)
+})
+
 test('desktop windows do not expose Electron default application menus', () => {
   const main = readRepo('main', 'index.js')
   assert.match(main, /const \{ app, BrowserWindow, Menu, protocol \} = require\('electron'\)/)
   assert.match(main, /Menu\.setApplicationMenu\(null\)/)
+})
+
+test('orderly application shutdown disposes Main-owned services', () => {
+  const main = readRepo('main', 'index.js')
+  const ipc = readRepo('main', 'ipc.js')
+  assert.match(main, /app\.on\('before-quit',[\s\S]*disposeServices\(\)/)
+  const disposer = ipc.match(/function disposeServices\(\) \{[\s\S]*?\n\}/)
+  assert.ok(disposer)
+  assert.doesNotMatch(disposer[0], /services\s*=\s*null/)
 })
 
 test('media viewer follows the official overlay layout and keeps controls interactive', () => {
@@ -359,9 +538,9 @@ test('media viewer follows the official overlay layout and keeps controls intera
   assert.match(html, /\.stage\{[^}]*position:absolute[^}]*bottom:var\(--preview-bar-height\)[^}]*overflow:hidden/)
   assert.match(html, /\.nav-arrow\{[^}]*top:50%[^}]*transform:translateY\(-50%\)[^}]*width:56px[^}]*height:56px[^}]*border-radius:50%/)
   assert.doesNotMatch(html, /top:calc\(50%[^}]*preview-bar-height/)
-  assert.match(html, /\.filmstrip\{[^}]*height:var\(--preview-bar-height\)[^}]*background:#292929/)
+  assert.match(html, /\.filmstrip\{[^}]*height:var\(--preview-bar-height\)[^}]*background:#000/)
   assert.match(html, /\.thumb-item\{[^}]*width:84px[^}]*height:84px/)
-  assert.match(html, /\.preview-counter\{[^}]*top:-28px[^}]*height:28px/)
+  assert.match(html, /\.preview-counter\{[^}]*top:-40px[^}]*height:40px/)
   assert.match(html, /\.bottom\{[^}]*bottom:var\(--preview-bar-height\)[^}]*background:linear-gradient/)
   assert.match(html, /\.viewer\.video-active \.bottom\{display:flex\}/)
   assert.match(html, /id="centerPlayBtn"/)
@@ -372,7 +551,7 @@ test('media viewer follows the official overlay layout and keeps controls intera
   assert.match(html, /id="hardwareAcceleration"/)
   assert.match(html, /id="pinBtn"/)
   assert.match(html, /id="imageRotateBtn"/)
-  assert.match(html, /\.video-controls \.btn:disabled\{[^}]*opacity:\.3/)
+  assert.match(html, /\.video-controls \.player-action-icon:disabled\{[^}]*opacity:\.3/)
   assert.match(html, /\.video-player\{[^}]*z-index:1/)
   assert.match(html, /\.nav-arrow\{[^}]*z-index:12/)
   assert.match(js, /viewer\.classList\.toggle\('video-active'/)
@@ -451,6 +630,31 @@ test('folder picker owns nested navigation, breadcrumb, and pagination', () => {
   assert.match(html, /id="i-chev-r"/)
   assert.match(js, /icon\('chev-r'/)
   assert.doesNotMatch(js, /chev-right/)
+  assert.match(js, /folderDialog\.onmousedown = onFolderBackdrop/)
+  assert.match(js, /event\.target === folderDialog\) cancel\(\)/)
+})
+
+test('main file browser exposes collapsible breadcrumbs and one aligned sort menu', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  const helper = read('file-browser-controls-state.js')
+  const helperScript = html.indexOf('<script src="file-browser-controls-state.js"></script>')
+  const bridgeScript = html.indexOf('<script src="bridge.js"></script>')
+
+  assert.match(html, /id="crumbWrap"[\s\S]*id="crumb"[\s\S]*id="crumbMenu"[^>]*role="menu"/)
+  assert.match(html, /id="sortWrap"[\s\S]*id="sortBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[\s\S]*id="sortMenu"[^>]*role="menu"/)
+  assert.match(html, /\.browser-menu \.menu-item\{display:grid;grid-template-columns:24px minmax\(0,1fr\) 42px/)
+  assert.ok(helperScript >= 0 && helperScript < bridgeScript, 'file browser helper must load before bridge.js')
+  assert.match(helper, /const SORT_OPTIONS = Object\.freeze\(\[/)
+  assert.match(js, /window\.PikPakFileBrowserControlsState/)
+  assert.match(js, /splitBreadcrumbs\(state\.crumbs\)/)
+  assert.match(js, /function navigateToCrumb\(index\)/)
+  assert.match(js, /data-sort-order/)
+  assert.match(js, /data-folder-first/)
+  assert.match(js, /sortOrder:\s*'modifiedDesc'/)
+  assert.match(js, /folderFirst:\s*true/)
+  assert.match(js, /if \(event\.key === 'Escape'\) closeFileBrowserMenus\(\)/)
+  assert.doesNotMatch(js, /const choices = \[[\s\S]*\['modified', '修改时间'\]/)
 })
 
 test('successful mutations are not reported as failed when only the reload fails', () => {
@@ -491,15 +695,16 @@ test('user-facing service routes have renderer or main IPC entry points', () => 
     client: [
       'listFiles', 'listTrash', 'createFolder', 'renameFile',
       'moveFile', 'copyFile', 'starFile', 'trashFile', 'restoreFiles',
-      'deleteFiles', 'offlineAdd', 'listTasks', 'deleteTask', 'clearTasks',
+      'deleteFiles',
       'shareCreate', 'shareList', 'shareBatchDelete', 'shareGet', 'shareSave',
       'loadAccountInfo', 'resolveFileUrl', 'getMedias', 'refreshMedias',
     ],
+    cloud: ['createLinks', 'listTasks', 'deleteTask', 'clearTasks'],
     search: ['status', 'rebuild', 'cancel', 'query', 'recent', 'starred'],
     history: ['list', 'clear'],
     transfers: [
-      'list', 'pickUploadFile', 'pickDownloadDirectory', 'downloadUrl',
-      'uploadFile', 'pause', 'resume', 'cancel', 'setDownloadDirectory',
+      'list', 'pickDownloadDirectory', 'downloadUrl',
+      'pause', 'resume', 'cancel', 'setDownloadDirectory',
     ],
     player: [
       'available', 'start', 'stop', 'snapshot', 'setPaused', 'seek',
@@ -518,6 +723,37 @@ test('user-facing service routes have renderer or main IPC entry points', () => 
       )
     }
   }
+})
+
+test('upload picker is a dedicated Main-owned multi-file or folder flow', () => {
+  const html = readRepo('renderer', 'index.html')
+  const renderer = readRepo('renderer', 'bridge.js')
+  const preload = readRepo('preload', 'index.js')
+  const main = readRepo('main', 'ipc.js')
+
+  assert.match(html, /id="uploadFilesOption"[\s\S]*data-upload-kind="files"/)
+  assert.match(html, /id="uploadFolderOption"[\s\S]*data-upload-kind="folder"/)
+  assert.match(renderer, /window\.pikpak\.queueUploadSelection\(kind, state\.parentId\)/)
+  assert.match(preload, /queueUploadSelection:[\s\S]*pikpak:queue-upload-selection/)
+  assert.match(main, /pikpak:queue-upload-selection/)
+  assert.doesNotMatch(renderer, /pickUploadFile|invoke\('transfers',\s*'uploadFile'/)
+})
+
+test('cloud download is a standalone action with one official-style Main-owned creation flow', () => {
+  const html = read('index.html')
+  const settings = read('settings.html')
+  const js = read('bridge.js')
+  const preload = readRepo('preload', 'index.js')
+  assert.match(html, /id="cloudDownloadAction"[^>]*aria-label="云下载"/)
+  assert.ok(html.indexOf('id="cloudDownloadAction"') < html.indexOf('<nav class="primary-nav"'))
+  assert.match(settings, /class="cloud-action" href="index\.html\?action=cloud-download"/)
+  assert.match(html, /id="dlg-cloud-download"[\s\S]*id="cloudLinks"[\s\S]*id="cloudChangeDestination"[\s\S]*id="cloudTorrentCreate"[\s\S]*id="cloudSubmit"/)
+  assert.doesNotMatch(html, /id="taskInput"|id="addTaskBtn"|class="task-add"/)
+  assert.match(js, /invoke\('cloud', 'createLinks', originalText, state\.cloudDialog\.destination\.id\)/)
+  assert.match(js, /pickFolder\('选择云下载保存位置', '', true\)/)
+  assert.match(js, /params\.get\('action'\) === 'cloud-download'[\s\S]*params\.delete\('action'\)/)
+  assert.match(js, /remainingCloudLines\(originalText, result \|\| \{\}\)/)
+  assert.match(preload, /createCloudTaskFromTorrent:\s*\(parentId\)\s*=>[\s\S]*pikpak:create-cloud-task-from-torrent/)
 })
 
 test('orphaned Phase 0 files are removed', () => {

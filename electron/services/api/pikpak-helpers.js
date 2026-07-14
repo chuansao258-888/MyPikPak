@@ -413,6 +413,22 @@ function buildMkdirRequest(name, parentId) {
     kind: 'drive#folder', name, parent_id: parentId,
   })
 }
+function parseCreateFolderResponse(raw) {
+  let doc
+  try {
+    doc = JSON.parse(raw)
+  } catch {
+    return { ok: false, error: 'mkdir_response_malformed', id: '' }
+  }
+  const file = doc && typeof doc === 'object' && doc.file && typeof doc.file === 'object'
+    ? doc.file
+    : null
+  const id = file && typeof file.id === 'string' ? file.id.trim() : ''
+  if (!id || id.length > 1024 || /[\x00-\x1f\x7f]/.test(id)) {
+    return { ok: false, error: 'mkdir_response_malformed', id: '' }
+  }
+  return { ok: true, error: '', id }
+}
 function buildRenameRequest(fileId, name) {
   return buildJsonMutation(`/drive/v1/files/${pathSegment(fileId)}`, { name }, 'PATCH')
 }
@@ -434,57 +450,134 @@ function buildBatchUntrashRequest(ids) {
 function buildBatchDeleteRequest(ids) {
   return buildJsonMutation('/drive/v1/files:batchDelete', { ids })
 }
-function buildOfflineAddRequest(url, parentId) {
-  return buildJsonMutation('/drive/v1/files', {
-    kind: 'drive#file', name: '', parent_id: parentId,
-    upload_type: 'UPLOAD_TYPE_URL', folder_type: 'DOWNLOAD',
-    params: { url, parent_folder_id: parentId },
-  })
+function buildOfflineAddRequest(sourceUrl, parentId = '') {
+  const body = {
+    kind: 'drive#file',
+    upload_type: 'UPLOAD_TYPE_URL',
+    url: { url: sourceUrl },
+    params: { from: 'manual', with_thumbnail: 'true' },
+  }
+  const destination = String(parentId || '').trim()
+  if (destination) body.parent_id = destination
+  else body.folder_type = 'DOWNLOAD'
+  return buildJsonMutation('/drive/v1/files', body)
 }
 
 // --- tasks ---
-function buildListTasksRequest() {
+function buildListTasksRequest(phases, pageToken = '') {
   const u = new URL(`https://${ec.driveHost()}/drive/v1/tasks`)
   u.searchParams.set('type', 'offline')
   u.searchParams.set('limit', '100')
-  u.searchParams.set('thumbnail_size', 'SIZE_LARGE')
+  const phaseFilter = (Array.isArray(phases) ? phases : [phases])
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+    .join(',')
+  u.searchParams.set('filters', JSON.stringify({ phase: { in: phaseFilter } }))
+  if (String(pageToken || '').trim()) u.searchParams.set('page_token', String(pageToken).trim())
+  u.searchParams.set('thumbnail_size', 'SIZE_SMALL')
+  u.searchParams.set('with', 'reference_resource')
   return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
 }
-function buildDeleteTaskRequest(taskId) {
+function buildDeleteTaskRequest(taskIds) {
+  const ids = (Array.isArray(taskIds) ? taskIds : [taskIds])
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+  const u = new URL(`https://${ec.driveHost()}/drive/v1/tasks`)
+  u.searchParams.set('delete_files', 'false')
+  for (const id of ids) u.searchParams.append('task_ids', id)
+  return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'DELETE', body: '' }
+}
+
+function taskText(value, fallback = '') {
+  const text = String(value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 240)
+  if (!text) return fallback
+  if (/\b(?:magnet|https?):/i.test(text)) return fallback
+  if (/\b(?:access_token|refresh_token|captcha_token|provider_token|device_code|client_secret|password)\b\s*[:=]/i.test(text)) {
+    return fallback
+  }
+  return text
+}
+
+function taskPhaseText(value) {
+  const text = taskText(value)
+  return /^[a-zA-Z0-9_:-]{1,80}$/.test(text) ? text : ''
+}
+
+function taskMimeType(value) {
+  const text = taskText(value)
+  return /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(text) ? text : ''
+}
+
+function parseOfflineAddResponse(raw) {
+  let doc
+  try {
+    doc = JSON.parse(raw)
+  } catch (e) {
+    return { ok: false, error: e.message, taskId: '', fileId: '' }
+  }
+  if (!doc || typeof doc !== 'object') {
+    return { ok: false, error: 'response is not an object', taskId: '', fileId: '' }
+  }
+  const root = doc.data && typeof doc.data === 'object' ? doc.data : doc
+  const task = root.task && typeof root.task === 'object' ? root.task : root
+  const file = root.file && typeof root.file === 'object'
+    ? root.file
+    : (task.file && typeof task.file === 'object' ? task.file : {})
+  const taskId = firstString(task, ['id', 'task_id', 'taskId'])
+  const fileId = firstString(file, ['id', 'file_id', 'fileId']) || firstString(task, ['file_id', 'fileId'])
+  if (!taskId && !fileId) {
+    return { ok: false, error: 'response missing task and file identifiers', taskId: '', fileId: '' }
+  }
   return {
-    url: `https://${ec.driveHost()}/drive/v1/tasks/${pathSegment(taskId.trim())}`,
-    headers: { Accept: 'application/json' }, method: 'DELETE', body: '',
+    ok: true,
+    error: '',
+    taskId,
+    fileId,
   }
 }
-function buildClearTasksRequest() {
-  return buildJsonMutation('/drive/v1/tasks:clear', {})
-}
+
 function parseTaskListResponse(raw) {
   let doc
   try {
     doc = JSON.parse(raw)
   } catch (e) {
-    return { ok: false, error: e.message, tasks: [] }
+    return { ok: false, error: e.message, tasks: [], nextPageToken: '' }
   }
-  if (!doc || typeof doc !== 'object') return { ok: false, error: 'response is not an object', tasks: [] }
+  if (!doc || typeof doc !== 'object') {
+    return { ok: false, error: 'response is not an object', tasks: [], nextPageToken: '' }
+  }
   let root = doc
   if (root.data && typeof root.data === 'object') root = root.data
   const tasksValue = root.tasks
-  if (!Array.isArray(tasksValue)) return { ok: false, error: 'response missing tasks array', tasks: [] }
+  if (!Array.isArray(tasksValue)) {
+    return { ok: false, error: 'response missing tasks array', tasks: [], nextPageToken: '' }
+  }
   const tasks = tasksValue.map((obj) => {
     if (!obj || typeof obj !== 'object') return null
+    const reference = ['reference_resource', 'referenceResource', 'file', 'resource']
+      .map((key) => obj[key])
+      .find((value) => value && typeof value === 'object' && !Array.isArray(value)) || {}
     let progress = firstDouble(obj, ['progress', 'progress_percent', 'percent'])
     if (progress > 1.0) progress /= 100.0
     return {
       id: firstString(obj, ['id', 'task_id', 'taskId']),
-      name: firstString(obj, ['name', 'file_name', 'title']),
-      phase: firstString(obj, ['phase', 'status']),
+      fileId: firstString(obj, ['file_id', 'fileId']) || firstString(reference, ['id', 'file_id', 'fileId']),
+      name: taskText(firstString(obj, ['name', 'file_name', 'title'])) ||
+        taskText(firstString(reference, ['name', 'file_name', 'title']), '离线任务'),
+      phase: taskPhaseText(firstString(obj, ['phase', 'status'])),
       progress,
-      size: firstInt64(obj, ['size', 'file_size', 'total_size']),
-      message: firstString(obj, ['message', 'error', 'error_message']),
+      size: firstInt64(obj, ['size', 'file_size', 'total_size']) ||
+        firstInt64(reference, ['size', 'file_size', 'total_size']),
+      mimeType: taskMimeType(firstString(reference, ['mime_type', 'mimeType'])),
+      message: taskText(firstString(obj, ['message', 'error', 'error_message'])),
     }
   }).filter(Boolean)
-  return { ok: true, error: '', tasks }
+  return {
+    ok: true,
+    error: '',
+    tasks,
+    nextPageToken: firstString(root, ['next_page_token', 'nextPageToken']),
+  }
 }
 
 // --- shares ---
@@ -660,10 +753,10 @@ module.exports = {
   parseMediasResponse, mediasResultToVariantMap, buildAboutRequest,
   buildVipRequest, buildUserMeRequest, parseAboutResponse, parseVipResponse,
   parseUserMeResponse, isOriginalMedia,
-  qualityRank, buildMkdirRequest, buildRenameRequest, buildBatchMoveRequest,
+  qualityRank, buildMkdirRequest, parseCreateFolderResponse, buildRenameRequest, buildBatchMoveRequest,
   buildBatchCopyRequest, buildStarRequest, buildBatchTrashRequest,
   buildBatchUntrashRequest, buildBatchDeleteRequest, buildOfflineAddRequest,
-  buildListTasksRequest, buildDeleteTaskRequest, buildClearTasksRequest,
+  buildListTasksRequest, buildDeleteTaskRequest, parseOfflineAddResponse,
   parseTaskListResponse, buildShareCreateRequest, buildShareListRequest,
   buildShareBatchDeleteRequest, buildShareGetRequest, buildShareSaveRequest,
   extractShareIdFromLink, extractSharePassCodeFromLink,

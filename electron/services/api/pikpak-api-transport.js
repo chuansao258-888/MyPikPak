@@ -93,6 +93,10 @@ class PikPakApiTransport {
     const operation = descriptor.operation || 'request'
     const authenticated = descriptor.authenticated !== false
     if (authenticated) await this._ensureAuthenticated()
+    if (descriptor.expectedAuthEpoch !== undefined &&
+        (!this._auth || this._auth.authEpoch !== descriptor.expectedAuthEpoch)) {
+      throw new ApiError('auth session changed', 'auth_session_changed')
+    }
 
     const urls = failoverUrls(descriptor.url, method)
     let unauthorizedBudget = 1
@@ -108,6 +112,10 @@ class PikPakApiTransport {
               captcha: !!descriptor.captchaAction,
             })
           : { ...(descriptor.headers || {}) }
+        if (descriptor.expectedAuthEpoch !== undefined &&
+            (!this._auth || this._auth.authEpoch !== descriptor.expectedAuthEpoch)) {
+          throw new ApiError('auth session changed', 'auth_session_changed')
+        }
         let response
         try {
           response = await this._http(url, {
@@ -135,6 +143,10 @@ class PikPakApiTransport {
           lastError = new ApiError(`${operation} response read failed`, 'api_network_error')
           if (method === 'GET' || method === 'HEAD') break
           throw lastError
+        }
+        if (descriptor.expectedAuthEpoch !== undefined &&
+            (!this._auth || this._auth.authEpoch !== descriptor.expectedAuthEpoch)) {
+          throw new ApiError('auth session changed', 'auth_session_changed')
         }
         const doc = parseJson(raw)
         if (response.status === 401 && authenticated) {

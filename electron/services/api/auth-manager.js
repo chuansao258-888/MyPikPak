@@ -195,7 +195,10 @@ class AuthManager {
 
   isRefreshExpired() {
     if (!this._tokens || !this._tokens.refresh) return true
-    return now() >= Number(this._tokens.refreshExpiresAt || 0)
+    const expiresAt = Number(this._tokens.refreshExpiresAt || 0)
+    // Provider token responses (notably Google) can omit an expiry for a
+    // refresh token. Zero means "unknown/not supplied", not "expired now".
+    return expiresAt > 0 && now() >= expiresAt
   }
 
   buildHeaders(headers, options = {}) {

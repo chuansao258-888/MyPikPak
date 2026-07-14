@@ -112,6 +112,40 @@ test('expired preflight refreshes before sending and applies unified headers', a
   assert.equal(calls[0].options.headers['X-Device-ID'], 'abcdef0123456789abcdef0123456789')
 })
 
+test('expected auth epoch prevents a cloud mutation from crossing account sessions', async () => {
+  const auth = fakeAuth()
+  let calls = 0
+  const transport = new PikPakApiTransport(auth, {
+    fetch: async () => {
+      calls += 1
+      auth.authEpoch += 1
+      return response(200, { task: { id: 'task-1' } })
+    },
+  })
+  await assert.rejects(
+    transport.request({
+      url: 'https://api-drive.mypikpak.com/drive/v1/files',
+      method: 'POST',
+      operation: 'offlineAdd',
+      expectedAuthEpoch: 3,
+    }),
+    error => error.code === 'auth_session_changed'
+  )
+  assert.strictEqual(calls, 1)
+
+  const stale = new PikPakApiTransport(auth, { fetch: async () => { calls += 1; return response(200) } })
+  await assert.rejects(
+    stale.request({
+      url: 'https://api-drive.mypikpak.com/drive/v1/files',
+      method: 'POST',
+      operation: 'offlineAdd',
+      expectedAuthEpoch: 3,
+    }),
+    error => error.code === 'auth_session_changed'
+  )
+  assert.strictEqual(calls, 1)
+})
+
 test('401 from an old token replays with the newer token without refreshing', async () => {
   const auth = fakeAuth()
   const headers = []

@@ -13,10 +13,17 @@ const { FileIndexDb } = require('./persistence/file-index-db')
 const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
+const { UploadSelectionCoordinator } = require('./transfers/upload-selection-coordinator')
 const { PlayerService } = require('./player/player-service')
+const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
 const { PlaybackHistoryObserver } = require('./player/playback-history-observer')
+const { OfflineTaskService } = require('./cloud/offline-task-service')
 const { randomBytes } = require('node:crypto')
 const QRCode = require('qrcode')
+
+const SERVICE_REGISTRY_DISPOSE = Symbol('service-registry-dispose')
+const SERVICE_REGISTRY_CREATE_TORRENT = Symbol('service-registry-create-torrent')
+const SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION = Symbol('service-registry-queue-upload-selection')
 
 const OFFICIAL_PAGES = Object.freeze({
   billing: 'https://mypikpak.com/drive/payment',
@@ -89,6 +96,7 @@ try {
 }
 
 function buildServices(options = {}) {
+  const cleanup = []
   const tokenStore = options.tokenStore || new TokenStore()
   const settings = options.settingsStore || new SettingsStore()
   const fileIndex = options.fileIndex || new FileIndexDb()
@@ -139,10 +147,17 @@ function buildServices(options = {}) {
     downloadDirectory: typeof settings.downloadPath === 'function' ? settings.downloadPath() : '',
     dataTransport: options.dataTransport || httpFetch,
     requestUploadProbe: (request, requestOptions = {}) =>
-      client.requestUploadProbe(request, requestOptions.signal),
+      client.requestUploadProbe(request, requestOptions),
+    getAuthEpoch: () => auth.authEpoch,
     sanitizeError: sanitizeErrorReason,
   })
-  const playerService = options.playerService || new PlayerService()
+  const cloudSubtitleLoader = options.cloudSubtitleLoader || (httpFetch
+    ? new CloudSubtitleLoader({
+        resolveFileUrl: (fileId) => client.resolveFileUrl(fileId),
+        fetch: httpFetch,
+      })
+    : null)
+  const playerService = options.playerService || new PlayerService({ cloudSubtitleLoader })
   const playbackHistoryStore = options.playbackHistoryStore || new PlaybackHistoryStore()
   const playbackHistory = options.playbackHistoryObserver || new PlaybackHistoryObserver({
     store: playbackHistoryStore,
@@ -157,6 +172,7 @@ function buildServices(options = {}) {
     const notify = () => options.onTransfersChanged(transferManager.listSnapshots())
     transferManager.on('entryAdded', notify)
     transferManager.on('entryChanged', notify)
+    transferManager.on('entriesReset', notify)
     transferManager.on('activeCountChanged', notify)
     transferManager.__pikpakNotifyWired = true
   }
@@ -173,6 +189,36 @@ function buildServices(options = {}) {
       /* A successful cloud mutation remains successful if local index invalidation fails. */
     }
   }
+  if (typeof transferManager.on === 'function') {
+    const onTransferFinished = (event) => {
+      if (event && event.direction === 'up') markSearchStale()
+    }
+    transferManager.on('transferFinished', onTransferFinished)
+    cleanup.push(() => {
+      if (typeof transferManager.off === 'function') {
+        transferManager.off('transferFinished', onTransferFinished)
+      } else if (typeof transferManager.removeListener === 'function') {
+        transferManager.removeListener('transferFinished', onTransferFinished)
+      }
+    })
+  }
+  if (typeof auth.onSessionChanged === 'function' &&
+      typeof transferManager.cancelUploadsOutsideEpoch === 'function') {
+    cleanup.push(auth.onSessionChanged((epoch) => transferManager.cancelUploadsOutsideEpoch(epoch)))
+  }
+  const uploadSelectionCoordinator = options.uploadSelectionCoordinator || new UploadSelectionCoordinator({
+    dialog: options.uploadDialog,
+    fs: options.uploadFs,
+    auth,
+    client,
+    transferManager,
+    markSearchStale,
+  })
+  const offlineTasks = options.offlineTaskService || new OfflineTaskService({
+    client,
+    auth,
+    markStale: markSearchStale,
+  })
   const mutateAndInvalidate = async (mutation) => {
     const result = await mutation()
     markSearchStale()
@@ -199,18 +245,38 @@ function buildServices(options = {}) {
     }
   }
   const applyRuntimePreference = (key, value) => {
-    if (key !== 'autoStart') return
+    if (key !== 'autoStart' && key !== 'theme') return
+    if (typeof options.applyRuntimePreference === 'function') {
+      options.applyRuntimePreference(key, value)
+      return
+    }
     try {
       const electron = require('electron')
-      if (electron && electron.app && typeof electron.app.setLoginItemSettings === 'function') {
+      if (key === 'autoStart' && electron && electron.app && typeof electron.app.setLoginItemSettings === 'function') {
         electron.app.setLoginItemSettings({ openAtLogin: !!value })
+      }
+      if (key === 'theme' && electron && electron.nativeTheme) {
+        const themeSource = ['dark', 'light', 'system'].includes(value) ? value : 'dark'
+        electron.nativeTheme.themeSource = themeSource
+        const background = electron.nativeTheme.shouldUseDarkColors ? '#17181b' : '#f3f4f6'
+        if (electron.BrowserWindow && typeof electron.BrowserWindow.getAllWindows === 'function') {
+          for (const win of electron.BrowserWindow.getAllWindows()) {
+            if (win && !win.isDestroyed() && typeof win.setBackgroundColor === 'function') {
+              win.setBackgroundColor(background)
+            }
+          }
+        }
       }
     } catch {
       /* Plain Node tests and unsupported runtimes still persist the preference. */
     }
   }
+  const initialPreferences = typeof settings.preferences === 'function' ? settings.preferences() : {}
+  if (initialPreferences && Object.prototype.hasOwnProperty.call(initialPreferences, 'theme')) {
+    applyRuntimePreference('theme', initialPreferences.theme)
+  }
 
-  return {
+  const registry = {
     auth: {
       status: bindResult(async () => localAuthStatus()),
       login: bindResult(async (user, pass) => {
@@ -321,10 +387,6 @@ function buildServices(options = {}) {
       trashFile: bindResult((fileId) => mutateAndInvalidate(() => client.trashFile(fileId))),
       restoreFiles: bindResult((ids) => mutateAndInvalidate(() => client.restoreFiles(ids))),
       deleteFiles: bindResult((ids) => mutateAndInvalidate(() => client.deleteFiles(ids))),
-      offlineAdd: bindResult((url, parentId) => client.offlineAdd(url, parentId)),
-      listTasks: bindResult(() => client.listTasks()),
-      deleteTask: bindResult((taskId) => client.deleteTask(taskId)),
-      clearTasks: bindResult(() => client.clearTasks()),
       shareCreate: bindResult((fileIds, passCode, expireDays) => client.shareCreate(fileIds, passCode, expireDays)),
       shareList: bindResult(() => client.shareList()),
       shareBatchDelete: bindResult((ids) => client.shareBatchDelete(ids)),
@@ -335,6 +397,13 @@ function buildServices(options = {}) {
       resolveFileUrl: bindResult((fileId) => client.resolveFileUrl(fileId)),
       getMedias: bindResult((fileId) => client.getMedias(fileId)),
       refreshMedias: bindResult((fileId) => client.refreshMedias(fileId)),
+    },
+    cloud: {
+      createLinks: bindResult((text, parentId) => offlineTasks.createLinks(text, parentId)),
+      listTasks: bindResult(() => offlineTasks.listTasks()),
+      listActiveTasks: bindResult(() => offlineTasks.listActiveTasks()),
+      deleteTask: bindResult((taskId) => offlineTasks.deleteTask(taskId)),
+      clearTasks: bindResult(() => offlineTasks.clearTasks()),
     },
     search: {
       status: bindResult(() => globalFileIndexer.status()),
@@ -350,16 +419,10 @@ function buildServices(options = {}) {
     },
     transfers: {
       list: bindResult(() => transferManager.listSnapshots()),
-      pickUploadFile: bindResult(() => pickPath('file')),
       pickDownloadDirectory: bindResult(() => pickPath('directory')),
       downloadUrl: bindResult((fileId, name, url) => {
         const id = transferManager.downloadUrl(fileId, name, url)
         if (!id) throw new Error('download could not be queued')
-        return { id }
-      }),
-      uploadFile: bindResult((filePathOrUrl, parentId) => {
-        const id = transferManager.uploadFile(filePathOrUrl, parentId)
-        if (!id) throw new Error('upload could not be queued')
         return { id }
       }),
       pause: bindResult((id) => {
@@ -374,6 +437,7 @@ function buildServices(options = {}) {
         transferManager.cancel(id)
         return transferManager.snapshot(id)
       }),
+      clearFinished: bindResult(() => transferManager.clearFinished()),
       setDownloadDirectory: bindResult((dirPath) => {
         if (typeof settings.setDownloadPath === 'function') settings.setDownloadPath(dirPath || '')
         transferManager.setDownloadDirectory(dirPath || '')
@@ -389,18 +453,24 @@ function buildServices(options = {}) {
         version: appVersion(),
       })),
       set: bindResult((key, value) => {
-        applyRuntimePreference(key, value)
         const preferences = typeof settings.setPreference === 'function'
           ? settings.setPreference(key, value)
           : {}
+        if (preferences && Object.prototype.hasOwnProperty.call(preferences, key)) {
+          applyRuntimePreference(key, preferences[key])
+        }
         return { preferences }
       }),
       setMany: bindResult((patch) => {
         const updates = patch && typeof patch === 'object' ? patch : {}
-        for (const [key, value] of Object.entries(updates)) applyRuntimePreference(key, value)
         const preferences = typeof settings.setPreferences === 'function'
           ? settings.setPreferences(updates)
           : {}
+        for (const key of Object.keys(updates)) {
+          if (preferences && Object.prototype.hasOwnProperty.call(preferences, key)) {
+            applyRuntimePreference(key, preferences[key])
+          }
+        }
         return { preferences }
       }),
       chooseDownloadDirectory: bindResult(async () => {
@@ -434,6 +504,8 @@ function buildServices(options = {}) {
       setVolume: bindResult((volume) => playerService.setVolume(volume)),
       setSpeed: bindResult((speed) => playerService.setSpeed(speed)),
       loadSubtitle: bindResult((filePath) => playerService.loadSubtitle(filePath)),
+      loadCloudSubtitle: bindResult((subtitleFileId, subtitleName, expectedMediaFileId) =>
+        playerService.loadCloudSubtitle(subtitleFileId, subtitleName, expectedMediaFileId)),
       setSubtitleVisibility: bindResult((visible) => playerService.setSubtitleVisibility(visible)),
       setSubtitlePosition: bindResult((position) => playerService.setSubtitlePosition(position)),
       setSubtitleScale: bindResult((scale) => playerService.setSubtitleScale(scale)),
@@ -445,6 +517,24 @@ function buildServices(options = {}) {
       probeSharedFrameBuffer: bindResult((buffer) => playerService.probeSharedFrameBuffer(buffer)),
     },
   }
+  Object.defineProperty(registry, SERVICE_REGISTRY_DISPOSE, { value: () => {
+    for (const dispose of cleanup.splice(0)) {
+      try { dispose() } catch {}
+    }
+    if (playerService && typeof playerService.dispose === 'function') playerService.dispose()
+  } })
+  Object.defineProperty(registry, SERVICE_REGISTRY_CREATE_TORRENT, {
+    value: bindResult((magnet, parentId) => offlineTasks.createTorrentMagnet(magnet, parentId)),
+  })
+  Object.defineProperty(registry, SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION, {
+    value: (kind, parentId, context) => uploadSelectionCoordinator.queue(kind, parentId, context),
+  })
+  return registry
+}
+
+function disposeServiceRegistry(registry) {
+  if (!registry || typeof registry[SERVICE_REGISTRY_DISPOSE] !== 'function') return
+  registry[SERVICE_REGISTRY_DISPOSE]()
 }
 
 function appVersion() {
@@ -455,4 +545,11 @@ function appVersion() {
   }
 }
 
-module.exports = { buildServices, bindResult, OFFICIAL_PAGES }
+module.exports = {
+  buildServices,
+  bindResult,
+  disposeServiceRegistry,
+  OFFICIAL_PAGES,
+  SERVICE_REGISTRY_CREATE_TORRENT,
+  SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+}

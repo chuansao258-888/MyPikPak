@@ -4,7 +4,13 @@ const { EventEmitter } = require('node:events')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { buildServices, bindResult, OFFICIAL_PAGES } = require('../services')
+const {
+  buildServices,
+  bindResult,
+  disposeServiceRegistry,
+  OFFICIAL_PAGES,
+  SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+} = require('../services')
 const { MemoryTokenStore } = require('../services/persistence/memory-token-store')
 
 function buildTestServices(options = {}) {
@@ -80,10 +86,6 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
     'trashFile',
     'restoreFiles',
     'deleteFiles',
-    'offlineAdd',
-    'listTasks',
-    'deleteTask',
-    'clearTasks',
     'shareCreate',
     'shareList',
     'shareBatchDelete',
@@ -97,10 +99,16 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
   for (const method of clientMethods) {
     assert.strictEqual(typeof services.client[method], 'function', method)
   }
-  for (const method of ['list', 'pickUploadFile', 'pickDownloadDirectory', 'downloadUrl', 'uploadFile', 'pause', 'resume', 'cancel', 'setDownloadDirectory']) {
+  for (const method of ['createLinks', 'listTasks', 'listActiveTasks', 'deleteTask', 'clearTasks']) {
+    assert.strictEqual(typeof services.cloud[method], 'function', method)
+  }
+  for (const method of ['list', 'pickDownloadDirectory', 'downloadUrl', 'pause', 'resume', 'cancel', 'clearFinished', 'setDownloadDirectory']) {
     assert.strictEqual(typeof services.transfers[method], 'function', method)
   }
-  for (const method of ['available', 'start', 'stop', 'snapshot', 'setPaused', 'seek', 'setVolume', 'setSpeed', 'renderFrame', 'probeSharedFrameBuffer']) {
+  assert.strictEqual(services.transfers.pickUploadFile, undefined)
+  assert.strictEqual(services.transfers.uploadFile, undefined)
+  assert.strictEqual(typeof services[SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION], 'function')
+  for (const method of ['available', 'start', 'stop', 'snapshot', 'setPaused', 'seek', 'setVolume', 'setSpeed', 'loadCloudSubtitle', 'renderFrame', 'probeSharedFrameBuffer']) {
     assert.strictEqual(typeof services.player[method], 'function', method)
   }
 })
@@ -204,6 +212,28 @@ test('QR login keeps device_code in Main and exposes only an opaque attempt id',
   } finally {
     global.fetch = origFetch
   }
+})
+
+test('service registry keeps player disposal outside the Renderer route surface', () => {
+  let disposed = 0
+  const services = buildServices({
+    playerService: {
+      on() {},
+      dispose() { disposed += 1 },
+    },
+    transferManager: {
+      on() {},
+      listSnapshots: () => [],
+      setDownloadDirectory() {},
+    },
+    settingsStore: {
+      deviceId: () => 'device-id',
+      downloadPath: () => '',
+    },
+  })
+  assert.strictEqual(services.dispose, undefined)
+  disposeServiceRegistry(services)
+  assert.strictEqual(disposed, 1)
 })
 
 test('QR Main owner prefers short URI, resets interval, and cancels the only attempt', async () => {
@@ -693,7 +723,7 @@ test('successful cloud mutations mark the complete search generation stale', asy
     fetch: async () => ({
       ok: status >= 200 && status < 300,
       status,
-      text: async () => JSON.stringify(status === 200 ? {} : { error: 'bad request' }),
+      text: async () => JSON.stringify(status === 200 ? { file: { id: 'folder-1' } } : { error: 'bad request' }),
       headers: { get: () => null },
     }),
   })
@@ -828,7 +858,7 @@ test('client.listFiles indexes successful pages without leaking cache errors', a
   }
 })
 
-test('transfer service routes expose snapshots and queue ids', async () => {
+test('transfer service routes expose snapshots and download queue ids without local upload paths', async () => {
   const calls = []
   const transferManager = {
     listSnapshots: () => [{ id: 't1', state: 'queued' }],
@@ -836,13 +866,10 @@ test('transfer service routes expose snapshots and queue ids', async () => {
       calls.push(['downloadUrl', fileId, name, url])
       return 'download-1'
     },
-    uploadFile(filePathOrUrl, parentId) {
-      calls.push(['uploadFile', filePathOrUrl, parentId])
-      return 'upload-1'
-    },
     pause: (id) => calls.push(['pause', id]),
     resume: (id) => calls.push(['resume', id]),
     cancel: (id) => calls.push(['cancel', id]),
+    clearFinished: () => { calls.push(['clearFinished']); return { cleared: 2 } },
     snapshot: (id) => ({ id, state: 'paused' }),
     setDownloadDirectory: (dirPath) => calls.push(['setDownloadDirectory', dirPath]),
   }
@@ -866,13 +893,13 @@ test('transfer service routes expose snapshots and queue ids', async () => {
     ok: true,
     value: { id: 'download-1' },
   })
-  assert.deepStrictEqual(await services.transfers.uploadFile('C:\\file.bin', ''), {
-    ok: true,
-    value: { id: 'upload-1' },
-  })
   assert.deepStrictEqual(await services.transfers.pause('t1'), {
     ok: true,
     value: { id: 't1', state: 'paused' },
+  })
+  assert.deepStrictEqual(await services.transfers.clearFinished(), {
+    ok: true,
+    value: { cleared: 2 },
   })
   assert.deepStrictEqual(await services.transfers.setDownloadDirectory('D:\\PikPak'), {
     ok: true,
@@ -880,11 +907,94 @@ test('transfer service routes expose snapshots and queue ids', async () => {
   })
   assert.deepStrictEqual(calls, [
     ['downloadUrl', 'f1', 'movie.mkv', 'https://cdn/movie.mkv'],
-    ['uploadFile', 'C:\\file.bin', ''],
     ['pause', 't1'],
+    ['clearFinished'],
     ['settings.setDownloadPath', 'D:\\PikPak'],
     ['setDownloadDirectory', 'D:\\PikPak'],
   ])
+})
+
+test('Main-only upload selection owner delegates without adding local paths to the public registry', async () => {
+  const calls = []
+  const owner = {
+    queue(kind, parentId, context) {
+      calls.push([kind, parentId, context])
+      return { ok: true, value: { kind, canceled: true } }
+    },
+  }
+  const services = buildTestServices({ uploadSelectionCoordinator: owner })
+  const sender = { isDestroyed: () => false }
+  const context = { sender, parentWindow: null }
+
+  assert.deepStrictEqual(
+    await services[SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION]('files', 'parent', context),
+    { ok: true, value: { kind: 'files', canceled: true } }
+  )
+  assert.deepStrictEqual(calls, [['files', 'parent', context]])
+  assert.strictEqual(services.transfers.pickUploadFile, undefined)
+  assert.strictEqual(services.transfers.uploadFile, undefined)
+})
+
+test('upload completion invalidates the index and session changes cancel prior-epoch uploads', async () => {
+  class FakeTransferManager extends EventEmitter {
+    listSnapshots() { return [] }
+    downloadUrl() { return '' }
+    pause() {}
+    resume() {}
+    cancel() {}
+    clearFinished() { return { cleared: 0 } }
+    snapshot() { return {} }
+    setDownloadDirectory() {}
+    cancelUploadsOutsideEpoch(epoch) { this.canceledEpochs.push(epoch) }
+  }
+  const transferManager = new FakeTransferManager()
+  transferManager.canceledEpochs = []
+  let stale = 0
+  const services = buildTestServices({
+    transferManager,
+    globalFileIndexer: {
+      status: () => ({ status: 'ready', hasCompleteIndex: true }),
+      rebuild: () => ({}), cancel: () => ({}), query: () => ({}), recent: () => ({}), starred: () => ({}),
+      patchStarred: () => true, markStale: () => { stale += 1 }, sessionChanged: () => {}, initialize: () => {},
+      clearCurrentAccount: () => ({}),
+    },
+  })
+
+  transferManager.emit('transferFinished', { id: 'upload-1', direction: 'up' })
+  transferManager.emit('transferFinished', { id: 'download-1', direction: 'down' })
+  await services.auth.logout()
+
+  assert.strictEqual(stale, 1)
+  assert.deepStrictEqual(transferManager.canceledEpochs, [1])
+  disposeServiceRegistry(services)
+  transferManager.emit('transferFinished', { id: 'late', direction: 'up' })
+  assert.strictEqual(stale, 1)
+})
+
+test('cloud active-task route delegates without exposing caller-controlled filters', async () => {
+  const calls = []
+  const offlineTaskService = {
+    createLinks() { return {} },
+    listTasks() { return { tasks: [] } },
+    listActiveTasks(...args) {
+      calls.push(args)
+      return { tasks: [{ id: 'active-1', phase: 'PHASE_TYPE_RUNNING' }] }
+    },
+    deleteTask() { return { deleted: 1 } },
+    clearTasks() { return { deleted: 0, chunks: 0 } },
+  }
+  const services = buildServices({
+    tokenStore: new MemoryTokenStore(),
+    settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
+    fileIndex: { upsert() {} },
+    offlineTaskService,
+  })
+
+  assert.deepStrictEqual(await services.cloud.listActiveTasks(), {
+    ok: true,
+    value: { tasks: [{ id: 'active-1', phase: 'PHASE_TYPE_RUNNING' }] },
+  })
+  assert.deepStrictEqual(calls, [[]])
 })
 
 test('default transfer manager uses only the explicitly injected data transport', async () => {
@@ -933,6 +1043,7 @@ test('default transfer manager uses only the explicitly injected data transport'
 
 test('settings service routes persist preferences and clear local cache', async () => {
   const calls = []
+  const runtimePreferences = []
   let prefs = { theme: 'dark', autoSync: true }
   let downloadPath = 'C:\\Downloads'
   const settingsStore = {
@@ -968,7 +1079,10 @@ test('settings service routes persist preferences and clear local cache', async 
     settingsStore,
     fileIndex,
     transferManager,
+    applyRuntimePreference: (key, value) => runtimePreferences.push([key, value]),
   })
+
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
 
   assert.deepStrictEqual(await services.settings.get(), {
     ok: true,
@@ -976,13 +1090,14 @@ test('settings service routes persist preferences and clear local cache', async 
       preferences: { theme: 'dark', autoSync: true },
       downloadPath: 'C:\\Downloads',
       cacheBytes: 0,
-      version: '0.0.0',
+      version: '0.1.0',
     },
   })
   assert.deepStrictEqual(await services.settings.set('theme', 'light'), {
     ok: true,
     value: { preferences: { theme: 'light', autoSync: true } },
   })
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark'], ['theme', 'light']])
   assert.deepStrictEqual(await services.settings.setMany({ autoSync: false }), {
     ok: true,
     value: { preferences: { theme: 'light', autoSync: false } },
@@ -992,6 +1107,32 @@ test('settings service routes persist preferences and clear local cache', async 
     value: { cacheBytes: 0 },
   })
   assert.deepStrictEqual(calls, [['clearCache']])
+})
+
+test('settings runtime preferences apply only after persistence succeeds', async () => {
+  const runtimePreferences = []
+  const services = buildServices({
+    tokenStore: new MemoryTokenStore(),
+    settingsStore: {
+      deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
+      downloadPath: () => '',
+      preferences: () => ({ theme: 'dark' }),
+      setPreference: () => { throw new Error('settings write failed') },
+    },
+    fileIndex: { upsert() {} },
+    transferManager: {
+      listSnapshots: () => [], downloadUrl: () => '', uploadFile: () => '',
+      pause() {}, resume() {}, cancel() {}, snapshot: () => ({}), setDownloadDirectory() {},
+    },
+    applyRuntimePreference: (key, value) => runtimePreferences.push([key, value]),
+  })
+
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
+  assert.deepStrictEqual(await services.settings.set('theme', 'light'), {
+    ok: false,
+    reason: 'settings write failed',
+  })
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
 })
 
 test('settings service opens only mapped official pages', async () => {
@@ -1034,6 +1175,7 @@ test('service registry wires transfer change notifications when requested', () =
     pause() {}
     resume() {}
     cancel() {}
+    clearFinished() { return { cleared: 0 } }
     snapshot() { return {} }
     setDownloadDirectory() {}
   }
@@ -1048,8 +1190,12 @@ test('service registry wires transfer change notifications when requested', () =
   })
 
   transferManager.emit('entryChanged')
+  transferManager.emit('entriesReset')
 
-  assert.deepStrictEqual(notifications, [[{ id: 't1', state: 'running' }]])
+  assert.deepStrictEqual(notifications, [
+    [{ id: 't1', state: 'running' }],
+    [{ id: 't1', state: 'running' }],
+  ])
 })
 
 test('service registry wires player event notifications when requested', () => {

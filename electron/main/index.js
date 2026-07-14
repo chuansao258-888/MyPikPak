@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, protocol } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
-const { registerIpc } = require('./ipc')
+const { registerIpc, disposeServices } = require('./ipc')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pikpak',
@@ -287,6 +287,10 @@ async function captureWhenReady(win) {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+  if (process.argv.includes('--live-phase2')) {
+    require('../tools/live-phase2').execute()
+    return
+  }
   registerRendererProtocol()
   registerIpc()
   const win = createWindow()
@@ -299,4 +303,8 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('before-quit', () => {
+  disposeServices()
 })

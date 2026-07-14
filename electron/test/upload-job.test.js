@@ -131,7 +131,10 @@ test('UploadJob sends the probe through the API owner and keeps PikPak auth off 
   const file = tempFile('movie.bin', 'abcdef')
   const probeCalls = []
   const dataCalls = []
+  let authEpoch = 9
   const job = new UploadJob(file, 'parent', {
+    expectedAuthEpoch: 9,
+    getAuthEpoch: () => authEpoch,
     chunkSize: 3,
     probeRequest: async (request, options) => {
       probeCalls.push({ request, options })
@@ -154,6 +157,7 @@ test('UploadJob sends the probe through the API owner and keeps PikPak auth off 
   assert.strictEqual(probeCalls.length, 1)
   assert.strictEqual(probeCalls[0].request.method, 'POST')
   assert.ok(probeCalls[0].options.signal)
+  assert.strictEqual(probeCalls[0].options.expectedAuthEpoch, 9)
   assert.strictEqual(dataCalls.length, 2)
   assert.strictEqual(dataCalls[0].headers['Content-Range'], 'bytes 0-2/6')
   assert.strictEqual(dataCalls[0].headers['Content-Length'], undefined)
@@ -163,6 +167,29 @@ test('UploadJob sends the probe through the API owner and keeps PikPak auth off 
   assert.strictEqual(dataCalls[1].headers['Content-Length'], undefined)
   assert.strictEqual(dataCalls[1].headers.Authorization, undefined)
   assert.deepStrictEqual(progress.at(-1), [6, 6])
+})
+
+test('UploadJob never probes or sends data after its captured auth epoch changes', async () => {
+  const file = tempFile('old-session.bin', 'abcdef')
+  let epoch = 1
+  let probes = 0
+  let data = 0
+  const job = new UploadJob(file, 'parent', {
+    expectedAuthEpoch: 1,
+    getAuthEpoch: () => epoch,
+    probeRequest: async () => { probes += 1; return '{}' },
+    transport: async () => { data += 1; return response(200) },
+  })
+  epoch = 2
+
+  const failure = await new Promise((resolve) => {
+    job.on('failed', resolve)
+    job.start()
+  })
+
+  assert.match(failure, /auth session changed/i)
+  assert.strictEqual(probes, 0)
+  assert.strictEqual(data, 0)
 })
 
 test('OSS upload uses only AWS authorization and never PikPak bearer headers', async () => {

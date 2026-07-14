@@ -1,5 +1,10 @@
 'use strict';
 
+const CLOUD_PICKER_MAX_PAGES = 100
+const CLOUD_PICKER_MAX_ROWS = 10000
+const CLOUD_SUBTITLE_EXTENSIONS = ['.srt', '.ass', '.ssa', '.vtt']
+const IMAGE_RESOURCE_CACHE_LIMIT = 6
+
 function nextGalleryIndex(index, length, delta) {
   const size = Math.max(0, Number(length) || 0)
   if (!size) return 0
@@ -18,8 +23,187 @@ function shouldHideVideoChrome(value) {
     !value.controlsFocused
 }
 
+function createIdleVisibilityController(options = {}) {
+  const requestedDelay = Number(options.delay)
+  const delay = Number.isFinite(requestedDelay)
+    ? Math.max(0, Math.min(60000, requestedDelay))
+    : 3000
+  const setTimer = typeof options.setTimer === 'function' ? options.setTimer : setTimeout
+  const clearTimer = typeof options.clearTimer === 'function' ? options.clearTimer : clearTimeout
+  const shouldKeepVisible = typeof options.shouldKeepVisible === 'function'
+    ? options.shouldKeepVisible
+    : () => false
+  const onVisibilityChange = typeof options.onVisibilityChange === 'function'
+    ? options.onVisibilityChange
+    : () => {}
+  let timer = null
+  let disposed = false
+
+  const clear = () => {
+    if (timer === null) return
+    clearTimer(timer)
+    timer = null
+  }
+  const hide = () => {
+    if (disposed) return
+    clear()
+    if (!shouldKeepVisible()) onVisibilityChange(false)
+  }
+  const schedule = () => {
+    if (disposed) return
+    clear()
+    timer = setTimer(() => {
+      timer = null
+      hide()
+    }, delay)
+  }
+  const show = () => {
+    if (disposed) return
+    onVisibilityChange(true)
+    schedule()
+  }
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    clear()
+  }
+
+  return { show, schedule, hide, dispose, hasTimer: () => timer !== null }
+}
+
+function nextFullscreenFilmstripState(value, fullscreen) {
+  const open = !!(value && value.open)
+  const restoreOpen = value && typeof value.restoreOpen === 'boolean' ? value.restoreOpen : null
+  if (fullscreen) return { open: false, restoreOpen: restoreOpen == null ? open : restoreOpen }
+  if (restoreOpen == null) return { open, restoreOpen: null }
+  return { open: restoreOpen, restoreOpen: null }
+}
+
+function createImageResourceCache(options = {}) {
+  if (typeof options.load !== 'function') throw new TypeError('image resource loader is required')
+  const limit = Math.max(1, Math.min(32, Math.floor(Number(options.limit) || IMAGE_RESOURCE_CACHE_LIMIT)))
+  const dispose = typeof options.dispose === 'function' ? options.dispose : () => {}
+  const entries = new Map()
+
+  const disposeEntry = (entry) => {
+    Promise.resolve(entry.promise).then(dispose).catch(() => {})
+  }
+  const removeEntry = (key, entry) => {
+    if (entries.get(key) !== entry) return false
+    entries.delete(key)
+    disposeEntry(entry)
+    return true
+  }
+  const prune = (protectedIds = []) => {
+    const protectedKeys = new Set(Array.from(protectedIds, (value) => String(value || '')))
+    while (entries.size > limit) {
+      let removed = false
+      for (const [key, entry] of entries) {
+        if (protectedKeys.has(key)) continue
+        removeEntry(key, entry)
+        removed = true
+        break
+      }
+      if (!removed) break
+    }
+  }
+
+  return {
+    load(fileId, protectedIds = []) {
+      const key = String(fileId || '').trim()
+      if (!key) return Promise.reject(new Error('image file id is empty'))
+      const existing = entries.get(key)
+      if (existing) {
+        entries.delete(key)
+        entries.set(key, existing)
+        return existing.promise
+      }
+      const entry = { promise: null }
+      entry.promise = Promise.resolve()
+        .then(() => options.load(key))
+        .catch((error) => {
+          if (entries.get(key) === entry) entries.delete(key)
+          throw error
+        })
+      entries.set(key, entry)
+      prune([key, ...protectedIds])
+      return entry.promise
+    },
+    delete(fileId) {
+      const key = String(fileId || '').trim()
+      const entry = entries.get(key)
+      return entry ? removeEntry(key, entry) : false
+    },
+    prune,
+    clear() {
+      for (const [key, entry] of [...entries]) removeEntry(key, entry)
+    },
+    has(fileId) {
+      return entries.has(String(fileId || '').trim())
+    },
+    size() {
+      return entries.size
+    },
+  }
+}
+
+function cloudSubtitleEntryType(entry) {
+  if (!entry || typeof entry !== 'object') return ''
+  const id = typeof entry.id === 'string' ? entry.id.trim() : ''
+  const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+  if (!id || id.length > 1024 || !name || name.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(name)) return ''
+  if (String(entry.kind || '').toLowerCase() === 'drive#folder') return 'folder'
+  const lower = name.toLowerCase()
+  return CLOUD_SUBTITLE_EXTENSIONS.some((extension) => lower.endsWith(extension)) ? 'subtitle' : ''
+}
+
+function mergeCloudPickerPage(current, page, limits = {}) {
+  if (!page || page.ok === false || !Array.isArray(page.files) || typeof page.nextPageToken !== 'string') {
+    throw new Error('云盘目录响应无效')
+  }
+  const maxPages = Number(limits.maxPages) || CLOUD_PICKER_MAX_PAGES
+  const maxRows = Number(limits.maxRows) || CLOUD_PICKER_MAX_ROWS
+  const entries = Array.isArray(current && current.entries) ? [...current.entries] : []
+  const seenIds = new Set(current && current.seenIds ? current.seenIds : [])
+  const pageTokens = new Set(current && current.pageTokens ? current.pageTokens : [])
+  const nextPageToken = page.nextPageToken.trim()
+  if (nextPageToken && pageTokens.has(nextPageToken)) throw new Error('云盘分页标记重复')
+  if (nextPageToken) pageTokens.add(nextPageToken)
+  const remaining = Math.max(0, maxRows - entries.length)
+  for (const entry of page.files) {
+    if (!remaining || entries.length >= maxRows) break
+    if (!cloudSubtitleEntryType(entry)) continue
+    const id = String(entry.id || '').trim()
+    if (seenIds.has(id)) continue
+    seenIds.add(id)
+    entries.push({ id, name: String(entry.name || '').trim(), kind: String(entry.kind || '') })
+  }
+  const pages = Math.max(0, Number(current && current.pages) || 0) + 1
+  const bounded = pages >= maxPages || entries.length >= maxRows
+  return {
+    entries,
+    seenIds,
+    pageTokens,
+    pages,
+    nextPageToken: bounded ? '' : nextPageToken,
+    bounded,
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { nextGalleryIndex, endPlaybackAction, shouldHideVideoChrome }
+  module.exports = {
+    nextGalleryIndex,
+    endPlaybackAction,
+    shouldHideVideoChrome,
+    createIdleVisibilityController,
+    nextFullscreenFilmstripState,
+    createImageResourceCache,
+    cloudSubtitleEntryType,
+    mergeCloudPickerPage,
+    CLOUD_PICKER_MAX_PAGES,
+    CLOUD_PICKER_MAX_ROWS,
+    IMAGE_RESOURCE_CACHE_LIMIT,
+  }
 }
 
 if (typeof window !== 'undefined') (function () {
@@ -29,7 +213,7 @@ if (typeof window !== 'undefined') (function () {
   const viewer = $('.viewer')
   const stage = $('#stage')
   const imageScroll = $('#imageScroll')
-  const image = $('#imageView')
+  let image = $('#imageView')
   const videoPlayer = $('#videoPlayer')
   const videoControls = $('#videoControls')
   const qualitySelect = $('#qualitySelect')
@@ -50,6 +234,7 @@ if (typeof window !== 'undefined') (function () {
     rotate: 0,
     imageDrag: null,
     filmstripOpen: true,
+    filmstripRestoreOpen: null,
     alwaysOnTop: false,
     video: {
       qualityOptions: [],
@@ -78,6 +263,34 @@ if (typeof window !== 'undefined') (function () {
       audioSelectedId: null,
       audioDelay: 0,
     },
+    cloudPicker: {
+      open: false,
+      generation: 0,
+      parentId: '',
+      folderName: '云盘',
+      stack: [],
+      entries: [],
+      seenIds: new Set(),
+      pageTokens: new Set(),
+      nextPageToken: '',
+      retryPageToken: null,
+      pages: 0,
+      loading: false,
+      submitting: false,
+    },
+  }
+  const previewCounterVisibility = createIdleVisibilityController({
+    delay: 3000,
+    shouldKeepVisible: () => document.activeElement === mediaCounter,
+    onVisibilityChange: (visible) => viewer.classList.toggle('preview-counter-hidden', !visible),
+  })
+
+  function showPreviewCounter() {
+    previewCounterVisibility.show()
+  }
+
+  function schedulePreviewCounterHide() {
+    previewCounterVisibility.schedule()
   }
 
   function readPayload() {
@@ -209,6 +422,83 @@ if (typeof window !== 'undefined') (function () {
     return ''
   }
 
+  async function loadImageResource(fileId) {
+    const url = mediaUrl(await checked(() => invoke('client', 'resolveFileUrl', fileId)))
+    if (!url) throw new Error('未获取到图片地址')
+    return new Promise((resolve, reject) => {
+      const preloader = new Image()
+      const finish = () => {
+        preloader.onload = null
+        preloader.onerror = null
+      }
+      preloader.onload = () => {
+        finish()
+        resolve({ fileId, url, preloader })
+      }
+      preloader.onerror = () => {
+        finish()
+        preloader.removeAttribute('src')
+        reject(new Error('图片加载失败'))
+      }
+      preloader.src = url
+    })
+  }
+
+  function disposeImageResource(resource) {
+    if (!resource || !resource.preloader) return
+    resource.preloader.onload = null
+    resource.preloader.onerror = null
+    resource.preloader.remove()
+    resource.preloader.removeAttribute('src')
+  }
+
+  const imageResources = createImageResourceCache({
+    limit: IMAGE_RESOURCE_CACHE_LIMIT,
+    load: loadImageResource,
+    dispose: disposeImageResource,
+  })
+
+  function adjacentImageIds(index = state.index) {
+    if (state.gallery.length <= 1) return []
+    const ids = new Set()
+    for (const delta of [-1, 1]) {
+      const item = state.gallery[nextGalleryIndex(index, state.gallery.length, delta)]
+      if (item && item.mediaType === 'image') ids.add(item.id)
+    }
+    return [...ids]
+  }
+
+  function preloadAdjacentImages() {
+    const adjacentIds = adjacentImageIds()
+    const protectedIds = new Set([
+      ...(media && media.mediaType === 'image' ? [media.id] : []),
+      ...adjacentIds,
+    ])
+    for (const fileId of adjacentIds) {
+      imageResources.load(fileId, protectedIds).catch(() => {})
+    }
+    imageResources.prune(protectedIds)
+  }
+
+  function activateImageResource(resource) {
+    if (!resource || !resource.preloader || !imageScroll) throw new Error('图片缓存无效')
+    if (image !== resource.preloader) {
+      if (image) {
+        image.removeAttribute('id')
+        image.remove()
+      }
+      image = resource.preloader
+      image.id = 'imageView'
+      image.alt = ''
+      image.draggable = false
+      imageScroll.prepend(image)
+    }
+    image.className = 'image fit'
+    image.style.width = ''
+    image.style.height = ''
+    image.style.transform = ''
+  }
+
   function updateMediaHeader() {
     document.title = (media && media.name) || 'PikPak Viewer'
     setText('#mediaName', (media && media.name) || 'PikPak Viewer')
@@ -224,19 +514,21 @@ if (typeof window !== 'undefined') (function () {
       return
     }
     thumbTrack.innerHTML = state.gallery.map((item, index) => {
-      const active = index === state.index ? ' active' : ''
+      const isActive = index === state.index
+      const active = isActive ? ' active' : ''
+      const current = isActive ? ' aria-current="true"' : ''
       const type = item.mediaType === 'video' ? '视频' : '图片'
       const thumbnail = item.thumbnailUrl
         ? `<img src="${esc(item.thumbnailUrl)}" alt="">`
         : `<div class="thumb-fallback">${esc(type)}</div>`
-      return `<button class="thumb-item${active}" data-gallery-index="${index}" title="${esc(item.name)}">${thumbnail}<span class="thumb-kind">${type}</span></button>`
+      return `<button class="thumb-item${active}" data-gallery-index="${index}" title="${esc(item.name)}"${current}>${thumbnail}<span class="thumb-kind">${type}</span></button>`
     }).join('')
     thumbTrack.querySelectorAll('[data-gallery-index]').forEach((button) => {
       button.onclick = () => openGalleryIndex(Number(button.dataset.galleryIndex))
     })
     const active = thumbTrack.querySelector('.thumb-item.active')
     if (active && typeof active.scrollIntoView === 'function') {
-      active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+      active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'auto' })
     }
   }
 
@@ -272,6 +564,7 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function resetCurrentMediaView() {
+    closeCloudSubtitlePicker(true)
     state.zoom = 1
     state.fit = true
     state.rotate = 0
@@ -279,10 +572,10 @@ if (typeof window !== 'undefined') (function () {
     resetVideoState()
     setViewerMode(media && media.mediaType)
     viewer.classList.remove('chrome-hidden')
+    showPreviewCounter()
     if (image) {
       image.onload = null
       image.onerror = null
-      image.removeAttribute('src')
       image.style.width = ''
       image.style.height = ''
       image.style.transform = ''
@@ -332,10 +625,6 @@ if (typeof window !== 'undefined') (function () {
         if (isCurrent()) showError(error && error.message ? error.message : String(error))
       }
     })
-  }
-
-  async function resolveImageUrl() {
-    return mediaUrl(await checked(() => invoke('client', 'resolveFileUrl', media.id)))
   }
 
   function videoOptionsFromMedia(result) {
@@ -502,6 +791,7 @@ if (typeof window !== 'undefined') (function () {
       seek.setAttribute('aria-disabled', state.video.controlsEnabled ? 'false' : 'true')
     }
     updateQualitySelect()
+    setSubtitleOpenBusy(state.cloudPicker.submitting)
   }
 
   function selectedVideoUrl() {
@@ -575,6 +865,17 @@ if (typeof window !== 'undefined') (function () {
     setText('#durText', fmtDur(duration))
   }
 
+  function updatePlayButton() {
+    const button = $('#playBtn')
+    const glyph = $('#playStateIcon')
+    const action = state.video.paused ? '播放' : '暂停'
+    if (button) {
+      button.title = action
+      button.setAttribute('aria-label', action)
+    }
+    if (glyph) glyph.setAttribute('d', state.video.paused ? 'M8 5v14l11-7z' : 'M8 5v14M16 5v14')
+  }
+
   function applyVideoSnapshot(snapshot) {
     if (!snapshot) return
     if (snapshot.current && snapshot.current.fileId && media && snapshot.current.fileId !== media.id) return
@@ -590,7 +891,7 @@ if (typeof window !== 'undefined') (function () {
       state.video.audioSelectedId = snapshot.audio.selectedId
       state.video.audioDelay = Number(snapshot.audio.delay || 0)
     }
-    $('#playBtn').textContent = state.video.paused ? '播放' : '暂停'
+    updatePlayButton()
     $('#centerPlayBtn').hidden = !state.video.paused
     $('#volumeRange').value = state.video.volume
     if (VIDEO_SPEEDS.includes(state.video.speed)) speedSelect.value = String(state.video.speed)
@@ -889,9 +1190,198 @@ if (typeof window !== 'undefined') (function () {
     setText('#subtitleScaleValue', Math.round(subtitle.scale * 100))
   }
 
+  function setSubtitleOpenBusy(busy) {
+    state.cloudPicker.submitting = !!busy
+    const disabled = !!busy || !state.video.controlsEnabled
+    $('#subtitleCloudBtn').disabled = disabled
+    $('#subtitleLocalBtn').disabled = disabled
+    $('#cloudSubtitleCancel').disabled = !!busy
+    $('#cloudSubtitleBack').disabled = !!busy || state.cloudPicker.stack.length === 0
+    $('#cloudSubtitleMore').disabled = !!busy || state.cloudPicker.loading
+    if (state.cloudPicker.open) renderCloudSubtitleEntries()
+  }
+
+  function setCloudPickerStatus(message, isError) {
+    const element = $('#cloudSubtitleStatus')
+    element.textContent = message
+    element.classList.toggle('error', !!isError)
+  }
+
+  function updateCloudPickerHeader() {
+    setText('#cloudSubtitleTitle', state.cloudPicker.folderName === '云盘'
+      ? '选择云盘字幕'
+      : state.cloudPicker.folderName)
+    $('#cloudSubtitleBack').disabled = state.cloudPicker.submitting || state.cloudPicker.stack.length === 0
+  }
+
+  function renderCloudSubtitleEntries() {
+    const picker = state.cloudPicker
+    const list = $('#cloudSubtitleList')
+    list.textContent = ''
+    for (const entry of picker.entries) {
+      const type = cloudSubtitleEntryType(entry)
+      if (!type) continue
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = `cloud-picker-row ${type}`
+      button.setAttribute('role', 'listitem')
+      button.disabled = picker.submitting
+      const kind = document.createElement('span')
+      kind.className = 'cloud-picker-kind'
+      kind.setAttribute('aria-hidden', 'true')
+      const name = document.createElement('span')
+      name.className = 'cloud-picker-name'
+      name.textContent = entry.name
+      button.append(kind, name)
+      button.onclick = () => {
+        if (type === 'folder') navigateCloudSubtitleFolder(entry)
+        else selectCloudSubtitle(entry)
+      }
+      list.append(button)
+    }
+    const more = $('#cloudSubtitleMore')
+    const canRetry = picker.retryPageToken !== null
+    more.hidden = !picker.nextPageToken && !canRetry
+    more.textContent = canRetry ? '重试' : '加载更多'
+    more.disabled = picker.loading || picker.submitting
+    updateCloudPickerHeader()
+  }
+
+  function resetCloudPickerFolder(parentId, folderName) {
+    const picker = state.cloudPicker
+    picker.generation += 1
+    picker.parentId = String(parentId || '')
+    picker.folderName = String(folderName || '云盘')
+    picker.entries = []
+    picker.seenIds = new Set()
+    picker.pageTokens = new Set()
+    picker.nextPageToken = ''
+    picker.retryPageToken = null
+    picker.pages = 0
+    picker.loading = false
+    renderCloudSubtitleEntries()
+  }
+
+  async function loadCloudPickerPage(append = false) {
+    const picker = state.cloudPicker
+    if (!picker.open || picker.loading || picker.submitting) return
+    const retrying = picker.retryPageToken !== null
+    if (append && !picker.nextPageToken && !retrying) return
+    if (picker.pages >= CLOUD_PICKER_MAX_PAGES || picker.entries.length >= CLOUD_PICKER_MAX_ROWS) {
+      picker.nextPageToken = ''
+      setCloudPickerStatus('已达到当前文件夹的读取上限', true)
+      renderCloudSubtitleEntries()
+      return
+    }
+    const generation = picker.generation
+    const parentId = picker.parentId
+    const pageToken = retrying ? picker.retryPageToken : (append ? picker.nextPageToken : '')
+    picker.loading = true
+    $('#cloudSubtitleMore').disabled = true
+    setCloudPickerStatus(append ? '正在加载更多' : '正在读取云盘')
+    try {
+      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
+      if (!picker.open || generation !== picker.generation || parentId !== picker.parentId) return
+      const merged = mergeCloudPickerPage(picker, page)
+      picker.entries = merged.entries
+      picker.seenIds = merged.seenIds
+      picker.pageTokens = merged.pageTokens
+      picker.pages = merged.pages
+      picker.nextPageToken = merged.nextPageToken
+      picker.retryPageToken = null
+      const bounded = merged.bounded
+      if (!picker.entries.length) setCloudPickerStatus('此文件夹没有可用字幕')
+      else if (bounded) setCloudPickerStatus(`已显示 ${picker.entries.length} 项，达到读取上限`)
+      else setCloudPickerStatus(`已显示 ${picker.entries.length} 项`)
+      renderCloudSubtitleEntries()
+    } catch (error) {
+      if (picker.open && generation === picker.generation) {
+        picker.retryPageToken = pageToken
+        setCloudPickerStatus(error.message || '云盘字幕读取失败', true)
+        renderCloudSubtitleEntries()
+      }
+    } finally {
+      if (picker.open && generation === picker.generation) {
+        picker.loading = false
+        $('#cloudSubtitleMore').disabled = picker.submitting
+      }
+    }
+  }
+
+  function openCloudSubtitlePicker() {
+    if (!media || media.mediaType !== 'video' || state.cloudPicker.submitting) return
+    closeSettingsPanel()
+    const picker = state.cloudPicker
+    picker.open = true
+    picker.stack = []
+    $('#cloudSubtitlePicker').hidden = false
+    resetCloudPickerFolder('', '云盘')
+    $('#cloudSubtitleCancel').focus()
+    loadCloudPickerPage(false)
+  }
+
+  function closeCloudSubtitlePicker(force = false) {
+    const picker = state.cloudPicker
+    if (picker.submitting && !force) return
+    picker.generation += 1
+    picker.open = false
+    picker.loading = false
+    if (force) picker.submitting = false
+    const panel = $('#cloudSubtitlePicker')
+    if (panel) panel.hidden = true
+    if (!picker.submitting) setSubtitleOpenBusy(false)
+  }
+
+  function navigateCloudSubtitleFolder(entry) {
+    const picker = state.cloudPicker
+    if (!picker.open || picker.loading || picker.submitting) return
+    picker.stack.push({ id: picker.parentId, name: picker.folderName })
+    resetCloudPickerFolder(entry.id, entry.name)
+    loadCloudPickerPage(false)
+  }
+
+  function navigateCloudSubtitleBack() {
+    const picker = state.cloudPicker
+    if (!picker.open || picker.loading || picker.submitting || !picker.stack.length) return
+    const previous = picker.stack.pop()
+    resetCloudPickerFolder(previous.id, previous.name)
+    loadCloudPickerPage(false)
+  }
+
+  async function selectCloudSubtitle(entry) {
+    if (!window.pikpak || typeof window.pikpak.loadCloudSubtitle !== 'function') {
+      setCloudPickerStatus('云盘字幕加载不可用', true)
+      return
+    }
+    const context = currentVideoContext()
+    if (!isCurrentVideoContext(context) || state.cloudPicker.submitting) return
+    setSubtitleOpenBusy(true)
+    setCloudPickerStatus(`正在加载 ${entry.name}`)
+    try {
+      const value = await checked(() => window.pikpak.loadCloudSubtitle(entry.id, entry.name, context.fileId))
+      if (!isCurrentVideoContext(context)) return
+      state.video.subtitle = { name: value.name, visible: true, position: 100, scale: 1 }
+      updateSubtitleUi()
+      const snapshot = await checked(() => invoke('player', 'snapshot'))
+      if (!isCurrentVideoContext(context)) return
+      applyVideoSnapshot(snapshot)
+      setStatus(`已加载字幕：${value.name}`)
+      closeCloudSubtitlePicker(true)
+    } catch (error) {
+      if (isCurrentVideoContext(context)) {
+        setCloudPickerStatus('字幕加载失败，可重新选择', true)
+        reportControlError(error.message || String(error))
+      }
+    } finally {
+      if (isCurrentVideoContext(context)) setSubtitleOpenBusy(false)
+    }
+  }
+
   async function loadLocalSubtitle() {
     if (!window.pikpak || typeof window.pikpak.loadSubtitle !== 'function') return reportControlError('字幕选择不可用')
+    if (state.cloudPicker.submitting) return
     const context = currentVideoContext()
+    setSubtitleOpenBusy(true)
     try {
       const value = await checked(() => window.pikpak.loadSubtitle())
       if (!isCurrentVideoContext(context)) return
@@ -904,6 +1394,8 @@ if (typeof window !== 'undefined') (function () {
       setStatus(`已加载字幕：${value.name}`)
     } catch (error) {
       if (isCurrentVideoContext(context)) reportControlError(error.message || String(error))
+    } finally {
+      if (isCurrentVideoContext(context)) setSubtitleOpenBusy(false)
     }
   }
 
@@ -959,6 +1451,8 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function openSettingsPanel(tab = 'subtitle') {
+    if (state.cloudPicker.submitting) return
+    closeCloudSubtitlePicker()
     state.video.settingsOpen = true
     $('#settingsPanel').hidden = false
     showPanelTab(tab)
@@ -987,7 +1481,11 @@ if (typeof window !== 'undefined') (function () {
     document.querySelectorAll('[data-panel-tab]').forEach((button) => {
       button.onclick = () => showPanelTab(button.dataset.panelTab)
     })
+    $('#subtitleCloudBtn').onclick = openCloudSubtitlePicker
     $('#subtitleLocalBtn').onclick = loadLocalSubtitle
+    $('#cloudSubtitleBack').onclick = navigateCloudSubtitleBack
+    $('#cloudSubtitleCancel').onclick = () => closeCloudSubtitlePicker()
+    $('#cloudSubtitleMore').onclick = () => loadCloudPickerPage(true)
     $('#subtitleVisible').onchange = (event) => setSubtitleValue('setSubtitleVisibility', event.target.checked)
     $('#subtitlePosition').onchange = (event) => setSubtitleValue('setSubtitlePosition', Number(event.target.value))
     $('#subtitlePositionDefault').onclick = () => setSubtitleValue('setSubtitlePosition', 100)
@@ -1014,6 +1512,7 @@ if (typeof window !== 'undefined') (function () {
   function bindVideoControls() {
     $('#playBtn').onclick = toggleVideo
     $('#centerPlayBtn').onclick = toggleVideo
+    $('#videoCanvas').onclick = toggleVideo
     const seek = $('#videoSeek')
     seek.onpointerdown = beginVideoSeekPointer
     seek.onpointermove = moveVideoSeekPointer
@@ -1077,18 +1576,14 @@ if (typeof window !== 'undefined') (function () {
 
   async function showImage(isCurrent) {
     bindImageMouse()
-    const url = await resolveImageUrl()
-    if (!isCurrent()) return
-    if (!url) throw new Error('未获取到图片地址')
-    image.onload = () => {
-      if (!isCurrent()) return
-      $('#empty').hidden = true
-      imageScroll.hidden = false
-      applyImageTransform()
-    }
-    image.onerror = () => { if (isCurrent()) showError('图片加载失败') }
-    if (!isCurrent()) return
-    image.src = url
+    const fileId = media.id
+    const resource = await imageResources.load(fileId, [fileId])
+    if (!isCurrent() || !media || media.id !== fileId) return
+    activateImageResource(resource)
+    $('#empty').hidden = true
+    imageScroll.hidden = false
+    applyImageTransform()
+    preloadAdjacentImages()
   }
 
   async function showVideo(isCurrent) {
@@ -1117,9 +1612,15 @@ if (typeof window !== 'undefined') (function () {
     showVideoBusy(false)
   }
 
-  function toggleFilmstrip() {
-    state.filmstripOpen = !state.filmstripOpen
+  function setFilmstripOpen(open) {
+    state.filmstripOpen = !!open
     viewer.classList.toggle('filmstrip-collapsed', !state.filmstripOpen)
+    if (mediaCounter) mediaCounter.setAttribute('aria-expanded', String(state.filmstripOpen))
+  }
+
+  function toggleFilmstrip() {
+    setFilmstripOpen(!state.filmstripOpen)
+    showPreviewCounter()
   }
 
   async function togglePin() {
@@ -1138,8 +1639,38 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function toggleFullscreen() {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen()
-    else if (document.exitFullscreen) document.exitFullscreen()
+    const pending = !document.fullscreenElement && document.documentElement.requestFullscreen
+      ? document.documentElement.requestFullscreen()
+      : (document.exitFullscreen ? document.exitFullscreen() : null)
+    if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+  }
+
+  function updateFullscreenButtons(fullscreen) {
+    const action = fullscreen ? '退出全屏' : '全屏'
+    const path = fullscreen
+      ? 'M4 9h5V4M20 9h-5V4M15 20v-5h5M9 20v-5H4'
+      : 'M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5'
+    for (const selector of ['#fullBtn', '#imageFullBtn']) {
+      const button = $(selector)
+      if (!button) continue
+      button.title = action
+      button.setAttribute('aria-label', action)
+    }
+    const videoIcon = $('#videoFullscreenIcon')
+    const imageIcon = $('#imageFullscreenIcon')
+    if (videoIcon) videoIcon.setAttribute('d', path)
+    if (imageIcon) imageIcon.setAttribute('d', path)
+  }
+
+  function syncFullscreenUi() {
+    const fullscreen = !!document.fullscreenElement
+    const next = nextFullscreenFilmstripState({
+      open: state.filmstripOpen,
+      restoreOpen: state.filmstripRestoreOpen,
+    }, fullscreen)
+    state.filmstripRestoreOpen = next.restoreOpen
+    setFilmstripOpen(next.open)
+    updateFullscreenButtons(fullscreen)
   }
 
   function bindGlobalControls() {
@@ -1155,17 +1686,28 @@ if (typeof window !== 'undefined') (function () {
     document.addEventListener('pointermove', showVideoChrome)
     document.addEventListener('focusin', showVideoChrome)
     document.addEventListener('focusout', () => setTimeout(scheduleVideoChromeHide, 0))
+    document.addEventListener('pointermove', showPreviewCounter)
+    document.addEventListener('pointerdown', showPreviewCounter)
+    document.addEventListener('wheel', showPreviewCounter, { passive: true })
+    document.addEventListener('focusin', showPreviewCounter)
+    document.addEventListener('focusout', () => setTimeout(schedulePreviewCounterHide, 0))
+    document.addEventListener('fullscreenchange', syncFullscreenUi)
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#imageMenu,#imageMoreBtn')) closeImageMenu()
       if (state.video.settingsOpen && !event.target.closest('#settingsPanel,#settingsBtn,#videoSettingsBtn')) closeSettingsPanel()
     })
+    updatePlayButton()
+    updateFullscreenButtons(!!document.fullscreenElement)
   }
 
   window.addEventListener('keydown', (event) => {
     showVideoChrome()
+    showPreviewCounter()
     const inField = event.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)
     if (event.key === 'Escape') {
-      if (state.video.settingsOpen) closeSettingsPanel()
+      if (document.fullscreenElement) return
+      if (state.cloudPicker.open) closeCloudSubtitlePicker()
+      else if (state.video.settingsOpen) closeSettingsPanel()
       else if (!$('#imageMenu').hidden) closeImageMenu()
       else window.close()
       return
@@ -1186,6 +1728,8 @@ if (typeof window !== 'undefined') (function () {
 
   window.addEventListener('beforeunload', () => {
     clearVideoChromeTimer()
+    previewCounterVisibility.dispose()
+    imageResources.clear()
     if (media && media.mediaType === 'video') invoke('player', 'stop')
   })
 

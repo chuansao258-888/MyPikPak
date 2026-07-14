@@ -11,9 +11,14 @@ const {
   mediaViewerUrl,
   openMediaViewer,
   loadSubtitleFromDialog,
+  loadCloudSubtitleFromDrive,
+  createMediaPlayerOwnerTracker,
   isMediaViewerWindow,
   setMediaViewerAlwaysOnTop,
+  createCloudTaskFromTorrent,
+  queueUploadSelectionFromDialog,
 } = require('../main/ipc')
+const { SERVICE_REGISTRY_CREATE_TORRENT, SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION } = require('../services')
 
 // Locks the pikpak.invoke router contract that Phase 1 grows with real routes.
 // Dispatch is pure (no Electron needed): the registry is passed in, so these
@@ -64,6 +69,85 @@ test('generic Renderer RPC cannot pass a subtitle path to player service', async
   assert.strictEqual(calls, 0)
 })
 
+test('generic Renderer RPC cannot invoke Main-only cloud subtitle loading', async () => {
+  let calls = 0
+  const services = { player: { loadCloudSubtitle: async () => { calls += 1; return { ok: true } } } }
+  const result = await dispatch(services, 'player', 'loadCloudSubtitle', ['subtitle-id', 'captions.srt', 'media-id'])
+  assert.strictEqual(result.ok, false)
+  assert.match(result.reason, /unknown route player\.loadCloudSubtitle/)
+  assert.strictEqual(calls, 0)
+})
+
+test('generic Renderer RPC cannot pick or queue a local upload path', async () => {
+  let calls = 0
+  const transfers = {
+    pickUploadFile: async () => { calls += 1 },
+    uploadFile: async () => { calls += 1 },
+  }
+  for (const method of ['pickUploadFile', 'uploadFile']) {
+    const result = await dispatch({ transfers }, 'transfers', method, ['local-path'])
+    assert.strictEqual(result.ok, false)
+    assert.match(result.reason, new RegExp(`unknown route transfers\\.${method}`))
+  }
+  assert.strictEqual(calls, 0)
+})
+
+test('dedicated upload IPC delegates only kind, parent and sender context to the Symbol owner', async () => {
+  const calls = []
+  const services = {}
+  Object.defineProperty(services, SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION, {
+    value: async (...args) => {
+      calls.push(args)
+      return { ok: true, value: { kind: args[0], canceled: true } }
+    },
+  })
+  const sender = { isDestroyed: () => false }
+  const parentWindow = {}
+  const result = await queueUploadSelectionFromDialog(
+    { sender },
+    'files',
+    ' parent ',
+    services,
+    () => parentWindow
+  )
+
+  assert.deepStrictEqual(result, { ok: true, value: { kind: 'files', canceled: true } })
+  assert.deepStrictEqual(calls, [['files', ' parent ', { sender, parentWindow }]])
+  assert.doesNotMatch(JSON.stringify(result), /path|file:\/\//i)
+})
+
+test('cloud subtitle loading is sender-scoped, bounded and path-free', async () => {
+  const calls = []
+  const services = { player: { loadCloudSubtitle: async (...args) => {
+    calls.push(args)
+    return { ok: true, value: { loaded: true, name: 'captions.srt' } }
+  } } }
+  const win = { _pikpakMediaViewer: true, isDestroyed: () => false }
+  const result = await loadCloudSubtitleFromDrive(win, services, ' subtitle-id ', ' captions.srt ', ' media-id ')
+  assert.deepStrictEqual(calls, [['subtitle-id', 'captions.srt', 'media-id']])
+  assert.deepStrictEqual(result, { ok: true, value: { loaded: true, name: 'captions.srt' } })
+  assert.doesNotMatch(JSON.stringify(result), /https?:|AppData|\\Temp/)
+
+  for (const args of [
+    ['', 'captions.srt', 'media-id'],
+    ['subtitle-id', '../captions.srt', 'media-id'],
+    ['subtitle-id', 'captions.txt', 'media-id'],
+    ['subtitle-id', 'captions.srt', ''],
+  ]) {
+    const invalid = await loadCloudSubtitleFromDrive(win, services, ...args)
+    assert.strictEqual(invalid.ok, false)
+  }
+  const rejected = await loadCloudSubtitleFromDrive(
+    { _pikpakMediaViewer: false, isDestroyed: () => false },
+    services,
+    'subtitle-id',
+    'captions.srt',
+    'media-id'
+  )
+  assert.strictEqual(rejected.ok, false)
+  assert.strictEqual(calls.length, 1)
+})
+
 test('subtitle dialog is Main-owned and returns no absolute path', async () => {
   let receivedPath = ''
   const services = { player: { loadSubtitle: async (filePath) => {
@@ -109,6 +193,65 @@ test('subtitle dialog is Main-owned and returns no absolute path', async () => {
   )
   assert.strictEqual(rejected.ok, false)
   assert.strictEqual(pickerCalls, 0)
+})
+
+test('Torrent picker keeps local path and bytes in Main and creates from the derived magnet', async () => {
+  const info = Buffer.from('d6:lengthi1e4:name4:test12:piece lengthi16384e6:pieces20:12345678901234567890e')
+  const content = Buffer.concat([Buffer.from('d4:info'), info, Buffer.from('e')])
+  const calls = []
+  const services = {}
+  Object.defineProperty(services, SERVICE_REGISTRY_CREATE_TORRENT, {
+    value: async (...args) => {
+      calls.push(args)
+      return { ok: true, value: { total: 1, attempted: 1, succeeded: 1, failed: 0, failedLines: [], unattemptedLines: [] } }
+    },
+  })
+  const result = await createCloudTaskFromTorrent(
+    null,
+    { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\sample.torrent'] }) },
+    services,
+    'folder-1',
+    {
+      stat: async () => ({ size: content.length, isFile: () => true }),
+      readFile: async () => content,
+    }
+  )
+  assert.strictEqual(result.ok, true)
+  assert.match(calls[0][0], /^magnet:\?xt=urn:btih:[a-f0-9]{40}$/)
+  assert.strictEqual(calls[0][1], 'folder-1')
+  assert.doesNotMatch(JSON.stringify(result), /private|sample\.torrent|magnet:/)
+
+  const cancelled = await createCloudTaskFromTorrent(
+    null,
+    { showOpenDialog: async () => ({ canceled: true }) },
+    services
+  )
+  assert.deepStrictEqual(cancelled, { ok: true, value: { cancelled: true } })
+})
+
+test('Torrent picker rejects invalid selections without exposing their paths', async () => {
+  const wrongExtension = await createCloudTaskFromTorrent(
+    null,
+    { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\secret.txt'] }) },
+    {},
+    '',
+    {}
+  )
+  assert.strictEqual(wrongExtension.code, 'torrent_extension_invalid')
+  assert.doesNotMatch(JSON.stringify(wrongExtension), /private|secret\.txt/)
+
+  const malformed = await createCloudTaskFromTorrent(
+    null,
+    { showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\private\\secret.torrent'] }) },
+    {},
+    '',
+    {
+      stat: async () => ({ size: 3, isFile: () => true }),
+      readFile: async () => Buffer.from('bad'),
+    }
+  )
+  assert.strictEqual(malformed.ok, false)
+  assert.doesNotMatch(JSON.stringify(malformed), /private|secret\.torrent/)
 })
 
 test('always-on-top operates only on the sender media window', () => {
@@ -411,6 +554,49 @@ test('media viewer window uses hidden native titlebar controls and an isolated p
   assert.strictEqual(options.webPreferences.sandbox, true)
   assert.strictEqual(instance._pikpakMediaViewer, true)
   assert.deepStrictEqual(instance.windowHandler(), { action: 'deny' })
+})
+
+test('media player ownership follows the latest successful viewer start and closes only its owner', () => {
+  const tracker = createMediaPlayerOwnerTracker()
+  const first = { _pikpakMediaViewer: true, isDestroyed: () => false }
+  const second = { _pikpakMediaViewer: true, isDestroyed: () => false }
+  const workspace = { _pikpakMediaViewer: false, isDestroyed: () => false }
+
+  tracker.observe(first, 'player', 'start', { ok: true })
+  tracker.observe(workspace, 'player', 'start', { ok: true })
+  assert.strictEqual(tracker.release(workspace), false)
+
+  tracker.observe(second, 'player', 'start', { ok: true })
+  assert.strictEqual(tracker.release(first), false, 'an older viewer cannot stop the latest owner')
+  assert.strictEqual(tracker.release(second), true)
+  assert.strictEqual(tracker.release(second), false)
+
+  tracker.observe(first, 'player', 'start', { ok: false })
+  assert.strictEqual(tracker.release(first), false, 'a failed start never acquires ownership')
+  tracker.observe(first, 'player', 'restart', { ok: true })
+  tracker.observe(first, 'player', 'stop', { ok: true })
+  assert.strictEqual(tracker.release(first), false, 'an explicit successful stop clears ownership')
+})
+
+test('media viewer close delegates lifecycle cleanup regardless of its initial media type', async () => {
+  let instance
+  const closed = []
+  class FakeWindow extends EventEmitter {
+    constructor() {
+      super()
+      instance = this
+      this.webContents = { setWindowOpenHandler() {} }
+    }
+    async loadURL() {}
+  }
+
+  await openMediaViewer(null, {
+    id: 'i1',
+    name: 'Photo.jpg',
+    mimeType: 'image/jpeg',
+  }, [], FakeWindow, (win) => closed.push(win))
+  instance.emit('closed')
+  assert.deepStrictEqual(closed, [instance])
 })
 
 test('media viewer resize matches image size while staying on screen', () => {

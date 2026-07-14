@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { EventEmitter } = require('node:events')
 const { MpvController, loadNativeAddon, mpvDllPath } = require('./mpv-controller')
+const { validateCloudSubtitleRequest } = require('./cloud-subtitle-loader')
 
 function clampSize(value, fallback) {
   const n = Math.floor(Number(value) || fallback)
@@ -66,6 +67,9 @@ class PlayerService extends EventEmitter {
     this._audioDelay = 0
     this._hardwareAcceleration = true
     this._tracksReady = false
+    this._cloudSubtitleLoader = options.cloudSubtitleLoader || null
+    this._cloudSubtitleGeneration = 0
+    this._cloudLoadAbortController = null
   }
 
   available() {
@@ -180,6 +184,8 @@ class PlayerService extends EventEmitter {
           playbackRestore: previous,
         })
       } catch {
+        this._invalidateCloudSubtitleLoad()
+        this._resetMediaState()
         const error = new Error('player restart and rollback failed')
         error.code = 'player_restart_rollback_failed'
         throw error
@@ -192,6 +198,7 @@ class PlayerService extends EventEmitter {
 
   stop(options = {}) {
     const hadController = !!this._controller
+    if (!options.preserveMediaState) this._invalidateCloudSubtitleLoad()
     this._disposeController()
     this._renderer = null
     this._rendererBufferFromCaller = false
@@ -204,8 +211,16 @@ class PlayerService extends EventEmitter {
     this._tracksReady = false
     this._audioTracks = []
     if (!options.preserveMediaState) this._resetMediaState()
+    if (!options.preserveMediaState && this._cloudSubtitleLoader) {
+      this._cloudSubtitleLoader.retryCleanup()
+    }
     if (hadController && !options.silent) this._emit({ type: 'stopped' })
     return this.snapshot()
+  }
+
+  dispose() {
+    this.stop({ silent: true })
+    if (this._cloudSubtitleLoader) this._cloudSubtitleLoader.releaseAll()
   }
 
   setPaused(paused) {
@@ -254,21 +269,80 @@ class PlayerService extends EventEmitter {
       throw new Error('subtitle file is unavailable')
     }
     if (!stat.isFile()) throw new Error('subtitle file is unavailable')
+    this._invalidateCloudSubtitleLoad()
     try {
       controller.loadSubtitle(filePath)
     } catch {
       throw new Error('subtitle could not be loaded')
     }
+    const previous = this._subtitle
     this._subtitle = {
       fileId: this._current ? this._current.fileId : '',
       path: filePath,
       name: path.basename(filePath),
+      temporary: false,
       visible: true,
       position: 100,
       scale: 1,
     }
+    this._retireSubtitle(previous)
     this._emit({ type: 'subtitle-loaded', name: this._subtitle.name })
     return { loaded: true, name: this._subtitle.name }
+  }
+
+  async loadCloudSubtitle(subtitleFileId, subtitleName, expectedMediaFileId) {
+    if (!this._cloudSubtitleLoader) {
+      throw serviceError('cloud subtitle loading is unavailable', 'cloud_subtitle_unavailable')
+    }
+    const request = validateCloudSubtitleRequest(subtitleFileId, subtitleName, expectedMediaFileId)
+    this._requireExpectedMedia(request.expectedMediaFileId)
+    this._invalidateCloudSubtitleLoad()
+    const generation = this._cloudSubtitleGeneration
+    const abortController = new AbortController()
+    this._cloudLoadAbortController = abortController
+    let candidate = null
+    try {
+      candidate = await this._cloudSubtitleLoader.download(
+        request.subtitleFileId,
+        request.subtitleName,
+        { signal: abortController.signal }
+      )
+      this._requireCurrentCloudRequest(generation, request.expectedMediaFileId)
+      try {
+        this._requireController().loadSubtitle(candidate.path)
+      } catch {
+        throw serviceError('subtitle could not be loaded', 'subtitle_load_failed')
+      }
+      const previous = this._subtitle
+      this._subtitle = {
+        fileId: request.expectedMediaFileId,
+        path: candidate.path,
+        name: request.subtitleName,
+        temporary: true,
+        visible: true,
+        position: 100,
+        scale: 1,
+      }
+      candidate = null
+      this._retireSubtitle(previous)
+      this._cloudSubtitleLoader.retryCleanup()
+      this._emit({ type: 'subtitle-loaded', name: this._subtitle.name })
+      return { loaded: true, name: this._subtitle.name }
+    } catch (error) {
+      if (candidate) {
+        this._cloudSubtitleLoader.release(candidate.path)
+        this._cloudSubtitleLoader.retryCleanup()
+      }
+      if (!this._cloudRequestIsCurrent(generation, request.expectedMediaFileId)) {
+        throw serviceError('cloud subtitle request is stale', 'cloud_subtitle_stale')
+      }
+      if (error && error.code) throw error
+      throw serviceError('cloud subtitle could not be loaded', 'cloud_subtitle_load_failed')
+    } finally {
+      if (generation === this._cloudSubtitleGeneration && this._cloudLoadAbortController === abortController) {
+        this._cloudLoadAbortController = null
+      }
+    }
   }
 
   setSubtitleVisibility(visible) {
@@ -469,6 +543,7 @@ class PlayerService extends EventEmitter {
   }
 
   _resetMediaState() {
+    this._retireSubtitle(this._subtitle)
     this._subtitle = null
     this._audioSelectedId = null
     this._audioDelay = 0
@@ -483,6 +558,37 @@ class PlayerService extends EventEmitter {
       controller.setSubtitleScale(this._subtitle.scale)
     }
     if (typeof controller.setAudioDelay === 'function') controller.setAudioDelay(this._audioDelay)
+  }
+
+  _requireExpectedMedia(expectedMediaFileId) {
+    if (!this._current || String(this._current.fileId || '') !== String(expectedMediaFileId || '')) {
+      throw serviceError('cloud subtitle media does not match active playback', 'cloud_subtitle_media_mismatch')
+    }
+    this._requireController()
+  }
+
+  _cloudRequestIsCurrent(generation, expectedMediaFileId) {
+    return generation === this._cloudSubtitleGeneration &&
+      !!this._controller && !!this._current &&
+      String(this._current.fileId || '') === String(expectedMediaFileId || '')
+  }
+
+  _requireCurrentCloudRequest(generation, expectedMediaFileId) {
+    if (!this._cloudRequestIsCurrent(generation, expectedMediaFileId)) {
+      throw serviceError('cloud subtitle request is stale', 'cloud_subtitle_stale')
+    }
+  }
+
+  _invalidateCloudSubtitleLoad() {
+    this._cloudSubtitleGeneration += 1
+    if (this._cloudLoadAbortController) this._cloudLoadAbortController.abort()
+    this._cloudLoadAbortController = null
+  }
+
+  _retireSubtitle(subtitle) {
+    if (!subtitle || !subtitle.temporary || !this._cloudSubtitleLoader) return
+    this._cloudSubtitleLoader.release(subtitle.path)
+    this._cloudSubtitleLoader.retryCleanup()
   }
 
   _restartSnapshot() {
@@ -549,4 +655,10 @@ module.exports = {
   boundedNumber,
   normalizeAudioTracks,
   isSharedFrameBuffer,
+}
+
+function serviceError(message, code) {
+  const error = new Error(message)
+  error.code = code
+  return error
 }

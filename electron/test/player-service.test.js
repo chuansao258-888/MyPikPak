@@ -58,6 +58,13 @@ class FakeController extends EventEmitter {
   dispose() { this.disposed = true }
 }
 
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
 test('player service clamps user-facing numeric controls', () => {
   assert.strictEqual(clampSize(12, 640), 64)
   assert.strictEqual(clampSize(4000, 640), 1920)
@@ -199,6 +206,156 @@ test('player service loads local subtitles without exposing their path and contr
 
   service.start('file:///other.mp4', { fileId: 'f2', preserveMediaState: true })
   assert.strictEqual(service.snapshot().subtitle, null, 'public start metadata cannot preserve another file subtitle')
+})
+
+test('player service gives the latest cloud subtitle request sole commit authority', async () => {
+  const first = deferred()
+  const second = deferred()
+  const calls = []
+  const released = []
+  const loader = {
+    download(fileId, name, options) {
+      calls.push({ fileId, name, signal: options.signal })
+      return calls.length === 1 ? first.promise : second.promise
+    },
+    release(filePath) { released.push(filePath); return true },
+    retryCleanup() {},
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///sample.mp4', { fileId: 'media-id' })
+
+  const older = service.loadCloudSubtitle('subtitle-1', 'one.srt', 'media-id')
+  const newer = service.loadCloudSubtitle('subtitle-2', 'two.srt', 'media-id')
+  assert.strictEqual(calls[0].signal.aborted, true)
+  second.resolve({ path: 'C:\\owned\\two.srt', name: 'two.srt' })
+  assert.deepStrictEqual(await newer, { loaded: true, name: 'two.srt' })
+  first.resolve({ path: 'C:\\owned\\one.srt', name: 'one.srt' })
+  await assert.rejects(older, { code: 'cloud_subtitle_stale' })
+
+  assert.strictEqual(FakeController.last.subtitlePath, 'C:\\owned\\two.srt')
+  assert.strictEqual(service.snapshot().subtitle.name, 'two.srt')
+  assert.deepStrictEqual(released, ['C:\\owned\\one.srt'])
+})
+
+test('player service rejects cloud subtitle continuation after media switch and cleans its candidate', async () => {
+  const pending = deferred()
+  const released = []
+  const loader = {
+    download(_fileId, _name, options) {
+      assert.ok(options.signal)
+      return pending.promise
+    },
+    release(filePath) { released.push(filePath); return true },
+    retryCleanup() {},
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///one.mp4', { fileId: 'media-1' })
+  const loading = service.loadCloudSubtitle('subtitle-id', 'captions.srt', 'media-1')
+  service.start('file:///two.mp4', { fileId: 'media-2' })
+  pending.resolve({ path: 'C:\\owned\\captions.srt', name: 'captions.srt' })
+
+  await assert.rejects(loading, { code: 'cloud_subtitle_stale' })
+  assert.deepStrictEqual(released, ['C:\\owned\\captions.srt'])
+  assert.strictEqual(service.snapshot().subtitle, null)
+  assert.strictEqual(FakeController.last.subtitlePath, undefined)
+})
+
+test('player service keeps prior subtitle on failed replacement and retires owned cloud files only after commit', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-subtitle-transaction-'))
+  const localPath = path.join(dir, 'local.srt')
+  fs.writeFileSync(localPath, 'local')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const released = []
+  let candidate = { path: 'C:\\owned\\cloud-one.srt', name: 'cloud-one.srt' }
+  const loader = {
+    async download() { return candidate },
+    release(filePath) { released.push(filePath); return true },
+    retryCleanup() {},
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///sample.mp4', { fileId: 'media-id' })
+  service.loadSubtitle(localPath)
+  const controller = FakeController.last
+  const originalLoad = controller.loadSubtitle.bind(controller)
+  controller.loadSubtitle = (filePath) => {
+    if (filePath === candidate.path) throw new Error('private native failure')
+    originalLoad(filePath)
+  }
+
+  await assert.rejects(
+    service.loadCloudSubtitle('subtitle-1', 'cloud-one.srt', 'media-id'),
+    { code: 'subtitle_load_failed' }
+  )
+  assert.strictEqual(service.snapshot().subtitle.name, 'local.srt')
+  assert.deepStrictEqual(released, ['C:\\owned\\cloud-one.srt'])
+
+  controller.loadSubtitle = originalLoad
+  candidate = { path: 'C:\\owned\\cloud-two.srt', name: 'cloud-two.srt' }
+  await service.loadCloudSubtitle('subtitle-2', 'cloud-two.srt', 'media-id')
+  assert.strictEqual(service.snapshot().subtitle.name, 'cloud-two.srt')
+  assert.deepStrictEqual(released, ['C:\\owned\\cloud-one.srt'])
+
+  service.loadSubtitle(localPath)
+  assert.strictEqual(service.snapshot().subtitle.name, 'local.srt')
+  assert.deepStrictEqual(released, ['C:\\owned\\cloud-one.srt', 'C:\\owned\\cloud-two.srt'])
+})
+
+test('player service retains committed cloud subtitle across same-file restart and releases it on stop', async () => {
+  const released = []
+  const loader = {
+    async download() { return { path: 'C:\\owned\\captions.srt', name: 'captions.srt' } },
+    release(filePath) { released.push(filePath); return true },
+    retryCleanup() {},
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///sample.mp4', { fileId: 'media-id' })
+  await service.loadCloudSubtitle('subtitle-id', 'captions.srt', 'media-id')
+  service.restart('file:///sample-hd.mp4', { fileId: 'media-id' })
+  assert.deepStrictEqual(released, [])
+  assert.strictEqual(FakeController.last.subtitlePath, 'C:\\owned\\captions.srt')
+
+  service.stop()
+  assert.deepStrictEqual(released, ['C:\\owned\\captions.srt'])
+  assert.strictEqual(service.snapshot().subtitle, null)
+})
+
+test('stop during a pending cloud load retries cleanup after the stale candidate arrives', async () => {
+  const pending = deferred()
+  const events = []
+  const loader = {
+    download() { return pending.promise },
+    release(filePath) { events.push(['release', filePath]); return false },
+    retryCleanup() { events.push(['retry']) },
+    releaseAll() { events.push(['releaseAll']) },
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///sample.mp4', { fileId: 'media-id' })
+  const loading = service.loadCloudSubtitle('subtitle-id', 'captions.srt', 'media-id')
+  events.length = 0
+
+  service.stop()
+  pending.resolve({ path: 'C:\\owned\\late.srt', name: 'captions.srt' })
+  await assert.rejects(loading, { code: 'cloud_subtitle_stale' })
+  assert.deepStrictEqual(events, [
+    ['retry'],
+    ['release', 'C:\\owned\\late.srt'],
+    ['retry'],
+  ])
+})
+
+test('player disposal stops playback and releases every loader-owned temporary file', () => {
+  const events = []
+  const loader = {
+    release() { events.push('release'); return true },
+    retryCleanup() { events.push('retry') },
+    releaseAll() { events.push('releaseAll') },
+  }
+  const service = new PlayerService({ Controller: FakeController, cloudSubtitleLoader: loader })
+  service.start('file:///sample.mp4', { fileId: 'media-id' })
+  events.length = 0
+  service.dispose()
+  assert.strictEqual(service.snapshot().active, false)
+  assert.deepStrictEqual(events, ['retry', 'releaseAll'])
 })
 
 test('player service refreshes audio tracks only after file-loaded and bounds audio delay', () => {
