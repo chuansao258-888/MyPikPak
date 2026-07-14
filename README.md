@@ -1,5 +1,7 @@
 # MyPikPak
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 An unofficial Windows desktop client for PikPak, built with Electron and
 Node.js. It provides cloud file management, transfers, sharing, and native
 image/video viewing in a desktop-focused interface.
@@ -18,7 +20,7 @@ or the full [changelog](CHANGELOG.md).
 - Supported systems: Windows 10/11, x64.
 - Installer type: per-user NSIS installer with a selectable install directory.
 - SHA-256: `036615E59E6EE8C15276A3883A9B8E9269FB4728E2ABBF5AC3FDA3D82EF68654`.
-- The preview installer is not code-signed. Windows SmartScreen may show an
+- The installer is not code-signed. Windows SmartScreen may show an
   unknown-publisher warning; verify the checksum before running it.
 - Updates are currently installed manually from GitHub Releases.
 
