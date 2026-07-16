@@ -64,7 +64,9 @@ test('download writes the response to .part and finalizes the file', async () =>
     },
   })
   const progress = []
+  const phases = []
   job.on('progress', (done, total) => progress.push([done, total]))
+  job.on('phase', (phase) => phases.push(phase))
 
   const finalPath = await new Promise((resolve, reject) => {
     job.on('finished', resolve)
@@ -77,6 +79,7 @@ test('download writes the response to .part and finalizes the file', async () =>
   assert.strictEqual(fs.existsSync(`${dest}.part`), false)
   assert.deepStrictEqual(progress.at(-1), [5, 5])
   assert.strictEqual(calls.length, 1)
+  assert.deepStrictEqual(phases, ['connecting', 'transferring'])
 })
 
 test('download accepts an Electron-compatible web response stream', async () => {
@@ -123,6 +126,7 @@ test('download resets an existing part when a resumed request returns 200', asyn
 test('download retries the next CDN failover URL after a retryable server error', async () => {
   const dest = tempPath('movie.mkv')
   const seen = []
+  const phases = []
   const job = new DownloadJob('f1', 'https://dl-a10b-0859.mypikpak.com/movie.mkv', dest, {
     transport: async (url) => {
       seen.push(new URL(url).hostname)
@@ -130,6 +134,7 @@ test('download retries the next CDN failover URL after a retryable server error'
       return response(200, 'ok', { 'content-length': '2' })
     },
   })
+  job.on('phase', (phase) => phases.push(phase))
 
   await new Promise((resolve, reject) => {
     job.on('finished', resolve)
@@ -139,6 +144,7 @@ test('download retries the next CDN failover URL after a retryable server error'
 
   assert.deepStrictEqual(seen.slice(0, 2), ['dl-a10b-0859.mypikpak.com', 'dl-a10b-0859.mypikpak.net'])
   assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'ok')
+  assert.deepStrictEqual(phases, ['connecting', 'retrying', 'connecting', 'transferring'])
 })
 
 test('truncated known-length download keeps .part and never creates the final file', async () => {

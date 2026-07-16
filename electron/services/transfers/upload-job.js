@@ -229,6 +229,8 @@ class UploadJob extends EventEmitter {
     this.canceled = false
     this.running = false
     this.restartRequested = false
+    this.restartAttempt = 0
+    this.attempt = 0
     this.uploaded = 0
     this.total = 0
     this.fileId = ''
@@ -246,16 +248,18 @@ class UploadJob extends EventEmitter {
     return this.total
   }
 
-  start() {
+  start(attempt) {
     if (this.running) return
+    this.attempt = Number.isInteger(attempt) && attempt > 0 ? attempt : 0
     if (typeof this.transport !== 'function' || typeof this.probeRequest !== 'function') {
-      this.emit('failed', 'network not wired')
+      this.emit('failed', 'network not wired', this.attempt)
       return
     }
     this.canceled = false
     this.paused = false
     this.restartRequested = false
-    this._run()
+    this.restartAttempt = 0
+    this._run(this.attempt)
   }
 
   pause() {
@@ -265,14 +269,16 @@ class UploadJob extends EventEmitter {
     if (this.controller) this.controller.abort()
   }
 
-  resume() {
+  resume(attempt) {
     if (this.canceled) return
+    const nextAttempt = Number.isInteger(attempt) && attempt > 0 ? attempt : this.attempt
     this.paused = false
     if (this.running) {
       this.restartRequested = true
+      this.restartAttempt = nextAttempt
       return
     }
-    this._run()
+    this._run(nextAttempt)
   }
 
   cancel() {
@@ -280,11 +286,13 @@ class UploadJob extends EventEmitter {
     this.canceled = true
     this.paused = false
     this.restartRequested = false
+    this.restartAttempt = 0
     if (this.controller) this.controller.abort()
   }
 
-  async _run() {
+  async _run(attempt = this.attempt) {
     if (this.running || this.paused || this.canceled) return
+    this.attempt = attempt
     this.running = true
     const controller = new AbortController()
     this.controller = controller
@@ -293,10 +301,12 @@ class UploadJob extends EventEmitter {
       const stat = fs.statSync(this.filePath)
       if (!stat.isFile()) throw new Error('upload file does not exist')
       this.total = stat.size
-      this.emit('progress', this.uploaded, this.total)
+      this.emit('phase', 'hashing', attempt)
+      this.emit('progress', this.uploaded, this.total, attempt)
 
       const hashes = await calculateUploadHashesAsync(this.filePath)
       this._assertActive(controller)
+      this.emit('phase', 'connecting', attempt)
       const probe = buildProbeRequest(path.basename(this.filePath), this.parentId, this.total, hashes.hash)
       const probeRaw = await this.probeRequest(probe, {
         signal: controller.signal,
@@ -310,40 +320,47 @@ class UploadJob extends EventEmitter {
 
       if (session.completed || this.total === 0) {
         this.uploaded = this.total
-        this.emit('progress', this.total, this.total)
+        this.emit('progress', this.total, this.total, attempt)
         this._assertActive(controller)
-        this.emit('finished', this.fileId, this.parentId)
+        this.emit('finished', this.fileId, this.parentId, attempt)
       } else if (isValidOss(session.oss)) {
-        await this._sendOssObject(session.oss, hashes.payloadSha256, controller)
+        await this._sendOssObject(session.oss, hashes.payloadSha256, controller, attempt)
       } else {
-        await this._sendChunks(session.uploadUrl, controller)
+        await this._sendChunks(session.uploadUrl, controller, attempt)
       }
     } catch (err) {
       if (this.canceled) {
         // Cancellation is already authoritative in TransferManager.
       } else if (controller.signal.aborted || (err && err.name === 'AbortError')) {
-        if (this.paused && !this.restartRequested) this.emit('paused')
+        if (this.paused && !this.restartRequested) this.emit('paused', attempt)
       } else {
-        this.emit('failed', err && err.message ? err.message : String(err))
+        this.emit('failed', err && err.message ? err.message : String(err), attempt)
       }
     } finally {
       this.running = false
       if (this.controller === controller) this.controller = null
       const shouldRestart = !this.canceled && !this.paused && this.restartRequested
+      const nextAttempt = this.restartAttempt || attempt
       this.restartRequested = false
-      if (shouldRestart) setImmediate(() => this._run())
+      this.restartAttempt = 0
+      if (shouldRestart) setImmediate(() => this._run(nextAttempt))
     }
   }
 
-  async _sendOssObject(oss, payloadSha256, controller) {
+  async _sendOssObject(oss, payloadSha256, controller, attempt) {
     const request = buildOssPutRequest(oss, this.total, payloadSha256)
     let sent = 0
+    let transferring = false
     const progress = new Transform({
       transform: (chunk, _encoding, callback) => {
         if (!controller.signal.aborted && !this.paused && !this.canceled) {
+          if (!transferring) {
+            transferring = true
+            this.emit('phase', 'transferring', attempt)
+          }
           sent += chunk.length
           this.uploaded = sent
-          this.emit('progress', sent, this.total)
+          this.emit('progress', sent, this.total, attempt)
         }
         callback(null, chunk)
       },
@@ -353,14 +370,15 @@ class UploadJob extends EventEmitter {
     this._assertActive(controller)
     if (!res.ok) throw new Error(`HTTP ${res.status}: oss upload failed`)
     this.uploaded = this.total
-    this.emit('progress', this.total, this.total)
+    this.emit('progress', this.total, this.total, attempt)
     this._assertActive(controller)
-    this.emit('finished', this.fileId, this.parentId)
+    this.emit('finished', this.fileId, this.parentId, attempt)
   }
 
-  async _sendChunks(uploadUrl, controller) {
+  async _sendChunks(uploadUrl, controller, attempt) {
     const fd = fs.openSync(this.filePath, 'r')
     try {
+      this.emit('phase', 'transferring', attempt)
       while (this.uploaded < this.total) {
         this._assertActive(controller)
         const nextSize = Math.min(this.chunkSize, this.total - this.uploaded)
@@ -372,13 +390,13 @@ class UploadJob extends EventEmitter {
         this._assertActive(controller)
         if (!res.ok) throw new Error(`HTTP ${res.status}: upload chunk failed`)
         this.uploaded += read
-        this.emit('progress', this.uploaded, this.total)
+        this.emit('progress', this.uploaded, this.total, attempt)
       }
     } finally {
       fs.closeSync(fd)
     }
     this._assertActive(controller)
-    this.emit('finished', this.fileId, this.parentId)
+    this.emit('finished', this.fileId, this.parentId, attempt)
   }
 
   _assertActive(controller) {

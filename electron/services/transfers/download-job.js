@@ -106,6 +106,8 @@ class DownloadJob extends EventEmitter {
     this.canceled = false
     this.running = false
     this.restartRequested = false
+    this.restartAttempt = 0
+    this.attempt = 0
   }
 
   partPath() {
@@ -135,17 +137,19 @@ class DownloadJob extends EventEmitter {
     }
   }
 
-  start(transport) {
+  start(transport, attempt) {
     if (this.running) return
     if (transport) this.transport = transport
+    this.attempt = Number.isInteger(attempt) && attempt > 0 ? attempt : 0
     if (typeof this.transport !== 'function') {
-      this.emit('failed', 'network not wired')
+      this.emit('failed', 'network not wired', this.attempt)
       return
     }
     this.canceled = false
     this.paused = false
     this.restartRequested = false
-    this._startCurrentRequest()
+    this.restartAttempt = 0
+    this._startCurrentRequest(this.attempt)
   }
 
   pause() {
@@ -155,14 +159,16 @@ class DownloadJob extends EventEmitter {
     if (this.controller) this.controller.abort()
   }
 
-  resume() {
+  resume(attempt) {
     if (this.canceled || typeof this.transport !== 'function') return
+    const nextAttempt = Number.isInteger(attempt) && attempt > 0 ? attempt : this.attempt
     this.paused = false
     if (this.running) {
       this.restartRequested = true
+      this.restartAttempt = nextAttempt
       return
     }
-    this._startCurrentRequest()
+    this._startCurrentRequest(nextAttempt)
   }
 
   cancel() {
@@ -170,11 +176,13 @@ class DownloadJob extends EventEmitter {
     this.canceled = true
     this.paused = false
     this.restartRequested = false
+    this.restartAttempt = 0
     if (this.controller) this.controller.abort()
   }
 
-  async _startCurrentRequest() {
+  async _startCurrentRequest(attempt = this.attempt) {
     if (this.running || this.paused || this.canceled) return
+    this.attempt = attempt
     this.running = true
     const controller = new AbortController()
     this.controller = controller
@@ -185,6 +193,7 @@ class DownloadJob extends EventEmitter {
       this.resumeOffset = this.existingPartSize()
       this.done = this.resumeOffset
       const request = this.buildResumeRequest()
+      this.emit('phase', 'connecting', attempt)
       const res = await this.transport(request.url, {
         method: 'GET',
         headers: request.headers,
@@ -197,9 +206,9 @@ class DownloadJob extends EventEmitter {
         if (total > 0 && this.resumeOffset === total) {
           this.total = total
           this.done = total
-          this.emit('progress', total, total)
+          this.emit('progress', total, total, attempt)
           this._finalizePartFile()
-          if (!this.canceled) this.emit('finished', this.destPath)
+          if (!this.canceled) this.emit('finished', this.destPath, attempt)
           return
         }
         throw new Error('download range not satisfiable')
@@ -234,16 +243,21 @@ class DownloadJob extends EventEmitter {
       }
 
       fd = fs.openSync(this.partPath(), 'a')
-      this.emit('progress', this.done, this.total)
+      this.emit('progress', this.done, this.total, attempt)
 
       let received = 0
+      let transferring = false
       for await (const chunk of bodyChunks(res.body)) {
         if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
         if (!chunk.length) continue
+        if (!transferring) {
+          transferring = true
+          this.emit('phase', 'transferring', attempt)
+        }
         fs.writeSync(fd, chunk)
         received += chunk.length
         this.done += chunk.length
-        this.emit('progress', this.done, this.total)
+        this.emit('progress', this.done, this.total, attempt)
       }
       fs.closeSync(fd)
       fd = null
@@ -256,24 +270,27 @@ class DownloadJob extends EventEmitter {
         throw new Error(`download incomplete: expected total ${this.total} bytes, received ${this.done}`)
       }
       this._finalizePartFile()
-      if (!this.canceled) this.emit('finished', this.destPath)
+      if (!this.canceled) this.emit('finished', this.destPath, attempt)
     } catch (err) {
       if (this.canceled) {
         // Cancellation is already authoritative in TransferManager.
       } else if (controller.signal.aborted || (err && err.name === 'AbortError')) {
-        if (this.paused && !this.restartRequested) this.emit('paused')
+        if (this.paused && !this.restartRequested) this.emit('paused', attempt)
       } else if (!err.noFailover && this._rotateFailover()) {
         retry = true
+        this.emit('phase', 'retrying', attempt)
       } else {
-        this.emit('failed', err && err.message ? err.message : String(err))
+        this.emit('failed', err && err.message ? err.message : String(err), attempt)
       }
     } finally {
       if (fd !== null) fs.closeSync(fd)
       this.running = false
       if (this.controller === controller) this.controller = null
       const shouldRestart = !this.canceled && !this.paused && (retry || this.restartRequested)
+      const nextAttempt = this.restartAttempt || attempt
       this.restartRequested = false
-      if (shouldRestart) setImmediate(() => this._startCurrentRequest())
+      this.restartAttempt = 0
+      if (shouldRestart) setImmediate(() => this._startCurrentRequest(nextAttempt))
     }
   }
 

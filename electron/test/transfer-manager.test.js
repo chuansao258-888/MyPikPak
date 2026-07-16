@@ -9,6 +9,7 @@ const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 const {
   TransferManager,
   State,
+  Phase,
   safeFileName,
   uniquePath,
   localPathFromInput,
@@ -21,11 +22,17 @@ class FakeJob extends EventEmitter {
     this.resumed = 0
     this.paused = 0
     this.canceled = 0
+    this.attempts = []
   }
-  start() { this.started += 1 }
-  resume() { this.resumed += 1 }
-  pause() { this.paused += 1; this.emit('paused') }
+  start(first, second) {
+    this.started += 1
+    this.attempts.push(second === undefined ? first : second)
+  }
+  resume(attempt) { this.resumed += 1; this.attempts.push(attempt) }
+  pause() { this.paused += 1; this.emitCurrent('paused') }
   cancel() { this.canceled += 1 }
+  currentAttempt() { return this.attempts.at(-1) }
+  emitCurrent(event, ...args) { this.emit(event, ...args, this.currentAttempt()) }
 }
 
 test('filename and local path helpers match the Qt transfer behavior', () => {
@@ -52,9 +59,9 @@ test('TransferManager pumps queued jobs up to max concurrency and advances after
   assert.strictEqual(manager.snapshot(firstId).state, State.Running)
   assert.strictEqual(manager.snapshot(secondId).state, State.Queued)
 
-  first.emit('progress', 5, 10)
+  first.emitCurrent('progress', 5, 10)
   assert.strictEqual(manager.snapshot(firstId).progress, 0.5)
-  first.emit('finished')
+  first.emitCurrent('finished')
 
   assert.strictEqual(manager.snapshot(firstId).state, State.Finished)
   assert.strictEqual(second.started, 1)
@@ -79,6 +86,163 @@ test('TransferManager pause resume and cancel update snapshots and jobs', () => 
   assert.strictEqual(manager.snapshot(id).state, State.Canceled)
 })
 
+test('TransferManager exposes validated phases and recent transfer speed only while transferring', () => {
+  let now = 0
+  const manager = new TransferManager({
+    maxConcurrent: 1,
+    clock: () => now,
+    dataTransport: async () => ({ ok: true, status: 200 }),
+  })
+  const job = new FakeJob()
+  const id = manager.enqueueUpload(job, 'upload.bin')
+  const attempt = job.attempts[0]
+
+  assert.strictEqual(manager.snapshot(id).state, State.Running)
+  assert.strictEqual(manager.snapshot(id).phase, Phase.Preparing)
+
+  job.emit('phase', Phase.Hashing, attempt)
+  job.emit('progress', 0, 1000, attempt)
+  assert.strictEqual(manager.snapshot(id).speed, 0)
+  assert.strictEqual(manager.snapshot(id).eta, -1)
+
+  job.emit('phase', Phase.Connecting, attempt)
+  job.emit('phase', Phase.Transferring, attempt)
+  job.emit('progress', 100, 1000, attempt)
+  now = 1000
+  job.emit('progress', 300, 1000, attempt)
+
+  assert.strictEqual(manager.snapshot(id).speed, 200)
+  assert.strictEqual(manager.snapshot(id).eta, 3)
+
+  job.emit('phase', Phase.Retrying, attempt)
+  assert.strictEqual(manager.snapshot(id).speed, 0)
+  assert.strictEqual(manager.snapshot(id).eta, -1)
+})
+
+test('TransferManager ignores invalid phases and events from an older attempt', () => {
+  const manager = new TransferManager({ maxConcurrent: 1 })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+  const firstAttempt = job.attempts[0]
+
+  job.emit('phase', Phase.Connecting, firstAttempt)
+  manager.pause(id)
+  manager.resume(id)
+  const secondAttempt = job.attempts[1]
+
+  assert.strictEqual(manager.snapshot(id).phase, Phase.Preparing)
+  job.emit('phase', Phase.Transferring, firstAttempt)
+  job.emit('progress', 900, 1000, firstAttempt)
+  job.emit('finished', 'stale.bin', firstAttempt)
+  assert.strictEqual(manager.snapshot(id).phase, Phase.Preparing)
+  assert.strictEqual(manager.snapshot(id).done, 0)
+  assert.strictEqual(manager.snapshot(id).state, State.Running)
+
+  job.emit('phase', Phase.Completed, secondAttempt)
+  assert.strictEqual(manager.snapshot(id).phase, Phase.Preparing)
+  job.emit('phase', Phase.Connecting, secondAttempt)
+  assert.strictEqual(manager.snapshot(id).phase, Phase.Connecting)
+})
+
+test('TransferManager rejects events that do not identify the current attempt', () => {
+  const manager = new TransferManager({ maxConcurrent: 1 })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  job.emit('phase', Phase.Connecting)
+  job.emit('progress', 900, 1000)
+  job.emit('finished', 'stale.bin')
+  job.emit('failed', 'stale failure')
+
+  assert.deepStrictEqual(manager.snapshot(id), {
+    id,
+    name: 'download.bin',
+    direction: 'down',
+    state: State.Running,
+    phase: Phase.Preparing,
+    done: 0,
+    total: 0,
+    progress: 0,
+    speed: 0,
+    eta: -1,
+    error: '',
+  })
+})
+
+test('TransferManager enforces the complete running phase transition table', () => {
+  const paths = new Map([
+    [Phase.Preparing, []],
+    [Phase.Hashing, [Phase.Hashing]],
+    [Phase.Connecting, [Phase.Hashing, Phase.Connecting]],
+    [Phase.Transferring, [Phase.Connecting, Phase.Transferring]],
+    [Phase.Retrying, [Phase.Connecting, Phase.Transferring, Phase.Retrying]],
+  ])
+  const allowed = new Map([
+    [Phase.Preparing, new Set([Phase.Preparing, Phase.Hashing, Phase.Connecting])],
+    [Phase.Hashing, new Set([Phase.Hashing, Phase.Connecting])],
+    [Phase.Connecting, new Set([Phase.Connecting, Phase.Transferring, Phase.Retrying])],
+    [Phase.Transferring, new Set([Phase.Transferring, Phase.Retrying])],
+    [Phase.Retrying, new Set([Phase.Retrying, Phase.Connecting])],
+  ])
+
+  for (const [source, path] of paths) {
+    for (const target of Object.values(Phase)) {
+      const manager = new TransferManager({ maxConcurrent: 1 })
+      const job = new FakeJob()
+      const id = manager.enqueueUpload(job, 'upload.bin')
+      const attempt = job.currentAttempt()
+      for (const phase of path) assert.strictEqual(manager.updatePhase(id, phase, attempt), true)
+
+      const accepted = manager.updatePhase(id, target, attempt)
+      assert.strictEqual(accepted, allowed.get(source).has(target), `${source} -> ${target}`)
+      assert.strictEqual(manager.snapshot(id).phase, accepted ? target : source, `${source} -> ${target}`)
+    }
+  }
+})
+
+test('TransferManager maps control and terminal states and keeps unknown-size ETA unavailable', () => {
+  let now = 0
+  const manager = new TransferManager({ maxConcurrent: 1, clock: () => now })
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download.bin')
+
+  job.emitCurrent('phase', Phase.Connecting)
+  job.emitCurrent('phase', Phase.Transferring)
+  job.emitCurrent('progress', 10, 0)
+  now = 1000
+  job.emitCurrent('progress', 30, 0)
+  assert.ok(manager.snapshot(id).speed > 0)
+  assert.strictEqual(manager.snapshot(id).eta, -1)
+
+  manager.pause(id)
+  assert.deepStrictEqual(
+    [manager.snapshot(id).state, manager.snapshot(id).phase, manager.snapshot(id).speed, manager.snapshot(id).eta],
+    [State.Paused, Phase.Paused, 0, -1],
+  )
+  manager.resume(id)
+  assert.deepStrictEqual(
+    [manager.snapshot(id).state, manager.snapshot(id).phase],
+    [State.Running, Phase.Preparing],
+  )
+
+  job.emitCurrent('failed', 'temporary network failure')
+  assert.deepStrictEqual(
+    [manager.snapshot(id).state, manager.snapshot(id).phase, manager.snapshot(id).speed, manager.snapshot(id).eta],
+    [State.Failed, Phase.Failed, 0, -1],
+  )
+  manager.resume(id)
+  assert.deepStrictEqual(
+    [manager.snapshot(id).state, manager.snapshot(id).phase],
+    [State.Running, Phase.Preparing],
+  )
+
+  job.emitCurrent('finished', 'download.bin')
+  assert.deepStrictEqual(
+    [manager.snapshot(id).state, manager.snapshot(id).phase, manager.snapshot(id).speed, manager.snapshot(id).eta],
+    [State.Finished, Phase.Completed, 0, -1],
+  )
+})
+
 test('upload completion emits one path-free event after the running-state guard', () => {
   const manager = new TransferManager({ maxConcurrent: 1 })
   const job = new FakeJob()
@@ -86,8 +250,8 @@ test('upload completion emits one path-free event after the running-state guard'
   manager.on('transferFinished', (event) => events.push(event))
   const id = manager.enqueueUpload(job, 'safe.bin', { expectedAuthEpoch: 5 })
 
-  job.emit('finished')
-  job.emit('finished')
+  job.emitCurrent('finished')
+  job.emitCurrent('finished')
 
   assert.deepStrictEqual(events, [{ id, direction: 'up' }])
   assert.doesNotMatch(JSON.stringify(events), /[A-Za-z]:\\|file:\/\//)
@@ -99,7 +263,7 @@ test('prior-epoch uploads are canceled from queued running paused and failed sta
   const jobs = [new FakeJob(), new FakeJob(), new FakeJob(), new FakeJob()]
   const ids = jobs.map((job, index) => manager.enqueueUpload(job, `upload-${index}`, { expectedAuthEpoch: 2 }))
   manager.pause(ids[0])
-  jobs[0].emit('failed', 'old failure')
+  jobs[0].emitCurrent('failed', 'old failure')
   manager.pause(ids[1])
   epoch = 3
 
@@ -115,16 +279,17 @@ test('late job events cannot overwrite canceled transfer state', () => {
   const id = manager.enqueueDownload(job, 'download.bin')
 
   manager.cancel(id)
-  job.emit('paused')
-  job.emit('progress', 8, 10)
-  job.emit('finished')
-  job.emit('failed', 'late failure')
+  job.emitCurrent('paused')
+  job.emitCurrent('progress', 8, 10)
+  job.emitCurrent('finished')
+  job.emitCurrent('failed', 'late failure')
 
   assert.deepStrictEqual(manager.snapshot(id), {
     id,
     name: 'download.bin',
     direction: 'down',
     state: State.Canceled,
+    phase: Phase.Canceled,
     done: 0,
     total: 0,
     progress: 0,
@@ -141,7 +306,7 @@ test('a late paused event from the aborted run cannot undo a rapid resume', () =
 
   manager.pause(id)
   manager.resume(id)
-  job.emit('paused')
+  job.emit('paused', job.attempts[0])
 
   assert.strictEqual(manager.snapshot(id).state, State.Running)
   assert.strictEqual(job.resumed, 1)
@@ -152,7 +317,7 @@ test('a failed transfer can retry through the existing resume command', () => {
   const job = new FakeJob()
   const id = manager.enqueueDownload(job, 'download.bin')
 
-  job.emit('failed', 'temporary network failure')
+  job.emitCurrent('failed', 'temporary network failure')
   assert.strictEqual(manager.snapshot(id).state, State.Failed)
 
   manager.resume(id)
@@ -174,10 +339,10 @@ test('clearFinished removes only finished records and emits one collection updat
   const failedUploadId = manager.enqueueUpload(failedUpload, 'failed-up.bin')
   const canceledUploadId = manager.enqueueUpload(canceledUpload, 'canceled-up.bin')
   const finishedUploadId = manager.enqueueUpload(finishedUpload, 'done-up.bin')
-  finishedDownload.emit('finished')
-  failedUpload.emit('failed', 'failed')
+  finishedDownload.emitCurrent('finished')
+  failedUpload.emitCurrent('failed', 'failed')
   manager.cancel(canceledUploadId)
-  finishedUpload.emit('finished')
+  finishedUpload.emitCurrent('finished')
   let resets = 0
   manager.on('entriesReset', () => { resets += 1 })
 
@@ -201,7 +366,7 @@ test('transfer snapshots sanitize provider URLs, tokens, and local paths', () =>
   const job = new FakeJob()
   const id = manager.enqueueDownload(job, 'download.bin')
 
-  job.emit('failed', 'failed https://cdn.example/file?access_token=secret at C:\\Users\\name\\private.bin')
+  job.emitCurrent('failed', 'failed https://cdn.example/file?access_token=secret at C:\\Users\\name\\private.bin')
 
   const error = manager.snapshot(id).error
   assert.strictEqual(error.includes('cdn.example'), false)

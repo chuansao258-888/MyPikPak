@@ -7,6 +7,7 @@ const { fileURLToPath } = require('node:url')
 const crypto = require('node:crypto')
 const { DownloadJob } = require('./download-job')
 const { UploadJob } = require('./upload-job')
+const { SpeedSampler } = require('./speed-sampler')
 
 const State = Object.freeze({
   Queued: 'queued',
@@ -15,6 +16,27 @@ const State = Object.freeze({
   Finished: 'finished',
   Failed: 'failed',
   Canceled: 'canceled',
+})
+
+const Phase = Object.freeze({
+  Queued: 'queued',
+  Preparing: 'preparing',
+  Hashing: 'hashing',
+  Connecting: 'connecting',
+  Transferring: 'transferring',
+  Paused: 'paused',
+  Retrying: 'retrying',
+  Completed: 'completed',
+  Failed: 'failed',
+  Canceled: 'canceled',
+})
+
+const PHASE_TRANSITIONS = Object.freeze({
+  [Phase.Preparing]: new Set([Phase.Hashing, Phase.Connecting]),
+  [Phase.Hashing]: new Set([Phase.Connecting]),
+  [Phase.Connecting]: new Set([Phase.Transferring, Phase.Retrying]),
+  [Phase.Transferring]: new Set([Phase.Retrying]),
+  [Phase.Retrying]: new Set([Phase.Connecting]),
 })
 
 function safeFileName(name) {
@@ -58,6 +80,7 @@ class TransferManager extends EventEmitter {
     this.sanitizeError = typeof options.sanitizeError === 'function'
       ? options.sanitizeError
       : () => 'transfer failed'
+    this.clock = typeof options.clock === 'function' ? options.clock : undefined
     this.entries = []
   }
 
@@ -114,8 +137,8 @@ class TransferManager extends EventEmitter {
 
   enqueueDownload(job, name) {
     const entry = this._newEntry(job, name, 'down')
-    entry.start = () => job && job.start()
-    entry.resume = () => job && job.resume()
+    entry.start = (attempt) => job && job.start(undefined, attempt)
+    entry.resume = (attempt) => job && job.resume(attempt)
     entry.pause = () => job && job.pause()
     entry.cancel = () => job && (job.cancel ? job.cancel() : job.pause())
     const id = this.appendEntry(entry)
@@ -127,8 +150,8 @@ class TransferManager extends EventEmitter {
   enqueueUpload(job, name, options = {}) {
     const entry = this._newEntry(job, name, 'up')
     entry.expectedAuthEpoch = options.expectedAuthEpoch
-    entry.start = () => job && job.start()
-    entry.resume = () => job && job.resume()
+    entry.start = (attempt) => job && job.start(attempt)
+    entry.resume = (attempt) => job && job.resume(attempt)
     entry.pause = () => job && job.pause()
     entry.cancel = () => job && (job.cancel ? job.cancel() : job.pause())
     const id = this.appendEntry(entry)
@@ -183,7 +206,7 @@ class TransferManager extends EventEmitter {
     if (!entry || this._isTerminal(entry.snapshot.state)) return
     entry.pauseRequested = true
     if (entry.pause) entry.pause()
-    this.setState(entry, State.Paused)
+    this.setLifecycle(entry, State.Paused, Phase.Paused)
     this.pumpQueue()
   }
 
@@ -193,12 +216,12 @@ class TransferManager extends EventEmitter {
     if (!this._entryAuthEpochCurrent(entry)) {
       if (entry.cancel) entry.cancel()
       entry.snapshot.error = ''
-      this.setState(entry, State.Canceled)
+      this.setLifecycle(entry, State.Canceled, Phase.Canceled)
       return
     }
     entry.pauseRequested = false
     entry.snapshot.error = ''
-    this.setState(entry, State.Queued)
+    this.setLifecycle(entry, State.Queued, Phase.Queued)
     this.pumpQueue()
   }
 
@@ -207,30 +230,55 @@ class TransferManager extends EventEmitter {
     if (!entry || this._isTerminal(entry.snapshot.state)) return
     entry.pauseRequested = false
     if (entry.cancel) entry.cancel()
-    this.setState(entry, State.Canceled)
+    this.setLifecycle(entry, State.Canceled, Phase.Canceled)
     this.pumpQueue()
   }
 
-  updateProgress(id, done, total) {
+  updatePhase(id, phase, attempt) {
     const entry = this.entryById(id)
-    if (!entry || entry.snapshot.state !== State.Running) return
-    entry.snapshot.done = done
-    entry.snapshot.total = total
-    entry.snapshot.progress = total > 0 ? done / total : 0
-    const elapsedMs = entry.startedAt ? Date.now() - entry.startedAt : 0
-    if (elapsedMs > 0) {
-      entry.snapshot.speed = done * 1000 / elapsedMs
-      entry.snapshot.eta = entry.snapshot.speed > 0 && total > done
-        ? Math.trunc((total - done) / entry.snapshot.speed)
+    if (!entry || entry.snapshot.state !== State.Running || !this._attemptMatches(entry, attempt)) return false
+    if (entry.snapshot.phase === phase) return true
+    const allowed = PHASE_TRANSITIONS[entry.snapshot.phase]
+    if (!allowed || !allowed.has(phase)) return false
+    entry.snapshot.phase = phase
+    entry.sampler.reset()
+    entry.snapshot.speed = 0
+    entry.snapshot.eta = -1
+    this.emitEntryChanged(entry)
+    return true
+  }
+
+  updateProgress(id, done, total, attempt) {
+    const entry = this.entryById(id)
+    if (!entry || entry.snapshot.state !== State.Running || !this._attemptMatches(entry, attempt)) return
+    const nextDone = Math.max(0, Number(done) || 0)
+    const nextTotal = Math.max(0, Number(total) || 0)
+    const previousDone = entry.snapshot.done
+    entry.snapshot.done = nextDone
+    entry.snapshot.total = nextTotal
+    entry.snapshot.progress = nextTotal > 0 ? Math.min(1, nextDone / nextTotal) : 0
+    if (entry.snapshot.phase === Phase.Transferring) {
+      if (nextDone < previousDone) entry.sampler.reset()
+      entry.snapshot.speed = entry.sampler.sample(nextDone)
+      entry.snapshot.eta = entry.snapshot.speed > 0 && nextTotal > nextDone
+        ? Math.trunc((nextTotal - nextDone) / entry.snapshot.speed)
         : -1
+    } else {
+      entry.sampler.reset()
+      entry.snapshot.speed = 0
+      entry.snapshot.eta = -1
     }
     this.emitEntryChanged(entry)
   }
 
-  markFinished(id) {
+  markFinished(id, attempt) {
     const entry = this.entryById(id)
-    if (!entry || entry.snapshot.state !== State.Running) return
+    if (!entry || entry.snapshot.state !== State.Running || !this._attemptMatches(entry, attempt)) return
     entry.snapshot.state = State.Finished
+    entry.snapshot.phase = Phase.Completed
+    entry.sampler.reset()
+    entry.snapshot.speed = 0
+    entry.snapshot.eta = -1
     if (entry.snapshot.total > 0) entry.snapshot.progress = 1
     this.emitEntryChanged(entry)
     this.emit('transferFinished', { id: entry.snapshot.id, direction: entry.snapshot.direction })
@@ -238,15 +286,15 @@ class TransferManager extends EventEmitter {
     this.pumpQueue()
   }
 
-  markFailed(id, reason) {
+  markFailed(id, reason, attempt) {
     const entry = this.entryById(id)
-    if (!entry || entry.snapshot.state !== State.Running) return
+    if (!entry || entry.snapshot.state !== State.Running || !this._attemptMatches(entry, attempt)) return
     try {
       entry.snapshot.error = this.sanitizeError(reason || 'transfer failed')
     } catch {
       entry.snapshot.error = 'transfer failed'
     }
-    this.setState(entry, State.Failed)
+    this.setLifecycle(entry, State.Failed, Phase.Failed)
     this.pumpQueue()
   }
 
@@ -264,11 +312,18 @@ class TransferManager extends EventEmitter {
     return index >= 0 ? this.entries[index] : null
   }
 
-  setState(entry, state) {
-    if (!entry || entry.snapshot.state === state) return
+  setLifecycle(entry, state, phase) {
+    if (!entry || (entry.snapshot.state === state && entry.snapshot.phase === phase)) return
+    const stateChanged = entry.snapshot.state !== state
     entry.snapshot.state = state
+    entry.snapshot.phase = phase
+    if (phase !== Phase.Transferring) {
+      entry.sampler.reset()
+      entry.snapshot.speed = 0
+      entry.snapshot.eta = -1
+    }
     this.emitEntryChanged(entry)
-    this.emit('activeCountChanged', this.activeCount())
+    if (stateChanged) this.emit('activeCountChanged', this.activeCount())
   }
 
   pumpQueue() {
@@ -283,19 +338,23 @@ class TransferManager extends EventEmitter {
     if (!entry || entry.snapshot.state !== State.Queued) return
     if (!this._entryAuthEpochCurrent(entry)) {
       if (entry.cancel) entry.cancel()
-      this.setState(entry, State.Canceled)
+      this.setLifecycle(entry, State.Canceled, Phase.Canceled)
       return
     }
+    entry.attempt += 1
     entry.snapshot.state = State.Running
-    if (!entry.startedAt) entry.startedAt = Date.now()
+    entry.snapshot.phase = Phase.Preparing
+    entry.sampler.reset()
+    entry.snapshot.speed = 0
+    entry.snapshot.eta = -1
     this.emitEntryChanged(entry)
     this.emit('transferStarted', entry.snapshot.id)
     this.emit('activeCountChanged', this.activeCount())
     if (entry.startedOnce) {
-      if (entry.resume) entry.resume()
+      if (entry.resume) entry.resume(entry.attempt)
     } else {
       entry.startedOnce = true
-      if (entry.start) entry.start()
+      if (entry.start) entry.start(entry.attempt)
     }
   }
 
@@ -311,6 +370,7 @@ class TransferManager extends EventEmitter {
         name: name || '',
         direction,
         state: State.Queued,
+        phase: Phase.Queued,
         done: 0,
         total: 0,
         progress: 0,
@@ -318,27 +378,39 @@ class TransferManager extends EventEmitter {
         eta: -1,
         error: '',
       },
+      sampler: new SpeedSampler({ clock: this.clock }),
       job,
       start: null,
       resume: null,
       pause: null,
       cancel: null,
       startedOnce: false,
-      startedAt: 0,
+      attempt: 0,
       pauseRequested: false,
     }
   }
 
   _wireJob(job, id) {
-    job.on('progress', (done, total) => this.updateProgress(id, done, total))
-    job.on('finished', () => this.markFinished(id))
-    job.on('failed', (reason) => this.markFailed(id, reason))
-    job.on('paused', () => {
+    job.on('phase', (phase, attempt) => this.updatePhase(id, phase, attempt))
+    job.on('progress', (done, total, attempt) => this.updateProgress(id, done, total, attempt))
+    job.on('finished', (...args) => this.markFinished(id, this._eventAttempt(args)))
+    job.on('failed', (reason, attempt) => this.markFailed(id, reason, attempt))
+    job.on('paused', (attempt) => {
       const entry = this.entryById(id)
-      if (entry && entry.pauseRequested && entry.snapshot.state === State.Running) {
-        this.setState(entry, State.Paused)
+      if (entry && this._attemptMatches(entry, attempt) && entry.pauseRequested &&
+          entry.snapshot.state === State.Running) {
+        this.setLifecycle(entry, State.Paused, Phase.Paused)
       }
     })
+  }
+
+  _eventAttempt(args) {
+    const value = Array.isArray(args) ? args.at(-1) : undefined
+    return Number.isInteger(value) && value > 0 ? value : undefined
+  }
+
+  _attemptMatches(entry, attempt) {
+    return Number.isInteger(attempt) && attempt > 0 && entry.attempt === attempt
   }
 
   _isTerminal(state) {
@@ -352,7 +424,7 @@ class TransferManager extends EventEmitter {
           entry.snapshot.state === State.Canceled) continue
       if (entry.cancel) entry.cancel()
       entry.snapshot.error = ''
-      this.setState(entry, State.Canceled)
+      this.setLifecycle(entry, State.Canceled, Phase.Canceled)
     }
     this.pumpQueue()
   }
@@ -366,6 +438,7 @@ class TransferManager extends EventEmitter {
 module.exports = {
   TransferManager,
   State,
+  Phase,
   safeFileName,
   uniquePath,
   localPathFromInput,

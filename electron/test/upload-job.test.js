@@ -146,7 +146,9 @@ test('UploadJob sends the probe through the API owner and keeps PikPak auth off 
     },
   })
   const progress = []
+  const phases = []
   job.on('progress', (done, total) => progress.push([done, total]))
+  job.on('phase', (phase) => phases.push(phase))
 
   await new Promise((resolve, reject) => {
     job.on('finished', resolve)
@@ -167,6 +169,26 @@ test('UploadJob sends the probe through the API owner and keeps PikPak auth off 
   assert.strictEqual(dataCalls[1].headers['Content-Length'], undefined)
   assert.strictEqual(dataCalls[1].headers.Authorization, undefined)
   assert.deepStrictEqual(progress.at(-1), [6, 6])
+  assert.deepStrictEqual(phases, ['hashing', 'connecting', 'transferring'])
+})
+
+test('instant upload completion never reports a transferring phase', async () => {
+  const file = tempFile('instant.bin', 'hello')
+  const job = new UploadJob(file, 'parent', {
+    probeRequest: async () => JSON.stringify({ file: { id: 'instant', phase: 'PHASE_TYPE_COMPLETE' } }),
+    transport: async () => response(200),
+  })
+  const phases = []
+  job.on('phase', (phase) => phases.push(phase))
+
+  await new Promise((resolve, reject) => {
+    job.on('finished', resolve)
+    job.on('failed', reject)
+    job.start()
+  })
+
+  assert.deepStrictEqual(phases, ['hashing', 'connecting'])
+  assert.strictEqual(job.bytesDone(), 5)
 })
 
 test('UploadJob never probes or sends data after its captured auth epoch changes', async () => {
