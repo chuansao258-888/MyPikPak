@@ -13,6 +13,7 @@ const { FileIndexDb } = require('./persistence/file-index-db')
 const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
+const { normalizeDownloadConcurrency } = require('./transfers/transfer-policy')
 const { UploadSelectionCoordinator } = require('./transfers/upload-selection-coordinator')
 const { PlayerService } = require('./player/player-service')
 const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
@@ -99,6 +100,7 @@ function buildServices(options = {}) {
   const cleanup = []
   const tokenStore = options.tokenStore || new TokenStore()
   const settings = options.settingsStore || new SettingsStore()
+  const initialPreferences = typeof settings.preferences === 'function' ? settings.preferences() : {}
   const fileIndex = options.fileIndex || new FileIndexDb()
   const httpFetch = options.fetch || electronFetch
   const auth = new AuthManager(tokenStore, { fetch: httpFetch })
@@ -165,17 +167,21 @@ function buildServices(options = {}) {
     player: playerService,
   })
   const openExternal = typeof options.openExternal === 'function' ? options.openExternal : openExternalUrl
-  if (typeof options.onTransfersChanged === 'function' &&
+  if (typeof options.onTransferMessage === 'function' &&
       typeof transferManager.on === 'function' &&
-      typeof transferManager.listSnapshots === 'function' &&
       !transferManager.__pikpakNotifyWired) {
-    const notify = () => options.onTransfersChanged(transferManager.listSnapshots())
-    transferManager.on('entryAdded', notify)
-    transferManager.on('entryChanged', notify)
-    transferManager.on('entriesReset', notify)
-    transferManager.on('activeCountChanged', notify)
+    const notify = (message) => options.onTransferMessage(message)
+    transferManager.on('transferMessage', notify)
     transferManager.__pikpakNotifyWired = true
+    cleanup.push(() => {
+      if (typeof transferManager.off === 'function') transferManager.off('transferMessage', notify)
+      else if (typeof transferManager.removeListener === 'function') {
+        transferManager.removeListener('transferMessage', notify)
+      }
+      transferManager.__pikpakNotifyWired = false
+    })
   }
+  if (typeof transferManager.dispose === 'function') cleanup.push(() => transferManager.dispose())
   if (typeof options.onPlayerEvent === 'function' &&
       typeof playerService.on === 'function' &&
       !playerService.__pikpakNotifyWired) {
@@ -245,6 +251,16 @@ function buildServices(options = {}) {
     }
   }
   const applyRuntimePreference = (key, value) => {
+    if (key === 'downloadConcurrency') {
+      const normalized = normalizeDownloadConcurrency(value)
+      if (typeof transferManager.setDownloadConcurrency === 'function') {
+        transferManager.setDownloadConcurrency(normalized)
+      }
+      if (typeof options.applyRuntimePreference === 'function') {
+        options.applyRuntimePreference(key, normalized)
+      }
+      return
+    }
     if (key !== 'autoStart' && key !== 'theme') return
     if (typeof options.applyRuntimePreference === 'function') {
       options.applyRuntimePreference(key, value)
@@ -271,10 +287,10 @@ function buildServices(options = {}) {
       /* Plain Node tests and unsupported runtimes still persist the preference. */
     }
   }
-  const initialPreferences = typeof settings.preferences === 'function' ? settings.preferences() : {}
   if (initialPreferences && Object.prototype.hasOwnProperty.call(initialPreferences, 'theme')) {
     applyRuntimePreference('theme', initialPreferences.theme)
   }
+  applyRuntimePreference('downloadConcurrency', initialPreferences.downloadConcurrency)
 
   const registry = {
     auth: {
@@ -418,7 +434,9 @@ function buildServices(options = {}) {
       clear: bindResult(() => playbackHistory.clear()),
     },
     transfers: {
-      list: bindResult(() => transferManager.listSnapshots()),
+      list: bindResult(() => typeof transferManager.snapshotEnvelope === 'function'
+        ? transferManager.snapshotEnvelope()
+        : { kind: 'snapshot', revision: 0, entries: transferManager.listSnapshots() }),
       pickDownloadDirectory: bindResult(() => pickPath('directory')),
       downloadUrl: bindResult((fileId, name, url) => {
         const id = transferManager.downloadUrl(fileId, name, url)

@@ -5,10 +5,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { Readable, Transform } = require('node:stream')
+const { Worker } = require('node:worker_threads')
 const ec = require('../api/endpoint-config')
-
-const GCID_BLOCK_SIZE = 256 * 1024
-
 const { firstString } = require('../api/pikpak-helpers')
 
 function objectValue(obj, key) {
@@ -114,52 +112,37 @@ function isValidOss(oss) {
     oss.endpoint && oss.key && oss.securityToken)
 }
 
-function calculateUploadHashes(filePath) {
-  const stat = fs.statSync(filePath)
-  const total = stat.size
-  const payload = crypto.createHash('sha256')
-  const gcid = crypto.createHash('sha1')
-  const fd = fs.openSync(filePath, 'r')
-  try {
-    const buffer = Buffer.allocUnsafe(GCID_BLOCK_SIZE)
-    let offset = 0
-    while (offset < total) {
-      const read = fs.readSync(fd, buffer, 0, Math.min(GCID_BLOCK_SIZE, total - offset), offset)
-      if (read <= 0) break
-      const chunk = buffer.subarray(0, read)
-      payload.update(chunk)
-      if (total <= GCID_BLOCK_SIZE) gcid.update(chunk)
-      else gcid.update(crypto.createHash('sha1').update(chunk).digest())
-      offset += read
-    }
-  } finally {
-    fs.closeSync(fd)
-  }
-  return { hash: gcid.digest('hex'), payloadSha256: payload.digest('hex') }
-}
-
-function calculateUploadHashesAsync(filePath) {
-  const stat = fs.statSync(filePath)
-  const total = stat.size
-  const payload = crypto.createHash('sha256')
-  const gcid = crypto.createHash('sha1')
+function calculateUploadHashesAsync(filePath, options = {}) {
+  const WorkerClass = options.Worker || Worker
+  const signal = options.signal
   return new Promise((resolve, reject) => {
-    const stream = fs.createReadStream(filePath, { highWaterMark: GCID_BLOCK_SIZE })
-    stream.on('data', (chunk) => {
-      payload.update(chunk)
-      if (total <= GCID_BLOCK_SIZE) gcid.update(chunk)
-      else gcid.update(crypto.createHash('sha1').update(chunk).digest())
+    if (signal && signal.aborted) return reject(uploadAbortError())
+    const worker = new WorkerClass(path.join(__dirname, 'hash-worker.js'), { workerData: { filePath } })
+    let settled = false
+    const cleanup = () => {
+      if (signal) signal.removeEventListener('abort', onAbort)
+      worker.removeAllListeners()
+    }
+    const finish = (callback, value) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      callback(value)
+    }
+    const onAbort = () => {
+      Promise.resolve(worker.terminate()).catch(() => {})
+      finish(reject, uploadAbortError())
+    }
+    worker.once('message', (message) => {
+      if (message && message.ok) finish(resolve, message.value)
+      else finish(reject, new Error(message && message.error ? message.error : 'upload hashing failed'))
     })
-    stream.on('error', reject)
-    stream.on('end', () => resolve({
-      hash: gcid.digest('hex'),
-      payloadSha256: payload.digest('hex'),
-    }))
+    worker.once('error', (error) => finish(reject, error))
+    worker.once('exit', (code) => {
+      if (!settled && code !== 0) finish(reject, new Error('upload hash worker stopped unexpectedly'))
+    })
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
   })
-}
-
-function calculateGcid(filePath) {
-  return calculateUploadHashes(filePath).hash
 }
 
 function buildOssPutRequest(params, size, payloadSha256, nowUtc = new Date()) {
@@ -224,6 +207,9 @@ class UploadJob extends EventEmitter {
     this.transport = options.transport || null
     this.expectedAuthEpoch = options.expectedAuthEpoch
     this.getAuthEpoch = typeof options.getAuthEpoch === 'function' ? options.getAuthEpoch : null
+    this.hashFile = typeof options.hashFile === 'function' ? options.hashFile : calculateUploadHashesAsync
+    this.openFile = typeof options.openFile === 'function' ? options.openFile : fs.promises.open.bind(fs.promises)
+    this.statFile = typeof options.statFile === 'function' ? options.statFile : fs.promises.stat.bind(fs.promises)
     this.controller = null
     this.paused = false
     this.canceled = false
@@ -298,13 +284,13 @@ class UploadJob extends EventEmitter {
     this.controller = controller
     try {
       this._assertActive(controller)
-      const stat = fs.statSync(this.filePath)
+      const stat = await this.statFile(this.filePath)
       if (!stat.isFile()) throw new Error('upload file does not exist')
       this.total = stat.size
       this.emit('phase', 'hashing', attempt)
       this.emit('progress', this.uploaded, this.total, attempt)
 
-      const hashes = await calculateUploadHashesAsync(this.filePath)
+      const hashes = await this.hashFile(this.filePath, { signal: controller.signal })
       this._assertActive(controller)
       this.emit('phase', 'connecting', attempt)
       const probe = buildProbeRequest(path.basename(this.filePath), this.parentId, this.total, hashes.hash)
@@ -376,24 +362,29 @@ class UploadJob extends EventEmitter {
   }
 
   async _sendChunks(uploadUrl, controller, attempt) {
-    const fd = fs.openSync(this.filePath, 'r')
+    const handle = await this.openFile(this.filePath, 'r')
     try {
       this.emit('phase', 'transferring', attempt)
       while (this.uploaded < this.total) {
         this._assertActive(controller)
         const nextSize = Math.min(this.chunkSize, this.total - this.uploaded)
         const chunk = Buffer.allocUnsafe(nextSize)
-        const read = fs.readSync(fd, chunk, 0, nextSize, this.uploaded)
-        if (read !== nextSize) throw new Error('could not read upload chunk')
-        const request = buildChunkRequest(uploadUrl, this.uploaded, read, this.total)
+        let read = 0
+        while (read < nextSize) {
+          const result = await handle.read(chunk, read, nextSize - read, this.uploaded + read)
+          if (!result || result.bytesRead <= 0) throw new Error('could not read upload chunk')
+          read += result.bytesRead
+        }
+        this._assertActive(controller)
+        const request = buildChunkRequest(uploadUrl, this.uploaded, nextSize, this.total)
         const res = await this._fetch(request, chunk, controller)
         this._assertActive(controller)
         if (!res.ok) throw new Error(`HTTP ${res.status}: upload chunk failed`)
-        this.uploaded += read
+        this.uploaded += nextSize
         this.emit('progress', this.uploaded, this.total, attempt)
       }
     } finally {
-      fs.closeSync(fd)
+      await handle.close()
     }
     this._assertActive(controller)
     this.emit('finished', this.fileId, this.parentId, attempt)
@@ -424,12 +415,9 @@ class UploadJob extends EventEmitter {
 
 module.exports = {
   UploadJob,
-  GCID_BLOCK_SIZE,
   buildProbeRequest,
   parseProbeResponse,
-  calculateUploadHashes,
   calculateUploadHashesAsync,
-  calculateGcid,
   buildOssPutRequest,
   buildChunkRequest,
   isValidOss,

@@ -1,19 +1,18 @@
 const test = require('node:test')
 const assert = require('node:assert')
+const { EventEmitter } = require('node:events')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const {
   UploadJob,
-  GCID_BLOCK_SIZE,
   buildProbeRequest,
   parseProbeResponse,
-  calculateUploadHashes,
   calculateUploadHashesAsync,
-  calculateGcid,
   buildOssPutRequest,
 } = require('../services/transfers/upload-job')
+const { GCID_BLOCK_SIZE, calculateUploadHashes } = require('../services/transfers/upload-hash')
 
 function tempFile(name, data) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pikpak-upload-'))
@@ -30,16 +29,24 @@ function response(status, body = '') {
   }
 }
 
-test('calculateGcid matches the small-file SHA1 rule and returns payload SHA256', () => {
+async function waitFor(predicate) {
+  for (let index = 0; index < 100; index += 1) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  throw new Error('condition was not reached')
+}
+
+test('upload hash helper matches the small-file SHA1 rule and returns payload SHA256', () => {
   const file = tempFile('small.txt', 'hello')
 
   const hashes = calculateUploadHashes(file)
 
-  assert.strictEqual(calculateGcid(file), crypto.createHash('sha1').update('hello').digest('hex'))
+  assert.strictEqual(hashes.hash, crypto.createHash('sha1').update('hello').digest('hex'))
   assert.strictEqual(hashes.payloadSha256, crypto.createHash('sha256').update('hello').digest('hex'))
 })
 
-test('calculateGcid hashes large files as SHA1 of per-block SHA1 digests', () => {
+test('upload hash helper hashes large files as SHA1 of per-block SHA1 digests', () => {
   const first = Buffer.alloc(GCID_BLOCK_SIZE, 'a')
   const second = Buffer.from('tail')
   const file = tempFile('large.bin', Buffer.concat([first, second]))
@@ -48,7 +55,7 @@ test('calculateGcid hashes large files as SHA1 of per-block SHA1 digests', () =>
     .update(crypto.createHash('sha1').update(second).digest())
     .digest('hex')
 
-  assert.strictEqual(calculateGcid(file), expected)
+  assert.strictEqual(calculateUploadHashes(file).hash, expected)
 })
 
 test('calculateUploadHashesAsync matches the synchronous helper', async () => {
@@ -288,4 +295,127 @@ test('rapid upload pause then resume restarts after the aborted probe settles', 
 
   assert.strictEqual(probes, 2)
   assert.strictEqual(job.bytesDone(), 5)
+})
+
+test('calculateUploadHashesAsync runs without main-thread createReadStream', async () => {
+  const file = tempFile('worker-hash.bin', 'worker payload')
+  const expected = calculateUploadHashes(file)
+  const original = fs.createReadStream
+  fs.createReadStream = () => { throw new Error('main-thread createReadStream used') }
+  try {
+    assert.deepStrictEqual(await calculateUploadHashesAsync(file), expected)
+  } finally {
+    fs.createReadStream = original
+  }
+})
+
+test('chunk upload reads through an asynchronous FileHandle instead of readSync', async () => {
+  const file = tempFile('async-read.bin', 'abcdef')
+  const chunks = []
+  const original = fs.readSync
+  fs.readSync = () => { throw new Error('main-thread readSync used') }
+  const job = new UploadJob(file, 'parent', {
+    chunkSize: 3,
+    probeRequest: async () => JSON.stringify({ upload_url: 'https://upload.example/u', file_id: 'file-1' }),
+    transport: async (_url, options) => { chunks.push(Buffer.from(options.body)); return response(200) },
+  })
+  try {
+    await new Promise((resolve, reject) => {
+      job.on('finished', resolve)
+      job.on('failed', reject)
+      job.start()
+    })
+  } finally {
+    fs.readSync = original
+  }
+
+  assert.strictEqual(Buffer.concat(chunks).toString('utf8'), 'abcdef')
+})
+
+test('pause and resume during hashing ignores the delayed old result and probes only the new attempt', async () => {
+  const file = tempFile('delayed-hash.bin', 'hello')
+  const resolvers = []
+  const probes = []
+  const phases = []
+  const job = new UploadJob(file, 'parent', {
+    hashFile: () => new Promise((resolve) => resolvers.push(resolve)),
+    probeRequest: async (_request, options) => {
+      probes.push(options)
+      return JSON.stringify({ file: { id: 'instant', phase: 'PHASE_TYPE_COMPLETE' } })
+    },
+    transport: async () => response(200),
+  })
+  job.on('phase', (phase, attempt) => phases.push([phase, attempt]))
+  const finished = new Promise((resolve, reject) => {
+    job.on('finished', resolve)
+    job.on('failed', reject)
+  })
+
+  job.start(1)
+  await waitFor(() => resolvers.length === 1)
+  job.pause()
+  job.resume(2)
+  resolvers[0]({ hash: 'old', payloadSha256: 'old' })
+  await waitFor(() => resolvers.length === 2)
+  resolvers[1]({ hash: 'new', payloadSha256: 'new' })
+  await finished
+
+  assert.strictEqual(probes.length, 1)
+  assert.deepStrictEqual(phases.filter(([phase]) => phase === 'connecting'), [['connecting', 2]])
+})
+
+test('hash worker abort terminates the worker and rejects with AbortError', async () => {
+  class FakeWorker extends EventEmitter {
+    constructor(scriptPath, options) {
+      super()
+      this.scriptPath = scriptPath
+      this.options = options
+      this.terminateCalls = 0
+      FakeWorker.instance = this
+    }
+
+    terminate() {
+      this.terminateCalls += 1
+      return Promise.resolve(1)
+    }
+  }
+  const controller = new AbortController()
+  const hashing = calculateUploadHashesAsync('fixture.bin', { Worker: FakeWorker, signal: controller.signal })
+
+  controller.abort()
+
+  await assert.rejects(hashing, { name: 'AbortError' })
+  assert.match(FakeWorker.instance.scriptPath, /hash-worker\.js$/)
+  assert.strictEqual(FakeWorker.instance.options.workerData.filePath, 'fixture.bin')
+  assert.strictEqual(FakeWorker.instance.terminateCalls, 1)
+})
+
+test('cancel during hashing settles the job without probing or terminal job events', async () => {
+  const file = tempFile('cancel-hash.bin', 'hello')
+  let hashStarted
+  let probes = 0
+  let terminalEvents = 0
+  const started = new Promise((resolve) => { hashStarted = resolve })
+  const job = new UploadJob(file, 'parent', {
+    hashFile: (_filePath, options) => new Promise((_resolve, reject) => {
+      hashStarted()
+      options.signal.addEventListener('abort', () => {
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        reject(error)
+      }, { once: true })
+    }),
+    probeRequest: async () => { probes += 1; return '{}' },
+    transport: async () => response(200),
+  })
+  job.on('finished', () => { terminalEvents += 1 })
+  job.on('failed', () => { terminalEvents += 1 })
+  job.start(1)
+  await started
+
+  job.cancel()
+  await waitFor(() => !job.running)
+
+  assert.strictEqual(probes, 0)
+  assert.strictEqual(terminalEvents, 0)
 })

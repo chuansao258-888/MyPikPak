@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { generateDeviceId } = require('./device-id')
 const { appDataRoot } = require('./app-data')
+const { normalizeDownloadConcurrency } = require('../transfers/transfer-policy')
 
 const DEFAULT_PREFERENCES = {
   theme: 'dark',
@@ -146,6 +147,7 @@ function normalizePreferenceValue(key, value) {
   const type = PREFERENCE_TYPES[key]
   if (type === 'boolean') return !!value
   if (type === 'number') {
+    if (key === 'downloadConcurrency') return normalizeDownloadConcurrency(value)
     const n = Number(value)
     return Number.isFinite(n) ? Math.trunc(n) : DEFAULT_PREFERENCES[key]
   }

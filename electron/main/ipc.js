@@ -43,11 +43,7 @@ function getServices() {
           await oauthSession.clearCache()
         }
       },
-      onTransfersChanged: (snapshots) => {
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) win.webContents.send('pikpak:transfers-changed', snapshots)
-        }
-      },
+      onTransferMessage: (message) => broadcastTransferMessage(BrowserWindow.getAllWindows(), message),
       onPlayerEvent: (event) => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (!win.isDestroyed()) win.webContents.send('pikpak:player-event', event)
@@ -126,6 +122,12 @@ function registerIpc() {
       (sender) => BrowserWindow.fromWebContents(sender)
     )
   })
+}
+
+function broadcastTransferMessage(windows, message) {
+  for (const win of Array.isArray(windows) ? windows : []) {
+    if (win && !win.isDestroyed()) win.webContents.send('pikpak:transfer-message', message)
+  }
 }
 
 function createMediaPlayerOwnerTracker() {
@@ -564,6 +566,7 @@ function isHttpsNavigation(url) {
 
 module.exports = {
   registerIpc,
+  broadcastTransferMessage,
   disposeServices,
   dispatch,
   createMediaPlayerOwnerTracker,

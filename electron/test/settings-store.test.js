@@ -66,3 +66,15 @@ test('SettingsStore bounds theme preferences to the supported global modes', () 
   assert.strictEqual(store.setPreference('theme', 'sepia').theme, 'dark')
   assert.strictEqual(new SettingsStore(file).preferences().theme, 'dark')
 })
+
+test('SettingsStore accepts only supported download concurrency values and falls back to three', () => {
+  const file = tempFile('settings.json')
+  const store = new SettingsStore(file)
+
+  for (const value of [1, 2, 3, 5]) {
+    assert.strictEqual(store.setPreference('downloadConcurrency', value).downloadConcurrency, value)
+  }
+  for (const value of [0, 4, 6, 'invalid', null]) {
+    assert.strictEqual(store.setPreference('downloadConcurrency', value).downloadConcurrency, 3)
+  }
+})

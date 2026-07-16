@@ -8,6 +8,7 @@ const crypto = require('node:crypto')
 const { DownloadJob } = require('./download-job')
 const { UploadJob } = require('./upload-job')
 const { SpeedSampler } = require('./speed-sampler')
+const { normalizeDownloadConcurrency } = require('./transfer-policy')
 
 const State = Object.freeze({
   Queued: 'queued',
@@ -73,6 +74,7 @@ class TransferManager extends EventEmitter {
   constructor(options = {}) {
     super()
     this.maxConcurrent = Math.max(1, Number(options.maxConcurrent) || 5)
+    this.downloadConcurrency = normalizeDownloadConcurrency(options.downloadConcurrency)
     this.downloadDirectory = options.downloadDirectory || ''
     this.dataTransport = options.dataTransport || null
     this.requestUploadProbe = options.requestUploadProbe || null
@@ -81,6 +83,11 @@ class TransferManager extends EventEmitter {
       ? options.sanitizeError
       : () => 'transfer failed'
     this.clock = typeof options.clock === 'function' ? options.clock : undefined
+    this.schedule = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout
+    this.cancelSchedule = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout
+    this.progressIntervalMs = Math.max(1, Number(options.progressIntervalMs) || 100)
+    this.revision = 0
+    this.pendingProgress = new Map()
     this.entries = []
   }
 
@@ -96,8 +103,22 @@ class TransferManager extends EventEmitter {
     this.downloadDirectory = dirPath || ''
   }
 
+  setDownloadConcurrency(value) {
+    const next = normalizeDownloadConcurrency(value)
+    if (next === this.downloadConcurrency) return next
+    this.downloadConcurrency = next
+    this.emit('downloadConcurrencyChanged', next)
+    this.pumpQueue()
+    return next
+  }
+
   activeCount() {
     return this.entries.filter((entry) => entry.snapshot.state === State.Running).length
+  }
+
+  activeDownloadCount() {
+    return this.entries.filter((entry) =>
+      entry.snapshot.state === State.Running && entry.snapshot.direction === 'down').length
   }
 
   count() {
@@ -122,12 +143,21 @@ class TransferManager extends EventEmitter {
     return this.entries.map((entry) => ({ ...entry.snapshot }))
   }
 
+  snapshotEnvelope() {
+    return { kind: 'snapshot', revision: this.revision, entries: this.listSnapshots() }
+  }
+
   clearFinished() {
+    const removedIds = this.entries
+      .filter((entry) => entry.snapshot.state === State.Finished)
+      .map((entry) => entry.snapshot.id)
     const retained = this.entries.filter((entry) => entry.snapshot.state !== State.Finished)
     const cleared = this.entries.length - retained.length
     if (!cleared) return { cleared: 0 }
+    for (const id of removedIds) this._cancelPendingProgress(id)
     this.entries = retained
     this.emit('entriesReset')
+    this._publishDelta([], removedIds)
     return { cleared }
   }
 
@@ -268,7 +298,7 @@ class TransferManager extends EventEmitter {
       entry.snapshot.speed = 0
       entry.snapshot.eta = -1
     }
-    this.emitEntryChanged(entry)
+    this.emitEntryChanged(entry, { coalesce: true })
   }
 
   markFinished(id, attempt) {
@@ -304,6 +334,7 @@ class TransferManager extends EventEmitter {
     this.emit('entryAboutToBeAdded', row)
     this.entries.push(entry)
     this.emit('entryAdded', row)
+    this._publishDelta([{ ...entry.snapshot }], [])
     return entry.snapshot.id
   }
 
@@ -328,7 +359,7 @@ class TransferManager extends EventEmitter {
 
   pumpQueue() {
     while (this.activeCount() < this.maxConcurrent) {
-      const next = this.entries.find((entry) => entry.snapshot.state === State.Queued)
+      const next = this.entries.find((entry) => this._canStart(entry))
       if (!next) return
       this.startEntry(next)
     }
@@ -358,9 +389,16 @@ class TransferManager extends EventEmitter {
     }
   }
 
-  emitEntryChanged(entry) {
+  emitEntryChanged(entry, options = {}) {
     const row = this.indexOf(entry.snapshot.id)
-    if (row >= 0) this.emit('entryChanged', row, { ...entry.snapshot })
+    if (row < 0) return
+    const snapshot = { ...entry.snapshot }
+    this.emit('entryChanged', row, snapshot)
+    if (options.coalesce) this._queueProgress(snapshot)
+    else {
+      this._cancelPendingProgress(snapshot.id)
+      this._publishDelta([snapshot], [])
+    }
   }
 
   _newEntry(job, name, direction) {
@@ -411,6 +449,51 @@ class TransferManager extends EventEmitter {
 
   _attemptMatches(entry, attempt) {
     return Number.isInteger(attempt) && attempt > 0 && entry.attempt === attempt
+  }
+
+  _canStart(entry) {
+    if (!entry || entry.snapshot.state !== State.Queued) return false
+    return entry.snapshot.direction !== 'down' || this.activeDownloadCount() < this.downloadConcurrency
+  }
+
+  _queueProgress(snapshot) {
+    const current = this.pendingProgress.get(snapshot.id)
+    if (current) {
+      current.snapshot = snapshot
+      return
+    }
+    const pending = { snapshot, timer: null }
+    pending.timer = this.schedule(() => {
+      if (this.pendingProgress.get(snapshot.id) !== pending) return
+      this.pendingProgress.delete(snapshot.id)
+      this._publishDelta([pending.snapshot], [])
+    }, this.progressIntervalMs)
+    if (pending.timer && typeof pending.timer.unref === 'function') pending.timer.unref()
+    this.pendingProgress.set(snapshot.id, pending)
+  }
+
+  _cancelPendingProgress(id) {
+    const pending = this.pendingProgress.get(id)
+    if (!pending) return
+    this.pendingProgress.delete(id)
+    this.cancelSchedule(pending.timer)
+  }
+
+  _publishDelta(upserts, removedIds) {
+    if (!upserts.length && !removedIds.length) return null
+    this.revision += 1
+    const message = {
+      kind: 'delta',
+      revision: this.revision,
+      upserts: upserts.map((entry) => ({ ...entry })),
+      removedIds: removedIds.slice(),
+    }
+    this.emit('transferMessage', message)
+    return message
+  }
+
+  dispose() {
+    for (const id of [...this.pendingProgress.keys()]) this._cancelPendingProgress(id)
   }
 
   _isTerminal(state) {

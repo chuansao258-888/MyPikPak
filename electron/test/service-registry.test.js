@@ -862,6 +862,7 @@ test('transfer service routes expose snapshots and download queue ids without lo
   const calls = []
   const transferManager = {
     listSnapshots: () => [{ id: 't1', state: 'queued' }],
+    snapshotEnvelope: () => ({ kind: 'snapshot', revision: 7, entries: [{ id: 't1', state: 'queued' }] }),
     downloadUrl(fileId, name, url) {
       calls.push(['downloadUrl', fileId, name, url])
       return 'download-1'
@@ -887,7 +888,7 @@ test('transfer service routes expose snapshots and download queue ids without lo
 
   assert.deepStrictEqual(await services.transfers.list(), {
     ok: true,
-    value: [{ id: 't1', state: 'queued' }],
+    value: { kind: 'snapshot', revision: 7, entries: [{ id: 't1', state: 'queued' }] },
   })
   assert.deepStrictEqual(await services.transfers.downloadUrl('f1', 'movie.mkv', 'https://cdn/movie.mkv'), {
     ok: true,
@@ -1027,7 +1028,7 @@ test('default transfer manager uses only the explicitly injected data transport'
     let snapshot = null
     for (let attempt = 0; attempt < 50; attempt += 1) {
       const list = await services.transfers.list()
-      snapshot = list.value.find((entry) => entry.id === id)
+      snapshot = list.value.entries.find((entry) => entry.id === id)
       if (snapshot && snapshot.state !== 'running' && snapshot.state !== 'queued') break
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
@@ -1044,7 +1045,7 @@ test('default transfer manager uses only the explicitly injected data transport'
 test('settings service routes persist preferences and clear local cache', async () => {
   const calls = []
   const runtimePreferences = []
-  let prefs = { theme: 'dark', autoSync: true }
+  let prefs = { theme: 'dark', autoSync: true, downloadConcurrency: 3 }
   let downloadPath = 'C:\\Downloads'
   const settingsStore = {
     deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
@@ -1073,6 +1074,7 @@ test('settings service routes persist preferences and clear local cache', async 
     cancel() {},
     snapshot: () => ({}),
     setDownloadDirectory: (dirPath) => calls.push(['setDownloadDirectory', dirPath]),
+    setDownloadConcurrency: (value) => { calls.push(['setDownloadConcurrency', value]); return value },
   }
   const services = buildServices({
     tokenStore: new MemoryTokenStore(),
@@ -1082,12 +1084,13 @@ test('settings service routes persist preferences and clear local cache', async 
     applyRuntimePreference: (key, value) => runtimePreferences.push([key, value]),
   })
 
-  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark'], ['downloadConcurrency', 3]])
+  assert.deepStrictEqual(calls, [['setDownloadConcurrency', 3]])
 
   assert.deepStrictEqual(await services.settings.get(), {
     ok: true,
     value: {
-      preferences: { theme: 'dark', autoSync: true },
+      preferences: { theme: 'dark', autoSync: true, downloadConcurrency: 3 },
       downloadPath: 'C:\\Downloads',
       cacheBytes: 0,
       version: '0.1.0',
@@ -1095,18 +1098,32 @@ test('settings service routes persist preferences and clear local cache', async 
   })
   assert.deepStrictEqual(await services.settings.set('theme', 'light'), {
     ok: true,
-    value: { preferences: { theme: 'light', autoSync: true } },
+    value: { preferences: { theme: 'light', autoSync: true, downloadConcurrency: 3 } },
   })
-  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark'], ['theme', 'light']])
-  assert.deepStrictEqual(await services.settings.setMany({ autoSync: false }), {
+  assert.deepStrictEqual(await services.settings.set('downloadConcurrency', 5), {
     ok: true,
-    value: { preferences: { theme: 'light', autoSync: false } },
+    value: { preferences: { theme: 'light', autoSync: true, downloadConcurrency: 5 } },
+  })
+  assert.deepStrictEqual(runtimePreferences, [
+    ['theme', 'dark'],
+    ['downloadConcurrency', 3],
+    ['theme', 'light'],
+    ['downloadConcurrency', 5],
+  ])
+  assert.deepStrictEqual(await services.settings.setMany({ autoSync: false, downloadConcurrency: 1 }), {
+    ok: true,
+    value: { preferences: { theme: 'light', autoSync: false, downloadConcurrency: 1 } },
   })
   assert.deepStrictEqual(await services.settings.clearCache(), {
     ok: true,
     value: { cacheBytes: 0 },
   })
-  assert.deepStrictEqual(calls, [['clearCache']])
+  assert.deepStrictEqual(calls, [
+    ['setDownloadConcurrency', 3],
+    ['setDownloadConcurrency', 5],
+    ['setDownloadConcurrency', 1],
+    ['clearCache'],
+  ])
 })
 
 test('settings runtime preferences apply only after persistence succeeds', async () => {
@@ -1116,7 +1133,7 @@ test('settings runtime preferences apply only after persistence succeeds', async
     settingsStore: {
       deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
       downloadPath: () => '',
-      preferences: () => ({ theme: 'dark' }),
+      preferences: () => ({ theme: 'dark', downloadConcurrency: 3 }),
       setPreference: () => { throw new Error('settings write failed') },
     },
     fileIndex: { upsert() {} },
@@ -1127,12 +1144,12 @@ test('settings runtime preferences apply only after persistence succeeds', async
     applyRuntimePreference: (key, value) => runtimePreferences.push([key, value]),
   })
 
-  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark'], ['downloadConcurrency', 3]])
   assert.deepStrictEqual(await services.settings.set('theme', 'light'), {
     ok: false,
     reason: 'settings write failed',
   })
-  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark']])
+  assert.deepStrictEqual(runtimePreferences, [['theme', 'dark'], ['downloadConcurrency', 3]])
 })
 
 test('settings service opens only mapped official pages', async () => {
@@ -1167,7 +1184,7 @@ test('settings service opens only mapped official pages', async () => {
   })
 })
 
-test('service registry wires transfer change notifications when requested', () => {
+test('service registry forwards only manager-owned revisioned transfer messages', () => {
   class FakeTransferManager extends EventEmitter {
     listSnapshots() { return [{ id: 't1', state: 'running' }] }
     downloadUrl() { return '' }
@@ -1186,15 +1203,17 @@ test('service registry wires transfer change notifications when requested', () =
     settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
     fileIndex: { upsert() {} },
     transferManager,
-    onTransfersChanged: (snapshots) => notifications.push(snapshots),
+    onTransferMessage: (message) => notifications.push(message),
   })
 
   transferManager.emit('entryChanged')
   transferManager.emit('entriesReset')
+  transferManager.emit('transferMessage', {
+    kind: 'delta', revision: 4, upserts: [{ id: 't1', state: 'running' }], removedIds: [],
+  })
 
   assert.deepStrictEqual(notifications, [
-    [{ id: 't1', state: 'running' }],
-    [{ id: 't1', state: 'running' }],
+    { kind: 'delta', revision: 4, upserts: [{ id: 't1', state: 'running' }], removedIds: [] },
   ])
 })
 

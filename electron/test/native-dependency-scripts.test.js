@@ -11,6 +11,12 @@ const {
   verifyPackagedRuntime,
 } = require('../tools/package-electron')
 
+test('packaging includes transfer hash worker runtime files', () => {
+  const config = fs.readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8')
+  assert.match(config, /^\s*- services\/\*\*\s*$/m)
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'services', 'transfers', 'hash-worker.js')))
+})
+
 test('Electron dependency rebuild force-switches better-sqlite3 to the pinned runtime ABI', () => {
   assert.strictEqual(pkg.devDependencies['@electron/rebuild'], '4.0.4')
   assert.match(pkg.scripts['rebuild:electron-deps'], /electron-builder install-app-deps/)

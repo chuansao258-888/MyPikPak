@@ -179,6 +179,40 @@ test('settings.html persists preferences and settings actions through IPC', () =
   assert.match(html, /data-unavailable/)
 })
 
+test('unimplemented download throttling settings are visibly unavailable', () => {
+  const html = read('settings.html')
+  assert.match(html, /data-setting="downloadSpeedLimit" disabled aria-disabled="true"/)
+  assert.match(html, /data-setting="downloadLimitOnWifiOnly" disabled aria-disabled="true"/)
+  assert.match(html, /当前版本尚未实现，已保存的设置不会生效/)
+  assert.match(html, /限速功能实现前不可用/)
+})
+
+test('transfer renderer subscribes before snapshot and updates keyed rows from deltas', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  const projectionScript = html.indexOf('transfer-projection.js')
+  const domScript = html.indexOf('transfer-dom-state.js')
+  const bridgeScript = html.indexOf('bridge.js')
+  const subscribe = js.indexOf('window.pikpak.onTransferMessage')
+  const synchronize = js.indexOf('transferProjection.synchronize()', subscribe)
+
+  assert.ok(projectionScript >= 0 && domScript > projectionScript && bridgeScript > domScript)
+  assert.ok(subscribe >= 0 && synchronize > subscribe, 'delta subscription must precede the initial snapshot')
+  assert.match(js, /createTransferProjection\(/)
+  assert.match(js, /reconcileTransferHtml\(surface\.rows, transfers/)
+  assert.match(js, /isVisible: transferSurfaceVisible/)
+  assert.doesNotMatch(js, /onTransfersChanged|pikpak:transfers-changed/)
+  assert.doesNotMatch(js, /state\.transfers\s*=\s*\(snapshots/)
+})
+
+test('offline transfer tab stays outside local transfer DOM visibility', () => {
+  const js = read('bridge.js')
+  assert.match(js, /function localTransferSurfaceVisible\(\)[\s\S]*state\.mode === 'downloads' && state\.transferTab !== 'offline'/)
+  assert.match(js, /function transferSurfaceVisible\(\)[\s\S]*localTransferSurfaceVisible\(\) \|\| state\.transferFloatOpen/)
+  assert.match(js, /onRender: \(\) => \{\s*if \(localTransferSurfaceVisible\(\)\) renderTransfers\(\)\s*else if \(state\.transferFloatOpen\) renderTransferFloat\(\)/)
+  assert.match(js, /state\.transferTab = button\.dataset\.transferTab[\s\S]*else if \(!transferProjection \|\| !transferProjection\.render\(\)\) renderTransfers\(\)/)
+})
+
 test('settings service routes have renderer IPC entry points', () => {
   const html = read('settings.html')
   for (const method of ['get', 'set', 'chooseDownloadDirectory', 'clearCache', 'openOfficialPage']) {
@@ -229,7 +263,7 @@ test('workspace has a global transfer floating bar', () => {
   assert.match(js, /transferFloatTab: 'cloud'/)
   assert.match(js, /buildTransferCenterModel\(state\.tasks, state\.transfers\)/)
   assert.match(js, /visibleTransferRows\(rows, state\.transferFloatLimits\[tab\]\)/)
-  assert.match(js, /nextTransferRowLimit\(state\.transferFloatLimits\[tab\], rows\.length\)/)
+  assert.match(js, /nextTransferRowLimit\(state\.transferFloatLimits\[tab\], count\)/)
   assert.match(js, /function renderTransferFloat\(\)/)
   assert.match(js, /tf-empty-art/)
   assert.match(js, /transferFloatChip\.onclick = \(\) =>/)
@@ -266,7 +300,7 @@ test('full and floating transfer views share every public transfer state label',
     assert.match(js, new RegExp(`stateName === '${state}'`))
   }
   assert.match(js, /transferFloatRowHtml[\s\S]*transferStateMeta\(item\.state\)/)
-  assert.match(js, /function renderTransfers\(\)[\s\S]*transferStateMeta\(t\.state\)/)
+  assert.match(js, /function transferRowHtml\(t\)[\s\S]*transferStateMeta\(t\.state\)/)
   assert.match(js, /\['queued', 'running', 'paused'\]\.includes\(t\.state\)/)
 })
 

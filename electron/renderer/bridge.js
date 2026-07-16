@@ -12,6 +12,8 @@
     visibleTransferRows,
     nextTransferRowLimit,
   } = window.PikPakTransferCenterState
+  const { createTransferProjection } = window.PikPakTransferProjection
+  const { reconcileKeyedRows } = window.PikPakTransferDomState
   const {
     SORT_OPTIONS,
     splitBreadcrumbs,
@@ -148,6 +150,7 @@
     }
     syncFileBrowserMenus()
   }
+  let transferProjection = null
 
   function normalizeFile(file) {
     const mime = file.mimeType || file.mime || ''
@@ -650,7 +653,6 @@
       }
       return queued
     }, async () => {
-      await loadTransfers()
       setMode('downloads')
     }, '已加入下载队列')
   }
@@ -821,6 +823,7 @@
       name: item.name || '传输任务',
       direction: item.direction || 'down',
       state: item.state || 'queued',
+      phase: item.phase || 'queued',
       done: Number(item.done || 0),
       total: Number(item.total || 0),
       progress: Number(item.progress || 0),
@@ -860,6 +863,35 @@
     if (tab === 'upload') return '本地上传'
     if (tab === 'completed') return '传输完成'
     return '云下载'
+  }
+
+  function localTransferSurfaceVisible() {
+    return state.mode === 'downloads' && state.transferTab !== 'offline'
+  }
+
+  function transferSurfaceVisible() {
+    return localTransferSurfaceVisible() || state.transferFloatOpen
+  }
+
+  function elementFromHtml(html) {
+    const template = document.createElement('template')
+    template.innerHTML = String(html || '').trim()
+    return template.content.firstElementChild
+  }
+
+  function reconcileTransferHtml(container, items, keyFor, htmlFor) {
+    return reconcileKeyedRows(container, items, {
+      keyFor,
+      keyFromNode: (node) => node.dataset.transferKey,
+      render: (item, current, key) => {
+        const html = htmlFor(item)
+        if (current && current.dataset.transferFingerprint === html) return current
+        const next = elementFromHtml(html)
+        next.dataset.transferKey = key
+        next.dataset.transferFingerprint = html
+        return next
+      },
+    })
   }
 
   function transferFloatEmpty(tab) {
@@ -946,42 +978,115 @@
       button.classList.toggle('active', button.dataset.transferFloatTab === tab)
       button.setAttribute('aria-selected', button.dataset.transferFloatTab === tab ? 'true' : 'false')
     })
-    const fragments = []
-    if (state.taskRefreshError && (tab === 'cloud' || tab === 'completed')) {
-      fragments.push(`<div class="tf-error">${icon('x', 'icon icon-sm')}<span>${esc(state.taskRefreshError)}</span></div>`)
-    }
-    if (windowed.rows.length) {
-      fragments.push(`<div class="tf-list">${windowed.rows.map((item) => transferFloatRowHtml(item, tab)).join('')}</div>`)
-    } else if (!(tab === 'cloud' && model.counts.cloudFailed > 0)) {
+    const surface = ensureTransferFloatSurface(body)
+    const showError = !!state.taskRefreshError && (tab === 'cloud' || tab === 'completed')
+    surface.error.hidden = !showError
+    if (showError) surface.errorText.textContent = state.taskRefreshError
+    reconcileTransferHtml(
+      surface.rows,
+      windowed.rows,
+      (item) => `${tab}:${item.kind || item.direction || 'item'}:${item.id}`,
+      (item) => transferFloatRowHtml(item, tab),
+    )
+    surface.rows.hidden = windowed.rows.length === 0
+    const showEmpty = windowed.rows.length === 0 && !(tab === 'cloud' && model.counts.cloudFailed > 0)
+    surface.empty.hidden = !showEmpty
+    if (showEmpty) {
       const [emptyIcon, label] = transferFloatEmpty(tab)
-      fragments.push(`<div class="tf-empty"><div class="tf-empty-art">${icon(emptyIcon)}</div><div>${esc(label)}</div></div>`)
+      if (surface.empty.dataset.emptyKind !== tab) {
+        surface.empty.dataset.emptyKind = tab
+        surface.emptyArt.innerHTML = icon(emptyIcon)
+        surface.emptyText.textContent = label
+      }
     }
-    if (tab === 'cloud' && model.counts.cloudFailed > 0) {
-      fragments.push(`<button class="tf-failed" data-transfer-failed>${icon('more', 'icon icon-sm')}<span>更多失败任务（${model.counts.cloudFailed}）</span>${icon('chev-r', 'icon icon-sm')}</button>`)
+    surface.failed.hidden = tab !== 'cloud' || model.counts.cloudFailed === 0
+    surface.failedText.textContent = `更多失败任务（${model.counts.cloudFailed}）`
+    surface.more.hidden = !windowed.hasMore
+    surface.more.textContent = `加载更多（${windowed.visible} / ${windowed.total}）`
+  }
+
+  function ensureTransferFloatSurface(body) {
+    let rows = $('[data-transfer-float-rows]', body)
+    if (!rows) {
+      body.innerHTML = `<div class="tf-error" data-transfer-float-error hidden>${icon('x', 'icon icon-sm')}<span></span></div><div class="tf-list" data-transfer-float-rows></div><div class="tf-empty" data-transfer-float-empty hidden><div class="tf-empty-art"></div><div data-transfer-empty-text></div></div><button class="tf-failed" data-transfer-failed hidden>${icon('more', 'icon icon-sm')}<span></span>${icon('chev-r', 'icon icon-sm')}</button><button class="tf-more" data-transfer-more hidden></button>`
+      body.onclick = (event) => {
+        if (event.target.closest('[data-transfer-failed]')) {
+          state.transferFloatOpen = false
+          stopTaskPoll()
+          setMode('downloads')
+          state.transferTab = 'offline'
+          renderTransfers()
+          void loadTasks()
+          return
+        }
+        if (event.target.closest('[data-transfer-more]')) {
+          const tab = state.transferFloatTab
+          const model = buildTransferCenterModel(state.tasks, state.transfers)
+          const count = transferFloatRows(model, tab).length
+          state.transferFloatLimits[tab] = nextTransferRowLimit(state.transferFloatLimits[tab], count)
+          renderTransferFloat()
+        }
+      }
+      rows = $('[data-transfer-float-rows]', body)
     }
-    if (windowed.hasMore) {
-      fragments.push(`<button class="tf-more" data-transfer-more>加载更多（${windowed.visible} / ${windowed.total}）</button>`)
-    }
-    body.innerHTML = fragments.join('')
+    const error = $('[data-transfer-float-error]', body)
+    const empty = $('[data-transfer-float-empty]', body)
     const failed = $('[data-transfer-failed]', body)
-    if (failed) failed.onclick = () => {
-      state.transferFloatOpen = false
-      stopTaskPoll()
-      setMode('downloads')
-      state.transferTab = 'offline'
-      renderTransfers()
-      void loadTasks()
+    return {
+      rows,
+      error,
+      errorText: $('span', error),
+      empty,
+      emptyArt: $('.tf-empty-art', empty),
+      emptyText: $('[data-transfer-empty-text]', empty),
+      failed,
+      failedText: $('span', failed),
+      more: $('[data-transfer-more]', body),
     }
-    const more = $('[data-transfer-more]', body)
-    if (more) more.onclick = () => {
-      state.transferFloatLimits[tab] = nextTransferRowLimit(state.transferFloatLimits[tab], rows.length)
-      renderTransferFloat()
+  }
+
+  function transferRowHtml(t) {
+    const [cls, label] = transferStateMeta(t.state)
+    const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
+    const canToggle = ['running', 'paused', 'failed'].includes(t.state)
+    const toggleLabel = t.state === 'failed' ? '重试' : (t.state === 'paused' ? '继续' : '暂停')
+    const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
+    const canCancel = ['queued', 'running', 'paused'].includes(t.state)
+    const dirClass = t.direction === 'up' ? 'up' : 'down'
+    const dirIcon = t.direction === 'up' ? 'upload' : 'download'
+    return `<div class="row-card">
+      <span class="ava ${dirClass}">${icon(dirIcon)}</span>
+      <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
+      <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
+      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}">${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}">${icon('x')}取消</button>` : ''}</div>
+    </div>`
+  }
+
+  function ensureLocalTransferSurface(area) {
+    let rows = $('[data-local-transfer-rows]', area)
+    if (!rows) {
+      area.innerHTML = '<div data-local-transfer-empty></div><div data-local-transfer-rows></div>'
+      area.onclick = (event) => {
+        const toggle = event.target.closest('[data-transfer-toggle]')
+        if (toggle) {
+          const item = state.transfers.find((transfer) => transfer.id === toggle.dataset.transferToggle)
+          if (!item) return
+          const method = item.state === 'running' ? 'pause' : 'resume'
+          const message = item.state === 'failed' ? '已重试传输' : (item.state === 'paused' ? '已继续传输' : '已暂停传输')
+          runMutation(() => invoke('transfers', method, item.id), async () => {}, message)
+          return
+        }
+        const cancel = event.target.closest('[data-transfer-cancel]')
+        if (cancel) runMutation(() => invoke('transfers', 'cancel', cancel.dataset.transferCancel), async () => {}, '已取消传输')
+      }
+      rows = $('[data-local-transfer-rows]', area)
     }
+    return { rows, empty: $('[data-local-transfer-empty]', area) }
   }
 
   function renderTransfers() {
     renderBadges()
-    renderTransferFloat()
+    if (state.transferFloatOpen) renderTransferFloat()
     $$('[data-transfer-tab]').forEach((button) => {
       button.classList.toggle('active', button.dataset.transferTab === state.transferTab)
     })
@@ -1001,46 +1106,26 @@
     const active = transfers.filter((t) => t.state === 'running').length
     if (sub) sub.textContent = `${active} 个进行中 · 共 ${transfers.length} 项`
     if (!area) return
+    const surface = ensureLocalTransferSurface(area)
     if (state.busy && state.mode === 'downloads') {
-      area.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
+      surface.empty.hidden = false
+      surface.rows.hidden = true
+      surface.empty.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
       return
     }
     if (!transfers.length) {
-      area.innerHTML = emptyHTML(
+      surface.empty.hidden = false
+      surface.rows.hidden = true
+      surface.empty.innerHTML = emptyHTML(
         state.transferTab === 'uploads' ? 'upload' : 'download',
         state.transferTab === 'uploads' ? '暂无上传任务' : '暂无下载任务',
         state.transferTab === 'uploads' ? '上传文件时会显示在这里' : '下载到 PC 的文件会显示在这里'
       )
       return
     }
-    area.innerHTML = transfers.map((t) => {
-      const [cls, label] = transferStateMeta(t.state)
-      const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
-      const canToggle = ['running', 'paused', 'failed'].includes(t.state)
-      const toggleLabel = t.state === 'failed' ? '重试' : (t.state === 'paused' ? '继续' : '暂停')
-      const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
-      const canCancel = ['queued', 'running', 'paused'].includes(t.state)
-      const dirClass = t.direction === 'up' ? 'up' : 'down'
-      const dirIcon = t.direction === 'up' ? 'upload' : 'download'
-      return `<div class="row-card">
-        <span class="ava ${dirClass}">${icon(dirIcon)}</span>
-        <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
-        <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
-        <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}">${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}">${icon('x')}取消</button>` : ''}</div>
-      </div>`
-    }).join('')
-    $$('[data-transfer-toggle]', area).forEach((b) => {
-      b.onclick = () => {
-        const item = state.transfers.find((t) => t.id === b.dataset.transferToggle)
-        if (!item) return
-        const method = item.state === 'running' ? 'pause' : 'resume'
-        const message = item.state === 'failed' ? '已重试传输' : (item.state === 'paused' ? '已继续传输' : '已暂停传输')
-        runMutation(() => invoke('transfers', method, item.id), loadTransfers, message)
-      }
-    })
-    $$('[data-transfer-cancel]', area).forEach((b) => {
-      b.onclick = () => runMutation(() => invoke('transfers', 'cancel', b.dataset.transferCancel), loadTransfers, '已取消传输')
-    })
+    surface.empty.hidden = true
+    surface.rows.hidden = false
+    reconcileTransferHtml(surface.rows, transfers, (transfer) => transfer.id, transferRowHtml)
   }
 
   function setMode(mode) {
@@ -1096,7 +1181,7 @@
     }
     else {
       state.transferTab = 'downloads'
-      loadTransfers()
+      if (!transferProjection || !transferProjection.render()) renderTransfers()
     }
   }
 
@@ -1443,10 +1528,12 @@
     setBusy(true)
     renderTransfers()
     try {
-      const list = await checked(() => invoke('transfers', 'list'))
-      state.transfers = (list || []).map(normalizeTransfer)
+      if (transferProjection) await transferProjection.synchronize()
+      else {
+        const snapshot = await checked(() => invoke('transfers', 'list'))
+        state.transfers = (snapshot && snapshot.entries || []).map(normalizeTransfer)
+      }
     } catch (err) {
-      state.transfers = []
       toast(err.message || String(err), false)
     } finally {
       setBusy(false)
@@ -1541,10 +1628,10 @@
       await checked(() => invoke('cloud', 'clearTasks'))
       cloudCleared = true
       await checked(() => invoke('transfers', 'clearFinished'))
-      await Promise.all([refreshCloudTasks('full', { silent: true }), loadTransfers()])
+      await refreshCloudTasks('full', { silent: true })
       toast('已清除传输完成记录')
     } catch (err) {
-      await Promise.allSettled([refreshCloudTasks('full', { silent: true }), loadTransfers()])
+      await Promise.allSettled([refreshCloudTasks('full', { silent: true })])
       const message = err.message || String(err)
       toast(cloudCleared ? `云下载完成记录已清除；本地完成记录清理失败：${message}` : message, false)
     } finally {
@@ -3022,7 +3109,7 @@
     const transferFloatChip = $('#transferFloatChip')
     if (transferFloatChip) transferFloatChip.onclick = () => {
       state.transferFloatOpen = true
-      renderTransferFloat()
+      if (!transferProjection || !transferProjection.render()) renderTransferFloat()
       syncTaskPoll()
       void refreshCloudTasks('full', { silent: true })
     }
@@ -3046,7 +3133,7 @@
         state.transferFloatLimits[state.transferFloatTab] = 100
         state.transferFloatOpen = true
         if (state.transferFloatTab !== 'cloud') invalidateActiveTaskRefresh()
-        renderTransferFloat()
+        if (!transferProjection || !transferProjection.render()) renderTransferFloat()
         syncTaskPoll()
         if (state.transferFloatTab === 'completed') void refreshCloudTasks('full', { silent: true })
       }
@@ -3061,7 +3148,7 @@
       button.onclick = () => {
         state.transferTab = button.dataset.transferTab || 'downloads'
         if (state.transferTab === 'offline') loadTasks()
-        else renderTransfers()
+        else if (!transferProjection || !transferProjection.render()) renderTransfers()
       }
     })
     const newFolder = $('#newFolderBtn')
@@ -3238,15 +3325,20 @@
     bindControls()
     window.addEventListener('beforeunload', stopTaskPoll, { once: true })
     loadSearchIndexStatus()
-    if (window.pikpak && typeof window.pikpak.onTransfersChanged === 'function') {
-      window.pikpak.onTransfersChanged((snapshots) => {
-        state.transfers = (snapshots || []).map(normalizeTransfer)
-        if (state.mode === 'downloads') renderTransfers()
-        else {
-          renderBadges()
-          renderTransferFloat()
-        }
+    if (window.pikpak && typeof window.pikpak.onTransferMessage === 'function') {
+      transferProjection = createTransferProjection({
+        requestSnapshot: () => checked(() => invoke('transfers', 'list')),
+        isVisible: transferSurfaceVisible,
+        onChange: (entries) => { state.transfers = entries.map(normalizeTransfer) },
+        onRender: () => {
+          if (localTransferSurfaceVisible()) renderTransfers()
+          else if (state.transferFloatOpen) renderTransferFloat()
+        },
+        onError: (error) => toast(error && error.message ? error.message : '传输状态同步失败', false),
       })
+      const unsubscribe = window.pikpak.onTransferMessage((message) => transferProjection.receive(message))
+      window.addEventListener('beforeunload', unsubscribe, { once: true })
+      transferProjection.synchronize().catch(() => {})
     }
     if (window.pikpak && typeof window.pikpak.onPlayerEvent === 'function') {
       window.pikpak.onPlayerEvent(handlePlayerEvent)

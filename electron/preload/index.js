@@ -19,11 +19,11 @@ contextBridge.exposeInMainWorld('pikpak', {
     ipcRenderer.invoke('pikpak:create-cloud-task-from-torrent', String(parentId || '')),
   queueUploadSelection: (kind, parentId) =>
     ipcRenderer.invoke('pikpak:queue-upload-selection', String(kind || ''), String(parentId || '')),
-  onTransfersChanged: (handler) => {
+  onTransferMessage: (handler) => {
     if (typeof handler !== 'function') return () => {}
-    const listener = (_event, snapshots) => handler(snapshots)
-    ipcRenderer.on('pikpak:transfers-changed', listener)
-    return () => ipcRenderer.removeListener('pikpak:transfers-changed', listener)
+    const listener = (_event, message) => handler(message)
+    ipcRenderer.on('pikpak:transfer-message', listener)
+    return () => ipcRenderer.removeListener('pikpak:transfer-message', listener)
   },
   onPlayerEvent: (handler) => {
     if (typeof handler !== 'function') return () => {}

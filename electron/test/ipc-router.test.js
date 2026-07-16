@@ -17,6 +17,7 @@ const {
   setMediaViewerAlwaysOnTop,
   createCloudTaskFromTorrent,
   queueUploadSelectionFromDialog,
+  broadcastTransferMessage,
 } = require('../main/ipc')
 const { SERVICE_REGISTRY_CREATE_TORRENT, SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION } = require('../services')
 
@@ -40,6 +41,26 @@ test('unknown method on a known module returns ok:false', async () => {
   const res = await dispatch({ auth: {} }, 'auth', 'missing', [])
   assert.strictEqual(res.ok, false)
   assert.match(res.reason, /unknown route auth\.missing/)
+})
+
+test('transfer deltas are broadcast unchanged to every live window', () => {
+  const sent = []
+  const liveWindow = (name) => ({
+    isDestroyed: () => false,
+    webContents: { send: (channel, message) => sent.push({ name, channel, message }) },
+  })
+  const destroyed = {
+    isDestroyed: () => true,
+    webContents: { send: () => assert.fail('destroyed window must not receive transfer messages') },
+  }
+  const message = { kind: 'delta', revision: 7, upserts: [{ id: 'task-1', done: 42 }], removedIds: [] }
+
+  broadcastTransferMessage([liveWindow('first'), destroyed, liveWindow('second')], message)
+
+  assert.deepStrictEqual(sent, [
+    { name: 'first', channel: 'pikpak:transfer-message', message },
+    { name: 'second', channel: 'pikpak:transfer-message', message },
+  ])
 })
 
 test('generic Renderer RPC cannot call Main-only provider attempt methods', async () => {

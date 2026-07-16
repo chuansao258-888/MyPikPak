@@ -392,3 +392,120 @@ test('TransferManager never falls back to global fetch when data transport is ab
     global.fetch = previousFetch
   }
 })
+
+test('TransferManager combines the global and download limits without head-of-line blocking uploads', () => {
+  const manager = new TransferManager({ maxConcurrent: 5, downloadConcurrency: 1 })
+  const firstDownload = new FakeJob()
+  const blockedDownload = new FakeJob()
+  const eligibleUpload = new FakeJob()
+
+  const firstId = manager.enqueueDownload(firstDownload, 'first-download')
+  const blockedId = manager.enqueueDownload(blockedDownload, 'blocked-download')
+  const uploadId = manager.enqueueUpload(eligibleUpload, 'eligible-upload')
+
+  assert.strictEqual(manager.snapshot(firstId).state, State.Running)
+  assert.strictEqual(manager.snapshot(blockedId).state, State.Queued)
+  assert.strictEqual(manager.snapshot(uploadId).state, State.Running)
+  assert.strictEqual(manager.activeCount(), 2)
+  assert.strictEqual(manager.activeDownloadCount(), 1)
+
+  firstDownload.emitCurrent('finished')
+  assert.strictEqual(manager.snapshot(blockedId).state, State.Running)
+})
+
+test('TransferManager normalizes download limits and lowering never preempts active jobs', () => {
+  const manager = new TransferManager({ maxConcurrent: 5, downloadConcurrency: 5 })
+  const jobs = Array.from({ length: 5 }, () => new FakeJob())
+  const ids = jobs.map((job, index) => manager.enqueueDownload(job, `download-${index}`))
+  assert.strictEqual(manager.activeDownloadCount(), 5)
+
+  assert.strictEqual(manager.setDownloadConcurrency(1), 1)
+  assert.strictEqual(manager.activeDownloadCount(), 5)
+  assert.ok(ids.every((id) => manager.snapshot(id).state === State.Running))
+
+  const queued = new FakeJob()
+  const queuedId = manager.enqueueDownload(queued, 'queued')
+  assert.strictEqual(manager.snapshot(queuedId).state, State.Queued)
+  assert.strictEqual(manager.setDownloadConcurrency(2), 2)
+  assert.strictEqual(manager.snapshot(queuedId).state, State.Queued)
+
+  for (const value of [3, 5]) assert.strictEqual(manager.setDownloadConcurrency(value), value)
+  assert.strictEqual(manager.snapshot(queuedId).state, State.Queued)
+  jobs[0].emitCurrent('finished')
+  assert.strictEqual(manager.snapshot(queuedId).state, State.Running)
+
+  assert.strictEqual(manager.setDownloadConcurrency(4), 3)
+  assert.strictEqual(manager.setDownloadConcurrency('invalid'), 3)
+})
+
+test('TransferManager coalesces ordinary progress into one revision and keeps terminal updates immediate', () => {
+  const timers = []
+  const manager = new TransferManager({
+    maxConcurrent: 1,
+    setTimeout: (callback, delay) => {
+      const timer = { callback, delay, canceled: false }
+      timers.push(timer)
+      return timer
+    },
+    clearTimeout: (timer) => { timer.canceled = true },
+  })
+  const messages = []
+  const job = new FakeJob()
+  const id = manager.enqueueDownload(job, 'download')
+  manager.on('transferMessage', (message) => messages.push(message))
+  job.emitCurrent('phase', Phase.Connecting)
+  job.emitCurrent('phase', Phase.Transferring)
+  messages.length = 0
+  const baseline = manager.revision
+
+  job.emitCurrent('progress', 1, 10)
+  job.emitCurrent('progress', 2, 10)
+  job.emitCurrent('progress', 3, 10)
+  assert.strictEqual(messages.length, 0)
+  assert.strictEqual(timers.length, 1)
+  assert.strictEqual(timers[0].delay, 100)
+
+  timers[0].callback()
+  assert.deepStrictEqual(messages, [{
+    kind: 'delta',
+    revision: baseline + 1,
+    upserts: [{ ...manager.snapshot(id) }],
+    removedIds: [],
+  }])
+
+  messages.length = 0
+  job.emitCurrent('progress', 4, 10)
+  job.emitCurrent('finished', 'download.bin')
+  assert.strictEqual(timers[1].canceled, true)
+  assert.strictEqual(messages.length, 1)
+  assert.strictEqual(messages[0].upserts[0].state, State.Finished)
+  assert.strictEqual(messages[0].upserts[0].done, 4)
+})
+
+test('TransferManager snapshots and removal deltas use one exact monotonic revision sequence', () => {
+  const manager = new TransferManager({ maxConcurrent: 1 })
+  const messages = []
+  manager.on('transferMessage', (message) => messages.push(message))
+  const first = new FakeJob()
+  const second = new FakeJob()
+  const firstId = manager.enqueueDownload(first, 'first')
+  const secondId = manager.enqueueDownload(second, 'second')
+
+  assert.deepStrictEqual(messages.map((message) => message.revision), [1, 2, 3])
+  assert.deepStrictEqual(manager.snapshotEnvelope(), {
+    kind: 'snapshot',
+    revision: 3,
+    entries: manager.listSnapshots(),
+  })
+
+  first.emitCurrent('finished')
+  const beforeClear = manager.revision
+  assert.deepStrictEqual(manager.clearFinished(), { cleared: 1 })
+  assert.deepStrictEqual(messages.at(-1), {
+    kind: 'delta',
+    revision: beforeClear + 1,
+    upserts: [],
+    removedIds: [firstId],
+  })
+  assert.ok(manager.snapshot(secondId).id)
+})

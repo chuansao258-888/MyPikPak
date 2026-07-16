@@ -36,6 +36,27 @@ function failJob(job) {
   })
 }
 
+function openWith(overrides = {}) {
+  return async (filePath, flags) => {
+    const handle = await fs.promises.open(filePath, flags)
+    return {
+      write: overrides.write
+        ? (buffer, offset, length, position) => overrides.write(handle, buffer, offset, length, position)
+        : (...args) => handle.write(...args),
+      stat: () => handle.stat(),
+      close: overrides.close ? () => overrides.close(handle) : () => handle.close(),
+    }
+  }
+}
+
+async function waitUntil(predicate) {
+  for (let index = 0; index < 100; index += 1) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  throw new Error('condition was not reached')
+}
+
 test('buildFailoverUrls expands PikPak CDN shards across backup domains', () => {
   const urls = buildFailoverUrls('https://dl-a10b-0859.mypikpak.com/path/file.bin?x=1')
   assert.strictEqual(urls[0].toString(), 'https://dl-a10b-0859.mypikpak.com/path/file.bin?x=1')
@@ -294,4 +315,237 @@ test('rapid pause then resume restarts after the aborted request settles', async
 
   assert.strictEqual(calls, 2)
   assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'ok')
+})
+
+test('download retries partial FileHandle writes and advances progress only after the full chunk', async () => {
+  const dest = tempPath('partial-write.bin')
+  const progress = []
+  let writes = 0
+  const job = new DownloadJob('f1', 'https://example.com/partial-write.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      write: async (handle, buffer, offset, length, position) => {
+        writes += 1
+        return handle.write(buffer, offset, Math.min(2, length), position)
+      },
+    }),
+  })
+  job.on('progress', (done, total) => progress.push([done, total]))
+
+  await runJob(job)
+
+  assert.ok(writes >= 3)
+  assert.deepStrictEqual(progress, [[0, 5], [5, 5]])
+  assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'hello')
+})
+
+test('download rejects a zero-byte FileHandle write and preserves an unfinalized part', async () => {
+  const dest = tempPath('zero-write.bin')
+  let closed = false
+  const job = new DownloadJob('f1', 'https://example.com/zero-write.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      write: async () => ({ bytesWritten: 0 }),
+      close: async (handle) => { closed = true; await handle.close() },
+    }),
+  })
+
+  const reason = await failJob(job)
+
+  assert.match(reason, /zero bytes/i)
+  assert.strictEqual(closed, true)
+  assert.strictEqual(fs.existsSync(dest), false)
+  assert.strictEqual(fs.statSync(`${dest}.part`).size, job.bytesDone())
+})
+
+test('download write rejection closes the FileHandle and never renames the part', async () => {
+  const dest = tempPath('write-rejection.bin')
+  let closed = false
+  const job = new DownloadJob('f1', 'https://example.com/write-rejection.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      write: async () => { throw new Error('disk write rejected') },
+      close: async (handle) => { closed = true; await handle.close() },
+    }),
+  })
+
+  const reason = await failJob(job)
+
+  assert.match(reason, /disk write rejected/i)
+  assert.strictEqual(closed, true)
+  assert.strictEqual(fs.existsSync(dest), false)
+})
+
+test('pause during an in-flight write waits for persistence, closes, and keeps done aligned to the part', async () => {
+  const dest = tempPath('pause-write.bin')
+  let releaseWrite
+  let writeStarted
+  const started = new Promise((resolve) => { writeStarted = resolve })
+  const job = new DownloadJob('f1', 'https://example.com/pause-write.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      write: async (handle, buffer, offset, length, position) => {
+        writeStarted()
+        await new Promise((resolve) => { releaseWrite = resolve })
+        return handle.write(buffer, offset, length, position)
+      },
+    }),
+  })
+  const paused = new Promise((resolve) => job.on('paused', resolve))
+  job.start()
+  await started
+
+  job.pause()
+  releaseWrite()
+  await paused
+
+  assert.strictEqual(fs.statSync(`${dest}.part`).size, 5)
+  assert.strictEqual(job.bytesDone(), 5)
+  assert.strictEqual(fs.existsSync(dest), false)
+})
+
+test('cancel during an in-flight write closes after the write and never finalizes', async () => {
+  const dest = tempPath('cancel-write.bin')
+  let releaseWrite
+  let writeStarted
+  const started = new Promise((resolve) => { writeStarted = resolve })
+  const job = new DownloadJob('f1', 'https://example.com/cancel-write.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      write: async (handle, buffer, offset, length, position) => {
+        writeStarted()
+        await new Promise((resolve) => { releaseWrite = resolve })
+        return handle.write(buffer, offset, length, position)
+      },
+    }),
+  })
+  job.start()
+  await started
+
+  job.cancel()
+  releaseWrite()
+  await waitUntil(() => !job.running)
+
+  assert.strictEqual(fs.statSync(`${dest}.part`).size, 5)
+  assert.strictEqual(job.bytesDone(), 5)
+  assert.strictEqual(fs.existsSync(dest), false)
+})
+
+test('download close failure preserves the part and blocks rename', async () => {
+  const dest = tempPath('close-failure.bin')
+  const job = new DownloadJob('f1', 'https://example.com/close-failure.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      close: async (handle) => { await handle.close(); throw new Error('close rejected') },
+    }),
+  })
+
+  const reason = await failJob(job)
+
+  assert.match(reason, /close rejected/i)
+  assert.strictEqual(fs.existsSync(dest), false)
+  assert.strictEqual(fs.readFileSync(`${dest}.part`, 'utf8'), 'hello')
+})
+
+test('download validates the part, closes it, and only then renames', async () => {
+  const dest = tempPath('rename-order.bin')
+  const order = []
+  const job = new DownloadJob('f1', 'https://example.com/rename-order.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: async (filePath, flags) => {
+      const handle = await fs.promises.open(filePath, flags)
+      return {
+        write: (...args) => handle.write(...args),
+        stat: async () => { order.push('stat'); return handle.stat() },
+        close: async () => { order.push('close'); await handle.close() },
+      }
+    },
+    renameFile: (from, to) => { order.push('rename'); fs.renameSync(from, to) },
+  })
+
+  await runJob(job)
+
+  assert.deepStrictEqual(order.slice(-3), ['stat', 'close', 'rename'])
+})
+
+test('pause during final part validation closes the handle and preserves the part', async () => {
+  const dest = tempPath('pause-final-stat.bin')
+  let releaseStat
+  let statStarted
+  let finished = false
+  const started = new Promise((resolve) => { statStarted = resolve })
+  const job = new DownloadJob('f1', 'https://example.com/pause-final-stat.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: async (filePath, flags) => {
+      const handle = await fs.promises.open(filePath, flags)
+      return {
+        write: (...args) => handle.write(...args),
+        stat: async () => {
+          statStarted()
+          await new Promise((resolve) => { releaseStat = resolve })
+          return handle.stat()
+        },
+        close: () => handle.close(),
+      }
+    },
+  })
+  job.on('finished', () => { finished = true })
+  job.start()
+  await started
+
+  job.pause()
+  releaseStat()
+  await waitUntil(() => !job.running)
+
+  assert.strictEqual(finished, false)
+  assert.strictEqual(fs.existsSync(dest), false)
+  assert.strictEqual(fs.readFileSync(`${dest}.part`, 'utf8'), 'hello')
+})
+
+test('cancel during final handle close preserves the part and never renames', async () => {
+  const dest = tempPath('cancel-final-close.bin')
+  let releaseClose
+  let closeStarted
+  const started = new Promise((resolve) => { closeStarted = resolve })
+  const job = new DownloadJob('f1', 'https://example.com/cancel-final-close.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      close: async (handle) => {
+        closeStarted()
+        await new Promise((resolve) => { releaseClose = resolve })
+        await handle.close()
+      },
+    }),
+  })
+  job.start()
+  await started
+
+  job.cancel()
+  releaseClose()
+  await waitUntil(() => !job.running)
+
+  assert.strictEqual(fs.existsSync(dest), false)
+  assert.strictEqual(fs.readFileSync(`${dest}.part`, 'utf8'), 'hello')
+})
+
+test('a rejected close retains the handle for one final cleanup attempt', async () => {
+  const dest = tempPath('close-retry.bin')
+  let closeCalls = 0
+  const job = new DownloadJob('f1', 'https://example.com/close-retry.bin', dest, {
+    transport: async () => response(200, 'hello', { 'content-length': '5' }),
+    openFile: openWith({
+      close: async (handle) => {
+        closeCalls += 1
+        if (closeCalls === 1) throw new Error('first close rejected')
+        await handle.close()
+      },
+    }),
+  })
+
+  const reason = await failJob(job)
+
+  assert.match(reason, /first close rejected/i)
+  assert.strictEqual(closeCalls, 2)
+  assert.strictEqual(fs.existsSync(dest), false)
+  assert.strictEqual(fs.readFileSync(`${dest}.part`, 'utf8'), 'hello')
 })
