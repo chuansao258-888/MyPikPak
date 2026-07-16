@@ -182,7 +182,7 @@
   .progress i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .4s} .progress i.done{background:var(--ok)}
   .row-actions{display:flex;gap:6px}
   .mini-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:12.5px;color:var(--fg-dim)}
-  .mini-btn:hover{background:var(--surface-2);color:var(--fg);border-color:var(--border-2)} .mini-btn.danger:hover{color:var(--danger);border-color:color-mix(in oklch,var(--danger) 40%,transparent)}
+  .mini-btn:hover:not(:disabled){background:var(--surface-2);color:var(--fg);border-color:var(--border-2)} .mini-btn.danger:hover:not(:disabled){color:var(--danger);border-color:color-mix(in oklch,var(--danger) 40%,transparent)} .mini-btn:disabled{opacity:.42;cursor:default}
   .mini-btn .icon{width:14px;height:14px}
 
   /* global transfer float */
@@ -607,6 +607,7 @@
 <script src="transfer-center-state.js"></script>
 <script src="transfer-projection.js"></script>
 <script src="transfer-dom-state.js"></script>
+<script src="transfer-control.js"></script>
 <script src="file-dom-state.js"></script>
 <script src="file-browser-controls-state.js"></script>
 <script src="bridge.js"></script>

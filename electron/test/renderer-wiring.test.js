@@ -311,6 +311,21 @@ test('failed transfers expose retry through the existing resume IPC', () => {
   assert.match(js, /item\.state === 'running' \? 'pause' : 'resume'/)
 })
 
+test('local transfer controls avoid page busy and resynchronize the projection', () => {
+  const html = read('index.html')
+  const js = read('bridge.js')
+  const handler = js.slice(js.indexOf('function ensureLocalTransferSurface'), js.indexOf('function renderTransfers'))
+  assert.match(html, /<script src="transfer-control\.js"><\/script>[\s\S]*<script src="bridge\.js"><\/script>/)
+  assert.match(js, /createTransferControlRunner\(\{[\s\S]*transferProjection\.synchronize\(\)/)
+  assert.match(handler, /transferControlRunner\.run\(method, item\.id, message\)/)
+  assert.match(handler, /transferControlRunner\.run\('cancel', cancel\.dataset\.transferCancel/)
+  assert.doesNotMatch(handler, /runMutation|setBusy/)
+  assert.match(js, /transferControlRunner\.isPending\(t\.id\)/)
+  assert.match(js, /disabled aria-busy="true"/)
+  assert.match(js, /transferControlRunner\.hasPending\(\)/)
+  assert.match(js, /状态刷新失败/)
+})
+
 test('workspace download uses the PikPakClient string URL contract', () => {
   const js = read('bridge.js')
   assert.match(js, /const directUrl = typeof resolved === 'string' \? resolved : resolved\.url/)

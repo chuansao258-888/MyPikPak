@@ -8,6 +8,7 @@ const pkg = require(path.join('..', 'package.json'))
 const {
   orchestratePackage,
   resolveNpmInvocation,
+  successfulSqliteProbe,
   verifyPackagedRuntime,
 } = require('../tools/package-electron')
 
@@ -21,6 +22,20 @@ test('Electron dependency rebuild force-switches better-sqlite3 to the pinned ru
   assert.strictEqual(pkg.devDependencies['@electron/rebuild'], '4.0.4')
   assert.match(pkg.scripts['rebuild:electron-deps'], /electron-builder install-app-deps/)
   assert.match(pkg.scripts['rebuild:electron-deps'], /electron-rebuild -f -w better-sqlite3 -v 42\.5\.0/)
+})
+
+test('source app entry points establish native ABI through one runner', () => {
+  assert.strictEqual(pkg.scripts.start, 'node tools/run-electron.js')
+  assert.strictEqual(pkg.scripts.smoke, 'node tools/run-electron.js --smoke')
+  assert.strictEqual(pkg.scripts['verify:live:phase2'], 'node tools/run-electron.js --live-phase2')
+  assert.match(pkg.scripts.test, /^node tools\/native-runtime\.js node && /)
+})
+
+test('source SQLite smoke accepts only an exact successful query result', () => {
+  assert.strictEqual(successfulSqliteProbe('SMOKE:sqlite={"ok":true,"value":1}\n'), true)
+  assert.strictEqual(successfulSqliteProbe('SMOKE:sqlite={"ok":true,"value":2}\n'), false)
+  assert.strictEqual(successfulSqliteProbe('SMOKE:sqlite={"ok":false,"value":1}\n'), false)
+  assert.strictEqual(successfulSqliteProbe('SMOKE:ok\n'), false)
 })
 
 test('pack and dist use one orchestrator while builder cannot rewrite native dependencies', () => {
@@ -107,7 +122,7 @@ test('packaged runtime verifier requires app IPC and exact packaged SQLite probe
           assert.match(fs.readFileSync(commandArgs[0], 'utf8'), /select 1 as value/i)
           fs.writeFileSync(options.env.PIKPAK_SQLITE_PROBE_LOG, 'PACKAGED_SQLITE:ok\n')
         } else {
-          fs.writeFileSync(options.env.PIKPAK_SMOKE_LOG, 'SMOKE:ipc={"ok":false}\nSMOKE:probe={"ok":true,"value":{"signedIn":false}}\nSMOKE:ok\n')
+          fs.writeFileSync(options.env.PIKPAK_SMOKE_LOG, 'SMOKE:ipc={"ok":false}\nSMOKE:probe={"ok":true,"value":{"signedIn":false}}\nSMOKE:sqlite={"ok":true,"value":1}\nSMOKE:ok\n')
         }
         return { status: 0, signal: null }
       },
@@ -156,7 +171,7 @@ test('packaged runtime verifier rejects a missing SQLite query marker', () => {
       projectRoot,
       spawnSync: (_command, _args, options) => {
         if (options.env.ELECTRON_RUN_AS_NODE !== '1') {
-          fs.writeFileSync(options.env.PIKPAK_SMOKE_LOG, 'SMOKE:probe={"ok":true}\nSMOKE:ok\n')
+          fs.writeFileSync(options.env.PIKPAK_SMOKE_LOG, 'SMOKE:probe={"ok":true}\nSMOKE:sqlite={"ok":true,"value":1}\nSMOKE:ok\n')
         }
         return { status: 0, signal: null }
       },

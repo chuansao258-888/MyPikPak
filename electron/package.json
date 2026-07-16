@@ -6,8 +6,8 @@
   "private": true,
   "main": "main/index.js",
   "scripts": {
-    "start": "electron .",
-    "smoke": "electron . --smoke",
+    "start": "node tools/run-electron.js",
+    "smoke": "node tools/run-electron.js --smoke",
     "verify:electron": "node -e \"require('electron')\"",
     "fetch:mpv": "node tools/libmpv-asset.js fetch",
     "verify:mpv": "node tools/libmpv-asset.js verify",
@@ -16,12 +16,12 @@
     "verify:mpv-package": "node tools/libmpv-asset.js verify-package",
     "prepare:mpv": "npm run fetch:mpv && npm run build:mpv && npm run verify:mpv-package",
     "verify:live:phase1": "node tools/live-phase1.js",
-    "verify:live:phase2": "electron . --live-phase2",
+    "verify:live:phase2": "node tools/run-electron.js --live-phase2",
     "rebuild:electron-deps": "electron-builder install-app-deps && electron-rebuild -f -w better-sqlite3 -v 42.5.0",
     "rebuild:node-deps": "npm rebuild better-sqlite3",
     "pack": "node tools/package-electron.js pack",
     "dist": "node tools/package-electron.js dist",
-    "test": "npm run verify:electron && node --test \"test/**/*.test.js\""
+    "test": "node tools/native-runtime.js node && npm run verify:electron && node --test \"test/**/*.test.js\""
   },
   "devDependencies": {
     "@electron/rebuild": "4.0.4",

@@ -137,6 +137,11 @@ npm start
 SHA-256 values before building the native addon. Generated third-party binaries
 remain untracked.
 
+`npm start` is the only supported source-client entry point. It probes the
+`better-sqlite3` Electron ABI, rebuilds only when required, launches this
+checkout through its bundled Electron runtime, and restores the Node ABI after
+the client exits. Do not launch a packaged `PikPak.exe` for source validation.
+
 ### Test
 
 ```powershell
@@ -147,7 +152,9 @@ npm run smoke -- --page=media-viewer --probe
 ```
 
 Live-account verification tools are intentionally separate from the default
-test suite. Never commit or paste their real credential overrides.
+test suite. `npm test` ensures the Node ABI first, while smoke runs execute a
+real in-memory SQLite query under Electron and restore Node afterward. Never
+commit or paste real credential overrides.
 
 ### Package
 

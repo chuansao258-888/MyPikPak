@@ -14,6 +14,7 @@
   } = window.PikPakTransferCenterState
   const { createTransferProjection } = window.PikPakTransferProjection
   const { reconcileKeyedRows } = window.PikPakTransferDomState
+  const { createTransferControlRunner } = window.PikPakTransferControl
   const { reconcileFileNodes, releaseFileThumbnail } = window.PikPakFileDomState
   const {
     SORT_OPTIONS,
@@ -152,6 +153,7 @@
     syncFileBrowserMenus()
   }
   let transferProjection = null
+  let transferControlRunner = null
   const fileSurfaces = new Map()
   const boundFileAreas = new WeakSet()
 
@@ -1158,13 +1160,15 @@
     const toggleLabel = t.state === 'failed' ? '重试' : (t.state === 'paused' ? '继续' : '暂停')
     const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
     const canCancel = ['queued', 'running', 'paused'].includes(t.state)
+    const controlPending = !!transferControlRunner && transferControlRunner.isPending(t.id)
+    const controlAttributes = controlPending ? ' disabled aria-busy="true"' : ''
     const dirClass = t.direction === 'up' ? 'up' : 'down'
     const dirIcon = t.direction === 'up' ? 'upload' : 'download'
     return `<div class="row-card">
       <span class="ava ${dirClass}">${icon(dirIcon)}</span>
       <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
       <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
-      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}">${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}">${icon('x')}取消</button>` : ''}</div>
+      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}</div>
     </div>`
   }
 
@@ -1179,11 +1183,11 @@
           if (!item) return
           const method = item.state === 'running' ? 'pause' : 'resume'
           const message = item.state === 'failed' ? '已重试传输' : (item.state === 'paused' ? '已继续传输' : '已暂停传输')
-          runMutation(() => invoke('transfers', method, item.id), async () => {}, message)
+          void transferControlRunner.run(method, item.id, message)
           return
         }
         const cancel = event.target.closest('[data-transfer-cancel]')
-        if (cancel) runMutation(() => invoke('transfers', 'cancel', cancel.dataset.transferCancel), async () => {}, '已取消传输')
+        if (cancel) void transferControlRunner.run('cancel', cancel.dataset.transferCancel, '已取消传输')
       }
       rows = $('[data-local-transfer-rows]', area)
     }
@@ -3421,6 +3425,20 @@
   }
 
   function start() {
+    transferControlRunner = createTransferControlRunner({
+      execute: (method, id) => checked(() => invoke('transfers', method, id)),
+      synchronize: () => transferProjection ? transferProjection.synchronize() : loadTransfers(),
+      onPendingChange: () => {
+        if (localTransferSurfaceVisible()) renderTransfers()
+        if (state.transferFloatOpen) renderTransferFloat()
+      },
+      onSuccess: (message) => toast(message),
+      onError: (error) => toast(error && error.message ? error.message : String(error), false),
+      onRefreshError: (error, message) => toast(
+        `${message}，但状态刷新失败：${error && error.message ? error.message : String(error)}`,
+        false
+      ),
+    })
     bindControls()
     window.addEventListener('beforeunload', () => {
       stopTaskPoll()
@@ -3436,7 +3454,11 @@
           if (localTransferSurfaceVisible()) renderTransfers()
           else if (state.transferFloatOpen) renderTransferFloat()
         },
-        onError: (error) => toast(error && error.message ? error.message : '传输状态同步失败', false),
+        onError: (error) => {
+          if (!transferControlRunner || !transferControlRunner.hasPending()) {
+            toast(error && error.message ? error.message : '传输状态同步失败', false)
+          }
+        },
       })
       const unsubscribe = window.pikpak.onTransferMessage((message) => transferProjection.receive(message))
       window.addEventListener('beforeunload', unsubscribe, { once: true })

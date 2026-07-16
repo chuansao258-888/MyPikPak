@@ -115,6 +115,10 @@ npm start
 `prepare:mpv` 会先验证上游压缩包和解压后 `libmpv-2.dll` 的 SHA-256，
 然后再构建原生扩展。生成的第三方二进制文件不会被 Git 跟踪。
 
+`npm start` 是源码客户端唯一支持的启动入口。它会探测 `better-sqlite3` 的
+Electron ABI，仅在需要时重建，通过本检出的 Electron 运行时启动，并在客户端退出后
+恢复 Node ABI。源码验证不得启动打包目录中的 `PikPak.exe`。
+
 ### 测试
 
 ```powershell
@@ -124,7 +128,9 @@ npm run smoke -- --page=login --probe
 npm run smoke -- --page=media-viewer --probe
 ```
 
-真实账户验证工具与默认测试套件相互独立。切勿提交或粘贴包含真实凭据的环境变量覆盖值。
+真实账户验证工具与默认测试套件相互独立。`npm test` 会先确保 Node ABI；smoke 会在
+Electron 下执行真实的内存 SQLite 查询，并在退出后恢复 Node ABI。切勿提交或粘贴包含
+真实凭据的环境变量覆盖值。
 
 ### 打包
 

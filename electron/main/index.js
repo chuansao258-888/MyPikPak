@@ -125,6 +125,7 @@ async function smokeProbe(win, options = {}) {
         "window.pikpak.invoke('auth', 'status')"
       )
       smokeLine(`SMOKE:probe=${JSON.stringify(probe)}`)
+      smokeLine(`SMOKE:sqlite=${JSON.stringify(probeSqliteRuntime())}`)
     }
     if (options.probePlayer) {
       const sample = makeSmokeVideo()
@@ -241,6 +242,18 @@ function smokeLine(line) {
     fs.appendFileSync(process.env.PIKPAK_SMOKE_LOG, `${line}\n`, 'utf8')
   } catch {
     /* Smoke logging must not change app behavior. */
+  }
+}
+
+function probeSqliteRuntime() {
+  const Database = require('better-sqlite3')
+  const db = new Database(':memory:')
+  try {
+    const row = db.prepare('select 1 as value').get()
+    if (!row || row.value !== 1) throw new Error('SQLite runtime query failed')
+    return { ok: true, value: row.value }
+  } finally {
+    db.close()
   }
 }
 

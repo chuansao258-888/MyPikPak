@@ -96,6 +96,17 @@ function successfulServiceProbe(log) {
   }
 }
 
+function successfulSqliteProbe(log) {
+  const match = String(log || '').match(/^SMOKE:sqlite=(.+)$/m)
+  if (!match) return false
+  try {
+    const result = JSON.parse(match[1])
+    return !!(result && result.ok === true && result.value === 1)
+  } catch {
+    return false
+  }
+}
+
 function packagedSqliteProbeSource() {
   return `'use strict'\n` +
     `const fs = require('node:fs')\n` +
@@ -163,6 +174,9 @@ function verifyPackagedRuntime(options = {}) {
     if (!successfulServiceProbe(log)) {
       throw new Error('packaged runtime smoke did not report a successful service probe')
     }
+    if (!successfulSqliteProbe(log)) {
+      throw new Error('packaged runtime smoke did not report a successful SQLite probe')
+    }
     if (!fs.existsSync(packagedNativeBinding)) {
       throw new Error('packaged SQLite native binding is missing')
     }
@@ -207,4 +221,9 @@ if (require.main === module) {
   }
 }
 
-module.exports = { orchestratePackage, resolveNpmInvocation, verifyPackagedRuntime }
+module.exports = {
+  orchestratePackage,
+  resolveNpmInvocation,
+  successfulSqliteProbe,
+  verifyPackagedRuntime,
+}
