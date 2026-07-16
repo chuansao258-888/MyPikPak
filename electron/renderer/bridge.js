@@ -14,6 +14,7 @@
   } = window.PikPakTransferCenterState
   const { createTransferProjection } = window.PikPakTransferProjection
   const { reconcileKeyedRows } = window.PikPakTransferDomState
+  const { reconcileFileNodes, releaseFileThumbnail } = window.PikPakFileDomState
   const {
     SORT_OPTIONS,
     splitBreadcrumbs,
@@ -151,6 +152,8 @@
     syncFileBrowserMenus()
   }
   let transferProjection = null
+  const fileSurfaces = new Map()
+  const boundFileAreas = new WeakSet()
 
   function normalizeFile(file) {
     const mime = file.mimeType || file.mime || ''
@@ -502,9 +505,10 @@
     const star = file.starred
       ? `<span class="star" role="img" aria-label="已加星标" title="已加星标">${icon('star')}</span>`
       : ''
+    const placeholder = `<div class="ph">${icon(fileIcon(file), 'icon ic')}</div>`
     const thumb = file.thumbnailUrl
-      ? `<img src="${esc(file.thumbnailUrl)}" alt="" style="width:100%;height:100%;object-fit:cover">`
-      : `<div class="ph">${icon(fileIcon(file), 'icon ic')}</div>`
+      ? `${placeholder}<img data-file-thumbnail src="${esc(file.thumbnailUrl)}" alt="" loading="lazy" decoding="async">`
+      : placeholder
     const sub = isFolder(file)
       ? '文件夹'
       : `<span>${fmtSize(file.size)}</span><span class="dot"></span>${fmtDate(file.modified)}`
@@ -527,6 +531,152 @@
     </div>`
   }
 
+  function getFileSurface(area) {
+    let surface = fileSurfaces.get(area)
+    if (!surface) {
+      surface = {
+        layout: '',
+        items: null,
+        itemsById: new Map(),
+        observer: null,
+        sentinel: null,
+      }
+      fileSurfaces.set(area, surface)
+    }
+    return surface
+  }
+
+  function disconnectFileSurfaceObserver(surface) {
+    if (!surface || !surface.observer) return
+    surface.observer.disconnect()
+    surface.observer = null
+  }
+
+  function disposeFileNode(node) {
+    if (!node || typeof node.querySelectorAll !== 'function') return
+    for (const thumbnail of Array.from(node.querySelectorAll('img'))) {
+      releaseFileThumbnail(thumbnail, window.URL)
+    }
+  }
+
+  function resetFileSurface(area, html = '') {
+    const surface = getFileSurface(area)
+    disconnectFileSurfaceObserver(surface)
+    if (surface.items) {
+      for (const node of Array.from(surface.items.children || [])) disposeFileNode(node)
+    }
+    surface.layout = ''
+    surface.items = null
+    surface.itemsById = new Map()
+    surface.sentinel = null
+    area.innerHTML = html
+    return surface
+  }
+
+  function ensureFileSurfaceItems(area, layout) {
+    const surface = getFileSurface(area)
+    bindFileSurfaceEvents(area)
+    if (surface.layout === layout && surface.items && surface.items.parentNode) return surface
+    resetFileSurface(area)
+    surface.layout = layout
+    if (layout === 'grid') {
+      surface.items = document.createElement('div')
+      surface.items.className = 'grid'
+      surface.items.dataset.fileItems = 'grid'
+      area.appendChild(surface.items)
+    } else {
+      const head = elementFromHtml('<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>')
+      surface.items = document.createElement('div')
+      surface.items.className = 'file-item-rows'
+      surface.items.dataset.fileItems = 'list'
+      area.append(head, surface.items)
+    }
+    return surface
+  }
+
+  function reconcileFileSurface(area, list, layout) {
+    const surface = ensureFileSurfaceItems(area, layout)
+    const htmlFor = layout === 'grid' ? tileHTML : rowHTML
+    reconcileFileNodes(surface.items, list, {
+      keyFor: (file) => file.id,
+      fingerprintFor: (file) => htmlFor(file),
+      createNode: (file) => elementFromHtml(htmlFor(file)),
+      disposeNode: disposeFileNode,
+    })
+    surface.itemsById = new Map(list.map((file) => [String(file.id), file]))
+    return surface
+  }
+
+  function fileEventRow(area, event) {
+    const target = event && event.target
+    const row = target && typeof target.closest === 'function' ? target.closest('[data-file-id]') : null
+    return row && area.contains(row) ? row : null
+  }
+
+  function bindFileSurfaceEvents(area) {
+    if (boundFileAreas.has(area)) return
+    boundFileAreas.add(area)
+    const fileFor = (row) => {
+      const surface = getFileSurface(area)
+      return surface.itemsById.get(row.dataset.fileId) || null
+    }
+    area.addEventListener('click', (event) => {
+      const row = fileEventRow(area, event)
+      if (!row) return
+      const file = fileFor(row)
+      if (!file) return
+      const more = event.target.closest('[data-more]')
+      state.selected = file.id
+      renderActiveFileSurface()
+      if (more) {
+        event.stopPropagation()
+        openContext(event.clientX, event.clientY, file)
+      }
+    })
+    area.addEventListener('dblclick', (event) => {
+      const row = fileEventRow(area, event)
+      const file = row && fileFor(row)
+      if (file && !event.target.closest('[data-more]')) openFile(file)
+    })
+    area.addEventListener('contextmenu', (event) => {
+      const row = fileEventRow(area, event)
+      const file = row && fileFor(row)
+      if (!file) return
+      event.preventDefault()
+      state.selected = file.id
+      renderActiveFileSurface()
+      openContext(event.clientX, event.clientY, file)
+    })
+    area.addEventListener('error', (event) => {
+      const thumbnail = event.target
+      if (!thumbnail || !thumbnail.dataset || !('fileThumbnail' in thumbnail.dataset) || !area.contains(thumbnail)) return
+      releaseFileThumbnail(thumbnail, window.URL)
+      thumbnail.remove()
+    }, true)
+  }
+
+  function renderFileLoadMore(area, surface, options = {}) {
+    disconnectFileSurfaceObserver(surface)
+    if (surface.sentinel && surface.sentinel.parentNode) surface.sentinel.remove()
+    surface.sentinel = null
+    if (!options.hasNext || typeof options.load !== 'function') return
+    const sentinel = document.createElement('div')
+    sentinel.className = 'load-more'
+    sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+    surface.sentinel = sentinel
+    area.appendChild(sentinel)
+    const button = $('.load-more-btn', sentinel)
+    if (button) button.onclick = options.load
+    if (options.auto && 'IntersectionObserver' in window) {
+      surface.observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        disconnectFileSurfaceObserver(surface)
+        options.load()
+      }, { rootMargin: '400px' })
+      surface.observer.observe(sentinel)
+    }
+  }
+
   function renderFiles() {
     renderCrumbs()
     renderBadges()
@@ -536,69 +686,25 @@
     const list = filteredFiles()
     if (count) count.textContent = state.busy ? '正在加载…' : `${list.length} 项`
     if (state.busy) {
-      area.innerHTML = emptyHTML('cloud', '正在加载', '正在读取 PikPak 云端文件')
+      resetFileSurface(area, emptyHTML('cloud', '正在加载', '正在读取 PikPak 云端文件'))
       return
     }
     if (!list.length) {
       const searchBody = state.searchMessage || '试试别的关键词'
-      area.innerHTML = emptyHTML(
+      resetFileSurface(area, emptyHTML(
         'inbox',
         state.searchBusy ? '正在搜索' : (state.query && state.searchMessage ? '全局索引暂不可用' : (state.query ? '没有匹配的文件' : '此文件夹为空')),
         state.searchBusy ? '正在查询最后一个完整的全局索引' : (state.query ? searchBody : '上传或新建内容开始使用')
-      )
+      ))
       return
     }
-    area.innerHTML = state.layout === 'grid'
-      ? `<div class="grid">${list.map(tileHTML).join('')}</div>`
-      : `<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>${list.map(rowHTML).join('')}`
-    bindFileRows(area, list)
-    // Auto-load more when a next page is available: append a sentinel and
-    // fire loadMoreFiles when it scrolls into view (with a manual button fallback).
+    const surface = reconcileFileSurface(area, list, state.layout)
     const searchMode = !!state.query.trim()
     const hasNextPage = searchMode ? state.searchNextOffset !== null : !!state.filesNextPage
-    if (hasNextPage) {
-      const sentinel = document.createElement('div')
-      sentinel.className = 'load-more'
-      sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
-      area.appendChild(sentinel)
-      const btn = $('.load-more-btn', sentinel)
-      if (btn) btn.onclick = searchMode ? loadMoreSearch : loadMoreFiles
-      if ('IntersectionObserver' in window) {
-        const io = new IntersectionObserver((entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            io.disconnect()
-            if (searchMode) loadMoreSearch()
-            else loadMoreFiles()
-          }
-        }, { rootMargin: '400px' })
-        io.observe(sentinel)
-      }
-    }
-  }
-
-  function bindFileRows(area, list) {
-    $$('[data-file-id]', area).forEach((el) => {
-      const file = list.find((f) => f.id === el.dataset.fileId)
-      if (!file) return
-      el.onclick = (e) => {
-        if (e.target.closest('[data-more]')) return
-        state.selected = file.id
-        renderActiveFileSurface()
-      }
-      el.ondblclick = () => openFile(file)
-      el.oncontextmenu = (e) => {
-        e.preventDefault()
-        state.selected = file.id
-        renderActiveFileSurface()
-        openContext(e.clientX, e.clientY, file)
-      }
-      const more = $('[data-more]', el)
-      if (more) more.onclick = (e) => {
-        e.stopPropagation()
-        state.selected = file.id
-        renderActiveFileSurface()
-        openContext(e.clientX, e.clientY, file)
-      }
+    renderFileLoadMore(area, surface, {
+      hasNext: hasNextPage,
+      load: searchMode ? loadMoreSearch : loadMoreFiles,
+      auto: true,
     })
   }
 
@@ -1211,7 +1317,7 @@
         { generation, viewKey },
         { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
       )) return
-      state.files = (page.files || []).map(normalizeFile)
+      state.files = uniqueNewFiles([], (page.files || []).map(normalizeFile))
       state.filesNextPage = page.nextPageToken || ''
       rememberFolderView(parentId, restoreTop)
     } catch (err) {
@@ -2853,29 +2959,22 @@
     }
     if (!area) return
     if (state.busy) {
-      area.innerHTML = emptyHTML('cloud', '正在加载', `正在读取${collectionTitle()}`)
+      resetFileSurface(area, emptyHTML('cloud', '正在加载', `正在读取${collectionTitle()}`))
       return
     }
     if (!state.collectionFiles.length) {
-      area.innerHTML = emptyHTML(
+      resetFileSurface(area, emptyHTML(
         state.mode === 'starred' ? 'star' : 'inbox',
         state.collectionMessage ? '全局索引暂不可用' : `${collectionTitle()}为空`,
         state.collectionMessage || (state.mode === 'starred' ? '加星后的文件会显示在这里' : '云盘中还没有可显示的内容')
-      )
+      ))
       return
     }
-    area.innerHTML = state.layout === 'grid'
-      ? `<div class="grid">${state.collectionFiles.map(tileHTML).join('')}</div>`
-      : `<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>${state.collectionFiles.map(rowHTML).join('')}`
-    bindFileRows(area, state.collectionFiles)
-    if (state.collectionNextOffset !== null) {
-      const more = document.createElement('div')
-      more.className = 'load-more'
-      more.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
-      area.appendChild(more)
-      const button = $('.load-more-btn', more)
-      if (button) button.onclick = () => loadCollection(true)
-    }
+    const surface = reconcileFileSurface(area, state.collectionFiles, state.layout)
+    renderFileLoadMore(area, surface, {
+      hasNext: state.collectionNextOffset !== null,
+      load: () => loadCollection(true),
+    })
   }
 
   function historyFile(entry) {
@@ -3323,7 +3422,10 @@
 
   function start() {
     bindControls()
-    window.addEventListener('beforeunload', stopTaskPoll, { once: true })
+    window.addEventListener('beforeunload', () => {
+      stopTaskPoll()
+      for (const surface of fileSurfaces.values()) disconnectFileSurfaceObserver(surface)
+    }, { once: true })
     loadSearchIndexStatus()
     if (window.pikpak && typeof window.pikpak.onTransferMessage === 'function') {
       transferProjection = createTransferProjection({

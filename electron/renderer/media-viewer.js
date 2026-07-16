@@ -147,6 +147,98 @@ function createImageResourceCache(options = {}) {
   }
 }
 
+function createWheelZoomScheduler(options = {}) {
+  const requestFrame = typeof options.requestFrame === 'function'
+    ? options.requestFrame
+    : (callback) => requestAnimationFrame(callback)
+  const cancelFrame = typeof options.cancelFrame === 'function'
+    ? options.cancelFrame
+    : (frameId) => cancelAnimationFrame(frameId)
+  const apply = typeof options.apply === 'function' ? options.apply : () => {}
+  let frameId = null
+  let factor = 1
+  let clientX = 0
+  let clientY = 0
+
+  const flush = () => {
+    const intent = { factor, clientX, clientY }
+    frameId = null
+    factor = 1
+    apply(intent)
+  }
+
+  return {
+    queue(nextFactor, nextClientX, nextClientY) {
+      const value = Number(nextFactor)
+      if (!Number.isFinite(value) || value <= 0) return
+      factor *= value
+      clientX = Number(nextClientX) || 0
+      clientY = Number(nextClientY) || 0
+      if (frameId === null) frameId = requestFrame(flush)
+    },
+    cancel() {
+      if (frameId !== null) cancelFrame(frameId)
+      frameId = null
+      factor = 1
+    },
+    pending() {
+      return frameId !== null
+    },
+  }
+}
+
+function calculateAnchoredImageZoom(options = {}) {
+  const imageRect = options.imageRect || {}
+  const viewportRect = options.viewportRect || {}
+  const naturalWidth = Math.max(1, Number(options.naturalWidth) || 1)
+  const renderedWidth = Math.max(1, Number(imageRect.width) || 1)
+  const renderedHeight = Math.max(1, Number(imageRect.height) || 1)
+  const viewportWidth = Math.max(1, Number(viewportRect.width) || 1)
+  const viewportHeight = Math.max(1, Number(viewportRect.height) || 1)
+  const currentZoom = options.fit
+    ? Math.max(0.1, renderedWidth / naturalWidth)
+    : Math.max(0.1, Number(options.zoom) || 1)
+  const factor = Number.isFinite(Number(options.factor)) && Number(options.factor) > 0
+    ? Number(options.factor)
+    : 1
+  const zoom = Math.max(0.1, Math.min(8, currentZoom * factor))
+  const scale = zoom / currentZoom
+  const width = renderedWidth * scale
+  const height = renderedHeight * scale
+  const clientX = Number(options.clientX) || 0
+  const clientY = Number(options.clientY) || 0
+  const imageLeft = Number(imageRect.left) || 0
+  const imageTop = Number(imageRect.top) || 0
+  const viewportLeft = Number(viewportRect.left) || 0
+  const viewportTop = Number(viewportRect.top) || 0
+  const focusX = (clientX - imageLeft) / renderedWidth
+  const focusY = (clientY - imageTop) / renderedHeight
+  const baseX = Math.max(0, (viewportWidth - width) / 2)
+  const baseY = Math.max(0, (viewportHeight - height) / 2)
+  const maxScrollLeft = Math.max(0, width - viewportWidth)
+  const maxScrollTop = Math.max(0, height - viewportHeight)
+  const desiredLeft = baseX + focusX * width - (clientX - viewportLeft)
+  const desiredTop = baseY + focusY * height - (clientY - viewportTop)
+
+  return {
+    zoom,
+    width,
+    height,
+    scrollLeft: Math.max(0, Math.min(maxScrollLeft, desiredLeft)),
+    scrollTop: Math.max(0, Math.min(maxScrollTop, desiredTop)),
+  }
+}
+
+async function decodeLoadedImage(image) {
+  if (!image || typeof image.decode !== 'function') return image
+  try {
+    await image.decode()
+  } catch {
+    /* onload already established a usable compatibility fallback. */
+  }
+  return image
+}
+
 function cloudSubtitleEntryType(entry) {
   if (!entry || typeof entry !== 'object') return ''
   const id = typeof entry.id === 'string' ? entry.id.trim() : ''
@@ -198,6 +290,9 @@ if (typeof module !== 'undefined' && module.exports) {
     createIdleVisibilityController,
     nextFullscreenFilmstripState,
     createImageResourceCache,
+    createWheelZoomScheduler,
+    calculateAnchoredImageZoom,
+    decodeLoadedImage,
     cloudSubtitleEntryType,
     mergeCloudPickerPage,
     CLOUD_PICKER_MAX_PAGES,
@@ -279,6 +374,11 @@ if (typeof window !== 'undefined') (function () {
       submitting: false,
     },
   }
+  const imageWheelZoom = createWheelZoomScheduler({
+    requestFrame: window.requestAnimationFrame.bind(window),
+    cancelFrame: window.cancelAnimationFrame.bind(window),
+    apply: ({ factor, clientX, clientY }) => zoomImageAt(factor, clientX, clientY),
+  })
   const previewCounterVisibility = createIdleVisibilityController({
     delay: 3000,
     shouldKeepVisible: () => document.activeElement === mediaCounter,
@@ -427,15 +527,22 @@ if (typeof window !== 'undefined') (function () {
     if (!url) throw new Error('未获取到图片地址')
     return new Promise((resolve, reject) => {
       const preloader = new Image()
+      let settled = false
       const finish = () => {
         preloader.onload = null
         preloader.onerror = null
       }
-      preloader.onload = () => {
+      preloader.decoding = 'async'
+      preloader.onload = async () => {
+        await decodeLoadedImage(preloader)
+        if (settled) return
+        settled = true
         finish()
         resolve({ fileId, url, preloader })
       }
       preloader.onerror = () => {
+        if (settled) return
+        settled = true
         finish()
         preloader.removeAttribute('src')
         reject(new Error('图片加载失败'))
@@ -565,6 +672,7 @@ if (typeof window !== 'undefined') (function () {
 
   function resetCurrentMediaView() {
     closeCloudSubtitlePicker(true)
+    imageWheelZoom.cancel()
     state.zoom = 1
     state.fit = true
     state.rotate = 0
@@ -677,22 +785,27 @@ if (typeof window !== 'undefined') (function () {
 
   function zoomImageAt(factor, clientX, clientY) {
     if (!image || !imageScroll || imageScroll.hidden) return
-    const before = image.getBoundingClientRect()
-    const focusX = before.width > 0 ? (clientX - before.left) / before.width : 0.5
-    const focusY = before.height > 0 ? (clientY - before.top) / before.height : 0.5
-    if (state.fit) state.zoom = currentImageZoom()
+    const frame = calculateAnchoredImageZoom({
+      zoom: state.zoom,
+      fit: state.fit,
+      naturalWidth: image.naturalWidth,
+      imageRect: image.getBoundingClientRect(),
+      viewportRect: imageScroll.getBoundingClientRect(),
+      factor,
+      clientX,
+      clientY,
+    })
     state.fit = false
-    state.zoom = Math.max(0.1, Math.min(8, state.zoom * factor))
+    state.zoom = frame.zoom
     applyImageTransform()
-    const after = image.getBoundingClientRect()
-    imageScroll.scrollLeft += (after.left + focusX * after.width) - clientX
-    imageScroll.scrollTop += (after.top + focusY * after.height) - clientY
+    imageScroll.scrollLeft = frame.scrollLeft
+    imageScroll.scrollTop = frame.scrollTop
   }
 
   function handleImageWheel(event) {
     if (!media || media.mediaType !== 'image' || imageScroll.hidden) return
     event.preventDefault()
-    zoomImageAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY)
+    imageWheelZoom.queue(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX, event.clientY)
   }
 
   function beginImagePan(event) {
@@ -1729,6 +1842,7 @@ if (typeof window !== 'undefined') (function () {
   window.addEventListener('beforeunload', () => {
     clearVideoChromeTimer()
     previewCounterVisibility.dispose()
+    imageWheelZoom.cancel()
     imageResources.clear()
     if (media && media.mediaType === 'video') invoke('player', 'stop')
   })

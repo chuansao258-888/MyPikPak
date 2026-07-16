@@ -420,6 +420,32 @@ test('image viewer supports mouse zoom and panning', () => {
   assert.match(js, /imageScroll\.ondblclick = \(event\) =>/)
 })
 
+test('file surfaces use keyed reconciliation, delegated events, and lazy thumbnails', () => {
+  const html = readRepo('renderer', 'index.html')
+  const js = readRepo('renderer', 'bridge.js')
+  assert.match(html, /<script src="file-dom-state\.js"><\/script>/)
+  assert.match(html, /\.list-row\{[^}]*content-visibility:auto/)
+  assert.match(js, /reconcileFileNodes\(surface\.items, list/)
+  assert.match(js, /function bindFileSurfaceEvents\(area\)/)
+  assert.match(js, /surface\.itemsById\.get\(row\.dataset\.fileId\)/)
+  assert.match(js, /loading="lazy" decoding="async"/)
+  assert.match(js, /area\.addEventListener\('error',[\s\S]*fileThumbnail[\s\S]*releaseFileThumbnail\(thumbnail, window\.URL\)[\s\S]*true\)/)
+  assert.match(js, /uniqueNewFiles\(\[\], \(page\.files \|\| \[\]\)\.map\(normalizeFile\)\)/)
+  assert.match(js, /disconnectFileSurfaceObserver\(surface\)/)
+  assert.match(js, /releaseFileThumbnail\(thumbnail, window\.URL\)/)
+  assert.doesNotMatch(js, /function bindFileRows\(area, list\)/)
+  assert.doesNotMatch(js, /const file = list\.find\(\(f\) => f\.id === el\.dataset\.fileId\)/)
+  assert.doesNotMatch(js, /area\.innerHTML = state\.layout === 'grid'/)
+})
+
+test('image wheel queues one frame and does not read layout after writing image size', () => {
+  const js = readRepo('renderer', 'media-viewer.js')
+  assert.match(js, /imageWheelZoom\.queue\(/)
+  assert.match(js, /createWheelZoomScheduler\(/)
+  assert.doesNotMatch(js, /const after = image\.getBoundingClientRect\(\)/)
+  assert.match(js, /imageWheelZoom\.cancel\(\)/)
+})
+
 test('media viewer cloud subtitle picker, centered filmstrip and SVG controls are wired', () => {
   const html = read('media-viewer.html')
   const js = read('media-viewer.js')

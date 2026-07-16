@@ -122,10 +122,12 @@
   .file-area{padding:14px 22px 28px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
   .tile{border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);overflow:hidden;cursor:pointer;position:relative;transition:.16s}
+  .list-row{content-visibility:auto;contain-intrinsic-size:auto 50px}
   .tile:hover{border-color:var(--accent);background:var(--surface-2);transform:translateY(-2px);box-shadow:0 12px 28px -14px rgba(0,0,0,.7)}
   .tile.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .thumb{height:132px;position:relative;display:grid;place-items:center;overflow:hidden;background:var(--surface-3)}
   .thumb .ph{width:100%;height:100%;display:grid;place-items:center} .thumb .ic{width:42px;height:42px;color:var(--muted-2);stroke-width:1.4}
+  .thumb>[data-file-thumbnail]{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .thumb.video{background:#15161b} .thumb.video .ic{color:#3a4250}
   .thumb.folder{background:color-mix(in oklch,var(--accent) 8%,var(--surface))} .thumb.folder .ic{color:var(--accent)}
   .thumb.img .ic{color:#3a4250}
@@ -605,6 +607,7 @@
 <script src="transfer-center-state.js"></script>
 <script src="transfer-projection.js"></script>
 <script src="transfer-dom-state.js"></script>
+<script src="file-dom-state.js"></script>
 <script src="file-browser-controls-state.js"></script>
 <script src="bridge.js"></script>
 </body>

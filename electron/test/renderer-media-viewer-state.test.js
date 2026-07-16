@@ -9,7 +9,99 @@ const {
   createIdleVisibilityController,
   cloudSubtitleEntryType,
   mergeCloudPickerPage,
+  calculateAnchoredImageZoom,
+  createWheelZoomScheduler,
+  decodeLoadedImage,
 } = require('../renderer/media-viewer')
+
+test('wheel zoom scheduler coalesces intent to one update per animation frame', () => {
+  const frames = new Map()
+  const applied = []
+  let nextFrame = 0
+  const scheduler = createWheelZoomScheduler({
+    requestFrame(callback) {
+      const id = ++nextFrame
+      frames.set(id, () => {
+        frames.delete(id)
+        callback()
+      })
+      return id
+    },
+    cancelFrame(id) {
+      frames.delete(id)
+    },
+    apply(intent) {
+      applied.push(intent)
+    },
+  })
+
+  scheduler.queue(1.15, 10, 20)
+  scheduler.queue(1.15, 30, 40)
+  assert.strictEqual(frames.size, 1)
+  frames.get(1)()
+  assert.strictEqual(applied.length, 1)
+  assert.ok(Math.abs(applied[0].factor - (1.15 * 1.15)) < 1e-12)
+  assert.deepStrictEqual({ clientX: applied[0].clientX, clientY: applied[0].clientY }, { clientX: 30, clientY: 40 })
+
+  scheduler.queue(1 / 1.15, 50, 60)
+  assert.strictEqual(frames.size, 1)
+  scheduler.cancel()
+  assert.strictEqual(frames.size, 0)
+  assert.strictEqual(scheduler.pending(), false)
+})
+
+test('anchored image zoom preserves the cursor point and clamps zoom and scroll bounds', () => {
+  const frame = calculateAnchoredImageZoom({
+    zoom: 1,
+    fit: false,
+    naturalWidth: 400,
+    imageRect: { left: -100, top: -50, width: 400, height: 200 },
+    viewportRect: { left: 0, top: 0, width: 300, height: 180 },
+    factor: 2,
+    clientX: 150,
+    clientY: 75,
+  })
+  assert.strictEqual(frame.zoom, 2)
+  assert.strictEqual(frame.width, 800)
+  assert.strictEqual(frame.height, 400)
+  assert.strictEqual(frame.scrollLeft, 350)
+  assert.strictEqual(frame.scrollTop, 175)
+
+  const bounded = calculateAnchoredImageZoom({
+    zoom: 7,
+    fit: false,
+    naturalWidth: 100,
+    imageRect: { left: 0, top: 0, width: 700, height: 350 },
+    viewportRect: { left: 0, top: 0, width: 300, height: 200 },
+    factor: 100,
+    clientX: 10000,
+    clientY: -1000,
+  })
+  assert.strictEqual(bounded.zoom, 8)
+  assert.strictEqual(bounded.scrollLeft, 500)
+  assert.strictEqual(bounded.scrollTop, 0)
+})
+
+test('fit zoom uses rendered geometry and loaded images decode asynchronously when supported', async () => {
+  const fit = calculateAnchoredImageZoom({
+    zoom: 1,
+    fit: true,
+    naturalWidth: 800,
+    imageRect: { left: 0, top: 0, width: 400, height: 200 },
+    viewportRect: { left: 0, top: 0, width: 400, height: 200 },
+    factor: 2,
+    clientX: 200,
+    clientY: 100,
+  })
+  assert.strictEqual(fit.zoom, 1)
+
+  let decoded = 0
+  const image = { decode: async () => { decoded += 1 } }
+  assert.strictEqual(await decodeLoadedImage(image), image)
+  assert.strictEqual(decoded, 1)
+  const rejected = { decode: async () => { throw new Error('unsupported payload') } }
+  assert.strictEqual(await decodeLoadedImage(rejected), rejected)
+})
 
 test('preview counter idle controller owns one timer, respects focus, and disposes cleanly', () => {
   const timers = new Map()
