@@ -104,6 +104,9 @@
       busy: false,
       destination: { id: '', name: __i18nRuntime.t("copy.3a8a35d6d968"), path: __i18nRuntime.t("copy.3a8a35d6d968") },
     },
+    decompressGeneration: 0,
+    decompressController: null,
+    decompressRequestId: '',
    player: {
       file: null,
       media: null,
@@ -844,10 +847,30 @@
       return
     }
     if (isArchive(file)) {
-      invoke('cloud', 'decompressFile', file.id).then((result) => {
+      const generation = ++state.decompressGeneration
+      if (state.decompressController) state.decompressController.abort()
+      state.decompressController = new AbortController()
+      const decompressRequestId = `${generation}-${Date.now()}`
+      state.decompressRequestId = decompressRequestId
+      invoke('cloud', 'decompressList', file.id, '').then((result) => {
+        if (generation !== state.decompressGeneration) return
         if (!result || !result.ok) {
           toast(__i18nRuntime.t("phase10.archiveDownload"), true)
           queueDownload(file)
+        } else {
+          const entries = result.value && result.value.entries || []
+          const box = $('#decompressEntries')
+          if (box) box.innerHTML = entries.map(entry => `<label><input type="checkbox" data-decompress-index="${Number(entry.index)}" checked /> ${esc(entry.name)}</label>`).join('')
+          const status = $('#decompressStatus'); if (status) status.textContent = `${entries.length} entries`
+          const start = $('#decompressStart')
+          if (start) start.onclick = () => invoke('cloud', 'decompressStart', file.id, $$('[data-decompress-index]:checked').map(input => Number(input.dataset.decompressIndex)), state.parentId).then(async (started) => {
+            if (generation !== state.decompressGeneration) return
+            if (!started || !started.ok) { toast(__i18nRuntime.t("phase13.error"), false); return }
+            const progress = await invoke('cloud', 'decompressProgress', started.value && started.value.taskId || started.taskId, decompressRequestId)
+            if (generation !== state.decompressGeneration) return
+            toast(progress && progress.ok && progress.value && progress.value.state === 'COMPLETE' ? __i18nRuntime.t("phase13.started") : __i18nRuntime.t("phase13.error"), !!(progress && progress.ok))
+          })
+          openDialog('dlg-decompress')
         }
       })
       return
@@ -1522,6 +1545,7 @@
 
   function setMode(mode) {
     const nextMode = PRIMARY_MODES.has(mode) ? mode : 'files'
+    if (nextMode !== 'files' && state.decompressController) { state.decompressGeneration += 1; state.decompressController.abort(); if (state.decompressRequestId) invoke('cloud', 'decompressCancel', state.decompressRequestId); state.decompressController = null; state.decompressRequestId = '' }
     closeFileBrowserMenus()
     if (state.mode === 'files' && (state.files.length || state.filesNextPage || state.folderViews.has(folderViewKey(state.parentId)))) {
       rememberFolderView()
@@ -3021,6 +3045,7 @@
    // A confirm owns a promise. Never hide its overlay without settling it.
    if (confirmController.isPending()) confirmController.cancel()
    if (downloadConfirmPending) settleDownloadConfirmation(null)
+   if (state.decompressController) { state.decompressGeneration += 1; state.decompressController.abort(); if (state.decompressRequestId) invoke('cloud', 'decompressCancel', state.decompressRequestId); state.decompressController = null; state.decompressRequestId = '' }
    $$('.overlay').forEach((d) => d.classList.remove('show'))
   }
 

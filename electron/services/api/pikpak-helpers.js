@@ -663,6 +663,34 @@ function buildShareUpdateRequest(shareId, passCode) {
   if (passCode) body.pass_code = String(passCode)
   return buildJsonMutation('/drive/v1/share', body, 'PATCH')
 }
+function buildDecompressListRequest(fileId, entryPath = '') {
+  return buildJsonMutation('/decompress/v1/list', { file_id: String(fileId || '').trim(), path: String(entryPath || '') })
+}
+function buildDecompressStartRequest(fileId, entryIndexes, destParentId) {
+  return buildJsonMutation('/decompress/v1/start', { file_id: String(fileId || '').trim(), entry_indexes: Array.isArray(entryIndexes) ? entryIndexes : [], dest_parent_id: String(destParentId || '').trim() })
+}
+function buildDecompressProgressRequest(taskId) {
+  const url = new URL(`https://${ec.driveHost()}/decompress/v1/progress`)
+  url.searchParams.set('task_id', String(taskId || '').trim())
+  return { url: url.toString(), method: 'GET', headers: { Accept: 'application/json' } }
+}
+function parseDecompressListResponse(raw) {
+  let doc; try { doc = JSON.parse(raw) } catch { return { ok: false, error: 'response is not an object', entries: [] } }
+  const root = doc && doc.data && typeof doc.data === 'object' ? doc.data : doc
+  if (!root || !Array.isArray(root.entries)) return { ok: false, error: 'response missing entries', entries: [] }
+  const entries = root.entries.map((entry, index) => ({ index, name: String(entry && entry.name || ''), kind: String(entry && entry.kind || 'file'), size: valueToInt64(entry && entry.size) })).filter(entry => entry.name)
+  return { ok: true, entries, hasMore: !!(root && (root.has_more || root.hasMore)) }
+}
+function parseDecompressProgressResponse(raw) {
+  let doc; try { doc = JSON.parse(raw) } catch { return { ok: false, error: 'response is not an object' } }
+  const root = doc && doc.data && typeof doc.data === 'object' ? doc.data : doc
+  const state = String(root && root.state || root && root.phase || 'unknown')
+  const rawPercent = Number(root && (root.percent == null ? root.progress : root.percent)) || 0
+  const percent = Math.max(0, Math.min(1, rawPercent > 1 ? rawPercent / 100 : rawPercent))
+  const allowedErrors = new Set(['unsupported', 'permission_denied', 'not_found', 'cancelled', 'timeout', 'network'])
+  const errorValue = String(root && root.error || '').toLowerCase()
+  return { ok: true, value: { state, percent, error: allowedErrors.has(errorValue) ? errorValue : '' } }
+}
 function buildShareGetRequest(shareId, passCode, pageToken = '') {
   const u = new URL(`https://${ec.driveHost()}/drive/v1/share`)
   u.searchParams.set('share_id', shareId.trim())
@@ -827,6 +855,8 @@ module.exports = {
   buildListTasksRequest, buildDeleteTaskRequest, parseOfflineAddResponse,
   parseTaskListResponse, buildShareCreateRequest, buildShareListRequest,
   buildShareBatchDeleteRequest, buildShareUpdateRequest, buildShareGetRequest, buildShareSaveRequest,
+  buildDecompressListRequest, buildDecompressStartRequest, buildDecompressProgressRequest,
+  parseDecompressListResponse, parseDecompressProgressResponse,
   extractShareIdFromLink, extractSharePassCodeFromLink,
   parseShareCreateResponse, parseShareListResponse,
 }

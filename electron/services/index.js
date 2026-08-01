@@ -23,6 +23,7 @@ const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
 const { PlaybackHistoryObserver } = require('./player/playback-history-observer')
 const { OfflineTaskService } = require('./cloud/offline-task-service')
 const { CloudTaskWatcher } = require('./cloud/cloud-task-watcher')
+const { DecompressService } = require('./cloud/decompress-service')
 const { registerMagnetProtocol, magnetProtocolStatus } = require('../main/app-integrations')
 const { sourceFolderName } = require('../main/app-integrations')
 const { randomBytes } = require('node:crypto')
@@ -283,6 +284,8 @@ function buildServices(options = {}) {
     markStale: markSearchStale,
     readPreferences: () => settings.preferences(),
   })
+  const decompressService = options.decompressService || new DecompressService({ client })
+  const decompressRequests = new Map()
   const watcherScopePath = path.join(appDataRoot(), 'cloud-task-watcher-seen.json')
   const cloudWatcher = options.cloudTaskWatcher || new CloudTaskWatcher({
     listTasks: () => offlineTasks.listTasks(),
@@ -292,6 +295,8 @@ function buildServices(options = {}) {
   })
   if (typeof auth.onSessionChanged === 'function') {
     cleanup.push(auth.onSessionChanged((epoch) => {
+      for (const controller of decompressRequests.values()) controller.abort()
+      decompressRequests.clear()
       const scope = accountScopeFromAccessToken(auth.accessToken)
       if (scope) cloudWatcher.start(scope, epoch)
       else cloudWatcher.stop()
@@ -620,6 +625,15 @@ function buildServices(options = {}) {
         offlineTasks.deleteTask(taskId, { deleteFiles: !!(options && options.deleteCloudFile === true) })),
       clearTasks: bindResult(() => offlineTasks.clearTasks()),
       decompressFile: bindResult(async () => ({ ok: false, code: 'decompress_unsupported', reason: 'online decompression is not available' })),
+      decompressList: bindResult((fileId, entryPath) => client.decompressList(fileId, entryPath)),
+      decompressStart: bindResult((fileId, indexes, destParentId) => client.decompressStart(fileId, indexes, destParentId)),
+      decompressProgress: bindResult(async (taskId, requestId) => {
+        const id = String(requestId || randomBytes(12).toString('hex'))
+        const controller = new AbortController()
+        decompressRequests.set(id, controller)
+        try { return await decompressService.poll(taskId, { signal: controller.signal }) } finally { decompressRequests.delete(id) }
+      }),
+      decompressCancel: bindResult((requestId) => { const controller = decompressRequests.get(String(requestId || '')); if (controller) controller.abort(); return { cancelled: !!controller } }),
     },
     search: {
       status: bindResult(() => globalFileIndexer.status()),

@@ -599,6 +599,19 @@ constructor(auth, store, options = {}) {
     await this._driveMutation('shareUpdate', helpers.buildShareUpdateRequest(shareId, passCode))
     return { operation: 'shareUpdate', shareId: String(shareId || '') }
   }
+  async decompressList(fileId, entryPath = '', options = {}) {
+    const raw = await this._driveMutation('decompressList', helpers.buildDecompressListRequest(fileId, entryPath), options)
+    const parsed = helpers.parseDecompressListResponse(raw); if (!parsed.ok) throw clientError('decompress list response malformed', 'decompress_response_malformed'); return parsed
+  }
+  async decompressStart(fileId, entryIndexes, destParentId, options = {}) {
+    const raw = await this._driveMutation('decompressStart', helpers.buildDecompressStartRequest(fileId, entryIndexes, destParentId), options)
+    const doc = parseJson(raw); const taskId = helpers.firstString(doc || {}, ['task_id', 'taskId']) || helpers.firstString(doc && doc.data || {}, ['task_id', 'taskId'])
+    if (!taskId) throw clientError('decompress start response malformed', 'decompress_response_malformed'); return { taskId }
+  }
+  async decompressProgress(taskId, options = {}) {
+    const raw = await this._driveGet('decompressProgress', helpers.buildDecompressProgressRequest(taskId), 'GET:/decompress/v1/progress', options)
+    const parsed = helpers.parseDecompressProgressResponse(raw); if (!parsed.ok) throw clientError('decompress progress response malformed', 'decompress_response_malformed'); return parsed.value
+  }
   async shareGet(shareId, passCode, pageToken = '') {
     const raw = await this._driveGet(
       'shareGet',
