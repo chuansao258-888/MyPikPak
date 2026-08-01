@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {
   SORT_OPTIONS,
+  serverSortFor,
   splitBreadcrumbs,
   sortFiles,
 } = require('../renderer/file-browser-controls-state')
@@ -71,6 +72,34 @@ test('folder-first grouping is independent from selected order and can be disabl
   assert.deepStrictEqual(
     sortFiles(items, { order: 'modifiedDesc', folderFirst: false }).map((item) => item.id),
     ['file-a', 'file-b', 'folder-y', 'folder-z']
+  )
+})
+
+test('server sort mapping covers every public choice without changing the options contract', () => {
+  assert.deepStrictEqual(serverSortFor('nameAsc'), { sort: 'name', sort_direction: 'asc' })
+  assert.deepStrictEqual(serverSortFor('nameDesc'), { sort: 'name', sort_direction: 'desc' })
+  assert.deepStrictEqual(serverSortFor('modifiedDesc'), { sort: 'modifiedTime', sort_direction: 'desc' })
+  assert.deepStrictEqual(serverSortFor('modifiedAsc'), { sort: 'modifiedTime', sort_direction: 'asc' })
+  assert.deepStrictEqual(serverSortFor('sizeDesc'), { sort: 'size', sort_direction: 'desc' })
+  assert.deepStrictEqual(serverSortFor('sizeAsc'), { sort: 'size', sort_direction: 'asc' })
+  assert.strictEqual(serverSortFor('unknown'), null)
+  assert.strictEqual(serverSortFor('0'), null, 'sentinel 0 is not a legal sort key')
+})
+
+test('server-sorted pages preserve provider order and only apply stable folder-first grouping', () => {
+  const providerOrder = [
+    file('f2', 'z', { size: 1 }),
+    folder('d1', 'a', { size: 99 }),
+    file('f1', 'a', { size: 99 }),
+    folder('d2', 'z', { size: 1 }),
+  ]
+  assert.deepStrictEqual(
+    sortFiles(providerOrder, { order: 'nameAsc', folderFirst: true, serverSorted: true }).map((item) => item.id),
+    ['d1', 'd2', 'f2', 'f1']
+  )
+  assert.deepStrictEqual(
+    sortFiles(providerOrder, { order: 'nameAsc', folderFirst: false, serverSorted: true }).map((item) => item.id),
+    ['f2', 'd1', 'f1', 'd2']
   )
 })
 

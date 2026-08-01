@@ -20,6 +20,7 @@
   const {
     SORT_OPTIONS,
     splitBreadcrumbs,
+    serverSortFor,
     sortFiles,
   } = window.PikPakFileBrowserControlsState
   const SORT_OPTION_ICONS = {
@@ -70,6 +71,8 @@
     filePageInFlight: '',
     shareRequestGeneration: 0,
     sortOrder: 'modifiedDesc',
+    serverSortSupport: new Map(),
+    sortFallbackNotified: new Set(),
     folderFirst: true,
     crumbMenuOpen: false,
     sortMenuOpen: false,
@@ -128,9 +131,14 @@
       return Promise.resolve(window.pikpak.invoke(moduleName, methodName, ...args)).catch((err) => ({
         ok: false,
         reason: err && err.message ? err.message : String(err),
+        ...(err && err.code ? { code: err.code } : {}),
       }))
     } catch (err) {
-      return Promise.resolve({ ok: false, reason: err && err.message ? err.message : String(err) })
+      return Promise.resolve({
+        ok: false,
+        reason: err && err.message ? err.message : String(err),
+        ...(err && err.code ? { code: err.code } : {}),
+      })
     }
   }
 
@@ -311,7 +319,11 @@
     let out = state.files
     // Search is authoritative only from the last complete global-index generation.
     if (q) out = Array.isArray(state.searchResults) ? state.searchResults : []
-    return sortFiles(out, { order: state.sortOrder, folderFirst: state.folderFirst })
+    return sortFiles(out, {
+      order: state.sortOrder,
+      folderFirst: state.folderFirst,
+      serverSorted: state.serverSortSupport.get(state.sortOrder) === true,
+    })
   }
 
   function activeList() {
@@ -339,6 +351,8 @@
       files: state.files.slice(),
       filesNextPage: state.filesNextPage || '',
       scrollTop: Math.max(0, Number(scrollTop) || 0),
+      sortOrder: state.sortOrder,
+      serverSorted: state.serverSortSupport.get(state.sortOrder) === true,
     })
   }
 
@@ -355,17 +369,22 @@
   function applyFolderView(snapshot) {
     state.files = snapshot.files.slice()
     state.filesNextPage = snapshot.filesNextPage || ''
+    if (snapshot && snapshot.sortOrder === state.sortOrder && typeof snapshot.serverSorted === 'boolean') {
+      state.serverSortSupport.set(state.sortOrder, snapshot.serverSorted)
+    }
     clearSelection(false)
     renderFiles()
     restoreFileScroll(snapshot.scrollTop)
   }
 
   async function refreshFolderSnapshot(parentId) {
-    const page = await checked(() => invoke('client', 'listFiles', parentId, ''))
+    const { page, serverSorted } = await listFilesForSort(parentId, '')
     const snapshot = {
       files: uniqueNewFiles([], (page.files || []).map(normalizeFile)),
       filesNextPage: page.nextPageToken || '',
       scrollTop: 0,
+      sortOrder: state.sortOrder,
+      serverSorted,
     }
     state.folderViews.set(folderViewKey(parentId), snapshot)
     if (state.mode === 'files' && state.parentId === parentId && !state.query.trim()) {
@@ -532,10 +551,21 @@
     }).join('') + `<div class="menu-divider" role="separator"></div><button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${state.folderFirst}" data-folder-first>${icon('folder')}<span class="menu-label">文件夹优先</span><span class="menu-tail"><span class="menu-switch${state.folderFirst ? ' on' : ''}" aria-hidden="true"></span></span></button>`
     $$('[data-sort-order]', menu).forEach((button) => {
       button.onclick = () => {
-        state.sortOrder = button.dataset.sortOrder
+        const nextOrder = button.dataset.sortOrder
+        if (nextOrder === state.sortOrder) {
+          state.sortMenuOpen = false
+          syncFileBrowserMenus()
+          return
+        }
+        state.sortOrder = nextOrder
+        state.folderViews.delete(folderViewKey(state.parentId))
         state.sortMenuOpen = false
         renderSortMenu()
-        renderActiveFileSurface()
+        if (state.mode === 'files' && !state.query.trim()) {
+          loadFiles({ force: true, resetScroll: true })
+        } else {
+          renderActiveFileSurface()
+        }
       }
     })
     const folderFirst = $('[data-folder-first]', menu)
@@ -1491,8 +1521,46 @@
 
   async function checked(call) {
     const res = await call()
-    if (!res || !res.ok) throw new Error((res && res.reason) || '请求失败')
+    if (!res || !res.ok) {
+      const error = new Error((res && res.reason) || '请求失败')
+      if (res && res.code) error.code = res.code
+      throw error
+    }
     return res.value
+  }
+
+  function isSortUnsupportedError(error) {
+    if (!error) return false
+    if (error.code === 'server_sort_unsupported') return true
+    return [400, 404, 405, 422].includes(Number(error.status)) ||
+      /^api_http_(400|404|405|422)$/.test(String(error.code || ''))
+  }
+
+  function notifySortFallback(order) {
+    if (state.sortFallbackNotified.has(order)) return
+    state.sortFallbackNotified.add(order)
+    toast('服务端排序不可用，仅对已加载范围排序', false)
+  }
+
+  async function listFilesForSort(parentId, pageToken) {
+    const order = state.sortOrder
+    const sort = serverSortFor(order)
+    if (!sort || state.serverSortSupport.get(order) === false) {
+      if (sort) notifySortFallback(order)
+      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
+      return { page, serverSorted: false }
+    }
+    try {
+      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken, sort))
+      state.serverSortSupport.set(order, true)
+      return { page, serverSorted: true }
+    } catch (error) {
+      if (!isSortUnsupportedError(error)) throw error
+      state.serverSortSupport.set(order, false)
+      notifySortFallback(order)
+      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
+      return { page, serverSorted: false }
+    }
   }
 
   async function loadFiles(options = {}) {
@@ -1500,7 +1568,8 @@
     const viewKey = folderViewKey(parentId)
     const generation = ++state.fileRequestGeneration
     state.filePageInFlight = ''
-    const cached = options.preferCache ? state.folderViews.get(folderViewKey(parentId)) : null
+    const cachedCandidate = options.preferCache ? state.folderViews.get(folderViewKey(parentId)) : null
+    const cached = cachedCandidate && cachedCandidate.sortOrder === state.sortOrder ? cachedCandidate : null
     if (cached && !options.force) {
       setBusy(false)
       applyFolderView(cached)
@@ -1510,13 +1579,14 @@
     setBusy(true)
     renderFiles()
     try {
-      const page = await checked(() => invoke('client', 'listFiles', parentId, ''))
+      const { page, serverSorted } = await listFilesForSort(parentId, '')
       if (state.mode !== 'files' || !responseIsCurrent(
         { generation, viewKey },
         { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
       )) return
       state.files = uniqueNewFiles([], (page.files || []).map(normalizeFile))
       state.filesNextPage = page.nextPageToken || ''
+      state.serverSortSupport.set(state.sortOrder, serverSorted)
       rememberFolderView(parentId, restoreTop)
     } catch (err) {
       if (state.mode !== 'files' || !responseIsCurrent(
@@ -1623,7 +1693,7 @@
     const requestToken = `${generation}:${viewKey}:${pageToken}`
     state.filePageInFlight = requestToken
     try {
-      const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
+      const { page, serverSorted } = await listFilesForSort(parentId, pageToken)
       if (state.mode !== 'files' || state.filePageInFlight !== requestToken || !responseIsCurrent(
         { generation, viewKey },
         { generation: state.fileRequestGeneration, viewKey: folderViewKey(state.parentId) }
@@ -1631,6 +1701,7 @@
       const appended = uniqueNewFiles(state.files, (page.files || []).map(normalizeFile))
       state.files = state.files.concat(appended)
       state.filesNextPage = page.nextPageToken || ''
+      state.serverSortSupport.set(state.sortOrder, serverSorted)
       renderFiles()
       rememberFolderView()
     } catch (err) {

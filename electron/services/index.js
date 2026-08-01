@@ -453,8 +453,8 @@ function buildServices(options = {}) {
       }),
     },
     client: {
-      listFiles: bindResult(async (parentId, pageToken) => {
-        const page = await client.listFiles(parentId, pageToken)
+      listFiles: bindResult(async (parentId, pageToken, options = {}) => {
+        const page = await client.listFiles(parentId, pageToken, options)
         try {
           fileIndex.upsert(parentId || '', page.files || [], !pageToken)
         } catch {

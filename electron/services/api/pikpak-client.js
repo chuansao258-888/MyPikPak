@@ -368,7 +368,7 @@ constructor(auth, store, options = {}) {
   async listFiles(parentId = '', pageToken = '', options = {}) {
     const raw = await this._driveGet(
       'listFiles',
-      helpers.buildListFilesRequest(parentId, pageToken),
+      helpers.buildListFilesRequest(parentId, pageToken, options),
       'GET:/drive/v1/files',
       options
     )

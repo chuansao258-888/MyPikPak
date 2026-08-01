@@ -14,6 +14,14 @@
     Object.freeze({ key: 'sizeAsc', label: '更小' }),
   ])
   const SORT_KEYS = new Set(SORT_OPTIONS.map((option) => option.key))
+  const SERVER_SORTS = Object.freeze({
+    nameAsc: Object.freeze({ sort: 'name', sort_direction: 'asc' }),
+    nameDesc: Object.freeze({ sort: 'name', sort_direction: 'desc' }),
+    modifiedDesc: Object.freeze({ sort: 'modifiedTime', sort_direction: 'desc' }),
+    modifiedAsc: Object.freeze({ sort: 'modifiedTime', sort_direction: 'asc' }),
+    sizeDesc: Object.freeze({ sort: 'size', sort_direction: 'desc' }),
+    sizeAsc: Object.freeze({ sort: 'size', sort_direction: 'asc' }),
+  })
   const nameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 
   function splitBreadcrumbs(crumbs, inlineLimit = 2) {
@@ -46,9 +54,23 @@
     return order.endsWith('Desc') ? -compared : compared
   }
 
+  function serverSortFor(order) {
+    const value = SERVER_SORTS[order]
+    return value ? { ...value } : null
+  }
+
+  function groupFoldersFirst(files, folderFirst = true) {
+    const rows = (Array.isArray(files) ? files : []).map((file, index) => ({ file, index }))
+    if (!folderFirst) return rows.sort((a, b) => a.index - b.index).map(({ file }) => file)
+    return rows
+      .sort((left, right) => (isFolder(left.file) === isFolder(right.file) ? left.index - right.index : (isFolder(left.file) ? -1 : 1)))
+      .map(({ file }) => file)
+  }
+
   function sortFiles(files, options = {}) {
-    const order = SORT_KEYS.has(options.order) ? options.order : 'modifiedDesc'
     const folderFirst = options.folderFirst !== false
+    if (options.serverSorted === true) return groupFoldersFirst(files, folderFirst)
+    const order = SORT_KEYS.has(options.order) ? options.order : 'modifiedDesc'
     return (Array.isArray(files) ? files : [])
       .map((file, index) => ({ file, index }))
       .sort((left, right) => {
@@ -60,5 +82,5 @@
       .map(({ file }) => file)
   }
 
-  return { SORT_OPTIONS, splitBreadcrumbs, sortFiles }
+  return { SORT_OPTIONS, splitBreadcrumbs, serverSortFor, groupFoldersFirst, sortFiles }
 })

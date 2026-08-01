@@ -228,6 +228,32 @@ test('listFiles forwards its AbortSignal to the API transport', async () => {
   assert.strictEqual(descriptor.signal, controller.signal)
 })
 
+test('listFiles forwards sort options together with the existing abort options', async () => {
+  const auth = makeAuth()
+  const controller = new AbortController()
+  let descriptor
+  const client = new PikPakClient(auth, null, {
+    transport: {
+      async request(value) {
+        descriptor = value
+        return JSON.stringify({ files: [], next_page_token: '' })
+      },
+    },
+  })
+
+  await client.listFiles('root', 'next', {
+    sort: 'size',
+    sort_direction: 'asc',
+    signal: controller.signal,
+    expectedAuthEpoch: 7,
+  })
+  const query = new URL(descriptor.url).searchParams
+  assert.strictEqual(query.get('sort'), 'size')
+  assert.strictEqual(query.get('sort_direction'), 'asc')
+  assert.strictEqual(descriptor.signal, controller.signal)
+  assert.strictEqual(descriptor.expectedAuthEpoch, 7)
+})
+
 test('password login rejects only empty account or password before network', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)

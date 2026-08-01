@@ -262,6 +262,43 @@ test('star request uses ids body + colon path', () => {
   assert.strictEqual(JSON.parse(st.body).ids[0], 'a')
 })
 
+test('list files request encodes the reviewed server sort options', () => {
+  const url = new URL(h.buildListFilesRequest('parentX', 'tokenY', {
+    sort: 'modifiedTime',
+    sort_direction: 'desc',
+  }).url)
+  assert.strictEqual(url.searchParams.get('sort'), 'modifiedTime')
+  assert.strictEqual(url.searchParams.get('sort_direction'), 'desc')
+  assert.strictEqual(new URL(h.buildListFilesRequest('parentX', 'tokenY', {
+    sort: 'modifiedTime',
+    sort_direction: 'desc',
+    signal: new AbortController().signal,
+    expectedAuthEpoch: 4,
+  }).url).searchParams.get('sort_direction'), 'desc')
+})
+
+test('list files request rejects unknown sort keys and directions', () => {
+  for (const options of [
+    { sort: 'unknown', sort_direction: 'asc' },
+    { sort: 'name', sort_direction: 'sideways' },
+    { sort: 'size', sort_direction: 0 },
+  ]) {
+    const url = new URL(h.buildListFilesRequest('', '', options).url)
+    assert.ok(!url.searchParams.has('sort'))
+    assert.ok(!url.searchParams.has('sort_direction'))
+  }
+})
+
+test('server sort remains identical across the 100-item page boundary', () => {
+  const first = new URL(h.buildListFilesRequest('parent', '', { sort: 'name', sort_direction: 'asc' }).url)
+  const second = new URL(h.buildListFilesRequest('parent', 'page-2', { sort: 'name', sort_direction: 'asc' }).url)
+  assert.strictEqual(first.searchParams.get('limit'), '100')
+  assert.strictEqual(second.searchParams.get('limit'), '100')
+  assert.strictEqual(first.searchParams.get('sort'), second.searchParams.get('sort'))
+  assert.strictEqual(first.searchParams.get('sort_direction'), second.searchParams.get('sort_direction'))
+  assert.strictEqual(second.searchParams.get('page_token'), 'page-2')
+})
+
 test('batch star request sends every id once', () => {
   const request = h.buildBatchStarRequest(['f1', 'f2'], true)
   assert.strictEqual(new URL(request.url).pathname, '/drive/v1/files:star')

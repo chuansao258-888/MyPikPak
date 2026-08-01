@@ -142,7 +142,17 @@ function buildJsonMutation(path, body, method = 'POST') {
   }
 }
 
-function buildFilesRequest(filters, pageToken, parentId = '') {
+function normalizeFileSortOptions(options = {}) {
+  if (!options || typeof options !== 'object') return {}
+  const sort = String(options.sort || '').trim()
+  const direction = String(options.sort_direction || options.sortDirection || '').trim().toLowerCase()
+  const allowedSorts = new Set(['name', 'modifiedTime', 'size'])
+  if (!allowedSorts.has(sort)) return {}
+  if (direction !== 'asc' && direction !== 'desc') return {}
+  return { sort, sort_direction: direction }
+}
+
+function buildFilesRequest(filters, pageToken, parentId = '', options = {}) {
   const url = new URL(`https://${ec.driveHost()}/drive/v1/files`)
   url.searchParams.set('limit', '100')
   url.searchParams.set('thumbnail_size', 'SIZE_LARGE')
@@ -150,15 +160,18 @@ function buildFilesRequest(filters, pageToken, parentId = '') {
   url.searchParams.set('filters', JSON.stringify(filters))
   if (parentId) url.searchParams.set('parent_id', parentId)
   if (pageToken) url.searchParams.set('page_token', pageToken)
+  const sort = normalizeFileSortOptions(options)
+  if (sort.sort) url.searchParams.set('sort', sort.sort)
+  if (sort.sort_direction) url.searchParams.set('sort_direction', sort.sort_direction)
   return { url: url.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
 }
 
-function buildListFilesRequest(parentId, pageToken) {
+function buildListFilesRequest(parentId, pageToken, options = {}) {
   const filters = {
     phase: eqFilter('PHASE_TYPE_COMPLETE'),
     trashed: eqFilter(false),
   }
-  return buildFilesRequest(filters, pageToken, parentId)
+  return buildFilesRequest(filters, pageToken, parentId, options)
 }
 
 function buildListTrashRequest(pageToken) {
@@ -753,7 +766,7 @@ module.exports = {
   eqFilter, firstString, valueToInt64, firstInt64, valueToDouble, firstDouble,
   normalizedHttpUrl, firstInt, firstHttpString, httpUrlFromJson, pathSegment, jsonErrorReason,
   looksLikeCaptchaError, buildJsonMutation, buildFilesRequest,
-  buildListFilesRequest, buildListTrashRequest, parseFileListResponse,
+  normalizeFileSortOptions, buildListFilesRequest, buildListTrashRequest, parseFileListResponse,
   buildDownloadUrlRequest, parseFileUrlResponse, buildMediasRequest,
   parseMediasResponse, mediasResultToVariantMap, buildAboutRequest,
   buildVipRequest, buildUserMeRequest, parseAboutResponse, parseVipResponse,
