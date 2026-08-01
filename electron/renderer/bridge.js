@@ -15,6 +15,7 @@
   const { createTransferProjection } = window.PikPakTransferProjection
   const { reconcileKeyedRows } = window.PikPakTransferDomState
   const { createTransferControlRunner } = window.PikPakTransferControl
+  const { createConfirmController } = window.PikPakConfirmDialogState
   const { reconcileFileNodes, releaseFileThumbnail } = window.PikPakFileDomState
   const {
     SORT_OPTIONS,
@@ -615,6 +616,11 @@
     return row && area.contains(row) ? row : null
   }
 
+  function fileMoreControl(area, fileId) {
+    const row = $$('[data-file-id]', area).find((node) => String(node.dataset.fileId) === String(fileId))
+    return row ? $('[data-more]', row) : null
+  }
+
   function bindFileSurfaceEvents(area) {
     if (boundFileAreas.has(area)) return
     boundFileAreas.add(area)
@@ -632,7 +638,7 @@
       renderActiveFileSurface()
       if (more) {
         event.stopPropagation()
-        openContext(event.clientX, event.clientY, file)
+        openContext(event.clientX, event.clientY, file, fileMoreControl(area, file.id))
       }
     })
     area.addEventListener('dblclick', (event) => {
@@ -647,7 +653,7 @@
       event.preventDefault()
       state.selected = file.id
       renderActiveFileSurface()
-      openContext(event.clientX, event.clientY, file)
+      openContext(event.clientX, event.clientY, file, fileMoreControl(area, file.id))
     })
     area.addEventListener('error', (event) => {
       const thumbnail = event.target
@@ -767,6 +773,10 @@
 
   function renderTrash() {
     renderBadges()
+    const emptyTrashBtn = $('#emptyTrashBtn')
+    // Nothing to empty means nothing to send; this also keeps deleteFiles([])
+    // off the wire entirely.
+    if (emptyTrashBtn) emptyTrashBtn.disabled = state.busy || (!state.trash.length && !state.trashNextPage)
     const area = $('#trashArea')
     if (!area) return
     if (state.busy) {
@@ -802,10 +812,10 @@
     $$('[data-file-id]', area).forEach((el) => {
       const file = state.trash.find((f) => f.id === el.dataset.fileId)
       if (!file) return
-      el.onclick = (e) => openContext(e.clientX + 8, e.clientY + 8, file)
+      el.onclick = (e) => openContext(e.clientX + 8, e.clientY + 8, file, $('[data-more]', el))
       el.oncontextmenu = (e) => {
         e.preventDefault()
-        openContext(e.clientX, e.clientY, file)
+        openContext(e.clientX, e.clientY, file, $('[data-more]', el))
       }
     })
   }
@@ -848,7 +858,17 @@
       </div>`
     }).join('')
     $$('[data-delete-task]', area).forEach((b) => {
-      b.onclick = () => runMutation(() => invoke('cloud', 'deleteTask', b.dataset.deleteTask), loadTasks, '已删除任务')
+      b.onclick = () => withConfirm({
+        title: '确认删除传输任务？',
+        body: '该云添加任务将从列表中移除。',
+        confirmLabel: '删除',
+        options: [{ key: 'deleteCloudFile', label: '同时删除云盘内的文件' }],
+      }, (options) => runMutation(
+        () => invoke('cloud', 'deleteTask', b.dataset.deleteTask, { deleteCloudFile: !!options.deleteCloudFile }),
+        loadTasks,
+        options.deleteCloudFile ? '已删除任务与云盘文件' : '已删除任务',
+        { reloadOnFailure: loadTasks }
+      ))
     })
   }
 
@@ -921,7 +941,11 @@
       }
     })
     $$('[data-delete-share]', area).forEach((b) => {
-      b.onclick = () => runMutation(() => invoke('client', 'shareBatchDelete', [b.dataset.deleteShare]), loadShares, '已删除分享')
+      b.onclick = () => withConfirm({
+        title: '删除这个分享？',
+        body: '分享链接将立即失效，已保存该分享的人不受影响。',
+        confirmLabel: '删除分享',
+      }, () => runMutation(() => invoke('client', 'shareBatchDelete', [b.dataset.deleteShare]), loadShares, '已删除分享'))
     })
   }
 
@@ -1161,6 +1185,7 @@
     const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
     const canCancel = ['queued', 'running', 'paused'].includes(t.state)
     const controlPending = !!transferControlRunner && transferControlRunner.isPending(t.id)
+    const removeAttributes = controlPending ? ' disabled aria-busy="true"' : ''
     const controlAttributes = controlPending ? ' disabled aria-busy="true"' : ''
     const dirClass = t.direction === 'up' ? 'up' : 'down'
     const dirIcon = t.direction === 'up' ? 'upload' : 'download'
@@ -1168,7 +1193,7 @@
       <span class="ava ${dirClass}">${icon(dirIcon)}</span>
       <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
       <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
-      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}</div>
+      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}<button class="mini-btn danger" data-transfer-remove="${esc(t.id)}"${removeAttributes}>${icon('trash')}删除</button></div>
     </div>`
   }
 
@@ -1187,11 +1212,61 @@
           return
         }
         const cancel = event.target.closest('[data-transfer-cancel]')
-        if (cancel) void transferControlRunner.run('cancel', cancel.dataset.transferCancel, '已取消传输')
+        if (cancel) {
+          const id = cancel.dataset.transferCancel
+          void withConfirm({
+            title: '取消这个传输任务？',
+            body: '传输会立即停止，记录仍会保留在列表中。',
+            confirmLabel: '取消传输',
+          }, () => transferControlRunner.run('cancel', id, '已取消传输'))
+          return
+        }
+        const remove = event.target.closest('[data-transfer-remove]')
+        if (remove) {
+          const id = remove.dataset.transferRemove
+          const item = state.transfers.find((transfer) => transfer.id === id)
+          // Only a download produces a file this app owns and may delete.
+          const options = item && item.direction !== 'up'
+            ? [{ key: 'deleteLocalFile', label: '同时删除本地文件' }]
+            : []
+          const stopsTransfer = item && ['queued', 'running', 'paused'].includes(item.state)
+          void withConfirm({
+            title: '确认删除此任务？',
+            body: stopsTransfer ? '传输会停止，记录将从列表中移除。' : '该传输记录将从列表中移除。',
+            confirmLabel: '删除',
+            options,
+          }, (values) => removeTransferRecord(id, !!values.deleteLocalFile))
+        }
       }
       rows = $('[data-local-transfer-rows]', area)
     }
     return { rows, empty: $('[data-local-transfer-empty]', area) }
+  }
+
+  // Deleting a record is best-effort about the file: the record always goes,
+  // and a file that survived is reported rather than glossed over.
+  async function removeTransferRecord(id, deleteLocalFile) {
+    const res = await invoke('transfers', 'remove', id, { deleteLocalFile })
+    if (!res || !res.ok) {
+      toast((res && res.reason) || '删除传输记录失败', false)
+      return
+    }
+    const value = res.value || {}
+    let message = '已删除记录'
+    if (deleteLocalFile && value.localFileError) {
+      message = `已删除记录，但本地文件未能删除（${value.localFileError}）`
+    } else if (deleteLocalFile && value.localFileDeleted) {
+      message = '已删除记录与本地文件'
+    }
+    // Keep the mutation result truthful even if a follow-up snapshot fails.
+    try {
+      if (transferProjection) await transferProjection.synchronize()
+      else await loadTransfers()
+    } catch (err) {
+      toast(`${message}，但状态刷新失败：${err && err.message ? err.message : String(err)}`, false)
+      return
+    }
+    toast(message, !value.localFileError)
   }
 
   function renderTransfers() {
@@ -1341,6 +1416,64 @@
       setBusy(false)
       renderFiles()
       restoreFileScroll(restoreTop)
+    }
+  }
+
+  // Discovery is a separate phase from deletion. Nothing is deleted until every
+  // page has been read, so a mid-way paging failure can never leave a partially
+  // emptied bin reported as "已清空".
+  const TRASH_DELETE_BATCH = 100
+
+  async function collectAllTrashIds() {
+    const ids = []
+    const seen = new Set()
+    const seenTokens = new Set()
+    let pageToken = ''
+    for (;;) {
+      const page = await checked(() => invoke('client', 'listTrash', pageToken))
+      for (const file of page.files || []) {
+        const id = String(file && file.id ? file.id : '')
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        ids.push(id)
+      }
+      const next = String(page.nextPageToken || '')
+      if (!next) break
+      // A server that echoes the same token would otherwise loop forever.
+      // Treat it as a failed discovery rather than deleting the prefix and
+      // falsely reporting a fully emptied bin.
+      if (seenTokens.has(next)) throw new Error('回收站分页令牌重复')
+      seenTokens.add(next)
+      pageToken = next
+    }
+    return ids
+  }
+
+  async function emptyTrashCompletely() {
+    setBusy(true)
+    let confirmedDeleted = 0
+    try {
+      const ids = await collectAllTrashIds()
+      if (!ids.length) {
+        toast('回收站已经是空的')
+        return
+      }
+      for (let start = 0; start < ids.length; start += TRASH_DELETE_BATCH) {
+        const batch = ids.slice(start, start + TRASH_DELETE_BATCH)
+        await checked(() => invoke('client', 'deleteFiles', batch))
+        // Only count a batch the server actually acknowledged.
+        confirmedDeleted += batch.length
+      }
+      toast(`已清空回收站（${confirmedDeleted} 项）`)
+      loadSearchIndexStatus()
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err)
+      toast(confirmedDeleted
+        ? `已删除 ${confirmedDeleted} 项后失败：${message}`
+        : `清空回收站失败：${message}`, false)
+    } finally {
+      setBusy(false)
+      await loadTrash()
     }
   }
 
@@ -1731,6 +1864,12 @@
 
   async function clearTransferCompleted() {
     if (state.transferFloatClearBusy) return
+    const answer = await confirmDestructive({
+      title: '确认清除完成记录？',
+      body: '已完成的云添加任务记录与本地传输完成记录都会被清除，云盘和本地的文件不受影响。',
+      confirmLabel: '清除完成记录',
+    })
+    if (!answer || !answer.confirmed) return
     state.transferFloatClearBusy = true
     let cloudCleared = false
     renderTransferFloat()
@@ -1739,7 +1878,7 @@
       cloudCleared = true
       await checked(() => invoke('transfers', 'clearFinished'))
       await refreshCloudTasks('full', { silent: true })
-      toast('已清除传输完成记录')
+      toast('已清除已完成传输记录')
     } catch (err) {
       await Promise.allSettled([refreshCloudTasks('full', { silent: true })])
       const message = err.message || String(err)
@@ -1780,7 +1919,7 @@
     }
   }
 
-  async function runMutation(action, reload, success) {
+  async function runMutation(action, reload, success, options = {}) {
     let value
     setBusy(true)
     try {
@@ -1790,6 +1929,9 @@
       loadSearchIndexStatus()
     } catch (err) {
       setBusy(false)
+      if (options && typeof options.reloadOnFailure === 'function') {
+        try { await options.reloadOnFailure() } catch (_) {}
+      }
       toast(err.message || String(err), false)
       return null
     }
@@ -2507,6 +2649,18 @@
 
   function handlePlayerKeydown(e) {
     if (!playerVisible()) {
+      // The confirm dialog owns a pending promise, so it has to be settled
+      // through the controller rather than by hiding the overlay.
+      if (confirmController.isPending()) {
+        if (e.key === 'Escape') {
+          confirmController.cancel()
+          e.preventDefault()
+        } else if (e.key === 'Enter') {
+          confirmController.confirm()
+          e.preventDefault()
+        }
+        return
+      }
       if (e.key === 'Escape') {
         $$('.overlay.show').forEach((o) => o.classList.remove('show'))
         const ctx = $('#ctx')
@@ -2553,7 +2707,66 @@
   }
 
  function closeDialogs() {
+   // A confirm owns a promise. Never hide its overlay without settling it.
+   if (confirmController.isPending()) confirmController.cancel()
    $$('.overlay').forEach((d) => d.classList.remove('show'))
+  }
+
+  // Every destructive action funnels through here. The controller owns the
+  // answer per call, so two callers can never cross wires.
+  const confirmController = createConfirmController({ onChange: renderConfirmDialog })
+  let confirmReturnFocus = null
+
+  function renderConfirmDialog(spec) {
+    const overlay = $('#dlg-confirm')
+    if (!overlay) return
+    if (!spec) {
+      overlay.classList.remove('show')
+      const target = confirmReturnFocus
+      confirmReturnFocus = null
+      if (target && typeof target.focus === 'function') target.focus()
+      return
+    }
+    const title = $('#confirmTitle')
+    const body = $('#confirmBody')
+    const accept = $('#confirmAccept')
+    const cancel = $('#confirmCancel')
+    if (title) title.textContent = spec.title
+    if (body) {
+      body.textContent = spec.body
+      body.hidden = !spec.body
+    }
+    if (cancel) cancel.textContent = spec.cancelLabel
+    if (accept) {
+      accept.textContent = spec.confirmLabel
+      accept.classList.toggle('danger', !!spec.danger)
+    }
+    const options = $('#confirmOptions')
+    if (options) {
+      options.innerHTML = spec.options.map((option) => `<label class="field confirm-option"><input type="checkbox" data-confirm-option="${esc(option.key)}"${option.checked ? ' checked' : ''} /> <span>${esc(option.label)}</span></label>`).join('')
+      $$('[data-confirm-option]', options).forEach((input) => {
+        input.onchange = () => confirmController.toggleOption(input.dataset.confirmOption)
+      })
+    }
+    overlay.classList.add('show')
+    if (accept && typeof accept.focus === 'function') accept.focus()
+  }
+
+  function confirmDestructive(spec) {
+    // Do not overwrite the first request's return-focus target when a second
+    // caller arrives while its confirmation is still pending.
+    if (confirmController.isPending()) return Promise.resolve(null)
+    confirmReturnFocus = document.activeElement
+    return confirmController.request(spec)
+  }
+
+  // Runs `action` only after the user confirms. Returns the answer so callers
+  // can branch on the linked option values.
+  async function withConfirm(spec, action) {
+    const answer = await confirmDestructive(spec)
+    if (!answer || !answer.confirmed) return null
+    await action(answer.options || {})
+    return answer
   }
 
   function defaultCloudDestination() {
@@ -3044,9 +3257,12 @@
     return loadFiles({ force: true })
   }
 
-  function openContext(x, y, file) {
+  function openContext(x, y, file, origin = null) {
     const ctx = $('#ctx')
     if (!ctx || !file) return
+    const returnFocus = origin && origin.isConnected && typeof origin.focus === 'function'
+      ? origin
+      : document.activeElement
     const trash = state.mode === 'trash'
     const image = isImage(file)
     const video = isVideo(file)
@@ -3054,7 +3270,11 @@
     const actions = trash
       ? [
         ['restore', '恢复', () => runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, '已恢复')],
-        ['trash', '彻底删除', () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除'), true],
+        ['trash', '彻底删除', () => withConfirm({
+          title: '彻底删除这个文件？',
+          body: `“${file.name}”将被永久删除，无法恢复。`,
+          confirmLabel: '彻底删除',
+        }, () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除')), true],
       ]
       : [
         [isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)],
@@ -3068,13 +3288,21 @@
         ['copy', '复制到…', () => moveOrCopy(file, 'copy')],
        ['star', file.starred ? '取消星标' : '加星标', () => toggleStar(file)],
         ['share', '创建分享', () => openDialog('dlg-share')],
-        ['trash', '移到回收站', () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站'), true],
+        ['trash', '移到回收站', () => withConfirm({
+          title: '移到回收站？',
+          body: `“${file.name}”将被移到回收站，15 天内可以找回。`,
+          confirmLabel: '移到回收站',
+        }, () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站')), true],
       ]
     ctx.innerHTML = actions.map(([i, t, _fn, danger]) => `<button class="${danger ? 'danger' : ''}" data-action="${esc(t)}">${icon(i)}${esc(t)}</button>`).join('')
     actions.forEach(([, t, fn], i) => {
       const b = ctx.children[i]
       if (b) b.onclick = () => {
         ctx.classList.remove('show')
+        // A menu command itself becomes hidden before it opens a confirmation.
+        // Restore the visible file action first so the dialog returns focus to
+        // a usable trigger instead of a hidden context-menu button.
+        if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus()
         fn()
       }
     })
@@ -3293,7 +3521,11 @@
       runMutation(() => invoke('client', 'shareCreate', [file.id], pass, days), loadShares, '已创建分享')
     }
     const clearTasks = $('#clearTasksBtn')
-    if (clearTasks) clearTasks.onclick = () => runMutation(() => invoke('cloud', 'clearTasks'), loadTasks, '已清除任务')
+    if (clearTasks) clearTasks.onclick = () => withConfirm({
+      title: '确认清除已完成任务？',
+      body: '已完成的云添加任务记录将被清除，云盘内的文件不受影响。',
+      confirmLabel: '清除已完成',
+    }, () => runMutation(() => invoke('cloud', 'clearTasks'), loadTasks, '已清除已完成任务'))
     const refreshTasks = $('#refreshTasksBtn')
     if (refreshTasks) refreshTasks.onclick = loadTasks
     const cloudSubmit = $('#cloudSubmit')
@@ -3370,12 +3602,32 @@
         if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
       }
     }
+    const confirmAccept = $('#confirmAccept')
+    if (confirmAccept) confirmAccept.onclick = () => confirmController.confirm()
+    const confirmCancel = $('#confirmCancel')
+    if (confirmCancel) confirmCancel.onclick = () => confirmController.cancel()
+    const confirmOverlay = $('#dlg-confirm')
+    // Clicking the scrim is a cancel, not a silent dismiss that strands the promise.
+    if (confirmOverlay) confirmOverlay.onclick = (event) => {
+      if (event.target === confirmOverlay) confirmController.cancel()
+    }
     const emptyTrash = $('#emptyTrashBtn')
     if (emptyTrash) emptyTrash.onclick = () => {
-      runMutation(() => invoke('client', 'deleteFiles', state.trash.map((f) => f.id)), loadTrash, '已清空回收站')
+      if (!state.trash.length && !state.trashNextPage) return
+      void withConfirm({
+        title: '清空回收站？',
+        body: '回收站内的全部文件将被永久删除，无法恢复。',
+        confirmLabel: '清空回收站',
+      }, emptyTrashCompletely)
     }
     const clearHistory = $('#clearHistoryBtn')
     if (clearHistory) clearHistory.onclick = async () => {
+      const answer = await confirmDestructive({
+        title: '清除全部播放历史？',
+        body: '播放进度记录将被清除，无法恢复。云盘内的文件不受影响。',
+        confirmLabel: '清除',
+      })
+      if (!answer || !answer.confirmed) return
       state.historyRequestGeneration += 1
       const res = await invoke('history', 'clear')
       if (!res || !res.ok) {
@@ -3392,7 +3644,8 @@
     $$('.overlay').forEach((o) => {
       o.onmousedown = (e) => {
         if (e.target === o && !(o.id === 'dlg-cloud-download' && state.cloudDialog.busy)) {
-          o.classList.remove('show')
+          if (o.id === 'dlg-confirm') confirmController.cancel()
+          else o.classList.remove('show')
         }
       }
     })
@@ -3409,7 +3662,7 @@
       'cloudSubmit', 'cloudLinks',
       'folderPickRoot', 'folderPickCurrent', 'folderPickMore', 'saveShareBtn',
       'searchRebuildBtn', 'searchCancelBtn',
-      'clearHistoryBtn',
+      'clearHistoryBtn', 'confirmAccept', 'confirmCancel',
      'playerBack', 'playerPP', 'bigPlay', 'playerScrim', 'playerFull',
       'playerPrev', 'playerNext', 'playerBack10', 'playerFwd10', 'playerSeek',
       'playerVol', 'playerVolBtn', 'speedBtn', 'qualBtn', 'playerList',

@@ -94,6 +94,7 @@
   .btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:var(--r-sm);font-size:13px;font-weight:500;border:1px solid var(--border);color:var(--fg-dim);transition:.14s;white-space:nowrap}
   .btn:hover:not(:disabled){background:var(--surface-2);color:var(--fg);border-color:var(--border-2)} .btn:disabled{opacity:.4;cursor:default}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600} .btn.primary:hover:not(:disabled){background:var(--accent-hi);border-color:var(--accent-hi)}
+  .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}.btn.danger:hover:not(:disabled){background:color-mix(in oklch,var(--danger) 84%,#000);border-color:color-mix(in oklch,var(--danger) 84%,#000)}
   .btn.ghost{border-color:transparent;color:var(--muted)} .btn .icon{width:15px;height:15px}
 
   .content{flex:1;min-height:0;overflow:auto;position:relative}
@@ -515,6 +516,7 @@
 <div class="ctx" id="ctx"></div>
 
 <!-- DIALOGS -->
+<div class="overlay" id="dlg-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="dialog"><div class="dh"><h2 id="confirmTitle">确认</h2><p id="confirmBody"></p></div><div class="db"><div id="confirmOptions"></div><div class="dialog-actions"><button class="btn ghost" id="confirmCancel">取消</button><button class="btn primary" id="confirmAccept">确定</button></div></div></div></div>
 <div class="overlay" id="dlg-newfolder"><div class="dialog"><div class="dh"><h2>新建文件夹</h2><p>将在当前位置创建文件夹</p></div><div class="db"><div class="field"><label>文件夹名称</label><input id="nfName" placeholder="未命名文件夹" /></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="nfCreate">创建</button></div></div></div></div>
 <div class="overlay" id="dlg-rename"><div class="dialog"><div class="dh"><h2>重命名</h2></div><div class="db"><div class="field"><label>名称</label><input id="rnName" /></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="rnSave">保存</button></div></div></div></div>
 <div class="overlay" id="dlg-share"><div class="dialog"><div class="dh"><h2>创建分享</h2><p>为所选文件生成分享链接</p></div><div class="db"><div class="row2"><div class="field"><label>提取码（可选）</label><input id="shPass" placeholder="留空则公开" /></div><div class="field"><label>有效期（天）</label><input id="shExpire" value="7" /></div></div><div class="dialog-actions"><button class="btn ghost" data-close>取消</button><button class="btn primary" id="shCreate">创建分享</button></div></div></div></div>
@@ -610,6 +612,7 @@
 <script src="transfer-control.js"></script>
 <script src="file-dom-state.js"></script>
 <script src="file-browser-controls-state.js"></script>
+<script src="confirm-dialog-state.js"></script>
 <script src="bridge.js"></script>
 </body>
 </html>

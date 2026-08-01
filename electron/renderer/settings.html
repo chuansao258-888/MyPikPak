@@ -109,6 +109,13 @@
   .tbtn:hover{background:var(--surface-3);color:var(--fg);border-color:var(--border-2)}
   .tbtn.accent{color:#fff;background:var(--accent);border-color:var(--accent)}
   .tbtn.accent:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+  .confirm-overlay{position:fixed;inset:0;z-index:900;background:rgba(6,7,9,.6);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center}
+  .confirm-overlay[hidden]{display:none}
+  .confirm-box{width:min(420px,calc(100vw - 48px));background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-md);padding:20px 22px;box-shadow:0 18px 48px rgba(0,0,0,.45)}
+  .confirm-box h2{font-size:15px;font-weight:600;margin:0 0 8px}
+  .confirm-box p{font-size:13px;color:var(--fg-dim);margin:0 0 18px;line-height:1.6}
+  .confirm-box p:empty{display:none}
+  .confirm-actions{display:flex;justify-content:flex-end;gap:8px}
   .tbtn.danger{color:var(--danger);border-color:color-mix(in oklch,var(--danger) 35%,var(--border))}
   .tbtn.danger:hover{background:color-mix(in oklch,var(--danger) 12%,transparent);color:var(--danger)}
   .tbtn:disabled{opacity:.45;cursor:default}
@@ -361,6 +368,18 @@
 
   <div class="toast" id="toast">已保存</div>
 
+  <div class="confirm-overlay" id="dlg-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="confirm-box">
+      <h2 id="confirmTitle">确认</h2>
+      <p id="confirmBody"></p>
+      <div class="confirm-actions">
+        <button class="tbtn" id="confirmCancel">取消</button>
+        <button class="tbtn danger" id="confirmAccept">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="confirm-dialog-state.js"></script>
   <script>
     (function(){
       var toastTimer = null;
@@ -378,6 +397,55 @@
           return res.value;
         });
       }
+      // Reuses the same tested controller as the workspace page, so both share
+      // one confirm contract instead of drifting apart.
+      var confirmController = window.PikPakConfirmDialogState.createConfirmController({
+        onChange: renderConfirmDialog
+      });
+      var confirmReturnFocus = null;
+
+      function renderConfirmDialog(spec){
+        var overlay = document.getElementById('dlg-confirm');
+        if(!overlay) return;
+        if(!spec){
+          overlay.hidden = true;
+          var back = confirmReturnFocus;
+          confirmReturnFocus = null;
+          if(back && back.focus) back.focus();
+          return;
+        }
+        text('confirmTitle', spec.title);
+        var body = document.getElementById('confirmBody');
+        if(body) body.textContent = spec.body || '';
+        var accept = document.getElementById('confirmAccept');
+        if(accept) accept.textContent = spec.confirmLabel;
+        var cancel = document.getElementById('confirmCancel');
+        if(cancel) cancel.textContent = spec.cancelLabel;
+        overlay.hidden = false;
+        if(accept && accept.focus) accept.focus();
+      }
+
+      function confirmDestructive(spec){
+        confirmReturnFocus = document.activeElement;
+        return confirmController.request(spec);
+      }
+
+      function bindConfirmDialog(){
+        var accept = document.getElementById('confirmAccept');
+        if(accept) accept.addEventListener('click', function(){ confirmController.confirm(); });
+        var cancel = document.getElementById('confirmCancel');
+        if(cancel) cancel.addEventListener('click', function(){ confirmController.cancel(); });
+        var overlay = document.getElementById('dlg-confirm');
+        if(overlay) overlay.addEventListener('click', function(event){
+          if(event.target === overlay) confirmController.cancel();
+        });
+        document.addEventListener('keydown', function(event){
+          if(!confirmController.isPending()) return;
+          if(event.key === 'Escape'){ confirmController.cancel(); event.preventDefault(); }
+          else if(event.key === 'Enter'){ confirmController.confirm(); event.preventDefault(); }
+        });
+      }
+
       function toast(message, ok){
         var el = document.getElementById('toast');
         if(!el) return;
@@ -505,10 +573,19 @@
         });
         var clearHistory = document.getElementById('clearHistoryBtn');
         if(clearHistory) clearHistory.addEventListener('click', function(){
-          checked('history','clear').then(function(){
-            text('playHistoryStatus', '播放记录已清除');
-            toast('播放记录已清除', true);
-          }).catch(function(err){ toast(err.message || String(err), false); });
+          // Same confirm semantics as the workspace entry; clearing history is
+          // irreversible, so neither page may delete without asking.
+          confirmDestructive({
+            title: '清除全部播放历史？',
+            body: '播放进度记录将被清除，无法恢复。云盘内的文件不受影响。',
+            confirmLabel: '清除'
+          }).then(function(answer){
+            if(!answer || !answer.confirmed) return;
+            return checked('history','clear').then(function(){
+              text('playHistoryStatus', '播放记录已清除');
+              toast('播放记录已清除', true);
+            }).catch(function(err){ toast(err.message || String(err), false); });
+          });
         });
         var checkUpdate = document.getElementById('checkUpdateBtn');
         if(checkUpdate) checkUpdate.addEventListener('click', function(){
@@ -569,6 +646,7 @@
       }
 
       document.addEventListener('DOMContentLoaded', function(){
+        bindConfirmDialog();
         bindNavigation();
         bindSettings();
         bindActions();

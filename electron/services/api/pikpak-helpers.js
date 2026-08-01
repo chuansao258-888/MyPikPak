@@ -478,12 +478,14 @@ function buildListTasksRequest(phases, pageToken = '') {
   u.searchParams.set('with', 'reference_resource')
   return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
 }
-function buildDeleteTaskRequest(taskIds) {
+// `delete_files` is a URL query, not a body field. It stays 'false' unless the
+// caller explicitly opts in, so an omitted option can never widen a delete.
+function buildDeleteTaskRequest(taskIds, options = {}) {
   const ids = (Array.isArray(taskIds) ? taskIds : [taskIds])
     .map((value) => String(value || '').trim())
     .filter(Boolean)
   const u = new URL(`https://${ec.driveHost()}/drive/v1/tasks`)
-  u.searchParams.set('delete_files', 'false')
+  u.searchParams.set('delete_files', options.deleteFiles === true ? 'true' : 'false')
   for (const id of ids) u.searchParams.append('task_ids', id)
   return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'DELETE', body: '' }
 }

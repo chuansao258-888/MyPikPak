@@ -421,11 +421,16 @@ constructor(auth, store, options = {}) {
       }),
     }
   }
-  async deleteTask(taskId) {
+  async deleteTask(taskId, options = {}) {
     const id = String(taskId || '').trim()
     if (!id) throw clientError('task id is empty', 'offline_task_id_empty')
     const expectedAuthEpoch = this._auth ? this._auth.authEpoch : undefined
-    await this._driveMutation('deleteTask', helpers.buildDeleteTaskRequest(id), { expectedAuthEpoch })
+    const deleteFiles = options && options.deleteFiles === true
+    await this._driveMutation(
+      'deleteTask',
+      helpers.buildDeleteTaskRequest(id, { deleteFiles }),
+      { expectedAuthEpoch }
+    )
     return { deleted: 1 }
   }
   async clearTasks() {

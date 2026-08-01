@@ -45,13 +45,13 @@ function safeFileName(name) {
   return trimmed.replace(/[\\/:*?"<>|]/g, '_')
 }
 
-function uniquePath(dirPath, name) {
+function uniquePath(dirPath, name, reservedPaths = new Set()) {
   const input = path.parse(safeFileName(name))
   const baseName = input.name || input.base
   const suffix = input.ext
   let candidate = path.join(dirPath, input.base)
   let index = 1
-  while (fs.existsSync(candidate) || fs.existsSync(`${candidate}.part`)) {
+  while (reservedPaths.has(candidate) || fs.existsSync(candidate) || fs.existsSync(`${candidate}.part`)) {
     const nextName = suffix ? `${baseName} (${index})${suffix}` : `${baseName} (${index})`
     candidate = path.join(dirPath, nextName)
     index += 1
@@ -86,6 +86,8 @@ class TransferManager extends EventEmitter {
     this.schedule = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout
     this.cancelSchedule = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout
     this.progressIntervalMs = Math.max(1, Number(options.progressIntervalMs) || 100)
+    this.removeQuiesceTimeoutMs = Math.max(1, Number(options.removeQuiesceTimeoutMs) || 5000)
+    this.unlinkFile = typeof options.unlinkFile === 'function' ? options.unlinkFile : fs.unlinkSync
     this.revision = 0
     this.pendingProgress = new Map()
     this.entries = []
@@ -167,6 +169,9 @@ class TransferManager extends EventEmitter {
 
   enqueueDownload(job, name) {
     const entry = this._newEntry(job, name, 'down')
+    // Main-only. The DownloadJob that owns the write is the sole source for
+    // this path; callers cannot supply a competing target through options.
+    entry.destPath = String((job && job.destPath) || '')
     entry.start = (attempt) => job && job.start(undefined, attempt)
     entry.resume = (attempt) => job && job.resume(attempt)
     entry.pause = () => job && job.pause()
@@ -207,7 +212,11 @@ class TransferManager extends EventEmitter {
     if (!parsed.protocol) return ''
     if (!this.downloadDirectory) return ''
     fs.mkdirSync(this.downloadDirectory, { recursive: true })
-    const destPath = uniquePath(this.downloadDirectory, name)
+    const reservedPaths = new Set(this.entries
+      .filter((entry) => entry && entry.snapshot.direction === 'down')
+      .map((entry) => String(entry.destPath || ''))
+      .filter(Boolean))
+    const destPath = uniquePath(this.downloadDirectory, name, reservedPaths)
     const job = new DownloadJob(fileId, parsed, destPath, { transport: this.dataTransport })
     return this.enqueueDownload(job, safeFileName(name))
   }
@@ -233,7 +242,7 @@ class TransferManager extends EventEmitter {
 
   pause(id) {
     const entry = this.entryById(id)
-    if (!entry || this._isTerminal(entry.snapshot.state)) return
+    if (!entry || entry.removing || this._isTerminal(entry.snapshot.state)) return
     entry.pauseRequested = true
     if (entry.pause) entry.pause()
     this.setLifecycle(entry, State.Paused, Phase.Paused)
@@ -242,7 +251,7 @@ class TransferManager extends EventEmitter {
 
   resume(id) {
     const entry = this.entryById(id)
-    if (!entry || (entry.snapshot.state !== State.Paused && entry.snapshot.state !== State.Failed)) return
+    if (!entry || entry.removing || (entry.snapshot.state !== State.Paused && entry.snapshot.state !== State.Failed)) return
     if (!this._entryAuthEpochCurrent(entry)) {
       if (entry.cancel) entry.cancel()
       entry.snapshot.error = ''
@@ -257,7 +266,7 @@ class TransferManager extends EventEmitter {
 
   cancel(id) {
     const entry = this.entryById(id)
-    if (!entry || this._isTerminal(entry.snapshot.state)) return
+    if (!entry || entry.removing || this._isTerminal(entry.snapshot.state)) return
     entry.pauseRequested = false
     if (entry.cancel) entry.cancel()
     this.setLifecycle(entry, State.Canceled, Phase.Canceled)
@@ -425,7 +434,97 @@ class TransferManager extends EventEmitter {
       startedOnce: false,
       attempt: 0,
       pauseRequested: false,
+      destPath: '',
+      removing: false,
     }
+  }
+
+  // Deleting a record is not the same as cancelling it. Cancel keeps the row so
+  // the user can see what happened; remove takes the row away and may delete the
+  // file it produced. Removal therefore has to wait for the job to actually stop
+  // writing before it unlinks anything, otherwise the abort is still in flight
+  // and either the unlink fails or the file gets rewritten afterwards.
+  async removeEntry(id, options = {}) {
+    const entry = this.entryById(id)
+    if (!entry) return { removed: false, reason: 'not_found' }
+    if (entry.removing) return { removed: false, reason: 'in_progress' }
+    entry.removing = true
+    try {
+      if (!this._isTerminal(entry.snapshot.state)) {
+        // `cancel()` intentionally frees a visible slot straight away for the
+        // normal cancel action. Record removal must not: this job can still
+        // own an open writer until its asynchronous finally has completed.
+        entry.pauseRequested = false
+        if (entry.cancel) entry.cancel()
+      }
+      const idle = await this._awaitJobIdle(entry)
+      if (!idle) {
+        // Keep both the entry and its concurrency slot until the writer has
+        // really stopped. Dropping the row here would create an untracked job
+        // and let the queue exceed its configured limit.
+        return { removed: false, reason: 'transfer did not stop in time' }
+      }
+      const result = { removed: true, localFileDeleted: false, localFileError: '' }
+      // Uploads own a file the user chose; removing the record must never touch it.
+      const eligible = options.deleteLocalFile === true && entry.snapshot.direction === 'down'
+      if (eligible) {
+        const outcome = this._deleteOwnedFiles(entry)
+        result.localFileDeleted = outcome.deleted
+        result.localFileError = outcome.error
+      }
+      const index = this.indexOf(entry.snapshot.id)
+      if (index >= 0) {
+        this._cancelPendingProgress(entry.snapshot.id)
+        this.entries.splice(index, 1)
+        this.emit('entriesReset')
+        this._publishDelta([], [entry.snapshot.id])
+        this.emit('activeCountChanged', this.activeCount())
+        this.pumpQueue()
+      }
+      return result
+    } finally {
+      entry.removing = false
+    }
+  }
+
+  async _awaitJobIdle(entry, options = {}) {
+    const job = entry && entry.job
+    if (!job || job.running !== true) return true
+    const timeoutMs = Math.max(0, Number(options.timeoutMs) || this.removeQuiesceTimeoutMs)
+    const stepMs = Math.max(1, Number(options.stepMs) || 20)
+    const now = typeof this.clock === 'function' ? this.clock : () => Date.now()
+    const started = now()
+    while (job.running === true) {
+      if (now() - started >= timeoutMs) return false
+      await new Promise((resolve) => {
+        const timer = this.schedule(resolve, stepMs)
+        if (timer && typeof timer.unref === 'function') timer.unref()
+      })
+    }
+    return true
+  }
+
+  // Only the two paths this entry itself produced. Never a directory, never a
+  // sibling, never another entry's file.
+  _deleteOwnedFiles(entry) {
+    const destPath = String(entry.destPath || '')
+    if (!destPath) return { deleted: false, error: '' }
+    const shared = this.entries.some((other) => other !== entry && other &&
+      other.snapshot.direction === 'down' && String(other.destPath || '') === destPath)
+    if (shared) return { deleted: false, error: 'transfer target is shared' }
+    let deleted = false
+    let error = ''
+    for (const target of [destPath, `${destPath}.part`]) {
+      try {
+        this.unlinkFile(target)
+        deleted = true
+      } catch (err) {
+        if (err && err.code === 'ENOENT') continue
+        // Report that a file survived without leaking the path itself.
+        error = err && err.code ? String(err.code) : 'unlink failed'
+      }
+    }
+    return { deleted, error }
   }
 
   _wireJob(job, id) {
@@ -452,7 +551,7 @@ class TransferManager extends EventEmitter {
   }
 
   _canStart(entry) {
-    if (!entry || entry.snapshot.state !== State.Queued) return false
+    if (!entry || entry.removing || entry.snapshot.state !== State.Queued) return false
     return entry.snapshot.direction !== 'down' || this.activeDownloadCount() < this.downloadConcurrency
   }
 
@@ -502,7 +601,7 @@ class TransferManager extends EventEmitter {
 
   cancelUploadsOutsideEpoch(currentEpoch) {
     for (const entry of this.entries) {
-      if (!entry || entry.snapshot.direction !== 'up' || entry.expectedAuthEpoch === undefined ||
+      if (!entry || entry.removing || entry.snapshot.direction !== 'up' || entry.expectedAuthEpoch === undefined ||
           entry.expectedAuthEpoch === currentEpoch || entry.snapshot.state === State.Finished ||
           entry.snapshot.state === State.Canceled) continue
       if (entry.cancel) entry.cancel()

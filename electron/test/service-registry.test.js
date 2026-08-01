@@ -102,7 +102,7 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
   for (const method of ['createLinks', 'listTasks', 'listActiveTasks', 'deleteTask', 'clearTasks']) {
     assert.strictEqual(typeof services.cloud[method], 'function', method)
   }
-  for (const method of ['list', 'pickDownloadDirectory', 'downloadUrl', 'pause', 'resume', 'cancel', 'clearFinished', 'setDownloadDirectory']) {
+  for (const method of ['list', 'pickDownloadDirectory', 'downloadUrl', 'pause', 'resume', 'cancel', 'remove', 'clearFinished', 'setDownloadDirectory']) {
     assert.strictEqual(typeof services.transfers[method], 'function', method)
   }
   assert.strictEqual(services.transfers.pickUploadFile, undefined)
@@ -996,6 +996,109 @@ test('cloud active-task route delegates without exposing caller-controlled filte
     value: { tasks: [{ id: 'active-1', phase: 'PHASE_TYPE_RUNNING' }] },
   })
   assert.deepStrictEqual(calls, [[]])
+})
+
+test('cloud task deletion forwards only the explicit cloud-file checkbox', async () => {
+  const calls = []
+  const offlineTaskService = {
+    createLinks() { return {} },
+    listTasks() { return { tasks: [] } },
+    listActiveTasks() { return { tasks: [] } },
+    deleteTask(...args) {
+      calls.push(args)
+      return { deleted: 1 }
+    },
+    clearTasks() { return { deleted: 0, chunks: 0 } },
+  }
+  const services = buildServices({
+    tokenStore: new MemoryTokenStore(),
+    settingsStore: { deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789' },
+    fileIndex: { upsert() {} },
+    offlineTaskService,
+  })
+
+  assert.deepStrictEqual(await services.cloud.deleteTask('task-1'), { ok: true, value: { deleted: 1 } })
+  assert.deepStrictEqual(await services.cloud.deleteTask('task-2', {
+    deleteCloudFile: true,
+    ignoredPath: 'C:\\secret\\file.bin',
+  }), { ok: true, value: { deleted: 1 } })
+  assert.deepStrictEqual(await services.cloud.deleteTask('task-3', { deleteCloudFile: 'true' }), { ok: true, value: { deleted: 1 } })
+  assert.deepStrictEqual(await services.cloud.deleteTask('task-4', { deleteCloudFile: 1 }), { ok: true, value: { deleted: 1 } })
+  assert.deepStrictEqual(calls, [
+    ['task-1', { deleteFiles: false }],
+    ['task-2', { deleteFiles: true }],
+    ['task-3', { deleteFiles: false }],
+    ['task-4', { deleteFiles: false }],
+  ])
+})
+
+test('transfer record removal keeps local paths inside the manager boundary', async () => {
+  const calls = []
+  const services = buildTestServices({
+    transferManager: {
+      listSnapshots: () => [],
+      downloadUrl: () => '',
+      uploadFile: () => '',
+      pause: () => {},
+      resume: () => {},
+      cancel: () => {},
+      clearFinished: () => ({ cleared: 0 }),
+      snapshot: () => ({}),
+      setDownloadDirectory: () => {},
+      removeEntry(...args) {
+        calls.push(args)
+        return { removed: true, localFileDeleted: true, localFileError: '' }
+      },
+    },
+  })
+
+  const result = await services.transfers.remove('transfer-1', {
+    deleteLocalFile: true,
+    destPath: 'C:\\secret\\file.bin',
+  })
+
+  assert.deepStrictEqual(result, {
+    ok: true,
+    value: { removed: true, localFileDeleted: true, localFileError: '' },
+  })
+  assert.deepStrictEqual(calls, [['transfer-1', { deleteLocalFile: true }]])
+  assert.equal(JSON.stringify(result).includes('C:\\secret'), false)
+})
+
+test('transfer removal treats truthy non-booleans as a record-only delete and preserves safe timeout reasons', async () => {
+  const calls = []
+  const services = buildTestServices({
+    transferManager: {
+      listSnapshots: () => [],
+      downloadUrl: () => '',
+      uploadFile: () => '',
+      pause: () => {},
+      resume: () => {},
+      cancel: () => {},
+      clearFinished: () => ({ cleared: 0 }),
+      snapshot: () => ({}),
+      setDownloadDirectory: () => {},
+      removeEntry(...args) {
+        calls.push(args)
+        return args[0] === 'slow'
+          ? { removed: false, reason: 'transfer did not stop in time' }
+          : { removed: true, localFileDeleted: false, localFileError: '' }
+      },
+    },
+  })
+
+  assert.deepStrictEqual(await services.transfers.remove('record-only', { deleteLocalFile: 'false' }), {
+    ok: true,
+    value: { removed: true, localFileDeleted: false, localFileError: '' },
+  })
+  assert.deepStrictEqual(await services.transfers.remove('slow', { deleteLocalFile: true }), {
+    ok: false,
+    reason: 'transfer did not stop in time',
+  })
+  assert.deepStrictEqual(calls, [
+    ['record-only', { deleteLocalFile: false }],
+    ['slow', { deleteLocalFile: true }],
+  ])
 })
 
 test('default transfer manager uses only the explicitly injected data transport', async () => {

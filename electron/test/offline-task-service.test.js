@@ -125,3 +125,30 @@ test('active task reads delegate to the constrained client method without caller
   })
   assert.deepStrictEqual(calls, [[]])
 })
+
+test('linked cloud-file deletion invalidates the drive index only after a successful opt-in delete', async () => {
+  let stale = 0
+  const calls = []
+  const service = new OfflineTaskService({
+    auth: { authEpoch: 1 },
+    client: {
+      async deleteTask(...args) {
+        calls.push(args)
+        if (args[0] === 'fails') throw new Error('provider rejected deletion')
+        return { deleted: 1 }
+      },
+    },
+    markStale: () => { stale += 1 },
+  })
+
+  await service.deleteTask('record-only', { deleteFiles: false })
+  await service.deleteTask('linked-file', { deleteFiles: true })
+  await assert.rejects(() => service.deleteTask('fails', { deleteFiles: true }), /provider rejected deletion/)
+
+  assert.deepStrictEqual(calls, [
+    ['record-only', { deleteFiles: false }],
+    ['linked-file', { deleteFiles: true }],
+    ['fails', { deleteFiles: true }],
+  ])
+  assert.strictEqual(stale, 1)
+})

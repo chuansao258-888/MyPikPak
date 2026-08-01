@@ -418,7 +418,10 @@ function buildServices(options = {}) {
       createLinks: bindResult((text, parentId) => offlineTasks.createLinks(text, parentId)),
       listTasks: bindResult(() => offlineTasks.listTasks()),
       listActiveTasks: bindResult(() => offlineTasks.listActiveTasks()),
-      deleteTask: bindResult((taskId) => offlineTasks.deleteTask(taskId)),
+      deleteTask: bindResult((taskId, options) =>
+        // This is a destructive opt-in crossing the renderer/Main boundary.
+        // Truthy values such as the string "false" must never widen it.
+        offlineTasks.deleteTask(taskId, { deleteFiles: !!(options && options.deleteCloudFile === true) })),
       clearTasks: bindResult(() => offlineTasks.clearTasks()),
     },
     search: {
@@ -456,6 +459,27 @@ function buildServices(options = {}) {
         return transferManager.snapshot(id)
       }),
       clearFinished: bindResult(() => transferManager.clearFinished()),
+      // Takes a transfer id only. The path it deletes is resolved inside the
+      // manager from that entry, so the renderer never sends or receives one.
+      remove: bindResult(async (id, options) => {
+        if (typeof transferManager.removeEntry !== 'function') {
+          throw new Error('transfer record could not be removed')
+        }
+        const result = await transferManager.removeEntry(id, {
+          // As above, only the literal boolean true authorizes a local unlink.
+          deleteLocalFile: !!(options && options.deleteLocalFile === true),
+        })
+        if (!result || !result.removed) {
+          throw new Error(result && result.reason === 'transfer did not stop in time'
+            ? result.reason
+            : 'transfer record could not be removed')
+        }
+        return {
+          removed: true,
+          localFileDeleted: !!result.localFileDeleted,
+          localFileError: String(result.localFileError || ''),
+        }
+      }),
       setDownloadDirectory: bindResult((dirPath) => {
         if (typeof settings.setDownloadPath === 'function') settings.setDownloadPath(dirPath || '')
         transferManager.setDownloadDirectory(dirPath || '')

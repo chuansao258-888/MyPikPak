@@ -222,8 +222,43 @@ test('settings service routes have renderer IPC entry points', () => {
 
 test('smoke login load is marked so saved-session redirect stays disabled', () => {
   const js = readRepo('main', 'index.js')
-  assert.match(js, /process\.argv\.includes\('--smoke'\) \? \{ smoke: '1' \} : null/)
-  assert.match(js, /rendererUrl\(`\$\{page\}\.html`, query\)/)
+  assert.match(js, /const smoke = process\.argv\.includes\('--smoke'\)/)
+  assert.match(js, /rendererUrl\(`\$\{page\}\.html`, smoke \? \{ smoke: '1' \} : null\)/)
+})
+
+test('the smoke failure tracker is installed before the page starts loading', () => {
+  const js = readRepo('main', 'index.js')
+  const install = js.indexOf('installSmokeFailureTracker(win)')
+  const load = js.indexOf('win.loadURL(')
+  assert.ok(install > 0 && load > 0, 'both the tracker install and loadURL must exist')
+  // A tracker installed after loadURL misses parse-time and preload failures.
+  assert.ok(install < load, 'installSmokeFailureTracker must run before loadURL')
+})
+
+test('smoke treats only the Electron error severity as a failure so warnings do not fail a run', () => {
+  const js = readRepo('main', 'index.js')
+  assert.match(js, /details\.level === 'error'/)
+  assert.doesNotMatch(js, /level >= 2/)
+})
+
+test('smoke records renderer failures instead of silently swallowing them', () => {
+  const js = readRepo('main', 'index.js')
+  for (const event of ['did-fail-load', 'preload-error', 'render-process-gone']) {
+    assert.match(js, new RegExp(`'${event}'`))
+  }
+  assert.match(js, /const recordFatal = \(kind, detail\) => \{[\s\S]*finishSmoke\(win\)/)
+  assert.match(js, /if \(!win \|\| win\._pikpakSmokeFinishScheduled\) return/)
+  // The old `.catch(() => {})` is what let a broken run exit zero.
+  assert.doesNotMatch(js, /\.catch\(\(\) => \{\}\), 600\)/)
+  // app.quit() alone drops the code, so the verdict is forced on will-quit.
+  assert.match(js, /app\.once\('will-quit', \(\) => app\.exit\(code\)\)/)
+})
+
+test('smoke diagnostics redact error details and do not log the local screenshot path', () => {
+  const js = readRepo('main', 'index.js')
+  assert.match(js, /sanitizeErrorReason\(detail, 'renderer error'\)/)
+  assert.match(js, /SMOKE:shot=written/)
+  assert.doesNotMatch(js, /SMOKE:shot=\$\{shot\}/)
 })
 
 
@@ -318,12 +353,21 @@ test('local transfer controls avoid page busy and resynchronize the projection',
   assert.match(html, /<script src="transfer-control\.js"><\/script>[\s\S]*<script src="bridge\.js"><\/script>/)
   assert.match(js, /createTransferControlRunner\(\{[\s\S]*transferProjection\.synchronize\(\)/)
   assert.match(handler, /transferControlRunner\.run\(method, item\.id, message\)/)
-  assert.match(handler, /transferControlRunner\.run\('cancel', cancel\.dataset\.transferCancel/)
-  assert.doesNotMatch(handler, /runMutation|setBusy/)
+  // Cancel still routes through the control runner; it is now gated on a confirm.
+  assert.match(handler, /transferControlRunner\.run\('cancel', id, '已取消传输'\)/)
+  assert.doesNotMatch(handler, /setBusy/)
   assert.match(js, /transferControlRunner\.isPending\(t\.id\)/)
   assert.match(js, /disabled aria-busy="true"/)
   assert.match(js, /transferControlRunner\.hasPending\(\)/)
   assert.match(js, /状态刷新失败/)
+})
+
+test('transfer record deletion reports a completed mutation even when its refresh fails', () => {
+  const js = read('bridge.js')
+  const fn = js.slice(js.indexOf('async function removeTransferRecord'), js.indexOf('function renderTransfers'))
+  assert.match(fn, /const res = await invoke\('transfers', 'remove', id, \{ deleteLocalFile \}\)/)
+  assert.match(fn, /try \{[\s\S]*transferProjection\.synchronize\(\)[\s\S]*\} catch \(err\) \{[\s\S]*状态刷新失败/)
+  assert.match(fn, /toast\(message, !value\.localFileError\)/)
 })
 
 test('workspace download uses the PikPakClient string URL contract', () => {

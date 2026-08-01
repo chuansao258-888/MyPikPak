@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, protocol } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { registerIpc, disposeServices } = require('./ipc')
+const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pikpak',
@@ -36,9 +37,42 @@ function createWindow() {
   const pageArg = process.argv.find((arg) => arg.startsWith('--page='))
   const page = pageArg ? pageArg.slice('--page='.length) : 'login'
   win._pikpakSmokePage = page
-  const query = process.argv.includes('--smoke') ? { smoke: '1' } : null
-  win.loadURL(rendererUrl(`${page}.html`, query))
+  const smoke = process.argv.includes('--smoke')
+  // Must be installed before loadURL, otherwise a failure during initial parse
+  // or preload never reaches the tracker and the run reports success.
+  if (smoke) installSmokeFailureTracker(win)
+  win.loadURL(rendererUrl(`${page}.html`, smoke ? { smoke: '1' } : null))
   return win
+}
+
+function installSmokeFailureTracker(win) {
+  const failures = []
+  win._pikpakSmokeFailures = failures
+  const record = (kind, detail) => {
+    const safeDetail = sanitizeErrorReason(detail, 'renderer error')
+    failures.push(`${kind}:${safeDetail}`)
+    smokeLine(`SMOKE:error=${kind}:${safeDetail}`)
+  }
+  const recordFatal = (kind, detail) => {
+    record(kind, detail)
+    // A failed initial navigation or destroyed renderer never reaches
+    // did-finish-load, so it needs to own smoke completion as well.
+    finishSmoke(win)
+  }
+  win.webContents.on('console-message', (details) => {
+    // Electron 42 supplies a typed event object. Only an `error` severity is a
+    // smoke failure; warnings are diagnostic and must not flip the exit code.
+    if (details && details.level === 'error') record('console', details.message)
+  })
+  win.webContents.on('did-fail-load', (_event, code, description) => {
+    recordFatal('did-fail-load', `${code} ${description}`)
+  })
+  win.webContents.on('preload-error', (_event, preloadPath, error) => {
+    recordFatal('preload-error', error && error.message ? error.message : String(error))
+  })
+  win.webContents.on('render-process-gone', (_event, details) => {
+    recordFatal('render-process-gone', (details && details.reason) || 'unknown')
+  })
 }
 
 function rendererUrl(file, query) {
@@ -98,17 +132,46 @@ function mimeType(filePath) {
 // generated video frame through the player IPC path.
 function runSmoke(win) {
   win.show()
-  win.webContents.on('console-message', (_e, level, message) => {
-    if (level >= 2) console.log(`renderer error: ${message}`)
-  })
   // Wait for the compositor to actually paint a frame, not just parse the
   // DOM, otherwise capturePage() can fail with UnknownVizError.
   win.webContents.on('did-finish-load', () => {
-    setTimeout(() => smokeProbe(win, {
-      probeServices: process.argv.includes('--probe'),
-      probePlayer: process.argv.includes('--player-probe'),
-    }).catch(() => {}), 600)
+    setTimeout(() => {
+      smokeProbe(win, {
+        probeServices: process.argv.includes('--probe'),
+        probePlayer: process.argv.includes('--player-probe'),
+      }).catch((err) => {
+        // A swallowed rejection here is what previously let a broken smoke run
+        // exit zero. Record it instead.
+        smokeFail(win, `probe:${err && err.message ? err.message : err}`)
+        finishSmoke(win)
+      })
+    }, 600)
   })
+}
+
+function smokeFail(win, detail) {
+  const safeDetail = sanitizeErrorReason(detail, 'smoke probe failed')
+  const failures = (win && win._pikpakSmokeFailures) || []
+  failures.push(safeDetail)
+  if (win) win._pikpakSmokeFailures = failures
+  smokeLine(`SMOKE:error=${safeDetail}`)
+}
+
+// Errors can still arrive after the probe body finishes, so settle briefly
+// before freezing the verdict.
+function finishSmoke(win, settleMs = 150) {
+  if (!win || win._pikpakSmokeFinishScheduled) return
+  win._pikpakSmokeFinishScheduled = true
+  setTimeout(() => {
+    const failures = (win && win._pikpakSmokeFailures) || []
+    const code = failures.length ? 1 : 0
+    if (code) smokeLine(`SMOKE:fail=${failures.length} renderer error(s)`)
+    else smokeLine('SMOKE:ok')
+    // app.quit() alone loses the code, so force it on will-quit. Registering
+    // before quit keeps before-quit (disposeServices) in the sequence.
+    app.once('will-quit', () => app.exit(code))
+    app.quit()
+  }, settleMs)
 }
 
 async function smokeProbe(win, options = {}) {
@@ -224,12 +287,12 @@ async function smokeProbe(win, options = {}) {
     const img = await captureWhenReady(win)
     fs.mkdirSync(path.dirname(shot), { recursive: true })
     fs.writeFileSync(shot, img.toPNG())
-    smokeLine(`SMOKE:shot=${shot}`)
-    smokeLine('SMOKE:ok')
+    // The output path is local-only and need not be copied into terminal logs.
+    smokeLine('SMOKE:shot=written')
   } catch (err) {
-    smokeLine(`SMOKE:fail=${err && err.message ? err.message : err}`)
+    smokeFail(win, `probe:${err && err.message ? err.message : err}`)
   } finally {
-    app.quit()
+    finishSmoke(win)
   }
 }
 

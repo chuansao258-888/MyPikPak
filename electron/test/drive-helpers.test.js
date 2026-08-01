@@ -305,13 +305,35 @@ test('folder-create response parser accepts only a bounded file id', () => {
   }
 })
 
-test('task deletion always preserves cloud files', () => {
+test('task deletion preserves cloud files unless the caller opts in', () => {
   const del = h.buildDeleteTaskRequest(['task id/1', 'task-2'])
   assert.strictEqual(del.method, 'DELETE')
   const url = new URL(del.url)
   assert.strictEqual(url.pathname, '/drive/v1/tasks')
   assert.deepStrictEqual(url.searchParams.getAll('task_ids'), ['task id/1', 'task-2'])
   assert.strictEqual(url.searchParams.get('delete_files'), 'false')
+})
+
+test('omitting options produces a byte-identical request to the previous contract', () => {
+  // delete_files lives in the query string, never in the body.
+  const before = h.buildDeleteTaskRequest(['task-1'])
+  assert.strictEqual(before.body, '')
+  assert.strictEqual(
+    before.url,
+    h.buildDeleteTaskRequest(['task-1'], {}).url
+  )
+  assert.strictEqual(before.url, h.buildDeleteTaskRequest(['task-1'], { deleteFiles: false }).url)
+})
+
+test('only an explicit true opts into cloud file deletion', () => {
+  const deleteFiles = (options) =>
+    new URL(h.buildDeleteTaskRequest(['task-1'], options).url).searchParams.get('delete_files')
+  assert.strictEqual(deleteFiles({ deleteFiles: true }), 'true')
+  // Anything truthy-but-not-true must not widen the delete.
+  assert.strictEqual(deleteFiles({ deleteFiles: 'true' }), 'false')
+  assert.strictEqual(deleteFiles({ deleteFiles: 1 }), 'false')
+  assert.strictEqual(deleteFiles({ deleteFiles: undefined }), 'false')
+  assert.strictEqual(deleteFiles(undefined), 'false')
 })
 
 test('offline create response exposes only task and file identifiers', () => {

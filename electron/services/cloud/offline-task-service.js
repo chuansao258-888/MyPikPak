@@ -128,8 +128,13 @@ class OfflineTaskService {
     return this._client.listActiveTasks()
   }
 
-  deleteTask(taskId) {
-    return this._client.deleteTask(taskId)
+  async deleteTask(taskId, options = {}) {
+    const result = await this._client.deleteTask(taskId, options)
+    // Removing only a task record leaves the drive index intact. An explicit
+    // linked-file delete changes drive contents, so make the index owner
+    // refresh rather than letting Recent/Starred continue to show it.
+    if (options && options.deleteFiles === true) this._markStale()
+    return result
   }
 
   clearTasks() {
