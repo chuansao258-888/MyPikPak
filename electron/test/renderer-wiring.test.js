@@ -161,8 +161,9 @@ test('settings.html persists preferences and settings actions through IPC', () =
   assert.match(html, /data-setting="theme"/)
   assert.match(html, /data-setting="downloadConcurrency"/)
   assert.match(html, /data-setting="defaultQuality"/)
-  assert.match(html, /data-setting="autoSync"/)
-  assert.match(html, /data-setting="hideSharedFilenames"/)
+  assert.match(html, /data-setting="notifyDownloadComplete"/)
+  assert.match(html, /data-setting="notifyCloudFail"/)
+  assert.doesNotMatch(html, /data-setting="(?:autoSync|syncWifiOnly|hideSharedFilenames|encryptOfflineTasks)"/)
   assert.match(html, /id="downloadPathText"/)
   assert.match(html, /id="cacheMeter"/)
   assert.match(html, /id="versionText"/)
@@ -637,7 +638,7 @@ test('breadcrumb collapse keeps its full target without a persistent box', () =>
 
 test('desktop windows do not expose Electron default application menus', () => {
   const main = readRepo('main', 'index.js')
-  assert.match(main, /const \{ app, BrowserWindow, Menu, protocol \} = require\('electron'\)/)
+  assert.match(main, /const \{ app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol \} = require\('electron'\)/)
   assert.match(main, /Menu\.setApplicationMenu\(null\)/)
 })
 

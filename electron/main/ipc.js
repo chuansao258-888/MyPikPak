@@ -14,6 +14,7 @@ const { CaptchaCoordinator } = require('./captcha-coordinator')
 
 let services = null
 let disposePromise = null
+let runtimeOptions = {}
 
 const MAIN_ONLY_AUTH_METHODS = new Set([
   'startGoogleLogin',
@@ -45,6 +46,7 @@ function getServices() {
         }
       },
       onTransferMessage: (message) => broadcastTransferMessage(BrowserWindow.getAllWindows(), message),
+      onNotification: runtimeOptions.onNotification,
       onPlayerEvent: (event) => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (!win.isDestroyed()) win.webContents.send('pikpak:player-event', event)
@@ -58,7 +60,8 @@ function getServices() {
 // Generic RPC router: renderer invokes (module, method, ...args) and always
 // gets a structured { ok, ... } response. Unknown routes and thrown errors
 // are normalized here so the renderer never sees a raw rejection.
-function registerIpc() {
+function registerIpc(options = {}) {
+  runtimeOptions = options || {}
   const mediaPlayerOwner = createMediaPlayerOwnerTracker()
   ipcMain.handle('pikpak:invoke', async (event, moduleName, methodName, ...args) => {
     const result = await dispatch(getServices(), moduleName, methodName, args)

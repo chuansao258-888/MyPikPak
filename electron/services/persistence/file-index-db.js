@@ -9,6 +9,15 @@ function defaultPath() {
   return path.join(appDataRoot(), 'fileindex.db')
 }
 
+function fileBytes(filePath) {
+  try {
+    const stat = fs.statSync(filePath)
+    return stat.isFile() ? stat.size : 0
+  } catch {
+    return 0
+  }
+}
+
 function escapedLikePattern(keywords) {
   let pattern = '%'
   for (const ch of String(keywords || '')) {
@@ -149,8 +158,29 @@ class FileIndexDb {
 
   clear() {
     this.open()
-    this._db.prepare('DELETE FROM files').run()
+    try {
+      this._db.prepare('DELETE FROM files').run()
+      this._db.pragma('wal_checkpoint(TRUNCATE)')
+      this._db.exec('VACUUM')
+    } catch {
+      // A failed VACUUM can leave an open handle or sidecar behind. Rebuild
+      // only this database and its exact SQLite companions; never sweep a
+      // directory by suffix.
+      this.close()
+      for (const file of [this._dbPath, `${this._dbPath}-wal`, `${this._dbPath}-shm`]) {
+        try { fs.unlinkSync(file) } catch (error) {
+          if (!error || error.code !== 'ENOENT') throw error
+        }
+      }
+      this.open()
+    }
     return true
+  }
+
+  cacheStats() {
+    const indexBytes = [this._dbPath, `${this._dbPath}-wal`, `${this._dbPath}-shm`]
+      .reduce((total, file) => total + fileBytes(file), 0)
+    return { indexBytes, thumbnailBytes: 0, totalBytes: indexBytes }
   }
 
   searchStatus(accountScope) {

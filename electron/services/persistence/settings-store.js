@@ -13,7 +13,12 @@ const DEFAULT_PREFERENCES = {
   startupPage: 'files',
   minimizeToTray: true,
   downloadConcurrency: 3,
-  downloadCompleteNotification: true,
+  notifyDownloadComplete: true,
+  notifyDownloadFail: true,
+  notifyUploadComplete: true,
+  notifyUploadFail: true,
+  notifyCloudComplete: true,
+  notifyCloudFail: true,
   askDownloadPath: true,
   downloadSpeedLimit: 'none',
   downloadLimitOnWifiOnly: false,
@@ -21,10 +26,6 @@ const DEFAULT_PREFERENCES = {
   defaultSubtitle: 'zh-CN',
   autoPlayNext: true,
   hardwareAcceleration: true,
-  autoSync: true,
-  syncWifiOnly: false,
-  hideSharedFilenames: false,
-  encryptOfflineTasks: true,
 }
 
 const PREFERENCE_TYPES = {
@@ -34,7 +35,12 @@ const PREFERENCE_TYPES = {
   startupPage: 'string',
   minimizeToTray: 'boolean',
   downloadConcurrency: 'number',
-  downloadCompleteNotification: 'boolean',
+  notifyDownloadComplete: 'boolean',
+  notifyDownloadFail: 'boolean',
+  notifyUploadComplete: 'boolean',
+  notifyUploadFail: 'boolean',
+  notifyCloudComplete: 'boolean',
+  notifyCloudFail: 'boolean',
   askDownloadPath: 'boolean',
   downloadSpeedLimit: 'string',
   downloadLimitOnWifiOnly: 'boolean',
@@ -42,15 +48,13 @@ const PREFERENCE_TYPES = {
   defaultSubtitle: 'string',
   autoPlayNext: 'boolean',
   hardwareAcceleration: 'boolean',
-  autoSync: 'boolean',
-  syncWifiOnly: 'boolean',
-  hideSharedFilenames: 'boolean',
-  encryptOfflineTasks: 'boolean',
 }
 
 const PREFERENCE_VALUES = {
   theme: new Set(['dark', 'light', 'system']),
+  startupPage: new Set(['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred']),
 }
+const LEGACY_NOTIFICATION_KEY = 'downloadCompleteNotification'
 
 class SettingsStore {
   constructor(filePath) {
@@ -87,8 +91,7 @@ class SettingsStore {
 
   preferences() {
     const data = this._read()
-    const saved = data.preferences && typeof data.preferences === 'object' ? data.preferences : {}
-    return normalizePreferences(saved)
+    return normalizePreferences(migratePreferences(data.preferences))
   }
 
   setPreference(key, value) {
@@ -97,7 +100,7 @@ class SettingsStore {
       throw new Error(`unknown setting: ${name}`)
     }
     const data = this._read()
-    const current = data.preferences && typeof data.preferences === 'object' ? data.preferences : {}
+    const current = normalizePreferences(migratePreferences(data.preferences))
     current[name] = normalizePreferenceValue(name, value)
     data.preferences = current
     this._write(data)
@@ -107,7 +110,7 @@ class SettingsStore {
   setPreferences(patch) {
     const updates = patch && typeof patch === 'object' ? patch : {}
     const data = this._read()
-    const current = data.preferences && typeof data.preferences === 'object' ? data.preferences : {}
+    const current = normalizePreferences(migratePreferences(data.preferences))
     for (const [key, value] of Object.entries(updates)) {
       if (!Object.prototype.hasOwnProperty.call(PREFERENCE_TYPES, key)) {
         throw new Error(`unknown setting: ${key}`)
@@ -131,8 +134,30 @@ class SettingsStore {
 
   _write(data) {
     fs.mkdirSync(path.dirname(this._filePath), { recursive: true })
-    fs.writeFileSync(this._filePath, JSON.stringify(data, null, 2), 'utf8')
+    fs.writeFileSync(this._filePath, JSON.stringify(canonicalData(data), null, 2), 'utf8')
   }
+}
+
+function migratePreferences(value) {
+  const saved = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {}
+  if (!Object.prototype.hasOwnProperty.call(saved, 'notifyDownloadComplete') &&
+      Object.prototype.hasOwnProperty.call(saved, LEGACY_NOTIFICATION_KEY)) {
+    saved.notifyDownloadComplete = saved[LEGACY_NOTIFICATION_KEY]
+  }
+  delete saved[LEGACY_NOTIFICATION_KEY]
+  return saved
+}
+
+function canonicalData(data) {
+  const source = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+  const out = {
+    preferences: normalizePreferences(migratePreferences(source.preferences)),
+  }
+  const deviceId = String(source.deviceId || '').trim()
+  const downloadPath = String(source.downloadPath || '')
+  if (deviceId) out.deviceId = deviceId
+  if (downloadPath) out.downloadPath = downloadPath
+  return out
 }
 
 function normalizePreferences(saved) {

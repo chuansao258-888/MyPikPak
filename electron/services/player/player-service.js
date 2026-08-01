@@ -65,7 +65,8 @@ class PlayerService extends EventEmitter {
     this._audioTracks = []
     this._audioSelectedId = null
     this._audioDelay = 0
-    this._hardwareAcceleration = true
+    this._defaultHardwareAcceleration = options.hardwareAcceleration !== false
+    this._hardwareAcceleration = this._defaultHardwareAcceleration
     this._tracksReady = false
     this._cloudSubtitleLoader = options.cloudSubtitleLoader || null
     this._cloudSubtitleGeneration = 0
@@ -400,6 +401,7 @@ class PlayerService extends EventEmitter {
     const value = !!enabled
     this._requireController().setHardwareAcceleration(value)
     this._hardwareAcceleration = value
+    this._defaultHardwareAcceleration = value
     this._emit({ type: 'hardware-acceleration', value })
     return this.snapshot()
   }
@@ -547,7 +549,7 @@ class PlayerService extends EventEmitter {
     this._subtitle = null
     this._audioSelectedId = null
     this._audioDelay = 0
-    this._hardwareAcceleration = true
+    this._hardwareAcceleration = this._defaultHardwareAcceleration
   }
 
   _restoreMediaState(controller) {

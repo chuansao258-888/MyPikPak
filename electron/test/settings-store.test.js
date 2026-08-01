@@ -37,17 +37,18 @@ test('SettingsStore persists typed preferences', () => {
   const first = store.setPreferences({
     theme: 'light',
     downloadConcurrency: '5',
-    autoSync: false,
+    notifyDownloadFail: false,
   })
 
   assert.strictEqual(first.theme, 'light')
   assert.strictEqual(first.downloadConcurrency, 5)
-  assert.strictEqual(first.autoSync, false)
+  assert.strictEqual(first.notifyDownloadFail, false)
 
   const loaded = new SettingsStore(file).preferences()
   assert.strictEqual(loaded.theme, 'light')
   assert.strictEqual(loaded.downloadConcurrency, 5)
-  assert.strictEqual(loaded.autoSync, false)
+  assert.strictEqual(loaded.notifyDownloadFail, false)
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(loaded, 'autoSync'), false)
   assert.strictEqual(loaded.minimizeToTray, true)
   assert.strictEqual(Object.prototype.hasOwnProperty.call(loaded, 'playHistoryClearedAt'), false)
 })

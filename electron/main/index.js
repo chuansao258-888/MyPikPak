@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Menu, protocol } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { registerIpc, disposeServices } = require('./ipc')
 const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
+const { SettingsStore } = require('../services/persistence/settings-store')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pikpak',
@@ -18,6 +19,57 @@ protocol.registerSchemesAsPrivileged([{
 // Entry point for the PikPak Electron client. The window loads the Open Design
 // login HTML while the preload exposes a narrow IPC bridge into Phase 1
 // services.
+let mainWindow = null
+let tray = null
+let shellSettings = null
+
+function minimizeToTrayEnabled() {
+  try {
+    if (!shellSettings) shellSettings = new SettingsStore()
+    return shellSettings.preferences().minimizeToTray !== false
+  } catch {
+    return true
+  }
+}
+
+function createTray() {
+  if (tray && !tray.isDestroyed()) return tray
+  const iconPath = path.join(__dirname, '..', 'build', 'icon.ico')
+  const icon = nativeImage.createFromPath(iconPath)
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
+  tray.setToolTip('PikPak')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '显示 PikPak', click: () => showMainWindow() },
+    { type: 'separator' },
+    { label: '退出', click: () => app.quit() },
+  ]))
+  tray.on('click', () => showMainWindow())
+  return tray
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createWindow()
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show()
+    mainWindow.focus()
+  }
+}
+
+function showDesktopNotification(message) {
+  if (!message || typeof Notification !== 'function') return
+  try {
+    const notification = new Notification({
+      title: String(message.title || 'PikPak').slice(0, 80),
+      body: String(message.body || '').slice(0, 240),
+    })
+    notification.show()
+  } catch {
+    /* Notifications are best effort and must not affect transfer state. */
+  }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -33,6 +85,14 @@ function createWindow() {
       sandbox: true,
     },
   })
+  mainWindow = win
+  win.on('close', (event) => {
+    if (!shutdownStarted && minimizeToTrayEnabled()) {
+      event.preventDefault()
+      win.hide()
+    }
+  })
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null })
 
   const pageArg = process.argv.find((arg) => arg.startsWith('--page='))
   const page = pageArg ? pageArg.slice('--page='.length) : 'login'
@@ -368,7 +428,8 @@ app.whenReady().then(() => {
     return
   }
   registerRendererProtocol()
-  registerIpc()
+  createTray()
+  registerIpc({ onNotification: showDesktopNotification })
   const win = createWindow()
   if (process.argv.includes('--smoke')) runSmoke(win)
 

@@ -1547,13 +1547,21 @@ if (typeof window !== 'undefined') (function () {
   async function setHardwareAcceleration(enabled) {
     const context = currentVideoContext()
     const previous = state.video.hardwareAcceleration
+    const next = !!enabled
+    let restarted = false
     $('#hardwareAcceleration').disabled = true
     try {
-      if (!await restartCurrentVideo({ hardwareAcceleration: !!enabled }, context)) return
-      state.video.hardwareAcceleration = !!enabled
-      $('#hardwareAcceleration').checked = !!enabled
+      if (!await restartCurrentVideo({ hardwareAcceleration: next }, context)) return
+      restarted = true
+      await checked(() => invoke('settings', 'set', 'hardwareAcceleration', next))
+      state.video.hardwareAcceleration = next
+      $('#hardwareAcceleration').checked = next
     } catch (error) {
       if (!isCurrentVideoContext(context)) return
+      if (restarted) {
+        try { await restartCurrentVideo({ hardwareAcceleration: previous }, context) } catch {}
+      }
+      try { await invoke('settings', 'set', 'hardwareAcceleration', previous) } catch {}
       state.video.hardwareAcceleration = previous
       $('#hardwareAcceleration').checked = previous
       reportControlError(error.message || String(error))

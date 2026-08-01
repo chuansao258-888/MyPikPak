@@ -29,6 +29,8 @@ const QRCode = require('qrcode')
 const SERVICE_REGISTRY_DISPOSE = Symbol('service-registry-dispose')
 const SERVICE_REGISTRY_CREATE_TORRENT = Symbol('service-registry-create-torrent')
 const SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION = Symbol('service-registry-queue-upload-selection')
+const UPDATE_RELEASE_URL = 'https://api.github.com/repos/chuansao258-888/MyPikPak/releases/latest'
+const UPDATE_TIMEOUT_MS = 15000
 
 const OFFICIAL_PAGES = Object.freeze({
   billing: 'https://mypikpak.com/drive/payment',
@@ -192,7 +194,10 @@ function buildServices(options = {}) {
         fetch: httpFetch,
       })
     : null)
-  const playerService = options.playerService || new PlayerService({ cloudSubtitleLoader })
+  const playerService = options.playerService || new PlayerService({
+    cloudSubtitleLoader,
+    hardwareAcceleration: initialPreferences.hardwareAcceleration,
+  })
   const playbackHistoryStore = options.playbackHistoryStore || new PlaybackHistoryStore()
   const playbackHistory = options.playbackHistoryObserver || new PlaybackHistoryObserver({
     store: playbackHistoryStore,
@@ -354,6 +359,61 @@ function buildServices(options = {}) {
     } catch {
       /* Plain Node tests and unsupported runtimes still persist the preference. */
     }
+  }
+
+  const notificationStates = new Map()
+  const notificationSink = typeof options.onNotification === 'function' ? options.onNotification : () => {}
+  const notificationName = (value) => {
+    const parts = String(value || '未命名文件').replace(/[\r\n]+/g, ' ').split(/[\\/]+/)
+    return (parts[parts.length - 1] || '未命名文件').slice(0, 160)
+  }
+  const notifyTransfer = (key, snapshot, result) => {
+    if (!snapshot || !key) return
+    let preferences = {}
+    try { preferences = settings.preferences() || {} } catch { return }
+    if (preferences[key] !== true) return
+    const name = notificationName(snapshot.name)
+    const outcome = result === 'failed' ? '失败' : '完成'
+    try {
+      notificationSink({
+        key,
+        title: `PikPak · ${outcome}`,
+        body: `${name}：${outcome}`,
+      })
+    } catch {
+      /* Desktop notification failures never change transfer outcome. */
+    }
+  }
+  if (typeof transferManager.on === 'function') {
+    const onNotificationFinished = (event) => {
+      const snapshot = event && event.id && typeof transferManager.snapshot === 'function'
+        ? transferManager.snapshot(event.id)
+        : null
+      const direction = event && event.direction
+      notifyTransfer(direction === 'up' ? 'notifyUploadComplete' : 'notifyDownloadComplete', snapshot, 'finished')
+    }
+    const onNotificationChanged = (_row, snapshot) => {
+      if (!snapshot || !snapshot.id) return
+      const previous = notificationStates.get(snapshot.id)
+      notificationStates.set(snapshot.id, snapshot.state)
+      if (snapshot.state === 'failed' && previous !== 'failed') {
+        notifyTransfer(snapshot.direction === 'up' ? 'notifyUploadFail' : 'notifyDownloadFail', snapshot, 'failed')
+      }
+    }
+    const onNotificationReset = () => notificationStates.clear()
+    transferManager.on('transferFinished', onNotificationFinished)
+    transferManager.on('entryChanged', onNotificationChanged)
+    transferManager.on('entriesReset', onNotificationReset)
+    cleanup.push(() => {
+      for (const [event, handler] of [
+        ['transferFinished', onNotificationFinished],
+        ['entryChanged', onNotificationChanged],
+        ['entriesReset', onNotificationReset],
+      ]) {
+        if (typeof transferManager.off === 'function') transferManager.off(event, handler)
+        else if (typeof transferManager.removeListener === 'function') transferManager.removeListener(event, handler)
+      }
+    })
   }
   if (initialPreferences && Object.prototype.hasOwnProperty.call(initialPreferences, 'theme')) {
     applyRuntimePreference('theme', initialPreferences.theme)
@@ -633,7 +693,9 @@ function buildServices(options = {}) {
       get: bindResult(() => ({
         preferences: typeof settings.preferences === 'function' ? settings.preferences() : {},
         downloadPath: typeof settings.downloadPath === 'function' ? settings.downloadPath() : '',
-        cacheBytes: 0,
+        cacheSize: typeof fileIndex.cacheStats === 'function'
+          ? fileIndex.cacheStats()
+          : { indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 },
         version: appVersion(),
       })),
       set: bindResult((key, value) => {
@@ -668,8 +730,13 @@ function buildServices(options = {}) {
       }),
       clearCache: bindResult(() => {
         if (fileIndex && typeof fileIndex.clear === 'function') fileIndex.clear()
-        return { cacheBytes: 0 }
+        return {
+          cacheSize: typeof fileIndex.cacheStats === 'function'
+            ? fileIndex.cacheStats()
+            : { indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 },
+        }
       }),
+      checkUpdate: bindResult(() => checkUpdate(httpFetch)),
       openOfficialPage: bindResult(async (pageKey) => {
         const url = OFFICIAL_PAGES[pageKey]
         if (!url) throw new Error('unknown official page')
@@ -721,6 +788,79 @@ async function disposeServiceRegistry(registry) {
   await registry[SERVICE_REGISTRY_DISPOSE]()
 }
 
+function checkUpdate(fetchImpl) {
+  if (typeof fetchImpl !== 'function') {
+    const error = new Error('更新检查不可用')
+    error.code = 'update_fetch_unavailable'
+    return Promise.reject(error)
+  }
+  return Promise.resolve().then(async () => {
+    let response
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    let timer = null
+    const timeoutError = new Error('更新检查失败：请求超时')
+    timeoutError.code = 'update_timeout'
+    try {
+      const request = fetchImpl(UPDATE_RELEASE_URL, {
+        method: 'GET',
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MyPikPak' },
+        ...(controller ? { signal: controller.signal } : {}),
+      })
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          if (controller) controller.abort()
+          reject(timeoutError)
+        }, UPDATE_TIMEOUT_MS)
+      })
+      response = await Promise.race([request, timeout])
+    } catch (caught) {
+      if (caught === timeoutError || (caught && caught.code === 'update_timeout') || (controller && controller.signal.aborted)) {
+        throw timeoutError
+      }
+      const error = new Error('更新检查失败：网络不可用')
+      error.code = 'update_network'
+      throw error
+    } finally {
+      if (timer !== null) clearTimeout(timer)
+    }
+    if (!response || !response.ok) {
+      const status = Number(response && response.status) || 0
+      const error = new Error(status === 429 ? '更新检查失败：请求过于频繁' : `更新检查失败：HTTP ${status || '未知'}`)
+      error.code = status === 429 ? 'update_rate_limited' : `update_http_${status || 'unknown'}`
+      throw error
+    }
+    let payload
+    try { payload = await response.json() } catch {
+      const error = new Error('更新检查失败：响应格式无效')
+      error.code = 'update_response_malformed'
+      throw error
+    }
+    const latest = String(payload && payload.tag_name || '').trim()
+    const releaseUrl = String(payload && (payload.html_url || payload.url) || '').trim()
+    if (!latest || !/^https:\/\/(?:www\.)?github\.com\/chuansao258-888\/MyPikPak\/releases\//i.test(releaseUrl)) {
+      const error = new Error('更新检查失败：响应缺少发布信息')
+      error.code = 'update_response_malformed'
+      throw error
+    }
+    const current = appVersion()
+    return { current, latest, releaseUrl, upToDate: compareVersions(current, latest) >= 0 }
+  })
+}
+
+function compareVersions(left, right) {
+  const parse = (value) => String(value || '').replace(/^v/i, '').split('.').map((part) => {
+    const match = String(part).match(/^\d+/)
+    return match ? Number(match[0]) : 0
+  })
+  const a = parse(left)
+  const b = parse(right)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const delta = (a[index] || 0) - (b[index] || 0)
+    if (delta) return delta
+  }
+  return 0
+}
+
 function appVersion() {
   try {
     return require('../package.json').version || '0.0.0'
@@ -736,4 +876,6 @@ module.exports = {
   OFFICIAL_PAGES,
   SERVICE_REGISTRY_CREATE_TORRENT,
   SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+  UPDATE_RELEASE_URL,
+  checkUpdate,
 }

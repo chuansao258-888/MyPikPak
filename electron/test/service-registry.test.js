@@ -1195,7 +1195,7 @@ test('default transfer manager uses only the explicitly injected data transport'
 test('settings service routes persist preferences and clear local cache', async () => {
   const calls = []
   const runtimePreferences = []
-  let prefs = { theme: 'dark', autoSync: true, downloadConcurrency: 3 }
+  let prefs = { theme: 'dark', notifyDownloadComplete: true, downloadConcurrency: 3 }
   let downloadPath = 'C:\\Downloads'
   const settingsStore = {
     deviceId: () => 'wdi10.abcdef0123456789abcdef0123456789',
@@ -1214,6 +1214,7 @@ test('settings service routes persist preferences and clear local cache', async 
   const fileIndex = {
     upsert() {},
     clear: () => calls.push(['clearCache']),
+    cacheStats: () => ({ indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 }),
   }
   const transferManager = {
     listSnapshots: () => [],
@@ -1240,19 +1241,19 @@ test('settings service routes persist preferences and clear local cache', async 
   assert.deepStrictEqual(await services.settings.get(), {
     ok: true,
     value: {
-      preferences: { theme: 'dark', autoSync: true, downloadConcurrency: 3 },
+      preferences: { theme: 'dark', notifyDownloadComplete: true, downloadConcurrency: 3 },
       downloadPath: 'C:\\Downloads',
-      cacheBytes: 0,
+      cacheSize: { indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 },
       version: '0.1.0',
     },
   })
   assert.deepStrictEqual(await services.settings.set('theme', 'light'), {
     ok: true,
-    value: { preferences: { theme: 'light', autoSync: true, downloadConcurrency: 3 } },
+    value: { preferences: { theme: 'light', notifyDownloadComplete: true, downloadConcurrency: 3 } },
   })
   assert.deepStrictEqual(await services.settings.set('downloadConcurrency', 5), {
     ok: true,
-    value: { preferences: { theme: 'light', autoSync: true, downloadConcurrency: 5 } },
+    value: { preferences: { theme: 'light', notifyDownloadComplete: true, downloadConcurrency: 5 } },
   })
   assert.deepStrictEqual(runtimePreferences, [
     ['theme', 'dark'],
@@ -1260,13 +1261,13 @@ test('settings service routes persist preferences and clear local cache', async 
     ['theme', 'light'],
     ['downloadConcurrency', 5],
   ])
-  assert.deepStrictEqual(await services.settings.setMany({ autoSync: false, downloadConcurrency: 1 }), {
+  assert.deepStrictEqual(await services.settings.setMany({ notifyDownloadFail: false, downloadConcurrency: 1 }), {
     ok: true,
-    value: { preferences: { theme: 'light', autoSync: false, downloadConcurrency: 1 } },
+    value: { preferences: { theme: 'light', notifyDownloadComplete: true, notifyDownloadFail: false, downloadConcurrency: 1 } },
   })
   assert.deepStrictEqual(await services.settings.clearCache(), {
     ok: true,
-    value: { cacheBytes: 0 },
+    value: { cacheSize: { indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 } },
   })
   assert.deepStrictEqual(calls, [
     ['setDownloadConcurrency', 3],

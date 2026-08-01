@@ -291,7 +291,12 @@
               <div class="row"><div class="lbl"><div class="t">默认下载路径</div><div class="d">离线任务完成后保存到本地</div></div><div class="val"><span class="hint" id="downloadPathText">未设置</span><button class="tbtn" id="downloadPathBtn">更改</button></div></div>
               <div class="row"><div class="lbl"><div class="t">下载前询问保存位置</div><div class="d">每次下载前确认目标目录，可在确认框中关闭</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="askDownloadPath" checked><span class="track"></span><span class="knob"></span></label></div></div>
               <div class="row"><div class="lbl"><div class="t">同时下载数</div><div class="d">并行任务数量，过多可能影响速度</div></div><div class="val"><select class="dd" data-setting="downloadConcurrency"><option value="1">1 个</option><option value="2">2 个</option><option value="3" selected>3 个</option><option value="5">5 个</option></select></div></div>
-              <div class="row"><div class="lbl"><div class="t">下载完成后通知</div><div class="d">系统通知 + 声音提示</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="downloadCompleteNotification" checked><span class="track"></span><span class="knob"></span></label></div>
+              <div class="row"><div class="lbl"><div class="t">下载完成后通知</div><div class="d">系统通知 + 声音提示</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyDownloadComplete" checked><span class="track"></span><span class="knob"></span></label></div>
+              <div class="row"><div class="lbl"><div class="t">下载失败后通知</div><div class="d">下载失败时显示系统通知</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyDownloadFail" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">上传完成后通知</div><div class="d">上传完成时显示系统通知</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyUploadComplete" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">上传失败后通知</div><div class="d">上传失败时显示系统通知</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyUploadFail" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">云任务完成后通知</div><div class="d">云任务完成时显示系统通知</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyCloudComplete" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t">云任务失败后通知</div><div class="d">云任务失败时显示系统通知</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyCloudFail" checked><span class="track"></span><span class="knob"></span></label></div></div>
             </div>
 
             <div class="sec-title">速度限制</div>
@@ -320,9 +325,7 @@
             <div class="p-desc">本地文件夹与云端的双向同步。</div>
 
             <div class="group">
-              <div class="row"><div class="lbl"><div class="t">自动同步</div><div class="d">文件变动后自动上传到云盘</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="autoSync" checked><span class="track"></span><span class="knob"></span></label></div></div>
               <div class="row"><div class="lbl"><div class="t">同步文件夹</div><div class="d">同步引擎暂未接入</div></div><div class="val"><span class="hint">0 个文件夹</span><button class="tbtn" id="syncFoldersBtn" data-unavailable>管理</button></div></div>
-              <div class="row"><div class="lbl"><div class="t">仅 Wi-Fi 同步</div><div class="d">移动网络下不同步大文件</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="syncWifiOnly"><span class="track"></span><span class="knob"></span></label></div>
             </div>
           </section>
 
@@ -333,14 +336,13 @@
 
             <div class="sec-title">缓存</div>
             <div class="group">
-              <div class="row"><div class="lbl"><div class="t">缓存占用</div><div class="d">本地文件索引与临时缓存</div></div><div class="val"><div class="meter warn"><i id="cacheMeter" style="width:0%"></i></div><span class="hint" id="cacheSizeText">0 B</span><button class="tbtn accent" id="clearCacheBtn">清除缓存</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">缓存占用</div><div class="d">SQLite 索引及其 -wal/-shm 文件</div></div><div class="val"><div class="meter warn"><i id="cacheMeter" style="width:0%"></i></div><span class="hint" id="cacheSizeText">0 B</span><button class="tbtn accent" id="clearCacheBtn">清除缓存</button></div></div>
               <div class="row"><div class="lbl"><div class="t">播放记录</div><div class="d" id="playHistoryStatus">保留最近观看的进度与历史</div></div><div class="val"><button class="tbtn danger" id="clearHistoryBtn">清除记录</button></div></div>
             </div>
 
             <div class="sec-title">隐私</div>
             <div class="group">
-              <div class="row"><div class="lbl"><div class="t">隐藏文件名预览</div><div class="d">在分享链接中隐藏文件名</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="hideSharedFilenames"><span class="track"></span><span class="knob"></span></label></div></div>
-              <div class="row"><div class="lbl"><div class="t">加密离线任务</div><div class="d">仅你本人可见任务内容</div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="encryptOfflineTasks" checked><span class="track"></span><span class="knob"></span></label></div>
+              <div class="row"><div class="lbl"><div class="t">缓存说明</div><div class="d">缩略图使用远程 URL，本地仅统计可重建的 SQLite 索引</div></div><div class="val"><span class="hint">仅 SQLite</span></div></div>
             </div>
           </section>
 
@@ -356,7 +358,7 @@
 
             <div class="group" style="margin-top:18px">
               <div class="row"><div class="lbl"><div class="t">版本号</div></div><div class="val"><span class="version" id="versionText">—</span></div></div>
-              <div class="row"><div class="lbl"><div class="t">检查更新</div><div class="d" id="updateStatus">已是最新版本</div></div><div class="val"><button class="tbtn" id="checkUpdateBtn">立即检查</button></div></div>
+              <div class="row"><div class="lbl"><div class="t">检查更新</div><div class="d" id="updateStatus">尚未检查</div><a id="updateLink" class="d" href="#" target="_blank" rel="noreferrer" hidden>查看发行说明</a></div><div class="val"><button class="tbtn" id="checkUpdateBtn">立即检查</button></div></div>
               <div class="row"><div class="lbl"><div class="t">用户协议</div><div class="d">在浏览器打开官方用户协议</div></div><div class="val"><button class="tbtn" id="agreementBtn" data-official-page="userAgreement">查看</button></div></div>
               <div class="row"><div class="lbl"><div class="t">隐私政策</div><div class="d">在浏览器打开官方隐私政策</div></div><div class="val"><button class="tbtn" id="privacyPolicyBtn" data-official-page="privacyPolicy">查看</button></div></div>
             </div>
@@ -519,8 +521,9 @@
       function updateDownloadPath(path){
         text('downloadPathText', path || '未设置');
       }
-      function updateCache(bytes){
-        var n = Math.max(0, Number(bytes) || 0);
+      function updateCache(cache){
+        var value = cache && typeof cache === 'object' ? cache.totalBytes : cache;
+        var n = Math.max(0, Number(value) || 0);
         text('cacheSizeText', formatBytes(n));
         var meter = document.getElementById('cacheMeter');
         if(meter) meter.style.width = n > 0 ? '12%' : '0%';
@@ -568,7 +571,7 @@
         var clearCache = document.getElementById('clearCacheBtn');
         if(clearCache) clearCache.addEventListener('click', function(){
           checked('settings','clearCache').then(function(out){
-            updateCache(out.cacheBytes || 0);
+            updateCache(out.cacheSize || 0);
             toast('缓存已清除', true);
           }).catch(function(err){ toast(err.message || String(err), false); });
         });
@@ -590,8 +593,18 @@
         });
         var checkUpdate = document.getElementById('checkUpdateBtn');
         if(checkUpdate) checkUpdate.addEventListener('click', function(){
-          text('updateStatus', '已是最新版本 · 刚刚检查');
-          toast('已是最新版本', true);
+          checkUpdate.disabled = true;
+          text('updateStatus', '正在检查…');
+          var link = document.getElementById('updateLink');
+          if(link) link.hidden = true;
+          checked('settings','checkUpdate').then(function(result){
+            text('updateStatus', result.upToDate ? '已是最新版本 · 刚刚检查' : ('有新版本：' + result.latest));
+            if(link && result.releaseUrl){ link.href = result.releaseUrl; link.hidden = false; }
+            toast(result.upToDate ? '已是最新版本' : '发现新版本', true);
+          }).catch(function(err){
+            text('updateStatus', err.message || '更新检查失败');
+            toast(err.message || '更新检查失败', false);
+          }).finally(function(){ checkUpdate.disabled = false; });
         });
         Array.prototype.forEach.call(document.querySelectorAll('[data-official-page]'), function(btn){
           btn.addEventListener('click', function(e){
@@ -613,7 +626,7 @@
         return checked('settings','get').then(function(out){
           applyPreferences(out.preferences || {});
           updateDownloadPath(out.downloadPath || '');
-          updateCache(out.cacheBytes || 0);
+          updateCache(out.cacheSize || 0);
           text('versionText', out.version || '0.0.0');
         }).catch(function(err){ toast(err.message || String(err), false); });
       }
