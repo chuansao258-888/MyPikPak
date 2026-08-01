@@ -17,6 +17,8 @@
     "prepare:mpv": "npm run fetch:mpv && npm run build:mpv && npm run verify:mpv-package",
     "verify:live:phase1": "node tools/live-phase1.js",
     "verify:live:phase2": "node tools/run-electron.js --live-phase2",
+    "verify:endpoints": "node tools/verify-endpoints.js --dry-run",
+    "check:endpoint-matrix": "node tools/check-endpoint-matrix.js --plan ../docs/plans/official-parity-phase00.md --matrix ../docs/plans/official-parity-endpoints.md",
     "rebuild:electron-deps": "electron-builder install-app-deps && electron-rebuild -f -w better-sqlite3 -v 42.5.0",
     "rebuild:node-deps": "npm rebuild better-sqlite3",
     "pack": "node tools/package-electron.js pack",
