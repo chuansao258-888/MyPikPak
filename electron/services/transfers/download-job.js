@@ -95,6 +95,24 @@ function bodyChunk(value) {
   return Buffer.from(value)
 }
 
+// Expiry gets one re-signing attempt first, because rotating hosts with a dead
+// signature is pointless. Once that refresh has happened the signature is valid
+// again, so ordinary CDN failover is allowed to continue from there.
+function expiredLinkError(status) {
+  const error = new Error(`HTTP ${status}`)
+  error.urlExpired = true
+  return error
+}
+
+// Deliberately fixed text: a resolver error must never carry a signed URL or
+// provider payload into the transfer record or a log line.
+function refreshFailedError(cause) {
+  const error = new Error('download link could not be refreshed')
+  error.noFailover = true
+  if (cause && cause.code) error.code = cause.code
+  return error
+}
+
 function localIoError(error) {
   const value = error instanceof Error ? error : new Error(String(error))
   value.noFailover = true
@@ -118,6 +136,18 @@ class DownloadJob extends EventEmitter {
     this.renameFile = typeof options.renameFile === 'function'
       ? options.renameFile
       : fs.renameSync.bind(fs)
+    // PikPak direct links are time limited. Without a resolver the job can only
+    // ever reuse the URL it was constructed with, which is why a paused or
+    // retried download used to die on an expired link.
+    this.resolveUrl = typeof options.resolveUrl === 'function' ? options.resolveUrl : null
+    // -1, not 0: `start()` normalises a missing attempt to 0, so a 0 sentinel
+    // would read as "already used" and disable refreshing entirely.
+    this.expiredRetryAttempt = -1
+    this.refreshedAttempt = -1
+    // The caller resolved this link immediately before queueing, so the first
+    // connection reuses it. Everything afterwards -- a resume, a retry, an
+    // expiry -- may be running long after that signature was minted.
+    this.linkIsFresh = true
     this.failoverUrls = buildFailoverUrls(this.url)
     this.failoverIndex = 0
     this.resumeOffset = 0
@@ -214,6 +244,8 @@ class DownloadJob extends EventEmitter {
     let failure = null
     try {
       await this.makeDirectory(path.dirname(this.destPath), { recursive: true })
+      await this._refreshUrl(attempt)
+      if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
       this.resumeOffset = this.existingPartSize()
       this.done = this.resumeOffset
       const request = this.buildResumeRequest()
@@ -237,6 +269,7 @@ class DownloadJob extends EventEmitter {
           throw new Error('download range not satisfiable')
         }
       } else {
+        if (res.status === 403 || res.status === 410) throw expiredLinkError(res.status)
         if (res.status >= 500) throw new Error(`HTTP ${res.status}`)
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         if (res.status !== 200 && res.status !== 206) throw new Error(`unsupported download status ${res.status}`)
@@ -331,6 +364,11 @@ class DownloadJob extends EventEmitter {
         // Cancellation is already authoritative in TransferManager.
       } else if (controller.signal.aborted || (failure && failure.name === 'AbortError')) {
         if (this.paused && !this.restartRequested) this.emit('paused', attempt)
+      } else if (failure.urlExpired && this._claimExpiredRetry(attempt)) {
+        // The next pass re-resolves the link before connecting, so one retry is
+        // enough; a second expiry on the same attempt is a real failure.
+        retry = true
+        this.emit('phase', 'retrying', attempt)
       } else if (!failure.noFailover && this._rotateFailover()) {
         retry = true
         this.emit('phase', 'retrying', attempt)
@@ -376,6 +414,43 @@ class DownloadJob extends EventEmitter {
       }
       written += bytesWritten
     }
+  }
+
+  // Re-resolve the signed link. Failure here is never worth trying CDN
+  // failover for: every candidate carries the same expired signature.
+  async _refreshUrl(attempt) {
+    if (!this.resolveUrl || !this.fileId) return false
+    if (this.linkIsFresh) {
+      this.linkIsFresh = false
+      return false
+    }
+    // At most one re-signing per attempt. Refreshing every round would reset
+    // the failover cursor each time and retry the same host forever.
+    if (this.refreshedAttempt === attempt) return false
+    this.refreshedAttempt = attempt
+    let next
+    try {
+      next = await this.resolveUrl(this.fileId)
+    } catch (error) {
+      throw refreshFailedError(error)
+    }
+    let parsed
+    try {
+      parsed = new URL(String(next || ''))
+    } catch {
+      throw refreshFailedError(new Error('resolver returned no usable link'))
+    }
+    this.url = parsed
+    this.failoverUrls = buildFailoverUrls(parsed)
+    this.failoverIndex = 0
+    return true
+  }
+
+  _claimExpiredRetry(attempt) {
+    if (!this.resolveUrl || !this.fileId) return false
+    if (this.expiredRetryAttempt === attempt) return false
+    this.expiredRetryAttempt = attempt
+    return true
   }
 
   _rotateFailover() {

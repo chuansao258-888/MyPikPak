@@ -150,6 +150,9 @@ function buildServices(options = {}) {
     dataTransport: options.dataTransport || httpFetch,
     requestUploadProbe: (request, requestOptions = {}) =>
       client.requestUploadProbe(request, requestOptions),
+    // Lets a paused or retried download re-sign its link instead of dying on
+    // the one it was queued with.
+    resolveDownloadUrl: (fileId) => client.resolveFileUrl(fileId),
     getAuthEpoch: () => auth.authEpoch,
     sanitizeError: sanitizeErrorReason,
   })

@@ -78,6 +78,9 @@ class TransferManager extends EventEmitter {
     this.downloadDirectory = options.downloadDirectory || ''
     this.dataTransport = options.dataTransport || null
     this.requestUploadProbe = options.requestUploadProbe || null
+    this.resolveDownloadUrl = typeof options.resolveDownloadUrl === 'function'
+      ? options.resolveDownloadUrl
+      : null
     this.getAuthEpoch = typeof options.getAuthEpoch === 'function' ? options.getAuthEpoch : null
     this.sanitizeError = typeof options.sanitizeError === 'function'
       ? options.sanitizeError
@@ -217,7 +220,10 @@ class TransferManager extends EventEmitter {
       .map((entry) => String(entry.destPath || ''))
       .filter(Boolean))
     const destPath = uniquePath(this.downloadDirectory, name, reservedPaths)
-    const job = new DownloadJob(fileId, parsed, destPath, { transport: this.dataTransport })
+    const job = new DownloadJob(fileId, parsed, destPath, {
+      transport: this.dataTransport,
+      resolveUrl: this.resolveDownloadUrl,
+    })
     return this.enqueueDownload(job, safeFileName(name))
   }
 
