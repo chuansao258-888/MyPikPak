@@ -13,6 +13,7 @@ const { validateCloudSubtitleRequest } = require('../services/player/cloud-subti
 const { CaptchaCoordinator } = require('./captcha-coordinator')
 
 let services = null
+let disposePromise = null
 
 const MAIN_ONLY_AUTH_METHODS = new Set([
   'startGoogleLogin',
@@ -147,11 +148,15 @@ function createMediaPlayerOwnerTracker() {
 }
 
 function disposeServices() {
+  if (disposePromise) return disposePromise
   const current = services
   // Keep the disposed registry installed until process exit. Electron emits
   // before-quit before closing windows, and a later viewer `closed` callback
   // must not recreate the entire service graph while shutdown is in progress.
-  try { disposeServiceRegistry(current) } catch {}
+  disposePromise = Promise.resolve()
+    .then(() => disposeServiceRegistry(current))
+    .catch(() => {})
+  return disposePromise
 }
 
 // Pure dispatch decision extracted so it can be unit-tested without Electron.

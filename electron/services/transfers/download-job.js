@@ -125,6 +125,8 @@ class DownloadJob extends EventEmitter {
     this.fileId = fileId || ''
     this.url = new URL(String(url))
     this.destPath = destPath
+    this.stagingPath = options.stagingPath || destPath
+    this.finalPath = options.finalPath || ''
     this.transport = options.transport || null
     this.openFile = typeof options.openFile === 'function' ? options.openFile : fs.promises.open.bind(fs.promises)
     this.makeDirectory = typeof options.makeDirectory === 'function'

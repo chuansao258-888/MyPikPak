@@ -214,7 +214,31 @@ test('QR login keeps device_code in Main and exposes only an opaque attempt id',
   }
 })
 
-test('service registry keeps player disposal outside the Renderer route surface', () => {
+test('transfers.list waits for the manager restore barrier', async () => {
+  let release
+  const barrier = new Promise((resolve) => { release = resolve })
+  const transferManager = {
+    ready: () => barrier,
+    snapshotEnvelope: () => ({ kind: 'snapshot', revision: 1, entries: [{ id: 'restored' }] }),
+    listSnapshots: () => [],
+    downloadUrl: () => '',
+    uploadFile: () => '',
+    pause: () => {}, resume: () => {}, cancel: () => {}, snapshot: () => ({}),
+    setDownloadDirectory: () => {},
+  }
+  const services = buildTestServices({ transferManager })
+  const pending = services.transfers.list()
+  let settled = false
+  pending.finally(() => { settled = true })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(settled, false)
+  release()
+  assert.deepEqual(await pending, { ok: true, value: {
+    kind: 'snapshot', revision: 1, entries: [{ id: 'restored' }],
+  } })
+})
+
+test('service registry keeps player disposal outside the Renderer route surface', async () => {
   let disposed = 0
   const services = buildServices({
     playerService: {
@@ -232,7 +256,7 @@ test('service registry keeps player disposal outside the Renderer route surface'
     },
   })
   assert.strictEqual(services.dispose, undefined)
-  disposeServiceRegistry(services)
+  await disposeServiceRegistry(services)
   assert.strictEqual(disposed, 1)
 })
 
@@ -967,7 +991,7 @@ test('upload completion invalidates the index and session changes cancel prior-e
 
   assert.strictEqual(stale, 1)
   assert.deepStrictEqual(transferManager.canceledEpochs, [1])
-  disposeServiceRegistry(services)
+  await disposeServiceRegistry(services)
   transferManager.emit('transferFinished', { id: 'late', direction: 'up' })
   assert.strictEqual(stale, 1)
 })

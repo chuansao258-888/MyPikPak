@@ -91,9 +91,243 @@ class TransferManager extends EventEmitter {
     this.progressIntervalMs = Math.max(1, Number(options.progressIntervalMs) || 100)
     this.removeQuiesceTimeoutMs = Math.max(1, Number(options.removeQuiesceTimeoutMs) || 5000)
     this.unlinkFile = typeof options.unlinkFile === 'function' ? options.unlinkFile : fs.unlinkSync
+    this.renameFile = typeof options.renameFile === 'function' ? options.renameFile : fs.renameSync
+    this.copyFile = typeof options.copyFile === 'function' ? options.copyFile : fs.copyFileSync
+    this.store = options.store || null
+    this.getAccountScope = typeof options.getAccountScope === 'function' ? options.getAccountScope : null
+    this.accountScope = ''
+    this.accountGeneration = 0
+    this.stagingDirectory = options.stagingDirectory || ''
+    this.persistenceWarning = typeof options.onPersistenceWarning === 'function'
+      ? options.onPersistenceWarning
+      : () => console.warn('transfer persistence degraded')
+    this.persistenceWarningGeneration = null
+    this.readyPromise = Promise.resolve()
+    this.shutdownPromise = null
     this.revision = 0
     this.pendingProgress = new Map()
     this.entries = []
+  }
+
+  initialize(accountScope, generation = 0) {
+    this.readyPromise = this._switchAccount(accountScope, generation, true)
+    return this.readyPromise
+  }
+
+  switchAccount(accountScope, generation = this.accountGeneration + 1) {
+    this.readyPromise = this._switchAccount(accountScope, generation, false)
+    return this.readyPromise
+  }
+
+  ready() {
+    return this.readyPromise
+  }
+
+  async _switchAccount(accountScope, generation, initial) {
+    const nextScope = String(accountScope || '')
+    this.accountScope = nextScope
+    this.accountGeneration = generation
+    this.persistenceWarningGeneration = null
+    const previous = this.entries
+    this.entries = []
+    this.revision = 0
+    if (!initial && previous.length) {
+      for (const entry of previous) this._cancelPendingProgress(entry.snapshot.id)
+      this.emit('entriesReset')
+      this._publishDelta([], previous.map((entry) => entry.snapshot.id))
+    }
+    if (!this.store || !nextScope) return []
+    const runGeneration = generation
+    const records = await this.store.list(nextScope)
+    if (runGeneration !== this.accountGeneration || nextScope !== this.accountScope) return []
+    await this._cleanupOwnedStaging(records)
+    this.entries = records.map((record) => this._restoreEntry(record))
+    return this.listSnapshots()
+  }
+
+  _allocateStagingPath() {
+    if (!this.stagingDirectory) return ''
+    fs.mkdirSync(this.stagingDirectory, { recursive: true })
+    return path.join(this.stagingDirectory, `${crypto.randomUUID()}.download`)
+  }
+
+  _restoreEntry(record) {
+    const entry = this._newEntry(null, record.name, record.direction)
+    entry.snapshot.id = record.id
+    entry.snapshot.state = record.state === State.Queued || record.state === State.Running
+      ? State.Paused
+      : record.state
+    entry.snapshot.phase = entry.snapshot.state === State.Paused ? Phase.Paused : this._phaseForState(entry.snapshot.state)
+    entry.snapshot.total = record.total
+    entry.snapshot.done = Math.min(record.done, record.total)
+    entry.snapshot.progress = record.total > 0 ? Math.min(1, record.done / record.total) : 0
+    entry.accountScope = record.accountScope
+    entry.createdAt = record.createdAt || Date.now()
+    entry.fileId = record.fileId || ''
+    entry.destPath = record.destPath || ''
+    entry.stagingPath = record.stagingPath || ''
+    entry.sourcePath = record.sourcePath || ''
+    entry.sourceSize = record.sourceSize || 0
+    entry.parentId = record.parentId || ''
+    entry.expectedAuthEpoch = this.getAuthEpoch ? this.getAuthEpoch() : undefined
+    entry.createJob = entry.snapshot.direction === 'down'
+      ? () => this._createDownloadJob(entry)
+      : () => this._createUploadJob(entry)
+    entry.start = (attempt) => this._startLazyEntry(entry, attempt)
+    entry.resume = (attempt) => this._startLazyEntry(entry, attempt)
+    entry.pause = () => {
+      if (entry.job) entry.job.pause()
+    }
+    entry.cancel = () => {
+      entry.cancelRequested = true
+      if (entry.job) entry.job.cancel()
+    }
+    return entry
+  }
+
+  _phaseForState(state) {
+    if (state === State.Finished) return Phase.Completed
+    if (state === State.Failed) return Phase.Failed
+    if (state === State.Canceled) return Phase.Canceled
+    return Phase.Queued
+  }
+
+  async _createDownloadJob(entry) {
+    if (!this.resolveDownloadUrl || !entry.fileId) throw new Error('download link cannot be resolved')
+    const url = await this.resolveDownloadUrl(entry.fileId)
+    let parsed
+    try {
+      parsed = new URL(String(url || ''))
+    } catch {
+      throw new Error('download link is invalid')
+    }
+    const stagingPath = entry.stagingPath || this._allocateStagingPath()
+    const writePath = stagingPath || entry.destPath
+    entry.stagingPath = writePath
+    return new DownloadJob(entry.fileId, parsed, writePath, {
+      transport: this.dataTransport,
+      resolveUrl: this.resolveDownloadUrl,
+      stagingPath: writePath,
+      finalPath: stagingPath ? entry.destPath : '',
+    })
+  }
+
+  async _createUploadJob(entry) {
+    let stat
+    try {
+      stat = await fs.promises.stat(entry.sourcePath)
+    } catch {
+      throw new Error('upload source file is missing')
+    }
+    if (!stat.isFile()) throw new Error('upload source file is missing')
+    if (stat.size !== entry.sourceSize) throw new Error('upload source file changed')
+    return new UploadJob(entry.sourcePath, entry.parentId, {
+      transport: this.dataTransport,
+      probeRequest: this.requestUploadProbe,
+      expectedAuthEpoch: entry.expectedAuthEpoch,
+      getAuthEpoch: this.getAuthEpoch,
+    })
+  }
+
+  _startLazyEntry(entry, attempt) {
+    if (entry.job || entry.jobPromise) return
+    entry.jobPromise = Promise.resolve()
+      .then(() => entry.createJob())
+      .then((job) => {
+        if (entry.removing || entry.cancelRequested || entry.snapshot.state !== State.Running) {
+          if (job && typeof job.cancel === 'function') job.cancel()
+          return
+        }
+        this._attachJob(entry, job)
+        if (entry.snapshot.direction === 'down') job.start(undefined, attempt)
+        else job.start(attempt)
+      })
+      .catch((error) => {
+        if (!entry.removing && entry.snapshot.state === State.Running) {
+          this.markFailed(entry.snapshot.id, error && error.message ? error.message : String(error), attempt)
+        }
+      })
+      .finally(() => {
+        entry.jobPromise = null
+      })
+  }
+
+  _attachJob(entry, job) {
+    entry.job = job
+    entry.start = (attempt) => entry.snapshot.direction === 'down'
+      ? job.start(undefined, attempt)
+      : job.start(attempt)
+    entry.resume = (attempt) => job.resume(attempt)
+    entry.pause = () => job.pause()
+    entry.cancel = () => job.cancel()
+    this._wireJob(job, entry.snapshot.id)
+  }
+
+  _serializeEntry(entry) {
+    const common = {
+      id: entry.snapshot.id,
+      direction: entry.snapshot.direction,
+      name: entry.snapshot.name,
+      state: entry.snapshot.state,
+      total: entry.snapshot.total,
+      done: entry.snapshot.done,
+      createdAt: entry.createdAt,
+      accountScope: entry.accountScope,
+    }
+    if (entry.snapshot.direction === 'down') {
+      return { ...common, fileId: entry.fileId, destPath: entry.destPath, stagingPath: entry.stagingPath }
+    }
+    return {
+      ...common,
+      sourcePath: entry.sourcePath,
+      sourceSize: entry.sourceSize,
+      parentId: entry.parentId,
+    }
+  }
+
+  _persistEntry(entry) {
+    if (!this.store || !this.accountScope || !entry || entry.accountScope !== this.accountScope) return
+    const scope = this.accountScope
+    const generation = this.accountGeneration
+    Promise.resolve(this.store.upsert(scope, this._serializeEntry(entry))).catch(() => {
+      this._reportPersistenceFailure(generation)
+    })
+  }
+
+  _persistRemove(entry) {
+    if (!this.store || !this.accountScope || !entry || entry.accountScope !== this.accountScope) return
+    const scope = this.accountScope
+    const generation = this.accountGeneration
+    Promise.resolve(this.store.remove(scope, entry.snapshot.id)).catch(() => {
+      this._reportPersistenceFailure(generation)
+    })
+  }
+
+  _reportPersistenceFailure(generation) {
+    if (this.persistenceWarningGeneration === generation) return
+    this.persistenceWarningGeneration = generation
+    try { this.persistenceWarning() } catch {}
+  }
+
+  async _cleanupOwnedStaging(records) {
+    if (!this.stagingDirectory) return
+    const root = path.resolve(this.stagingDirectory)
+    for (const record of records) {
+      if (record.state !== State.Finished && record.state !== State.Canceled) continue
+      const stagingPath = String(record.stagingPath || '')
+      if (!stagingPath) continue
+      const resolved = path.resolve(stagingPath)
+      const relative = path.relative(root, resolved)
+      if (!relative || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue
+      for (const target of [resolved, `${resolved}.part`]) {
+        try {
+          const stat = fs.statSync(target)
+          if (stat.isFile()) fs.unlinkSync(target)
+        } catch (error) {
+          if (!error || error.code !== 'ENOENT') continue
+        }
+      }
+    }
   }
 
   setMaxConcurrent(value) {
@@ -163,6 +397,9 @@ class TransferManager extends EventEmitter {
     this.entries = retained
     this.emit('entriesReset')
     this._publishDelta([], removedIds)
+    for (const id of removedIds) {
+      this._persistRemove({ snapshot: { id }, accountScope: this.accountScope })
+    }
     return { cleared }
   }
 
@@ -174,7 +411,9 @@ class TransferManager extends EventEmitter {
     const entry = this._newEntry(job, name, 'down')
     // Main-only. The DownloadJob that owns the write is the sole source for
     // this path; callers cannot supply a competing target through options.
-    entry.destPath = String((job && job.destPath) || '')
+    entry.fileId = String((job && job.fileId) || '')
+    entry.destPath = String((job && (job.finalPath || job.destPath)) || '')
+    entry.stagingPath = String((job && job.stagingPath) || '')
     entry.start = (attempt) => job && job.start(undefined, attempt)
     entry.resume = (attempt) => job && job.resume(attempt)
     entry.pause = () => job && job.pause()
@@ -187,6 +426,9 @@ class TransferManager extends EventEmitter {
 
   enqueueUpload(job, name, options = {}) {
     const entry = this._newEntry(job, name, 'up')
+    entry.sourcePath = String((job && job.filePath) || '')
+    entry.sourceSize = Number.isSafeInteger(options.sourceSize) ? options.sourceSize : 0
+    entry.parentId = String((job && job.parentId) || '')
     entry.expectedAuthEpoch = options.expectedAuthEpoch
     entry.start = (attempt) => job && job.start(attempt)
     entry.resume = (attempt) => job && job.resume(attempt)
@@ -220,9 +462,13 @@ class TransferManager extends EventEmitter {
       .map((entry) => String(entry.destPath || ''))
       .filter(Boolean))
     const destPath = uniquePath(this.downloadDirectory, name, reservedPaths)
-    const job = new DownloadJob(fileId, parsed, destPath, {
+    const stagingPath = this._allocateStagingPath()
+    const writePath = stagingPath || destPath
+    const job = new DownloadJob(fileId, parsed, writePath, {
       transport: this.dataTransport,
       resolveUrl: this.resolveDownloadUrl,
+      stagingPath: stagingPath || writePath,
+      finalPath: stagingPath ? destPath : '',
     })
     return this.enqueueDownload(job, safeFileName(name))
   }
@@ -243,7 +489,7 @@ class TransferManager extends EventEmitter {
       expectedAuthEpoch: options.expectedAuthEpoch,
       getAuthEpoch: this.getAuthEpoch,
     })
-    return this.enqueueUpload(job, path.basename(filePath), options)
+    return this.enqueueUpload(job, path.basename(filePath), { ...options, sourceSize: stat.size })
   }
 
   pause(id) {
@@ -328,6 +574,7 @@ class TransferManager extends EventEmitter {
     this.emitEntryChanged(entry)
     this.emit('transferFinished', { id: entry.snapshot.id, direction: entry.snapshot.direction })
     this.emit('activeCountChanged', this.activeCount())
+    this._persistEntry(entry)
     this.pumpQueue()
   }
 
@@ -350,6 +597,7 @@ class TransferManager extends EventEmitter {
     this.entries.push(entry)
     this.emit('entryAdded', row)
     this._publishDelta([{ ...entry.snapshot }], [])
+    this._persistEntry(entry)
     return entry.snapshot.id
   }
 
@@ -370,6 +618,7 @@ class TransferManager extends EventEmitter {
     }
     this.emitEntryChanged(entry)
     if (stateChanged) this.emit('activeCountChanged', this.activeCount())
+    if (stateChanged) this._persistEntry(entry)
   }
 
   pumpQueue() {
@@ -396,6 +645,8 @@ class TransferManager extends EventEmitter {
     this.emitEntryChanged(entry)
     this.emit('transferStarted', entry.snapshot.id)
     this.emit('activeCountChanged', this.activeCount())
+    // Lifecycle transitions are durable; progress ticks are deliberately not.
+    this._persistEntry(entry)
     if (entry.startedOnce) {
       if (entry.resume) entry.resume(entry.attempt)
     } else {
@@ -440,7 +691,18 @@ class TransferManager extends EventEmitter {
       startedOnce: false,
       attempt: 0,
       pauseRequested: false,
+      cancelRequested: false,
+      createJob: null,
+      jobPromise: null,
+      fileId: '',
       destPath: '',
+      stagingPath: '',
+      sourcePath: '',
+      sourceSize: 0,
+      parentId: '',
+      createdAt: Date.now(),
+      accountScope: this.accountScope,
+      expectedAuthEpoch: undefined,
       removing: false,
     }
   }
@@ -487,6 +749,7 @@ class TransferManager extends EventEmitter {
         this.emit('activeCountChanged', this.activeCount())
         this.pumpQueue()
       }
+      this._persistRemove(entry)
       return result
     } finally {
       entry.removing = false
@@ -520,7 +783,12 @@ class TransferManager extends EventEmitter {
     if (shared) return { deleted: false, error: 'transfer target is shared' }
     let deleted = false
     let error = ''
-    for (const target of [destPath, `${destPath}.part`]) {
+    const targets = [destPath, `${destPath}.part`]
+    const stagingPath = String(entry.stagingPath || '')
+    if (stagingPath && stagingPath !== destPath) {
+      targets.push(stagingPath, `${stagingPath}.part`)
+    }
+    for (const target of [...new Set(targets)]) {
       try {
         this.unlinkFile(target)
         deleted = true
@@ -536,7 +804,7 @@ class TransferManager extends EventEmitter {
   _wireJob(job, id) {
     job.on('phase', (phase, attempt) => this.updatePhase(id, phase, attempt))
     job.on('progress', (done, total, attempt) => this.updateProgress(id, done, total, attempt))
-    job.on('finished', (...args) => this.markFinished(id, this._eventAttempt(args)))
+    job.on('finished', (...args) => this._handleJobFinished(id, this._eventAttempt(args)))
     job.on('failed', (reason, attempt) => this.markFailed(id, reason, attempt))
     job.on('paused', (attempt) => {
       const entry = this.entryById(id)
@@ -545,6 +813,39 @@ class TransferManager extends EventEmitter {
         this.setLifecycle(entry, State.Paused, Phase.Paused)
       }
     })
+  }
+
+  _handleJobFinished(id, attempt) {
+    const entry = this.entryById(id)
+    if (!entry || entry.snapshot.direction !== 'down') {
+      this.markFinished(id, attempt)
+      return
+    }
+    if (!this._finalizeDownload(entry)) {
+      this.markFailed(id, 'download could not be finalized', attempt)
+      return
+    }
+    this.markFinished(id, attempt)
+  }
+
+  _finalizeDownload(entry) {
+    if (!entry.stagingPath || !entry.destPath || entry.stagingPath === entry.destPath) return true
+    if (fs.existsSync(entry.destPath)) return false
+    try {
+      this.renameFile(entry.stagingPath, entry.destPath)
+      entry.stagingPath = ''
+      return true
+    } catch (error) {
+      if (!error || error.code !== 'EXDEV') return false
+      try {
+        this.copyFile(entry.stagingPath, entry.destPath)
+        this.unlinkFile(entry.stagingPath)
+        entry.stagingPath = ''
+        return true
+      } catch {
+        return false
+      }
+    }
   }
 
   _eventAttempt(args) {
@@ -597,8 +898,14 @@ class TransferManager extends EventEmitter {
     return message
   }
 
-  dispose() {
+  async dispose() {
     for (const id of [...this.pendingProgress.keys()]) this._cancelPendingProgress(id)
+    if (this.shutdownPromise) return this.shutdownPromise
+    this.shutdownPromise = (async () => {
+      try { await this.readyPromise } catch {}
+      if (this.store && typeof this.store.drain === 'function') await this.store.drain()
+    })()
+    return this.shutdownPromise
   }
 
   _isTerminal(state) {

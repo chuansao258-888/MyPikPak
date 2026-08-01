@@ -9,6 +9,8 @@ const { PikPakClient } = require('./api/pikpak-client')
 const { sanitizeErrorReason } = require('./api/pikpak-api-transport')
 const { TokenStore } = require('./persistence/token-store')
 const { SettingsStore } = require('./persistence/settings-store')
+const { appDataRoot } = require('./persistence/app-data')
+const { TransferStore } = require('./persistence/transfer-store')
 const { FileIndexDb } = require('./persistence/file-index-db')
 const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
@@ -20,6 +22,7 @@ const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
 const { PlaybackHistoryObserver } = require('./player/playback-history-observer')
 const { OfflineTaskService } = require('./cloud/offline-task-service')
 const { randomBytes } = require('node:crypto')
+const path = require('node:path')
 const QRCode = require('qrcode')
 
 const SERVICE_REGISTRY_DISPOSE = Symbol('service-registry-dispose')
@@ -155,7 +158,19 @@ function buildServices(options = {}) {
     resolveDownloadUrl: (fileId) => client.resolveFileUrl(fileId),
     getAuthEpoch: () => auth.authEpoch,
     sanitizeError: sanitizeErrorReason,
+    store: options.transferStore || new TransferStore(),
+    stagingDirectory: path.join(appDataRoot(), 'transfer-staging'),
+    getAccountScope: () => accountScopeFromAccessToken(auth.accessToken),
   })
+  if (typeof transferManager.initialize === 'function') {
+    try {
+      Promise.resolve(transferManager.initialize(
+        accountScopeFromAccessToken(auth.accessToken), auth.authEpoch
+      )).catch(() => {})
+    } catch {
+      /* The transfers.list route reports a failed restore through bindResult. */
+    }
+  }
   const cloudSubtitleLoader = options.cloudSubtitleLoader || (httpFetch
     ? new CloudSubtitleLoader({
         resolveFileUrl: (fileId) => client.resolveFileUrl(fileId),
@@ -214,6 +229,18 @@ function buildServices(options = {}) {
   if (typeof auth.onSessionChanged === 'function' &&
       typeof transferManager.cancelUploadsOutsideEpoch === 'function') {
     cleanup.push(auth.onSessionChanged((epoch) => transferManager.cancelUploadsOutsideEpoch(epoch)))
+  }
+  if (typeof auth.onSessionChanged === 'function' &&
+      typeof transferManager.switchAccount === 'function') {
+    cleanup.push(auth.onSessionChanged((epoch) => {
+      try {
+        return Promise.resolve(transferManager.switchAccount(
+          accountScopeFromAccessToken(auth.accessToken), epoch
+        )).catch(() => {})
+      } catch {
+        return undefined
+      }
+    }))
   }
   const uploadSelectionCoordinator = options.uploadSelectionCoordinator || new UploadSelectionCoordinator({
     dialog: options.uploadDialog,
@@ -440,9 +467,12 @@ function buildServices(options = {}) {
       clear: bindResult(() => playbackHistory.clear()),
     },
     transfers: {
-      list: bindResult(() => typeof transferManager.snapshotEnvelope === 'function'
-        ? transferManager.snapshotEnvelope()
-        : { kind: 'snapshot', revision: 0, entries: transferManager.listSnapshots() }),
+      list: bindResult(async () => {
+        if (typeof transferManager.ready === 'function') await transferManager.ready()
+        return typeof transferManager.snapshotEnvelope === 'function'
+          ? transferManager.snapshotEnvelope()
+          : { kind: 'snapshot', revision: 0, entries: transferManager.listSnapshots() }
+      }),
       pickDownloadDirectory: bindResult(() => pickPath('directory')),
       downloadUrl: bindResult((fileId, name, url) => {
         const id = transferManager.downloadUrl(fileId, name, url)
@@ -562,11 +592,11 @@ function buildServices(options = {}) {
       probeSharedFrameBuffer: bindResult((buffer) => playerService.probeSharedFrameBuffer(buffer)),
     },
   }
-  Object.defineProperty(registry, SERVICE_REGISTRY_DISPOSE, { value: () => {
+  Object.defineProperty(registry, SERVICE_REGISTRY_DISPOSE, { value: async () => {
     for (const dispose of cleanup.splice(0)) {
-      try { dispose() } catch {}
+      try { await dispose() } catch {}
     }
-    if (playerService && typeof playerService.dispose === 'function') playerService.dispose()
+    if (playerService && typeof playerService.dispose === 'function') await playerService.dispose()
   } })
   Object.defineProperty(registry, SERVICE_REGISTRY_CREATE_TORRENT, {
     value: bindResult((magnet, parentId) => offlineTasks.createTorrentMagnet(magnet, parentId)),
@@ -577,9 +607,9 @@ function buildServices(options = {}) {
   return registry
 }
 
-function disposeServiceRegistry(registry) {
+async function disposeServiceRegistry(registry) {
   if (!registry || typeof registry[SERVICE_REGISTRY_DISPOSE] !== 'function') return
-  registry[SERVICE_REGISTRY_DISPOSE]()
+  await registry[SERVICE_REGISTRY_DISPOSE]()
 }
 
 function appVersion() {
