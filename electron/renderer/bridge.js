@@ -48,7 +48,8 @@
     tasks: [],
     shares: [],
     transfers: [],
-    selected: null,
+    selection: new Set(),
+    selectionAnchor: null,
     layout: 'grid',
     query: '',
     searchResults: null,
@@ -337,7 +338,6 @@
     state.folderViews.set(folderViewKey(parentId), {
       files: state.files.slice(),
       filesNextPage: state.filesNextPage || '',
-      selected: state.selected || null,
       scrollTop: Math.max(0, Number(scrollTop) || 0),
     })
   }
@@ -355,7 +355,7 @@
   function applyFolderView(snapshot) {
     state.files = snapshot.files.slice()
     state.filesNextPage = snapshot.filesNextPage || ''
-    state.selected = snapshot.selected || null
+    clearSelection(false)
     renderFiles()
     restoreFileScroll(snapshot.scrollTop)
   }
@@ -365,7 +365,6 @@
     const snapshot = {
       files: uniqueNewFiles([], (page.files || []).map(normalizeFile)),
       filesNextPage: page.nextPageToken || '',
-      selected: null,
       scrollTop: 0,
     }
     state.folderViews.set(folderViewKey(parentId), snapshot)
@@ -376,7 +375,64 @@
   }
 
   function selectedFile() {
-    return activeList().find((f) => f.id === state.selected) || null
+    if (state.selection.size !== 1) return null
+    const id = state.selection.values().next().value
+    return activeList().find((f) => f.id === id) || null
+  }
+
+  function clearSelection(render = true) {
+    state.selection.clear()
+    state.selectionAnchor = null
+    if (render) renderActiveFileSurface()
+  }
+
+  function visibleSelectionItems() {
+    if (state.mode === 'files') return filteredFiles()
+    if (state.mode === 'trash' || state.mode === 'recent' || state.mode === 'starred') return activeList()
+    return []
+  }
+
+  function selectedItems() {
+    const selected = new Set(state.selection)
+    return visibleSelectionItems().filter((file) => file && selected.has(file.id))
+  }
+
+  function setSelection(ids, anchor = null) {
+    state.selection = new Set(ids.filter(Boolean))
+    state.selectionAnchor = anchor || (state.selection.size ? Array.from(state.selection).at(-1) : null)
+    renderActiveFileSurface()
+  }
+
+  function handleFileSelection(file, event, visible) {
+    const id = String(file.id)
+    const additive = !!(event.ctrlKey || event.metaKey)
+    if (event.shiftKey && state.selectionAnchor && visible.some((item) => item.id === state.selectionAnchor)) {
+      const start = visible.findIndex((item) => item.id === state.selectionAnchor)
+      const end = visible.findIndex((item) => item.id === id)
+      const lo = Math.min(start, end)
+      const hi = Math.max(start, end)
+      const range = visible.slice(lo, hi + 1).map((item) => item.id)
+      setSelection(additive ? [...state.selection, ...range] : range, id)
+      return
+    }
+    if (additive) {
+      const next = new Set(state.selection)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      setSelection([...next], id)
+      return
+    }
+    setSelection([id], id)
+  }
+
+  function renderSelectionToolbar() {
+    const bar = $('#selectionToolbar')
+    if (!bar) return
+    const count = state.selection.size
+    bar.hidden = count === 0
+    const label = $('#selectionCount')
+    if (label) label.textContent = `已选 ${count} 项`
+    $$('[data-selection-action]', bar).forEach((button) => { button.disabled = count === 0 })
   }
 
   function emptyHTML(iconId, title, body) {
@@ -418,7 +474,7 @@
     rememberFolderView()
     state.crumbs = state.crumbs.slice(0, target + 1)
     state.parentId = state.crumbs[state.crumbs.length - 1].id
-    state.selected = null
+    clearSelection(false)
     loadFiles({ preferCache: true })
   }
 
@@ -515,7 +571,7 @@
     const sub = isFolder(file)
       ? '文件夹'
       : `<span>${fmtSize(file.size)}</span><span class="dot"></span>${fmtDate(file.modified)}`
-    return `<div class="tile ${state.selected === file.id ? 'selected' : ''}" data-file-id="${esc(file.id)}">
+    return `<div class="tile ${state.selection.has(file.id) ? 'selected' : ''}" data-file-id="${esc(file.id)}">
       <div class="thumb ${k}">${star}${thumb}<button class="more" data-more>${icon('more', 'icon icon-sm')}</button></div>
       <div class="meta"><div class="name" title="${esc(file.name)}">${esc(file.name)}</div><div class="sub">${sub}</div></div>
     </div>`
@@ -525,7 +581,7 @@
     const star = file.starred
       ? `<span class="star-marker" role="img" aria-label="已加星标" title="已加星标">${icon('star', 'icon icon-sm star-i')}</span>`
       : '<span style="color:var(--muted-2)">—</span>'
-    return `<div class="list-row ${state.selected === file.id ? 'selected' : ''}" data-file-id="${esc(file.id)}">
+    return `<div class="list-row ${state.selection.has(file.id) ? 'selected' : ''}" data-file-id="${esc(file.id)}">
       <div class="lc1"><span class="mini ${isFolder(file) ? 'folder' : ''}">${icon(fileIcon(file), 'icon icon-sm')}</span><span class="ln">${esc(file.name)}</span></div>
       <div class="lc2">${isFolder(file) ? '—' : fmtSize(file.size)}</div>
       <div class="lc3">${fmtDate(file.modified)}</div>
@@ -634,8 +690,8 @@
       const file = fileFor(row)
       if (!file) return
       const more = event.target.closest('[data-more]')
-      state.selected = file.id
-      renderActiveFileSurface()
+      if (more && state.selection.has(file.id)) renderSelectionToolbar()
+      else handleFileSelection(file, event, visibleSelectionItems())
       if (more) {
         event.stopPropagation()
         openContext(event.clientX, event.clientY, file, fileMoreControl(area, file.id))
@@ -644,15 +700,14 @@
     area.addEventListener('dblclick', (event) => {
       const row = fileEventRow(area, event)
       const file = row && fileFor(row)
-      if (file && !event.target.closest('[data-more]')) openFile(file)
+      if (file && !event.target.closest('[data-more]') && state.selection.size === 1) openFile(file)
     })
     area.addEventListener('contextmenu', (event) => {
       const row = fileEventRow(area, event)
       const file = row && fileFor(row)
       if (!file) return
       event.preventDefault()
-      state.selected = file.id
-      renderActiveFileSurface()
+      if (!state.selection.has(file.id)) handleFileSelection(file, event, visibleSelectionItems())
       openContext(event.clientX, event.clientY, file, fileMoreControl(area, file.id))
     })
     area.addEventListener('error', (event) => {
@@ -686,6 +741,7 @@
   }
 
   function renderFiles() {
+    renderSelectionToolbar()
     renderCrumbs()
     renderBadges()
     const area = $('#fileArea')
@@ -724,7 +780,7 @@
       state.crumbs = state.mode === 'files'
         ? state.crumbs.concat({ id: file.id, name: file.name })
         : [{ id: '', name: '全部文件' }, { id: file.id, name: file.name }]
-      state.selected = null
+      clearSelection(false)
       state.query = ''
       const input = $('#searchInput')
       if (input) input.value = ''
@@ -819,6 +875,7 @@
   }
 
   function renderTrash() {
+    renderSelectionToolbar()
     renderBadges()
     const emptyTrashBtn = $('#emptyTrashBtn')
     // Nothing to empty means nothing to send; this also keeps deleteFiles([])
@@ -859,9 +916,15 @@
     $$('[data-file-id]', area).forEach((el) => {
       const file = state.trash.find((f) => f.id === el.dataset.fileId)
       if (!file) return
-      el.onclick = (e) => openContext(e.clientX + 8, e.clientY + 8, file, $('[data-more]', el))
+      el.onclick = (e) => {
+        const more = e.target.closest('[data-more]')
+        if (more && state.selection.has(file.id)) renderSelectionToolbar()
+        else handleFileSelection(file, e, state.trash)
+        if (more) openContext(e.clientX + 8, e.clientY + 8, file, $('[data-more]', el))
+      }
       el.oncontextmenu = (e) => {
         e.preventDefault()
+        if (!state.selection.has(file.id)) handleFileSelection(file, e, state.trash)
         openContext(e.clientX, e.clientY, file, $('[data-more]', el))
       }
     })
@@ -1385,7 +1448,7 @@
     state.collectionRequestGeneration += 1
     state.collectionPageInFlight = ''
     state.historyRequestGeneration += 1
-    state.selected = null
+    clearSelection(false)
     $$('.nav-item[data-nav]').forEach((n) => n.classList.toggle('active', n.dataset.nav === nextMode))
     const panelForMode = {
       files: 'panel-files',
@@ -1999,6 +2062,38 @@
       setBusy(false)
     }
     return value
+  }
+
+  async function runBatchMutation(action, reload, success) {
+    let value
+    setBusy(true)
+    try {
+      value = await checked(action)
+      // A completed batch invalidates the old selection, including partial
+      // results: keeping removed IDs would leave a stale toolbar count and
+      // could target items no longer visible on the next action.
+      clearSelection(false)
+      try {
+        await reload()
+      } catch (err) {
+        toast(`操作已完成，但刷新失败：${err.message || String(err)}`, false)
+      }
+      const requested = Math.max(0, Number(value && value.requested) || 0)
+      const succeeded = Math.max(0, Math.min(requested, Number(value && value.succeeded) || 0))
+      const failedByIds = Array.isArray(value && value.failedIds) ? value.failedIds.length : 0
+      const failedByCount = Math.max(0, requested - succeeded)
+      const failed = Math.max(failedByIds, failedByCount)
+      if (failed) toast(`${success}：成功 ${succeeded} 项，失败 ${failed} 项`, false)
+      else toast(`${success} ${succeeded || requested} 项`)
+      loadSearchIndexStatus()
+      return value
+    } catch (err) {
+      toast(err.message || String(err), false)
+      return null
+    } finally {
+      setBusy(false)
+      renderSelectionToolbar()
+    }
   }
 
   function patchStarredInMemory(fileId, starred) {
@@ -3217,6 +3312,7 @@
   }
 
   function renderCollection() {
+    renderSelectionToolbar()
     const area = $('#collectionArea')
     const title = $('#collectionTitle')
     const sub = $('#collectionSub')
@@ -3296,13 +3392,24 @@
   }
 
   async function moveOrCopy(file, op) {
+    const files = state.selection.has(file.id) ? selectedItems() : [file]
+    const ids = files.map((item) => item.id).filter(Boolean)
     try {
-      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到', file.id)
-      await runMutation(
-        () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
-        reloadFileSurface,
-        op === 'move' ? '已移动' : '已复制'
-      )
+      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到', files.length === 1 ? file.id : '')
+      if (files.length > 1) {
+        await runBatchMutation(
+          () => invoke('client', op === 'move' ? 'batchMove' : 'batchCopy', ids, dest),
+          reloadFileSurface,
+          op === 'move' ? '移动'
+            : '复制'
+        )
+      } else {
+        await runMutation(
+          () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
+          reloadFileSurface,
+          op === 'move' ? '已移动' : '已复制'
+        )
+      }
     } catch (err) {
       // pickFolder rejects on cancel; silently ignore those. Surface real errors.
       if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
@@ -3314,6 +3421,98 @@
     return loadFiles({ force: true })
   }
 
+  async function queueSelectedDownloads(files) {
+    const items = files.filter(Boolean)
+    if (!items.length) return
+    try {
+      const settings = await checked(() => invoke('settings', 'get'))
+      let downloadPath = String(settings && settings.downloadPath || '')
+      if (!downloadPath) {
+        const chosen = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
+        if (chosen) await checked(() => invoke('transfers', 'setDownloadDirectory', chosen))
+        downloadPath = String(chosen || '')
+      }
+      if (!downloadPath) { toast('未选择下载目录', false); return }
+      const preferences = settings && settings.preferences ? settings.preferences : {}
+      if (preferences.askDownloadPath !== false) {
+        const answer = await requestDownloadConfirmation(downloadPath)
+        if (!answer || !answer.confirmed) { toast('已取消下载', false); return }
+        if (answer.skip) await checked(() => invoke('settings', 'set', 'askDownloadPath', false))
+      }
+      setMode('downloads')
+      let queued = 0
+      let failed = 0
+      for (const file of items) {
+        try {
+          if (isFolder(file)) {
+            const result = await invoke('transfers', 'downloadFolder', file.id, file.name)
+            if (!result || !result.ok || !result.value) throw new Error((result && result.reason) || '文件夹下载失败')
+            const folderResult = result.value
+            const folderQueued = Math.max(0, Number(folderResult.queued) || 0)
+            const folderFailed = Math.max(0, Number(folderResult.failedCount) || 0)
+            queued += folderQueued
+            failed += folderFailed
+          } else {
+            const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
+            const directUrl = typeof resolved === 'string' ? resolved : resolved.url
+            const result = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
+            if (!result || !result.ok) throw new Error((result && result.reason) || '下载入队失败')
+            queued += 1
+          }
+        } catch {
+          failed += 1
+        }
+      }
+      if (failed) toast(`已加入 ${queued} 项下载，${failed} 项失败`, false)
+      else toast(`已加入 ${queued} 项下载`)
+    } catch (err) {
+      toast(err.message || String(err), false)
+    }
+  }
+
+  function batchIdsFor(file) {
+    return (state.selection.has(file.id) ? selectedItems() : [file]).map((item) => item.id).filter(Boolean)
+  }
+
+  function confirmBatchTrash(file) {
+    const ids = batchIdsFor(file)
+    if (!ids.length) return
+    const count = ids.length
+    return withConfirm({
+      title: `移到回收站 ${count} 个项目？`,
+      body: `将对选中的 ${count} 个项目执行此操作。`,
+      confirmLabel: '移到回收站',
+    }, () => runBatchMutation(
+      () => invoke('client', 'batchTrash', ids), reloadFileSurface, '移至回收站'
+    ), true)
+  }
+
+  function confirmBatchDelete(file, reload) {
+    const ids = batchIdsFor(file)
+    if (!ids.length) return
+    const count = ids.length
+    return withConfirm({
+      title: `彻底删除 ${count} 个项目？`,
+      body: '选中的文件将被永久删除，无法恢复。',
+      confirmLabel: '彻底删除',
+    }, () => runBatchMutation(
+      () => invoke('client', 'batchDelete', ids), reload, '彻底删除'
+    ), true)
+  }
+
+  function handleSelectionAction(action) {
+    if (action === 'clear') { clearSelection(); return }
+    if (action === 'all') {
+      const visible = visibleSelectionItems()
+      setSelection(visible.map((item) => item.id), visible.at(-1) && visible.at(-1).id)
+      return
+    }
+    const files = selectedItems()
+    if (!files.length) return
+    if (action === 'download') { void queueSelectedDownloads(files); return }
+    if (action === 'share') { openDialog('dlg-share'); return }
+  }
+
   function openContext(x, y, file, origin = null) {
     const ctx = $('#ctx')
     if (!ctx || !file) return
@@ -3321,35 +3520,46 @@
       ? origin
       : document.activeElement
     const trash = state.mode === 'trash'
+    const files = state.selection.has(file.id) ? selectedItems() : [file]
+    const multi = files.length > 1
+    const ids = files.map((item) => item.id).filter(Boolean)
     const image = isImage(file)
     const video = isVideo(file)
     const media = image || video
     const actions = trash
       ? [
-        ['restore', '恢复', () => runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, '已恢复')],
-        ['trash', '彻底删除', () => withConfirm({
-          title: '彻底删除这个文件？',
-          body: `“${file.name}”将被永久删除，无法恢复。`,
-          confirmLabel: '彻底删除',
-        }, () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除')), true],
+        [ 'restore', multi ? `恢复 ${files.length} 项` : '恢复', () => multi
+          ? runBatchMutation(() => invoke('client', 'batchUntrash', ids), loadTrash, '恢复')
+          : runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, '已恢复') ],
+        ['trash', multi ? `彻底删除 ${files.length} 项` : '彻底删除', () => multi
+          ? confirmBatchDelete(file, loadTrash)
+          : withConfirm({
+            title: '彻底删除这个文件？',
+            body: `“${file.name}”将被永久删除，无法恢复。`,
+            confirmLabel: '彻底删除',
+          }, () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除')), true],
       ]
       : [
-        [isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)],
-        ['download', isFolder(file) ? '下载文件夹' : '下载', () => queueDownload(file)],
-       ['edit', '重命名', () => {
-         const input = $('#rnName')
-         if (input) input.value = file.name
-         openDialog('dlg-rename')
-       }],
-        ['move', '移动到…', () => moveOrCopy(file, 'move')],
-        ['copy', '复制到…', () => moveOrCopy(file, 'copy')],
-       ['star', file.starred ? '取消星标' : '加星标', () => toggleStar(file)],
-        ['share', '创建分享', () => openDialog('dlg-share')],
-        ['trash', '移到回收站', () => withConfirm({
-          title: '移到回收站？',
-          body: `“${file.name}”将被移到回收站，15 天内可以找回。`,
-          confirmLabel: '移到回收站',
-        }, () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站')), true],
+        ...(multi ? [] : [[isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)]]),
+        ['download', multi ? `下载 ${files.length} 项` : (isFolder(file) ? '下载文件夹' : '下载'), () => multi ? queueSelectedDownloads(files) : queueDownload(file)],
+        ...(multi ? [] : [['edit', '重命名', () => {
+          const input = $('#rnName')
+          if (input) input.value = file.name
+          openDialog('dlg-rename')
+        }]]),
+        ['move', multi ? `移动 ${files.length} 项到…` : '移动到…', () => moveOrCopy(file, 'move')],
+        ['copy', multi ? `复制 ${files.length} 项到…` : '复制到…', () => moveOrCopy(file, 'copy')],
+        ['star', multi ? '批量星标' : (file.starred ? '取消星标' : '加星标'), () => multi
+          ? runBatchMutation(() => invoke('client', 'batchStar', ids, !files.every((item) => item.starred)), reloadFileSurface, '星标')
+          : toggleStar(file)],
+        ['share', multi ? `创建 ${files.length} 项分享` : '创建分享', () => openDialog('dlg-share')],
+        ['trash', multi ? `移到回收站（${files.length} 项）` : '移到回收站', () => multi
+          ? confirmBatchTrash(file)
+          : withConfirm({
+            title: '移到回收站？',
+            body: `“${file.name}”将被移到回收站，15 天内可以找回。`,
+            confirmLabel: '移到回收站',
+          }, () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站')), true],
       ]
     ctx.innerHTML = actions.map(([i, t, _fn, danger]) => `<button class="${danger ? 'danger' : ''}" data-action="${esc(t)}">${icon(i)}${esc(t)}</button>`).join('')
     actions.forEach(([, t, fn], i) => {
@@ -3379,6 +3589,14 @@
     })
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') closeFileBrowserMenus()
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        const target = event.target
+        if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+        if (!['files', 'recent', 'starred', 'trash'].includes(state.mode)) return
+        event.preventDefault()
+        const visible = visibleSelectionItems()
+        setSelection(visible.map((item) => item.id), visible.at(-1) && visible.at(-1).id)
+      }
     })
     $$('.nav-item[data-nav]').forEach((n) => {
       n.onclick = (e) => {
@@ -3400,6 +3618,7 @@
     const search = $('#searchInput')
     if (search) search.oninput = () => {
       state.query = search.value
+      clearSelection(false)
       if (state.mode !== 'files') setMode('files')
       const clear = $('#searchClear')
       if (clear) clear.hidden = !state.query
@@ -3416,6 +3635,7 @@
     const clear = $('#searchClear')
     if (clear) clear.onclick = () => {
       state.query = ''
+      clearSelection(false)
       state.searchRequestGeneration += 1
       state.searchResults = null
       state.searchNextOffset = null
@@ -3570,13 +3790,16 @@
     }
     const shareCreate = $('#shCreate')
     if (shareCreate) shareCreate.onclick = () => {
-      const file = selectedFile()
-      if (!file) return
+      const files = selectedItems()
+      if (!files.length) return
       const pass = ($('#shPass') && $('#shPass').value.trim()) || ''
       const days = Number(($('#shExpire') && $('#shExpire').value) || 7)
       closeDialogs()
-      runMutation(() => invoke('client', 'shareCreate', [file.id], pass, days), loadShares, '已创建分享')
+      runMutation(() => invoke('client', 'shareCreate', files.map((file) => file.id), pass, days), loadShares, '已创建分享')
     }
+    $$('[data-selection-action]').forEach((button) => {
+      button.onclick = () => handleSelectionAction(button.dataset.selectionAction)
+    })
     const clearTasks = $('#clearTasksBtn')
     if (clearTasks) clearTasks.onclick = () => withConfirm({
       title: '确认清除已完成任务？',

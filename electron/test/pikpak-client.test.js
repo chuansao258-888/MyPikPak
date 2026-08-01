@@ -75,6 +75,50 @@ test('requestUploadProbe delegates authenticated recovery policy to PikPakApiTra
   }])
 })
 
+test('batch mutations issue one request and preserve partial failure ids', async () => {
+  const calls = []
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: {
+      request: async (descriptor) => {
+        calls.push(descriptor)
+        return JSON.stringify({ succeeded: 2, failedIds: ['f2'] })
+      },
+    },
+  })
+  const result = await client.batchTrash(['f1', 'f2', 'f3'])
+  assert.deepStrictEqual(result, { requested: 3, succeeded: 2, failedIds: ['f2'] })
+  assert.strictEqual(calls.length, 1)
+  assert.strictEqual(new URL(calls[0].url).pathname, '/drive/v1/files:batchTrash')
+  assert.deepStrictEqual(JSON.parse(calls[0].body), { ids: ['f1', 'f2', 'f3'] })
+})
+
+test('each batch mutation route issues exactly one drive request', async () => {
+  const calls = []
+  const client = new PikPakClient(makeAuth(), null, {
+    transport: {
+      request: async (descriptor) => {
+        calls.push(descriptor)
+        return JSON.stringify({})
+      },
+    },
+  })
+  const routes = [
+    ['batchMove', () => client.batchMove(['f1', 'f2'], 'dest'), '/drive/v1/files:batchMove'],
+    ['batchCopy', () => client.batchCopy(['f1', 'f2'], 'dest'), '/drive/v1/files:batchCopy'],
+    ['batchStar', () => client.batchStar(['f1', 'f2'], true), '/drive/v1/files:star'],
+    ['batchTrash', () => client.batchTrash(['f1', 'f2']), '/drive/v1/files:batchTrash'],
+    ['batchUntrash', () => client.batchUntrash(['f1', 'f2']), '/drive/v1/files:batchUntrash'],
+    ['batchDelete', () => client.batchDelete(['f1', 'f2']), '/drive/v1/files:batchDelete'],
+  ]
+  for (const [name, call, expectedPath] of routes) {
+    const before = calls.length
+    const result = await call()
+    assert.deepStrictEqual(result, { requested: 2, succeeded: 2, failedIds: [] }, name)
+    assert.equal(calls.length, before + 1, name)
+    assert.equal(new URL(calls.at(-1).url).pathname, expectedPath, name)
+  }
+})
+
 test('listFiles parses a successful page and applies auth headers', async () => {
   const auth = makeAuth()
   const client = new PikPakClient(auth)

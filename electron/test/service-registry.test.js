@@ -86,6 +86,12 @@ test('service registry exposes the Phase 1 auth and client IPC surface', () => {
     'trashFile',
     'restoreFiles',
     'deleteFiles',
+    'batchMove',
+    'batchCopy',
+    'batchStar',
+    'batchTrash',
+    'batchUntrash',
+    'batchDelete',
     'shareCreate',
     'shareList',
     'shareBatchDelete',
@@ -212,6 +218,23 @@ test('QR login keeps device_code in Main and exposes only an opaque attempt id',
   } finally {
     global.fetch = origFetch
   }
+})
+
+test('batch client routes normalize partial results without accepting foreign ids', async () => {
+  let stale = 0
+  const services = buildTestServices({
+    client: {
+      batchTrash: async () => ({ requested: 3, succeeded: 2, failedIds: ['b', 'foreign'] }),
+    },
+    globalFileIndexer: {
+      status: () => ({}), rebuild: () => ({}), cancel: () => ({}), query: () => ({}),
+      recent: () => ({}), starred: () => ({}), markStale: () => { stale += 1 },
+      sessionChanged: () => {}, clearCurrentAccount: () => ({}),
+    },
+  })
+  const result = await services.client.batchTrash(['a', 'b', 'c'])
+  assert.deepStrictEqual(result, { ok: true, value: { requested: 3, succeeded: 2, failedIds: ['b'] } })
+  assert.strictEqual(stale, 1)
 })
 
 test('transfers.list waits for the manager restore barrier', async () => {

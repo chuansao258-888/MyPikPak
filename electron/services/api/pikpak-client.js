@@ -36,6 +36,38 @@ function parseJson(raw) {
   }
 }
 
+function normalizedBatchIds(ids) {
+  if (!Array.isArray(ids)) throw new Error('batch ids must be an array')
+  const out = []
+  const seen = new Set()
+  for (const value of ids) {
+    const id = String(value || '').trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  if (!out.length) throw new Error('batch ids must not be empty')
+  return out
+}
+
+function batchResult(ids, raw) {
+  const doc = raw && typeof raw === 'object' ? raw : parseJson(raw)
+  const root = doc && typeof doc === 'object' && doc.data && typeof doc.data === 'object' ? doc.data : doc
+  const failedIds = Array.isArray(root && root.failedIds)
+    ? root.failedIds.map((id) => String(id || '').trim()).filter((id) => ids.includes(id))
+    : []
+  const succeededValue = Number(root && root.succeeded)
+  const succeeded = Number.isInteger(succeededValue) && succeededValue >= 0 && succeededValue <= ids.length
+    ? succeededValue
+    : ids.length - failedIds.length
+  const uniqueFailedIds = [...new Set(failedIds)]
+  return {
+    requested: ids.length,
+    succeeded: Math.max(0, Math.min(succeeded, ids.length - uniqueFailedIds.length)),
+    failedIds: uniqueFailedIds,
+  }
+}
+
 class PikPakClient {
 // auth: AuthManager instance. store: optional TokenStore.
 // services/index.js injects Electron net.fetch so API calls honor system proxy.
@@ -382,6 +414,36 @@ constructor(auth, store, options = {}) {
   async deleteFiles(ids) {
     await this._driveMutation('delete', helpers.buildBatchDeleteRequest(ids))
     return { operation: 'delete', parentId: '' }
+  }
+  async batchMove(ids, toParentId) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchMove', helpers.buildBatchMoveRequest(normalized, toParentId))
+    return batchResult(normalized, raw)
+  }
+  async batchCopy(ids, toParentId) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchCopy', helpers.buildBatchCopyRequest(normalized, toParentId))
+    return batchResult(normalized, raw)
+  }
+  async batchStar(ids, starred) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchStar', helpers.buildBatchStarRequest(normalized, starred))
+    return batchResult(normalized, raw)
+  }
+  async batchTrash(ids) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchTrash', helpers.buildBatchTrashRequest(normalized))
+    return batchResult(normalized, raw)
+  }
+  async batchUntrash(ids) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchUntrash', helpers.buildBatchUntrashRequest(normalized))
+    return batchResult(normalized, raw)
+  }
+  async batchDelete(ids) {
+    const normalized = normalizedBatchIds(ids)
+    const raw = await this._driveMutation('batchDelete', helpers.buildBatchDeleteRequest(normalized))
+    return batchResult(normalized, raw)
   }
 
   // --- offline tasks ---

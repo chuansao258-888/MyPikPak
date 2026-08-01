@@ -815,6 +815,7 @@ test('user-facing service routes have renderer or main IPC entry points', () => 
       'listFiles', 'listTrash', 'createFolder', 'renameFile',
       'moveFile', 'copyFile', 'starFile', 'trashFile', 'restoreFiles',
       'deleteFiles',
+      'batchMove', 'batchCopy', 'batchStar', 'batchTrash', 'batchUntrash', 'batchDelete',
       'shareCreate', 'shareList', 'shareBatchDelete', 'shareGet', 'shareSave',
       'loadAccountInfo', 'resolveFileUrl', 'getMedias', 'refreshMedias',
     ],

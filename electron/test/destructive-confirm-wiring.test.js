@@ -12,6 +12,8 @@ const bridge = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js
 const DESTRUCTIVE_INVOKES = [
   { label: '彻底删除', pattern: /invoke\('client', 'deleteFiles', \[file\.id\]\)/ },
   { label: '移到回收站', pattern: /invoke\('client', 'trashFile', file\.id\)/ },
+  { label: '批量彻底删除', pattern: /invoke\('client', 'batchDelete', ids\)/ },
+  { label: '批量移到回收站', pattern: /invoke\('client', 'batchTrash', ids\)/ },
   {
     label: '清空回收站',
     pattern: /invoke\('client', 'deleteFiles', batch\)/,
@@ -54,20 +56,20 @@ test('every destructive renderer call sits behind a confirm gate', () => {
 test('the destructive call inventory matches what the renderer actually contains', () => {
   // A count guard: a newly added destructive invoke shows up here first.
   const counted = [
-    ...bridge.matchAll(/invoke\('client', '(deleteFiles|trashFile|shareBatchDelete)'/g),
+    ...bridge.matchAll(/invoke\('client', '(deleteFiles|trashFile|batchDelete|batchTrash|shareBatchDelete)'/g),
     ...bridge.matchAll(/invoke\('cloud', '(deleteTask|clearTasks)'/g),
     ...bridge.matchAll(/invoke\('history', 'clear'\)/g),
     ...bridge.matchAll(/invoke\('transfers', 'remove'/g),
     ...bridge.matchAll(/invoke\('transfers', 'clearFinished'\)/g),
   ]
-  assert.equal(counted.length, 10, 'destructive invoke count changed; update the confirm inventory')
+  assert.equal(counted.length, 12, 'destructive invoke count changed; update the confirm inventory')
 })
 
 // The bridge.js-only inventory above is exactly how the settings-page
 // history.clear entry stayed unconfirmed: it uses checked(), not invoke(), and
 // lives in another file. Sweep every renderer file and match both helpers.
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer')
-const DESTRUCTIVE_CALL = /(?:checked|invoke)\(\s*'(?:client|cloud|transfers|history)'\s*,\s*'(deleteFiles|trashFile|shareBatchDelete|deleteTask|clearTasks|clearFinished|remove|clear)'/g
+const DESTRUCTIVE_CALL = /(?:checked|invoke)\(\s*'(?:client|cloud|transfers|history)'\s*,\s*'(deleteFiles|trashFile|batchDelete|batchTrash|shareBatchDelete|deleteTask|clearTasks|clearFinished|remove|clear)'/g
 
 // Proximity is not a gate: an unrelated confirm sitting near an ungated call
 // would pass a "look back N characters" check. These helpers compute the actual
@@ -183,7 +185,7 @@ test('no renderer file anywhere reaches a destructive route without a confirm ga
   assert.deepEqual(ungated, [], `unconfirmed destructive calls: ${ungated.join(', ')}`)
 })
 
-test('the guard reports every one of the 11 real entries as gated', () => {
+test('the guard reports every one of the 13 real entries as gated', () => {
   let gated = 0
   const files = fs.readdirSync(RENDERER_DIR)
     .filter((name) => name.endsWith('.js') || name.endsWith('.html'))
@@ -192,8 +194,8 @@ test('the guard reports every one of the 11 real entries as gated', () => {
     DESTRUCTIVE_CALL.lastIndex = 0
     while (DESTRUCTIVE_CALL.exec(source) !== null) gated += 1
   }
-  // 10 in bridge.js + history.clear in settings.html (D-22).
-  assert.equal(gated, 11, 'destructive entry count changed; update the inventory and the plan')
+  // 12 in bridge.js + history.clear in settings.html (D-22).
+  assert.equal(gated, 13, 'destructive entry count changed; update the inventory and the plan')
 })
 
 test('an ungated call is still caught when unrelated confirm code sits right beside it', () => {

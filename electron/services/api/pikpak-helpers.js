@@ -441,6 +441,9 @@ function buildBatchCopyRequest(ids, toParentId) {
 function buildStarRequest(fileId, starred) {
   return buildJsonMutation(`/drive/v1/files:${starred ? 'star' : 'unstar'}`, { ids: [fileId] })
 }
+function buildBatchStarRequest(ids, starred) {
+  return buildJsonMutation(`/drive/v1/files:${starred ? 'star' : 'unstar'}`, { ids })
+}
 function buildBatchTrashRequest(ids) {
   return buildJsonMutation('/drive/v1/files:batchTrash', { ids })
 }
@@ -756,7 +759,7 @@ module.exports = {
   buildVipRequest, buildUserMeRequest, parseAboutResponse, parseVipResponse,
   parseUserMeResponse, isOriginalMedia,
   qualityRank, buildMkdirRequest, parseCreateFolderResponse, buildRenameRequest, buildBatchMoveRequest,
-  buildBatchCopyRequest, buildStarRequest, buildBatchTrashRequest,
+  buildBatchCopyRequest, buildStarRequest, buildBatchStarRequest, buildBatchTrashRequest,
   buildBatchUntrashRequest, buildBatchDeleteRequest, buildOfflineAddRequest,
   buildListTasksRequest, buildDeleteTaskRequest, parseOfflineAddResponse,
   parseTaskListResponse, buildShareCreateRequest, buildShareListRequest,

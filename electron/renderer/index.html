@@ -447,6 +447,14 @@
       <button class="iconbtn" id="refreshBtn" title="刷新"><svg class="icon"><use href="#i-refresh"/></svg></button>
     </header>
     <div class="content" id="content">
+      <div class="toolbar-sub selection-toolbar" id="selectionToolbar" hidden>
+        <strong id="selectionCount">已选 0 项</strong>
+        <span class="grow"></span>
+        <button class="btn" type="button" data-selection-action="all">全选</button>
+        <button class="btn" type="button" data-selection-action="download">下载</button>
+        <button class="btn" type="button" data-selection-action="share">分享</button>
+        <button class="btn" type="button" data-selection-action="clear">取消选择</button>
+      </div>
       <!-- FILES -->
       <div class="panel active" id="panel-files">
         <div class="toolbar-sub">

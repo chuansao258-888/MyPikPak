@@ -262,6 +262,12 @@ test('star request uses ids body + colon path', () => {
   assert.strictEqual(JSON.parse(st.body).ids[0], 'a')
 })
 
+test('batch star request sends every id once', () => {
+  const request = h.buildBatchStarRequest(['f1', 'f2'], true)
+  assert.strictEqual(new URL(request.url).pathname, '/drive/v1/files:star')
+  assert.deepStrictEqual(JSON.parse(request.body), { ids: ['f1', 'f2'] })
+})
+
 test('batchTrash ids array', () => {
   const tr = h.buildBatchTrashRequest(['a', 'b'])
   assert.strictEqual(tr.url, 'https://api-drive.mypikpak.com/drive/v1/files:batchTrash')

@@ -276,6 +276,28 @@ function buildServices(options = {}) {
     markSearchStale()
     return result
   }
+  const normalizeBatchResult = (ids, result) => {
+    const requestedIds = Array.isArray(ids)
+      ? [...new Set(ids.map((id) => String(id || '').trim()).filter(Boolean))]
+      : []
+    const failedIds = result && Array.isArray(result.failedIds)
+      ? [...new Set(result.failedIds.map((id) => String(id || '').trim()).filter((id) => requestedIds.includes(id)))]
+      : []
+    const succeededValue = Number(result && result.succeeded)
+    const succeeded = Number.isInteger(succeededValue) && succeededValue >= 0 && succeededValue <= requestedIds.length
+      ? succeededValue
+      : requestedIds.length - failedIds.length
+    return {
+      requested: requestedIds.length,
+      succeeded: Math.max(0, Math.min(succeeded, requestedIds.length - failedIds.length)),
+      failedIds,
+    }
+  }
+  const mutateBatch = async (ids, mutation) => {
+    const result = await mutation()
+    markSearchStale()
+    return normalizeBatchResult(ids, result)
+  }
   const mutateStar = async (fileId, starred) => {
     const result = await client.starFile(fileId, starred)
     try {
@@ -449,6 +471,12 @@ function buildServices(options = {}) {
       trashFile: bindResult((fileId) => mutateAndInvalidate(() => client.trashFile(fileId))),
       restoreFiles: bindResult((ids) => mutateAndInvalidate(() => client.restoreFiles(ids))),
       deleteFiles: bindResult((ids) => mutateAndInvalidate(() => client.deleteFiles(ids))),
+      batchMove: bindResult((ids, toParentId) => mutateBatch(ids, () => client.batchMove(ids, toParentId))),
+      batchCopy: bindResult((ids, toParentId) => mutateBatch(ids, () => client.batchCopy(ids, toParentId))),
+      batchStar: bindResult((ids, starred) => mutateBatch(ids, () => client.batchStar(ids, starred))),
+      batchTrash: bindResult((ids) => mutateBatch(ids, () => client.batchTrash(ids))),
+      batchUntrash: bindResult((ids) => mutateBatch(ids, () => client.batchUntrash(ids))),
+      batchDelete: bindResult((ids) => mutateBatch(ids, () => client.batchDelete(ids))),
       shareCreate: bindResult((fileIds, passCode, expireDays) => client.shareCreate(fileIds, passCode, expireDays)),
       shareList: bindResult(() => client.shareList()),
       shareBatchDelete: bindResult((ids) => client.shareBatchDelete(ids)),
