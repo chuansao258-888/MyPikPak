@@ -32,6 +32,7 @@ const QRCode = require('qrcode')
 const SERVICE_REGISTRY_DISPOSE = Symbol('service-registry-dispose')
 const SERVICE_REGISTRY_CREATE_TORRENT = Symbol('service-registry-create-torrent')
 const SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION = Symbol('service-registry-queue-upload-selection')
+const SERVICE_REGISTRY_QUEUE_DROPPED_UPLOAD = Symbol('service-registry-queue-dropped-upload')
 const UPDATE_RELEASE_URL = 'https://api.github.com/repos/chuansao258-888/MyPikPak/releases/latest'
 const UPDATE_TIMEOUT_MS = 15000
 
@@ -576,6 +577,7 @@ function buildServices(options = {}) {
         return page
       }),
       listTrash: bindResult((pageToken) => client.listTrash(pageToken)),
+      getFileDetail: bindResult((fileId) => client.getFileDetail(fileId)),
       createFolder: bindResult((name, parentId) => mutateAndInvalidate(() => client.createFolder(name, parentId))),
       renameFile: bindResult((fileId, name) => mutateAndInvalidate(() => client.renameFile(fileId, name))),
       moveFile: bindResult((fileId, toParentId) => mutateAndInvalidate(() => client.moveFile(fileId, toParentId))),
@@ -614,6 +616,7 @@ function buildServices(options = {}) {
         // Truthy values such as the string "false" must never widen it.
         offlineTasks.deleteTask(taskId, { deleteFiles: !!(options && options.deleteCloudFile === true) })),
       clearTasks: bindResult(() => offlineTasks.clearTasks()),
+      decompressFile: bindResult(async () => ({ ok: false, code: 'decompress_unsupported', reason: 'online decompression is not available' })),
     },
     search: {
       status: bindResult(() => globalFileIndexer.status()),
@@ -916,6 +919,9 @@ function checkUpdate(fetchImpl) {
     const current = appVersion()
     return { current, latest, releaseUrl, upToDate: compareVersions(current, latest) >= 0 }
   })
+  Object.defineProperty(registry, SERVICE_REGISTRY_QUEUE_DROPPED_UPLOAD, {
+    value: (paths, parentId, context) => uploadSelectionCoordinator.queuePaths(paths, parentId, context),
+  })
 }
 
 function compareVersions(left, right) {
@@ -947,6 +953,7 @@ module.exports = {
   OFFICIAL_PAGES,
   SERVICE_REGISTRY_CREATE_TORRENT,
   SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+  SERVICE_REGISTRY_QUEUE_DROPPED_UPLOAD,
   UPDATE_RELEASE_URL,
   checkUpdate,
 }

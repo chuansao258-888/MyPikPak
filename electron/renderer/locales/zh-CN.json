@@ -647,5 +647,10 @@
   "phase09.openSettingsError": "系统设置不可用",
   "phase09.enabled": "已启用",
   "phase09.disabled": "未启用",
-  "phase09.magnetStatus": "磁力链接处理器状态"
+  "phase09.magnetStatus": "磁力链接处理器状态",
+  "phase10.dropHint": "松开以上传文件",
+  "phase10.details": "文件详情",
+  "phase10.detailsError": "无法读取文件详情",
+  "phase10.archiveDownload": "在线解压不可用，改为下载",
+  "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源"
 }

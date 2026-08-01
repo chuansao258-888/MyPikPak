@@ -1,11 +1,13 @@
 const { BrowserWindow, dialog, ipcMain, screen, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
+const { randomUUID } = require('node:crypto')
 const {
   buildServices,
   disposeServiceRegistry,
   SERVICE_REGISTRY_CREATE_TORRENT,
   SERVICE_REGISTRY_QUEUE_UPLOAD_SELECTION,
+  SERVICE_REGISTRY_QUEUE_DROPPED_UPLOAD,
 } = require('../services')
 const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 const { torrentToMagnet, MAX_TORRENT_BYTES } = require('../services/cloud/torrent-magnet')
@@ -16,6 +18,7 @@ const { normalizePlayerWindowSize } = require('./app-integrations')
 let services = null
 let disposePromise = null
 let runtimeOptions = {}
+const droppedUploadTokens = new WeakMap()
 
 const MAIN_ONLY_AUTH_METHODS = new Set([
   'startGoogleLogin',
@@ -130,6 +133,22 @@ function registerIpc(options = {}) {
       getServices(),
       (sender) => BrowserWindow.fromWebContents(sender)
     )
+  })
+  ipcMain.handle('pikpak:prepare-dropped-upload', async (event, paths) => {
+    const safePaths = Array.isArray(paths) ? paths.map(value => String(value || '')).filter(Boolean) : []
+    if (!safePaths.length || safePaths.length > 10000) return ''
+    const token = randomUUID()
+    droppedUploadTokens.set(event.sender, { token, paths: safePaths })
+    return token
+  })
+  ipcMain.handle('pikpak:queue-dropped-upload', async (event, token, parentId) => {
+    const service = getServices()[SERVICE_REGISTRY_QUEUE_DROPPED_UPLOAD]
+    if (typeof service !== 'function') return { ok: false, reason: 'upload selection is unavailable' }
+    const pending = droppedUploadTokens.get(event.sender)
+    droppedUploadTokens.delete(event.sender)
+    if (!pending || pending.token !== String(token || '')) return { ok: false, reason: 'dropped upload token invalid' }
+    const safePaths = pending.paths
+    return service(safePaths, parentId, { sender: event && event.sender })
   })
   ipcMain.handle('pikpak:consume-incoming-intents', async () => {
     return typeof runtimeOptions.consumeIncomingIntents === 'function'

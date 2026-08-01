@@ -454,6 +454,28 @@ function buildBatchCopyRequest(ids, toParentId) {
 function buildStarRequest(fileId, starred) {
   return buildJsonMutation(`/drive/v1/files:${starred ? 'star' : 'unstar'}`, { ids: [fileId] })
 }
+
+function buildFileDetailRequest(fileId) {
+  const id = String(fileId || '').trim()
+  if (!id || /[\x00-\x1f\x7f]/.test(id)) throw new Error('file id is invalid')
+  const url = new URL(`https://${ec.driveHost()}/drive/v1/files/${pathSegment(id)}`)
+  return { url: url.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
+}
+
+function parseFileDetailResponse(raw) {
+  let doc
+  try { doc = JSON.parse(raw) } catch { return { ok: false, error: 'response is not an object' } }
+  const obj = doc && doc.data && typeof doc.data === 'object' ? doc.data : doc
+  if (!obj || typeof obj !== 'object') return { ok: false, error: 'response is not an object' }
+  return { ok: true, value: {
+    id: String(obj.id || ''), name: String(obj.name || ''), kind: String(obj.kind || ''),
+    parentId: String(obj.parent_id || obj.parentId || ''), parentName: String(obj.parent_name || ''),
+    source: String(obj.source || obj.origin || ''),
+    mimeType: String(obj.mime_type || obj.mimeType || ''), size: valueToInt64(obj.size),
+    createdTime: valueToInt64(obj.created_time || obj.user_created_time),
+    modifiedTime: valueToInt64(obj.modified_time || obj.user_modified_time || obj.updated_time),
+  } }
+}
 function buildBatchStarRequest(ids, starred) {
   return buildJsonMutation(`/drive/v1/files:${starred ? 'star' : 'unstar'}`, { ids })
 }
@@ -770,7 +792,7 @@ module.exports = {
   normalizedHttpUrl, firstInt, firstHttpString, httpUrlFromJson, pathSegment, jsonErrorReason,
   looksLikeCaptchaError, buildJsonMutation, buildFilesRequest,
   normalizeFileSortOptions, buildListFilesRequest, buildListTrashRequest, parseFileListResponse,
-  buildDownloadUrlRequest, parseFileUrlResponse, buildMediasRequest,
+  buildDownloadUrlRequest, parseFileUrlResponse, buildFileDetailRequest, parseFileDetailResponse, buildMediasRequest,
   parseMediasResponse, mediasResultToVariantMap, buildAboutRequest,
   buildVipRequest, buildUserMeRequest, parseAboutResponse, parseVipResponse,
   parseUserMeResponse, isOriginalMedia,

@@ -205,6 +205,10 @@
     return ''
   }
 
+  function isArchive(file) {
+    return /\.(zip|7z|rar|tar|gz|bz2|xz|iso)$/i.test(String(file && file.name || ''))
+  }
+
   function isImage(file) {
     return mediaTypeOf(file) === 'image'
   }
@@ -826,7 +830,36 @@
     }
     if (isImage(file) || isVideo(file)) {
       openMediaWindow(file)
+      return
     }
+    if (isArchive(file)) {
+      invoke('cloud', 'decompressFile', file.id).then((result) => {
+        if (!result || !result.ok) {
+          toast(__i18nRuntime.t("phase10.archiveDownload"), true)
+          queueDownload(file)
+        }
+      })
+      return
+    }
+    queueDownload(file)
+  }
+
+  async function showFileDetails(file) {
+    if (!file || !file.id) return
+    const result = await invoke('client', 'getFileDetail', file.id)
+    const body = $('#fileDetailsBody')
+    if (!result || !result.ok) {
+      toast(__i18nRuntime.t("phase10.detailsError"), false)
+      return
+    }
+    const detail = result.value || result
+    if (body) body.innerHTML = [
+      [__i18nRuntime.t("phase10.name"), detail.name], [__i18nRuntime.t("phase10.size"), fmtSize(detail.size)],
+      [__i18nRuntime.t("phase10.type"), detail.mimeType || detail.kind], [__i18nRuntime.t("phase10.created"), detail.createdTime || detail.created],
+      [__i18nRuntime.t("phase10.modified"), detail.modifiedTime || detail.modified], [__i18nRuntime.t("phase10.location"), detail.parentName || detail.parentId],
+      [__i18nRuntime.t("phase10.source"), detail.source],
+    ].map(([label, value]) => `<div class="detail"><b>${esc(label)}</b>: ${esc(value || '—')}</div>`).join('')
+    openDialog('dlg-file-details')
   }
 
   async function openMediaWindow(file) {
@@ -3619,7 +3652,7 @@
       : [
         ...(multi ? [] : [[isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? __i18nRuntime.t("copy.65fc81e16119") : (media ? (image ? __i18nRuntime.t("copy.9b18613a60c7") : __i18nRuntime.t("copy.af7d6e03da10")) : __i18nRuntime.t("copy.ccd0c0305ce3")), () => openFile(file)]]),
         ['download', multi ? `${__i18nRuntime.t("copy.2b9d013177da")} ${files.length} ${__i18nRuntime.t("copy.64728a772742")}` : (isFolder(file) ? __i18nRuntime.t("copy.af0bdd1ea737") : __i18nRuntime.t("copy.2b9d013177da")), () => multi ? queueSelectedDownloads(files) : queueDownload(file)],
-        ...(multi ? [] : [['edit', __i18nRuntime.t("copy.1cd80fd7a8b3"), () => {
+        ...(multi ? [] : [['details', __i18nRuntime.t("phase10.details"), () => showFileDetails(file)], ['edit', __i18nRuntime.t("copy.1cd80fd7a8b3"), () => {
           const input = $('#rnName')
           if (input) input.value = file.name
           openDialog('dlg-rename')
@@ -3656,6 +3689,19 @@
   }
 
   function bindControls() {
+    const fileArea = $('#fileArea')
+    if (fileArea && window.pikpak && typeof window.pikpak.queueDroppedUpload === 'function') {
+      fileArea.dataset.dropHint = __i18nRuntime.t("phase10.dropHint")
+      fileArea.addEventListener('dragover', (event) => { event.preventDefault(); fileArea.classList.add('drop-active') })
+      fileArea.addEventListener('dragleave', () => fileArea.classList.remove('drop-active'))
+      fileArea.addEventListener('drop', (event) => {
+        event.preventDefault(); fileArea.classList.remove('drop-active')
+        const files = event.dataTransfer && event.dataTransfer.files
+        if (files && files.length) window.pikpak.queueDroppedUpload(files, state.parentId).then((result) => {
+          if (result && result.ok === false) toast(result.reason || __i18nRuntime.t("copy.aa5a3016351d"), false)
+        }).catch((error) => toast(error.message || String(error), false))
+      })
+    }
     resetInteractiveNodes()
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#ctx')) {

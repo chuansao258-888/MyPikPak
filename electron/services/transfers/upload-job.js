@@ -202,6 +202,7 @@ class UploadJob extends EventEmitter {
     super()
     this.filePath = filePath
     this.parentId = parentId || ''
+    this.remoteName = String(options.remoteName || path.basename(filePath) || 'upload')
     this.chunkSize = options.chunkSize || (8 * 1024 * 1024)
     this.probeRequest = options.probeRequest || null
     this.transport = options.transport || null
@@ -293,7 +294,7 @@ class UploadJob extends EventEmitter {
       const hashes = await this.hashFile(this.filePath, { signal: controller.signal })
       this._assertActive(controller)
       this.emit('phase', 'connecting', attempt)
-      const probe = buildProbeRequest(path.basename(this.filePath), this.parentId, this.total, hashes.hash)
+      const probe = buildProbeRequest(this.remoteName, this.parentId, this.total, hashes.hash)
       const probeRaw = await this.probeRequest(probe, {
         signal: controller.signal,
         expectedAuthEpoch: this.expectedAuthEpoch,

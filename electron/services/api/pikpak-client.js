@@ -380,6 +380,13 @@ constructor(auth, store, options = {}) {
     return helpers.parseFileListResponse(raw)
   }
 
+  async getFileDetail(fileId, options = {}) {
+    const raw = await this._driveGet('fileDetail', helpers.buildFileDetailRequest(fileId), 'GET:/drive/v1/files', options)
+    const parsed = helpers.parseFileDetailResponse(raw)
+    if (!parsed.ok) throw clientError('file detail response malformed', 'file_detail_response_malformed')
+    return parsed.value
+  }
+
   // --- file operations ---
   async createFolder(name, parentId, options = {}) {
     const raw = await this._driveMutation('mkdir', helpers.buildMkdirRequest(name, parentId), options)

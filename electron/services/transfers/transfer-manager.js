@@ -509,9 +509,11 @@ class TransferManager extends EventEmitter {
       transport: this.dataTransport,
       probeRequest: this.requestUploadProbe,
       expectedAuthEpoch: options.expectedAuthEpoch,
+      remoteName: options.remoteName,
       getAuthEpoch: this.getAuthEpoch,
     })
-    return this.enqueueUpload(job, path.basename(filePath), { ...options, sourceSize: stat.size })
+    const remoteName = String(options.remoteName || path.basename(filePath))
+    return this.enqueueUpload(job, remoteName, { ...options, remoteName, sourceSize: stat.size })
   }
 
   pause(id) {

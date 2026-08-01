@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 // Narrow bridge from the isolated renderer to Node. Exposes RPC plus constrained
 // push subscriptions for transfer progress and player state; no Node primitives
@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld('pikpak', {
   consumeIncomingIntents: () => ipcRenderer.invoke('pikpak:consume-incoming-intents'),
   queueUploadSelection: (kind, parentId) =>
     ipcRenderer.invoke('pikpak:queue-upload-selection', String(kind || ''), String(parentId || '')),
+  queueDroppedUpload: (files, parentId) => {
+    const paths = Array.from(files || []).map(file => {
+      try { return webUtils.getPathForFile(file) } catch { return '' }
+    }).filter(Boolean)
+    return ipcRenderer.invoke('pikpak:prepare-dropped-upload', paths)
+      .then(token => ipcRenderer.invoke('pikpak:queue-dropped-upload', token, String(parentId || '')))
+  },
   onTransferMessage: (handler) => {
     if (typeof handler !== 'function') return () => {}
     const listener = (_event, message) => handler(message)

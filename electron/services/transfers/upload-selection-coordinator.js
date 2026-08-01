@@ -2,6 +2,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { chooseRemoteName } = require('./upload-name-policy')
 
 const DEFAULT_LIMITS = Object.freeze({
   maxFiles: 10000,
@@ -109,6 +110,7 @@ class UploadSelectionCoordinator {
     this.markSearchStale = typeof options.markSearchStale === 'function' ? options.markSearchStale : () => {}
     this.limits = boundedLimits(options.limits)
     this.inFlight = new WeakSet()
+    this.resolveUploadConflict = typeof options.resolveUploadConflict === 'function' ? options.resolveUploadConflict : null
   }
 
   async queue(kind, parentIdValue, context = {}) {
@@ -175,6 +177,23 @@ class UploadSelectionCoordinator {
     }
   }
 
+  async queuePaths(paths, parentIdValue, context = {}) {
+    const summary = createUploadSummary('files')
+    const parentId = validParentId(parentIdValue)
+    if (parentId === null) return errorResult('upload_parent_invalid', 'upload destination is invalid', summary)
+    if (!Array.isArray(paths) || paths.length === 0) return errorResult('upload_selection_empty', 'no files selected', summary)
+    if (!this._isSignedIn()) return errorResult('not_signed_in', 'not signed in', summary)
+    const sender = context.sender
+    const expectedAuthEpoch = this.auth && Number.isFinite(this.auth.authEpoch) ? this.auth.authEpoch : undefined
+    try {
+      this._assertActive(expectedAuthEpoch, sender)
+    } catch (error) {
+      const fatal = safeFatal(error)
+      return errorResult(fatal.code, fatal.reason, summary)
+    }
+    return this._queueFiles(paths, parentId, expectedAuthEpoch, sender, summary)
+  }
+
   _isSignedIn() {
     if (!this.auth) return false
     if (typeof this.auth.hasValidAccessToken === 'function' && this.auth.hasValidAccessToken()) return true
@@ -204,6 +223,7 @@ class UploadSelectionCoordinator {
     summary.discoveredFiles = files.accepted.length
     summary.skippedEntries = files.skippedEntries
 
+    const existingNames = await this._existingNames(parentId, expectedAuthEpoch)
     for (let index = 0; index < files.accepted.length; index += 1) {
       try {
         this._assertActive(expectedAuthEpoch, sender)
@@ -214,14 +234,36 @@ class UploadSelectionCoordinator {
         return errorResult(fatal.code, fatal.reason, summary)
       }
       try {
+        const originalName = this.path.basename(files.accepted[index])
+        let decision = 'keepBoth'
+        if (this.resolveUploadConflict) decision = await this.resolveUploadConflict(originalName, existingNames)
+        else if (this.dialog && typeof this.dialog.showMessageBox === 'function' && existingNames.has(originalName.toLowerCase())) {
+          const answer = await this.dialog.showMessageBox({
+            type: 'question',
+            title: '上传文件名冲突',
+            message: `云盘中已存在“${originalName}”`,
+            buttons: ['保留两者', '跳过', '取消上传'],
+            defaultId: 0,
+            cancelId: 2,
+          })
+          decision = Number(answer && answer.response) === 1 ? 'skip' : Number(answer && answer.response) === 2 ? 'cancel' : 'keepBoth'
+        }
+        const selected = chooseRemoteName(originalName, existingNames, decision)
+        if (selected.action === 'skip') { summary.skippedEntries += 1; continue }
+        existingNames.add(selected.remoteName.toLowerCase())
         const id = this.transferManager && this.transferManager.uploadFile(
           files.accepted[index],
           parentId,
-          { expectedAuthEpoch }
+          { expectedAuthEpoch, remoteName: selected.remoteName }
         )
         if (id) summary.queuedFiles += 1
         else summary.failedFiles += 1
       } catch (error) {
+        if (error && error.code === 'upload_name_conflict_canceled') {
+          summary.stopped = true
+          summary.unattemptedFiles += files.accepted.length - index - 1
+          return errorResult(error.code, 'upload canceled by name conflict', summary)
+        }
         if (error && (error.code === 'auth_session_changed' || error.code === 'upload_sender_destroyed')) {
           summary.stopped = true
           summary.unattemptedFiles += files.accepted.length - index
@@ -232,6 +274,20 @@ class UploadSelectionCoordinator {
       }
     }
     return { ok: true, value: finalizeSummary(summary) }
+  }
+
+  async _existingNames(parentId, expectedAuthEpoch) {
+    const names = new Set()
+    if (!this.client || typeof this.client.listFiles !== 'function') return names
+    try {
+      let token = ''
+      do {
+        const page = await this.client.listFiles(parentId, token, { expectedAuthEpoch })
+        for (const file of (page && page.files) || []) if (file && file.name) names.add(String(file.name).toLowerCase())
+        token = String(page && page.nextPageToken || '')
+      } while (token)
+    } catch {}
+    return names
   }
 
   async _discoverSelectedFiles(filePaths) {
@@ -352,6 +408,7 @@ class UploadSelectionCoordinator {
     }
     invalidateCreatedFolders()
 
+    const folderNames = new Map()
     for (let index = 0; index < discovery.files.length; index += 1) {
       const file = discovery.files[index]
       const cloudParentId = cloudIds.get(file.parentPath)
@@ -368,14 +425,31 @@ class UploadSelectionCoordinator {
         return errorResult(fatal.code, fatal.reason, summary)
       }
       try {
+        if (!folderNames.has(cloudParentId)) folderNames.set(cloudParentId, await this._existingNames(cloudParentId, expectedAuthEpoch))
+        const names = folderNames.get(cloudParentId)
+        const originalName = this.path.basename(file.path)
+        let decision = 'keepBoth'
+        if (this.resolveUploadConflict) decision = await this.resolveUploadConflict(originalName, names)
+        else if (this.dialog && typeof this.dialog.showMessageBox === 'function' && names.has(originalName.toLowerCase())) {
+          const answer = await this.dialog.showMessageBox({ type: 'question', title: '上传文件名冲突', message: `云盘中已存在“${originalName}”`, buttons: ['保留两者', '跳过', '取消上传'], defaultId: 0, cancelId: 2 })
+          decision = Number(answer && answer.response) === 1 ? 'skip' : Number(answer && answer.response) === 2 ? 'cancel' : 'keepBoth'
+        }
+        const selected = chooseRemoteName(originalName, names, decision)
+        if (selected.action === 'skip') { summary.skippedEntries += 1; continue }
+        names.add(selected.remoteName.toLowerCase())
         const id = this.transferManager && this.transferManager.uploadFile(
           file.path,
           cloudParentId,
-          { expectedAuthEpoch }
+          { expectedAuthEpoch, remoteName: selected.remoteName }
         )
         if (id) summary.queuedFiles += 1
         else summary.failedFiles += 1
       } catch (error) {
+        if (error && error.code === 'upload_name_conflict_canceled') {
+          summary.stopped = true
+          summary.unattemptedFiles += discovery.files.length - index - 1
+          return errorResult(error.code, 'upload canceled by name conflict', summary)
+        }
         if (error && (error.code === 'auth_session_changed' || error.code === 'upload_sender_destroyed')) {
           summary.stopped = true
           summary.unattemptedFiles += discovery.files.length - index
