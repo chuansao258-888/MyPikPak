@@ -32,12 +32,12 @@ test('AC-042 defines six batch client routes and invokes each as one operation',
 
 test('AC-043 confirmation wording derives from the exact selected count', () => {
   assert.match(bridge, /const count = ids\.length/)
-  assert.match(bridge, /\$\{count\} 个项目/)
+  assert.match(bridge, /const count = ids\.length[\s\S]*(?:PikPakI18n|__i18nRuntime)\.t/)
 })
 
 test('AC-044 reports partial batch success and failed counts', () => {
   assert.match(bridge, /failedIds/)
-  assert.match(bridge, /成功 \$\{succeeded\} 项，失败 \$\{failed\} 项/)
+  assert.match(bridge, /failedIds[\s\S]*(?:PikPakI18n|__i18nRuntime)\.t/)
   assert.match(bridge, /const failed = Math\.max\(failedByIds, failedByCount\)[\s\S]*if \(failed\) toast\(`\$\{success\}/)
   assert.match(bridge, /async function runBatchMutation[\s\S]*try \{\s*await reload\(\)/)
   assert.match(services, /requested: requestedIds\.length,\s*succeeded:/)

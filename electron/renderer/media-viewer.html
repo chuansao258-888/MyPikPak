@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>PikPak Viewer</title>
+  <title data-i18n="copy.mediaViewerTitle"></title>
   <link rel="stylesheet" href="theme.css" />
   <style>
     :root{
@@ -52,68 +52,69 @@
     <header class="top">
       <div class="title"><div class="name" id="mediaName">PikPak Viewer</div><div class="meta" id="mediaMeta"></div></div>
       <div class="top-actions">
-        <button class="icon-btn" id="pinBtn" title="置顶" aria-label="置顶"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 5 3 3v2h-4l-1 8-1-8H7v-2l3-3-1-5z"/></svg></button>
-        <button class="icon-btn" id="imageMoreBtn" title="更多" aria-label="更多" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg></button>
-        <button class="icon-btn" id="videoSettingsBtn" title="设置" aria-label="设置" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg></button>
+        <button class="icon-btn" id="pinBtn" data-i18n-attr="title:copy.7bcf18641fd7;aria-label:copy.7bcf18641fd7"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 5 3 3v2h-4l-1 8-1-8H7v-2l3-3-1-5z"/></svg></button>
+        <button class="icon-btn" id="imageMoreBtn" data-i18n-attr="title:copy.9b0c6c7858bf;aria-label:copy.9b0c6c7858bf" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg></button>
+        <button class="icon-btn" id="videoSettingsBtn" data-i18n-attr="title:copy.7debf9cb0372;aria-label:copy.7debf9cb0372" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg></button>
       </div>
     </header>
     <section class="stage" id="stage">
       <div class="image-scroll" id="imageScroll" hidden><img class="image fit" id="imageView" alt="" /></div>
-      <div class="empty" id="empty"><div class="mark">PikPak</div><div id="emptyText">正在解析媒体地址</div></div>
-      <div class="video-player" id="videoPlayer" hidden><canvas class="video-canvas" id="videoCanvas"></canvas><div class="video-busy" id="videoBusy">正在缓冲</div></div>
-      <button class="center-play" id="centerPlayBtn" title="播放" aria-label="播放" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-      <button class="nav-arrow nav-prev" id="prevMediaBtn" title="上一个" aria-label="上一个"><svg id="prevMediaIcon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <button class="nav-arrow nav-next" id="nextMediaBtn" title="下一个" aria-label="下一个"><svg id="nextMediaIcon" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="empty" id="empty"><div class="mark">PikPak</div><div id="emptyText"><span data-i18n="copy.0b3ad04abbad"></span></div></div>
+      <div class="video-player" id="videoPlayer" hidden><canvas class="video-canvas" id="videoCanvas"></canvas><div class="video-busy" id="videoBusy"><span data-i18n="copy.500270529687"></span></div></div>
+      <button class="center-play" id="centerPlayBtn" data-i18n-attr="title:copy.21925350deba;aria-label:copy.21925350deba" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="nav-arrow nav-prev" id="prevMediaBtn" data-i18n-attr="title:copy.57b27163cee2;aria-label:copy.57b27163cee2"><svg id="prevMediaIcon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="nav-arrow nav-next" id="nextMediaBtn" data-i18n-attr="title:copy.159a87b9e07f;aria-label:copy.159a87b9e07f"><svg id="nextMediaIcon" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       <div class="image-corner">
-        <button class="icon-btn" id="imageRotateBtn" title="向右旋转" aria-label="向右旋转"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-        <button class="icon-btn" id="imageFullBtn" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="imageFullscreenIcon" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/></svg></button>
+        <button class="icon-btn" id="imageRotateBtn" data-i18n-attr="title:copy.97f4eaae3c3e;aria-label:copy.97f4eaae3c3e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+        <button class="icon-btn" id="imageFullBtn" data-i18n-attr="title:copy.93c44f6b1b28;aria-label:copy.93c44f6b1b28"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="imageFullscreenIcon" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/></svg></button>
       </div>
     </section>
     <footer class="bottom">
       <div class="progress-row"><span class="time" id="posText">00:00</span><div class="seek" id="videoSeek"><div class="seek-fill" id="videoSeekFill"></div><div class="seek-knob" id="videoSeekKnob"></div></div></div>
       <div class="video-controls" id="videoControls" hidden>
-        <button class="icon-btn player-action-icon" id="playBtn" title="暂停" aria-label="暂停"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playStateIcon" d="M8 5v14M16 5v14"/></svg></button><span class="time time-total" id="durText">00:00</span>
-        <span class="status" id="status">准备中</span><input class="volume" id="volumeRange" type="range" min="0" max="100" value="80" />
-        <select class="select quality" id="qualitySelect" aria-label="画质"></select>
-        <select class="select" id="speedSelect" aria-label="倍速"><option value="0.5">0.5x</option><option value="1" selected>1.0x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option><option value="3">3.0x</option></select>
-        <button class="icon-btn player-action-icon" id="settingsBtn" title="字幕与声音设置" aria-label="字幕与声音设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg></button><button class="icon-btn player-action-icon" id="fullBtn" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="videoFullscreenIcon" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/></svg></button>
+        <button class="icon-btn player-action-icon" id="playBtn" data-i18n-attr="title:copy.130448bce675;aria-label:copy.130448bce675"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playStateIcon" d="M8 5v14M16 5v14"/></svg></button><span class="time time-total" id="durText">00:00</span>
+        <span class="status" id="status"><span data-i18n="copy.4f1f8aa3ffd7"></span></span><input class="volume" id="volumeRange" type="range" min="0" max="100" value="80" />
+        <select class="select quality" id="qualitySelect" data-i18n-attr="aria-label:copy.878081d904d1"></select>
+        <select class="select" id="speedSelect" data-i18n-attr="aria-label:copy.e7d160e94d70"><option value="0.5">0.5x</option><option value="1" selected>1.0x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option><option value="3">3.0x</option></select>
+        <button class="icon-btn player-action-icon" id="settingsBtn" data-i18n-attr="title:copy.b53c52b58d72;aria-label:copy.b53c52b58d72"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg></button><button class="icon-btn player-action-icon" id="fullBtn" data-i18n-attr="title:copy.93c44f6b1b28;aria-label:copy.93c44f6b1b28"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="videoFullscreenIcon" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/></svg></button>
       </div>
     </footer>
     <section class="filmstrip" id="filmstrip">
-      <button class="preview-counter counter" id="mediaCounter" type="button" aria-label="折叠或展开预览栏" aria-expanded="true">1 / 1</button>
-      <button class="thumb-nav" id="thumbPrevBtn" title="上一个" aria-label="上一个"><svg id="thumbPrevIcon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="preview-counter counter" id="mediaCounter" type="button" data-i18n-attr="aria-label:copy.5705431e843d" aria-expanded="true">1 / 1</button>
+      <button class="thumb-nav" id="thumbPrevBtn" data-i18n-attr="title:copy.57b27163cee2;aria-label:copy.57b27163cee2"><svg id="thumbPrevIcon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="thumb-scroll" id="thumbTrack"></div>
-      <button class="thumb-nav" id="thumbNextBtn" title="下一个" aria-label="下一个"><svg id="thumbNextIcon" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="thumb-nav" id="thumbNextBtn" data-i18n-attr="title:copy.159a87b9e07f;aria-label:copy.159a87b9e07f"><svg id="thumbNextIcon" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </section>
     <div class="popup image-menu" id="imageMenu" hidden>
-      <button class="menu-btn" id="fitBtn">适应窗口</button><button class="menu-btn" id="actualBtn">原始尺寸</button><div class="menu-sep"></div>
-      <button class="menu-btn" id="zoomOutBtn">缩小</button><button class="menu-btn" id="zoomInBtn">放大</button><div class="menu-sep"></div>
-      <button class="menu-btn" id="rotateLeftBtn">向左旋转</button><button class="menu-btn" id="rotateRightBtn">向右旋转</button>
+      <button class="menu-btn" id="fitBtn"><span data-i18n="copy.1516b72423f6"></span></button><button class="menu-btn" id="actualBtn"><span data-i18n="copy.4a1415e8961e"></span></button><div class="menu-sep"></div>
+      <button class="menu-btn" id="zoomOutBtn"><span data-i18n="copy.11f8516f82b1"></span></button><button class="menu-btn" id="zoomInBtn"><span data-i18n="copy.d7f48a059cf3"></span></button><div class="menu-sep"></div>
+      <button class="menu-btn" id="rotateLeftBtn"><span data-i18n="copy.7522db862522"></span></button><button class="menu-btn" id="rotateRightBtn"><span data-i18n="copy.97f4eaae3c3e"></span></button>
     </div>
     <aside class="popup settings-panel" id="settingsPanel" hidden>
-      <div class="panel-tabs"><button class="panel-tab active" data-panel-tab="subtitle">字幕</button><button class="panel-tab" data-panel-tab="audio">声音</button><button class="panel-tab" data-panel-tab="more">更多</button></div>
+      <div class="panel-tabs"><button class="panel-tab active" data-panel-tab="subtitle"><span data-i18n="copy.aaa5f2e9f006"></span></button><button class="panel-tab" data-panel-tab="audio"><span data-i18n="copy.ab9ff81dac9b"></span></button><button class="panel-tab" data-panel-tab="more"><span data-i18n="copy.9b0c6c7858bf"></span></button></div>
       <div class="panel-body" data-panel-body="subtitle">
-        <div class="field"><div class="field-row space"><span class="field-title">字幕选择</span><label class="check"><input id="subtitleVisible" type="checkbox" checked disabled />显示字幕</label></div><div class="step-value wide" id="subtitleName">无字幕</div></div>
-        <div class="field field-row subtitle-open-row"><button class="panel-btn" id="subtitleCloudBtn">打开云盘字幕</button><button class="panel-btn" id="subtitleLocalBtn">打开本地字幕</button></div>
-        <div class="field"><div class="field-title">字幕位置</div><div class="field-row"><button class="panel-btn" id="subtitlePositionDefault">默认</button><span>顶部</span><input class="range" id="subtitlePosition" type="range" min="0" max="100" value="100" /><span>底部</span></div></div>
-        <div class="field"><div class="field-title">字幕大小</div><div class="field-row"><button class="panel-btn" id="subtitleScaleDefault">默认</button><button class="step-btn" id="subtitleScaleDown">−</button><span class="step-value" id="subtitleScaleValue">100</span><span>%</span><button class="step-btn" id="subtitleScaleUp">＋</button></div></div>
+        <div class="field"><div class="field-row space"><span class="field-title"><span data-i18n="copy.5d8201fb76f9"></span></span><label class="check"><input id="subtitleVisible" type="checkbox" checked disabled /><span data-i18n="copy.df15ca130513"></span></label></div><div class="step-value wide" id="subtitleName"><span data-i18n="copy.80403bf487dd"></span></div></div>
+        <div class="field field-row subtitle-open-row"><button class="panel-btn" id="subtitleCloudBtn"><span data-i18n="copy.02f4c726eda6"></span></button><button class="panel-btn" id="subtitleLocalBtn"><span data-i18n="copy.9300028990a1"></span></button></div>
+        <div class="field"><div class="field-title"><span data-i18n="copy.d31e88230dd1"></span></div><div class="field-row"><button class="panel-btn" id="subtitlePositionDefault"><span data-i18n="copy.c8d09cf955f5"></span></button><span><span data-i18n="copy.a9d35ab0a675"></span></span><input class="range" id="subtitlePosition" type="range" min="0" max="100" value="100" /><span><span data-i18n="copy.435b2d8982fd"></span></span></div></div>
+        <div class="field"><div class="field-title"><span data-i18n="copy.90b3276f9593"></span></div><div class="field-row"><button class="panel-btn" id="subtitleScaleDefault"><span data-i18n="copy.c8d09cf955f5"></span></button><button class="step-btn" id="subtitleScaleDown">−</button><span class="step-value" id="subtitleScaleValue">100</span><span>%</span><button class="step-btn" id="subtitleScaleUp">＋</button></div></div>
       </div>
       <div class="panel-body" data-panel-body="audio" hidden>
-        <div class="field"><div class="field-title">音轨选择</div><select class="select wide" id="audioTrackSelect" disabled><option>等待媒体加载</option></select></div>
-        <div class="field"><div class="field-title">音画同步</div><div class="field-row"><button class="panel-btn" id="audioDelayDefault">默认</button><button class="step-btn" id="audioDelayDown">−</button><span class="step-value" id="audioDelayValue">0.0</span><span>秒</span><button class="step-btn" id="audioDelayUp">＋</button></div></div>
+        <div class="field"><div class="field-title"><span data-i18n="copy.68e60aa3028a"></span></div><select class="select wide" id="audioTrackSelect" disabled><option data-i18n="copy.845fcdf7e089"></option></select></div>
+        <div class="field"><div class="field-title"><span data-i18n="copy.6c7906d6fd70"></span></div><div class="field-row"><button class="panel-btn" id="audioDelayDefault"><span data-i18n="copy.c8d09cf955f5"></span></button><button class="step-btn" id="audioDelayDown">−</button><span class="step-value" id="audioDelayValue">0.0</span><span><span data-i18n="copy.eb6aaba1a1ca"></span></span><button class="step-btn" id="audioDelayUp">＋</button></div></div>
       </div>
       <div class="panel-body" data-panel-body="more" hidden>
-        <div class="field"><div class="field-title">当播放结束</div><div class="radio-list"><label><input type="radio" name="endPolicy" id="endPolicyList" value="list" checked /> 列表循环</label><label><input type="radio" name="endPolicy" value="single" /> 单集循环</label><label><input type="radio" name="endPolicy" value="pause" /> 播完暂停</label></div></div>
-        <div class="field"><label class="check"><input id="hardwareAcceleration" type="checkbox" checked />开启硬件加速</label><p class="notice">硬件（GPU 加速）解码可以使播放更流畅；若出现黑屏，可关闭后重试。</p></div>
+        <div class="field"><div class="field-title"><span data-i18n="copy.44e396d97bbb"></span></div><div class="radio-list"><label><input type="radio" name="endPolicy" id="endPolicyList" value="list" checked /> <span data-i18n="copy.e6c2d5892589"></span></label><label><input type="radio" name="endPolicy" value="single" /> <span data-i18n="copy.be4e8b6710e9"></span></label><label><input type="radio" name="endPolicy" value="pause" /> <span data-i18n="copy.9f1aee8854f1"></span></label></div></div>
+        <div class="field"><label class="check"><input id="hardwareAcceleration" type="checkbox" checked /><span data-i18n="copy.dd60a6e2272a"></span></label><p class="notice"><span data-i18n="copy.061b55923248"></span></p></div>
       </div>
     </aside>
     <section class="cloud-picker" id="cloudSubtitlePicker" role="dialog" aria-modal="true" aria-labelledby="cloudSubtitleTitle" hidden>
-      <header class="cloud-picker-head"><button class="cloud-picker-action" id="cloudSubtitleBack" type="button">返回</button><h2 id="cloudSubtitleTitle">选择云盘字幕</h2><button class="cloud-picker-action" id="cloudSubtitleCancel" type="button">关闭</button></header>
-      <div class="cloud-picker-status" id="cloudSubtitleStatus" role="status">正在读取云盘</div>
+      <header class="cloud-picker-head"><button class="cloud-picker-action" id="cloudSubtitleBack" type="button"><span data-i18n="copy.11d024154013"></span></button><h2 id="cloudSubtitleTitle"><span data-i18n="copy.b6af814c14ac"></span></h2><button class="cloud-picker-action" id="cloudSubtitleCancel" type="button"><span data-i18n="copy.6c14bd7f6f9e"></span></button></header>
+      <div class="cloud-picker-status" id="cloudSubtitleStatus" role="status"><span data-i18n="copy.9d0e0b4852c3"></span></div>
       <div class="cloud-picker-list" id="cloudSubtitleList" role="list"></div>
-      <button class="cloud-picker-more" id="cloudSubtitleMore" type="button" hidden>加载更多</button>
+      <button class="cloud-picker-more" id="cloudSubtitleMore" type="button" hidden><span data-i18n="copy.3a0fab4978fb"></span></button>
     </section>
   </main>
+  <script src="i18n.js"></script>
   <script src="request-state.js"></script>
   <script src="player-canvas.js"></script>
   <script src="media-viewer.js"></script>

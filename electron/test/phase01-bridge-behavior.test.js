@@ -37,6 +37,7 @@ function loadTrashHarness(invoke) {
       return result.value
     },
     invoke,
+    __i18nRuntime: { t: (key) => require('../renderer/locales/zh-CN.json')[key] || '' },
     setBusy: (busy) => events.push(['busy', busy]),
     toast: (message, success = true) => events.push(['toast', message, success]),
     loadSearchIndexStatus: () => events.push(['index']),

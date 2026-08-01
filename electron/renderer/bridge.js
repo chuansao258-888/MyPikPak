@@ -1,6 +1,11 @@
 'use strict';
 
 (function () {
+  const __i18nRuntime = typeof window !== 'undefined' && window.PikPakI18n
+    ? window.PikPakI18n
+    : { t: (key) => {
+        try { return require('./locales/zh-CN.json')[key] || '' } catch (_) { return '' }
+      } }
   const $ = (s, r = document) => r.querySelector(s)
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
   const icon = (id, cls = 'icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`
@@ -32,15 +37,16 @@
     sizeAsc: 'upload',
   }
   const PRIMARY_MODES = new Set(['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred'])
-  const MODE_LABELS = {
-    files: '全部文件', recent: '最近添加', trash: '回收站', shares: '我的分享',
-    downloads: 'PC 上的下载', history: '播放历史', starred: '已加星标',
+  const MODE_LABEL_KEYS = {
+    files: "copy.5bb6c29d6e3b", recent: "copy.4b04dbaa68d0", trash: "copy.64ea8751fba9", shares: "copy.93550e826516",
+    downloads: "copy.cbb4eb088735", history: "copy.697e2e959c87", starred: "copy.603fa1ceb202",
   }
+  const modeLabel = (mode) => __i18nRuntime.t(MODE_LABEL_KEYS[mode] || MODE_LABEL_KEYS.files)
 
   const state = {
     mode: 'files',
     parentId: '',
-    crumbs: [{ id: '', name: '全部文件' }],
+    crumbs: [{ id: '', name: __i18nRuntime.t("copy.5bb6c29d6e3b") }],
     files: [],
     folderViews: new Map(),
     trash: [],
@@ -94,7 +100,7 @@
     openedShare: null,
     cloudDialog: {
       busy: false,
-      destination: { id: '', name: '默认文件夹', path: '默认文件夹' },
+      destination: { id: '', name: __i18nRuntime.t("copy.3a8a35d6d968"), path: __i18nRuntime.t("copy.3a8a35d6d968") },
     },
    player: {
       file: null,
@@ -172,7 +178,7 @@
     return {
       id: file.id || '',
       parentId: file.parentId || file.parent_id || '',
-      name: file.name || '未命名',
+      name: file.name || __i18nRuntime.t("copy.35563060dc88"),
       kind: file.kind || '',
       mimeType: mime,
       size: Number(file.size || 0),
@@ -281,8 +287,8 @@
     const sidebarStatus = $('#sidebarStorageStatus')
     if (sidebarStatus) {
       sidebarStatus.textContent = total > 0
-        ? `剩余 ${fmtSize(remaining)} · 已用 ${percent}%`
-        : (info.vipActive ? 'VIP 已开通' : '容量信息暂不可用')
+        ? `${__i18nRuntime.t("copy.f37c034a97bb")} ${fmtSize(remaining)} · ${__i18nRuntime.t("copy.4c9426f3cb50")} ${percent}%`
+        : (info.vipActive ? __i18nRuntime.t("copy.d7a8ead14873") : __i18nRuntime.t("copy.9372d74a78d6"))
     }
     setWidth($('#sidebarStorageBar'), ratio * 100)
     const vipPill = $('#sidebarVipPill')
@@ -292,17 +298,17 @@
         textNode = document.createTextNode('')
         vipPill.appendChild(textNode)
       }
-      textNode.textContent = info.vipActive ? vipLabel(info) : '未开通 VIP'
+      textNode.textContent = info.vipActive ? vipLabel(info) : __i18nRuntime.t("copy.a5c03b8b74ad")
     }
     const vipExpiry = $('#sidebarVipExpiry')
-    if (vipExpiry) vipExpiry.textContent = info.vipActive ? `${fmtDate(info.vipExpiresAt)} 到期` : '—'
+    if (vipExpiry) vipExpiry.textContent = info.vipActive ? `${fmtDate(info.vipExpiresAt)} ${__i18nRuntime.t("copy.8066e0f41f1f")}` : '—'
   }
 
   function vipLabel(info) {
     const type = String((info && info.vipType) || '').toLowerCase()
-    if (type === 'platinum') return '白金会员'
-    if (type === 'premium') return '高级会员'
-    return 'VIP 会员'
+    if (type === 'platinum') return __i18nRuntime.t("copy.3edd2084fe6f")
+    if (type === 'premium') return __i18nRuntime.t("copy.a8cef610e65f")
+    return __i18nRuntime.t("copy.ddbe6ae9a2e2")
   }
 
   async function loadAccountSummary() {
@@ -450,7 +456,7 @@
     const count = state.selection.size
     bar.hidden = count === 0
     const label = $('#selectionCount')
-    if (label) label.textContent = `已选 ${count} 项`
+    if (label) label.textContent = `${__i18nRuntime.t("copy.f24ddc2bef8f")} ${count} ${__i18nRuntime.t("copy.64728a772742")}`
     $$('[data-selection-action]', bar).forEach((button) => { button.disabled = count === 0 })
   }
 
@@ -506,7 +512,7 @@
     const visibleStart = state.crumbs.length - visible.length
     const parts = []
     if (hidden.length) {
-      parts.push(`<button class="crumb-collapse" id="crumbCollapseBtn" type="button" aria-haspopup="menu" aria-expanded="${state.crumbMenuOpen}" title="展开上级目录"><span aria-hidden="true">…</span>${icon('chev-down', 'icon trigger-chevron')}</button>`)
+      parts.push(`<button class="crumb-collapse" id="crumbCollapseBtn" type="button" aria-haspopup="menu" aria-expanded="${state.crumbMenuOpen}" title="${__i18nRuntime.t("copy.8075857458a0")}"><span aria-hidden="true">…</span>${icon('chev-down', 'icon trigger-chevron')}</button>`)
       parts.push(icon('chev-r', 'icon sep'))
     }
     visible.forEach((crumb, offset) => {
@@ -548,7 +554,7 @@
     menu.innerHTML = SORT_OPTIONS.map((option) => {
       const active = option.key === selected.key
       return `<button class="menu-item${active ? ' selected' : ''}" type="button" role="menuitemradio" aria-checked="${active}" data-sort-order="${option.key}">${icon(SORT_OPTION_ICONS[option.key])}<span class="menu-label">${esc(option.label)}</span><span class="menu-tail">${active ? icon('check') : ''}</span></button>`
-    }).join('') + `<div class="menu-divider" role="separator"></div><button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${state.folderFirst}" data-folder-first>${icon('folder')}<span class="menu-label">文件夹优先</span><span class="menu-tail"><span class="menu-switch${state.folderFirst ? ' on' : ''}" aria-hidden="true"></span></span></button>`
+    }).join('') + `<div class="menu-divider" role="separator"></div><button class="menu-item" type="button" role="menuitemcheckbox" aria-checked="${state.folderFirst}" data-folder-first>${icon('folder')}<span class="menu-label">${__i18nRuntime.t("copy.5b2a55fe1e35")}</span><span class="menu-tail"><span class="menu-switch${state.folderFirst ? ' on' : ''}" aria-hidden="true"></span></span></button>`
     $$('[data-sort-order]', menu).forEach((button) => {
       button.onclick = () => {
         const nextOrder = button.dataset.sortOrder
@@ -592,14 +598,14 @@
   function tileHTML(file) {
     const k = kindOf(file)
     const star = file.starred
-      ? `<span class="star" role="img" aria-label="已加星标" title="已加星标">${icon('star')}</span>`
+      ? `<span class="star" role="img" aria-label="${__i18nRuntime.t("copy.603fa1ceb202")}" title="${__i18nRuntime.t("copy.603fa1ceb202")}">${icon('star')}</span>`
       : ''
     const placeholder = `<div class="ph">${icon(fileIcon(file), 'icon ic')}</div>`
     const thumb = file.thumbnailUrl
       ? `${placeholder}<img data-file-thumbnail src="${esc(file.thumbnailUrl)}" alt="" loading="lazy" decoding="async">`
       : placeholder
     const sub = isFolder(file)
-      ? '文件夹'
+      ? __i18nRuntime.t("copy.46ecac29102a")
       : `<span>${fmtSize(file.size)}</span><span class="dot"></span>${fmtDate(file.modified)}`
     return `<div class="tile ${state.selection.has(file.id) ? 'selected' : ''}" data-file-id="${esc(file.id)}">
       <div class="thumb ${k}">${star}${thumb}<button class="more" data-more>${icon('more', 'icon icon-sm')}</button></div>
@@ -609,7 +615,7 @@
 
   function rowHTML(file) {
     const star = file.starred
-      ? `<span class="star-marker" role="img" aria-label="已加星标" title="已加星标">${icon('star', 'icon icon-sm star-i')}</span>`
+      ? `<span class="star-marker" role="img" aria-label="${__i18nRuntime.t("copy.603fa1ceb202")}" title="${__i18nRuntime.t("copy.603fa1ceb202")}">${icon('star', 'icon icon-sm star-i')}</span>`
       : '<span style="color:var(--muted-2)">—</span>'
     return `<div class="list-row ${state.selection.has(file.id) ? 'selected' : ''}" data-file-id="${esc(file.id)}">
       <div class="lc1"><span class="mini ${isFolder(file) ? 'folder' : ''}">${icon(fileIcon(file), 'icon icon-sm')}</span><span class="ln">${esc(file.name)}</span></div>
@@ -674,7 +680,7 @@
       surface.items.dataset.fileItems = 'grid'
       area.appendChild(surface.items)
     } else {
-      const head = elementFromHtml('<div class="list-head"><span>名称</span><span>大小</span><span>修改时间</span><span>状态</span><span></span></div>')
+      const head = elementFromHtml(__i18nRuntime.t("copy.d6efc62563ec"))
       surface.items = document.createElement('div')
       surface.items.className = 'file-item-rows'
       surface.items.dataset.fileItems = 'list'
@@ -755,7 +761,7 @@
     if (!options.hasNext || typeof options.load !== 'function') return
     const sentinel = document.createElement('div')
     sentinel.className = 'load-more'
-    sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+    sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}${__i18nRuntime.t("copy.3a0fab4978fb")}</button>`
     surface.sentinel = sentinel
     area.appendChild(sentinel)
     const button = $('.load-more-btn', sentinel)
@@ -778,17 +784,17 @@
     const count = $('#filesCount')
     if (!area) return
     const list = filteredFiles()
-    if (count) count.textContent = state.busy ? '正在加载…' : `${list.length} 项`
+    if (count) count.textContent = state.busy ? __i18nRuntime.t("copy.1d08846f05c5") : `${list.length} ${__i18nRuntime.t("copy.64728a772742")}`
     if (state.busy) {
-      resetFileSurface(area, emptyHTML('cloud', '正在加载', '正在读取 PikPak 云端文件'))
+      resetFileSurface(area, emptyHTML('cloud', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.97f04d2fee1b")))
       return
     }
     if (!list.length) {
-      const searchBody = state.searchMessage || '试试别的关键词'
+      const searchBody = state.searchMessage || __i18nRuntime.t("copy.42fef6fbe4f3")
       resetFileSurface(area, emptyHTML(
         'inbox',
-        state.searchBusy ? '正在搜索' : (state.query && state.searchMessage ? '全局索引暂不可用' : (state.query ? '没有匹配的文件' : '此文件夹为空')),
-        state.searchBusy ? '正在查询最后一个完整的全局索引' : (state.query ? searchBody : '上传或新建内容开始使用')
+        state.searchBusy ? __i18nRuntime.t("copy.c80b60a84be8") : (state.query && state.searchMessage ? __i18nRuntime.t("copy.46af2417c4e9") : (state.query ? __i18nRuntime.t("copy.a4d86f59a374") : __i18nRuntime.t("copy.6d564b027a4c"))),
+        state.searchBusy ? __i18nRuntime.t("copy.de1ce9df3aff") : (state.query ? searchBody : __i18nRuntime.t("copy.f3bf6f33e873"))
       ))
       return
     }
@@ -809,7 +815,7 @@
       state.parentId = file.id
       state.crumbs = state.mode === 'files'
         ? state.crumbs.concat({ id: file.id, name: file.name })
-        : [{ id: '', name: '全部文件' }, { id: file.id, name: file.name }]
+        : [{ id: '', name: __i18nRuntime.t("copy.5bb6c29d6e3b") }, { id: file.id, name: file.name }]
       clearSelection(false)
       state.query = ''
       const input = $('#searchInput')
@@ -825,7 +831,7 @@
 
   async function openMediaWindow(file) {
     if (!file || !window.pikpak || typeof window.pikpak.openMediaViewer !== 'function') {
-      toast('媒体窗口不可用', false)
+      toast(__i18nRuntime.t("copy.e2c3f7cad2de"), false)
       return
     }
     try {
@@ -833,7 +839,7 @@
         .filter((item) => item && !isFolder(item) && (isImage(item) || isVideo(item)))
       if (!mediaItems.some((item) => item.id === file.id)) mediaItems.unshift(file)
       const result = await window.pikpak.openMediaViewer(file, mediaItems)
-      if (!result || !result.ok) toast((result && result.reason) || '无法打开媒体窗口', false)
+      if (!result || !result.ok) toast((result && result.reason) || __i18nRuntime.t("copy.aa5a3016351d"), false)
     } catch (err) {
       toast(err && err.message ? err.message : String(err), false)
     }
@@ -845,7 +851,7 @@
   function renderDownloadConfirm() {
     const overlay = $('#dlg-download-confirm')
     const pathNode = $('#downloadConfirmPath')
-    if (pathNode) pathNode.textContent = downloadConfirmPath || '未选择下载目录'
+    if (pathNode) pathNode.textContent = downloadConfirmPath || __i18nRuntime.t("copy.b8d755809cd9")
     if (overlay) overlay.classList.toggle('show', !!downloadConfirmPending)
   }
 
@@ -876,12 +882,12 @@
         const chosen = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
         if (chosen) await checked(() => invoke('transfers', 'setDownloadDirectory', chosen))
         downloadPath = String(chosen || '')
-        if (!downloadPath) return { ok: false, reason: '未选择下载目录' }
+        if (!downloadPath) return { ok: false, reason: __i18nRuntime.t("copy.b8d755809cd9") }
       }
       const preferences = settings && settings.preferences ? settings.preferences : {}
       if (preferences.askDownloadPath !== false) {
         const answer = await requestDownloadConfirmation(downloadPath)
-        if (!answer || !answer.confirmed) return { ok: false, reason: '已取消下载' }
+        if (!answer || !answer.confirmed) return { ok: false, reason: __i18nRuntime.t("copy.cc9633e93f9e") }
         if (answer.skip) await checked(() => invoke('settings', 'set', 'askDownloadPath', false))
       }
       if (isFolder(file)) {
@@ -897,10 +903,10 @@
       return invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
     }, async () => {
       setMode('downloads')
-    }, '已加入下载队列')
+    }, __i18nRuntime.t("copy.4beba62e3a8b"))
     const folderResult = result && result.failedCount ? result : null
     if (folderResult && folderResult.failedCount) {
-      toast(`已加入 ${folderResult.queued || 0} 个文件，${folderResult.failedCount} 个子路径失败`, false)
+      toast(`${__i18nRuntime.t("copy.7def193a1b27")} ${folderResult.queued || 0} ${__i18nRuntime.t("copy.6218629ae24a")}，${folderResult.failedCount} ${__i18nRuntime.t("copy.5ed0780c273f")}`, false)
     }
   }
 
@@ -914,11 +920,11 @@
     const area = $('#trashArea')
     if (!area) return
     if (state.busy) {
-      area.innerHTML = emptyHTML('trash', '正在加载', '正在读取回收站')
+      area.innerHTML = emptyHTML('trash', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.28b3c1a6f825"))
       return
     }
     if (!state.trash.length) {
-      area.innerHTML = emptyHTML('trash', '回收站为空', '删除的文件会暂存在这里')
+      area.innerHTML = emptyHTML('trash', __i18nRuntime.t("copy.fecda037ea2a"), __i18nRuntime.t("copy.854b9db29b93"))
       return
     }
     area.innerHTML = `<div class="grid">${state.trash.map(tileHTML).join('')}</div>`
@@ -926,7 +932,7 @@
     if (state.trashNextPage) {
       const sentinel = document.createElement('div')
       sentinel.className = 'load-more'
-      sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}加载更多</button>`
+      sentinel.innerHTML = `<button class="btn load-more-btn">${icon('download')}${__i18nRuntime.t("copy.3a0fab4978fb")}</button>`
       area.appendChild(sentinel)
       const btn = $('.load-more-btn', sentinel)
       if (btn) btn.onclick = loadMoreTrash
@@ -962,11 +968,11 @@
 
   function taskPhase(task) {
     const group = classifyCloudTask(task)
-    if (group === 'completed') return ['s-done', '已完成']
-    if (group === 'failed') return ['s-failed', '失败']
-    if (task.phase === 'PHASE_TYPE_PAUSED') return ['s-paused', '已暂停']
-    if (task.phase === 'PHASE_TYPE_RUNNING') return ['s-active', '下载中']
-    return ['s-queued', '排队中']
+    if (group === 'completed') return ['s-done', __i18nRuntime.t("copy.e99b48a29bdf")]
+    if (group === 'failed') return ['s-failed', __i18nRuntime.t("copy.3e3c8068bb0e")]
+    if (task.phase === 'PHASE_TYPE_PAUSED') return ['s-paused', __i18nRuntime.t("copy.fcbae46bf890")]
+    if (task.phase === 'PHASE_TYPE_RUNNING') return ['s-active', __i18nRuntime.t("copy.327d59b5bd11")]
+    return ['s-queued', __i18nRuntime.t("copy.4dcbbcfa6154")]
   }
 
   function renderTasks() {
@@ -974,14 +980,14 @@
     const area = $('#tasksArea')
     if (!area) return
     if (state.taskRefreshInFlight && !state.taskRefreshLoaded) {
-      area.innerHTML = emptyHTML('magnet', '正在加载', '正在读取离线任务')
+      area.innerHTML = emptyHTML('magnet', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.ced47b4510e9"))
       return
     }
     if (!state.tasks.length) {
       area.innerHTML = emptyHTML(
         'magnet',
-        state.taskRefreshError ? '无法读取离线任务' : '暂无离线任务',
-        state.taskRefreshError || '添加链接后会显示在这里'
+        state.taskRefreshError ? __i18nRuntime.t("copy.0148a093f951") : __i18nRuntime.t("copy.be6cc4829768"),
+        state.taskRefreshError || __i18nRuntime.t("copy.aaa139147cd1")
       )
       return
     }
@@ -994,19 +1000,19 @@
         <span class="ava tl">${icon('magnet')}</span>
         <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(task.name || task.id)}</span><span class="state ${cls}">${blink}${esc(label)}</span></div>
         <div class="detail">${esc(detail || '—')}</div><div class="progress"><i style="width:${pct}%"></i></div></div>
-        <div class="row-actions"><button class="mini-btn danger" data-delete-task="${esc(task.id)}">${icon('trash')}删除</button></div>
+        <div class="row-actions"><button class="mini-btn danger" data-delete-task="${esc(task.id)}">${icon('trash')}${__i18nRuntime.t("copy.3755f56f2f83")}</button></div>
       </div>`
     }).join('')
     $$('[data-delete-task]', area).forEach((b) => {
       b.onclick = () => withConfirm({
-        title: '确认删除传输任务？',
-        body: '该云添加任务将从列表中移除。',
-        confirmLabel: '删除',
-        options: [{ key: 'deleteCloudFile', label: '同时删除云盘内的文件' }],
+        title: __i18nRuntime.t("copy.3c399f634736"),
+        body: __i18nRuntime.t("copy.9f9b29f6bc1a"),
+        confirmLabel: __i18nRuntime.t("copy.3755f56f2f83"),
+        options: [{ key: 'deleteCloudFile', label: __i18nRuntime.t("copy.577aac9b7811") }],
       }, (options) => runMutation(
         () => invoke('cloud', 'deleteTask', b.dataset.deleteTask, { deleteCloudFile: !!options.deleteCloudFile }),
         loadTasks,
-        options.deleteCloudFile ? '已删除任务与云盘文件' : '已删除任务',
+        options.deleteCloudFile ? __i18nRuntime.t("copy.8bfc9f7e9d80") : __i18nRuntime.t("copy.b3b2ecc73081"),
         { reloadOnFailure: loadTasks }
       ))
     })
@@ -1020,18 +1026,18 @@
       const files = opened.files || []
       const selected = opened.selectedIds || new Set()
       if (opened.busy && !files.length) {
-        area.innerHTML = emptyHTML('share', '正在打开分享', '正在读取该分享的实际内容')
+        area.innerHTML = emptyHTML('share', __i18nRuntime.t("copy.9f02735faf6b"), __i18nRuntime.t("copy.ca0141aa9a74"))
       } else if (opened.error) {
-        area.innerHTML = `<button class="btn" data-share-back>${icon('up')}返回我的分享</button>${emptyHTML('share', '无法打开分享', opened.error)}`
+        area.innerHTML = `<button class="btn" data-share-back>${icon('up')}${__i18nRuntime.t("copy.931909ddcb0c")}</button>${emptyHTML('share', __i18nRuntime.t("copy.79caf2cc0641"), opened.error)}`
       } else {
         const rows = files.length
           ? files.map((file) => `<label class="row-card" data-share-file="${esc(file.id)}">
               <input type="checkbox" ${selected.has(file.id) ? 'checked' : ''} />
               <span class="ava">${icon(isFolder(file) ? 'folder' : fileIcon(file))}</span>
-              <div><div class="ic-line"><span>${esc(file.name)}</span></div><div class="detail">${isFolder(file) ? '文件夹' : `${fmtSize(file.size)} · ${fmtDate(file.modified)}`}</div></div>
+              <div><div class="ic-line"><span>${esc(file.name)}</span></div><div class="detail">${isFolder(file) ? __i18nRuntime.t("copy.46ecac29102a") : `${fmtSize(file.size)} · ${fmtDate(file.modified)}`}</div></div>
             </label>`).join('')
-          : emptyHTML('inbox', '分享内容为空', '该分享当前没有可保存的项目')
-        area.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button class="btn" data-share-back>${icon('up')}返回我的分享</button><b>分享内容</b><span class="count">${files.length} 项</span></div>${rows}${opened.nextPageToken ? '<button class="btn" data-share-more>加载更多</button>' : ''}`
+          : emptyHTML('inbox', __i18nRuntime.t("copy.c24250693668"), __i18nRuntime.t("copy.d352c7cd26c1"))
+        area.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button class="btn" data-share-back>${icon('up')}${__i18nRuntime.t("copy.931909ddcb0c")}</button><b>${__i18nRuntime.t("copy.9654275a97f4")}</b><span class="count">${files.length} ${__i18nRuntime.t("copy.64728a772742")}</span></div>${rows}${opened.nextPageToken ? __i18nRuntime.t("copy.3aa022ee6e7d") : ''}`
       }
       $$('[data-share-back]', area).forEach((button) => {
         button.onclick = () => {
@@ -1056,43 +1062,43 @@
       return
     }
     if (state.busy) {
-      area.innerHTML = emptyHTML('share', '正在加载', '正在读取分享列表')
+      area.innerHTML = emptyHTML('share', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.2aeaab3401eb"))
       return
     }
     if (!state.shares.length) {
-      area.innerHTML = emptyHTML('share', '暂无分享', '创建或打开分享后会显示在这里')
+      area.innerHTML = emptyHTML('share', __i18nRuntime.t("copy.d7d91cdb1a2b"), __i18nRuntime.t("copy.517303a5a758"))
       return
     }
     area.innerHTML = state.shares.map((share) => {
-      const title = share.title || share.name || share.shareId || share.id || '分享'
+      const title = share.title || share.name || share.shareId || share.id || __i18nRuntime.t("copy.7a9243411482")
       const url = share.url || share.shareUrl || share.link || ''
       const count = share.fileCount || (share.files && share.files.length) || 0
       return `<div class="row-card">
         <span class="ava">${icon('share')}</span>
         <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(title)}</span></div>
-        <div class="detail">${url ? icon('link', 'icon icon-sm') : ''}<span style="font-family:var(--mono);font-size:11.5px">${esc(url || share.id || '')}</span><span class="dot"></span>${count} 个文件</div></div>
-        <div class="row-actions">${url ? `<button class="mini-btn" data-copy="${esc(url)}">${icon('copy')}复制</button>` : ''}<button class="mini-btn danger" data-delete-share="${esc(share.id || share.shareId || '')}">${icon('trash')}删除</button></div>
+        <div class="detail">${url ? icon('link', 'icon icon-sm') : ''}<span style="font-family:var(--mono);font-size:11.5px">${esc(url || share.id || '')}</span><span class="dot"></span>${count} ${__i18nRuntime.t("copy.6218629ae24a")}</div></div>
+        <div class="row-actions">${url ? `<button class="mini-btn" data-copy="${esc(url)}">${icon('copy')}${__i18nRuntime.t("copy.4edd1d00875d")}</button>` : ''}<button class="mini-btn danger" data-delete-share="${esc(share.id || share.shareId || '')}">${icon('trash')}${__i18nRuntime.t("copy.3755f56f2f83")}</button></div>
       </div>`
     }).join('')
     $$('[data-copy]', area).forEach((b) => {
       b.onclick = () => {
         if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy)
-        toast('链接已复制')
+        toast(__i18nRuntime.t("copy.3e1facb3b12a"))
       }
     })
     $$('[data-delete-share]', area).forEach((b) => {
       b.onclick = () => withConfirm({
-        title: '删除这个分享？',
-        body: '分享链接将立即失效，已保存该分享的人不受影响。',
-        confirmLabel: '删除分享',
-      }, () => runMutation(() => invoke('client', 'shareBatchDelete', [b.dataset.deleteShare]), loadShares, '已删除分享'))
+        title: __i18nRuntime.t("copy.ff89aa8dd7b8"),
+        body: __i18nRuntime.t("copy.84d5dcfe83c3"),
+        confirmLabel: __i18nRuntime.t("copy.7c5f8136a732"),
+      }, () => runMutation(() => invoke('client', 'shareBatchDelete', [b.dataset.deleteShare]), loadShares, __i18nRuntime.t("copy.3d7817b6120d")))
     })
   }
 
   function normalizeTransfer(item) {
     return {
       id: item.id || '',
-      name: item.name || '传输任务',
+      name: item.name || __i18nRuntime.t("copy.caafa77bee06"),
       direction: item.direction || 'down',
       state: item.state || 'queued',
       phase: item.phase || 'queued',
@@ -1106,12 +1112,12 @@
   }
 
   function transferStateMeta(stateName) {
-    if (stateName === 'running') return ['s-active', '传输中']
-    if (stateName === 'finished') return ['s-done', '已完成']
-    if (stateName === 'paused') return ['s-paused', '已暂停']
-    if (stateName === 'failed') return ['s-failed', '失败']
-    if (stateName === 'canceled') return ['s-paused', '已取消']
-    return ['s-queued', '排队中']
+    if (stateName === 'running') return ['s-active', __i18nRuntime.t("copy.cb2170d2cbc1")]
+    if (stateName === 'finished') return ['s-done', __i18nRuntime.t("copy.e99b48a29bdf")]
+    if (stateName === 'paused') return ['s-paused', __i18nRuntime.t("copy.fcbae46bf890")]
+    if (stateName === 'failed') return ['s-failed', __i18nRuntime.t("copy.3e3c8068bb0e")]
+    if (stateName === 'canceled') return ['s-paused', __i18nRuntime.t("copy.a5ffdc95eeb0")]
+    return ['s-queued', __i18nRuntime.t("copy.4dcbbcfa6154")]
   }
 
   function fmtEta(seconds) {
@@ -1126,15 +1132,15 @@
     const parts = [`${fmtSize(t.done)} / ${fmtSize(t.total)}`]
     if (t.speed > 0) parts.push(`${fmtSize(t.speed)}/s`)
     const eta = fmtEta(t.eta)
-    if (eta) parts.push(`剩余 ${eta}`)
+    if (eta) parts.push(`${__i18nRuntime.t("copy.f37c034a97bb")} ${eta}`)
     if (t.error) parts.push(t.error)
     return parts.join(' · ')
   }
 
   function transferFloatTitle(tab) {
-    if (tab === 'upload') return '本地上传'
-    if (tab === 'completed') return '传输完成'
-    return '云下载'
+    if (tab === 'upload') return __i18nRuntime.t("copy.16367f3d8ae3")
+    if (tab === 'completed') return __i18nRuntime.t("copy.c2c792553039")
+    return __i18nRuntime.t("copy.9a441a40fa38")
   }
 
   function localTransferSurfaceVisible() {
@@ -1167,9 +1173,9 @@
   }
 
   function transferFloatEmpty(tab) {
-    if (tab === 'upload') return ['upload', '暂无本地上传任务']
-    if (tab === 'completed') return ['check', '暂无传输完成记录']
-    return ['link', '暂无云下载任务']
+    if (tab === 'upload') return ['upload', __i18nRuntime.t("copy.5c83a0408608")]
+    if (tab === 'completed') return ['check', __i18nRuntime.t("copy.3e4202d10f9b")]
+    return ['link', __i18nRuntime.t("copy.bcd381d9b8b4")]
   }
 
   function transferFloatRows(model, tab) {
@@ -1193,7 +1199,7 @@
       const detail = [item.size ? fmtSize(item.size) : '', label].filter(Boolean).join(' · ')
       return `<div class="tf-row">
         <span class="tf-ava cloud">${icon('magnet', 'icon icon-sm')}</span>
-        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || '排队中')}</div><div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
+        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || __i18nRuntime.t("copy.4dcbbcfa6154"))}</div><div class="progress"><i class="${cls === 's-done' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
         <span class="tf-state ${cls}">${esc(label)}</span>
       </div>`
     }
@@ -1203,8 +1209,8 @@
       const detail = [item.total ? fmtSize(item.total) : '', item.source].filter(Boolean).join(' · ')
       return `<div class="tf-row">
         <span class="tf-ava ${dirClass}">${icon(dirIcon, 'icon icon-sm')}</span>
-        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || '已完成')}</div></div>
-        <span class="tf-state s-done">已完成</span>
+        <div class="tf-main"><div class="tf-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</div><div class="tf-detail">${esc(detail || __i18nRuntime.t("copy.e99b48a29bdf"))}</div></div>
+        <span class="tf-state s-done">${__i18nRuntime.t("copy.e99b48a29bdf")}</span>
       </div>`
     }
     const [cls, stateLabel] = transferStateMeta(item.state)
@@ -1272,9 +1278,9 @@
       }
     }
     surface.failed.hidden = tab !== 'cloud' || model.counts.cloudFailed === 0
-    surface.failedText.textContent = `更多失败任务（${model.counts.cloudFailed}）`
+    surface.failedText.textContent = `${__i18nRuntime.t("copy.323aed405b71")}（${model.counts.cloudFailed}）`
     surface.more.hidden = !windowed.hasMore
-    surface.more.textContent = `加载更多（${windowed.visible} / ${windowed.total}）`
+    surface.more.textContent = `${__i18nRuntime.t("copy.3a0fab4978fb")}（${windowed.visible} / ${windowed.total}）`
   }
 
   function ensureTransferFloatSurface(body) {
@@ -1321,7 +1327,7 @@
     const [cls, label] = transferStateMeta(t.state)
     const pct = Math.max(0, Math.min(100, Math.round((t.progress || 0) * 100)))
     const canToggle = ['running', 'paused', 'failed'].includes(t.state)
-    const toggleLabel = t.state === 'failed' ? '重试' : (t.state === 'paused' ? '继续' : '暂停')
+    const toggleLabel = t.state === 'failed' ? __i18nRuntime.t("copy.e2d53a6d3a6a") : (t.state === 'paused' ? __i18nRuntime.t("copy.1fc1afc5c55e") : __i18nRuntime.t("copy.130448bce675"))
     const toggleIcon = t.state === 'failed' ? 'refresh' : (t.state === 'paused' ? 'play' : 'pause')
     const canCancel = ['queued', 'running', 'paused'].includes(t.state)
     const controlPending = !!transferControlRunner && transferControlRunner.isPending(t.id)
@@ -1334,7 +1340,7 @@
       <span class="ava ${dirClass}">${icon(dirIcon)}</span>
       <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
       <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
-      <div class="row-actions">${canReveal ? `<button class="mini-btn" data-transfer-reveal="${esc(t.id)}">${icon('folder')}查看本地文件</button>` : ''}${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}<button class="mini-btn danger" data-transfer-remove="${esc(t.id)}"${removeAttributes}>${icon('trash')}删除</button></div>
+      <div class="row-actions">${canReveal ? `<button class="mini-btn" data-transfer-reveal="${esc(t.id)}">${icon('folder')}${__i18nRuntime.t("copy.c342fa9cee4a")}</button>` : ''}${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}${__i18nRuntime.t("copy.4d0b4688c787")}</button>` : ''}<button class="mini-btn danger" data-transfer-remove="${esc(t.id)}"${removeAttributes}>${icon('trash')}${__i18nRuntime.t("copy.3755f56f2f83")}</button></div>
     </div>`
   }
 
@@ -1347,7 +1353,7 @@
         if (reveal) {
           const id = reveal.dataset.transferReveal
           void invoke('transfers', 'revealInFolder', id).then((res) => {
-            if (!res || !res.ok) toast((res && res.reason) || '无法打开所在文件夹', false)
+            if (!res || !res.ok) toast((res && res.reason) || __i18nRuntime.t("copy.d9776b26ef89"), false)
           })
           return
         }
@@ -1356,7 +1362,7 @@
           const item = state.transfers.find((transfer) => transfer.id === toggle.dataset.transferToggle)
           if (!item) return
           const method = item.state === 'running' ? 'pause' : 'resume'
-          const message = item.state === 'failed' ? '已重试传输' : (item.state === 'paused' ? '已继续传输' : '已暂停传输')
+          const message = item.state === 'failed' ? __i18nRuntime.t("copy.b9e8b5ad10a3") : (item.state === 'paused' ? __i18nRuntime.t("copy.e7d9e265c607") : __i18nRuntime.t("copy.726ccfa08de9"))
           void transferControlRunner.run(method, item.id, message)
           return
         }
@@ -1364,10 +1370,10 @@
         if (cancel) {
           const id = cancel.dataset.transferCancel
           void withConfirm({
-            title: '取消这个传输任务？',
-            body: '传输会立即停止，记录仍会保留在列表中。',
-            confirmLabel: '取消传输',
-          }, () => transferControlRunner.run('cancel', id, '已取消传输'))
+            title: __i18nRuntime.t("copy.2301258a2df8"),
+            body: __i18nRuntime.t("copy.1202d83d4685"),
+            confirmLabel: __i18nRuntime.t("copy.965b34119adf"),
+          }, () => transferControlRunner.run('cancel', id, __i18nRuntime.t("copy.f93b6b265183")))
           return
         }
         const remove = event.target.closest('[data-transfer-remove]')
@@ -1376,13 +1382,13 @@
           const item = state.transfers.find((transfer) => transfer.id === id)
           // Only a download produces a file this app owns and may delete.
           const options = item && item.direction !== 'up'
-            ? [{ key: 'deleteLocalFile', label: '同时删除本地文件' }]
+            ? [{ key: 'deleteLocalFile', label: __i18nRuntime.t("copy.e00bb965cdb0") }]
             : []
           const stopsTransfer = item && ['queued', 'running', 'paused'].includes(item.state)
           void withConfirm({
-            title: '确认删除此任务？',
-            body: stopsTransfer ? '传输会停止，记录将从列表中移除。' : '该传输记录将从列表中移除。',
-            confirmLabel: '删除',
+            title: __i18nRuntime.t("copy.6d22232d6730"),
+            body: stopsTransfer ? __i18nRuntime.t("copy.668303d2bfcc") : __i18nRuntime.t("copy.8f52f8ad2b63"),
+            confirmLabel: __i18nRuntime.t("copy.3755f56f2f83"),
             options,
           }, (values) => removeTransferRecord(id, !!values.deleteLocalFile))
         }
@@ -1397,22 +1403,22 @@
   async function removeTransferRecord(id, deleteLocalFile) {
     const res = await invoke('transfers', 'remove', id, { deleteLocalFile })
     if (!res || !res.ok) {
-      toast((res && res.reason) || '删除传输记录失败', false)
+      toast((res && res.reason) || __i18nRuntime.t("copy.bb2d09a76c79"), false)
       return
     }
     const value = res.value || {}
-    let message = '已删除记录'
+    let message = __i18nRuntime.t("copy.46508ed15141")
     if (deleteLocalFile && value.localFileError) {
-      message = `已删除记录，但本地文件未能删除（${value.localFileError}）`
+      message = `${__i18nRuntime.t("copy.46508ed15141")}，${__i18nRuntime.t("copy.b32c29ca7023")}（${value.localFileError}）`
     } else if (deleteLocalFile && value.localFileDeleted) {
-      message = '已删除记录与本地文件'
+      message = __i18nRuntime.t("copy.4428acfa2f78")
     }
     // Keep the mutation result truthful even if a follow-up snapshot fails.
     try {
       if (transferProjection) await transferProjection.synchronize()
       else await loadTransfers()
     } catch (err) {
-      toast(`${message}，但状态刷新失败：${err && err.message ? err.message : String(err)}`, false)
+      toast(`${message}，${__i18nRuntime.t("copy.796c4b63a490")}：${err && err.message ? err.message : String(err)}`, false)
       return
     }
     toast(message, !value.localFileError)
@@ -1438,13 +1444,13 @@
       ? item.direction === 'up'
       : item.direction !== 'up')
     const active = transfers.filter((t) => t.state === 'running').length
-    if (sub) sub.textContent = `${active} 个进行中 · 共 ${transfers.length} 项`
+    if (sub) sub.textContent = `${active} ${__i18nRuntime.t("copy.e121630cc2e5")} · ${__i18nRuntime.t("copy.3b6ef811b85a")} ${transfers.length} ${__i18nRuntime.t("copy.64728a772742")}`
     if (!area) return
     const surface = ensureLocalTransferSurface(area)
     if (state.busy && state.mode === 'downloads' && !transfers.length) {
       surface.empty.hidden = false
       surface.rows.hidden = true
-      surface.empty.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
+      surface.empty.innerHTML = emptyHTML('download', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.11e483b1a324"))
       return
     }
     if (!transfers.length) {
@@ -1452,8 +1458,8 @@
       surface.rows.hidden = true
       surface.empty.innerHTML = emptyHTML(
         state.transferTab === 'uploads' ? 'upload' : 'download',
-        state.transferTab === 'uploads' ? '暂无上传任务' : '暂无下载任务',
-        state.transferTab === 'uploads' ? '上传文件时会显示在这里' : '下载到 PC 的文件会显示在这里'
+        state.transferTab === 'uploads' ? __i18nRuntime.t("copy.34d85192cc6e") : __i18nRuntime.t("copy.6c25c6791f24"),
+        state.transferTab === 'uploads' ? __i18nRuntime.t("copy.61356ae27b86") : __i18nRuntime.t("copy.d82ac7ce7d17")
       )
       return
     }
@@ -1494,7 +1500,7 @@
     const crumb = $('#crumb')
     if (nextMode !== 'files') {
       if (up) up.disabled = true
-      if (crumb) crumb.innerHTML = `<span class="here">${esc(MODE_LABELS[nextMode])}</span>`
+      if (crumb) crumb.innerHTML = `<span class="here">${esc(modeLabel(nextMode))}</span>`
     }
     const newFolder = $('#newFolderBtn')
     const upload = $('#uploadBtn')
@@ -1522,7 +1528,7 @@
   async function checked(call) {
     const res = await call()
     if (!res || !res.ok) {
-      const error = new Error((res && res.reason) || '请求失败')
+      const error = new Error((res && res.reason) || __i18nRuntime.t("copy.8fdc4112a445"))
       if (res && res.code) error.code = res.code
       throw error
     }
@@ -1539,7 +1545,7 @@
   function notifySortFallback(order) {
     if (state.sortFallbackNotified.has(order)) return
     state.sortFallbackNotified.add(order)
-    toast('服务端排序不可用，仅对已加载范围排序', false)
+    toast(__i18nRuntime.t("copy.8739df5e02d9"), false)
   }
 
   async function listFilesForSort(parentId, pageToken) {
@@ -1610,7 +1616,7 @@
 
   // Discovery is a separate phase from deletion. Nothing is deleted until every
   // page has been read, so a mid-way paging failure can never leave a partially
-  // emptied bin reported as "已清空".
+  // emptied bin reported as __i18nRuntime.t("copy.f8a66770bfa2").
   const TRASH_DELETE_BATCH = 100
 
   async function collectAllTrashIds() {
@@ -1631,7 +1637,7 @@
       // A server that echoes the same token would otherwise loop forever.
       // Treat it as a failed discovery rather than deleting the prefix and
       // falsely reporting a fully emptied bin.
-      if (seenTokens.has(next)) throw new Error('回收站分页令牌重复')
+      if (seenTokens.has(next)) throw new Error(__i18nRuntime.t("copy.4cf99cad95e1"))
       seenTokens.add(next)
       pageToken = next
     }
@@ -1644,7 +1650,7 @@
     try {
       const ids = await collectAllTrashIds()
       if (!ids.length) {
-        toast('回收站已经是空的')
+        toast(__i18nRuntime.t("copy.2f70f1d73810"))
         return
       }
       for (let start = 0; start < ids.length; start += TRASH_DELETE_BATCH) {
@@ -1653,13 +1659,13 @@
         // Only count a batch the server actually acknowledged.
         confirmedDeleted += batch.length
       }
-      toast(`已清空回收站（${confirmedDeleted} 项）`)
+      toast(`${__i18nRuntime.t("copy.6dcfe010568e")}（${confirmedDeleted} ${__i18nRuntime.t("copy.64728a772742")}）`)
       loadSearchIndexStatus()
     } catch (err) {
       const message = err && err.message ? err.message : String(err)
       toast(confirmedDeleted
-        ? `已删除 ${confirmedDeleted} 项后失败：${message}`
-        : `清空回收站失败：${message}`, false)
+        ? `${__i18nRuntime.t("copy.fb5fe1e266c6")} ${confirmedDeleted} ${__i18nRuntime.t("copy.6d56cf690978")}：${message}`
+        : `${__i18nRuntime.t("copy.68671d8b6136")}：${message}`, false)
     } finally {
       setBusy(false)
       await loadTrash()
@@ -1715,16 +1721,16 @@
     }
   }
 
-  function uploadSummaryMessage(summary, fallback = '上传处理完成', includeFallback = false) {
+  function uploadSummaryMessage(summary, fallback = __i18nRuntime.t("copy.3af5fa2c683f"), includeFallback = false) {
     const value = summary && typeof summary === 'object' ? summary : {}
     const parts = []
-    if (Number(value.queuedFiles) > 0) parts.push(`已加入 ${Number(value.queuedFiles)} 个文件`)
-    if (Number(value.createdFolders) > 0) parts.push(`已创建 ${Number(value.createdFolders)} 个文件夹`)
-    if (Number(value.skippedEntries) > 0) parts.push(`跳过 ${Number(value.skippedEntries)} 项`)
-    if (Number(value.failedFiles) > 0) parts.push(`${Number(value.failedFiles)} 个文件失败`)
-    if (Number(value.failedFolders) > 0) parts.push(`${Number(value.failedFolders)} 个文件夹失败`)
+    if (Number(value.queuedFiles) > 0) parts.push(`${__i18nRuntime.t("copy.7def193a1b27")} ${Number(value.queuedFiles)} ${__i18nRuntime.t("copy.6218629ae24a")}`)
+    if (Number(value.createdFolders) > 0) parts.push(`${__i18nRuntime.t("copy.62cfc53516b6")} ${Number(value.createdFolders)} ${__i18nRuntime.t("copy.9a311c0d1474")}`)
+    if (Number(value.skippedEntries) > 0) parts.push(`${__i18nRuntime.t("copy.31a98593f16d")} ${Number(value.skippedEntries)} ${__i18nRuntime.t("copy.64728a772742")}`)
+    if (Number(value.failedFiles) > 0) parts.push(`${Number(value.failedFiles)} ${__i18nRuntime.t("copy.3e902674c5d3")}`)
+    if (Number(value.failedFolders) > 0) parts.push(`${Number(value.failedFolders)} ${__i18nRuntime.t("copy.71b835999b99")}`)
     const unattempted = Number(value.unattemptedFiles || 0) + Number(value.unattemptedFolders || 0)
-    if (unattempted > 0) parts.push(`${unattempted} 项未处理`)
+    if (unattempted > 0) parts.push(`${unattempted} ${__i18nRuntime.t("copy.b8fa7e3c4ada")}`)
     if (!parts.length) return fallback
     const detail = parts.join('，')
     return includeFallback && fallback ? `${fallback}：${detail}` : detail
@@ -1737,7 +1743,7 @@
     syncFileBrowserMenus()
     try {
       if (!window.pikpak || typeof window.pikpak.queueUploadSelection !== 'function') {
-        throw new Error('上传选择不可用')
+        throw new Error(__i18nRuntime.t("copy.63aa9d565ec3"))
       }
       const result = await window.pikpak.queueUploadSelection(kind, state.parentId)
       const summary = result && (result.ok ? result.value : result.summary)
@@ -1753,7 +1759,7 @@
       }
 
       if (!result || !result.ok) {
-        const reason = result && result.reason ? result.reason : '上传准备失败'
+        const reason = result && result.reason ? result.reason : __i18nRuntime.t("copy.c9c1f1e4fb83")
         toast(uploadSummaryMessage(summary, reason, true), false)
         return
       }
@@ -1761,7 +1767,7 @@
         summary.unattemptedFiles || summary.unattemptedFolders || summary.stopped))
       toast(uploadSummaryMessage(summary), !hasIssues)
     } catch (error) {
-      toast(error && error.message ? error.message : '上传准备失败', false)
+      toast(error && error.message ? error.message : __i18nRuntime.t("copy.c9c1f1e4fb83"), false)
     } finally {
       state.uploadBusy = false
       syncFileBrowserMenus()
@@ -1803,8 +1809,8 @@
     if (state.mode !== mode || generation !== state.collectionRequestGeneration || state.collectionPageInFlight !== requestToken) return
     if (!res || !res.ok) {
       state.collectionMessage = res && res.code === 'index_not_ready'
-        ? '首次全局索引仍在构建，完成后会自动提供完整结果。'
-        : ((res && res.reason) || '云端集合加载失败')
+        ? __i18nRuntime.t("copy.a46fb8147cb1")
+        : ((res && res.reason) || __i18nRuntime.t("copy.a5cbb46760dd"))
       if (!append) state.collectionFiles = []
       state.collectionNextOffset = null
       setBusy(false)
@@ -1837,7 +1843,7 @@
       state.history = []
       setBusy(false)
       renderHistory()
-      toast((res && res.reason) || '播放历史加载失败', false)
+      toast((res && res.reason) || __i18nRuntime.t("copy.f576a8d271cf"), false)
       return
     }
     state.history = Array.isArray(res.value) ? res.value : []
@@ -1852,16 +1858,16 @@
     const cancel = $('#searchCancelBtn')
     if (!node) return
     const labels = {
-      not_started: '未建立',
-      building: '构建中',
-      ready: '已就绪',
-      cancelled: '已取消',
-      failed: '失败',
-      stale: '可能已过期',
+      not_started: __i18nRuntime.t("copy.555cedc56f9c"),
+      building: __i18nRuntime.t("copy.556441e25936"),
+      ready: __i18nRuntime.t("copy.f2afde8960a6"),
+      cancelled: __i18nRuntime.t("copy.a5ffdc95eeb0"),
+      failed: __i18nRuntime.t("copy.3e3c8068bb0e"),
+      stale: __i18nRuntime.t("copy.d98255c61c15"),
     }
     const key = status && status.status || 'not_started'
     const count = status && Number(status.indexedFileCount || 0)
-    node.textContent = `全局索引：${labels[key] || key}${count ? ` · ${count} 项` : ''}`
+    node.textContent = `${__i18nRuntime.t("copy.7272efc464c2")}：${labels[key] || key}${count ? ` · ${count} ${__i18nRuntime.t("copy.64728a772742")}` : ''}`
     if (rebuild) rebuild.disabled = key === 'building'
     if (cancel) {
       cancel.hidden = key !== 'building'
@@ -1904,8 +1910,8 @@
       state.searchResults = []
       state.searchNextOffset = null
       state.searchMessage = res && res.code === 'index_not_ready'
-        ? '首次全局索引仍在构建，完成前不会展示局部结果。'
-        : ((res && res.reason) || '全局搜索失败')
+        ? __i18nRuntime.t("copy.2f9c69b06d23")
+        : ((res && res.reason) || __i18nRuntime.t("copy.83996085eee5"))
       renderFiles()
       loadSearchIndexStatus()
       return
@@ -1932,7 +1938,7 @@
         { generation, viewKey: query.toLowerCase() },
         { generation: state.searchRequestGeneration, viewKey: state.query.trim().toLowerCase() }
       )) return
-      if (!res || !res.ok) throw new Error((res && res.reason) || '搜索失败')
+      if (!res || !res.ok) throw new Error((res && res.reason) || __i18nRuntime.t("copy.b9786d51c32d"))
       const value = res.value || {}
       const appended = uniqueNewFiles(state.searchResults || [], (value.files || []).map(normalizeFile))
       state.searchResults = (state.searchResults || []).concat(appended)
@@ -2055,9 +2061,9 @@
   async function clearTransferCompleted() {
     if (state.transferFloatClearBusy) return
     const answer = await confirmDestructive({
-      title: '确认清除完成记录？',
-      body: '已完成的云添加任务记录与本地传输完成记录都会被清除，云盘和本地的文件不受影响。',
-      confirmLabel: '清除完成记录',
+      title: __i18nRuntime.t("copy.e3cecb0bbbfe"),
+      body: __i18nRuntime.t("copy.5bc760a9a018"),
+      confirmLabel: __i18nRuntime.t("copy.30e882a77e47"),
     })
     if (!answer || !answer.confirmed) return
     state.transferFloatClearBusy = true
@@ -2068,11 +2074,11 @@
       cloudCleared = true
       await checked(() => invoke('transfers', 'clearFinished'))
       await refreshCloudTasks('full', { silent: true })
-      toast('已清除已完成传输记录')
+      toast(__i18nRuntime.t("copy.1bd7ab9d288d"))
     } catch (err) {
       await Promise.allSettled([refreshCloudTasks('full', { silent: true })])
       const message = err.message || String(err)
-      toast(cloudCleared ? `云下载完成记录已清除；本地完成记录清理失败：${message}` : message, false)
+      toast(cloudCleared ? `${__i18nRuntime.t("copy.203b7f6f9159")}；${__i18nRuntime.t("copy.5f365dad0dd6")}：${message}` : message, false)
     } finally {
       state.transferFloatClearBusy = false
       renderTransferFloat()
@@ -2114,7 +2120,7 @@
     setBusy(true)
     try {
       value = await checked(action)
-      if (value && value.ok === false) throw new Error(value.error || '请求失败')
+      if (value && value.ok === false) throw new Error(value.error || __i18nRuntime.t("copy.8fdc4112a445"))
       toast(success)
       loadSearchIndexStatus()
     } catch (err) {
@@ -2128,7 +2134,7 @@
     try {
       await reload()
     } catch (err) {
-      toast(`操作已成功，但刷新失败：${err.message || String(err)}`, false)
+      toast(`${__i18nRuntime.t("copy.b0f64fcdebc8")}，${__i18nRuntime.t("copy.c4e2cea93be0")}：${err.message || String(err)}`, false)
     } finally {
       setBusy(false)
     }
@@ -2147,15 +2153,15 @@
       try {
         await reload()
       } catch (err) {
-        toast(`操作已完成，但刷新失败：${err.message || String(err)}`, false)
+        toast(`${__i18nRuntime.t("copy.43afc7c5b3e8")}，${__i18nRuntime.t("copy.c4e2cea93be0")}：${err.message || String(err)}`, false)
       }
       const requested = Math.max(0, Number(value && value.requested) || 0)
       const succeeded = Math.max(0, Math.min(requested, Number(value && value.succeeded) || 0))
       const failedByIds = Array.isArray(value && value.failedIds) ? value.failedIds.length : 0
       const failedByCount = Math.max(0, requested - succeeded)
       const failed = Math.max(failedByIds, failedByCount)
-      if (failed) toast(`${success}：成功 ${succeeded} 项，失败 ${failed} 项`, false)
-      else toast(`${success} ${succeeded || requested} 项`)
+      if (failed) toast(`${success}：${__i18nRuntime.t("copy.51991a5d111a")} ${succeeded} ${__i18nRuntime.t("copy.64728a772742")}，${__i18nRuntime.t("copy.3e3c8068bb0e")} ${failed} ${__i18nRuntime.t("copy.64728a772742")}`, false)
+      else toast(`${success} ${succeeded || requested} ${__i18nRuntime.t("copy.64728a772742")}`)
       loadSearchIndexStatus()
       return value
     } catch (err) {
@@ -2190,7 +2196,7 @@
     try {
       await checked(() => invoke('client', 'starFile', file.id, starred))
       patchStarredInMemory(file.id, starred)
-      toast(starred ? '已加星标' : '已取消星标')
+      toast(starred ? __i18nRuntime.t("copy.603fa1ceb202") : __i18nRuntime.t("copy.6cb6b6072079"))
       renderActiveFileSurface()
       loadSearchIndexStatus()
     } catch (err) {
@@ -2379,7 +2385,7 @@
     const title = $('#playerTitle')
     const sub = $('#playerSub')
     const dur = $('#playerDur')
-    if (title) title.textContent = (file && file.name) || (snapshot.current && snapshot.current.title) || '视频'
+    if (title) title.textContent = (file && file.name) || (snapshot.current && snapshot.current.title) || __i18nRuntime.t("copy.fa4e33b69853")
     if (sub) sub.textContent = `${file ? fmtSize(file.size) : '—'} · ${fmtDur(state.player.duration)}`
     if (dur) dur.textContent = fmtDur(state.player.duration)
     setPlayerSeek(state.player.position)
@@ -2470,7 +2476,7 @@
     const list = $('#plList')
     if (!list) return
     if (!state.player.playlist.length) {
-      list.innerHTML = '<div style="padding:30px 16px;color:#7a8194;font-size:12.5px;text-align:center;line-height:1.6">当前文件夹没有其他视频</div>'
+      list.innerHTML = __i18nRuntime.t("copy.1e9ae5f138e5")
       return
     }
     list.innerHTML = state.player.playlist.map((file, index) => `<div class="pli ${index === state.player.playlistIndex ? 'cur' : ''}" data-player-index="${index}">
@@ -2493,17 +2499,17 @@
     if (name.includes('4k')) return '4K'
     if (name.includes('1080')) return '1080p'
     if (name.includes('720')) return '720p'
-    return file && file.duration ? fmtDur(file.duration) : '视频'
+    return file && file.duration ? fmtDur(file.duration) : __i18nRuntime.t("copy.fa4e33b69853")
   }
 
   function updateQualityMenu(media) {
     const options = []
-    if (media && media.preferredUrl) options.push({ key: 'auto', label: '自动', url: media.preferredUrl })
+    if (media && media.preferredUrl) options.push({ key: 'auto', label: __i18nRuntime.t("copy.4afad877551a"), url: media.preferredUrl })
     for (const [index, item] of (media && Array.isArray(media.renditions) ? media.renditions : []).entries()) {
       if (!item || !item.url) continue
-      options.push({ key: `r${index}`, label: item.quality || item.category || `源 ${index + 1}`, url: item.url })
+      options.push({ key: `r${index}`, label: item.quality || item.category || `${__i18nRuntime.t("copy.9394cdbfe133")} ${index + 1}`, url: item.url })
     }
-    if (!options.length && media && media.originalUrl) options.push({ key: 'original', label: '原画', url: media.originalUrl })
+    if (!options.length && media && media.originalUrl) options.push({ key: 'original', label: __i18nRuntime.t("copy.742481fe5b42"), url: media.originalUrl })
     state.player.qualityOptions = options
     state.player.quality = options.some((item) => item.key === state.player.quality) ? state.player.quality : (options[0] && options[0].key) || 'auto'
     const pop = $('#qualPop')
@@ -2519,7 +2525,7 @@
   function updateQualityActive() {
     const active = state.player.qualityOptions.find((item) => item.key === state.player.quality)
     const btn = $('#qualBtn')
-    if (btn) btn.textContent = active ? active.label : '自动'
+    if (btn) btn.textContent = active ? active.label : __i18nRuntime.t("copy.4afad877551a")
     $$('#qualPop button').forEach((b) => b.classList.toggle('on', b.dataset.quality === state.player.quality))
   }
 
@@ -2531,7 +2537,7 @@
   async function startCurrentPlayerUrl(keepPosition = 0) {
     const file = state.player.file
     const url = selectedPlayerUrl()
-    if (!file || !url) throw new Error('未找到播放地址')
+    if (!file || !url) throw new Error(__i18nRuntime.t("copy.7214349ef0ab"))
     if (state.player.stopPromise) {
       await state.player.stopPromise.catch(() => {})
     }
@@ -2747,9 +2753,9 @@
               return startCurrentPlayerUrl()
             }
           })
-          .then(() => {}, () => toast(event.message || '播放失败', false))
+          .then(() => {}, () => toast(event.message || __i18nRuntime.t("copy.891441b45491"), false))
       } else {
-        toast(event.message || '播放失败', false)
+        toast(event.message || __i18nRuntime.t("copy.891441b45491"), false)
       }
     }
     else if (event.type === 'eof') {
@@ -2826,11 +2832,11 @@
       if (panel) panel.classList.remove('show')
     }
     const more = $('#playerMore')
-    if (more) more.onclick = () => toast('更多播放设置将在后续版本开放')
+    if (more) more.onclick = () => toast(__i18nRuntime.t("copy.f3bd24c86cb5"))
     const cc = $('#playerCC')
-    if (cc) cc.onclick = () => toast('字幕加载将在后续版本开放')
+    if (cc) cc.onclick = () => toast(__i18nRuntime.t("copy.5dd9ca7c9983"))
     const pip = $('#playerPip')
-    if (pip) pip.onclick = () => toast('画中画将在后续版本开放')
+    if (pip) pip.onclick = () => toast(__i18nRuntime.t("copy.a52aa86d336f"))
     const seekWrap = $('#seekWrap')
     if (seekWrap) {
       seekWrap.onpointerdown = beginPlayerSeekPointer
@@ -2996,23 +3002,23 @@
     if (state.mode === 'files' && !state.query.trim()) {
       const crumbs = Array.isArray(state.crumbs) && state.crumbs.length
         ? state.crumbs
-        : [{ id: '', name: '全部文件' }]
+        : [{ id: '', name: __i18nRuntime.t("copy.5bb6c29d6e3b") }]
       const current = crumbs[crumbs.length - 1]
       return {
         id: String(state.parentId || ''),
-        name: state.parentId ? String(current.name || '当前文件夹') : '默认文件夹',
-        path: state.parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : '默认文件夹',
+        name: state.parentId ? String(current.name || __i18nRuntime.t("copy.0007d85c0496")) : __i18nRuntime.t("copy.3a8a35d6d968"),
+        path: state.parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : __i18nRuntime.t("copy.3a8a35d6d968"),
       }
     }
-    return { id: '', name: '默认文件夹', path: '默认文件夹' }
+    return { id: '', name: __i18nRuntime.t("copy.3a8a35d6d968"), path: __i18nRuntime.t("copy.3a8a35d6d968") }
   }
 
   function renderCloudDestination() {
     const destination = state.cloudDialog.destination || defaultCloudDestination()
     const name = $('#cloudDestinationName')
     if (name) {
-      name.textContent = destination.name || '默认文件夹'
-      name.title = destination.path || destination.name || '默认文件夹'
+      name.textContent = destination.name || __i18nRuntime.t("copy.3a8a35d6d968")
+      name.title = destination.path || destination.name || __i18nRuntime.t("copy.3a8a35d6d968")
     }
   }
 
@@ -3025,7 +3031,7 @@
     const input = $('#cloudLinks')
     if (input) input.readOnly = !!busy
     const submit = $('#cloudSubmit')
-    if (submit) submit.textContent = busy ? '正在创建…' : '＋ 立即创建'
+    if (submit) submit.textContent = busy ? __i18nRuntime.t("copy.f5fd2680d8c4") : __i18nRuntime.t("copy.25792ec188a8")
   }
 
   function openCloudDownloadDialog() {
@@ -3044,9 +3050,9 @@
     const failed = (result.failedLines || []).map((entry) => Number(entry.line)).filter(Number.isFinite)
     const unattempted = (result.unattemptedLines || []).map(Number).filter(Number.isFinite)
     const parts = []
-    if (failed.length) parts.push(`第 ${failed.join('、')} 行失败`)
-    if (unattempted.length) parts.push(`第 ${unattempted.join('、')} 行未尝试`)
-    return parts.join('；') || '未创建云下载任务'
+    if (failed.length) parts.push(`${__i18nRuntime.t("copy.dae828fe4fb7")} ${failed.join('、')} ${__i18nRuntime.t("copy.a7e77fdeb86e")}`)
+    if (unattempted.length) parts.push(`${__i18nRuntime.t("copy.dae828fe4fb7")} ${unattempted.join('、')} ${__i18nRuntime.t("copy.e30758c49ec7")}`)
+    return parts.join('；') || __i18nRuntime.t("copy.d337abc5f265")
   }
 
   function remainingCloudLines(text, result) {
@@ -3067,7 +3073,7 @@
     if (succeeded > 0) await loadTasks()
     if (succeeded > 0 && succeeded === total && failed === 0 && unattempted === 0) {
       closeDialogs()
-      toast(succeeded > 1 ? `已创建 ${succeeded} 个云下载任务` : '已创建云下载任务')
+      toast(succeeded > 1 ? `${__i18nRuntime.t("copy.62cfc53516b6")} ${succeeded} ${__i18nRuntime.t("copy.b586c7c456bf")}` : __i18nRuntime.t("copy.a536d21226a0"))
       return
     }
     const summary = $('#cloudSummary')
@@ -3082,7 +3088,7 @@
     const originalText = input ? input.value : ''
     if (!originalText.trim()) {
       const summary = $('#cloudSummary')
-      if (summary) summary.textContent = '请输入至少一条链接'
+      if (summary) summary.textContent = __i18nRuntime.t("copy.d42ff1f2e736")
       return
     }
     const summary = $('#cloudSummary')
@@ -3090,10 +3096,10 @@
     setCloudDialogBusy(true)
     try {
       const response = await invoke('cloud', 'createLinks', originalText, state.cloudDialog.destination.id)
-      if (!response || !response.ok) throw new Error((response && response.reason) || '创建云下载任务失败')
+      if (!response || !response.ok) throw new Error((response && response.reason) || __i18nRuntime.t("copy.5e1a4831c644"))
       await handleCloudCreateResult(response.value || {}, originalText)
     } catch (error) {
-      if (summary) summary.textContent = error.message || '创建云下载任务失败'
+      if (summary) summary.textContent = error.message || __i18nRuntime.t("copy.5e1a4831c644")
     } finally {
       setCloudDialogBusy(false)
     }
@@ -3106,14 +3112,14 @@
     setCloudDialogBusy(true)
     try {
       if (!window.pikpak || typeof window.pikpak.createCloudTaskFromTorrent !== 'function') {
-        throw new Error('Torrent 创建功能不可用')
+        throw new Error(__i18nRuntime.t("copy.131d1094e088"))
       }
       const response = await window.pikpak.createCloudTaskFromTorrent(state.cloudDialog.destination.id)
-      if (!response || !response.ok) throw new Error((response && response.reason) || 'Torrent 创建失败')
+      if (!response || !response.ok) throw new Error((response && response.reason) || __i18nRuntime.t("copy.6e955092f3d5"))
       if (response.value && response.value.cancelled) return
       await handleCloudCreateResult(response.value || {}, '', true)
     } catch (error) {
-      if (summary) summary.textContent = error.message || 'Torrent 创建失败'
+      if (summary) summary.textContent = error.message || __i18nRuntime.t("copy.6e955092f3d5")
     } finally {
       setCloudDialogBusy(false)
     }
@@ -3197,14 +3203,14 @@
     if (state.shareRequestGeneration !== generation || state.openedShare !== opened) return
     if (!res || !res.ok) {
       opened.busy = false
-      opened.error = (res && res.reason) || '打开分享失败'
+      opened.error = (res && res.reason) || __i18nRuntime.t("copy.66c13ddf3dce")
       renderShares()
       return
     }
     const value = res.value || {}
     if (value.ok === false) {
       opened.busy = false
-      opened.error = value.error || '分享内容解析失败'
+      opened.error = value.error || __i18nRuntime.t("copy.15c496fda9b2")
       renderShares()
       return
     }
@@ -3225,9 +3231,9 @@
       const res = await invoke('client', 'shareGet', opened.id, opened.pass, pageToken)
       if (state.openedShare !== opened || state.shareRequestGeneration !== generation ||
           opened.pageInFlight !== requestToken) return
-      if (!res || !res.ok) throw new Error((res && res.reason) || '分享分页加载失败')
+      if (!res || !res.ok) throw new Error((res && res.reason) || __i18nRuntime.t("copy.d26d310173d2"))
       const value = res.value || {}
-      if (value.ok === false) throw new Error(value.error || '分享分页解析失败')
+      if (value.ok === false) throw new Error(value.error || __i18nRuntime.t("copy.9ea92b13b77d"))
       const incoming = uniqueNewFiles(opened.files, (value.files || []).map(normalizeFile))
       opened.files = opened.files.concat(incoming)
       opened.nextPageToken = value.nextPageToken || ''
@@ -3247,14 +3253,14 @@
   function pickFolder(title, excludedFolderId = '', returnDetails = false) {
     return new Promise((resolve, reject) => {
       const titleEl = $('#folderPickTitle')
-      if (titleEl) titleEl.textContent = title || '选择目标文件夹'
+      if (titleEl) titleEl.textContent = title || __i18nRuntime.t("copy.fd9a9d4e92f6")
       const listEl = $('#folderList')
-      if (!listEl) { reject(new Error('文件夹选择器不可用')); return }
+      if (!listEl) { reject(new Error(__i18nRuntime.t("copy.1d4c5d18b2ef"))); return }
       const crumbEl = $('#folderPickCrumb')
       const moreBtn = $('#folderPickMore')
       const currentBtn = $('#folderPickCurrent')
       let parentId = ''
-      let crumbs = [{ id: '', name: '我的文件' }]
+      let crumbs = [{ id: '', name: __i18nRuntime.t("copy.813d21c55c4a") }]
       let folders = []
       let nextPageToken = ''
       let requestGeneration = 0
@@ -3295,7 +3301,7 @@
         }
         listEl.innerHTML = folders.length
           ? folders.map((folder) => `<div class="fitem" data-folder-id="${esc(folder.id)}">${icon('folder')}<span>${esc(folder.name)}</span><span class="grow"></span>${icon('chev-r', 'icon icon-sm')}</div>`).join('')
-          : '<div class="fitem" style="color:var(--muted)">没有子文件夹</div>'
+          : __i18nRuntime.t("copy.dc56993d8038")
         $$('[data-folder-id]', listEl).forEach((node) => {
           node.onclick = () => {
             const folder = folders.find((item) => item.id === node.dataset.folderId)
@@ -3306,7 +3312,7 @@
           }
         })
         if (moreBtn) moreBtn.hidden = !nextPageToken
-        if (currentBtn) currentBtn.textContent = `选择“${crumbs[crumbs.length - 1].name}”`
+        if (currentBtn) currentBtn.textContent = `${__i18nRuntime.t("copy.70b208202ce5")}“${crumbs[crumbs.length - 1].name}”`
       }
       const loadPickerPage = async (append) => {
         if (append && (!nextPageToken || pageInFlight)) return
@@ -3316,7 +3322,7 @@
         pageInFlight = `${generation}:${viewId}:${token}`
         if (!append) {
           folders = []
-          listEl.innerHTML = '<div class="fitem" style="color:var(--muted)">正在加载…</div>'
+          listEl.innerHTML = __i18nRuntime.t("copy.3c18c48d051f")
         }
         try {
           const page = await checked(() => invoke('client', 'listFiles', viewId, token))
@@ -3331,7 +3337,7 @@
           renderPicker()
         } catch (err) {
           if (generation !== requestGeneration || parentId !== viewId) return
-          listEl.innerHTML = `<div class="fitem" style="color:var(--muted)">${esc(err.message || '加载失败')}</div>`
+          listEl.innerHTML = `<div class="fitem" style="color:var(--muted)">${esc(err.message || __i18nRuntime.t("copy.f6b7a41e5600"))}</div>`
           nextPageToken = ''
           if (moreBtn) moreBtn.hidden = true
         } finally {
@@ -3341,15 +3347,15 @@
       const selectedValue = () => returnDetails
         ? {
             id: parentId,
-            name: parentId ? crumbs[crumbs.length - 1].name : '默认文件夹',
-            path: parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : '默认文件夹',
+            name: parentId ? crumbs[crumbs.length - 1].name : __i18nRuntime.t("copy.3a8a35d6d968"),
+            path: parentId ? crumbs.map((crumb) => crumb.name).join(' / ') : __i18nRuntime.t("copy.3a8a35d6d968"),
           }
         : parentId
       const rootBtn = $('#folderPickRoot')
       if (rootBtn) {
         const onRoot = () => {
           parentId = ''
-          crumbs = [{ id: '', name: '我的文件' }]
+          crumbs = [{ id: '', name: __i18nRuntime.t("copy.813d21c55c4a") }]
           done(selectedValue())
         }
         rootBtn.onclick = onRoot
@@ -3379,7 +3385,7 @@
   }
 
   function collectionTitle() {
-    return state.mode === 'starred' ? '已加星标' : '最近添加'
+    return state.mode === 'starred' ? __i18nRuntime.t("copy.603fa1ceb202") : __i18nRuntime.t("copy.4b04dbaa68d0")
   }
 
   function renderCollection() {
@@ -3390,24 +3396,24 @@
     const status = $('#collectionStatus')
     if (title) title.textContent = collectionTitle()
     if (sub) sub.textContent = state.mode === 'starred'
-      ? '显示整个云盘中已加星标的文件与文件夹'
-      : '按创建时间显示整个云盘最近添加的内容'
+      ? __i18nRuntime.t("copy.f4bf4ec8c09f")
+      : __i18nRuntime.t("copy.a85166e0026a")
     if (status) {
       const indexState = state.searchIndexStatus && state.searchIndexStatus.status
       status.textContent = state.busy
-        ? '正在读取索引'
-        : (state.collectionMessage || (indexState === 'stale' ? '索引可能已过期' : `${state.collectionFiles.length} 项`))
+        ? __i18nRuntime.t("copy.2d942b2d20d1")
+        : (state.collectionMessage || (indexState === 'stale' ? __i18nRuntime.t("copy.595b12a0154b") : `${state.collectionFiles.length} ${__i18nRuntime.t("copy.64728a772742")}`))
     }
     if (!area) return
     if (state.busy) {
-      resetFileSurface(area, emptyHTML('cloud', '正在加载', `正在读取${collectionTitle()}`))
+      resetFileSurface(area, emptyHTML('cloud', __i18nRuntime.t("copy.3667cb105a26"), `${__i18nRuntime.t("copy.62e515619181")}${collectionTitle()}`))
       return
     }
     if (!state.collectionFiles.length) {
       resetFileSurface(area, emptyHTML(
         state.mode === 'starred' ? 'star' : 'inbox',
-        state.collectionMessage ? '全局索引暂不可用' : `${collectionTitle()}为空`,
-        state.collectionMessage || (state.mode === 'starred' ? '加星后的文件会显示在这里' : '云盘中还没有可显示的内容')
+        state.collectionMessage ? __i18nRuntime.t("copy.46af2417c4e9") : `${collectionTitle()}${__i18nRuntime.t("copy.c7478bb67df1")}`,
+        state.collectionMessage || (state.mode === 'starred' ? __i18nRuntime.t("copy.4dc28b5e742b") : __i18nRuntime.t("copy.19e9e79c7f14"))
       ))
       return
     }
@@ -3432,14 +3438,14 @@
   function renderHistory() {
     const area = $('#historyArea')
     const count = $('#historyCount')
-    if (count) count.textContent = `${state.history.length} 项`
+    if (count) count.textContent = `${state.history.length} ${__i18nRuntime.t("copy.64728a772742")}`
     if (!area) return
     if (state.busy) {
-      area.innerHTML = emptyHTML('film', '正在加载', '正在读取当前账号的播放历史')
+      area.innerHTML = emptyHTML('film', __i18nRuntime.t("copy.3667cb105a26"), __i18nRuntime.t("copy.ec79f5c0634f"))
       return
     }
     if (!state.history.length) {
-      area.innerHTML = emptyHTML('film', '暂无播放历史', '播放云端视频后会在这里记录进度')
+      area.innerHTML = emptyHTML('film', __i18nRuntime.t("copy.159094f9f440"), __i18nRuntime.t("copy.c0f26b61f9df"))
       return
     }
     area.innerHTML = state.history.map((entry) => {
@@ -3449,7 +3455,7 @@
       return `<button class="row-card history-row" data-history-id="${esc(entry.fileId)}">
         <span class="ava">${icon('film')}</span>
         <div><div class="ic-line"><span>${esc(entry.name)}</span></div>
-        <div class="detail">观看至 ${fmtDur(position)} / ${fmtDur(duration)} · ${fmtDate(entry.viewedAt)}</div>
+        <div class="detail">${__i18nRuntime.t("copy.47184a72b7f7")} ${fmtDur(position)} / ${fmtDur(duration)} · ${fmtDate(entry.viewedAt)}</div>
         <div class="progress"><i style="width:${pct}%"></i></div></div>
         <span class="row-actions">${icon('play')}</span>
       </button>`
@@ -3466,19 +3472,19 @@
     const files = state.selection.has(file.id) ? selectedItems() : [file]
     const ids = files.map((item) => item.id).filter(Boolean)
     try {
-      const dest = await pickFolder(op === 'move' ? '移动到' : '复制到', files.length === 1 ? file.id : '')
+      const dest = await pickFolder(op === 'move' ? __i18nRuntime.t("copy.ac9d34fdc612") : __i18nRuntime.t("copy.a8478c1e6cbc"), files.length === 1 ? file.id : '')
       if (files.length > 1) {
         await runBatchMutation(
           () => invoke('client', op === 'move' ? 'batchMove' : 'batchCopy', ids, dest),
           reloadFileSurface,
-          op === 'move' ? '移动'
-            : '复制'
+          op === 'move' ? __i18nRuntime.t("copy.591f3aa55fda")
+            : __i18nRuntime.t("copy.4edd1d00875d")
         )
       } else {
         await runMutation(
           () => invoke('client', op === 'move' ? 'moveFile' : 'copyFile', file.id, dest),
           reloadFileSurface,
-          op === 'move' ? '已移动' : '已复制'
+          op === 'move' ? __i18nRuntime.t("copy.3bf6e46e2dac") : __i18nRuntime.t("copy.e381a5763d5f")
         )
       }
     } catch (err) {
@@ -3503,11 +3509,11 @@
         if (chosen) await checked(() => invoke('transfers', 'setDownloadDirectory', chosen))
         downloadPath = String(chosen || '')
       }
-      if (!downloadPath) { toast('未选择下载目录', false); return }
+      if (!downloadPath) { toast(__i18nRuntime.t("copy.b8d755809cd9"), false); return }
       const preferences = settings && settings.preferences ? settings.preferences : {}
       if (preferences.askDownloadPath !== false) {
         const answer = await requestDownloadConfirmation(downloadPath)
-        if (!answer || !answer.confirmed) { toast('已取消下载', false); return }
+        if (!answer || !answer.confirmed) { toast(__i18nRuntime.t("copy.cc9633e93f9e"), false); return }
         if (answer.skip) await checked(() => invoke('settings', 'set', 'askDownloadPath', false))
       }
       setMode('downloads')
@@ -3517,7 +3523,7 @@
         try {
           if (isFolder(file)) {
             const result = await invoke('transfers', 'downloadFolder', file.id, file.name)
-            if (!result || !result.ok || !result.value) throw new Error((result && result.reason) || '文件夹下载失败')
+            if (!result || !result.ok || !result.value) throw new Error((result && result.reason) || __i18nRuntime.t("copy.4292b535f921"))
             const folderResult = result.value
             const folderQueued = Math.max(0, Number(folderResult.queued) || 0)
             const folderFailed = Math.max(0, Number(folderResult.failedCount) || 0)
@@ -3527,15 +3533,15 @@
             const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
             const directUrl = typeof resolved === 'string' ? resolved : resolved.url
             const result = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
-            if (!result || !result.ok) throw new Error((result && result.reason) || '下载入队失败')
+            if (!result || !result.ok) throw new Error((result && result.reason) || __i18nRuntime.t("copy.c3cf2aef4403"))
             queued += 1
           }
         } catch {
           failed += 1
         }
       }
-      if (failed) toast(`已加入 ${queued} 项下载，${failed} 项失败`, false)
-      else toast(`已加入 ${queued} 项下载`)
+      if (failed) toast(`${__i18nRuntime.t("copy.7def193a1b27")} ${queued} ${__i18nRuntime.t("copy.06c4fc2e69ac")}，${failed} ${__i18nRuntime.t("copy.0311b7db9559")}`, false)
+      else toast(`${__i18nRuntime.t("copy.7def193a1b27")} ${queued} ${__i18nRuntime.t("copy.06c4fc2e69ac")}`)
     } catch (err) {
       toast(err.message || String(err), false)
     }
@@ -3550,11 +3556,11 @@
     if (!ids.length) return
     const count = ids.length
     return withConfirm({
-      title: `移到回收站 ${count} 个项目？`,
-      body: `将对选中的 ${count} 个项目执行此操作。`,
-      confirmLabel: '移到回收站',
+      title: `${__i18nRuntime.t("copy.e7a805cc9f37")} ${count} ${__i18nRuntime.t("copy.d3c450dd3c70")}？`,
+      body: `${__i18nRuntime.t("copy.3683f5e07df4")} ${count} ${__i18nRuntime.t("copy.e0f609bdd6ff")}。`,
+      confirmLabel: __i18nRuntime.t("copy.e7a805cc9f37"),
     }, () => runBatchMutation(
-      () => invoke('client', 'batchTrash', ids), reloadFileSurface, '移至回收站'
+      () => invoke('client', 'batchTrash', ids), reloadFileSurface, __i18nRuntime.t("copy.b33b929c7f07")
     ), true)
   }
 
@@ -3563,11 +3569,11 @@
     if (!ids.length) return
     const count = ids.length
     return withConfirm({
-      title: `彻底删除 ${count} 个项目？`,
-      body: '选中的文件将被永久删除，无法恢复。',
-      confirmLabel: '彻底删除',
+      title: `${__i18nRuntime.t("copy.8c0b37b68409")} ${count} ${__i18nRuntime.t("copy.d3c450dd3c70")}？`,
+      body: __i18nRuntime.t("copy.0852f1d3ea20"),
+      confirmLabel: __i18nRuntime.t("copy.8c0b37b68409"),
     }, () => runBatchMutation(
-      () => invoke('client', 'batchDelete', ids), reload, '彻底删除'
+      () => invoke('client', 'batchDelete', ids), reload, __i18nRuntime.t("copy.8c0b37b68409")
     ), true)
   }
 
@@ -3599,38 +3605,38 @@
     const media = image || video
     const actions = trash
       ? [
-        [ 'restore', multi ? `恢复 ${files.length} 项` : '恢复', () => multi
-          ? runBatchMutation(() => invoke('client', 'batchUntrash', ids), loadTrash, '恢复')
-          : runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, '已恢复') ],
-        ['trash', multi ? `彻底删除 ${files.length} 项` : '彻底删除', () => multi
+        [ 'restore', multi ? `${__i18nRuntime.t("copy.79748ca1c6e5")} ${files.length} ${__i18nRuntime.t("copy.64728a772742")}` : __i18nRuntime.t("copy.79748ca1c6e5"), () => multi
+          ? runBatchMutation(() => invoke('client', 'batchUntrash', ids), loadTrash, __i18nRuntime.t("copy.79748ca1c6e5"))
+          : runMutation(() => invoke('client', 'restoreFiles', [file.id]), loadTrash, __i18nRuntime.t("copy.6aa9ad7241b5")) ],
+        ['trash', multi ? `${__i18nRuntime.t("copy.8c0b37b68409")} ${files.length} ${__i18nRuntime.t("copy.64728a772742")}` : __i18nRuntime.t("copy.8c0b37b68409"), () => multi
           ? confirmBatchDelete(file, loadTrash)
           : withConfirm({
-            title: '彻底删除这个文件？',
-            body: `“${file.name}”将被永久删除，无法恢复。`,
-            confirmLabel: '彻底删除',
-          }, () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, '已彻底删除')), true],
+            title: __i18nRuntime.t("copy.ae22487bef51"),
+            body: `“${file.name}”${__i18nRuntime.t("copy.6f541298fbf2")}，${__i18nRuntime.t("copy.877d91d42a2a")}。`,
+            confirmLabel: __i18nRuntime.t("copy.8c0b37b68409"),
+          }, () => runMutation(() => invoke('client', 'deleteFiles', [file.id]), loadTrash, __i18nRuntime.t("copy.21ae7be06315"))), true],
       ]
       : [
-        ...(multi ? [] : [[isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)]]),
-        ['download', multi ? `下载 ${files.length} 项` : (isFolder(file) ? '下载文件夹' : '下载'), () => multi ? queueSelectedDownloads(files) : queueDownload(file)],
-        ...(multi ? [] : [['edit', '重命名', () => {
+        ...(multi ? [] : [[isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? __i18nRuntime.t("copy.65fc81e16119") : (media ? (image ? __i18nRuntime.t("copy.9b18613a60c7") : __i18nRuntime.t("copy.af7d6e03da10")) : __i18nRuntime.t("copy.ccd0c0305ce3")), () => openFile(file)]]),
+        ['download', multi ? `${__i18nRuntime.t("copy.2b9d013177da")} ${files.length} ${__i18nRuntime.t("copy.64728a772742")}` : (isFolder(file) ? __i18nRuntime.t("copy.af0bdd1ea737") : __i18nRuntime.t("copy.2b9d013177da")), () => multi ? queueSelectedDownloads(files) : queueDownload(file)],
+        ...(multi ? [] : [['edit', __i18nRuntime.t("copy.1cd80fd7a8b3"), () => {
           const input = $('#rnName')
           if (input) input.value = file.name
           openDialog('dlg-rename')
         }]]),
-        ['move', multi ? `移动 ${files.length} 项到…` : '移动到…', () => moveOrCopy(file, 'move')],
-        ['copy', multi ? `复制 ${files.length} 项到…` : '复制到…', () => moveOrCopy(file, 'copy')],
-        ['star', multi ? '批量星标' : (file.starred ? '取消星标' : '加星标'), () => multi
-          ? runBatchMutation(() => invoke('client', 'batchStar', ids, !files.every((item) => item.starred)), reloadFileSurface, '星标')
+        ['move', multi ? `${__i18nRuntime.t("copy.591f3aa55fda")} ${files.length} ${__i18nRuntime.t("copy.6c3f42a3999c")}…` : __i18nRuntime.t("copy.60f0d6d5b68f"), () => moveOrCopy(file, 'move')],
+        ['copy', multi ? `${__i18nRuntime.t("copy.4edd1d00875d")} ${files.length} ${__i18nRuntime.t("copy.6c3f42a3999c")}…` : __i18nRuntime.t("copy.33771a2df3aa"), () => moveOrCopy(file, 'copy')],
+        ['star', multi ? __i18nRuntime.t("copy.63b6b2a0ae41") : (file.starred ? __i18nRuntime.t("copy.b1ceacc57301") : __i18nRuntime.t("copy.160f0e0ef0ad")), () => multi
+          ? runBatchMutation(() => invoke('client', 'batchStar', ids, !files.every((item) => item.starred)), reloadFileSurface, __i18nRuntime.t("copy.1801ad5a5866"))
           : toggleStar(file)],
-        ['share', multi ? `创建 ${files.length} 项分享` : '创建分享', () => openDialog('dlg-share')],
-        ['trash', multi ? `移到回收站（${files.length} 项）` : '移到回收站', () => multi
+        ['share', multi ? `${__i18nRuntime.t("copy.fcbd0932929e")} ${files.length} ${__i18nRuntime.t("copy.addc04b076b8")}` : __i18nRuntime.t("copy.cf72f8f39d8d"), () => openDialog('dlg-share')],
+        ['trash', multi ? `${__i18nRuntime.t("copy.e7a805cc9f37")}（${files.length} ${__i18nRuntime.t("copy.64728a772742")}）` : __i18nRuntime.t("copy.e7a805cc9f37"), () => multi
           ? confirmBatchTrash(file)
           : withConfirm({
-            title: '移到回收站？',
-            body: `“${file.name}”将被移到回收站，15 天内可以找回。`,
-            confirmLabel: '移到回收站',
-          }, () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, '已移至回收站')), true],
+            title: __i18nRuntime.t("copy.945e4e5272d4"),
+            body: `“${file.name}”${__i18nRuntime.t("copy.adbbf8c38e1c")}，15 ${__i18nRuntime.t("copy.c766bde9784c")}。`,
+            confirmLabel: __i18nRuntime.t("copy.e7a805cc9f37"),
+          }, () => runMutation(() => invoke('client', 'trashFile', file.id), reloadFileSurface, __i18nRuntime.t("copy.3cb7d25e07fd"))), true],
       ]
     ctx.innerHTML = actions.map(([i, t, _fn, danger]) => `<button class="${danger ? 'danger' : ''}" data-action="${esc(t)}">${icon(i)}${esc(t)}</button>`).join('')
     actions.forEach(([, t, fn], i) => {
@@ -3724,15 +3730,15 @@
       }
       renderSearchIndexStatus()
       const started = await invoke('search', 'rebuild')
-      if (!started || !started.ok) toast((started && started.reason) || '索引重建失败', false)
-      else toast('全局索引已重建')
+      if (!started || !started.ok) toast((started && started.reason) || __i18nRuntime.t("copy.0da8b2fdf1bd"), false)
+      else toast(__i18nRuntime.t("copy.f745c605dfdd"))
       await loadSearchIndexStatus()
       if (state.query.trim()) runSearch(state.query)
     }
     const cancelSearch = $('#searchCancelBtn')
     if (cancelSearch) cancelSearch.onclick = async () => {
       const cancelled = await invoke('search', 'cancel')
-      if (!cancelled || !cancelled.ok) toast((cancelled && cancelled.reason) || '取消失败', false)
+      if (!cancelled || !cancelled.ok) toast((cancelled && cancelled.reason) || __i18nRuntime.t("copy.3e62ccb9d166"), false)
       await loadSearchIndexStatus()
     }
     const viewSeg = $('#viewSeg')
@@ -3839,9 +3845,9 @@
     }
     const create = $('#nfCreate')
     if (create) create.onclick = () => {
-      const name = ($('#nfName') && $('#nfName').value.trim()) || '未命名文件夹'
+      const name = ($('#nfName') && $('#nfName').value.trim()) || __i18nRuntime.t("copy.4e2204bec6c1")
       closeDialogs()
-      runMutation(() => invoke('client', 'createFolder', name, state.parentId), loadFiles, `已创建：${name}`)
+      runMutation(() => invoke('client', 'createFolder', name, state.parentId), loadFiles, `${__i18nRuntime.t("copy.62cfc53516b6")}：${name}`)
     }
     const nfName = $('#nfName')
     if (nfName) nfName.onkeydown = (e) => {
@@ -3853,7 +3859,7 @@
       const name = ($('#rnName') && $('#rnName').value.trim()) || (file && file.name)
       if (!file || !name) return
       closeDialogs()
-      runMutation(() => invoke('client', 'renameFile', file.id, name), reloadFileSurface, '已重命名')
+      runMutation(() => invoke('client', 'renameFile', file.id, name), reloadFileSurface, __i18nRuntime.t("copy.dc9fe43fb71e"))
     }
     const rnName = $('#rnName')
     if (rnName) rnName.onkeydown = (e) => {
@@ -3866,17 +3872,17 @@
       const pass = ($('#shPass') && $('#shPass').value.trim()) || ''
       const days = Number(($('#shExpire') && $('#shExpire').value) || 7)
       closeDialogs()
-      runMutation(() => invoke('client', 'shareCreate', files.map((file) => file.id), pass, days), loadShares, '已创建分享')
+      runMutation(() => invoke('client', 'shareCreate', files.map((file) => file.id), pass, days), loadShares, __i18nRuntime.t("copy.f357b70b0452"))
     }
     $$('[data-selection-action]').forEach((button) => {
       button.onclick = () => handleSelectionAction(button.dataset.selectionAction)
     })
     const clearTasks = $('#clearTasksBtn')
     if (clearTasks) clearTasks.onclick = () => withConfirm({
-      title: '确认清除已完成任务？',
-      body: '已完成的云添加任务记录将被清除，云盘内的文件不受影响。',
-      confirmLabel: '清除已完成',
-    }, () => runMutation(() => invoke('cloud', 'clearTasks'), loadTasks, '已清除已完成任务'))
+      title: __i18nRuntime.t("copy.4edda1173a18"),
+      body: __i18nRuntime.t("copy.c10908333c53"),
+      confirmLabel: __i18nRuntime.t("copy.de4ca1628607"),
+    }, () => runMutation(() => invoke('cloud', 'clearTasks'), loadTasks, __i18nRuntime.t("copy.2c6e50550dc6")))
     const refreshTasks = $('#refreshTasksBtn')
     if (refreshTasks) refreshTasks.onclick = loadTasks
     const cloudSubmit = $('#cloudSubmit')
@@ -3903,7 +3909,7 @@
       const cloudOverlay = $('#dlg-cloud-download')
       if (cloudOverlay) cloudOverlay.classList.remove('show')
       try {
-        state.cloudDialog.destination = await pickFolder('选择云下载保存位置', '', true)
+        state.cloudDialog.destination = await pickFolder(__i18nRuntime.t("copy.dc27dae2dd36"), '', true)
         renderCloudDestination()
       } catch (error) {
         if (error && error.message !== 'cancelled') toast(error.message || String(error), false)
@@ -3924,7 +3930,7 @@
         ($('#openSharePass') && $('#openSharePass').value) || ''
       )
       if (!shareInput.id) {
-        toast('请输入分享链接或 ID', false)
+        toast(__i18nRuntime.t("copy.f71a8c2fa920"), false)
         return
       }
       openSharedContent(shareInput)
@@ -3935,11 +3941,11 @@
       if (!opened) return
       const fileIds = Array.from(opened.selectedIds || [])
       if (!fileIds.length) {
-        toast('请选择要保存的分享项目', false)
+        toast(__i18nRuntime.t("copy.8ebc9c7f5611"), false)
         return
       }
       try {
-        const dest = await pickFolder('保存到')
+        const dest = await pickFolder(__i18nRuntime.t("copy.c7b497c5ecd7"))
         await runMutation(
           () => invoke('client', 'shareSave', opened.id, opened.pass, fileIds, dest),
           async () => {
@@ -3947,7 +3953,7 @@
             renderShares()
             loadSearchIndexStatus()
           },
-          '已保存分享'
+          __i18nRuntime.t("copy.549ea2490368")
         )
       } catch (err) {
         if (err && err.message !== 'cancelled') toast(err.message || String(err), false)
@@ -3973,7 +3979,7 @@
     if (downloadChange) downloadChange.onclick = async () => {
       const selected = await invoke('settings', 'chooseDownloadDirectory')
       if (!selected || !selected.ok) {
-        toast((selected && selected.reason) || '无法选择下载目录', false)
+        toast((selected && selected.reason) || __i18nRuntime.t("copy.0f2b36e4cc34"), false)
         return
       }
       const next = selected.value && selected.value.downloadPath
@@ -3990,28 +3996,28 @@
     if (emptyTrash) emptyTrash.onclick = () => {
       if (!state.trash.length && !state.trashNextPage) return
       void withConfirm({
-        title: '清空回收站？',
-        body: '回收站内的全部文件将被永久删除，无法恢复。',
-        confirmLabel: '清空回收站',
+        title: __i18nRuntime.t("copy.49af424d1923"),
+        body: __i18nRuntime.t("copy.ebb4b6924a82"),
+        confirmLabel: __i18nRuntime.t("copy.4833ca01fc06"),
       }, emptyTrashCompletely)
     }
     const clearHistory = $('#clearHistoryBtn')
     if (clearHistory) clearHistory.onclick = async () => {
       const answer = await confirmDestructive({
-        title: '清除全部播放历史？',
-        body: '播放进度记录将被清除，无法恢复。云盘内的文件不受影响。',
-        confirmLabel: '清除',
+        title: __i18nRuntime.t("copy.758c9e7871df"),
+        body: __i18nRuntime.t("copy.9ff4e513c431"),
+        confirmLabel: __i18nRuntime.t("copy.7b15e5e8e7bd"),
       })
       if (!answer || !answer.confirmed) return
       state.historyRequestGeneration += 1
       const res = await invoke('history', 'clear')
       if (!res || !res.ok) {
-        toast((res && res.reason) || '清除播放历史失败', false)
+        toast((res && res.reason) || __i18nRuntime.t("copy.d349820ad641"), false)
         return
       }
       state.history = []
       renderHistory()
-      toast('播放历史已清除')
+      toast(__i18nRuntime.t("copy.b755ece63985"))
     }
     $$('[data-close]').forEach((b) => {
       b.onclick = closeDialogs
@@ -4055,6 +4061,24 @@
   }
 
   function start() {
+    if (window.PikPakI18n && !window.PikPakI18n.isReady()) {
+      window.addEventListener('languagechange', start, { once: true })
+      return
+    }
+    if (!start._languageListener) {
+      start._languageListener = true
+      window.addEventListener('languagechange', () => {
+        state.crumbs = state.mode === 'files'
+          ? [{ id: '', name: modeLabel('files') }]
+          : [{ id: '', name: modeLabel(state.mode) }]
+        if (!state.cloudDialog.destination || !state.cloudDialog.destination.id) {
+          state.cloudDialog.destination = defaultCloudDestination()
+        }
+        setMode(state.mode)
+        renderTransfers()
+        renderTransferFloat()
+      })
+    }
     transferControlRunner = createTransferControlRunner({
       execute: (method, id) => checked(() => invoke('transfers', method, id)),
       synchronize: () => transferProjection ? transferProjection.synchronize() : loadTransfers(),
@@ -4065,7 +4089,7 @@
       onSuccess: (message) => toast(message),
       onError: (error) => toast(error && error.message ? error.message : String(error), false),
       onRefreshError: (error, message) => toast(
-        `${message}，但状态刷新失败：${error && error.message ? error.message : String(error)}`,
+        `${message}，${__i18nRuntime.t("copy.796c4b63a490")}：${error && error.message ? error.message : String(error)}`,
         false
       ),
     })
@@ -4086,7 +4110,7 @@
         },
         onError: (error) => {
           if (!transferControlRunner || !transferControlRunner.hasPending()) {
-            toast(error && error.message ? error.message : '传输状态同步失败', false)
+            toast(error && error.message ? error.message : __i18nRuntime.t("copy.beafbd8049e3"), false)
           }
         },
       })

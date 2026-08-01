@@ -34,7 +34,7 @@ test('login page routes provider buttons to OAuth instead of password submit', (
 test('password login accepts phone, email, or username and only rejects empty password locally', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'login.html'), 'utf8')
   assert.match(html, /<input type="text" id="email"/)
-  assert.match(html, /手机号 \/ 邮箱 \/ 用户名/)
+  assert.match(html, /id="email"[\s\S]*data-i18n/)
   assert.doesNotMatch(html, /pwd\.value\.length\s*<\s*6|密码至少 6 位/)
   assert.doesNotMatch(html, /localStorage[^\n]*(pwd|password)|sessionStorage[^\n]*(pwd|password)/i)
 })

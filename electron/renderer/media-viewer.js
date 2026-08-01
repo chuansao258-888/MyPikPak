@@ -1,5 +1,11 @@
 'use strict';
 
+const __i18nRuntime = typeof window !== 'undefined' && window.PikPakI18n
+  ? window.PikPakI18n
+  : { t: (key) => {
+      try { return require('./locales/zh-CN.json')[key] || '' } catch (_) { return '' }
+    } }
+
 const CLOUD_PICKER_MAX_PAGES = 100
 const CLOUD_PICKER_MAX_ROWS = 10000
 const CLOUD_SUBTITLE_EXTENSIONS = ['.srt', '.ass', '.ssa', '.vtt']
@@ -251,7 +257,7 @@ function cloudSubtitleEntryType(entry) {
 
 function mergeCloudPickerPage(current, page, limits = {}) {
   if (!page || page.ok === false || !Array.isArray(page.files) || typeof page.nextPageToken !== 'string') {
-    throw new Error('云盘目录响应无效')
+    throw new Error(__i18nRuntime.t("copy.d839d91ea186"))
   }
   const maxPages = Number(limits.maxPages) || CLOUD_PICKER_MAX_PAGES
   const maxRows = Number(limits.maxRows) || CLOUD_PICKER_MAX_ROWS
@@ -259,7 +265,7 @@ function mergeCloudPickerPage(current, page, limits = {}) {
   const seenIds = new Set(current && current.seenIds ? current.seenIds : [])
   const pageTokens = new Set(current && current.pageTokens ? current.pageTokens : [])
   const nextPageToken = page.nextPageToken.trim()
-  if (nextPageToken && pageTokens.has(nextPageToken)) throw new Error('云盘分页标记重复')
+  if (nextPageToken && pageTokens.has(nextPageToken)) throw new Error(__i18nRuntime.t("copy.56d7d446ea8a"))
   if (nextPageToken) pageTokens.add(nextPageToken)
   const remaining = Math.max(0, maxRows - entries.length)
   for (const entry of page.files) {
@@ -362,7 +368,7 @@ if (typeof window !== 'undefined') (function () {
       open: false,
       generation: 0,
       parentId: '',
-      folderName: '云盘',
+      folderName: __i18nRuntime.t("copy.0733b7111597"),
       stack: [],
       entries: [],
       seenIds: new Set(),
@@ -450,7 +456,7 @@ if (typeof window !== 'undefined') (function () {
 
   async function checked(call) {
     const result = await call()
-    if (!result || !result.ok) throw new Error((result && result.reason) || '请求失败')
+    if (!result || !result.ok) throw new Error((result && result.reason) || __i18nRuntime.t("copy.8fdc4112a445"))
     return result.value
   }
 
@@ -524,7 +530,7 @@ if (typeof window !== 'undefined') (function () {
 
   async function loadImageResource(fileId) {
     const url = mediaUrl(await checked(() => invoke('client', 'resolveFileUrl', fileId)))
-    if (!url) throw new Error('未获取到图片地址')
+    if (!url) throw new Error(__i18nRuntime.t("copy.b17951f190e8"))
     return new Promise((resolve, reject) => {
       const preloader = new Image()
       let settled = false
@@ -545,7 +551,7 @@ if (typeof window !== 'undefined') (function () {
         settled = true
         finish()
         preloader.removeAttribute('src')
-        reject(new Error('图片加载失败'))
+        reject(new Error(__i18nRuntime.t("copy.d28be491ee6c")))
       }
       preloader.src = url
     })
@@ -588,7 +594,7 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function activateImageResource(resource) {
-    if (!resource || !resource.preloader || !imageScroll) throw new Error('图片缓存无效')
+    if (!resource || !resource.preloader || !imageScroll) throw new Error(__i18nRuntime.t("copy.3ffcbace7f9f"))
     if (image !== resource.preloader) {
       if (image) {
         image.removeAttribute('id')
@@ -624,7 +630,7 @@ if (typeof window !== 'undefined') (function () {
       const isActive = index === state.index
       const active = isActive ? ' active' : ''
       const current = isActive ? ' aria-current="true"' : ''
-      const type = item.mediaType === 'video' ? '视频' : '图片'
+      const type = item.mediaType === 'video' ? __i18nRuntime.t("copy.fa4e33b69853") : __i18nRuntime.t("copy.be8da62ea113")
       const thumbnail = item.thumbnailUrl
         ? `<img src="${esc(item.thumbnailUrl)}" alt="">`
         : `<div class="thumb-fallback">${esc(type)}</div>`
@@ -725,7 +731,7 @@ if (typeof window !== 'undefined') (function () {
       updateMediaHeader()
       renderFilmstrip()
       updateGalleryButtons()
-      setStatus('正在解析媒体地址')
+      setStatus(__i18nRuntime.t("copy.0b3ad04abbad"))
       try {
         if (media.mediaType === 'image') await showImage(isCurrent)
         else await showVideo(isCurrent)
@@ -738,12 +744,12 @@ if (typeof window !== 'undefined') (function () {
   function videoOptionsFromMedia(result) {
     const options = []
     const renditions = Array.isArray(result && result.renditions) ? result.renditions : []
-    if (result && result.preferredUrl) options.push({ key: 'auto', label: '自动', url: result.preferredUrl })
+    if (result && result.preferredUrl) options.push({ key: 'auto', label: __i18nRuntime.t("copy.4afad877551a"), url: result.preferredUrl })
     for (const [index, item] of renditions.entries()) {
       if (!item || !item.url) continue
-      options.push({ key: `r${index}`, label: item.quality || item.category || `线路 ${index + 1}`, url: item.url })
+      options.push({ key: `r${index}`, label: item.quality || item.category || `${__i18nRuntime.t("copy.5922d95f29e4")} ${index + 1}`, url: item.url })
     }
-    if (!options.length && result && result.originalUrl) options.push({ key: 'original', label: '原画', url: result.originalUrl })
+    if (!options.length && result && result.originalUrl) options.push({ key: 'original', label: __i18nRuntime.t("copy.742481fe5b42"), url: result.originalUrl })
     return options
   }
 
@@ -756,7 +762,7 @@ if (typeof window !== 'undefined') (function () {
       /* The direct URL below is the compatibility fallback. */
     }
     const resolved = mediaUrl(await checked(() => invoke('client', 'resolveFileUrl', media.id)))
-    return resolved ? [{ key: 'original', label: '原画', url: resolved }] : []
+    return resolved ? [{ key: 'original', label: __i18nRuntime.t("copy.742481fe5b42"), url: resolved }] : []
   }
 
   function applyImageTransform() {
@@ -981,7 +987,7 @@ if (typeof window !== 'undefined') (function () {
   function updatePlayButton() {
     const button = $('#playBtn')
     const glyph = $('#playStateIcon')
-    const action = state.video.paused ? '播放' : '暂停'
+    const action = state.video.paused ? __i18nRuntime.t("copy.21925350deba") : __i18nRuntime.t("copy.130448bce675")
     if (button) {
       button.title = action
       button.setAttribute('aria-label', action)
@@ -1012,7 +1018,7 @@ if (typeof window !== 'undefined') (function () {
     setVideoSeek(state.video.position)
     updateSubtitleUi()
     updateAudioUi()
-    setStatus(state.video.paused ? '已暂停' : '播放中')
+    setStatus(state.video.paused ? __i18nRuntime.t("copy.fcbae46bf890") : __i18nRuntime.t("copy.5f7e5d5768ec"))
     if (state.video.paused) showVideoChrome()
     else scheduleVideoChromeHide()
   }
@@ -1048,7 +1054,7 @@ if (typeof window !== 'undefined') (function () {
 
   async function startCurrentVideoUrl(isCurrent) {
     const url = selectedVideoUrl()
-    if (!url) throw new Error('未找到播放地址')
+    if (!url) throw new Error(__i18nRuntime.t("copy.7214349ef0ab"))
     if (state.video.stopPromise) await state.video.stopPromise.catch(() => {})
     if (!isCurrent()) return null
     showVideoBusy(true)
@@ -1087,7 +1093,7 @@ if (typeof window !== 'undefined') (function () {
   async function restartCurrentVideo(extra = {}, context = currentVideoContext()) {
     if (!isCurrentVideoContext(context)) return false
     const url = selectedVideoUrl()
-    if (!url) throw new Error('未找到播放地址')
+    if (!url) throw new Error(__i18nRuntime.t("copy.7214349ef0ab"))
     showVideoBusy(true)
     const meta = videoStartMeta(extra)
     try {
@@ -1296,7 +1302,7 @@ if (typeof window !== 'undefined') (function () {
 
   function updateSubtitleUi() {
     const subtitle = state.video.subtitle
-    setText('#subtitleName', subtitle.name || '无字幕')
+    setText('#subtitleName', subtitle.name || __i18nRuntime.t("copy.80403bf487dd"))
     $('#subtitleVisible').checked = !!subtitle.visible
     $('#subtitleVisible').disabled = !subtitle.name
     $('#subtitlePosition').value = subtitle.position
@@ -1321,8 +1327,8 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function updateCloudPickerHeader() {
-    setText('#cloudSubtitleTitle', state.cloudPicker.folderName === '云盘'
-      ? '选择云盘字幕'
+    setText('#cloudSubtitleTitle', state.cloudPicker.folderName === __i18nRuntime.t("copy.0733b7111597")
+      ? __i18nRuntime.t("copy.b6af814c14ac")
       : state.cloudPicker.folderName)
     $('#cloudSubtitleBack').disabled = state.cloudPicker.submitting || state.cloudPicker.stack.length === 0
   }
@@ -1355,7 +1361,7 @@ if (typeof window !== 'undefined') (function () {
     const more = $('#cloudSubtitleMore')
     const canRetry = picker.retryPageToken !== null
     more.hidden = !picker.nextPageToken && !canRetry
-    more.textContent = canRetry ? '重试' : '加载更多'
+    more.textContent = canRetry ? __i18nRuntime.t("copy.e2d53a6d3a6a") : __i18nRuntime.t("copy.3a0fab4978fb")
     more.disabled = picker.loading || picker.submitting
     updateCloudPickerHeader()
   }
@@ -1364,7 +1370,7 @@ if (typeof window !== 'undefined') (function () {
     const picker = state.cloudPicker
     picker.generation += 1
     picker.parentId = String(parentId || '')
-    picker.folderName = String(folderName || '云盘')
+    picker.folderName = String(folderName || __i18nRuntime.t("copy.0733b7111597"))
     picker.entries = []
     picker.seenIds = new Set()
     picker.pageTokens = new Set()
@@ -1382,7 +1388,7 @@ if (typeof window !== 'undefined') (function () {
     if (append && !picker.nextPageToken && !retrying) return
     if (picker.pages >= CLOUD_PICKER_MAX_PAGES || picker.entries.length >= CLOUD_PICKER_MAX_ROWS) {
       picker.nextPageToken = ''
-      setCloudPickerStatus('已达到当前文件夹的读取上限', true)
+      setCloudPickerStatus(__i18nRuntime.t("copy.cd21000d2ea7"), true)
       renderCloudSubtitleEntries()
       return
     }
@@ -1391,7 +1397,7 @@ if (typeof window !== 'undefined') (function () {
     const pageToken = retrying ? picker.retryPageToken : (append ? picker.nextPageToken : '')
     picker.loading = true
     $('#cloudSubtitleMore').disabled = true
-    setCloudPickerStatus(append ? '正在加载更多' : '正在读取云盘')
+    setCloudPickerStatus(append ? __i18nRuntime.t("copy.ef7906fa7ffc") : __i18nRuntime.t("copy.9d0e0b4852c3"))
     try {
       const page = await checked(() => invoke('client', 'listFiles', parentId, pageToken))
       if (!picker.open || generation !== picker.generation || parentId !== picker.parentId) return
@@ -1403,14 +1409,14 @@ if (typeof window !== 'undefined') (function () {
       picker.nextPageToken = merged.nextPageToken
       picker.retryPageToken = null
       const bounded = merged.bounded
-      if (!picker.entries.length) setCloudPickerStatus('此文件夹没有可用字幕')
-      else if (bounded) setCloudPickerStatus(`已显示 ${picker.entries.length} 项，达到读取上限`)
-      else setCloudPickerStatus(`已显示 ${picker.entries.length} 项`)
+      if (!picker.entries.length) setCloudPickerStatus(__i18nRuntime.t("copy.23baffbbb762"))
+      else if (bounded) setCloudPickerStatus(`${__i18nRuntime.t("copy.6bf018dae2d1")} ${picker.entries.length} ${__i18nRuntime.t("copy.64728a772742")}，${__i18nRuntime.t("copy.33b5c31db9d6")}`)
+      else setCloudPickerStatus(`${__i18nRuntime.t("copy.6bf018dae2d1")} ${picker.entries.length} ${__i18nRuntime.t("copy.64728a772742")}`)
       renderCloudSubtitleEntries()
     } catch (error) {
       if (picker.open && generation === picker.generation) {
         picker.retryPageToken = pageToken
-        setCloudPickerStatus(error.message || '云盘字幕读取失败', true)
+        setCloudPickerStatus(error.message || __i18nRuntime.t("copy.412dcc5e07d6"), true)
         renderCloudSubtitleEntries()
       }
     } finally {
@@ -1428,7 +1434,7 @@ if (typeof window !== 'undefined') (function () {
     picker.open = true
     picker.stack = []
     $('#cloudSubtitlePicker').hidden = false
-    resetCloudPickerFolder('', '云盘')
+    resetCloudPickerFolder('', __i18nRuntime.t("copy.0733b7111597"))
     $('#cloudSubtitleCancel').focus()
     loadCloudPickerPage(false)
   }
@@ -1463,13 +1469,13 @@ if (typeof window !== 'undefined') (function () {
 
   async function selectCloudSubtitle(entry) {
     if (!window.pikpak || typeof window.pikpak.loadCloudSubtitle !== 'function') {
-      setCloudPickerStatus('云盘字幕加载不可用', true)
+      setCloudPickerStatus(__i18nRuntime.t("copy.819430a9a5d3"), true)
       return
     }
     const context = currentVideoContext()
     if (!isCurrentVideoContext(context) || state.cloudPicker.submitting) return
     setSubtitleOpenBusy(true)
-    setCloudPickerStatus(`正在加载 ${entry.name}`)
+    setCloudPickerStatus(`${__i18nRuntime.t("copy.3667cb105a26")} ${entry.name}`)
     try {
       const value = await checked(() => window.pikpak.loadCloudSubtitle(entry.id, entry.name, context.fileId))
       if (!isCurrentVideoContext(context)) return
@@ -1478,11 +1484,11 @@ if (typeof window !== 'undefined') (function () {
       const snapshot = await checked(() => invoke('player', 'snapshot'))
       if (!isCurrentVideoContext(context)) return
       applyVideoSnapshot(snapshot)
-      setStatus(`已加载字幕：${value.name}`)
+      setStatus(`${__i18nRuntime.t("copy.618e87c664f2")}：${value.name}`)
       closeCloudSubtitlePicker(true)
     } catch (error) {
       if (isCurrentVideoContext(context)) {
-        setCloudPickerStatus('字幕加载失败，可重新选择', true)
+        setCloudPickerStatus(__i18nRuntime.t("copy.9ab02d1cbe49"), true)
         reportControlError(error.message || String(error))
       }
     } finally {
@@ -1491,7 +1497,7 @@ if (typeof window !== 'undefined') (function () {
   }
 
   async function loadLocalSubtitle() {
-    if (!window.pikpak || typeof window.pikpak.loadSubtitle !== 'function') return reportControlError('字幕选择不可用')
+    if (!window.pikpak || typeof window.pikpak.loadSubtitle !== 'function') return reportControlError(__i18nRuntime.t("copy.d7d334669665"))
     if (state.cloudPicker.submitting) return
     const context = currentVideoContext()
     setSubtitleOpenBusy(true)
@@ -1504,7 +1510,7 @@ if (typeof window !== 'undefined') (function () {
       const snapshot = await checked(() => invoke('player', 'snapshot'))
       if (!isCurrentVideoContext(context)) return
       applyVideoSnapshot(snapshot)
-      setStatus(`已加载字幕：${value.name}`)
+      setStatus(`${__i18nRuntime.t("copy.618e87c664f2")}：${value.name}`)
     } catch (error) {
       if (isCurrentVideoContext(context)) reportControlError(error.message || String(error))
     } finally {
@@ -1530,7 +1536,7 @@ if (typeof window !== 'undefined') (function () {
       if (state.video.audioSelectedId != null) select.value = String(state.video.audioSelectedId)
     } else {
       select.disabled = true
-      select.innerHTML = '<option>无可选音轨</option>'
+      select.innerHTML = __i18nRuntime.t("copy.70731e871677")
     }
     setText('#audioDelayValue', state.video.audioDelay.toFixed(1))
   }
@@ -1680,7 +1686,7 @@ if (typeof window !== 'undefined') (function () {
           .then((fresh) => {
             if (!isCurrentVideoContext(context)) return false
             const options = videoOptionsFromMedia(fresh)
-            if (!options.length) throw new Error(event.message || '播放失败')
+            if (!options.length) throw new Error(event.message || __i18nRuntime.t("copy.891441b45491"))
             state.video.qualityOptions = options
             state.video.quality = options[0].key
             updateQualitySelect()
@@ -1689,7 +1695,7 @@ if (typeof window !== 'undefined') (function () {
           .catch((error) => {
             if (isCurrentVideoContext(context)) showError(error.message || String(error))
           })
-      } else showError(event.message || '播放失败')
+      } else showError(event.message || __i18nRuntime.t("copy.891441b45491"))
     } else if (event.type === 'eof') {
       handleEof(context)
     }
@@ -1715,11 +1721,11 @@ if (typeof window !== 'undefined') (function () {
       window.pikpak.onPlayerEvent(handlePlayerEvent)
       state.video.eventBound = true
     }
-    if (!await checked(() => invoke('player', 'available'))) throw new Error('播放器不可用')
+    if (!await checked(() => invoke('player', 'available'))) throw new Error(__i18nRuntime.t("copy.dcc30badb615"))
     if (!isCurrent()) return
     const options = await resolveVideoOptions()
     if (!isCurrent()) return
-    if (!options.length) throw new Error('未获取到视频地址')
+    if (!options.length) throw new Error(__i18nRuntime.t("copy.420eca3f47e1"))
     state.video.qualityOptions = options
     state.video.quality = options[0].key
     updateQualitySelect()
@@ -1767,7 +1773,7 @@ if (typeof window !== 'undefined') (function () {
   }
 
   function updateFullscreenButtons(fullscreen) {
-    const action = fullscreen ? '退出全屏' : '全屏'
+    const action = fullscreen ? __i18nRuntime.t("copy.a170c537d009") : __i18nRuntime.t("copy.93c44f6b1b28")
     const path = fullscreen
       ? 'M4 9h5V4M20 9h-5V4M15 20v-5h5M9 20v-5H4'
       : 'M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5'
@@ -1856,12 +1862,24 @@ if (typeof window !== 'undefined') (function () {
   })
 
   async function start() {
+    if (window.PikPakI18n && !window.PikPakI18n.isReady()) {
+      window.addEventListener('languagechange', () => { void start() }, { once: true })
+      return
+    }
+    if (!start._languageListener) {
+      start._languageListener = true
+      window.addEventListener('languagechange', () => {
+        setViewerMode(state.media && state.media.mediaType)
+        renderFilmstrip()
+        updateGalleryButtons()
+      })
+    }
     bindGlobalControls()
     if (!initializeGallery(initialPayload)) {
       setViewerMode(null)
       renderFilmstrip()
       updateGalleryButtons()
-      showError('媒体参数无效')
+      showError(__i18nRuntime.t("copy.84b8e7e2f268"))
       return
     }
     await openGalleryIndex(state.index)

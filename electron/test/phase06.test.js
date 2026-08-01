@@ -19,7 +19,7 @@ test('phase06 bridge reloads from page one when sort changes and passes options 
 test('phase06 unsupported fallback is explicit and does not classify retryable failures', () => {
   assert.match(bridge, /\[400, 404, 405, 422\]\.includes\(Number\(error\.status\)\)/)
   assert.match(bridge, /api_http_\(400\|404\|405\|422\)/)
-  assert.match(bridge, /服务端排序不可用，仅对已加载范围排序/)
+  assert.match(bridge, /serverSortSupport\.set\(order, false\)[\s\S]*(?:PikPakI18n|__i18nRuntime)\.t/)
   assert.match(bridge, /state\.serverSortSupport\.set\(order, false\)/)
 })
 

@@ -273,7 +273,7 @@ test('the settings page shares the same confirm controller as the workspace', ()
   assert.match(settings, /createConfirmController\(/)
   assert.match(settings, /id="dlg-confirm"[^>]*role="alertdialog"/)
   // history.clear must sit inside the confirmed branch, not before it.
-  const confirmIndex = settings.indexOf('清除全部播放历史？')
+  const confirmIndex = settings.indexOf('confirmDestructive({')
   const clearIndex = settings.indexOf("checked('history','clear')")
   assert.ok(confirmIndex > 0 && clearIndex > confirmIndex, 'history.clear must follow its confirm')
   assert.match(settings, /if\(!answer \|\| !answer\.confirmed\) return;/)
@@ -322,7 +322,7 @@ test('the emptied count reports confirmed deletions, never merely collected ids'
   const deleteIndex = fn.indexOf("invoke('client', 'deleteFiles', batch)")
   const countIndex = fn.indexOf('confirmedDeleted += batch.length')
   assert.ok(deleteIndex > 0 && countIndex > deleteIndex)
-  assert.match(fn, /已删除 \$\{confirmedDeleted\} 项后失败/)
+  assert.match(fn, /confirmedDeleted\s*\n\s*\?\s*`[\s\S]*confirmedDeleted/)
 })
 
 test('the empty-trash button is disabled when the bin is empty', () => {

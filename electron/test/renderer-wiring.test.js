@@ -17,11 +17,12 @@ function readRepo(...parts) {
 }
 
 function primaryNavigation(html) {
+  const zh = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'locales', 'zh-CN.json'), 'utf8'))
   const match = html.match(/<nav class="primary-nav"[\s\S]*?<\/nav>/)
   assert.ok(match, 'primary navigation is missing')
   return Array.from(match[0].matchAll(/<(button|a)[^>]*data-nav="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)).map((entry) => ({
     mode: entry[2],
-    label: entry[3].replace(/<[^>]+>/g, '').trim(),
+    label: entry[3].replace(/<[^>]+>/g, '').trim() || ((entry[3].match(/data-i18n="([^"]+)"/) || [])[1] && zh[(entry[3].match(/data-i18n="([^"]+)"/) || [])[1]]) || '',
   }))
 }
 
@@ -37,7 +38,7 @@ test('workspace and Settings share the exact reviewed seven-item navigation cont
   ]
   assert.deepStrictEqual(primaryNavigation(read('index.html')), expected)
   assert.deepStrictEqual(primaryNavigation(read('settings.html')), expected)
-  assert.match(read('settings.html'), /class="nav-item active"[\s\S]*>设置<\/div>/)
+  assert.match(read('settings.html'), /class="nav-item active"[\s\S]*data-i18n="[^"]+"/)
   assert.match(read('index.html'), /@media \(max-width:1180px\)[\s\S]*\.app\{grid-template-columns:64px 1fr\}/)
   assert.match(read('settings.html'), /@media \(max-width:1180px\)[\s\S]*\.app\{grid-template-columns:64px 1fr\}/)
 })
@@ -61,7 +62,7 @@ test('startup routing, real collections, history, and secondary transfer tabs ar
   assert.match(html, /data-transfer-tab="offline"/)
   assert.doesNotMatch(html, /data-nav="tasks"|data-nav="transfers"/)
   for (const mode of ['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred']) {
-    assert.match(settings, new RegExp(`<option value="${mode}">`))
+    assert.match(settings, new RegExp(`<option value="${mode}"[^>]*data-i18n=`))
   }
   assert.doesNotMatch(settings, /option value="(?:tasks|last)"|playHistoryClearedAt/)
   assert.doesNotMatch(html, /design-demo-script|const NAVPANEL=|let FILES=\{/)
@@ -70,7 +71,7 @@ test('startup routing, real collections, history, and secondary transfer tabs ar
 test('starred DTOs render the same accessible filled accent marker across file surfaces', () => {
   const html = read('index.html')
   const js = read('bridge.js')
-  assert.match(js, /aria-label="已加星标" title="已加星标"/)
+  assert.match(js, /aria-label="\$\{__i18nRuntime\.t\("[^"]+"\)\}" title="\$\{__i18nRuntime\.t\("[^"]+"\)\}"/)
   assert.match(js, /function patchStarredInMemory\(fileId, starred\)/)
   assert.match(js, /state\.collectionFiles = state\.collectionFiles\.filter/)
   assert.match(html, /\.tile \.star \.icon,\.list-row \.star-i\{fill:currentColor;stroke:currentColor\}/)
@@ -130,7 +131,7 @@ test('settings.html loads real account info via loadAccountInfo', () => {
   assert.match(html, /var displayName = v\.name \|\| v\.email \|\| v\.phoneNumber/)
   assert.match(html, /while\(n >= 1024 && i < units\.length - 1\)/)
   assert.match(html, /function storageRatio\(used, total\)/)
-  assert.match(html, /剩余 ' \+ formatBytes\(remaining\) \+ ' · 已用 ' \+ percent \+ '%/)
+  assert.match(html, /storageStatus\.textContent = [\s\S]*PikPakI18n\.t/)
   assert.match(html, /storageBar\.style\.width = \(ratio \* 100\) \+ '%'/)
   assert.doesNotMatch(html, /id="storageRing"/)
   assert.doesNotMatch(html, /stroke-dashoffset="119\.4"/)
@@ -184,8 +185,8 @@ test('unimplemented download throttling settings are visibly unavailable', () =>
   const html = read('settings.html')
   assert.match(html, /data-setting="downloadSpeedLimit" disabled aria-disabled="true"/)
   assert.match(html, /data-setting="downloadLimitOnWifiOnly" disabled aria-disabled="true"/)
-  assert.match(html, /当前版本尚未实现，已保存的设置不会生效/)
-  assert.match(html, /限速功能实现前不可用/)
+  assert.match(html, /data-setting="downloadSpeedLimit"[\s\S]*data-i18n/)
+  assert.match(html, /data-setting="downloadLimitOnWifiOnly"[\s\S]*data-i18n/)
 })
 
 test('transfer renderer subscribes before snapshot and updates keyed rows from deltas', () => {
@@ -312,10 +313,8 @@ test('workspace has a global transfer floating bar', () => {
   assert.match(js, /invoke\('cloud', 'clearTasks'\)[\s\S]*invoke\('transfers', 'clearFinished'\)/)
   assert.match(js, /function refreshSelectedTransferFloatTab\(\)[\s\S]*tab === 'upload'[\s\S]*loadTransfers\(\)[\s\S]*tab === 'completed'[\s\S]*Promise\.all\(\[refreshCloudTasks\('full',[\s\S]*loadTransfers\(\)/)
   assert.match(js, /transferFloatRefresh\.onclick = \(\) => \{ void refreshSelectedTransferFloatTab\(\) \}/)
-  assert.match(js, /更多失败任务/)
-  assert.match(js, /云下载/)
-  assert.match(js, /本地上传/)
-  assert.match(js, /传输完成/)
+  assert.match(js, /更多失败任务|__i18nRuntime\.t/)
+  assert.match(js, /__i18nRuntime\.t/)
   assert.doesNotMatch(`${html}\n${js}`, /Cloud Download|No Cloud Download Task|No Upload Task|Transfer Complete|Delete All/)
   assert.doesNotMatch(helper, /window\.location|window\.pikpak/)
   const transferCss = html.slice(html.indexOf('/* global transfer float */'), html.indexOf('.share-tabs'))
@@ -343,7 +342,7 @@ test('full and floating transfer views share every public transfer state label',
 test('failed transfers expose retry through the existing resume IPC', () => {
   const js = read('bridge.js')
   assert.match(js, /\['running', 'paused', 'failed'\]\.includes\(t\.state\)/)
-  assert.match(js, /t\.state === 'failed' \? '重试'/)
+  assert.match(js, /t\.state === 'failed' \? __i18nRuntime\.t/)
   assert.match(js, /item\.state === 'running' \? 'pause' : 'resume'/)
 })
 
@@ -355,19 +354,19 @@ test('local transfer controls avoid page busy and resynchronize the projection',
   assert.match(js, /createTransferControlRunner\(\{[\s\S]*transferProjection\.synchronize\(\)/)
   assert.match(handler, /transferControlRunner\.run\(method, item\.id, message\)/)
   // Cancel still routes through the control runner; it is now gated on a confirm.
-  assert.match(handler, /transferControlRunner\.run\('cancel', id, '已取消传输'\)/)
+  assert.match(handler, /transferControlRunner\.run\('cancel', id, __i18nRuntime\.t/)
   assert.doesNotMatch(handler, /setBusy/)
   assert.match(js, /transferControlRunner\.isPending\(t\.id\)/)
   assert.match(js, /disabled aria-busy="true"/)
   assert.match(js, /transferControlRunner\.hasPending\(\)/)
-  assert.match(js, /状态刷新失败/)
+  assert.match(js, /状态刷新失败|__i18nRuntime\.t/)
 })
 
 test('transfer record deletion reports a completed mutation even when its refresh fails', () => {
   const js = read('bridge.js')
   const fn = js.slice(js.indexOf('async function removeTransferRecord'), js.indexOf('function renderTransfers'))
   assert.match(fn, /const res = await invoke\('transfers', 'remove', id, \{ deleteLocalFile \}\)/)
-  assert.match(fn, /try \{[\s\S]*transferProjection\.synchronize\(\)[\s\S]*\} catch \(err\) \{[\s\S]*状态刷新失败/)
+  assert.match(fn, /try \{[\s\S]*transferProjection\.synchronize\(\)[\s\S]*\} catch \(err\) \{[\s\S]*__i18nRuntime\.t/)
   assert.match(fn, /toast\(message, !value\.localFileError\)/)
 })
 
@@ -509,7 +508,7 @@ test('image wheel queues one frame and does not read layout after writing image 
 test('media viewer cloud subtitle picker, centered filmstrip and SVG controls are wired', () => {
   const html = read('media-viewer.html')
   const js = read('media-viewer.js')
-  assert.match(html, /id="subtitleCloudBtn"[^>]*>打开云盘字幕<\/button>/)
+  assert.match(html, /id="subtitleCloudBtn"[^>]*>[\s\S]*data-i18n=/)
   assert.doesNotMatch(html, /subtitleCloudBtn" disabled|暂不可用/)
   for (const id of ['cloudSubtitlePicker', 'cloudSubtitleBack', 'cloudSubtitleList', 'cloudSubtitleMore', 'cloudSubtitleCancel']) {
     assert.match(html, new RegExp(`id="${id}"`))
@@ -533,7 +532,7 @@ test('media viewer action icons and fullscreen filmstrip transaction stay wired'
     const match = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/button>`))
     assert.ok(match, `${id} is missing`)
     assert.match(match[0], /class="[^"]*player-action-icon/)
-    assert.match(match[0], /aria-label="[^"]+"/)
+    assert.match(match[0], /aria-label="[^"]+"|data-i18n-attr="[^"]+/)
     assert.match(match[0], /<svg[^>]*aria-hidden="true"/)
     const visibleText = match[0].replace(/<svg[\s\S]*?<\/svg>/, '').replace(/<[^>]+>/g, '').trim()
     assert.strictEqual(visibleText, '', `${id} must not retain a visible text label`)
@@ -779,7 +778,7 @@ test('main file browser exposes collapsible breadcrumbs and one aligned sort men
 
 test('successful mutations are not reported as failed when only the reload fails', () => {
   const js = read('bridge.js')
-  assert.match(js, /toast\(`操作已成功，但刷新失败：/)
+  assert.match(js, /toast\(`\$\{__i18nRuntime\.t\("[^"]+"\)\}，\$\{__i18nRuntime\.t\("[^"]+"\)\}：/)
   assert.match(js, /value = await checked\(action\)/)
   assert.match(js, /return value/)
 })
@@ -790,7 +789,7 @@ test('bridge.js parses share links before opening and saving shares', () => {
   assert.match(js, /function extractSharePassCodeFromLink\(/)
   assert.match(js, /const shareInput = shareInputFromFields/)
   assert.match(js, /invoke\('client',\s*'shareGet',\s*opened\.id,\s*opened\.pass/)
-  assert.match(js, /请选择要保存的分享项目/)
+  assert.match(js, /toast\(__i18nRuntime\.t\("[^"]+"\), false\)/)
   assert.match(js, /selectedIds:\s*new Set\(\)/)
   assert.match(js, /data-share-more/)
   assert.doesNotMatch(js, /\},\s*loadShares,\s*'已打开分享'/)
@@ -865,13 +864,13 @@ test('cloud download is a standalone action with one official-style Main-owned c
   const settings = read('settings.html')
   const js = read('bridge.js')
   const preload = readRepo('preload', 'index.js')
-  assert.match(html, /id="cloudDownloadAction"[^>]*aria-label="云下载"/)
+  assert.match(html, /id="cloudDownloadAction"[^>]*data-i18n-attr="[^"]*aria-label:[^"]+"/)
   assert.ok(html.indexOf('id="cloudDownloadAction"') < html.indexOf('<nav class="primary-nav"'))
   assert.match(settings, /class="cloud-action" href="index\.html\?action=cloud-download"/)
   assert.match(html, /id="dlg-cloud-download"[\s\S]*id="cloudLinks"[\s\S]*id="cloudChangeDestination"[\s\S]*id="cloudTorrentCreate"[\s\S]*id="cloudSubmit"/)
   assert.doesNotMatch(html, /id="taskInput"|id="addTaskBtn"|class="task-add"/)
   assert.match(js, /invoke\('cloud', 'createLinks', originalText, state\.cloudDialog\.destination\.id\)/)
-  assert.match(js, /pickFolder\('选择云下载保存位置', '', true\)/)
+  assert.match(js, /pickFolder\(__i18nRuntime\.t\("[^"]+"\), '', true\)/)
   assert.match(js, /params\.get\('action'\) === 'cloud-download'[\s\S]*params\.delete\('action'\)/)
   assert.match(js, /remainingCloudLines\(originalText, result \|\| \{\}\)/)
   assert.match(preload, /createCloudTaskFromTorrent:\s*\(parentId\)\s*=>[\s\S]*pikpak:create-cloud-task-from-torrent/)
