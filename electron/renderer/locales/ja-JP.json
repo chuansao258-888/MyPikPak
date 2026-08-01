@@ -652,5 +652,6 @@
   "phase10.details": "文件详情",
   "phase10.detailsError": "无法读取文件详情",
   "phase10.archiveDownload": "在线解压不可用，改为下载",
-  "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源"
+  "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源",
+  "phase11.localSource": "结果来自本地索引"
 }

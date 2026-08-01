@@ -13,6 +13,7 @@ const { appDataRoot } = require('./persistence/app-data')
 const { TransferStore } = require('./persistence/transfer-store')
 const { FileIndexDb } = require('./persistence/file-index-db')
 const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
+const { SearchHistoryStore } = require('./persistence/search-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
 const { normalizeDownloadConcurrency } = require('./transfers/transfer-policy')
@@ -126,6 +127,7 @@ function buildServices(options = {}) {
   const settings = options.settingsStore || new SettingsStore()
   const initialPreferences = typeof settings.preferences === 'function' ? settings.preferences() : {}
   const fileIndex = options.fileIndex || new FileIndexDb()
+  const searchHistory = options.searchHistoryStore || new SearchHistoryStore()
   const httpFetch = options.fetch || electronFetch
   const auth = new AuthManager(tokenStore, { fetch: httpFetch })
   auth.setDeviceId(settings.deviceId())
@@ -625,6 +627,10 @@ function buildServices(options = {}) {
       query: bindResult((keywords, limit, offset) => globalFileIndexer.query(keywords, limit, offset)),
       recent: bindResult((limit, offset) => globalFileIndexer.recent(limit, offset)),
       starred: bindResult((limit, offset) => globalFileIndexer.starred(limit, offset)),
+      server: bindResult((keyword, filters, pageToken, options = {}) => client.searchFiles(keyword, filters || {}, pageToken || '', options)),
+      history: bindResult(async () => { const scope = accountScopeFromAccessToken(auth.accessToken); return scope ? searchHistory.list(scope) : [] }),
+      addHistory: bindResult(async (keyword) => { const scope = accountScopeFromAccessToken(auth.accessToken); return scope ? searchHistory.add(scope, keyword) : [] }),
+      clearHistory: bindResult(async () => { const scope = accountScopeFromAccessToken(auth.accessToken); return scope ? searchHistory.clear(scope) : { cleared: true } }),
     },
     history: {
       list: bindResult(() => playbackHistory.list()),

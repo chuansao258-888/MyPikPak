@@ -455,6 +455,22 @@ function buildStarRequest(fileId, starred) {
   return buildJsonMutation(`/drive/v1/files:${starred ? 'star' : 'unstar'}`, { ids: [fileId] })
 }
 
+function buildSearchFilesRequest(keyword, filters = {}, pageToken = '', parentId = '') {
+  const normalized = String(keyword || '').trim()
+  if (!normalized) throw new Error('search keyword is empty')
+  const queryFilters = { phase: eqFilter('PHASE_TYPE_COMPLETE'), trashed: eqFilter(false), name: { contains: normalized } }
+  if (filters && filters.parentId) queryFilters.parent_id = eqFilter(String(filters.parentId))
+  if (filters && filters.kind) queryFilters.kind = eqFilter(String(filters.kind))
+  if (filters && Array.isArray(filters.types) && filters.types.length) {
+    const types = filters.types.map(value => String(value)).filter(Boolean)
+    if (types.includes('starred')) queryFilters.starred = eqFilter(true)
+    const kinds = types.filter(value => value !== 'starred').map(value => value === 'folder' ? 'drive#folder' : value === 'file' ? 'drive#file' : value)
+    if (kinds.length) queryFilters.kind = { in: kinds }
+  }
+  if (filters && Array.isArray(filters.sources) && filters.sources.length) queryFilters.source = { in: filters.sources.map(value => String(value)).filter(Boolean) }
+  return buildFilesRequest(queryFilters, pageToken, parentId || filters.parentId || '')
+}
+
 function buildFileDetailRequest(fileId) {
   const id = String(fileId || '').trim()
   if (!id || /[\x00-\x1f\x7f]/.test(id)) throw new Error('file id is invalid')
@@ -791,7 +807,7 @@ module.exports = {
   eqFilter, firstString, valueToInt64, firstInt64, valueToDouble, firstDouble,
   normalizedHttpUrl, firstInt, firstHttpString, httpUrlFromJson, pathSegment, jsonErrorReason,
   looksLikeCaptchaError, buildJsonMutation, buildFilesRequest,
-  normalizeFileSortOptions, buildListFilesRequest, buildListTrashRequest, parseFileListResponse,
+  normalizeFileSortOptions, buildListFilesRequest, buildSearchFilesRequest, buildListTrashRequest, parseFileListResponse,
   buildDownloadUrlRequest, parseFileUrlResponse, buildFileDetailRequest, parseFileDetailResponse, buildMediasRequest,
   parseMediasResponse, mediasResultToVariantMap, buildAboutRequest,
   buildVipRequest, buildUserMeRequest, parseAboutResponse, parseVipResponse,

@@ -375,6 +375,11 @@ constructor(auth, store, options = {}) {
     return helpers.parseFileListResponse(raw)
   }
 
+  async searchFiles(keyword, filters = {}, pageToken = '', options = {}) {
+    const raw = await this._driveGet('searchFiles', helpers.buildSearchFilesRequest(keyword, filters, pageToken), 'GET:/drive/v1/files', options)
+    return helpers.parseFileListResponse(raw)
+  }
+
   async listTrash(pageToken = '') {
     const raw = await this._driveGet('listTrash', helpers.buildListTrashRequest(pageToken), 'GET:/drive/v1/files')
     return helpers.parseFileListResponse(raw)

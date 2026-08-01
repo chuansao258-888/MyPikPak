@@ -64,6 +64,8 @@
     searchRequestGeneration: 0,
     searchPageInFlight: '',
     searchMessage: '',
+    searchSource: '',
+    searchFilters: { types: [], sources: [] },
     searchBusy: false,
     searchIndexStatus: null,
     collectionFiles: [],
@@ -803,6 +805,15 @@
       return
     }
     const surface = reconcileFileSurface(area, list, state.layout)
+    const previousSource = area.querySelector('[data-search-source]')
+    if (previousSource) previousSource.remove()
+    if (state.searchSource === 'local') {
+      const banner = document.createElement('div')
+      banner.dataset.searchSource = 'local'
+      banner.className = 'search-source-banner'
+      banner.textContent = state.searchMessage || __i18nRuntime.t("phase11.localSource")
+      area.prepend(banner)
+    }
     const searchMode = !!state.query.trim()
     const hasNextPage = searchMode ? state.searchNextOffset !== null : !!state.filesNextPage
     renderFileLoadMore(area, surface, {
@@ -1929,10 +1940,28 @@
     state.searchPageInFlight = ''
     state.searchNextOffset = null
     state.searchMessage = ''
+    state.searchSource = ''
     state.searchBusy = !!query
     if (!query) { state.searchResults = null; renderFiles(); return }
     state.searchResults = []
     renderFiles()
+    const requestFilters = { ...state.searchFilters, parentId: state.parentId }
+    const server = await invoke('search', 'server', query, requestFilters, '', {})
+    await invoke('search', 'addHistory', query)
+    if (state.mode !== 'files' || !responseIsCurrent(
+      { generation, viewKey: query.toLowerCase() },
+      { generation: state.searchRequestGeneration, viewKey: state.query.trim().toLowerCase() }
+    )) return
+    if (server && server.ok) {
+      const value = server.value || {}
+      state.searchBusy = false
+      state.searchResults = uniqueNewFiles([], (value.files || []).map(normalizeFile))
+      state.searchNextOffset = value.nextPageToken || null
+      state.searchMessage = __i18nRuntime.t("copy.7272efc464c")
+      state.searchSource = 'server'
+      renderFiles()
+      return
+    }
     const res = await invoke('search', 'query', query, 100, 0)
     if (state.mode !== 'files' || !responseIsCurrent(
       { generation, viewKey: query.toLowerCase() },
@@ -1953,6 +1982,8 @@
     state.searchBusy = false
     state.searchResults = uniqueNewFiles([], (value.files || []).map(normalizeFile))
     state.searchNextOffset = value.nextOffset == null ? null : Number(value.nextOffset)
+    state.searchMessage = __i18nRuntime.t("phase11.localSource")
+    state.searchSource = 'local'
     state.searchIndexStatus = value.status || state.searchIndexStatus
     renderSearchIndexStatus()
     renderFiles()
@@ -1966,7 +1997,9 @@
     const requestToken = `${generation}:${query.toLowerCase()}:${offset}`
     state.searchPageInFlight = requestToken
     try {
-      const res = await invoke('search', 'query', query, 100, offset)
+    const res = state.searchSource === 'local'
+      ? await invoke('search', 'query', query, 100, offset)
+      : await invoke('search', 'server', query, { ...state.searchFilters, parentId: state.parentId }, offset, {})
       if (state.mode !== 'files' || state.searchPageInFlight !== requestToken || !responseIsCurrent(
         { generation, viewKey: query.toLowerCase() },
         { generation: state.searchRequestGeneration, viewKey: state.query.trim().toLowerCase() }
@@ -1975,7 +2008,9 @@
       const value = res.value || {}
       const appended = uniqueNewFiles(state.searchResults || [], (value.files || []).map(normalizeFile))
       state.searchResults = (state.searchResults || []).concat(appended)
-      state.searchNextOffset = value.nextOffset == null ? null : Number(value.nextOffset)
+      state.searchNextOffset = state.searchSource === 'local'
+        ? (value.nextOffset == null ? null : Number(value.nextOffset))
+        : (value.nextPageToken || null)
       renderFiles()
     } catch (err) {
       if (state.searchPageInFlight === requestToken) toast(err.message || String(err), false)
@@ -3703,6 +3738,22 @@
       })
     }
     resetInteractiveNodes()
+    const typeFilter = $('#searchTypeFilter')
+    const sourceFilter = $('#searchSourceFilter')
+    const applySearchFilters = () => {
+      state.searchFilters = { types: typeFilter && typeFilter.value ? [typeFilter.value] : [], sources: sourceFilter && sourceFilter.value ? [sourceFilter.value] : [] }
+      if (state.query.trim()) runSearch(state.query)
+    }
+    if (typeFilter) typeFilter.onchange = applySearchFilters
+    if (sourceFilter) sourceFilter.onchange = applySearchFilters
+    const historyClear = $('#searchHistoryClear')
+    if (historyClear) historyClear.onclick = () => { invoke('search', 'clearHistory'); const list = $('#searchHistoryList'); if (list) list.innerHTML = '' }
+    const searchInput = $('#searchInput')
+    if (searchInput) searchInput.onfocus = async () => {
+      const history = await invoke('search', 'history')
+      const list = $('#searchHistoryList')
+      if (list && history && history.ok) list.innerHTML = (history.value || []).map(item => `<option value="${esc(item)}"></option>`).join('')
+    }
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#ctx')) {
         const ctx = $('#ctx')

@@ -123,6 +123,7 @@
   .file-area{padding:14px 22px 28px;position:relative}
   .file-area.drop-active{outline:2px dashed var(--accent);outline-offset:-8px;background:var(--accent-soft)}
   .file-area.drop-active::after{content:attr(data-drop-hint);position:absolute;inset:18px;display:grid;place-items:center;border-radius:12px;background:color-mix(in oklch,var(--surface) 88%,transparent);color:var(--accent-hi);font-size:15px;font-weight:650;pointer-events:none}
+  .search-source-banner{margin:0 0 10px;padding:7px 10px;border-radius:6px;background:var(--surface-2);color:var(--muted);font-size:12px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
   .tile{border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);overflow:hidden;cursor:pointer;position:relative;transition:.16s}
   .list-row{content-visibility:auto;contain-intrinsic-size:auto 50px}
@@ -437,7 +438,7 @@
         <div class="browser-menu crumb-menu" id="crumbMenu" role="menu" data-i18n-attr="aria-label:copy.e8a1a8e35803" hidden></div>
       </div>
       <div class="grow"></div>
-      <label class="search" id="searchWrap"><svg class="icon icon-sm"><use href="#i-search"/></svg><input id="searchInput" data-i18n-attr="placeholder:copy.f1c14acc0365" /><span class="esc" id="searchClear" hidden><span data-i18n="copy.7b15e5e8e7bd"></span></span></label>
+      <label class="search" id="searchWrap"><svg class="icon icon-sm"><use href="#i-search"/></svg><input id="searchInput" list="searchHistoryList" data-i18n-attr="placeholder:copy.f1c14acc0365" /><datalist id="searchHistoryList"></datalist><select id="searchTypeFilter" aria-label="type"><option value="">All</option><option value="starred">Starred</option><option value="video">Video</option><option value="image">Image</option><option value="audio">Music</option><option value="file">File</option><option value="folder">Folder</option></select><select id="searchSourceFilter" aria-label="source"><option value="">All sources</option><option value="telegram">Telegram</option><option value="tiktok">TikTok</option><option value="x">X (Twitter)</option><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="pornhub">Pornhub</option><option value="upload">Upload</option><option value="share">Share</option><option value="other">Other</option></select><button id="searchHistoryClear" type="button" data-i18n="copy.f02e9439542f"></button><span class="esc" id="searchClear" hidden><span data-i18n="copy.7b15e5e8e7bd"></span></span></label>
       <button class="btn" id="newFolderBtn"><svg class="icon"><use href="#i-folder-plus"/></svg><span data-i18n="copy.95cf3cd4212b"></span></button>
       <div class="upload-wrap" id="uploadWrap">
         <button class="btn primary" id="uploadBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="icon"><use href="#i-upload"/></svg><span data-i18n="copy.a977650db1ae"></span><svg class="icon trigger-chevron"><use href="#i-chev-down"/></svg></button>
