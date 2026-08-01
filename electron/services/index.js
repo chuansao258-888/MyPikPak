@@ -597,6 +597,7 @@ function buildServices(options = {}) {
       shareCreate: bindResult((fileIds, passCode, expireDays) => client.shareCreate(fileIds, passCode, expireDays)),
       shareList: bindResult(() => client.shareList()),
       shareBatchDelete: bindResult((ids) => client.shareBatchDelete(ids)),
+      shareUpdate: bindResult((shareId, passCode) => client.shareUpdate(shareId, passCode)),
       shareGet: bindResult((shareId, passCode, pageToken) => client.shareGet(shareId, passCode, pageToken)),
       shareSave: bindResult((shareId, passCode, fileIds, destId) =>
         mutateAndInvalidate(() => client.shareSave(shareId, passCode, fileIds, destId))),

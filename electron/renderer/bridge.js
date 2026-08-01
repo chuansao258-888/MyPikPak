@@ -1117,18 +1117,26 @@
       const title = share.title || share.name || share.shareId || share.id || __i18nRuntime.t("copy.7a9243411482")
       const url = share.url || share.shareUrl || share.link || ''
       const count = share.fileCount || (share.files && share.files.length) || 0
+      const shareId = share.id || share.shareId || ''
+      const expiry = share.expireTime ? new Date(share.expireTime) : null
+      const expired = expiry && !Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now()
+      const remaining = expiry && !expired ? `${Math.max(1, Math.ceil((expiry.getTime() - Date.now()) / 86400000))}d` : ''
+      const meta = [share.createdTime ? fmtDate(share.createdTime) : '', expired ? __i18nRuntime.t("phase12.expired") : __i18nRuntime.t("phase12.active"), remaining || (expired ? '' : __i18nRuntime.t("phase12.permanent")), `${share.viewCount || 0} views`].filter(Boolean).join(' · ')
       return `<div class="row-card">
         <span class="ava">${icon('share')}</span>
         <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(title)}</span></div>
-        <div class="detail">${url ? icon('link', 'icon icon-sm') : ''}<span style="font-family:var(--mono);font-size:11.5px">${esc(url || share.id || '')}</span><span class="dot"></span>${count} ${__i18nRuntime.t("copy.6218629ae24a")}</div></div>
-        <div class="row-actions">${url ? `<button class="mini-btn" data-copy="${esc(url)}">${icon('copy')}${__i18nRuntime.t("copy.4edd1d00875d")}</button>` : ''}<button class="mini-btn danger" data-delete-share="${esc(share.id || share.shareId || '')}">${icon('trash')}${__i18nRuntime.t("copy.3755f56f2f83")}</button></div>
+        <div class="detail">${url ? icon('link', 'icon icon-sm') : ''}<span style="font-family:var(--mono);font-size:11.5px">${esc(url || shareId)}</span><span class="dot"></span>${count} ${__i18nRuntime.t("copy.6218629ae24a")} ${meta ? ` · ${esc(meta)}` : ''}</div></div>
+        <div class="row-actions">${url ? `<button class="mini-btn" data-copy="${esc(url)}">${icon('copy')}${__i18nRuntime.t("copy.4edd1d00875d")}</button>` : ''}${share.passCode ? `<button class="mini-btn" data-copy="${esc(share.passCode)}">${__i18nRuntime.t("phase12.copyPassword")}</button><button class="mini-btn" data-copy="${esc(`${url}\n${share.passCode}`)}">${__i18nRuntime.t("phase12.copyBoth")}</button>` : ''}<button class="mini-btn" data-close-share="${esc(shareId)}">${__i18nRuntime.t("phase12.closePassword")}</button><button class="mini-btn danger" data-delete-share="${esc(shareId)}">${icon('trash')}${__i18nRuntime.t("copy.3755f56f2f83")}</button></div>
       </div>`
     }).join('')
     $$('[data-copy]', area).forEach((b) => {
       b.onclick = () => {
-        if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy)
-        toast(__i18nRuntime.t("copy.3e1facb3b12a"))
+        const write = window.pikpak && window.pikpak.writeClipboard ? window.pikpak.writeClipboard(b.dataset.copy) : Promise.reject(new Error('clipboard unavailable'))
+        Promise.resolve(write).then((result) => toast(result && result.ok === false ? __i18nRuntime.t("phase12.copyManually") : __i18nRuntime.t("copy.3e1facb3b12a"), !(result && result.ok === false))).catch(() => toast(__i18nRuntime.t("phase12.copyManually"), false))
       }
+    })
+    $$('[data-close-share]', area).forEach((b) => {
+      b.onclick = () => runMutation(() => invoke('client', 'shareUpdate', b.dataset.closeShare, ''), loadShares, __i18nRuntime.t("phase12.passwordClosed"))
     })
     $$('[data-delete-share]', area).forEach((b) => {
       b.onclick = () => withConfirm({
@@ -2169,17 +2177,23 @@
   }
 
   async function loadShares() {
+    const generation = ++state.shareRequestGeneration
     setBusy(true)
     renderShares()
     try {
       const data = await checked(() => invoke('client', 'shareList'))
+      if (generation !== state.shareRequestGeneration || state.mode !== 'shares') return
       state.shares = data.shares || data.items || []
     } catch (err) {
-      state.shares = []
-      toast(err.message || String(err), false)
+      if (generation === state.shareRequestGeneration && state.mode === 'shares') {
+        state.shares = []
+        toast(err.message || String(err), false)
+      }
     } finally {
-      setBusy(false)
-      renderShares()
+      if (generation === state.shareRequestGeneration && state.mode === 'shares') {
+        setBusy(false)
+        renderShares()
+      }
     }
   }
 
@@ -2189,7 +2203,8 @@
     try {
       value = await checked(action)
       if (value && value.ok === false) throw new Error(value.error || __i18nRuntime.t("copy.8fdc4112a445"))
-      toast(success)
+      if (value && value.clipboardFailed) toast(__i18nRuntime.t("phase12.copyManually"), false)
+      else toast(success)
       loadSearchIndexStatus()
     } catch (err) {
       setBusy(false)
@@ -3969,7 +3984,17 @@
       const pass = ($('#shPass') && $('#shPass').value.trim()) || ''
       const days = Number(($('#shExpire') && $('#shExpire').value) || 7)
       closeDialogs()
-      runMutation(() => invoke('client', 'shareCreate', files.map((file) => file.id), pass, days), loadShares, __i18nRuntime.t("copy.f357b70b0452"))
+      runMutation(async () => {
+        const result = await invoke('client', 'shareCreate', files.map((file) => file.id), pass, days)
+        const share = result && (result.value || result)
+        const link = share && (share.url || share.shareUrl || '')
+        const text = link ? `${link}${pass ? `\n${pass}` : ''}` : ''
+        if (!text) return result
+        const copied = window.pikpak && typeof window.pikpak.writeClipboard === 'function'
+          ? await window.pikpak.writeClipboard(text)
+          : { ok: false }
+        return copied && copied.ok ? result : { ...(result || {}), clipboardFailed: true }
+      }, loadShares, __i18nRuntime.t("copy.f357b70b0452"))
     }
     $$('[data-selection-action]').forEach((button) => {
       button.onclick = () => handleSelectionAction(button.dataset.selectionAction)

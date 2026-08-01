@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('pikpak', {
   createCloudTaskFromTorrent: (parentId) =>
     ipcRenderer.invoke('pikpak:create-cloud-task-from-torrent', String(parentId || '')),
   consumeIncomingIntents: () => ipcRenderer.invoke('pikpak:consume-incoming-intents'),
+  writeClipboard: (text) => ipcRenderer.invoke('pikpak:write-clipboard', String(text || '')),
   queueUploadSelection: (kind, parentId) =>
     ipcRenderer.invoke('pikpak:queue-upload-selection', String(kind || ''), String(parentId || '')),
   queueDroppedUpload: (files, parentId) => {

@@ -658,6 +658,11 @@ function buildShareListRequest(pageToken = '', options = {}) {
 function buildShareBatchDeleteRequest(ids) {
   return buildJsonMutation('/drive/v1/share:batchDelete', { ids })
 }
+function buildShareUpdateRequest(shareId, passCode) {
+  const body = { share_id: String(shareId || '').trim(), pass_code_option: passCode ? 'REQUIRED' : 'NOT_REQUIRED' }
+  if (passCode) body.pass_code = String(passCode)
+  return buildJsonMutation('/drive/v1/share', body, 'PATCH')
+}
 function buildShareGetRequest(shareId, passCode, pageToken = '') {
   const u = new URL(`https://${ec.driveHost()}/drive/v1/share`)
   u.searchParams.set('share_id', shareId.trim())
@@ -729,13 +734,17 @@ function shareInfoPayloadObject(root) {
 
 // Build a ShareInfo from a single share object (key order matches C++).
 function parseShareInfoObject(obj) {
+  const expiryRaw = firstString(obj, ['expire_time', 'expireTime', 'expiration', 'expires_at'])
+  const expiry = /^\d+$/.test(expiryRaw) ? new Date(Number(expiryRaw) * 1000).toISOString() : expiryRaw
   const share = {
     id: firstString(obj, ['share_id', 'shareId', 'id']),
     title: firstString(obj, ['title', 'name', 'share_text']),
     url: firstString(obj, ['share_url', 'shareUrl', 'url']),
     passCode: firstString(obj, ['pass_code', 'passCode']),
-    expireTime: firstString(obj, ['expire_time', 'expireTime', 'expiration', 'expires_at']),
+    expireTime: expiry,
     fileCount: firstInt(obj, ['file_count', 'fileCount', 'file_num']),
+    viewCount: firstInt(obj, ['view_count', 'viewCount', 'views']),
+    createdTime: firstString(obj, ['created_time', 'createdTime', 'created_at']),
   }
   if (Array.isArray(obj.files)) {
     share.fileCount = share.fileCount || obj.files.length
@@ -817,7 +826,7 @@ module.exports = {
   buildBatchUntrashRequest, buildBatchDeleteRequest, buildOfflineAddRequest,
   buildListTasksRequest, buildDeleteTaskRequest, parseOfflineAddResponse,
   parseTaskListResponse, buildShareCreateRequest, buildShareListRequest,
-  buildShareBatchDeleteRequest, buildShareGetRequest, buildShareSaveRequest,
+  buildShareBatchDeleteRequest, buildShareUpdateRequest, buildShareGetRequest, buildShareSaveRequest,
   extractShareIdFromLink, extractSharePassCodeFromLink,
   parseShareCreateResponse, parseShareListResponse,
 }

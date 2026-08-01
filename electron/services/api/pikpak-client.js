@@ -595,6 +595,10 @@ constructor(auth, store, options = {}) {
     await this._driveMutation('shareBatchDelete', helpers.buildShareBatchDeleteRequest(ids))
     return { operation: 'shareBatchDelete', parentId: '' }
   }
+  async shareUpdate(shareId, passCode = '') {
+    await this._driveMutation('shareUpdate', helpers.buildShareUpdateRequest(shareId, passCode))
+    return { operation: 'shareUpdate', shareId: String(shareId || '') }
+  }
   async shareGet(shareId, passCode, pageToken = '') {
     const raw = await this._driveGet(
       'shareGet',

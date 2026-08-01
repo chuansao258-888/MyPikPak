@@ -653,5 +653,6 @@
   "phase10.detailsError": "无法读取文件详情",
   "phase10.archiveDownload": "在线解压不可用，改为下载",
   "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源",
-  "phase11.localSource": "结果来自本地索引"
+  "phase11.localSource": "结果来自本地索引",
+  "phase12.closePassword": "关闭密码", "phase12.copyManually": "请手动复制", "phase12.passwordClosed": "分享密码已关闭", "phase12.active": "有效", "phase12.expired": "已过期", "phase12.permanent": "永久", "phase12.copyPassword": "复制密码", "phase12.copyBoth": "复制链接和密码"
 }

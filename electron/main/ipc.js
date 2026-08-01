@@ -1,4 +1,4 @@
-const { BrowserWindow, dialog, ipcMain, screen, session } = require('electron')
+const { BrowserWindow, clipboard, dialog, ipcMain, screen, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { randomUUID } = require('node:crypto')
@@ -154,6 +154,11 @@ function registerIpc(options = {}) {
     return typeof runtimeOptions.consumeIncomingIntents === 'function'
       ? { ok: true, value: runtimeOptions.consumeIncomingIntents() }
       : { ok: true, value: [] }
+  })
+  ipcMain.handle('pikpak:write-clipboard', async (_event, text) => {
+    const value = String(text || '')
+    if (value.length > 20000) return { ok: false, reason: 'clipboard text is too long' }
+    try { clipboard.writeText(value); return { ok: true } } catch { return { ok: false, reason: 'clipboard unavailable' } }
   })
 }
 
