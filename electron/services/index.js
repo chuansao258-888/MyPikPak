@@ -23,6 +23,7 @@ const { PlaybackHistoryObserver } = require('./player/playback-history-observer'
 const { OfflineTaskService } = require('./cloud/offline-task-service')
 const { randomBytes } = require('node:crypto')
 const path = require('node:path')
+const fs = require('node:fs')
 const QRCode = require('qrcode')
 
 const SERVICE_REGISTRY_DISPOSE = Symbol('service-registry-dispose')
@@ -66,6 +67,20 @@ async function openExternalUrl(url) {
     throw new Error('external browser is not available')
   }
   await shell.openExternal(url)
+}
+
+async function revealWithShell(filePath) {
+  let shell
+  try {
+    shell = require('electron').shell
+  } catch {
+    throw new Error('本地文件定位不可用')
+  }
+  if (!shell || typeof shell.showItemInFolder !== 'function') {
+    throw new Error('本地文件定位不可用')
+  }
+  shell.showItemInFolder(filePath)
+  return { revealed: true }
 }
 
 // Wrap a service method so it always returns { ok, ... } and never throws into
@@ -112,7 +127,7 @@ function buildServices(options = {}) {
   if (captchaCoordinator && typeof captchaCoordinator.reset === 'function') {
     auth.onSessionChanged(() => captchaCoordinator.reset())
   }
-  const client = new PikPakClient(auth, tokenStore, {
+  const client = options.client || new PikPakClient(auth, tokenStore, {
     fetch: httpFetch,
     captchaCoordinator,
   })
@@ -185,6 +200,7 @@ function buildServices(options = {}) {
     player: playerService,
   })
   const openExternal = typeof options.openExternal === 'function' ? options.openExternal : openExternalUrl
+  const revealItem = typeof options.revealInFolder === 'function' ? options.revealInFolder : revealWithShell
   if (typeof options.onTransferMessage === 'function' &&
       typeof transferManager.on === 'function' &&
       !transferManager.__pikpakNotifyWired) {
@@ -475,9 +491,74 @@ function buildServices(options = {}) {
       }),
       pickDownloadDirectory: bindResult(() => pickPath('directory')),
       downloadUrl: bindResult((fileId, name, url) => {
+        // Renderer callers can queue only a single cloud file name. Folder
+        // relative paths are constructed by the Main-owned coordinator below.
         const id = transferManager.downloadUrl(fileId, name, url)
         if (!id) throw new Error('download could not be queued')
         return { id }
+      }),
+      downloadFolder: bindResult(async (folderId, folderName) => {
+        const failedPaths = []
+        let queued = 0
+        const rootName = String(folderName || '未命名文件夹')
+        const pending = [{ id: String(folderId || ''), relativePath: rootName }]
+        while (pending.length) {
+          const current = pending.pop()
+          if (!current.id) {
+            failedPaths.push(current.relativePath)
+            continue
+          }
+          let token = ''
+          const seenTokens = new Set()
+          do {
+            if (seenTokens.has(token)) {
+              failedPaths.push(current.relativePath)
+              break
+            }
+            seenTokens.add(token)
+            let page
+            try {
+              page = await client.listFiles(current.id, token)
+            } catch {
+              failedPaths.push(current.relativePath)
+              break
+            }
+            if (!page || page.ok === false || !Array.isArray(page.files)) {
+              failedPaths.push(current.relativePath)
+              break
+            }
+            const files = page.files
+            for (const file of files) {
+              const childPath = `${current.relativePath}/${String(file.name || '未命名')}`
+              if (file.kind === 'drive#folder') {
+                pending.push({ id: String(file.id || ''), relativePath: childPath })
+                continue
+              }
+              let directUrl
+              try {
+                directUrl = await client.resolveFileUrl(file.id)
+              } catch {
+                failedPaths.push(childPath)
+                continue
+              }
+              const url = typeof directUrl === 'string' ? directUrl : directUrl && directUrl.url
+              const id = transferManager.downloadUrl(file.id, file.name, url, childPath)
+              if (!id) failedPaths.push(childPath)
+              else queued += 1
+            }
+            token = String(page && page.nextPageToken || '')
+          } while (token)
+        }
+        return { queued, failedPaths, failedCount: failedPaths.length }
+      }),
+      revealInFolder: bindResult(async (id) => {
+        if (typeof transferManager.localPathForReveal !== 'function') {
+          throw new Error('本地文件定位不可用')
+        }
+        const filePath = transferManager.localPathForReveal(id)
+        if (!filePath || !fs.existsSync(filePath)) throw new Error('本地文件不存在或已被移动')
+        await revealItem(filePath)
+        return { revealed: true }
       }),
       pause: bindResult((id) => {
         transferManager.pause(id)

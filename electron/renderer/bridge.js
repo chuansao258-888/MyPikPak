@@ -753,22 +753,69 @@
     }
   }
 
+  let downloadConfirmPending = null
+  let downloadConfirmPath = ''
+
+  function renderDownloadConfirm() {
+    const overlay = $('#dlg-download-confirm')
+    const pathNode = $('#downloadConfirmPath')
+    if (pathNode) pathNode.textContent = downloadConfirmPath || '未选择下载目录'
+    if (overlay) overlay.classList.toggle('show', !!downloadConfirmPending)
+  }
+
+  function requestDownloadConfirmation(downloadPath) {
+    if (downloadConfirmPending) return Promise.resolve(null)
+    downloadConfirmPath = String(downloadPath || '')
+    renderDownloadConfirm()
+    return new Promise((resolve) => {
+      downloadConfirmPending = { resolve }
+      renderDownloadConfirm()
+    })
+  }
+
+  function settleDownloadConfirmation(answer) {
+    if (!downloadConfirmPending) return
+    const pending = downloadConfirmPending
+    downloadConfirmPending = null
+    renderDownloadConfirm()
+    pending.resolve(answer)
+  }
+
   async function queueDownload(file) {
-    if (!file || isFolder(file)) return
-    await runMutation(async () => {
+    if (!file) return
+    const result = await runMutation(async () => {
+      const settings = await checked(() => invoke('settings', 'get'))
+      let downloadPath = String(settings && settings.downloadPath || '')
+      if (!downloadPath) {
+        const chosen = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
+        if (chosen) await checked(() => invoke('transfers', 'setDownloadDirectory', chosen))
+        downloadPath = String(chosen || '')
+        if (!downloadPath) return { ok: false, reason: '未选择下载目录' }
+      }
+      const preferences = settings && settings.preferences ? settings.preferences : {}
+      if (preferences.askDownloadPath !== false) {
+        const answer = await requestDownloadConfirmation(downloadPath)
+        if (!answer || !answer.confirmed) return { ok: false, reason: '已取消下载' }
+        if (answer.skip) await checked(() => invoke('settings', 'set', 'askDownloadPath', false))
+      }
+      if (isFolder(file)) {
+        // Switch to the transfer surface before the Main walk starts so its
+        // incremental entry deltas are visible while later files resolve.
+        setMode('downloads')
+        const result = await invoke('transfers', 'downloadFolder', file.id, file.name)
+        if (!result || !result.ok) return result
+        return result
+      }
       const resolved = await checked(() => invoke('client', 'resolveFileUrl', file.id))
       const directUrl = typeof resolved === 'string' ? resolved : resolved.url
-      let queued = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
-      if (!queued || !queued.ok) {
-        const dir = await checked(() => invoke('transfers', 'pickDownloadDirectory'))
-        if (!dir) return { ok: false, reason: '未选择下载目录' }
-        await checked(() => invoke('transfers', 'setDownloadDirectory', dir))
-        queued = await invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
-      }
-      return queued
+      return invoke('transfers', 'downloadUrl', file.id, file.name, directUrl)
     }, async () => {
       setMode('downloads')
     }, '已加入下载队列')
+    const folderResult = result && result.failedCount ? result : null
+    if (folderResult && folderResult.failedCount) {
+      toast(`已加入 ${folderResult.queued || 0} 个文件，${folderResult.failedCount} 个子路径失败`, false)
+    }
   }
 
   function renderTrash() {
@@ -1189,11 +1236,12 @@
     const controlAttributes = controlPending ? ' disabled aria-busy="true"' : ''
     const dirClass = t.direction === 'up' ? 'up' : 'down'
     const dirIcon = t.direction === 'up' ? 'upload' : 'download'
+    const canReveal = t.direction === 'down' && t.state === 'finished'
     return `<div class="row-card">
       <span class="ava ${dirClass}">${icon(dirIcon)}</span>
       <div><div class="ic-line"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="state ${cls}">${t.state === 'running' ? '<span class="blink"></span>' : ''}${label}</span></div>
       <div class="detail">${esc(transferDetail(t))}</div><div class="progress"><i class="${t.state === 'finished' ? 'done' : ''}" style="width:${pct}%"></i></div></div>
-      <div class="row-actions">${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}<button class="mini-btn danger" data-transfer-remove="${esc(t.id)}"${removeAttributes}>${icon('trash')}删除</button></div>
+      <div class="row-actions">${canReveal ? `<button class="mini-btn" data-transfer-reveal="${esc(t.id)}">${icon('folder')}查看本地文件</button>` : ''}${canToggle ? `<button class="mini-btn" data-transfer-toggle="${esc(t.id)}"${controlAttributes}>${icon(toggleIcon)}${toggleLabel}</button>` : ''}${canCancel ? `<button class="mini-btn danger" data-transfer-cancel="${esc(t.id)}"${controlAttributes}>${icon('x')}取消</button>` : ''}<button class="mini-btn danger" data-transfer-remove="${esc(t.id)}"${removeAttributes}>${icon('trash')}删除</button></div>
     </div>`
   }
 
@@ -1202,6 +1250,14 @@
     if (!rows) {
       area.innerHTML = '<div data-local-transfer-empty></div><div data-local-transfer-rows></div>'
       area.onclick = (event) => {
+        const reveal = event.target.closest('[data-transfer-reveal]')
+        if (reveal) {
+          const id = reveal.dataset.transferReveal
+          void invoke('transfers', 'revealInFolder', id).then((res) => {
+            if (!res || !res.ok) toast((res && res.reason) || '无法打开所在文件夹', false)
+          })
+          return
+        }
         const toggle = event.target.closest('[data-transfer-toggle]')
         if (toggle) {
           const item = state.transfers.find((transfer) => transfer.id === toggle.dataset.transferToggle)
@@ -1292,7 +1348,7 @@
     if (sub) sub.textContent = `${active} 个进行中 · 共 ${transfers.length} 项`
     if (!area) return
     const surface = ensureLocalTransferSurface(area)
-    if (state.busy && state.mode === 'downloads') {
+    if (state.busy && state.mode === 'downloads' && !transfers.length) {
       surface.empty.hidden = false
       surface.rows.hidden = true
       surface.empty.innerHTML = emptyHTML('download', '正在加载', '正在读取传输队列')
@@ -2709,6 +2765,7 @@
  function closeDialogs() {
    // A confirm owns a promise. Never hide its overlay without settling it.
    if (confirmController.isPending()) confirmController.cancel()
+   if (downloadConfirmPending) settleDownloadConfirmation(null)
    $$('.overlay').forEach((d) => d.classList.remove('show'))
   }
 
@@ -3278,7 +3335,7 @@
       ]
       : [
         [isFolder(file) ? 'folder' : (image ? 'image' : (video ? 'play' : 'download')), isFolder(file) ? '打开' : (media ? (image ? '查看图片' : '播放视频') : '解析地址'), () => openFile(file)],
-        ...(!isFolder(file) ? [['download', '下载', () => queueDownload(file)]] : []),
+        ['download', isFolder(file) ? '下载文件夹' : '下载', () => queueDownload(file)],
        ['edit', '重命名', () => {
          const input = $('#rnName')
          if (input) input.value = file.name
@@ -3611,6 +3668,30 @@
     if (confirmOverlay) confirmOverlay.onclick = (event) => {
       if (event.target === confirmOverlay) confirmController.cancel()
     }
+    const downloadAccept = $('#downloadConfirmAccept')
+    if (downloadAccept) downloadAccept.onclick = () => {
+      const skip = !!($('#downloadConfirmSkip') && $('#downloadConfirmSkip').checked)
+      settleDownloadConfirmation({ confirmed: true, skip })
+    }
+    const downloadCancel = $('#downloadConfirmCancel')
+    if (downloadCancel) downloadCancel.onclick = () => settleDownloadConfirmation(null)
+    const downloadChange = $('#downloadConfirmChange')
+    if (downloadChange) downloadChange.onclick = async () => {
+      const selected = await invoke('settings', 'chooseDownloadDirectory')
+      if (!selected || !selected.ok) {
+        toast((selected && selected.reason) || '无法选择下载目录', false)
+        return
+      }
+      const next = selected.value && selected.value.downloadPath
+      if (next) {
+        downloadConfirmPath = String(next)
+        renderDownloadConfirm()
+      }
+    }
+    const downloadOverlay = $('#dlg-download-confirm')
+    if (downloadOverlay) downloadOverlay.onclick = (event) => {
+      if (event.target === downloadOverlay) settleDownloadConfirmation(null)
+    }
     const emptyTrash = $('#emptyTrashBtn')
     if (emptyTrash) emptyTrash.onclick = () => {
       if (!state.trash.length && !state.trashNextPage) return
@@ -3645,6 +3726,7 @@
       o.onmousedown = (e) => {
         if (e.target === o && !(o.id === 'dlg-cloud-download' && state.cloudDialog.busy)) {
           if (o.id === 'dlg-confirm') confirmController.cancel()
+          else if (o.id === 'dlg-download-confirm') settleDownloadConfirmation(null)
           else o.classList.remove('show')
         }
       }
@@ -3663,6 +3745,7 @@
       'folderPickRoot', 'folderPickCurrent', 'folderPickMore', 'saveShareBtn',
       'searchRebuildBtn', 'searchCancelBtn',
       'clearHistoryBtn', 'confirmAccept', 'confirmCancel',
+      'downloadConfirmAccept', 'downloadConfirmCancel', 'downloadConfirmChange', 'downloadConfirmSkip',
      'playerBack', 'playerPP', 'bigPlay', 'playerScrim', 'playerFull',
       'playerPrev', 'playerNext', 'playerBack10', 'playerFwd10', 'playerSeek',
       'playerVol', 'playerVolBtn', 'speedBtn', 'qualBtn', 'playerList',

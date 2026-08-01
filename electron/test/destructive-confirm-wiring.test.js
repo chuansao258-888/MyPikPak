@@ -21,7 +21,7 @@ const DESTRUCTIVE_INVOKES = [
   { label: '删除分享', pattern: /invoke\('client', 'shareBatchDelete'/ },
   { label: '单条云任务删除', pattern: /invoke\('cloud', 'deleteTask'/ },
   { label: '任务页清除全部', pattern: /invoke\('cloud', 'clearTasks'\), loadTasks/ },
-  { label: '浮动中心清除全部', pattern: /invoke\('cloud', 'clearTasks'\)\)\n/ },
+  { label: '浮动中心清除全部', pattern: /invoke\('cloud', 'clearTasks'\)\)(?!,\s*loadTasks)/ },
   { label: '浮动中心清除本地完成记录', pattern: /invoke\('transfers', 'clearFinished'\)/ },
   { label: '取消传输', pattern: /transferControlRunner\.run\('cancel'/ },
   { label: '删除传输记录', pattern: /invoke\('transfers', 'remove'/ },

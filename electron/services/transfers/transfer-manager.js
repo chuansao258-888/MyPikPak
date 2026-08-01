@@ -45,15 +45,24 @@ function safeFileName(name) {
   return trimmed.replace(/[\\/:*?"<>|]/g, '_')
 }
 
+function safeRelativePath(value) {
+  const parts = String(value || '').split(/[\\/]+/)
+    .map((part) => safeFileName(part).trim())
+    .filter((part) => part && part !== '.' && part !== '..')
+  return parts.join(path.sep) || 'download'
+}
+
 function uniquePath(dirPath, name, reservedPaths = new Set()) {
-  const input = path.parse(safeFileName(name))
+  const relative = safeRelativePath(name)
+  const input = path.parse(relative)
   const baseName = input.name || input.base
   const suffix = input.ext
-  let candidate = path.join(dirPath, input.base)
+  const parent = input.dir ? path.join(dirPath, input.dir) : dirPath
+  let candidate = path.join(parent, input.base)
   let index = 1
   while (reservedPaths.has(candidate) || fs.existsSync(candidate) || fs.existsSync(`${candidate}.part`)) {
     const nextName = suffix ? `${baseName} (${index})${suffix}` : `${baseName} (${index})`
-    candidate = path.join(dirPath, nextName)
+    candidate = path.join(parent, nextName)
     index += 1
   }
   return candidate
@@ -378,6 +387,18 @@ class TransferManager extends EventEmitter {
     return entry ? { ...entry.snapshot } : {}
   }
 
+  // Main-only lookup used by the shell reveal route. Never return this value
+  // through an IPC response; the service consumes it immediately.
+  localPathForReveal(id) {
+    const entry = this.entryById(id)
+    if (!entry || entry.snapshot.direction !== 'down' || entry.snapshot.state !== State.Finished) {
+      throw new Error('completed download not found')
+    }
+    const destPath = String(entry.destPath || '')
+    if (!destPath) throw new Error('local file is unavailable')
+    return destPath
+  }
+
   listSnapshots() {
     return this.entries.map((entry) => ({ ...entry.snapshot }))
   }
@@ -446,7 +467,7 @@ class TransferManager extends EventEmitter {
     return id
   }
 
-  downloadUrl(fileId, name, url) {
+  downloadUrl(fileId, name, url, relativePath = name) {
     if (typeof this.dataTransport !== 'function') return ''
     let parsed
     try {
@@ -461,7 +482,8 @@ class TransferManager extends EventEmitter {
       .filter((entry) => entry && entry.snapshot.direction === 'down')
       .map((entry) => String(entry.destPath || ''))
       .filter(Boolean))
-    const destPath = uniquePath(this.downloadDirectory, name, reservedPaths)
+    const destPath = uniquePath(this.downloadDirectory, relativePath, reservedPaths)
+    fs.mkdirSync(path.dirname(destPath), { recursive: true })
     const stagingPath = this._allocateStagingPath()
     const writePath = stagingPath || destPath
     const job = new DownloadJob(fileId, parsed, writePath, {
