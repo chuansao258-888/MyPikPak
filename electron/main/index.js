@@ -1,9 +1,14 @@
-const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol, powerSaveBlocker, clipboard } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { registerIpc, disposeServices } = require('./ipc')
 const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 const { SettingsStore } = require('../services/persistence/settings-store')
+const { createTransferPowerPolicy } = require('./transfer-power-policy')
+const { registerMagnetProtocol } = require('./app-integrations')
+const { IncomingIntentQueue, magnetFromArgv, normalizeMagnet } = require('../services/app/incoming-intent-queue')
+const { torrentToMagnet } = require('../services/cloud/torrent-magnet')
+const { createClipboardMagnetDetector } = require('./clipboard-magnet-detector')
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pikpak',
@@ -22,6 +27,25 @@ protocol.registerSchemesAsPrivileged([{
 let mainWindow = null
 let tray = null
 let shellSettings = null
+const transferPowerPolicy = createTransferPowerPolicy({ powerSaveBlocker })
+const incomingIntents = new IncomingIntentQueue()
+const clipboardDetector = createClipboardMagnetDetector({ clipboard, onMagnet: (magnet) => { incomingIntents.add(magnet); showDesktopNotification({ title: 'PikPak', body: '检测到磁力链接，可创建云添加任务' }) } })
+const singleInstance = typeof app.requestSingleInstanceLock === 'function' ? app.requestSingleInstanceLock() : true
+if (!singleInstance) app.quit()
+const enqueueIncoming = async (value) => {
+  const magnet = normalizeMagnet(value)
+  if (magnet) { incomingIntents.add(magnet); return true }
+  if (typeof value === 'string' && /\.torrent$/i.test(value)) {
+    try { incomingIntents.add(torrentToMagnet(await require('node:fs/promises').readFile(value))); return true } catch { showDesktopNotification({ title: 'PikPak', body: 'Torrent 文件无法处理' }); return false }
+  }
+  return false
+}
+void enqueueIncoming(magnetFromArgv(process.argv))
+if (singleInstance && typeof app.on === 'function') {
+  app.on('second-instance', (_event, argv) => { void enqueueIncoming(magnetFromArgv(argv)); showMainWindow() })
+  app.on('open-url', (event, url) => { if (event && typeof event.preventDefault === 'function') event.preventDefault(); void enqueueIncoming(url); showMainWindow() })
+  app.on('browser-window-focus', () => clipboardDetector.inspect())
+}
 
 function minimizeToTrayEnabled() {
   try {
@@ -429,7 +453,16 @@ app.whenReady().then(() => {
   }
   registerRendererProtocol()
   createTray()
-  registerIpc({ onNotification: showDesktopNotification })
+  registerIpc({
+    onNotification: showDesktopNotification,
+    onTransferMessage: (message) => transferPowerPolicy.observe(message),
+    consumeIncomingIntents: () => incomingIntents.drain(),
+    applyRuntimePreference: (key, value) => {
+      if (key === 'preventSleepDuringTransfer') transferPowerPolicy.setEnabled(value)
+      if (key === 'magnetHandler') registerMagnetProtocol(app, value)
+      if (key === 'clipboardMagnetDetect') clipboardDetector.setEnabled(value)
+    },
+  })
   const win = createWindow()
   if (process.argv.includes('--smoke')) runSmoke(win)
 

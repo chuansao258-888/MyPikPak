@@ -4134,6 +4134,7 @@
     renderTransfers()
     renderTransferFloat()
     initializeStartupMode()
+    consumeIncomingIntents().catch(() => {})
   }
 
   async function initializeStartupMode() {
@@ -4155,6 +4156,15 @@
         window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
       } catch {}
       openCloudDownloadDialog()
+    }
+  }
+
+  async function consumeIncomingIntents() {
+    if (!window.pikpak || typeof window.pikpak.consumeIncomingIntents !== 'function') return
+    const result = await window.pikpak.consumeIncomingIntents()
+    const intents = result && result.ok && result.value
+    for (const magnet of Array.isArray(intents) ? intents : []) {
+      await invoke('cloud', 'createLinks', magnet, '')
     }
   }
 

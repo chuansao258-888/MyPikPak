@@ -11,6 +11,7 @@ const { sanitizeErrorReason } = require('../services/api/pikpak-api-transport')
 const { torrentToMagnet, MAX_TORRENT_BYTES } = require('../services/cloud/torrent-magnet')
 const { validateCloudSubtitleRequest } = require('../services/player/cloud-subtitle-loader')
 const { CaptchaCoordinator } = require('./captcha-coordinator')
+const { normalizePlayerWindowSize } = require('./app-integrations')
 
 let services = null
 let disposePromise = null
@@ -45,8 +46,12 @@ function getServices() {
           await oauthSession.clearCache()
         }
       },
-      onTransferMessage: (message) => broadcastTransferMessage(BrowserWindow.getAllWindows(), message),
+      onTransferMessage: (message) => {
+        if (typeof runtimeOptions.onTransferMessage === 'function') runtimeOptions.onTransferMessage(message)
+        broadcastTransferMessage(BrowserWindow.getAllWindows(), message)
+      },
       onNotification: runtimeOptions.onNotification,
+      applyRuntimePreference: runtimeOptions.applyRuntimePreference,
       onPlayerEvent: (event) => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (!win.isDestroyed()) win.webContents.send('pikpak:player-event', event)
@@ -125,6 +130,11 @@ function registerIpc(options = {}) {
       getServices(),
       (sender) => BrowserWindow.fromWebContents(sender)
     )
+  })
+  ipcMain.handle('pikpak:consume-incoming-intents', async () => {
+    return typeof runtimeOptions.consumeIncomingIntents === 'function'
+      ? { ok: true, value: runtimeOptions.consumeIncomingIntents() }
+      : { ok: true, value: [] }
   })
 }
 
@@ -292,9 +302,15 @@ async function runProviderLogin(services, parentWindow, methodKey, WindowClass =
 async function openMediaViewer(parentWindow, file, playlist, WindowClass = BrowserWindow, onClosed = null) {
   const payload = mediaViewerPayload(file, playlist)
   if (!payload) return { ok: false, reason: 'unsupported media file' }
+  let preference = 'default'
+  try { preference = new (require('../services/persistence/settings-store').SettingsStore)().preferences().playerWindowSize } catch {}
+  const preferredSize = normalizePlayerWindowSize(preference)
+  let workArea = null
+  try { workArea = screen.getDisplayMatching(parentWindow && parentWindow.getBounds ? parentWindow.getBounds() : {}).workAreaSize } catch {}
+  const boundedSize = mediaViewerResizeBounds(preferredSize, workArea || preferredSize)
   const win = new WindowClass({
-    width: payload.mediaType === 'video' ? 1180 : 980,
-    height: payload.mediaType === 'video' ? 720 : 760,
+    width: boundedSize.width,
+    height: boundedSize.height,
     minWidth: payload.mediaType === 'video' ? 640 : 180,
     minHeight: payload.mediaType === 'video' ? 420 : 140,
     title: payload.name || 'PikPak Viewer',

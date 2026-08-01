@@ -466,12 +466,15 @@ function buildBatchUntrashRequest(ids) {
 function buildBatchDeleteRequest(ids) {
   return buildJsonMutation('/drive/v1/files:batchDelete', { ids })
 }
-function buildOfflineAddRequest(sourceUrl, parentId = '') {
+function buildOfflineAddRequest(sourceUrl, parentId = '', options = {}) {
   const body = {
     kind: 'drive#file',
     upload_type: 'UPLOAD_TYPE_URL',
     url: { url: sourceUrl },
     params: { from: 'manual', with_thumbnail: 'true' },
+  }
+  if (options && (options.btSubfolderFilter === 'off' || options.btSubfolderFilter === 'smart')) {
+    body.params.bt_subfolder_filter = options.btSubfolderFilter
   }
   const destination = String(parentId || '').trim()
   if (destination) body.parent_id = destination

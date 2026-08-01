@@ -28,6 +28,11 @@ win:
       arch:
         - x64
   icon: build/icon.ico
+  fileAssociations:
+    - ext: torrent
+      name: BitTorrent metadata
+      description: BitTorrent metadata file
+      role: Viewer
 nsis:
   oneClick: false
   perMachine: false

@@ -26,6 +26,12 @@ const DEFAULT_PREFERENCES = {
   defaultSubtitle: 'zh-CN',
   autoPlayNext: true,
   hardwareAcceleration: true,
+  clipboardMagnetDetect: true,
+  preventSleepDuringTransfer: false,
+  separateAppFolders: false,
+  btSubfolderFilter: 'off',
+  playerWindowSize: 'default',
+  magnetHandler: false,
 }
 
 const PREFERENCE_TYPES = {
@@ -48,11 +54,19 @@ const PREFERENCE_TYPES = {
   defaultSubtitle: 'string',
   autoPlayNext: 'boolean',
   hardwareAcceleration: 'boolean',
+  clipboardMagnetDetect: 'boolean',
+  preventSleepDuringTransfer: 'boolean',
+  separateAppFolders: 'boolean',
+  btSubfolderFilter: 'string',
+  playerWindowSize: 'string',
+  magnetHandler: 'boolean',
 }
 
 const PREFERENCE_VALUES = {
   theme: new Set(['dark', 'light', 'system']),
   startupPage: new Set(['files', 'recent', 'trash', 'shares', 'downloads', 'history', 'starred']),
+  btSubfolderFilter: new Set(['off', 'smart']),
+  playerWindowSize: new Set(['default', 'small', 'large']),
 }
 const LEGACY_NOTIFICATION_KEY = 'downloadCompleteNotification'
 

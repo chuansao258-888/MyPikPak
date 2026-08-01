@@ -637,7 +637,7 @@ test('breadcrumb collapse keeps its full target without a persistent box', () =>
 
 test('desktop windows do not expose Electron default application menus', () => {
   const main = readRepo('main', 'index.js')
-  assert.match(main, /const \{ app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol \} = require\('electron'\)/)
+  assert.match(main, /const \{ app, BrowserWindow, Menu, Notification, Tray, nativeImage, protocol(?:, powerSaveBlocker)?(?:, clipboard)? \} = require\('electron'\)/)
   assert.match(main, /Menu\.setApplicationMenu\(null\)/)
 })
 

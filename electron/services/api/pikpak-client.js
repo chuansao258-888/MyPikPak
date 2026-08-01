@@ -450,7 +450,7 @@ constructor(auth, store, options = {}) {
   async offlineAdd(url, parentId, options = {}) {
     const raw = await this._driveMutation(
       'offlineAdd',
-      helpers.buildOfflineAddRequest(url, parentId),
+      helpers.buildOfflineAddRequest(url, parentId, options),
       options
     )
     const parsed = helpers.parseOfflineAddResponse(raw)

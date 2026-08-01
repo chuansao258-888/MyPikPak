@@ -81,6 +81,7 @@ class OfflineTaskService {
     this._client = options.client
     this._auth = options.auth
     this._markStale = typeof options.markStale === 'function' ? options.markStale : () => {}
+    this._readPreferences = typeof options.readPreferences === 'function' ? options.readPreferences : () => ({ btSubfolderFilter: 'off' })
   }
 
   async createLinks(text, parentId = '') {
@@ -100,7 +101,8 @@ class OfflineTaskService {
       result.attempted += 1
       try {
         const link = normalizeLink(entry.value)
-        await this._client.offlineAdd(link, parentId, { expectedAuthEpoch })
+        const filter = this._readPreferences ? this._readPreferences().btSubfolderFilter : 'off'
+        await this._client.offlineAdd(link, parentId, { expectedAuthEpoch, btSubfolderFilter: filter })
         result.succeeded += 1
       } catch (error) {
         result.failed += 1

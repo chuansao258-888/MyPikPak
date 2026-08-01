@@ -21,6 +21,9 @@ const { PlayerService } = require('./player/player-service')
 const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
 const { PlaybackHistoryObserver } = require('./player/playback-history-observer')
 const { OfflineTaskService } = require('./cloud/offline-task-service')
+const { CloudTaskWatcher } = require('./cloud/cloud-task-watcher')
+const { registerMagnetProtocol, magnetProtocolStatus } = require('../main/app-integrations')
+const { sourceFolderName } = require('../main/app-integrations')
 const { randomBytes } = require('node:crypto')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -275,11 +278,48 @@ function buildServices(options = {}) {
     client,
     auth,
     markStale: markSearchStale,
+    readPreferences: () => settings.preferences(),
   })
+  const watcherScopePath = path.join(appDataRoot(), 'cloud-task-watcher-seen.json')
+  const cloudWatcher = options.cloudTaskWatcher || new CloudTaskWatcher({
+    listTasks: () => offlineTasks.listTasks(),
+    readPreferences: () => settings.preferences(),
+    notify: options.onNotification,
+    seenFile: watcherScopePath,
+  })
+  if (typeof auth.onSessionChanged === 'function') {
+    cleanup.push(auth.onSessionChanged((epoch) => {
+      const scope = accountScopeFromAccessToken(auth.accessToken)
+      if (scope) cloudWatcher.start(scope, epoch)
+      else cloudWatcher.stop()
+    }))
+  }
+  if (accountScopeFromAccessToken(auth.accessToken)) cloudWatcher.start(accountScopeFromAccessToken(auth.accessToken), auth.authEpoch)
+  cleanup.push(() => cloudWatcher.dispose())
   const mutateAndInvalidate = async (mutation) => {
     const result = await mutation()
     markSearchStale()
     return result
+  }
+  const resolveCloudParent = async (text, parentId) => {
+    const prefs = settings.preferences()
+    if (prefs.separateAppFolders !== true) return String(parentId || '')
+    let source = ''
+    try {
+      const host = new URL(String(text || '').split(/\r?\n/)[0].trim()).hostname.toLowerCase().replace(/^www\./, '')
+      source = host.split('.')[0]
+      if (host.endsWith('t.me')) source = 'telegram'
+      if (host.endsWith('youtube.com') || host.endsWith('youtu.be')) source = 'youtube'
+      if (host.endsWith('tiktok.com')) source = 'tiktok'
+      if (host.endsWith('twitter.com') || host.endsWith('x.com')) source = 'x'
+    } catch {}
+    const folderName = sourceFolderName(source)
+    const listed = await client.listFiles(String(parentId || ''), '', {})
+    const rows = listed && Array.isArray(listed.files) ? listed.files : []
+    const existing = rows.find(file => file && file.kind === 'drive#folder' && file.name === folderName)
+    if (existing && existing.id) return existing.id
+    const created = await client.createFolder(folderName, String(parentId || ''))
+    return created && created.id ? created.id : String(parentId || '')
   }
   const normalizeBatchResult = (ids, result) => {
     const requestedIds = Array.isArray(ids)
@@ -332,6 +372,10 @@ function buildServices(options = {}) {
       if (typeof options.applyRuntimePreference === 'function') {
         options.applyRuntimePreference(key, normalized)
       }
+      return
+    }
+    if (key === 'magnetHandler' || key === 'preventSleepDuringTransfer' || key === 'clipboardMagnetDetect') {
+      if (typeof options.applyRuntimePreference === 'function') options.applyRuntimePreference(key, !!value)
       return
     }
     if (key !== 'autoStart' && key !== 'theme') return
@@ -419,6 +463,15 @@ function buildServices(options = {}) {
     applyRuntimePreference('theme', initialPreferences.theme)
   }
   applyRuntimePreference('downloadConcurrency', initialPreferences.downloadConcurrency)
+  if (Object.prototype.hasOwnProperty.call(initialPreferences, 'magnetHandler')) {
+    applyRuntimePreference('magnetHandler', initialPreferences.magnetHandler)
+  }
+  if (Object.prototype.hasOwnProperty.call(initialPreferences, 'preventSleepDuringTransfer')) {
+    applyRuntimePreference('preventSleepDuringTransfer', initialPreferences.preventSleepDuringTransfer)
+  }
+  if (Object.prototype.hasOwnProperty.call(initialPreferences, 'clipboardMagnetDetect')) {
+    applyRuntimePreference('clipboardMagnetDetect', initialPreferences.clipboardMagnetDetect)
+  }
 
   const registry = {
     auth: {
@@ -549,7 +602,11 @@ function buildServices(options = {}) {
       refreshMedias: bindResult((fileId) => client.refreshMedias(fileId)),
     },
     cloud: {
-      createLinks: bindResult((text, parentId) => offlineTasks.createLinks(text, parentId)),
+      createLinks: bindResult(async (text, parentId) => {
+        const result = await offlineTasks.createLinks(text, await resolveCloudParent(text, parentId))
+        if (result && result.succeeded > 0) cloudWatcher.wake()
+        return result
+      }),
       listTasks: bindResult(() => offlineTasks.listTasks()),
       listActiveTasks: bindResult(() => offlineTasks.listActiveTasks()),
       deleteTask: bindResult((taskId, options) =>
@@ -742,6 +799,20 @@ function buildServices(options = {}) {
         if (!url) throw new Error('unknown official page')
         await openExternal(url)
         return { page: pageKey, url }
+      }),
+    },
+    app: {
+      magnetHandlerStatus: bindResult(() => {
+        const electron = require('electron')
+        return { isDefault: magnetProtocolStatus(electron.app) }
+      }),
+      setMagnetHandler: bindResult((enabled) => {
+        const electron = require('electron')
+        return { isDefault: registerMagnetProtocol(electron.app, !!enabled) }
+      }),
+      openDefaultAppsSettings: bindResult(async () => {
+        await openExternal('ms-settings:defaultapps')
+        return { opened: true }
       }),
     },
     player: {

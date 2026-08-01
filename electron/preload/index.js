@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('pikpak', {
     ipcRenderer.invoke('pikpak:set-media-viewer-always-on-top', !!enabled),
   createCloudTaskFromTorrent: (parentId) =>
     ipcRenderer.invoke('pikpak:create-cloud-task-from-torrent', String(parentId || '')),
+  consumeIncomingIntents: () => ipcRenderer.invoke('pikpak:consume-incoming-intents'),
   queueUploadSelection: (kind, parentId) =>
     ipcRenderer.invoke('pikpak:queue-upload-selection', String(kind || ''), String(parentId || '')),
   onTransferMessage: (handler) => {

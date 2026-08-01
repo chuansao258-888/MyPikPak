@@ -297,6 +297,13 @@
               <div class="row"><div class="lbl"><div class="t"><span data-i18n="copy.41e082b6cc5c"></span></div><div class="d"><span data-i18n="copy.e1d744f3b23c"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyUploadFail" checked><span class="track"></span><span class="knob"></span></label></div></div>
               <div class="row"><div class="lbl"><div class="t"><span data-i18n="copy.f1a334d59923"></span></div><div class="d"><span data-i18n="copy.ebe53d139514"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyCloudComplete" checked><span class="track"></span><span class="knob"></span></label></div></div>
               <div class="row"><div class="lbl"><div class="t"><span data-i18n="copy.7ae9e535d632"></span></div><div class="d"><span data-i18n="copy.f68932eff688"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="notifyCloudFail" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.clipboard"></span></div><div class="d"><span data-i18n="phase09.clipboardDesc"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="clipboardMagnetDetect" checked><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.sleep"></span></div><div class="d"><span data-i18n="phase09.sleepDesc"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="preventSleepDuringTransfer"><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.folders"></span></div><div class="d"><span data-i18n="phase09.foldersDesc"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="separateAppFolders"><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.bt"></span></div><div class="d"><span data-i18n="phase09.btDesc"></span></div></div><div class="val"><select class="dd" data-setting="btSubfolderFilter"><option value="off" data-i18n="phase09.off"></option><option value="smart" data-i18n="phase09.smart"></option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.magnet"></span></div><div class="d"><span data-i18n="phase09.magnetDesc"></span></div></div><div class="val"><label class="sw"><input type="checkbox" data-setting="magnetHandler"><span class="track"></span><span class="knob"></span></label></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.playerSize"></span></div><div class="d"><span data-i18n="phase09.playerSizeDesc"></span></div></div><div class="val"><select class="dd" data-setting="playerWindowSize"><option value="small" data-i18n="phase09.small"></option><option value="default" selected data-i18n="phase09.default"></option><option value="large" data-i18n="phase09.large"></option></select></div></div>
+              <div class="row"><div class="lbl"><div class="t"><span data-i18n="phase09.torrent"></span></div><div class="d"><span data-i18n="phase09.torrentDesc"></span></div></div><div class="val"><span id="torrentAssociationStatus" data-i18n="phase09.magnetStatus"></span><button class="tbtn" id="openDefaultAppsSettings"><span data-i18n="phase09.openSettings"></span></button></div></div>
             </div>
 
             <div class="sec-title"><span data-i18n="copy.ed407446351d"></span></div>
@@ -593,6 +600,10 @@
           });
         });
         var checkUpdate = document.getElementById('checkUpdateBtn');
+        var openDefaultAppsSettings = document.getElementById('openDefaultAppsSettings');
+        if(openDefaultAppsSettings) openDefaultAppsSettings.addEventListener('click', function(){
+          checked('app','openDefaultAppsSettings').then(function(out){ if(!out || !out.ok) toast((out && out.reason) || window.PikPakI18n.t("phase09.openSettingsError"), false); });
+        });
         if(checkUpdate) checkUpdate.addEventListener('click', function(){
           checkUpdate.disabled = true;
           text('updateStatus', window.PikPakI18n.t("copy.481ee2d4bc7d"));
@@ -629,6 +640,7 @@
           updateDownloadPath(out.downloadPath || '');
           updateCache(out.cacheSize || 0);
           text('versionText', out.version || '0.0.0');
+          checked('app','magnetHandlerStatus').then(function(status){ text('torrentAssociationStatus', status && status.isDefault ? window.PikPakI18n.t("phase09.enabled") : window.PikPakI18n.t("phase09.disabled")); }).catch(function(){});
         }).catch(function(err){ toast(err.message || String(err), false); });
       }
       function loadAccountInfo(){
