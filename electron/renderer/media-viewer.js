@@ -753,6 +753,30 @@ if (typeof window !== 'undefined') (function () {
     return options
   }
 
+  function qualityResolution(value) {
+    const text = String(value || '').toLowerCase().replace(/\s+/g, '')
+    if (text === '4k' || text.includes('2160')) return 2160
+    const match = text.match(/(\d{3,4})p?/)
+    return match ? Number(match[1]) : null
+  }
+
+  function selectQualityOption(options, desired) {
+    if (!options.length) return null
+    const wanted = String(desired || '').toLowerCase()
+    const exact = options.find((item) => {
+      const key = String(item.key || '').toLowerCase()
+      const label = String(item.label || '').toLowerCase()
+      return wanted && (key === wanted || label === wanted || label.includes(wanted))
+    })
+    if (exact) return exact
+    const target = qualityResolution(desired)
+    if (!target) return options[0]
+    const ranked = options.map((item, index) => ({ item, index, score: qualityResolution(item.label) }))
+      .filter((entry) => entry.score !== null)
+      .sort((left, right) => Math.abs(left.score - target) - Math.abs(right.score - target) || left.index - right.index)
+    return ranked.length ? ranked[0].item : options[0]
+  }
+
   async function resolveVideoOptions() {
     try {
       const result = await checked(() => invoke('client', 'getMedias', media.id))
@@ -1055,6 +1079,7 @@ if (typeof window !== 'undefined') (function () {
   async function startCurrentVideoUrl(isCurrent) {
     const url = selectedVideoUrl()
     if (!url) throw new Error(__i18nRuntime.t("copy.7214349ef0ab"))
+    state.video.currentUrl = url
     if (state.video.stopPromise) await state.video.stopPromise.catch(() => {})
     if (!isCurrent()) return null
     showVideoBusy(true)
@@ -1727,7 +1752,15 @@ if (typeof window !== 'undefined') (function () {
     if (!isCurrent()) return
     if (!options.length) throw new Error(__i18nRuntime.t("copy.420eca3f47e1"))
     state.video.qualityOptions = options
-    state.video.quality = options[0].key
+    let preferences = {}
+    try { const settings = await invoke('settings', 'get'); preferences = settings && (settings.preferences || settings.value && settings.value.preferences) || {} } catch {}
+    const selectedQuality = selectQualityOption(options, preferences.defaultQuality)
+    state.video.quality = selectedQuality ? selectedQuality.key : options[0].key
+    state.video.endPolicy = preferences.autoPlayNext === false ? 'pause' : 'list'
+    state.video.defaultSubtitle = String(preferences.defaultSubtitle || 'off')
+    state.video.subtitle.visible = state.video.defaultSubtitle !== 'off'
+    state.video.subtitle.preference = state.video.defaultSubtitle
+    updateSubtitleUi()
     updateQualitySelect()
     resetVideoCanvas()
     $('#empty').hidden = true
@@ -1810,6 +1843,17 @@ if (typeof window !== 'undefined') (function () {
     bindImageTools()
     bindVideoControls()
     bindSettingsPanel()
+    const external = $('#externalPlayerBtn')
+    if (external) external.onclick = async () => {
+      try { await checked(() => invoke('player', 'openExternal', 'mpv')) }
+      catch (error) {
+        const url = state.video.currentUrl || ''
+        if (url && window.pikpak && typeof window.pikpak.writeClipboard === 'function') {
+          await window.pikpak.writeClipboard(url).catch(() => {})
+        }
+        reportControlError(error.message || __i18nRuntime.t("copy.3e1facb3b12a"))
+      }
+    }
     document.addEventListener('pointermove', showVideoChrome)
     document.addEventListener('focusin', showVideoChrome)
     document.addEventListener('focusout', () => setTimeout(scheduleVideoChromeHide, 0))

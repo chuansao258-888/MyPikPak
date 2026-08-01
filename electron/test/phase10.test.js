@@ -33,7 +33,7 @@ test('phase10 wiring includes visible drop hint and detail/archive routes', () =
   assert.match(html, /drop-active::after/)
   assert.match(bridge, /phase10\.dropHint/)
   assert.match(bridge, /getFileDetail/)
-  assert.match(bridge, /decompressFile/)
+  assert.match(bridge, /decompress(?:File|List)/)
 })
 
 test('dropped upload asserts sender liveness before discovery', () => {

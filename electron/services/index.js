@@ -46,6 +46,10 @@ const OFFICIAL_PAGES = Object.freeze({
   userAgreement: 'https://mypikpak.com/policy/user-agreement',
   privacyPolicy: 'https://mypikpak.com/policy/privacy-policy',
   helpCenter: 'https://mypikpak.com/en-US/help-center/account/account_management',
+  feedback: 'https://mypikpak.com/feedback',
+  membership: 'https://mypikpak.com/drive/payment',
+  redeem: 'https://mypikpak.com/drive/redeem',
+  telegramBot: 'https://t.me/PikPakBot',
 })
 
 async function pickPath(kind) {
@@ -853,6 +857,15 @@ function buildServices(options = {}) {
       loadCloudSubtitle: bindResult((subtitleFileId, subtitleName, expectedMediaFileId) =>
         playerService.loadCloudSubtitle(subtitleFileId, subtitleName, expectedMediaFileId)),
       setSubtitleVisibility: bindResult((visible) => playerService.setSubtitleVisibility(visible)),
+      openExternal: bindResult(async (playerId) => {
+        const allowed = new Set(['mpv', 'vlc'])
+        if (!allowed.has(String(playerId || ''))) throw new Error('external player is unsupported')
+        const current = playerService.snapshot().current
+        if (!current || !current.fileId) throw new Error('no active media')
+        const url = await client.resolveFileUrl(current.fileId)
+        await openExternal(url)
+        return { opened: true, playerId: String(playerId) }
+      }),
       setSubtitlePosition: bindResult((position) => playerService.setSubtitlePosition(position)),
       setSubtitleScale: bindResult((scale) => playerService.setSubtitleScale(scale)),
       audioTracks: bindResult(() => playerService.audioTracks()),

@@ -655,5 +655,6 @@
   "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源",
   "phase11.localSource": "结果来自本地索引",
   "phase12.closePassword": "关闭密码", "phase12.copyManually": "请手动复制", "phase12.passwordClosed": "分享密码已关闭", "phase12.active": "有效", "phase12.expired": "已过期", "phase12.permanent": "永久", "phase12.copyPassword": "复制密码", "phase12.copyBoth": "复制链接和密码",
-  "phase13.title": "在线解压", "phase13.start": "开始解压", "phase13.started": "解压任务已创建", "phase13.error": "在线解压不可用"
+  "phase13.title": "在线解压", "phase13.start": "开始解压", "phase13.started": "解压任务已创建", "phase13.error": "在线解压不可用",
+  "phase14.open": "打开", "phase14.external": "外部播放器", "phase14.membership": "会员/订阅", "phase14.membershipDesc": "管理会员服务", "phase14.redeem": "兑换码", "phase14.redeemDesc": "管理兑换码", "phase14.feedback": "意见与反馈", "phase14.feedbackDesc": "向官方提交反馈", "phase14.telegram": "Telegram Bot", "phase14.telegramDesc": "打开官方 Telegram Bot"
 }
