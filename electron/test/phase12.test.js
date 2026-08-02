@@ -2,6 +2,19 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const test = require('node:test')
+const vm = require('node:vm')
+
+const bridgeSource = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js'), 'utf8')
+
+test('share expiry selector exposes one, seven, thirty, and permanent options', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8')
+  const start = html.indexOf('<select id="shExpire"')
+  const end = html.indexOf('</select>', start)
+  assert.ok(start >= 0 && end > start)
+  const selector = html.slice(start, end)
+  assert.deepEqual([...selector.matchAll(/<option\s+value="([^"]+)"/g)].map((match) => match[1]), ['1', '7', '30', '0'])
+  assert.match(selector, /value="7"\s+selected/)
+})
 
 test('share update disables password and share parser exposes lifecycle fields', () => {
   const helpers = require('../services/api/pikpak-helpers')
@@ -14,16 +27,69 @@ test('share update disables password and share parser exposes lifecycle fields',
   assert.match(epoch.shares[0].expireTime, /^2100-/)
 })
 
-test('share UI uses Main clipboard route and exposes expiry/password actions', () => {
-  const preload = fs.readFileSync(path.join(__dirname, '..', 'preload', 'index.js'), 'utf8')
-  const bridge = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js'), 'utf8')
-  const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8')
-  assert.match(preload, /writeClipboard/)
-  assert.match(bridge, /shareUpdate/)
-  assert.match(bridge, /writeClipboard/)
-  assert.match(bridge, /clipboardFailed/)
-  assert.match(bridge, /phase12\.active/)
-  assert.match(bridge, /phase12\.copyBoth/)
-  assert.match(bridge, /shareRequestGeneration/)
-  assert.match(html, /value="1".*value="7".*value="30".*value="0"/s)
+async function runShareCreation({ clipboard, response = { ok: true, value: { url: 'https://share.example/link' } } } = {}) {
+  const mutationStart = bridgeSource.indexOf('async function runMutation')
+  const mutationEnd = bridgeSource.indexOf('async function runBatchMutation', mutationStart)
+  const handlerStart = bridgeSource.indexOf("const shareCreate = $('#shCreate')")
+  const handlerEnd = bridgeSource.indexOf("$$('[data-selection-action]", handlerStart)
+  assert.ok(mutationStart >= 0 && mutationEnd > mutationStart && handlerStart >= 0 && handlerEnd > handlerStart)
+  const button = { onclick: null }
+  const fields = {
+    '#shCreate': button,
+    '#shPass': { value: '' },
+    '#shExpire': { value: '7' },
+  }
+  const events = []
+  const context = {
+    module: { exports: {} }, Promise, Error,
+    window: clipboard === undefined ? { pikpak: {} } : { pikpak: { writeClipboard: clipboard } },
+    $: (selector) => fields[selector] || null,
+    $$: () => [],
+    selectedItems: () => [{ id: 'file-1' }],
+    closeDialogs: () => events.push(['close']),
+    setBusy: (busy) => events.push(['busy', busy]),
+    loadSearchIndexStatus: () => events.push(['index']),
+    loadShares: async () => events.push(['reload']),
+    toast: (message, success = true) => events.push(['toast', message, success]),
+    invoke: async () => response,
+    checked: async (call) => {
+      const result = await call()
+      if (!result || !result.ok) throw new Error((result && result.reason) || 'request failed')
+      return result.value
+    },
+    __i18nRuntime: { t: (key) => ({
+      'phase12.copyManually': '请手动复制',
+      'copy.f357b70b0452': '分享已创建',
+    }[key] || key) },
+  }
+  vm.runInNewContext(
+    `${bridgeSource.slice(mutationStart, mutationEnd)}\nfunction bindShare() { ${bridgeSource.slice(handlerStart, handlerEnd)} }\nmodule.exports = { bindShare }`,
+    context
+  )
+  context.module.exports.bindShare()
+  await button.onclick()
+  await new Promise((resolve) => setImmediate(resolve))
+  return events
+}
+
+test('share creation turns clipboard false, throw, and missing bridge into manual-copy failure', async () => {
+  for (const clipboard of [
+    async () => ({ ok: false }),
+    async () => { throw new Error('clipboard unavailable') },
+    undefined,
+  ]) {
+    const events = await runShareCreation({ clipboard })
+    assert.equal(events.filter((event) => event[0] === 'reload').length, 1)
+    assert.equal(events.filter((event) => event[0] === 'toast' && event[1] === '请手动复制' && event[2] === false).length, 1)
+    assert.equal(events.some((event) => event[0] === 'toast' && event[1] === '分享已创建' && event[2] === true), false)
+  }
+})
+
+test('share creation reports one success when clipboard succeeds and tolerates missing value', async () => {
+  const successEvents = await runShareCreation({ clipboard: async () => ({ ok: true }) })
+  assert.equal(successEvents.filter((event) => event[0] === 'toast' && event[1] === '分享已创建' && event[2] === true).length, 1)
+  assert.equal(successEvents.some((event) => event[0] === 'toast' && event[1] === '请手动复制'), false)
+
+  const missingValueEvents = await runShareCreation({ clipboard: async () => ({ ok: false }), response: { ok: true } })
+  assert.equal(missingValueEvents.filter((event) => event[0] === 'toast').length, 1)
 })

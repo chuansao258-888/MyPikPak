@@ -2,6 +2,48 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const test = require('node:test')
+const vm = require('node:vm')
+
+const bridgeSource = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js'), 'utf8')
+
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+function loadOpenFileHarness(responseFor) {
+  const start = bridgeSource.indexOf('  function openFile(file) {')
+  const end = bridgeSource.indexOf('  async function showFileDetails', start)
+  assert.ok(start >= 0 && end > start)
+  const nodes = {
+    '#decompressEntries': { innerHTML: '' },
+    '#decompressStatus': { textContent: '' },
+    '#decompressStart': { onclick: null },
+  }
+  const selected = [{ dataset: { decompressIndex: '0' } }]
+  const calls = []
+  const dialogs = []
+  const queues = []
+  const toasts = []
+  const context = {
+    module: { exports: {} }, Promise, Error, AbortController,
+    state: { mode: 'files', parentId: 'destination', decompressGeneration: 0, decompressController: null, decompressRequestId: '' },
+    $: (selector) => nodes[selector] || null,
+    $$: (selector) => selector === '[data-decompress-index]:checked' ? selected : [],
+    invoke: async (scope, method, ...args) => {
+      calls.push([scope, method, ...args])
+      return typeof responseFor === 'function' ? responseFor(scope, method, ...args) : responseFor
+    },
+    isFolder: (file) => file.kind === 'drive#folder',
+    isImage: () => false,
+    isVideo: () => false,
+    isArchive: (file) => /\.zip$/i.test(file.name),
+    queueDownload: (file) => queues.push(file),
+    openDialog: (id) => dialogs.push(id),
+    toast: (message, success = true) => toasts.push([message, success]),
+    esc: (value) => String(value),
+    __i18nRuntime: { t: (key) => key },
+  }
+  vm.runInNewContext(`${bridgeSource.slice(start, end)}\nmodule.exports = { openFile }`, context)
+  return { ...context.module.exports, nodes, calls, dialogs, queues, toasts, state: context.state }
+}
 
 test('decompress request shapes and parsers are bounded DTOs', () => {
   const h = require('../services/api/pikpak-helpers')
@@ -13,17 +55,70 @@ test('decompress request shapes and parsers are bounded DTOs', () => {
   assert.deepEqual(progress.value, { state: 'RUNNING', percent: 0.5, error: '' })
 })
 
-test('archive route has unsupported fallback and bounded entry selection UI', () => {
-  const bridge = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js'), 'utf8')
-  assert.match(bridge, /decompressList/)
-  assert.match(bridge, /phase10\.archiveDownload/)
-  assert.match(bridge, /data-decompress-index/)
-  assert.match(bridge, /AbortController/)
-  assert.match(bridge, /decompressGeneration/)
-  assert.match(bridge, /decompressProgress/)
-  assert.match(bridge, /decompressCancel/)
-  const services = fs.readFileSync(path.join(__dirname, '..', 'services', 'index.js'), 'utf8')
-  assert.match(services, /decompressRequests\.values\(\)/)
+test('archive opening executes list, selection, start, and progress routes', async () => {
+  const harness = loadOpenFileHarness((_scope, method) => {
+    if (method === 'decompressList') return { ok: true, value: { entries: [{ index: 0, name: 'a.txt' }, { index: 1, name: 'b.txt' }] } }
+    if (method === 'decompressStart') return { ok: true, value: { taskId: 'task-1' } }
+    if (method === 'decompressProgress') return { ok: true, value: { state: 'COMPLETE', percent: 1 } }
+    throw new Error(`unexpected ${method}`)
+  })
+  await harness.openFile({ id: 'archive-1', name: 'archive.zip', kind: 'drive#file' })
+  await tick()
+  assert.deepEqual(harness.dialogs, ['dlg-decompress'])
+  assert.match(harness.nodes['#decompressEntries'].innerHTML, /data-decompress-index="0"/)
+  await harness.nodes['#decompressStart'].onclick()
+  assert.deepEqual(harness.calls.map((call) => call.slice(0, 2)), [
+    ['cloud', 'decompressList'], ['cloud', 'decompressStart'], ['cloud', 'decompressProgress'],
+  ])
+  assert.deepEqual(harness.calls[1].slice(2), ['archive-1', [0], 'destination'])
+  assert.deepEqual(harness.toasts, [['phase13.started', true]])
+})
+
+test('unsupported archive opening falls back to download and never opens a half dialog', async () => {
+  const harness = loadOpenFileHarness(() => ({ ok: false, reason: 'decompress_unsupported' }))
+  await harness.openFile({ id: 'archive-2', name: 'archive.zip', kind: 'drive#file' })
+  await tick()
+  assert.deepEqual(harness.dialogs, [])
+  assert.deepEqual(harness.queues.map((file) => file.id), ['archive-2'])
+  assert.deepEqual(harness.toasts, [['phase10.archiveDownload', true]])
+})
+
+test('stale archive list responses are discarded by the generation guard', async () => {
+  const pending = []
+  const harness = loadOpenFileHarness((_scope, method) => method === 'decompressList'
+    ? new Promise((resolve) => pending.push(resolve))
+    : { ok: false })
+  const file = { id: 'archive', name: 'archive.zip', kind: 'drive#file' }
+  await harness.openFile(file)
+  await harness.openFile(file)
+  pending[1]({ ok: true, value: { entries: [] } })
+  await tick()
+  pending[0]({ ok: true, value: { entries: [] } })
+  await tick()
+  assert.equal(harness.dialogs.length, 1)
+})
+
+test('closing the decompression dialog aborts the local request and sends cancel', () => {
+  const start = bridgeSource.indexOf(' function closeDialogs()')
+  const end = bridgeSource.indexOf('  // Every destructive action', start)
+  assert.ok(start >= 0 && end > start)
+  let aborted = 0
+  const cancelled = []
+  const overlays = [{ classList: { remove: () => {} } }]
+  const context = {
+    module: { exports: {} },
+    confirmController: { isPending: () => false },
+    downloadConfirmPending: null,
+    state: { decompressGeneration: 3, decompressRequestId: 'req-1', decompressController: { abort: () => { aborted += 1 } } },
+    settleDownloadConfirmation: () => assert.fail('download confirmation should not be touched'),
+    invoke: (...args) => { cancelled.push(args); return Promise.resolve({ ok: true }) },
+    $$: (selector) => selector === '.overlay' ? overlays : [],
+  }
+  vm.runInNewContext(`${bridgeSource.slice(start, end)}\nmodule.exports = { closeDialogs }`, context)
+  context.module.exports.closeDialogs()
+  assert.equal(aborted, 1)
+  assert.deepEqual(cancelled, [['cloud', 'decompressCancel', 'req-1']])
+  assert.equal(context.state.decompressController, null)
 })
 
 test('decompress poll stops at terminal state and enforces budget', async () => {

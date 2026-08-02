@@ -4015,10 +4015,13 @@
         const link = share && (share.url || share.shareUrl || '')
         const text = link ? `${link}${pass ? `\n${pass}` : ''}` : ''
         if (!text) return result
-        const copied = window.pikpak && typeof window.pikpak.writeClipboard === 'function'
-          ? await window.pikpak.writeClipboard(text)
-          : { ok: false }
-        return copied && copied.ok ? result : { ...(result || {}), clipboardFailed: true }
+        let copied = { ok: false }
+        if (window.pikpak && typeof window.pikpak.writeClipboard === 'function') {
+          try { copied = await window.pikpak.writeClipboard(text) } catch (_) {}
+        }
+        if (copied && copied.ok) return result
+        const shareValue = result && result.value && typeof result.value === 'object' ? result.value : {}
+        return { ...(result || {}), value: { ...shareValue, clipboardFailed: true } }
       }, loadShares, __i18nRuntime.t("copy.f357b70b0452"))
     }
     $$('[data-selection-action]').forEach((button) => {
