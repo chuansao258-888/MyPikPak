@@ -122,7 +122,7 @@ const FIELD_REGISTRY = Object.freeze({
   T5: Object.freeze(['entries', 'entries[*].path', 'entries[*].kind', 'task_id', 'state', 'percent', 'error_code', 'error']),
   T6: Object.freeze(['file_id', 'task_id', 'state', 'params', 'from', 'bt_subfolder_filter', 'error_code']),
   T7: Object.freeze(['id', 'name', 'size', 'mime_type', 'kind', 'parent_id', 'created_time', 'modified_time', 'source', 'error_code']),
-  T8: Object.freeze(['status', 'headers.x_ratelimit_limit', 'headers.x_ratelimit_remaining', 'headers.x_ratelimit_reset', 'id', 'tag_name', 'published_at', 'html_url']),
+  T8: Object.freeze(['status', 'headers.x_ratelimit_limit', 'headers.x_ratelimit_remaining', 'headers.x_ratelimit_reset', '[*].id', '[*].tag_name', '[*].published_at', '[*].html_url']),
 })
 
 const EXPECTED_FIELDS = Object.freeze({
@@ -132,7 +132,7 @@ const EXPECTED_FIELDS = Object.freeze({
   'T3-C3': ['share_id', 'share_code'], 'T4-C1': ['status'],
   'T5-C1': ['entries'], 'T5-C2': ['task_id'], 'T5-C3': ['state'],
   'T6-C1': ['task_id', 'file_id'], 'T6-C2': ['task_id', 'file_id'],
-  'T7-C1': ['id'], 'T8-C1': [],
+  'T7-C1': ['id'], 'T8-C1': ['[*].tag_name', '[*].html_url'],
 })
 
 const ERROR_KINDS = new Set([
@@ -476,19 +476,37 @@ function sanitizerRegistry(targetId) {
   return new Set(FIELD_REGISTRY[targetId] || [])
 }
 
+function projectT8Body(body) {
+  if (!Array.isArray(body)) return []
+  return body.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return {}
+    const projected = {}
+    for (const key of ['id', 'tag_name', 'published_at', 'html_url']) {
+      if (Object.prototype.hasOwnProperty.call(item, key)) projected[key] = item[key]
+    }
+    return projected
+  })
+}
+
 function sanitizeObservation({ candidateId, targetId, status = 0, errorKind = 'NONE', body = null, headers = null, accountContext = 'UNKNOWN', expectedFields = [] } = {}) {
   const registry = sanitizerRegistry(targetId)
   const safeContext = ACCOUNT_CONTEXTS.includes(accountContext) ? accountContext : 'UNKNOWN'
   const parsedStatus = Number.isInteger(Number(status)) && Number(status) >= 0 ? Number(status) : 0
-  const actual = targetId === 'T8' && headers
-    ? { ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}), headers: { x_ratelimit_limit: headers.limit, x_ratelimit_remaining: headers.remaining, x_ratelimit_reset: headers.reset } }
-    : body
+  let actual = body
+  if (targetId === 'T8') {
+    actual = projectT8Body(body)
+    Object.defineProperty(actual, 'headers', {
+      value: { x_ratelimit_limit: headers && headers.limit, x_ratelimit_remaining: headers && headers.remaining, x_ratelimit_reset: headers && headers.reset },
+      enumerable: false,
+      configurable: false,
+      writable: false,
+    })
+  }
   const paths = observedPaths(actual)
   // Empty responses are valid for status-only/error observations. Any path
   // that is present must be statically registered; the path itself is never
   // copied into an error message.
   const unknown = paths.some((candidatePath) => {
-    if (candidatePath === '[*]' && targetId === 'T8') return false
     return !registry.has(candidatePath)
   })
   const finalError = unknown ? 'SCHEMA_UNEXPECTED_PATH' : (ERROR_KINDS.has(errorKind) ? errorKind : 'UNKNOWN')

@@ -8,7 +8,8 @@ const crypto = require('node:crypto')
 const { DownloadJob } = require('./download-job')
 const { UploadJob } = require('./upload-job')
 const { SpeedSampler } = require('./speed-sampler')
-const { normalizeDownloadConcurrency } = require('./transfer-policy')
+const { normalizeDownloadConcurrency, normalizeDownloadSpeedLimit, downloadSpeedBytesPerSecond } = require('./transfer-policy')
+const { RateLimiter } = require('./rate-limiter')
 
 const State = Object.freeze({
   Queued: 'queued',
@@ -84,6 +85,7 @@ class TransferManager extends EventEmitter {
     super()
     this.maxConcurrent = Math.max(1, Number(options.maxConcurrent) || 5)
     this.downloadConcurrency = normalizeDownloadConcurrency(options.downloadConcurrency)
+    this.downloadSpeedLimit = normalizeDownloadSpeedLimit(options.downloadSpeedLimit)
     this.downloadDirectory = options.downloadDirectory || ''
     this.dataTransport = options.dataTransport || null
     this.requestUploadProbe = options.requestUploadProbe || null
@@ -97,6 +99,11 @@ class TransferManager extends EventEmitter {
     this.clock = typeof options.clock === 'function' ? options.clock : undefined
     this.schedule = typeof options.setTimeout === 'function' ? options.setTimeout : setTimeout
     this.cancelSchedule = typeof options.clearTimeout === 'function' ? options.clearTimeout : clearTimeout
+    this.rateLimiter = options.rateLimiter || new RateLimiter(downloadSpeedBytesPerSecond(this.downloadSpeedLimit), {
+      clock: this.clock,
+      scheduler: this.schedule,
+      cancelScheduler: this.cancelSchedule,
+    })
     this.progressIntervalMs = Math.max(1, Number(options.progressIntervalMs) || 100)
     this.removeQuiesceTimeoutMs = Math.max(1, Number(options.removeQuiesceTimeoutMs) || 5000)
     this.unlinkFile = typeof options.unlinkFile === 'function' ? options.unlinkFile : fs.unlinkSync
@@ -218,6 +225,7 @@ class TransferManager extends EventEmitter {
       resolveUrl: this.resolveDownloadUrl,
       stagingPath: writePath,
       finalPath: stagingPath ? entry.destPath : '',
+      rateLimiter: this.rateLimiter,
     })
   }
 
@@ -360,6 +368,17 @@ class TransferManager extends EventEmitter {
     return next
   }
 
+  setDownloadSpeedLimit(value) {
+    const next = normalizeDownloadSpeedLimit(value)
+    if (next === this.downloadSpeedLimit) return next
+    this.downloadSpeedLimit = next
+    if (this.rateLimiter && typeof this.rateLimiter.setRate === 'function') {
+      this.rateLimiter.setRate(downloadSpeedBytesPerSecond(next))
+    }
+    this.emit('downloadSpeedLimitChanged', next)
+    return next
+  }
+
   activeCount() {
     return this.entries.filter((entry) => entry.snapshot.state === State.Running).length
   }
@@ -491,6 +510,7 @@ class TransferManager extends EventEmitter {
       resolveUrl: this.resolveDownloadUrl,
       stagingPath: stagingPath || writePath,
       finalPath: stagingPath ? destPath : '',
+      rateLimiter: this.rateLimiter,
     })
     return this.enqueueDownload(job, safeFileName(name))
   }
@@ -926,6 +946,7 @@ class TransferManager extends EventEmitter {
     for (const id of [...this.pendingProgress.keys()]) this._cancelPendingProgress(id)
     if (this.shutdownPromise) return this.shutdownPromise
     this.shutdownPromise = (async () => {
+      if (this.rateLimiter && typeof this.rateLimiter.dispose === 'function') this.rateLimiter.dispose()
       try { await this.readyPromise } catch {}
       if (this.store && typeof this.store.drain === 'function') await this.store.drain()
     })()

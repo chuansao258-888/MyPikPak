@@ -565,8 +565,6 @@
   "copy.48e54efb276e": "全局下载限速",
   "copy.8b528e8570d4": "当前版本尚未实现，已保存的设置不会生效",
   "copy.bd15b2e133d5": "当前不可用",
-  "copy.cff5d407d825": "仅限速 Wi-Fi 环境",
-  "copy.3c398adac7a0": "限速功能实现前不可用",
   "copy.bafd1fb4224f": "视频默认画质、字幕与播放体验。",
   "copy.6e16df353bcf": "默认画质",
   "copy.f7fe73be8e3f": "受文件实际清晰度限制",
@@ -655,6 +653,7 @@
   "phase10.name": "名称", "phase10.size": "大小", "phase10.type": "类型", "phase10.created": "创建时间", "phase10.modified": "修改时间", "phase10.location": "位置", "phase10.source": "来源",
   "phase11.localSource": "结果来自本地索引",
   "phase12.closePassword": "关闭密码", "phase12.copyManually": "请手动复制", "phase12.passwordClosed": "分享密码已关闭", "phase12.active": "有效", "phase12.expired": "已过期", "phase12.permanent": "永久", "phase12.copyPassword": "复制密码", "phase12.copyBoth": "复制链接和密码",
+  "phase15.customExpire": "自定义天数", "phase15.invalidExpire": "请输入 1 到 365 的整数天数", "phase15.phraseInput": "输入分享码", "phase15.phraseQuery": "查询分享码", "phase15.phraseCreate": "生成分享码", "phase15.phraseCopy": "复制分享码", "phase15.phraseReady": "分享码已生成", "phase15.phraseUnsupported": "分享码功能不可用",
   "phase13.title": "在线解压", "phase13.start": "开始解压", "phase13.started": "解压任务已创建", "phase13.error": "在线解压不可用",
   "phase14.open": "打开", "phase14.external": "外部播放器", "phase14.membership": "会员/订阅", "phase14.membershipDesc": "管理会员服务", "phase14.redeem": "兑换码", "phase14.redeemDesc": "兑换官方兑换码", "phase14.feedback": "意见与反馈", "phase14.feedbackDesc": "向官方提交反馈", "phase14.telegram": "Telegram Bot", "phase14.telegramDesc": "打开官方 Telegram Bot"
 }

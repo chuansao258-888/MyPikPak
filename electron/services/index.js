@@ -16,7 +16,7 @@ const { PlaybackHistoryStore } = require('./persistence/playback-history-store')
 const { SearchHistoryStore } = require('./persistence/search-history-store')
 const { GlobalFileIndexer, accountScopeFromAccessToken } = require('./search/global-file-indexer')
 const { TransferManager } = require('./transfers/transfer-manager')
-const { normalizeDownloadConcurrency } = require('./transfers/transfer-policy')
+const { normalizeDownloadConcurrency, normalizeDownloadSpeedLimit } = require('./transfers/transfer-policy')
 const { UploadSelectionCoordinator } = require('./transfers/upload-selection-coordinator')
 const { PlayerService } = require('./player/player-service')
 const { CloudSubtitleLoader } = require('./player/cloud-subtitle-loader')
@@ -189,6 +189,7 @@ function buildServices(options = {}) {
     store: options.transferStore || new TransferStore(),
     stagingDirectory: path.join(appDataRoot(), 'transfer-staging'),
     getAccountScope: () => accountScopeFromAccessToken(auth.accessToken),
+    downloadSpeedLimit: initialPreferences.downloadSpeedLimit,
   })
   if (typeof transferManager.initialize === 'function') {
     try {
@@ -390,6 +391,12 @@ function buildServices(options = {}) {
       if (typeof options.applyRuntimePreference === 'function') options.applyRuntimePreference(key, !!value)
       return
     }
+    if (key === 'downloadSpeedLimit') {
+      const normalized = normalizeDownloadSpeedLimit(value)
+      if (typeof transferManager.setDownloadSpeedLimit === 'function') transferManager.setDownloadSpeedLimit(normalized)
+      if (typeof options.applyRuntimePreference === 'function') options.applyRuntimePreference(key, normalized)
+      return
+    }
     if (key !== 'autoStart' && key !== 'theme') return
     if (typeof options.applyRuntimePreference === 'function') {
       options.applyRuntimePreference(key, value)
@@ -475,6 +482,9 @@ function buildServices(options = {}) {
     applyRuntimePreference('theme', initialPreferences.theme)
   }
   applyRuntimePreference('downloadConcurrency', initialPreferences.downloadConcurrency)
+  if (initialPreferences.downloadSpeedLimit && initialPreferences.downloadSpeedLimit !== 'none') {
+    applyRuntimePreference('downloadSpeedLimit', initialPreferences.downloadSpeedLimit)
+  }
   if (Object.prototype.hasOwnProperty.call(initialPreferences, 'magnetHandler')) {
     applyRuntimePreference('magnetHandler', initialPreferences.magnetHandler)
   }
@@ -604,6 +614,8 @@ function buildServices(options = {}) {
       batchUntrash: bindResult((ids) => mutateBatch(ids, () => client.batchUntrash(ids))),
       batchDelete: bindResult((ids) => mutateBatch(ids, () => client.batchDelete(ids))),
       shareCreate: bindResult((fileIds, passCode, expireDays) => client.shareCreate(fileIds, passCode, expireDays)),
+      phraseQuery: bindResult((shareCode) => client.phraseQuery(shareCode)),
+      phraseCreate: bindResult((fileIds, expireDays) => client.phraseCreate(fileIds, expireDays)),
       shareList: bindResult(() => client.shareList()),
       shareBatchDelete: bindResult((ids) => client.shareBatchDelete(ids)),
       shareUpdate: bindResult((shareId, passCode) => client.shareUpdate(shareId, passCode)),
@@ -628,7 +640,6 @@ function buildServices(options = {}) {
         // Truthy values such as the string "false" must never widen it.
         offlineTasks.deleteTask(taskId, { deleteFiles: !!(options && options.deleteCloudFile === true) })),
       clearTasks: bindResult(() => offlineTasks.clearTasks()),
-      decompressFile: bindResult(async () => ({ ok: false, code: 'decompress_unsupported', reason: 'online decompression is not available' })),
       decompressList: bindResult((fileId, entryPath) => client.decompressList(fileId, entryPath)),
       decompressStart: bindResult((fileId, indexes, destParentId) => client.decompressStart(fileId, indexes, destParentId)),
       decompressProgress: bindResult(async (taskId, requestId) => {

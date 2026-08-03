@@ -554,6 +554,30 @@ constructor(auth, store, options = {}) {
     const raw = await this._driveMutation('shareCreate', helpers.buildShareCreateRequest(fileIds, passCode, expireDays))
     return helpers.parseShareCreateResponse(raw)
   }
+  async phraseQuery(shareCode) {
+    let raw
+    try {
+      raw = await this._driveGet('phraseQuery', helpers.buildPhraseQueryRequest(shareCode), 'GET:/phrase/v1/content/list')
+    } catch (error) {
+      if (error && (error.status === 404 || error.status === 405)) throw clientError('phrase endpoint unsupported', 'phrase_unsupported')
+      throw error
+    }
+    const parsed = helpers.parsePhraseShareResponse(raw)
+    if (!parsed.ok) throw clientError('phrase response contract unsupported', 'phrase_contract_unsupported')
+    return parsed
+  }
+  async phraseCreate(fileIds, expireDays) {
+    let raw
+    try {
+      raw = await this._driveMutation('phraseCreate', helpers.buildPhraseCreateRequest(fileIds, expireDays))
+    } catch (error) {
+      if (error && (error.status === 404 || error.status === 405)) throw clientError('phrase endpoint unsupported', 'phrase_unsupported')
+      throw error
+    }
+    const parsed = helpers.parsePhraseShareResponse(raw)
+    if (!parsed.ok) throw clientError('phrase response contract unsupported', 'phrase_contract_unsupported')
+    return parsed
+  }
   async shareList() {
     try {
       return await this._shareListFromEndpoint(false)

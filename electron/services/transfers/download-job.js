@@ -128,6 +128,7 @@ class DownloadJob extends EventEmitter {
     this.stagingPath = options.stagingPath || destPath
     this.finalPath = options.finalPath || ''
     this.transport = options.transport || null
+    this.rateLimiter = options.rateLimiter || null
     this.openFile = typeof options.openFile === 'function' ? options.openFile : fs.promises.open.bind(fs.promises)
     this.makeDirectory = typeof options.makeDirectory === 'function'
       ? options.makeDirectory
@@ -316,6 +317,9 @@ class DownloadJob extends EventEmitter {
           await this._writeAll(handle, chunk, this.done)
           received += chunk.length
           this.done += chunk.length
+          if (this.rateLimiter && this.rateLimiter.rate !== 'none') {
+            await this.rateLimiter.acquire(chunk.length, controller.signal)
+          }
           if (controller.signal.aborted || this.paused || this.canceled) throw abortError()
           this.emit('progress', this.done, this.total, attempt)
         }

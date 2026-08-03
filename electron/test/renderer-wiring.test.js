@@ -181,12 +181,12 @@ test('settings.html persists preferences and settings actions through IPC', () =
   assert.match(html, /data-unavailable/)
 })
 
-test('unimplemented download throttling settings are visibly unavailable', () => {
+test('download speed limit is available and Wi-Fi-only throttling is removed', () => {
   const html = read('settings.html')
-  assert.match(html, /data-setting="downloadSpeedLimit" disabled aria-disabled="true"/)
-  assert.match(html, /data-setting="downloadLimitOnWifiOnly" disabled aria-disabled="true"/)
+  assert.match(html, /data-setting="downloadSpeedLimit"(?![^>]*disabled)/)
+  assert.doesNotMatch(html, /downloadLimitOnWifiOnly/)
   assert.match(html, /data-setting="downloadSpeedLimit"[\s\S]*data-i18n/)
-  assert.match(html, /data-setting="downloadLimitOnWifiOnly"[\s\S]*data-i18n/)
+  assert.match(html, /value="none"[\s\S]*value="1m"[\s\S]*value="5m"[\s\S]*value="10m"/)
 })
 
 test('transfer renderer subscribes before snapshot and updates keyed rows from deltas', () => {

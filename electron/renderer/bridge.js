@@ -78,6 +78,8 @@
     fileRequestGeneration: 0,
     filePageInFlight: '',
     shareRequestGeneration: 0,
+    phraseSupport: true,
+    phraseCode: '',
     sortOrder: 'modifiedDesc',
     serverSortSupport: new Map(),
     sortFallbackNotified: new Set(),
@@ -3284,6 +3286,33 @@
     }
   }
 
+  function setPhraseSupport(available) {
+    state.phraseSupport = available
+    const tools = $('#phraseTools')
+    if (tools) tools.hidden = !available
+  }
+
+  function rememberPhraseCapability(result) {
+    const code = String(result && result.code || '')
+    if (code === 'phrase_unsupported' || code === 'phrase_contract_unsupported') {
+      setPhraseSupport(false)
+      toast(__i18nRuntime.t("phase15.phraseUnsupported"), false)
+      return true
+    }
+    return false
+  }
+
+  async function copyPhraseCode(code) {
+    const value = String(code || '').trim()
+    if (!value) return
+    try {
+      const result = window.pikpak && typeof window.pikpak.writeClipboard === 'function'
+        ? await window.pikpak.writeClipboard(value)
+        : { ok: false }
+      toast(result && result.ok === false ? __i18nRuntime.t("phase12.copyManually") : __i18nRuntime.t("phase15.phraseReady"), !(result && result.ok === false))
+    } catch { toast(__i18nRuntime.t("phase12.copyManually"), false) }
+  }
+
   function toggleSaveShareBtn(show) {
     const btn = $('#saveShareBtn')
     if (!btn) return
@@ -4003,11 +4032,24 @@
       if (e.key === 'Enter') saveRename && saveRename.click()
     }
     const shareCreate = $('#shCreate')
+    const shareExpire = $('#shExpire')
+    const shareExpireCustom = $('#shExpireCustom')
+    if (shareExpire) shareExpire.onchange = () => {
+      if (shareExpireCustom) shareExpireCustom.hidden = shareExpire.value !== 'custom'
+    }
     if (shareCreate) shareCreate.onclick = () => {
       const files = selectedItems()
       if (!files.length) return
       const pass = ($('#shPass') && $('#shPass').value.trim()) || ''
-      const days = Number(($('#shExpire') && $('#shExpire').value) || 7)
+      let days = Number((shareExpire && shareExpire.value) || 7)
+      if (shareExpire && shareExpire.value === 'custom') {
+        const raw = shareExpireCustom && String(shareExpireCustom.value || '').trim()
+        if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 365) {
+          toast(__i18nRuntime.t("phase15.invalidExpire"), false)
+          return
+        }
+        days = Number(raw)
+      }
       closeDialogs()
       runMutation(async () => {
         const result = await invoke('client', 'shareCreate', files.map((file) => file.id), pass, days)
@@ -4085,6 +4127,43 @@
       }
       openSharedContent(shareInput)
     }
+    const phraseTools = $('#phraseTools')
+    const phraseInput = $('#phraseInput')
+    const phraseCode = $('#phraseCode')
+    const phraseCopy = $('#phraseCopy')
+    if (phraseTools) phraseTools.hidden = !state.phraseSupport
+    const phraseQuery = $('#phraseQuery')
+    if (phraseQuery) phraseQuery.onclick = async () => {
+      const code = phraseInput && String(phraseInput.value || '').trim()
+      if (!code) return
+      const result = await invoke('client', 'phraseQuery', code)
+      if (!result || !result.ok) {
+        if (!rememberPhraseCapability(result)) toast((result && result.reason) || __i18nRuntime.t("copy.66c13ddf3dce"), false)
+        return
+      }
+      const value = result.value || {}
+      state.phraseCode = String(value.shareCode || '')
+      if (phraseCode) { phraseCode.hidden = !state.phraseCode; phraseCode.textContent = state.phraseCode }
+      if (phraseCopy) phraseCopy.hidden = !state.phraseCode
+      toast(__i18nRuntime.t("phase15.phraseReady"), true)
+    }
+    const phraseCreate = $('#phraseCreate')
+    if (phraseCreate) phraseCreate.onclick = async () => {
+      const files = selectedItems()
+      if (!files.length) return
+      const result = await invoke('client', 'phraseCreate', files.map((file) => file.id), 7)
+      if (!result || !result.ok) {
+        if (!rememberPhraseCapability(result)) toast((result && result.reason) || __i18nRuntime.t("copy.66c13ddf3dce"), false)
+        return
+      }
+      const value = result.value || {}
+      state.phraseCode = String(value.shareCode || '')
+      if (phraseInput) phraseInput.value = state.phraseCode
+      if (phraseCode) { phraseCode.hidden = !state.phraseCode; phraseCode.textContent = state.phraseCode }
+      if (phraseCopy) phraseCopy.hidden = !state.phraseCode
+      await copyPhraseCode(state.phraseCode)
+    }
+    if (phraseCopy) phraseCopy.onclick = () => copyPhraseCode(state.phraseCode)
     const saveShare = $('#saveShareBtn')
     if (saveShare) saveShare.onclick = async () => {
       const opened = state.openedShare

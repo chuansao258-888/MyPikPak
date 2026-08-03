@@ -396,13 +396,33 @@ test('T8 read-only request uses the isolated GitHub adapter without PikPak crede
     const output = []
     const code = await verifier.main(['--read-only', '--candidate', 'T8-C1'], {
       protectedRoot: root,
-      fetchImpl: async () => { calls += 1; return response(200, []) },
+      fetchImpl: async () => { calls += 1; return response(200, [{ id: 'r1', tag_name: 'v1.0.0', published_at: '2026-01-01', html_url: 'https://github.com/example/release' }], { 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '59', 'x-ratelimit-reset': '123' }) },
       stdout: { log: (line) => output.push(line) },
     })
     assert.equal(code, 0)
     assert.equal(calls, 1)
     assert.match(output.join('\n'), /target=T8 outcome=SUPPORTED/)
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('T8 sanitizer safely projects real release extras and requires registered fields', () => {
+  const full = verifier.normalizeResult(
+    verifier.MANIFEST.find((item) => item.candidateId === 'T8-C1'),
+    { status: 200, body: [{ id: 'r1', tag_name: 'v1.0.0', published_at: '2026-01-01', html_url: 'https://github.com/example/release', assets: [{ name: 'secret.zip' }], author: { login: 'private' }, body: 'provider text' }, { id: 'r2', tag_name: 'v0.9.0', published_at: '2025-01-01', html_url: 'https://github.com/example/old' }], headers: { limit: '60', remaining: '59', reset: '123' } },
+    null,
+  )
+  assert.equal(full.outcome, 'SUPPORTED')
+  assert.equal(full.evidence.observation.errorKind, 'NONE')
+  assert.doesNotMatch(JSON.stringify(full.evidence), /secret\.zip|provider text|private/)
+
+  for (const body of [[{ id: 'r1', published_at: '2026-01-01', html_url: 'https://github.com/example/release' }], []]) {
+    const missing = verifier.normalizeResult(
+      verifier.MANIFEST.find((item) => item.candidateId === 'T8-C1'),
+      { status: 200, body, headers: { limit: '60', remaining: '59', reset: '123' } },
+      null,
+    )
+    assert.equal(missing.outcome, 'BLOCKED_RETRY')
+  }
 })
 
 test('budget parser and tracker enforce request, poll, and elapsed limits', () => {

@@ -706,6 +706,57 @@ function buildShareSaveRequest(shareId, passCode, fileIds, destId) {
   return buildJsonMutation('/drive/v1/share/restore', body)
 }
 
+function buildPhraseQueryRequest(shareCode) {
+  const u = new URL(`https://${ec.driveHost()}/phrase/v1/content/list`)
+  u.searchParams.set('type', 'share')
+  u.searchParams.set('phrase', String(shareCode || '').trim())
+  return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
+}
+
+function buildPhraseInfoRequest(shareId) {
+  const u = new URL(`https://${ec.driveHost()}/phrase/v1/content/info/share`)
+  u.searchParams.set('id', String(shareId || '').trim())
+  return { url: u.toString(), headers: { Accept: 'application/json' }, method: 'GET' }
+}
+
+function buildPhraseCreateRequest(fileIds, expireDays) {
+  return buildJsonMutation('/phrase/v1/content/share', {
+    type: 'share', file_ids: Array.isArray(fileIds) ? fileIds.map((id) => String(id || '').trim()).filter(Boolean) : [], expiration_days: expireDays,
+  })
+}
+
+function buildPhraseUpdateRequest(shareId, expireDays, passCode = '') {
+  return buildJsonMutation('/phrase/v1/content/share', {
+    type: 'share', share_id: String(shareId || '').trim(), expiration_days: expireDays, pass_code: String(passCode || ''),
+  }, 'PATCH')
+}
+
+function phrasePayload(raw) {
+  let doc
+  try { doc = JSON.parse(raw) } catch { return null }
+  if (!doc || typeof doc !== 'object') return null
+  const root = doc.data && typeof doc.data === 'object' && !Array.isArray(doc.data) ? doc.data : doc
+  const row = Array.isArray(root.items) ? root.items[0] : (Array.isArray(root.list) ? root.list[0] : root)
+  return row && typeof row === 'object' && !Array.isArray(row) ? row : null
+}
+
+function parsePhraseShareResponse(raw) {
+  const row = phrasePayload(raw)
+  if (!row) return { ok: false, error: 'phrase response malformed' }
+  const shareId = firstString(row, ['share_id', 'shareId', 'id'])
+  const shareCode = firstString(row, ['share_code', 'shareCode', 'phrase', 'code'])
+  if (!shareId || !shareCode) return { ok: false, error: 'phrase response missing required fields' }
+  return { ok: true, shareId, shareCode }
+}
+
+function parsePhraseStatusResponse(raw) {
+  const row = phrasePayload(raw)
+  if (!row) return { ok: false, error: 'phrase response malformed' }
+  const status = firstString(row, ['status', 'state'])
+  if (!status) return { ok: false, error: 'phrase response missing status' }
+  return { ok: true, status }
+}
+
 function extractShareIdFromLink(text) {
   const trimmed = (text || '').trim()
   if (!trimmed) return ''
@@ -858,5 +909,7 @@ module.exports = {
   buildDecompressListRequest, buildDecompressStartRequest, buildDecompressProgressRequest,
   parseDecompressListResponse, parseDecompressProgressResponse,
   extractShareIdFromLink, extractSharePassCodeFromLink,
+  buildPhraseQueryRequest, buildPhraseInfoRequest, buildPhraseCreateRequest, buildPhraseUpdateRequest,
+  parsePhraseShareResponse, parsePhraseStatusResponse,
   parseShareCreateResponse, parseShareListResponse,
 }

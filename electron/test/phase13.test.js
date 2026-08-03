@@ -3,10 +3,34 @@ const fs = require('node:fs')
 const path = require('node:path')
 const test = require('node:test')
 const vm = require('node:vm')
+const { buildServices } = require('../services')
 
 const bridgeSource = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'bridge.js'), 'utf8')
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+test('decompression legacy route is absent from product surface and service registry', () => {
+  const needle = ['decompress', 'File'].join('')
+  const roots = ['main', 'preload', 'renderer', 'services', 'test'].map((name) => path.join(__dirname, '..', name))
+  const files = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (/\.(?:js|html)$/.test(entry.name)) files.push(full)
+    }
+  }
+  roots.forEach(walk)
+  for (const file of files) assert.equal(fs.readFileSync(file, 'utf8').includes(needle), false, file)
+  const services = buildServices({
+    tokenStore: { load: () => null, save() {}, clear() {} },
+    settingsStore: { deviceId: () => 'wdi10.test', preferences: () => ({}) },
+    fileIndex: { upsert() {}, cacheStats: () => ({ indexBytes: 0, thumbnailBytes: 0, totalBytes: 0 }) },
+    transferManager: { listSnapshots: () => [], on() {}, dispose() {} },
+    globalFileIndexer: { sessionChanged() {}, status: () => ({}) },
+  })
+  assert.equal(Object.prototype.hasOwnProperty.call(services.cloud, needle), false)
+})
 
 function loadOpenFileHarness(responseFor) {
   const start = bridgeSource.indexOf('  function openFile(file) {')

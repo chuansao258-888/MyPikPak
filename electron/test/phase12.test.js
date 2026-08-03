@@ -12,7 +12,7 @@ test('share expiry selector exposes one, seven, thirty, and permanent options', 
   const end = html.indexOf('</select>', start)
   assert.ok(start >= 0 && end > start)
   const selector = html.slice(start, end)
-  assert.deepEqual([...selector.matchAll(/<option\s+value="([^"]+)"/g)].map((match) => match[1]), ['1', '7', '30', '0'])
+  assert.deepEqual([...selector.matchAll(/<option\s+value="([^"]+)"/g)].map((match) => match[1]), ['1', '7', '30', '0', 'custom'])
   assert.match(selector, /value="7"\s+selected/)
 })
 
@@ -27,7 +27,7 @@ test('share update disables password and share parser exposes lifecycle fields',
   assert.match(epoch.shares[0].expireTime, /^2100-/)
 })
 
-async function runShareCreation({ clipboard, response = { ok: true, value: { url: 'https://share.example/link' } } } = {}) {
+async function runShareCreation({ clipboard, response = { ok: true, value: { url: 'https://share.example/link' } }, expire = '7', custom = '' } = {}) {
   const mutationStart = bridgeSource.indexOf('async function runMutation')
   const mutationEnd = bridgeSource.indexOf('async function runBatchMutation', mutationStart)
   const handlerStart = bridgeSource.indexOf("const shareCreate = $('#shCreate')")
@@ -37,9 +37,11 @@ async function runShareCreation({ clipboard, response = { ok: true, value: { url
   const fields = {
     '#shCreate': button,
     '#shPass': { value: '' },
-    '#shExpire': { value: '7' },
+    '#shExpire': { value: expire, onchange: null },
+    '#shExpireCustom': { value: custom, hidden: true },
   }
   const events = []
+  const calls = []
   const context = {
     module: { exports: {} }, Promise, Error,
     window: clipboard === undefined ? { pikpak: {} } : { pikpak: { writeClipboard: clipboard } },
@@ -51,7 +53,7 @@ async function runShareCreation({ clipboard, response = { ok: true, value: { url
     loadSearchIndexStatus: () => events.push(['index']),
     loadShares: async () => events.push(['reload']),
     toast: (message, success = true) => events.push(['toast', message, success]),
-    invoke: async () => response,
+    invoke: async (...args) => { calls.push(args); return response },
     checked: async (call) => {
       const result = await call()
       if (!result || !result.ok) throw new Error((result && result.reason) || 'request failed')
@@ -69,6 +71,7 @@ async function runShareCreation({ clipboard, response = { ok: true, value: { url
   context.module.exports.bindShare()
   await button.onclick()
   await new Promise((resolve) => setImmediate(resolve))
+  events.calls = calls
   return events
 }
 
@@ -92,4 +95,15 @@ test('share creation reports one success when clipboard succeeds and tolerates m
 
   const missingValueEvents = await runShareCreation({ clipboard: async () => ({ ok: false }), response: { ok: true } })
   assert.equal(missingValueEvents.filter((event) => event[0] === 'toast').length, 1)
+})
+
+test('custom share expiry validates in the renderer and sends only bounded integers', async () => {
+  const valid = await runShareCreation({ clipboard: async () => ({ ok: true }), expire: 'custom', custom: '365' })
+  assert.equal(valid.calls.length, 1)
+  assert.equal(valid.calls[0][4], 365)
+  const invalid = await runShareCreation({ clipboard: async () => ({ ok: true }), expire: 'custom', custom: '1.5' })
+  assert.equal(invalid.calls.length, 0)
+  assert.equal(invalid.some((event) => event[0] === 'toast' && event[2] === false), true)
+  const zero = await runShareCreation({ clipboard: async () => ({ ok: true }), expire: 'custom', custom: '0' })
+  assert.equal(zero.calls.length, 0)
 })
