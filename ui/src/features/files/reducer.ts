@@ -1,7 +1,10 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
+import { DEFAULT_QUERY } from "./types";
 import type {
   DriveCategory,
+  DriveEntryDetail,
+  DriveQueryOptions,
   DriveEntry,
   DriveListOutput,
   DrivePortError,
@@ -50,7 +53,7 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
   }
   if (
     typeof raw.id !== "string" ||
-    raw.id.length === 0 ||
+    raw.id.trim().length === 0 ||
     typeof raw.name !== "string" ||
     (raw.kind !== "folder" && raw.kind !== "file") ||
     typeof raw.category !== "string" ||
@@ -62,7 +65,7 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
   let sizeBytes: number | null;
   if (raw.sizeBytes === null) {
     sizeBytes = null;
-  } else if (typeof raw.sizeBytes === "number" && Number.isFinite(raw.sizeBytes) && raw.sizeBytes >= 0) {
+  } else if (typeof raw.sizeBytes === "number" && Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes >= 0) {
     sizeBytes = raw.sizeBytes;
   } else {
     return null;
@@ -94,7 +97,7 @@ export function parseDriveListOutput(raw: unknown): DriveListOutput | null {
   if (raw.nextCursor !== null && typeof raw.nextCursor !== "string") {
     return null;
   }
-  if (typeof raw.nextCursor === "string" && raw.nextCursor.length === 0) {
+  if (typeof raw.nextCursor === "string" && raw.nextCursor.trim().length === 0) {
     return null;
   }
 
@@ -111,6 +114,29 @@ export function parseDriveListOutput(raw: unknown): DriveListOutput | null {
     items: parsedItems,
     nextCursor: raw.nextCursor,
   };
+}
+
+export function parseDriveDetail(raw: unknown): DriveEntryDetail | null {
+  if (!isRecord(raw) || !Array.isArray(raw.locationPath)) return null;
+  const entry = parseDriveEntry(raw);
+  if (!entry || (raw.createdAt !== null && typeof raw.createdAt !== "string")) return null;
+  const locationPath: BreadcrumbItem[] = [];
+  for (const [index, crumb] of raw.locationPath.entries()) {
+    if (!isRecord(crumb) || typeof crumb.name !== "string") return null;
+    if (index === 0 ? crumb.id !== null : typeof crumb.id !== "string" || !crumb.id.trim()) return null;
+    locationPath.push({ id: crumb.id as string | null, name: crumb.name });
+  }
+  if (locationPath.length === 0) return null;
+  let folderStats = null;
+  if (raw.folderStats !== null) {
+    if (!isRecord(raw.folderStats)) return null;
+    const { folderCount, fileCount } = raw.folderStats;
+    if (typeof folderCount !== "number" || typeof fileCount !== "number"
+      || !Number.isSafeInteger(folderCount) || !Number.isSafeInteger(fileCount)
+      || folderCount < 0 || fileCount < 0) return null;
+    folderStats = { folderCount, fileCount };
+  }
+  return { ...entry, locationPath, createdAt: raw.createdAt, folderStats };
 }
 
 function dedupeEntries(existing: readonly DriveEntry[], incoming: readonly DriveEntry[]): DriveEntry[] {
@@ -132,12 +158,15 @@ export function createInitialFilesState(sessionId: string): FilesState {
     epoch: 1,
     cursor: undefined,
     kind: "initial",
+    query: DEFAULT_QUERY,
   };
   return {
     sessionId,
     parentId: null,
     breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
     viewMode: "grid",
+    query: DEFAULT_QUERY,
+    collectionEpoch: 1,
     items: [],
     selectedIds: [],
     requestEpoch: 1,
@@ -165,28 +194,18 @@ export function beginDirectoryNavigation(
   state: FilesState,
   target: { parentId: string | null; breadcrumbs: BreadcrumbItem[] },
 ): FilesState {
-  const nextEpoch = state.requestEpoch + 1;
-  const scope: RequestScope = {
-    sessionId: state.sessionId,
-    parentId: target.parentId,
-    epoch: nextEpoch,
-    cursor: undefined,
-    kind: "initial",
-  };
-  return {
+  return beginRetryInitial({
     ...state,
-    parentId: target.parentId,
-    breadcrumbs: target.breadcrumbs,
-    items: [],
-    selectedIds: [],
-    requestEpoch: nextEpoch,
-    inFlight: scope,
-    seenCursors: [],
-    nextCursor: null,
-    loadStatus: "loading",
-    paginationStatus: "idle",
-    error: null,
-  };
+    ...target,
+    query: { ...state.query, filterCategory: "all" },
+  });
+}
+
+export function changeDriveQuery(state: FilesState, patch: Partial<DriveQueryOptions>): FilesState {
+  if (Object.entries(patch).every(([key, value]) => state.query[key as keyof DriveQueryOptions] === value)) {
+    return state;
+  }
+  return beginRetryInitial({ ...state, query: { ...state.query, ...patch } });
 }
 
 export function beginRetryInitial(state: FilesState): FilesState {
@@ -197,12 +216,14 @@ export function beginRetryInitial(state: FilesState): FilesState {
     epoch: nextEpoch,
     cursor: undefined,
     kind: "initial",
+    query: state.query,
   };
   return {
     ...state,
     items: [],
     selectedIds: [],
     requestEpoch: nextEpoch,
+    collectionEpoch: nextEpoch,
     inFlight: scope,
     seenCursors: [],
     nextCursor: null,
@@ -212,11 +233,11 @@ export function beginRetryInitial(state: FilesState): FilesState {
   };
 }
 
-export function beginLoadMore(state: FilesState): FilesState {
+export function beginLoadMore(state: FilesState, retry = false): FilesState {
   if (
     state.inFlight !== null ||
     state.nextCursor === null ||
-    (state.paginationStatus !== "has_more" && state.paginationStatus !== "append_error")
+    (retry ? state.paginationStatus !== "append_error" || state.error?.retry !== "manual" : state.paginationStatus !== "has_more")
   ) {
     return state;
   }
@@ -242,6 +263,7 @@ export function beginLoadMore(state: FilesState): FilesState {
     epoch: nextEpoch,
     cursor,
     kind: "append",
+    query: state.query,
   };
   return {
     ...state,
@@ -266,20 +288,12 @@ export function settleFilesRequest(
     return { state, notifySessionChanged: false };
   }
 
-  if (!outcome.ok) {
-    const parsedError = parseDrivePortError(outcome.error);
-    if (parsedError.code === "session_changed") {
-      return {
-        state: {
-          ...state,
-          inFlight: null,
-          loadStatus: scope.kind === "initial" ? "error" : state.loadStatus,
-          error: parsedError,
-        },
-        notifySessionChanged: true,
-      };
-    }
-
+  const parsed = outcome.ok ? parseDriveListOutput(outcome.data) : null;
+  if (!parsed) {
+    const parsedError: DrivePortError = outcome.ok
+      ? { code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none" }
+      : parseDrivePortError(outcome.error);
+    const reload = ["session_changed", "invalid_input", "drive_pagination_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
       return {
         state: {
@@ -292,7 +306,7 @@ export function settleFilesRequest(
           paginationStatus: "idle",
           error: parsedError,
         },
-        notifySessionChanged: false,
+        notifySessionChanged: parsedError.code === "session_changed",
       };
     }
 
@@ -300,7 +314,8 @@ export function settleFilesRequest(
       state: {
         ...state,
         inFlight: null,
-        paginationStatus: "append_error",
+        paginationStatus: reload ? "reload_required" : "append_error",
+        nextCursor: reload ? null : state.nextCursor,
         error: {
           ...parsedError,
           messageKey:
@@ -309,40 +324,7 @@ export function settleFilesRequest(
               : parsedError.messageKey,
         },
       },
-      notifySessionChanged: false,
-    };
-  }
-
-  const parsed = parseDriveListOutput(outcome.data);
-  if (!parsed) {
-    const invalidErr: DrivePortError = {
-      code: "invalid_response",
-      messageKey: "drive.invalid_response",
-      retry: "manual",
-    };
-    if (scope.kind === "initial") {
-      return {
-        state: {
-          ...state,
-          inFlight: null,
-          items: [],
-          selectedIds: [],
-          nextCursor: null,
-          loadStatus: "error",
-          paginationStatus: "idle",
-          error: invalidErr,
-        },
-        notifySessionChanged: false,
-      };
-    }
-    return {
-      state: {
-        ...state,
-        inFlight: null,
-        paginationStatus: "append_error",
-        error: invalidErr,
-      },
-      notifySessionChanged: false,
+      notifySessionChanged: parsedError.code === "session_changed",
     };
   }
 
@@ -356,7 +338,7 @@ export function settleFilesRequest(
         selectedIds: [],
         seenCursors: [],
         nextCursor: parsed.nextCursor,
-        loadStatus: deduped.length === 0 ? "empty" : "ready",
+        loadStatus: deduped.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
         paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
         error: null,
       },
@@ -396,6 +378,7 @@ export function settleFilesRequest(
       ...state,
       inFlight: null,
       items: merged,
+      loadStatus: merged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
       seenCursors: nextSeen,
       nextCursor: parsed.nextCursor,
       paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",

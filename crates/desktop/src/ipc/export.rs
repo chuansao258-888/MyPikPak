@@ -10,6 +10,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
     Builder::new()
         .commands(collect_commands![
             crate::commands::capability::capability_get::<tauri::Wry>,
+            crate::commands::drive::drive_list::<tauri::Wry>,
+            crate::commands::drive::drive_get::<tauri::Wry>,
             crate::commands::session::session_get::<tauri::Wry>,
             crate::commands::session::session_start_login::<tauri::Wry>,
             crate::commands::session::session_cancel_login::<tauri::Wry>,

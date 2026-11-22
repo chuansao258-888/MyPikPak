@@ -27,7 +27,11 @@ async function settle(page: Page) {
     await document.fonts.ready;
     await Promise.all(Array.from(document.images, (image) => image.decode()));
     await new Promise(requestAnimationFrame);
-    await Promise.all(document.getAnimations().map((animation) => animation.finished));
+    // The auto-dismissing toast does not move the measured layout and may unmount mid-animation.
+    const layoutAnimations = document.getAnimations().filter((animation) =>
+      !(animation.effect instanceof KeyframeEffect && animation.effect.target instanceof Element
+        && animation.effect.target.matches(".mp-login-toast")));
+    await Promise.all(layoutAnimations.map((animation) => animation.finished));
     await new Promise(requestAnimationFrame);
   });
 }
@@ -132,17 +136,29 @@ async function shellBoxes(page: Page, compact: boolean) {
     measure(logout, "退出", compact ? [812, 30, 136, 36] : [1238, 34, 136, 36], "替换尾动作"),
   ];
   if (compact) {
-    boxes.push(measure(page.locator(".mp-page-slot"), "内容槽", [92, 100, 872, 584]));
+    boxes.push(
+      measure(page.locator(".mp-page-slot"), "内容槽", [92, 100, 872, 584]),
+      measure(page.locator(".mp-toolbar-more"), "更多操作", [760, 28, 40, 40]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [172, 102, 76, 32]),
+    );
   } else {
     boxes.push(
       measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [36, 36, 44, 44]),
       measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [36, 104, 216, 44]),
       measure(page.locator(".mp-content-header"), "标题区", [298, 97, 1096, 64]),
       measure(page.locator(".mp-breadcrumb-row"), "位置行", [298, 141, 1096, 20]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [378, 99, 76, 32], "移除排序后向左收拢"),
-      measure(page.locator(".mp-collection-reserve"), "筛选预留", [298, 173, 1096, 30], "移除筛选芯片"),
+      measure(page.locator(".mp-sort-trigger"), "排序", [378, 97, 174, 36]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [564, 99, 76, 32]),
     );
   }
+  const chipX = compact ? 92 : 298;
+  const chipY = compact ? 176 : 173;
+  const chips = page.locator(".mp-filter-chip");
+  boxes.push(
+    measure(chips.nth(0), "全部芯片", [chipX, chipY, 52, 30]),
+    measure(chips.nth(1), "文件夹芯片", [chipX + 60, chipY, 65, 30]),
+    measure(chips.nth(2), "视频或文件芯片", [chipX + 133, chipY, 52, 30]),
+  );
   return Promise.all(boxes);
 }
 
@@ -299,7 +315,7 @@ test("the collection tolerance rejects a displaced start and a shortened right e
 
 test("the path menu and empty directory use the same light-glass filter", async ({ page }) => {
   await open(page, 980, 700, "pagination");
-  await signIn(page, 8);
+  await signIn(page, 16);
   for (const name of [/2026 夏季归档/, /海岸与灯塔/, /精选原片/]) {
     await page.getByRole("option", { name }).dblclick();
   }

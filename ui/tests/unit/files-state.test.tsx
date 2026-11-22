@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -11,6 +11,7 @@ import {
   settleFilesRequest,
   toggleSelectAllLoaded,
   type DriveEntry,
+  type DriveEntryDetail,
   type DriveListOutput,
   type DrivePort,
 } from "../../src/features/files";
@@ -151,7 +152,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     s = beginLoadMore(s);
     s = settleFilesRequest(s, s.inFlight!, {
       ok: true,
-      data: { items: [sampleRootPage1[1]!], nextCursor: "c1" },
+      data: { items: [sampleRootPage1[0]!, sampleRootPage1[1]!], nextCursor: "c1" },
     }).state;
 
     expect(s.paginationStatus).toBe("stopped_duplicate_cursor");
@@ -193,7 +194,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     const deferredDirA = makeDeferred<DriveListOutput>();
     const onSessionChanged = vi.fn();
 
-    const listSpy = vi.fn(async (input: { parentId: string | null; cursor?: string }) => {
+    const listSpy = vi.fn(async (input: { parentId: string | null; cursor?: string | null }) => {
       if (input.parentId === null && !input.cursor) {
         return { items: sampleRootPage1, nextCursor: "page-2" };
       }
@@ -240,13 +241,14 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(screen.getByText(/未知\s*·\s*未知/)).toBeInTheDocument();
 
     // Append fails -> keeps existing rows -> retry succeeds -> exhausted
-    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    act(() => screen.getByRole("option", { name: /未知属性.bin/ }).focus());
     expect(await screen.findByText(/加载下一页失败/)).toBeInTheDocument();
     expect(screen.getByText("未知属性.bin")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "重试下一页" }));
     expect(await screen.findByText("第二页视频.mp4")).toBeInTheDocument();
-    expect(screen.getByText("已显示全部条目")).toBeInTheDocument();
+    expect(screen.getByText("已加载 4 项")).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByText("已显示全部条目")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
 
     // Switch to list mode retaining selection
@@ -378,5 +380,94 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: /目录A/ })).toBeInTheDocument();
     expect(screen.queryByText("迟到目录A样本.mp4")).not.toBeInTheDocument();
+  });
+
+  it("rejects malformed or unsafe responses and keeps empty nonterminal pages pageable", () => {
+    const s = createInitialFilesState("s");
+    for (const data of [{ items: [] }, { items: [{ ...sampleRootPage1[0], sizeBytes: Number.MAX_SAFE_INTEGER + 1 }], nextCursor: null }]) {
+      const result = settleFilesRequest(s, s.inFlight!, { ok: true, data }).state;
+      expect(result.loadStatus).toBe("error");
+      expect(result.error?.code).toBe("drive_invalid_response");
+    }
+    const first = settleFilesRequest(s, s.inFlight!, { ok: true, data: { items: [], nextCursor: "k" } }).state;
+    expect(first.loadStatus).toBe("ready");
+    const more = beginLoadMore(first);
+    const result = settleFilesRequest(more, more.inFlight!, { ok: true, data: { items: [], nextCursor: null } }).state;
+    expect(result.loadStatus).toBe("empty");
+    expect(result.paginationStatus).toBe("exhausted");
+  });
+
+  it("coordinates same-tick focus and End and reloads the current first page after eviction", async () => {
+    const user = userEvent.setup();
+    const pending = makeDeferred<DriveListOutput>();
+    const entries = sampleRootPage1;
+    const listDirectory = vi.fn<DrivePort["listDirectory"]>()
+      .mockResolvedValueOnce({ items: entries, nextCursor: "old" })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ items: [entries[1]!], nextCursor: null });
+    render(<FilesPage sessionId="session" drivePort={{ listDirectory }} rootResetSignal={0} onSessionChanged={vi.fn()} />);
+    const opts = await screen.findAllByRole("option");
+    act(() => {
+      opts[0]!.focus();
+      fireEvent.keyDown(opts[0]!, { key: "End" });
+      fireEvent.keyDown(opts[0]!, { key: "End" });
+    });
+    expect(listDirectory).toHaveBeenCalledTimes(2);
+    expect(opts.at(-1)).toHaveFocus();
+    await act(async () => pending.reject({ code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" }));
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(opts.at(-1)).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "重试下一页" })).not.toBeInTheDocument();
+    await user.keyboard("{End}");
+    expect(listDirectory).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "重新载入首屏" }));
+    expect(await screen.findByText("已加载 1 项")).toBeInTheDocument();
+    expect(listDirectory.mock.calls[2]?.[0]).toMatchObject({
+      parentId: null, cursor: undefined, filterCategory: "all", sortField: "modifiedAt", expectedSessionId: "session",
+    });
+  });
+
+  it("snapshots query changes, preserves sort on navigation, and ignores the old query response", async () => {
+    const user = userEvent.setup();
+    const old = makeDeferred<DriveListOutput>();
+    const listDirectory = vi.fn<DrivePort["listDirectory"]>()
+      .mockResolvedValueOnce({ items: sampleRootPage1, nextCursor: null })
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ items: [sampleRootPage1[0]!], nextCursor: null })
+      .mockResolvedValueOnce({ items: [], nextCursor: null });
+    render(<FilesPage sessionId="session" drivePort={{ listDirectory }} rootResetSignal={0} onSessionChanged={vi.fn()} />);
+    await user.click(await screen.findByRole("option", { name: /目录A/ }));
+    await user.click(screen.getByRole("button", { name: "文件夹" }));
+    expect(screen.queryByText("已选 1 项")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "排序" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
+    await act(async () => old.resolve({ items: [sampleRootPage1[2]!], nextCursor: null }));
+    expect(screen.queryByText("未知属性.bin")).not.toBeInTheDocument();
+    expect(listDirectory.mock.calls[2]?.[0]).toMatchObject({ filterCategory: "folder", sortField: "name", sortDirection: "asc" });
+    await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
+    expect(listDirectory.mock.calls[3]?.[0]).toMatchObject({ parentId: "dir-a", filterCategory: "all", sortField: "name" });
+    const count = listDirectory.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: /^全部$/ }));
+    expect(listDirectory).toHaveBeenCalledTimes(count);
+  });
+
+  it("restores focus after closing details and fences the pending reply", async () => {
+    const user = userEvent.setup();
+    const detail = makeDeferred<DriveEntryDetail>();
+    const onSessionChanged = vi.fn();
+    const getEntry = vi.fn<NonNullable<DrivePort["getEntry"]>>().mockReturnValueOnce(detail.promise);
+    render(<FilesPage sessionId="session" rootResetSignal={0} onSessionChanged={onSessionChanged} drivePort={{
+      getEntry, listDirectory: async () => ({ items: sampleRootPage1, nextCursor: null }),
+    }} />);
+    const option = await screen.findByRole("option", { name: /未知属性.bin/ });
+    option.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(screen.getByRole("menuitem", { name: "详细信息" }));
+    expect(getEntry).toHaveBeenCalledExactlyOnceWith({ entryId: "file-null-meta", expectedSessionId: "session" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(option).toHaveFocus();
+    await act(async () => detail.reject({ code: "session_changed", messageKey: "session.changed", retry: "none" }));
+    expect(onSessionChanged).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "capability_get",
+            "drive_list",
+            "drive_get",
             "session_get",
             "session_start_login",
             "session_cancel_login",

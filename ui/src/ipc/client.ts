@@ -15,6 +15,10 @@ export function normalizeIpcError(value: unknown): IpcError_Serialize {
       (/^[\w.-]+ not allowed\b/.test(value) || /^Command [\w.-]+ not allowed by ACL$/.test(value))) {
     return { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
   }
+  if (typeof value === "string" &&
+      /^(?:invalid args `input` for command `drive_(?:list|get)`:|command drive_(?:list|get) missing required key input$)/.test(value)) {
+    return { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
+  }
   return { code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" };
 }
 

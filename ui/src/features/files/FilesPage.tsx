@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { DriveDetails, type DetailResult } from "./DriveDetails";
+import { DriveMenu } from "./DriveMenu";
+import { DriveSort } from "./DriveSort";
 import {
   Button,
   ContentHeader,
@@ -17,27 +21,34 @@ import {
   beginLoadMore,
   beginRetryInitial,
   createInitialFilesState,
+  changeDriveQuery,
+  parseDriveDetail,
+  parseDrivePortError,
   selectFilesEntry,
   setFilesViewMode,
   settleFilesRequest,
   toggleSelectAllLoaded,
 } from "./reducer";
-import type { DrivePort, DrivePortError, FilesState, RequestScope } from "./types";
+import type { DriveFilter, DrivePort, DrivePortError, DriveQueryOptions, FilesState, RequestScope } from "./types";
 
 const systemNow = () => new Date();
 
 export interface FilesPageProps {
   sessionId: string;
   drivePort: DrivePort;
+  canList?: boolean;
+  compactToolbar?: HTMLElement | null;
   now?: () => Date;
   rootResetSignal: number;
-  onSessionChanged: (error: DrivePortError) => void;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDirectoryKeyChange?: (transitionKey: string) => void;
 }
 
 export function FilesPage({
   sessionId,
   drivePort,
+  canList = true,
+  compactToolbar,
   now = systemNow,
   rootResetSignal,
   onSessionChanged,
@@ -45,12 +56,24 @@ export function FilesPage({
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
-    sessionChangedError: DrivePortError | null;
+    sessionChangedError: { error: DrivePortError; epoch: number } | null;
   }>(() => ({
     files: createInitialFilesState(sessionId),
     sessionChangedError: null,
   }));
   const state = viewState.files;
+  const page = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const focusAfterNavigation = useRef(false);
+  const detailRequest = useRef(0);
+  const [details, setDetails] = useState<{
+    entryId: string; sessionId: string; epoch: number; anchor: HTMLElement; result: DetailResult | null;
+  } | null>(null);
+  const [context, setContext] = useState<{
+    entry: CollectionEntry; sessionId: string; epoch: number; anchor: HTMLElement; x: number; y: number;
+  } | null>(null);
+  const collectionScope = useRef({ sessionId, epoch: state.collectionEpoch });
+  collectionScope.current = { sessionId, epoch: state.collectionEpoch };
 
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
@@ -65,12 +88,12 @@ export function FilesPage({
   const lastRootResetRef = useRef<number>(rootResetSignal);
   const lastSessionPropRef = useRef<string>(sessionId);
 
-  const updateFiles = (updater: (prev: FilesState) => FilesState) => {
+  const updateFiles = useCallback((updater: (prev: FilesState) => FilesState) => {
     setViewState((prev) => {
       const next = updater(prev.files);
       return next === prev.files ? prev : { ...prev, files: next };
     });
-  };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -95,10 +118,11 @@ export function FilesPage({
   }, [state.sessionId, state.parentId, onDirectoryKeyChange]);
 
   useEffect(() => {
-    if (viewState.sessionChangedError) {
-      onSessionChangedRef.current(viewState.sessionChangedError);
+    const notice = viewState.sessionChangedError;
+    if (notice && notice.epoch === state.requestEpoch && state.sessionId === sessionId) {
+      onSessionChangedRef.current(notice.error, state.sessionId);
     }
-  }, [viewState.sessionChangedError]);
+  }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
 
   useEffect(() => {
     if (lastRootResetRef.current === rootResetSignal) {
@@ -132,7 +156,7 @@ export function FilesPage({
   // Execute the active inFlight request exactly once per scope key
   useEffect(() => {
     const scope: RequestScope | null = state.inFlight;
-    if (!scope) {
+    if (!scope || !canList || scope.sessionId !== sessionId) {
       return;
     }
     const scopeKey = `${scope.sessionId}|${scope.parentId ?? ""}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}`;
@@ -157,14 +181,15 @@ export function FilesPage({
           files: settled.state,
           sessionChangedError:
             settled.notifySessionChanged && settled.state.error
-              ? settled.state.error
-              : prev.sessionChangedError,
+              ? { error: settled.state.error, epoch: scope.epoch }
+              : null,
         };
       });
     };
 
     drivePortRef.current
       .listDirectory({
+        ...scope.query,
         parentId: scope.parentId,
         cursor: scope.cursor,
         expectedSessionId: scope.sessionId,
@@ -173,7 +198,7 @@ export function FilesPage({
         (data) => applyOutcome({ ok: true, data }),
         (error) => applyOutcome({ ok: false, error }),
       );
-  }, [state.inFlight]);
+  }, [state.inFlight, canList, sessionId]);
 
   const collectionItems = useMemo(() => {
     const currentTime = now();
@@ -226,9 +251,79 @@ export function FilesPage({
     updateFiles((prev) => beginRetryInitial(prev));
   };
 
-  const handleLoadMore = () => {
+  const handleLoadMore = useCallback(() => {
     updateFiles((prev) => beginLoadMore(prev));
+  }, [updateFiles]);
+
+  useLayoutEffect(() => {
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (scroll) scroll.scrollTop = 0;
+    if (focusAfterNavigation.current) {
+      page.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      focusAfterNavigation.current = false;
+    }
+  }, [state.collectionEpoch]);
+
+  useEffect(() => {
+    if (state.paginationStatus !== "has_more") return;
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    const sentinel = tail.current;
+    if (!scroll || !sentinel) return;
+    const check = () => {
+      if (scroll.clientHeight > 0
+        && sentinel.getBoundingClientRect().top - scroll.getBoundingClientRect().bottom <= scroll.clientHeight) {
+        handleLoadMore();
+      }
+    };
+    check();
+    scroll.addEventListener("scroll", check, { passive: true });
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    resize?.observe(scroll);
+    if (page.current) resize?.observe(page.current);
+    return () => {
+      scroll.removeEventListener("scroll", check);
+      resize?.disconnect();
+    };
+  }, [state.paginationStatus, state.items, state.viewMode, handleLoadMore]);
+
+  const detail = details?.sessionId === sessionId && details.epoch === state.collectionEpoch ? details : null;
+  const openContext = context?.sessionId === sessionId && context.epoch === state.collectionEpoch ? context : null;
+  const requestDetails = (entryId: string, anchor: HTMLElement) => {
+    if (!drivePort.getEntry) return;
+    const request = ++detailRequest.current;
+    const epoch = state.collectionEpoch;
+    setDetails({ entryId, sessionId, anchor, epoch, result: null });
+    const current = () => mountedRef.current && detailRequest.current === request
+      && collectionScope.current.sessionId === sessionId && collectionScope.current.epoch === epoch;
+    const fail = (error: unknown) => {
+      if (!current()) return;
+      const parsed = parseDrivePortError(error);
+      setDetails({ entryId, sessionId, anchor, epoch, result: { error: parsed } });
+      if (parsed.code === "session_changed") onSessionChangedRef.current(parsed, sessionId);
+    };
+    void drivePort.getEntry({ entryId, expectedSessionId: sessionId }).then((output) => {
+      if (!current()) return;
+      const data = parseDriveDetail(output);
+      if (!data || data.id !== entryId) {
+        fail({ code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none" });
+        return;
+      }
+      setDetails({ entryId, sessionId, anchor, epoch, result: { data } });
+    }, fail);
   };
+
+  const closeDetails = (restoreFocus: boolean) => {
+    detailRequest.current += 1;
+    setDetails(null);
+    if (restoreFocus) queueMicrotask(() => {
+      const target = detail?.anchor.isConnected ? detail.anchor : page.current?.querySelector<HTMLElement>("h1");
+      target?.focus({ preventScroll: true });
+    });
+  };
+
+  const changeQuery = (query: Partial<DriveQueryOptions>) => updateFiles((prev) => changeDriveQuery(prev, query));
+  const compact = isCompactViewport && compactToolbar;
+  const filters: DriveFilter[] = ["all", "folder", state.parentId === null ? "video" : "file"];
 
   const isRoot = state.parentId === null;
   const title = isRoot ? zhCN.files.title : state.breadcrumbs.at(-1)?.name ?? zhCN.files.title;
@@ -237,8 +332,10 @@ export function FilesPage({
     : undefined;
 
   return (
-    <div>
+    <div ref={page}>
+      {compact && canList ? createPortal(<DriveSort compact query={state.query} onChange={changeQuery} />, compact) : null}
       <ContentHeader
+        sortControl={!compact && canList ? <DriveSort compact={false} query={state.query} onChange={changeQuery} /> : undefined}
         breadcrumbs={state.breadcrumbs}
         rootSummary={rootSummary}
         viewMode={state.viewMode}
@@ -261,9 +358,16 @@ export function FilesPage({
         onToggleSelectAll={handleToggleSelectAll}
       />
 
-      <div className="mp-collection-reserve" aria-hidden="true" />
+      {canList ? <div className="mp-filter-chips" role="group" aria-label="筛选类别">
+        {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
+          aria-pressed={state.query.filterCategory === filter} onClick={() => changeQuery({ filterCategory: filter })}>
+          {zhCN.files.filter[filter]}
+        </button>)}
+      </div> : null}
 
-      {state.loadStatus === "loading" ? (
+      {!canList ? (
+        <EmptyState icon="alert" title={zhCN.files.loadErrorTitle} description={resolveMessage("ipc.unsupported_capability")} />
+      ) : state.loadStatus === "loading" ? (
         <EmptyState
           icon="clock"
           title={zhCN.files.loadingTitle}
@@ -276,10 +380,12 @@ export function FilesPage({
           description={resolveMessage(state.error?.messageKey ?? "drive.load_failed")}
           action={
             <div style={{ display: "inline-flex", gap: 10 }}>
-              <Button variant="primary" onClick={handleRetryInitial}>
-                <Icon name="retry" size={16} />
-                <span>{zhCN.files.retryLoad}</span>
-              </Button>
+              {state.error?.retry === "manual" || state.error?.code === "session_changed" ? (
+                <Button variant="primary" onClick={handleRetryInitial}>
+                  <Icon name="retry" size={16} />
+                  <span>{state.error.code === "session_changed" ? zhCN.files.reloadInitial : zhCN.files.retryLoad}</span>
+                </Button>
+              ) : null}
               {state.parentId !== null ? (
                 <Button
                   variant="secondary"
@@ -313,26 +419,6 @@ export function FilesPage({
         />
       ) : (
         <>
-          {state.paginationStatus === "append_error" && state.error ? (
-            <InlineNotice
-              tone="error"
-              message={resolveMessage(state.error.messageKey, zhCN.errors["drive.append_failed"])}
-              action={
-                <Button variant="secondary" size="sm" onClick={handleLoadMore}>
-                  <Icon name="retry" size={14} />
-                  <span>{zhCN.files.retryAppend}</span>
-                </Button>
-              }
-            />
-          ) : null}
-
-          {state.paginationStatus === "stopped_duplicate_cursor" ? (
-            <InlineNotice
-              tone="warning"
-              message={resolveMessage("drive.duplicate_cursor")}
-            />
-          ) : null}
-
           <FileList
             items={collectionItems}
             selectedIds={state.selectedIds}
@@ -346,32 +432,76 @@ export function FilesPage({
             }}
             onSelect={handleSelectEntry}
             onOpen={handleOpenEntry}
+            onTailFocus={handleLoadMore}
+            onContext={(entry, anchor, x, y) => {
+              if (state.selectedIds.length > 1 || (!drivePort.getEntry && entry.kind !== "folder")) return;
+              setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
+            }}
           />
 
-          <div className="mp-pagination-footer">
-            <span className="mp-pagination-status" data-pagination-status={state.paginationStatus}>
-              {state.paginationStatus === "exhausted"
-                ? zhCN.files.allLoadedText
-                : state.paginationStatus === "loading_more"
-                  ? zhCN.files.loadingMore
-                  : ""}
-            </span>
-
-            {state.paginationStatus === "has_more" || state.paginationStatus === "loading_more" ? (
-              <Button
-                variant="secondary"
-                size="md"
-                disabled={state.paginationStatus === "loading_more"}
-                onClick={handleLoadMore}
-              >
-                {state.paginationStatus === "loading_more"
-                  ? zhCN.files.loadingMore
-                  : zhCN.files.loadMore}
-              </Button>
+          <div ref={tail} data-pagination-status={state.paginationStatus}>
+            {state.paginationStatus === "loading_more" ? <p className="mp-loading-tail">{zhCN.files.loadingMore}</p> : null}
+            {state.error && ["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus) ? (
+              <InlineNotice
+                tone={state.paginationStatus === "stopped_duplicate_cursor" ? "warning" : "error"}
+                message={resolveMessage(state.error.messageKey)}
+                action={state.paginationStatus === "reload_required" ? (
+                  <Button variant="secondary" size="sm" onClick={handleRetryInitial}>{zhCN.files.reloadInitial}</Button>
+                ) : state.paginationStatus === "append_error" && state.error.retry === "manual" ? (
+                  <Button variant="secondary" size="sm" onClick={() => updateFiles((prev) => beginLoadMore(prev, true))}>
+                    {zhCN.files.retryAppend}
+                  </Button>
+                ) : undefined}
+              />
             ) : null}
           </div>
         </>
       )}
+      <div className="mp-sr-only" aria-live="polite">
+        {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}
+      </div>
+      {drivePort.getEntry && state.selectedIds.length === 1 ? (
+        <div className="mp-selection-bar mp-glass">
+          <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
+            title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
+            <Icon name="doc" />
+          </Button>
+        </div>
+      ) : null}
+      {openContext ? (
+        <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor}
+          position={{
+            left: Math.min(openContext.x, window.innerWidth - 223),
+            top: Math.min(openContext.y, window.innerHeight - (openContext.entry.kind === "folder" && drivePort.getEntry ? 85 : 49)),
+          }}
+          onClose={(restore) => {
+            if (restore) openContext.anchor.focus({ preventScroll: true });
+            setContext(null);
+          }}>
+          {openContext.entry.kind === "folder" ? (
+            <button type="button" role="menuitem" onClick={() => {
+              setContext(null);
+              focusAfterNavigation.current = true;
+              handleOpenEntry(openContext.entry);
+            }}>打开</button>
+          ) : null}
+          {drivePort.getEntry ? (
+            <button type="button" role="menuitem" onClick={() => {
+              setContext(null);
+              requestDetails(openContext.entry.id, openContext.anchor);
+            }}>{zhCN.files.details}</button>
+          ) : null}
+        </DriveMenu>
+      ) : null}
+      {detail ? (
+        <DriveDetails result={detail.result} now={now} close={() => closeDetails(true)}
+          retry={() => requestDetails(detail.entryId, detail.anchor)}
+          navigate={(path) => {
+            closeDetails(false);
+            focusAfterNavigation.current = true;
+            updateFiles((prev) => beginDirectoryNavigation(prev, { parentId: path.at(-1)!.id, breadcrumbs: path }));
+          }} />
+      ) : null}
     </div>
   );
 }

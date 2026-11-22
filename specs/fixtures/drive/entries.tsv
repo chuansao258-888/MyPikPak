@@ -1,0 +1,33 @@
+synthetic-a	__root__	fixture-video-1	海边日记.mp4	video	632291328	2026-11-22T18:12:00+08:00
+synthetic-a	__root__	fixture-folder-travel	旅行照片	folder		2026-11-22T17:30:00+08:00
+synthetic-a	__root__	fixture-doc-1	拍摄清单.pdf	doc	8493465	2026-11-21T14:20:00+08:00
+synthetic-a	__root__	fixture-archive-1	配乐参考.zip	archive	44669337	2026-11-21T09:10:00+08:00
+synthetic-a	__root__	fixture-folder-deep	2026 夏季归档	folder		2026-11-20T16:00:00+08:00
+synthetic-a	__root__	fixture-folder-empty	空归档夹	folder		2026-11-19T12:00:00+08:00
+synthetic-a	__root__	fixture-folder-error	异常测试目录	folder		2026-11-18T11:00:00+08:00
+synthetic-a	__root__	fixture-folder-dup	重复游标测试	folder		2026-11-17T10:00:00+08:00
+synthetic-a	__root__	fixture-image-1	海岸日出.jpg	image	12897484	2026-11-20T06:45:00+08:00
+synthetic-a	__root__	fixture-other-null	未同步元信息.bin	other		
+synthetic-a	__root__	fixture-doc-2	行程说明.docx	doc	2411724	2026-11-19T20:15:00+08:00
+synthetic-a	__root__	fixture-audio-1	海浪环境声.mp3	audio	18874368	2026-11-18T22:00:00+08:00
+synthetic-a	__root__	fixture-image-2	海风剪影.jpg	image	9646899	2026-11-18T19:00:00+08:00
+synthetic-a	__root__	fixture-doc-long	器材清单一览表_用于窄窗长中文截断与可读性检查.xlsx	doc	1572864	2026-11-17T15:30:00+08:00
+synthetic-a	__root__	fixture-archive-2	剪辑工程模板.zip	archive	156237824	2026-11-16T11:20:00+08:00
+synthetic-a	__root__	fixture-video-2	海港夜色延时摄影原始母版文件.mp4	video	1932735283	2026-11-15T21:40:00+08:00
+synthetic-a	fixture-folder-travel	travel-img-1	海湾清晨.jpg	image	7864320	2026-11-22T07:10:00+08:00
+synthetic-a	fixture-folder-travel	travel-video-1	灯塔远眺.mp4	video	245366784	2026-11-22T08:40:00+08:00
+synthetic-a	fixture-folder-travel	travel-doc-1	拍摄笔记.md	doc	14336	2026-11-21T20:05:00+08:00
+synthetic-a	fixture-folder-travel	travel-folder-sub	海岸与灯塔	folder		2026-11-21T16:15:00+08:00
+synthetic-a	fixture-folder-travel	travel-img-2	礁石长曝光.jpg	image	14155776	2026-11-20T18:55:00+08:00
+synthetic-a	fixture-folder-travel	travel-img-3	黄昏全景.jpg	image	19293798	2026-11-20T17:48:00+08:00
+synthetic-a	travel-folder-sub	sub-img-1	灯塔晨光.jpg	image	6291456	2026-11-21T06:20:00+08:00
+synthetic-a	fixture-folder-deep	deep-level-2	海岸与灯塔	folder		2026-11-20T15:50:00+08:00
+synthetic-a	fixture-folder-deep	deep-doc-1	归档索引.txt	doc	4096	2026-11-20T15:40:00+08:00
+synthetic-a	deep-level-2	deep-level-3	精选原片	folder		2026-11-20T15:30:00+08:00
+synthetic-a	deep-level-3	deep-level-4	待修图	folder		2026-11-20T15:20:00+08:00
+synthetic-a	deep-level-4	deep-level-5	导出样张	folder		2026-11-20T15:10:00+08:00
+synthetic-a	deep-level-5	deep-final-video	最终成片_4K.mp4	video	858993459	2026-11-20T15:00:00+08:00
+synthetic-a	fixture-folder-error	recovered-item-1	重试后恢复的目录项.pdf	doc	3145728	2026-11-18T11:30:00+08:00
+synthetic-a	fixture-folder-dup	dup-item-1	分页样本_第1页.mp4	video	120586240	2026-11-17T10:05:00+08:00
+synthetic-a	fixture-folder-dup	dup-item-2	分页样本_第2页.jpg	image	5242880	2026-11-17T10:10:00+08:00
+synthetic-b	__root__	fixture-b-1	账号 B 的合成文件	doc	1024	

@@ -3,6 +3,8 @@
   "windows": ["workspace"],
   "permissions": [
     "allow-capability-get",
+    "allow-drive-list",
+    "allow-drive-get",
     "allow-session-get",
     "allow-session-logout",
     "allow-session-subscribe"

@@ -1,0 +1,58 @@
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { Button, InlineNotice, type BreadcrumbItem } from "../../components";
+import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { formatEntryModified, formatEntrySize } from "./format";
+import type { DriveEntryDetail, DrivePortError } from "./types";
+
+export type DetailResult = { data: DriveEntryDetail } | { error: DrivePortError };
+
+export function DriveDetails({ result, now, close, retry, navigate }: {
+  result: DetailResult | null;
+  now: () => Date;
+  close: () => void;
+  retry: () => void;
+  navigate: (path: BreadcrumbItem[]) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    if (node?.showModal) node.showModal();
+    else node?.setAttribute("open", "");
+    closeButton.current?.focus();
+    return () => node?.close?.();
+  }, []);
+  const data = result && "data" in result ? result.data : null;
+  return createPortal(
+    <dialog ref={dialog} className="mp-dialog mp-glass" data-dialog="file-detail"
+      aria-labelledby="drive-detail-title"
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
+      onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <div className="mp-detail-content">
+        <header>
+          <h2 id="drive-detail-title">{zhCN.files.details}</h2>
+          <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={close}>×</button>
+        </header>
+        {!result ? <p role="status">正在读取详细信息…</p> : null}
+        {result && "error" in result ? <InlineNotice tone="error" message={resolveMessage(result.error.messageKey)}
+          action={result.error.retry === "manual"
+            ? <Button variant="secondary" size="sm" onClick={retry}>重试</Button> : undefined} /> : null}
+        {data ? <dl>
+          <dt>名称</dt><dd>{data.name}</dd>
+          <dt>位置</dt><dd className="mp-detail-path">{data.locationPath.map((crumb, index) => (
+            <button key={crumb.id ?? "root"} type="button" className="mp-crumb-btn"
+              onClick={() => navigate(data.locationPath.slice(0, index + 1))}>{crumb.name}</button>
+          ))}</dd>
+          <dt>大小</dt><dd>{formatEntrySize(data)}</dd>
+          <dt>修改时间</dt><dd>{formatEntryModified(data, now())}</dd>
+          <dt>创建时间</dt><dd>{formatEntryModified({ ...data, modifiedAt: data.createdAt }, now())}</dd>
+          {data.kind === "folder" ? <>
+            <dt>包含</dt><dd>{data.folderStats ? `${data.folderStats.folderCount} 个文件夹 · ${data.folderStats.fileCount} 个文件` : zhCN.unknownMeta}</dd>
+          </> : null}
+        </dl> : null}
+      </div>
+    </dialog>, document.body,
+  );
+}

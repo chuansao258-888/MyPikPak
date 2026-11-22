@@ -24,6 +24,14 @@ describe("local modification time", () => {
     expect(formatEntryModified({ ...entry, modifiedAt }, now)).toBe(expected);
   });
 
+  it("compares the RFC 3339 instant against local midnight with different offsets", () => {
+    const localMidnight = new Date(2026, 4, 2, 0, 0);
+    const instant = new Date(localMidnight.getTime() - 60_000);
+    const shifted = new Date(instant.getTime() + 8 * 3_600_000);
+    const rfc3339 = `${shifted.toISOString().slice(0, -1)}+08:00`;
+    expect(formatEntryModified({ ...entry, modifiedAt: rfc3339 }, localMidnight)).toBe("昨天");
+  });
+
   it("uses the previous local calendar date across a year boundary", () => {
     const modifiedAt = new Date(2026, 11, 31, 23, 59).toISOString();
     expect(formatEntryModified({ ...entry, modifiedAt }, new Date(2027, 0, 1, 0, 1))).toBe("昨天");

@@ -1,0 +1,107 @@
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct EntryId(pub String);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryKind {
+    Folder,
+    File,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryCategory {
+    Folder,
+    Video,
+    Image,
+    Audio,
+    Doc,
+    Archive,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterCategory {
+    #[default]
+    All,
+    Folder,
+    Video,
+    File,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SortField {
+    Name,
+    #[default]
+    ModifiedAt,
+    SizeBytes,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SortDirection {
+    Asc,
+    #[default]
+    Desc,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveEntry {
+    pub id: EntryId,
+    pub name: String,
+    pub kind: EntryKind,
+    pub category: EntryCategory,
+    pub size_bytes: Option<u64>,
+    pub modified_at: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveListQuery {
+    pub parent_id: Option<EntryId>,
+    pub cursor: Option<String>,
+    pub filter_category: FilterCategory,
+    pub sort_field: SortField,
+    pub sort_direction: SortDirection,
+    pub folders_first: bool,
+}
+
+impl Default for DriveListQuery {
+    fn default() -> Self {
+        Self {
+            parent_id: None,
+            cursor: None,
+            filter_category: FilterCategory::All,
+            sort_field: SortField::ModifiedAt,
+            sort_direction: SortDirection::Desc,
+            folders_first: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrivePage {
+    pub items: Vec<DriveEntry>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveAncestor {
+    pub id: Option<EntryId>,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderStats {
+    pub folder_count: u64,
+    pub file_count: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveEntryDetail {
+    pub entry: DriveEntry,
+    pub location_path: Vec<DriveAncestor>,
+    pub created_at: Option<String>,
+    pub folder_stats: Option<FolderStats>,
+}

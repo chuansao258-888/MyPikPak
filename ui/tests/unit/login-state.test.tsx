@@ -290,24 +290,28 @@ describe("login state and session isolation (FE-AC-02)", () => {
     const signedOut = { session: null };
     const unsubscribe = vi.fn();
     type Attach = NonNullable<AppProps["sessionControl"]>["attach"];
-    let publish!: Parameters<Attach>[0];
-    let reportError!: Parameters<Attach>[1];
+    const projections: Parameters<Attach>[0][] = [];
+    const errors: Parameters<Attach>[1][] = [];
     const attach: Attach = vi.fn((projection, error) => {
-      publish = projection;
-      reportError = error;
+      projections.push(projection);
+      errors.push(error);
       return unsubscribe;
     });
+    const publish: Parameters<Attach>[0] = (projection) => {
+      for (const receive of projections) receive(projection);
+    };
     const retryLogout = vi.fn(async () => publish(signedOut));
     const listMock = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
-    const app = render(<App
-      sessionPort={sessionCtrl.port}
-      sessionControl={{ attach, retryLogout }}
-      drivePort={{ listDirectory: listMock }}
-    />);
+    const app = render(<>
+      <App windowLabel="login" sessionPort={sessionCtrl.port}
+        sessionControl={{ attach, retryLogout }} drivePort={{ listDirectory: listMock }} />
+      <App windowLabel="workspace" sessionPort={sessionCtrl.port}
+        sessionControl={{ attach, retryLogout }} drivePort={{ listDirectory: listMock }} />
+    </>);
 
-    expect(attach).toHaveBeenCalledTimes(1);
+    expect(attach).toHaveBeenCalledTimes(2);
     const storageError = { code: "storage_failed", messageKey: "auth.storage_failed", retry: "manual" as const };
-    act(() => reportError(storageError));
+    act(() => errors[0]?.(storageError));
     expect(screen.getByText("无法恢复上次会话，请重新登录。")).toBeInTheDocument();
     act(() => publish(signedIn));
     expect(await screen.findByText("已恢复账号")).toBeInTheDocument();
@@ -327,6 +331,6 @@ describe("login state and session isolation (FE-AC-02)", () => {
     expect(retryLogout).toHaveBeenCalledExactlyOnceWith(7);
     expect(screen.queryByText("退出未完成，请重试")).not.toBeInTheDocument();
     app.unmount();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(2);
   });
 });

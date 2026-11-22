@@ -22,4 +22,8 @@ pub enum DomainError {
     NetworkFailed,
     StorageFailed,
     Cancelled,
+    DriveNotFound,
+    DriveTimeout,
+    DriveInvalidResponse,
+    DrivePaginationLimit,
 }

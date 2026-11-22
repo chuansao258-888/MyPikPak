@@ -160,11 +160,11 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
 
   await saveScreenshot(page, "fe01-root-grid-1440x900.png");
 
-  // Load page 2 via keyboard-reachable button and test null metadata + scroll edge FX-04
-  await page.getByRole("button", { name: "加载更多" }).click();
+  // The short first page automatically brings the continuation into range.
   await expect(page.getByText("未同步元信息.bin")).toBeVisible();
   await expect(page.getByText(/未知\s*·\s*未知/)).toBeVisible();
-  await expect(page.getByText("已显示全部条目")).toBeVisible();
+  await expect(page.getByText("已显示全部条目")).toHaveCount(0);
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "已加载 16 项" })).toHaveCount(1);
 
   const scrollEdge = page.getByTestId("scroll-edge");
   await expect(scrollEdge).not.toHaveClass(/mp-scroll-edge--visible/);
@@ -388,7 +388,6 @@ test("negative, retry, empty directory, duplicate cursor, and rapid race scenari
   await page.goto("/?scenario=append-fail-once&chrome=hidden&delayMs=20");
   await page.getByRole("button", { name: "发起授权登录" }).click();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
-  await page.getByRole("button", { name: "加载更多" }).click();
   await expect(page.getByText(/加载下一页失败/)).toBeVisible();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
   await page.getByRole("button", { name: "重试下一页" }).click();
@@ -405,7 +404,6 @@ test("negative, retry, empty directory, duplicate cursor, and rapid race scenari
 
   await page.getByRole("option", { name: /重复游标测试/ }).dblclick();
   await expect(page.getByText("分页样本_第1页.mp4")).toBeVisible();
-  await page.getByRole("button", { name: "加载更多" }).click();
   await expect(page.getByText(/检测到重复分页游标/)).toBeVisible();
   await expect(page.getByText("分页样本_第2页.jpg")).toBeVisible();
   const breadcrumbNav = page.getByRole("navigation", { name: "目录路径" });

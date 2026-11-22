@@ -3,9 +3,181 @@ use mypikpak_core::session::{LoginEvent, LoginStep, LogoutInput, Projection, Ses
 use mypikpak_domain::capability::{
     CapabilityFamily, CatalogOperation, EvidenceLevel, Module, OperationId, Status, Surface,
 };
+use mypikpak_domain::drive::{
+    DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryCategory, EntryId,
+    EntryKind, FilterCategory, FolderStats, SortDirection, SortField,
+};
+use mypikpak_domain::error::DomainError;
 use mypikpak_domain::session::{AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use specta_typescript::Number;
+
+fn required_nullable<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(deserializer)
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveListInputDto {
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    parent_id: Option<String>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    filter_category: Option<FilterCategory>,
+    #[serde(default)]
+    sort_field: Option<SortField>,
+    #[serde(default)]
+    sort_direction: Option<SortDirection>,
+    #[serde(default)]
+    folders_first: Option<bool>,
+    pub expected_session_id: String,
+}
+
+impl From<DriveListInputDto> for DriveListQuery {
+    fn from(value: DriveListInputDto) -> Self {
+        Self {
+            parent_id: value.parent_id.map(EntryId),
+            cursor: value.cursor,
+            filter_category: value.filter_category.unwrap_or_default(),
+            sort_field: value.sort_field.unwrap_or_default(),
+            sort_direction: value.sort_direction.unwrap_or_default(),
+            folders_first: value.folders_first.unwrap_or(true),
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveGetInputDto {
+    pub entry_id: String,
+    pub expected_session_id: String,
+}
+
+fn safe_integer(value: u64) -> Result<u64, DomainError> {
+    (value <= 9_007_199_254_740_991)
+        .then_some(value)
+        .ok_or(DomainError::DriveInvalidResponse)
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveEntryDto {
+    id: String,
+    name: String,
+    kind: EntryKind,
+    category: EntryCategory,
+    #[specta(type = Option<Number>)]
+    size_bytes: Option<u64>,
+    modified_at: Option<String>,
+}
+
+impl TryFrom<DriveEntry> for DriveEntryDto {
+    type Error = DomainError;
+
+    fn try_from(entry: DriveEntry) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: entry.id.0,
+            name: entry.name,
+            kind: entry.kind,
+            category: entry.category,
+            size_bytes: entry.size_bytes.map(safe_integer).transpose()?,
+            modified_at: entry.modified_at,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DrivePageDto {
+    items: Vec<DriveEntryDto>,
+    next_cursor: Option<String>,
+}
+
+impl TryFrom<DrivePage> for DrivePageDto {
+    type Error = DomainError;
+
+    fn try_from(page: DrivePage) -> Result<Self, Self::Error> {
+        Ok(Self {
+            items: page
+                .items
+                .into_iter()
+                .map(DriveEntryDto::try_from)
+                .collect::<Result<_, _>>()?,
+            next_cursor: page.next_cursor,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+struct DriveAncestorDto {
+    id: Option<String>,
+    name: String,
+}
+
+impl From<DriveAncestor> for DriveAncestorDto {
+    fn from(value: DriveAncestor) -> Self {
+        Self {
+            id: value.id.map(|id| id.0),
+            name: value.name,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+struct FolderStatsDto {
+    #[specta(type = Number)]
+    folder_count: u64,
+    #[specta(type = Number)]
+    file_count: u64,
+}
+
+impl TryFrom<FolderStats> for FolderStatsDto {
+    type Error = DomainError;
+
+    fn try_from(stats: FolderStats) -> Result<Self, Self::Error> {
+        Ok(Self {
+            folder_count: safe_integer(stats.folder_count)?,
+            file_count: safe_integer(stats.file_count)?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveEntryDetailDto {
+    #[serde(flatten)]
+    entry: DriveEntryDto,
+    location_path: Vec<DriveAncestorDto>,
+    created_at: Option<String>,
+    folder_stats: Option<FolderStatsDto>,
+}
+
+impl TryFrom<DriveEntryDetail> for DriveEntryDetailDto {
+    type Error = DomainError;
+
+    fn try_from(detail: DriveEntryDetail) -> Result<Self, Self::Error> {
+        Ok(Self {
+            entry: detail.entry.try_into()?,
+            location_path: detail
+                .location_path
+                .into_iter()
+                .map(DriveAncestorDto::from)
+                .collect(),
+            created_at: detail.created_at,
+            folder_stats: detail
+                .folder_stats
+                .map(FolderStatsDto::try_from)
+                .transpose()?,
+        })
+    }
+}
 
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

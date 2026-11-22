@@ -89,6 +89,24 @@ impl SessionService {
         self.state.lock().unwrap()
     }
 
+    /// Runs a short, synchronous read against an authenticated commit.
+    pub(crate) fn with_committed_account<T>(
+        &self,
+        expected_id: &str,
+        expected_epoch: Option<u64>,
+        read: impl FnOnce(u64, &AccountScope) -> Result<T, DomainError>,
+    ) -> Result<T, DomainError> {
+        let state = self.state();
+        let active = state.active.as_ref().ok_or(DomainError::SessionChanged)?;
+        if state.phase != SessionPhase::Authenticated
+            || active.snapshot.session_id != expected_id
+            || expected_epoch.is_some_and(|epoch| state.epoch != epoch)
+        {
+            return Err(DomainError::SessionChanged);
+        }
+        read(state.epoch, &active.snapshot.account_scope)
+    }
+
     fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError> {
         self.capability.require_enabled(LOGIN_OPERATION)?;
         self.remote

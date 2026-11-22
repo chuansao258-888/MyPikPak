@@ -17,6 +17,9 @@ export {
 export type {
   DriveCategory,
   DriveEntry,
+  DriveEntryDetail,
+  DriveGetInput,
+  DriveQueryOptions,
   DriveListInput,
   DriveListOutput,
   DrivePort,

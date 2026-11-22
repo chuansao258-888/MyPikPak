@@ -131,6 +131,13 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
         }
         const relTarget = toPosixRel(resolved);
 
+        if (relFrom.startsWith("src/domain/")) {
+          expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(true);
+        }
+        if (relFrom.startsWith("src/components/")) {
+          expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(false);
+        }
+
         // Rule 1: ui/src/** must not escape ui/ or import preview/** or tests/**
         expect(relTarget.startsWith(".."), `${relFrom} -> ${relTarget}`).toBe(false);
         expect(relTarget.startsWith("preview/"), `${relFrom} -> ${relTarget}`).toBe(false);

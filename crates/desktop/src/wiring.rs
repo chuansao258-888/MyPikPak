@@ -11,9 +11,13 @@ use std::{
 
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService, CatalogError},
+    drive::{DriveRemote, DriveService, GET_OPERATION, LIST_OPERATION},
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
 };
-use mypikpak_provider_fake::auth::{Account, FakeAuth};
+use mypikpak_provider_fake::{
+    auth::{Account, FakeAuth},
+    drive::{DriveScenario, FakeDrive},
+};
 use tauri::{Manager, Runtime};
 
 use crate::{
@@ -92,6 +96,7 @@ pub struct AppState {
     capability: Arc<CapabilityService>,
     capability_reads: AtomicUsize,
     pub session: Arc<SessionService>,
+    pub drive: DriveService,
     pub streams: WindowStreams,
 }
 
@@ -102,22 +107,36 @@ impl AppState {
         store: Arc<dyn CredentialStore>,
         login_enabled: bool,
     ) -> Result<Self, CatalogError> {
-        let wired = [(LOGIN_OPERATION, AdapterKind::Fake)];
-        let capability = Arc::new(CapabilityService::new(
-            CATALOG,
-            if login_enabled && remote.is_some() {
-                &wired
-            } else {
-                &[]
-            },
-        )?);
+        Self::with_drive(instance, remote, store, login_enabled, None)
+    }
+
+    pub fn with_drive(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+    ) -> Result<Self, CatalogError> {
+        let mut wired = Vec::new();
+        if login_enabled && remote.is_some() {
+            wired.push((LOGIN_OPERATION, AdapterKind::Fake));
+        }
+        if drive.is_some() {
+            wired.extend([
+                (LIST_OPERATION, AdapterKind::Fake),
+                (GET_OPERATION, AdapterKind::Fake),
+            ]);
+        }
+        let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
+        let session = Arc::new(SessionService::new(
+            instance,
+            capability.clone(),
+            remote,
+            store,
+        ));
         Ok(Self {
-            session: Arc::new(SessionService::new(
-                instance,
-                capability.clone(),
-                remote,
-                store,
-            )),
+            drive: DriveService::new(capability.clone(), session.clone(), drive),
+            session,
             capability,
             capability_reads: AtomicUsize::new(0),
             streams: WindowStreams::default(),
@@ -216,5 +235,16 @@ fn development_state(instance: String) -> Result<AppState, CatalogError> {
         // Gives the development window a chance to exercise cancel with synthetic authorization.
         Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
     }));
-    AppState::with_session(instance, Some(auth), store, true)
+    let drive_scenario = match scenario.as_str() {
+        "drive-append-fail-once" => DriveScenario::AppendFailOnce,
+        "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,
+        _ => DriveScenario::Normal,
+    };
+    AppState::with_drive(
+        instance,
+        Some(auth),
+        store,
+        true,
+        Some(Arc::new(FakeDrive::new(drive_scenario))),
+    )
 }

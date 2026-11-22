@@ -1,0 +1,168 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+async function browse(page: Page, scenario = "pagination", width = 1100, height = 390) {
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0&driveTest=1`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+function appended(page: Page) {
+  return page.evaluate(() => window.previewDriveTest!.calls.filter((input) => input.cursor != null).length);
+}
+
+test("last four and End trigger one in-flight request even with simultaneous scrolling", async ({ page }) => {
+  await browse(page);
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(8);
+  const scroll = page.getByTestId("content-scroll");
+  expect(await scroll.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeGreaterThan(
+    await scroll.evaluate((node) => node.clientHeight),
+  );
+  await page.evaluate(() => window.previewDriveTest!.hold());
+  await options.nth(3).evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
+  expect(await appended(page)).toBe(0);
+  await options.nth(4).evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
+  await expect.poll(() => appended(page)).toBe(1);
+  await expect(page.getByText("正在加载下一页…")).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(options.last()).toBeFocused();
+  await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event("scroll")); });
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Tab");
+  await expect(options.last()).toBeFocused();
+  expect(await appended(page)).toBe(1);
+  await page.evaluate(() => window.previewDriveTest!.release());
+  await expect(options).toHaveCount(16);
+  await expect(options.nth(7)).toBeFocused();
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "已加载 16 项" })).toHaveCount(1);
+  await expect(page.getByText("已显示全部条目")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "加载更多" })).toHaveCount(0);
+  await page.keyboard.press("End");
+  expect(await appended(page)).toBe(1);
+});
+
+test("scroll triggers an append, an error pauses automatic loading, and the same cursor can be retried", async ({ page }) => {
+  await browse(page, "append-fail-once");
+  const scroll = page.getByTestId("content-scroll");
+  await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  const retry = page.getByRole("button", { name: "重试下一页" });
+  await expect(retry).toBeVisible();
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(8);
+  await options.last().press("End");
+  expect(await appended(page)).toBe(1);
+  await retry.click();
+  await expect(options).toHaveCount(16);
+  const cursors = await page.evaluate(() => window.previewDriveTest!.calls.flatMap((input) => input.cursor ? [input.cursor] : []));
+  expect(cursors).toEqual(["8", "8"]);
+});
+
+test("End reaches the final item, an evicted continuation keeps focus, and reload starts without a cursor", async ({ page }) => {
+  await browse(page, "pagination-evicted");
+  const options = page.getByRole("option");
+  await options.first().evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
+  expect(await appended(page)).toBe(0);
+  await page.keyboard.press("End");
+  await expect(options.last()).toBeFocused();
+  await expect(page.getByRole("button", { name: "重新载入首屏" })).toBeVisible();
+  await expect(options).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "重试下一页" })).toHaveCount(0);
+  expect(await appended(page)).toBe(1);
+  await page.getByRole("button", { name: "重新载入首屏" }).click();
+  await expect(options).toHaveCount(8);
+  const calls = await page.evaluate(() => window.previewDriveTest!.calls);
+  expect(calls.map((input) => input.cursor)).toEqual([undefined, "8", undefined]);
+});
+
+test("query change fences a pending append, and details retry and ancestor navigation use the same view", async ({ page }) => {
+  await browse(page, "details-fail-once");
+  await page.evaluate(() => window.previewDriveTest!.hold());
+  await page.getByRole("option").first().press("End");
+  await expect.poll(() => appended(page)).toBe(1);
+  await page.getByRole("button", { name: "视频", exact: true }).click();
+  await expect(page.getByRole("option")).toHaveCount(2);
+  await page.evaluate(() => window.previewDriveTest!.release());
+  await page.getByRole("button", { name: "文件夹", exact: true }).click();
+  await expect(page.getByRole("option")).toHaveCount(5);
+  await page.getByRole("option", { name: /旅行照片/ }).dblclick();
+  await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "文件", exact: true })).toBeVisible();
+  const tile = page.getByRole("option", { name: /灯塔远眺/ });
+  await tile.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "详细信息" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/读取详细信息失败/)).toBeVisible();
+  await dialog.getByRole("button", { name: "重试" }).click();
+  await expect(dialog.getByText("灯塔远眺.mp4")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tile).toBeFocused();
+  await tile.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "详细信息" }).click();
+  await dialog.getByRole("button", { name: "全部文件" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件" })).toBeFocused();
+});
+
+async function box(locator: Locator, expected: [number, number, number, number]) {
+  const observed = await locator.boundingBox();
+  expect(observed).not.toBeNull();
+  const actual = [observed!.x, observed!.y, observed!.width, observed!.height];
+  for (const [index, target] of expected.entries()) expect(Math.abs(actual[index]! - target)).toBeLessThanOrEqual(2);
+}
+
+test("Wide sorting and detail overlays and trimmed actions follow the adopted bounds", async ({ page }) => {
+  await browse(page, "normal", 1440, 900);
+  await box(page.locator(".mp-login-toast"), [727, 812, 238.4, 40.4]);
+  await page.getByRole("button", { name: "排序", exact: true }).click();
+  await box(page.locator(".mp-sort-popover"), [378, 140, 248, 316]);
+  await box(page.locator(".mp-toggle"), [568, 414, 40, 24]);
+  await box(page.locator(".mp-backdrop-cutout").nth(0), [0, 0, 298, 900]);
+  await box(page.locator(".mp-backdrop-cutout").nth(1), [1394, 0, 46, 900]);
+  await box(page.locator(".mp-backdrop-cutout").nth(2), [298, 0, 1096, 97]);
+  await box(page.locator(".mp-backdrop-cutout").nth(3), [298, 161, 1096, 739]);
+  await box(page.locator(".mp-filter-chip").first(), [298, 173, 52, 30]);
+  await box(page.getByRole("option").first(), [298, 215, 259, 192]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
+  const folder = page.getByRole("option", { name: /旅行照片/ });
+  await page.mouse.click(580, 280, { button: "right" });
+  await box(page.locator(".mp-context-menu"), [580, 280, 222.4, 84.4]);
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await folder.click();
+  await box(page.locator(".mp-selection-bar"), [814.8, 801.6, 62.4, 58.4]);
+  await page.getByRole("button", { name: "详细信息" }).click();
+  await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "详细信息" })).toBeFocused();
+  await page.getByRole("option").first().click({ modifiers: ["Control"] });
+  await expect(page.locator(".mp-selection-bar")).toHaveCount(0);
+  await folder.click({ button: "right" });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
+test("Compact exposes only sorting under More and uses the shared detail and selection sizes", async ({ page }) => {
+  await browse(page, "normal", 980, 700);
+  await box(page.locator(".mp-login-toast"), [408.8, 612, 238.4, 40.4]);
+  const more = page.getByRole("button", { name: "更多操作" });
+  await more.click();
+  await box(page.locator(".mp-more-popover"), [640, 75, 160, 48.4]);
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await page.getByRole("menuitem", { name: "排序" }).click();
+  await box(page.locator(".mp-sort-popover"), [552, 75, 248, 316]);
+  await box(page.locator(".mp-filter-chip").first(), [92, 176, 52, 30]);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  const file = page.getByRole("option").first();
+  await file.click({ button: "right", position: { x: 16, y: 18 } });
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  const menu = await page.locator(".mp-context-menu").boundingBox();
+  expect(Math.abs(menu!.height - 48.4)).toBeLessThanOrEqual(2);
+  await page.keyboard.press("Escape");
+  await file.click();
+  await box(page.locator(".mp-selection-bar"), [496.8, 601.6, 62.4, 58.4]);
+  await page.getByRole("button", { name: "详细信息" }).click();
+  await box(page.getByRole("dialog"), [230, 178.2, 520, 343.6]);
+});
+

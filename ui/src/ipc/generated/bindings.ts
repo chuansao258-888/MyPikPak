@@ -6,6 +6,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
+	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	sessionGet: (options?: InvokeOptions) => __TAURI_INVOKE<SessionProjectionDto_Serialize>("session_get", undefined, options),
 	sessionStartLogin: (input: SessionStartInput, onEvent: Channel<LoginAttemptEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<StartedLoginDto>("session_start_login", { input, onEvent }, options),
 	sessionCancelLogin: (input: SessionCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_cancel_login", { input }, options),
@@ -30,7 +32,103 @@ export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
 };
 
+export type DriveAncestorDto = DriveAncestorDto_Serialize | DriveAncestorDto_Deserialize;
+
+export type DriveAncestorDto_Deserialize = {
+	id?: string | null,
+	name: string,
+};
+
+export type DriveAncestorDto_Serialize = {
+	id: string | null,
+	name: string,
+};
+
+export type DriveEntryDetailDto = DriveEntryDetailDto_Serialize | DriveEntryDetailDto_Deserialize;
+
+export type DriveEntryDetailDto_Deserialize = {
+	locationPath: DriveAncestorDto_Deserialize[],
+	createdAt?: string | null,
+	folderStats?: FolderStatsDto | null,
+} & DriveEntryDto_Deserialize;
+
+export type DriveEntryDetailDto_Serialize = {
+	locationPath: DriveAncestorDto_Serialize[],
+	createdAt: string | null,
+	folderStats: FolderStatsDto | null,
+} & DriveEntryDto_Serialize;
+
+export type DriveEntryDto = DriveEntryDto_Serialize | DriveEntryDto_Deserialize;
+
+export type DriveEntryDto_Deserialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes?: number | null,
+	modifiedAt?: string | null,
+};
+
+export type DriveEntryDto_Serialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes: number | null,
+	modifiedAt: string | null,
+};
+
+export type DriveGetInputDto = {
+	entryId: string,
+	expectedSessionId: string,
+};
+
+export type DriveListInputDto = DriveListInputDto_Serialize | DriveListInputDto_Deserialize;
+
+export type DriveListInputDto_Deserialize = {
+	parentId: string | null,
+	cursor?: string | null,
+	filterCategory?: FilterCategory | null,
+	sortField?: SortField | null,
+	sortDirection?: SortDirection | null,
+	foldersFirst?: boolean | null,
+	expectedSessionId: string,
+};
+
+export type DriveListInputDto_Serialize = {
+	parentId: string | null,
+	cursor: string | null,
+	filterCategory: FilterCategory | null,
+	sortField: SortField | null,
+	sortDirection: SortDirection | null,
+	foldersFirst: boolean | null,
+	expectedSessionId: string,
+};
+
+export type DrivePageDto = DrivePageDto_Serialize | DrivePageDto_Deserialize;
+
+export type DrivePageDto_Deserialize = {
+	items: DriveEntryDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type DrivePageDto_Serialize = {
+	items: DriveEntryDto_Serialize[],
+	nextCursor: string | null,
+};
+
+export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
+
+export type EntryKind = "folder" | "file";
+
 export type EvidenceLevel = "PUBLIC_DOC" | "SOURCE_CANDIDATE" | "FIXTURE_TESTED" | "LIVE_OBSERVED" | "LIVE_REPRODUCED";
+
+export type FilterCategory = "all" | "folder" | "video" | "file";
+
+export type FolderStatsDto = {
+	folderCount: number,
+	fileCount: number,
+};
 
 export type IpcError = IpcError_Serialize | IpcError_Deserialize;
 
@@ -134,6 +232,10 @@ export type SessionSnapshotDto = {
 };
 
 export type SessionStartInput = Record<string, never>;
+
+export type SortDirection = "asc" | "desc";
+
+export type SortField = "name" | "modifiedAt" | "sizeBytes";
 
 export type StartedLoginDto = {
 	attemptId: string,

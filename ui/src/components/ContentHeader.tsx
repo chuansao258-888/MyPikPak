@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 
 export interface BreadcrumbItem {
@@ -22,6 +22,7 @@ export interface ContentHeaderLabels {
 export interface ContentHeaderProps {
   breadcrumbs: readonly BreadcrumbItem[];
   rootSummary?: string;
+  sortControl?: ReactNode;
   viewMode: CollectionViewMode;
   selectedCount: number;
   allSelected: boolean;
@@ -36,6 +37,7 @@ export interface ContentHeaderProps {
 export function ContentHeader({
   breadcrumbs,
   rootSummary,
+  sortControl,
   viewMode,
   selectedCount,
   allSelected,
@@ -143,7 +145,8 @@ export function ContentHeader({
     <div className="mp-content-header">
       <div className="mp-content-title-row">
         <div className="mp-content-title-group">
-          <h1 className="mp-page-title">{labels.title}</h1>
+          <h1 className="mp-page-title" tabIndex={-1}>{labels.title}</h1>
+          {sortControl}
           <div
             className="mp-view-toggle mp-lit"
             role="group"

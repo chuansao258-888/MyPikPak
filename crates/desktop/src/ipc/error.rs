@@ -12,6 +12,29 @@ pub struct IpcError {
     pub operation_id: Option<String>,
 }
 
+pub enum DriveContext {
+    Initial,
+    Append,
+    Details,
+}
+
+impl IpcError {
+    pub fn drive(error: DomainError, context: DriveContext, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::NetworkFailed | DomainError::DriveTimeout => match context {
+                DriveContext::Initial => "drive.load_failed",
+                DriveContext::Append => "drive.append_failed",
+                DriveContext::Details => "drive.details_failed",
+            },
+            DomainError::Cancelled => "drive.cancelled",
+            _ => mapped.message_key,
+        };
+        mapped
+    }
+}
+
 impl From<DomainError> for IpcError {
     fn from(error: DomainError) -> Self {
         use RetryPolicy::{Manual, None};
@@ -28,6 +51,14 @@ impl From<DomainError> for IpcError {
             DomainError::AuthExpired => ("auth_expired", "auth.expired", Manual),
             DomainError::NetworkFailed => ("network_failed", "auth.network_failed", Manual),
             DomainError::StorageFailed => ("storage_failed", "auth.storage_failed", Manual),
+            DomainError::DriveNotFound => ("drive_not_found", "drive.not_found", None),
+            DomainError::DriveTimeout => ("drive_timeout", "drive.load_failed", Manual),
+            DomainError::DriveInvalidResponse => {
+                ("drive_invalid_response", "drive.invalid_response", None)
+            }
+            DomainError::DrivePaginationLimit => {
+                ("drive_pagination_limit", "drive.pagination_limit", None)
+            }
             DomainError::Cancelled => ("cancelled", "auth.cancelled", Manual),
         };
         Self {

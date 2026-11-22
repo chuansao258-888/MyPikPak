@@ -19,6 +19,8 @@ export interface FileListProps {
   labels: FileListLabels;
   onSelect: (entryId: string, additive: boolean) => void;
   onOpen: (entry: CollectionEntry) => void;
+  onTailFocus?: () => void;
+  onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
 }
 
 export function FileList({
@@ -28,6 +30,8 @@ export function FileList({
   labels,
   onSelect,
   onOpen,
+  onTailFocus,
+  onContext,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
@@ -81,11 +85,40 @@ export function FileList({
     }
   };
 
+  const collectionEvents = {
+    onFocus: (event: React.FocusEvent<HTMLDivElement>) => {
+      const id = (event.target as HTMLElement).dataset.entryId;
+      if (items.slice(-4).some((entry) => entry.id === id)) onTailFocus?.();
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "End" || event.key === "Home") {
+        event.preventDefault();
+        const target = event.key === "End" ? items.at(-1) : items[0];
+        if (target) itemRefs.current.get(target.id)?.focus();
+        if (event.key === "End") onTailFocus?.();
+      } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        const anchor = event.target as HTMLElement;
+        const entry = items.find((item) => item.id === anchor.dataset.entryId);
+        if (!entry || !onContext) return;
+        event.preventDefault();
+        const bounds = anchor.getBoundingClientRect();
+        onContext(entry, anchor, bounds.left + 8, bounds.top + 8);
+      }
+    },
+    onContextMenu: (event: React.MouseEvent<HTMLDivElement>) => {
+      const anchor = (event.target as HTMLElement).closest<HTMLElement>("[data-entry-id]");
+      const entry = items.find((item) => item.id === anchor?.dataset.entryId);
+      event.preventDefault();
+      if (entry && anchor) onContext?.(entry, anchor, event.clientX, event.clientY);
+    },
+  };
+
   if (viewMode === "grid") {
     return (
       <div
         ref={containerRef}
         className="mp-file-grid"
+        {...collectionEvents}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
@@ -117,6 +150,7 @@ export function FileList({
         <span>{labels.colModified}</span>
       </div>
       <div
+        {...collectionEvents}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}

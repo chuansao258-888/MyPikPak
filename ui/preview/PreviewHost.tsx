@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
+import type { DriveListInput } from "../src/features/files";
 import { createSyntheticPorts, type PreviewScenarioId } from "./syntheticPorts";
 import "./PreviewHost.css";
 
@@ -12,6 +13,8 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "root-fail-once",
   "append-fail-once",
   "slow-travel-race",
+  "details-fail-once",
+  "pagination-evicted",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -28,7 +31,31 @@ function parseInitialParams() {
   const rt = params.get("rt") === "1";
   const hc = params.get("hc") === "1";
   const rm = params.get("rm") === "1";
-  return { scenario, delayMs, chromeHidden, rt, hc, rm };
+  return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1" };
+}
+
+function createDriveTest() {
+  const calls: DriveListInput[] = [];
+  let resume: (() => void) | undefined;
+  let holdNext = false;
+  return {
+    calls,
+    hold: () => { holdNext = true; },
+    release: () => { resume?.(); resume = undefined; },
+    async beforeList(input: DriveListInput) {
+      calls.push(input);
+      if (holdNext && input.cursor != null) {
+        holdNext = false;
+        await new Promise<void>((resolve) => { resume = resolve; });
+      }
+    },
+  };
+}
+
+declare global {
+  interface Window {
+    previewDriveTest?: ReturnType<typeof createDriveTest>;
+  }
 }
 
 export function PreviewHost() {
@@ -60,9 +87,15 @@ export function PreviewHost() {
   }, [reducedTransparency, highContrast, reducedMotion]);
 
   const geometry = initial.chromeHidden && scenario === "normal";
+  const driveTest = useMemo(() => initial.driveTest ? createDriveTest() : undefined, [initial.driveTest]);
+  useEffect(() => {
+    if (!driveTest) return;
+    window.previewDriveTest = driveTest;
+    return () => { driveTest.release(); delete window.previewDriveTest; };
+  }, [driveTest]);
   const ports = useMemo(
-    () => createSyntheticPorts({ scenario, baseDelayMs: initial.delayMs, geometry }),
-    [scenario, resetTick, initial.delayMs, geometry],
+    () => createSyntheticPorts({ scenario, baseDelayMs: initial.delayMs, geometry, driveTest }),
+    [scenario, resetTick, initial.delayMs, geometry, driveTest],
   );
 
   // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
@@ -99,6 +132,8 @@ export function PreviewHost() {
               <option value="auth-storage-fail">会话保存失败后重试</option>
               <option value="root-fail-once">根目录首加载失败后重试</option>
               <option value="append-fail-once">续页失败后重试</option>
+              <option value="details-fail-once">详情失败后重试</option>
+              <option value="pagination-evicted">续页游标失效</option>
               <option value="slow-travel-race">切目录竞态（慢响应）</option>
             </select>
           </label>

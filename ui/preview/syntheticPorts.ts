@@ -1,6 +1,6 @@
 import type { DriveListInput, DriveListOutput, DrivePort } from "../src/features/files";
 import type { SessionPort, SessionStartCallbacks } from "../src/features/login";
-import { ROOT_PAGE_1, TRAVEL_PAGE_1, SYNTHETIC_DIRECTORY_PAGES } from "./fixtures";
+import { directoryEntries, entryDetails } from "./fixtures";
 
 export type PreviewScenarioId =
   | "normal"
@@ -10,12 +10,15 @@ export type PreviewScenarioId =
   | "auth-storage-fail"
   | "root-fail-once"
   | "append-fail-once"
-  | "slow-travel-race";
+  | "slow-travel-race"
+  | "details-fail-once"
+  | "pagination-evicted";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
   baseDelayMs?: number;
   geometry?: boolean;
+  driveTest?: { beforeList: (input: DriveListInput) => Promise<void> };
 }
 
 function wait(ms: number): Promise<void> {
@@ -32,6 +35,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   let rootFailedOnce = false;
   let appendFailedOnce = false;
   let errorDirFailedOnce = false;
+  let detailFailedOnce = false;
+  let evictedOnce = false;
   let activeSessionId: string | null = null;
 
   const baseDelay = options.baseDelayMs ?? 60;
@@ -106,8 +111,17 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     },
   };
 
+  function accountFor(expectedSessionId: string) {
+    if (expectedSessionId !== activeSessionId) {
+      throw { code: "session_changed", messageKey: "session.changed", retry: "none" };
+    }
+    return attemptCounter % 2 === 1 ? "synthetic-a" : "synthetic-b";
+  }
+
+  const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
   const drivePort: DrivePort = {
     async listDirectory(input: DriveListInput): Promise<DriveListOutput> {
+      await options.driveTest?.beforeList(input);
       const delay =
         options.scenario === "slow-travel-race" && input.parentId === "fixture-folder-travel"
           ? 700
@@ -115,13 +129,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
 
       await wait(delay);
 
-      if (activeSessionId && input.expectedSessionId !== activeSessionId) {
-        throw {
-          code: "session_changed",
-          messageKey: "session.changed",
-          retry: "none",
-        };
-      }
+      const account = accountFor(input.expectedSessionId);
 
       if (
         options.scenario === "root-fail-once" &&
@@ -140,7 +148,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       if (
         options.scenario === "append-fail-once" &&
         input.parentId === null &&
-        input.cursor === "root-p2" &&
+        input.cursor != null &&
         !appendFailedOnce
       ) {
         appendFailedOnce = true;
@@ -160,26 +168,31 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         };
       }
 
-      if (options.geometry && !input.cursor) {
-        if (input.parentId === null) {
-          return { items: ROOT_PAGE_1.slice(0, 4).map((item) => ({ ...item })), nextCursor: null };
-        }
-        if (input.parentId === "fixture-folder-travel") {
-          return { items: TRAVEL_PAGE_1.map((item) => ({ ...item })), nextCursor: null };
-        }
+      if (options.scenario === "pagination-evicted" && input.cursor && !evictedOnce) {
+        evictedOnce = true;
+        throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
       }
-
-      const dirKey = input.parentId ?? "__root__";
-      const pageKey = input.cursor ?? "__first__";
-      const page = SYNTHETIC_DIRECTORY_PAGES[dirKey]?.[pageKey];
-      if (!page) {
-        return { items: [], nextCursor: null };
-      }
-
+      const entries = directoryEntries(account, input, Boolean(options.geometry));
+      if (!entries) throw notFound;
+      const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
+      const start = input.cursor ? Number(input.cursor) : 0;
+      const end = start + width;
+      const repeated = input.parentId === "fixture-folder-dup" && start > 0;
       return {
-        items: page.items.map((item) => ({ ...item })),
-        nextCursor: page.nextCursor,
+        items: entries.slice(start, end).map((entry) => ({ ...entry })),
+        nextCursor: repeated ? input.cursor! : end < entries.length ? String(end) : null,
       };
+    },
+    async getEntry(input) {
+      await wait(baseDelay);
+      const account = accountFor(input.expectedSessionId);
+      if (options.scenario === "details-fail-once" && !detailFailedOnce) {
+        detailFailedOnce = true;
+        throw { code: "network_failed", messageKey: "drive.details_failed", retry: "manual" };
+      }
+      const detail = entryDetails(account, input.entryId);
+      if (!detail) throw notFound;
+      return detail;
     },
   };
 

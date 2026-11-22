@@ -150,4 +150,38 @@ describe("formal IPC session adapter", () => {
     await sessionControl.retryLogout(4);
     expect(ipc.sessionLogout).toHaveBeenCalledExactlyOnceWith({ retryRevision: 4 });
   });
+
+  it.each(["success", "failure"] as const)("shares a gap read with Drive resync and settles old %s safely", async (outcome) => {
+    const initial = session(1, "A", "snapshot");
+    let release!: (result: ReturnType<typeof session>) => void;
+    let fail!: (error: unknown) => void;
+    const pending = new Promise<ReturnType<typeof session>>((resolve, reject) => { release = resolve; fail = reject; });
+    ipc.sessionGet.mockReset().mockResolvedValueOnce(initial).mockReturnValueOnce(pending);
+    let channel!: TestChannel;
+    ipc.sessionSubscribe.mockImplementation((target: TestChannel) => {
+      channel = target;
+      return Promise.resolve(null);
+    });
+    const { sessionControl } = createSessionAdapter();
+    const projection = vi.fn();
+    const errors = vi.fn();
+    const detach = sessionControl.attach(projection, errors);
+    await vi.waitFor(() => expect(projection).toHaveBeenCalledTimes(1));
+    channel.onmessage(session(3, "A"));
+    const requested = sessionControl.resync("A");
+    expect(ipc.sessionGet).toHaveBeenCalledTimes(2);
+    channel.onmessage(session(4, "B", "snapshot"));
+    if (outcome === "success") release(session(5, "A"));
+    else fail("stale");
+    await expect(requested).resolves.toBeUndefined();
+    expect(projection).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "B" }));
+    expect(projection).toHaveBeenCalledTimes(2);
+    expect(errors).not.toHaveBeenCalled();
+    const repeated = vi.fn().mockResolvedValue(session(4, "B"));
+    ipc.sessionGet.mockImplementation(repeated);
+    await sessionControl.resync("B");
+    expect(repeated).toHaveBeenCalledTimes(1);
+    expect(projection).toHaveBeenCalledTimes(2);
+    detach();
+  });
 });

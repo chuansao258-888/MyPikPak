@@ -86,6 +86,8 @@ export function createSessionAdapter() {
     },
   };
 
+  let resyncCurrent: ((expectedSessionId: string) => Promise<void>) | undefined;
+
   function attach(
     onProjection: (projection: SessionProjection) => void,
     onError: (error: AuthPortError) => void,
@@ -93,13 +95,17 @@ export function createSessionAdapter() {
     const queued = new Map<number, SessionEvent>();
     let active = true;
     let revision = -1;
-    let reading = false;
+    let pending: Promise<void> | null = null;
+    let identity: string | null = null;
     let recovering = false;
     let lastGap = -1;
 
+    const ownsSubscription = () => active && resyncCurrent === resync;
+
     function apply(projection: SessionProjectionDto) {
-      if (!active || projection.revision <= revision) return;
+      if (!ownsSubscription() || projection.revision <= revision) return;
       revision = projection.revision;
+      identity = projection.session?.sessionId ?? null;
       for (const queuedRevision of queued.keys()) {
         if (queuedRevision <= revision) queued.delete(queuedRevision);
       }
@@ -114,52 +120,60 @@ export function createSessionAdapter() {
     }
 
     function drain() {
-      if (!active) return;
+      if (!ownsSubscription()) return;
       while (revision >= 0 && !recovering) {
         const next = queued.get(revision + 1);
         if (!next) break;
         apply(next);
       }
-      if (queued.size > 0) {
+      const gap = Math.max(-1, ...queued.keys());
+      if (gap > lastGap && !pending) {
+        lastGap = gap;
         recovering = true;
-        read(false);
+        void read().catch(() => undefined);
       }
     }
 
-    function read(initial: boolean) {
-      if (!active || reading) return;
-      if (!initial) {
-        const gap = Math.max(...queued.keys());
-        if (gap === lastGap) return;
-        lastGap = gap;
-      }
-      reading = true;
+    function read() {
+      if (pending) return pending;
+      const requestedIdentity = identity;
       const requestedAt = revision;
-      void callIpc(commands.sessionGet).then(apply).catch((error: AuthPortError) => {
-        if (active && revision <= Math.max(0, requestedAt)) onError(error);
+      const stillCurrent = () => ownsSubscription() && identity === requestedIdentity;
+      pending = callIpc(commands.sessionGet).then((projection) => {
+        if (stillCurrent()) apply(projection);
+      }).catch((error: AuthPortError) => {
+        if (stillCurrent() && revision <= Math.max(0, requestedAt)) onError(error);
+        if (stillCurrent()) throw error;
       }).finally(() => {
-        reading = false;
+        pending = null;
         recovering = false;
         drain();
       });
+      return pending;
     }
 
+    async function resync(expectedSessionId: string) {
+      if (ownsSubscription() && identity === expectedSessionId) await read();
+    }
+    resyncCurrent = resync;
+
     const channel = new Channel<SessionEvent>((event) => {
-      if (!active || event.revision <= revision) return;
-      if (event.kind === "snapshot" && !recovering) {
+      if (!ownsSubscription() || event.revision <= revision) return;
+      if (event.kind === "snapshot") {
         apply(event);
       } else {
         queued.set(event.revision, event);
       }
       drain();
     });
-    read(true);
+    void read().catch(() => undefined);
     void callIpc(() => commands.sessionSubscribe(channel)).catch((error: AuthPortError) => {
-      if (active) onError(error);
+      if (ownsSubscription()) onError(error);
     });
 
     return () => {
       active = false;
+      if (resyncCurrent === resync) resyncCurrent = undefined;
       channel.onmessage = () => {};
       queued.clear();
       for (const close of listeners) close();
@@ -170,6 +184,9 @@ export function createSessionAdapter() {
     sessionPort,
     sessionControl: {
       attach,
+      async resync(expectedSessionId: string) {
+        await resyncCurrent?.(expectedSessionId);
+      },
       async retryLogout(retryRevision: number) {
         await callIpc(() => commands.sessionLogout({ retryRevision }));
       },
