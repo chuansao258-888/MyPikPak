@@ -1,0 +1,31 @@
+import { commands, type IpcError_Serialize } from "./generated/bindings";
+
+export function normalizeIpcError(value: unknown): IpcError_Serialize {
+  if (typeof value === "object" && value !== null && "code" in value &&
+      "messageKey" in value && "retry" in value &&
+      typeof value.code === "string" && typeof value.messageKey === "string" &&
+      (value.retry === "none" || value.retry === "manual" || value.retry === "reconcile")) {
+    const { code, messageKey, retry } = value;
+    if ("operationId" in value && typeof value.operationId === "string") {
+      return { code, messageKey, retry, operationId: value.operationId };
+    }
+    return { code, messageKey, retry };
+  }
+  if (typeof value === "string" &&
+      (/^[\w.-]+ not allowed\b/.test(value) || /^Command [\w.-]+ not allowed by ACL$/.test(value))) {
+    return { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
+  }
+  return { code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" };
+}
+
+export async function callIpc<T>(invoke: () => Promise<T>): Promise<T> {
+  try {
+    return await invoke();
+  } catch (error) {
+    throw normalizeIpcError(error);
+  }
+}
+
+export function getCapabilities() {
+  return callIpc(commands.capabilityGet);
+}

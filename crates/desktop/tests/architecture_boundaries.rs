@@ -1,0 +1,283 @@
+use serde_json::Value;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use syn::visit::Visit;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn binding() -> PathBuf {
+    root().join("ui/src/ipc/generated/bindings.ts")
+}
+
+#[test]
+#[ignore = "explicit write to the repository binding"]
+fn regenerate_specta_bindings() {
+    mypikpak_desktop::ipc::export::export(&binding()).unwrap();
+}
+
+#[test]
+fn tauri_specta_types_are_up_to_date() {
+    let directory = std::env::temp_dir().join(format!("mypikpak-specta-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let path = directory.join("bindings.ts");
+    let generated =
+        mypikpak_desktop::ipc::export::export(&path).and_then(|()| Ok(fs::read(&path)?));
+    match fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("remove temporary Specta binding: {error}"),
+    }
+    fs::remove_dir(&directory).unwrap();
+    let checked_out = fs::read_to_string(binding()).unwrap().replace("\r\n", "\n");
+    assert_eq!(
+        generated.unwrap(),
+        checked_out.as_bytes(),
+        "regenerate bindings"
+    );
+}
+
+#[test]
+fn cargo_workspace_members_and_dependency_edges() {
+    let output = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+        .current_dir(root())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let metadata: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let packages = metadata["packages"].as_array().unwrap();
+    let names: BTreeSet<_> = packages
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        BTreeSet::from([
+            "mypikpak-domain",
+            "mypikpak-core",
+            "mypikpak-provider-fake",
+            "mypikpak-desktop"
+        ])
+    );
+    for package in packages {
+        let name = package["name"].as_str().unwrap();
+        let allowed: &[&str] = match name {
+            "mypikpak-domain" => &["serde", "specta"],
+            "mypikpak-core" => &["mypikpak-domain", "serde_json", "tokio"],
+            "mypikpak-provider-fake" => &["mypikpak-core", "mypikpak-domain", "tokio"],
+            "mypikpak-desktop" => &[
+                "mypikpak-core",
+                "mypikpak-domain",
+                "serde",
+                "specta",
+                "specta-typescript",
+                "tauri",
+                "tauri-specta",
+                "tauri-build",
+                "serde_json",
+                "syn",
+                "mypikpak-provider-fake",
+                "tokio",
+                "windows-sys",
+            ],
+            _ => unreachable!(),
+        };
+        for dep in package["dependencies"].as_array().unwrap() {
+            let dep_name = dep["name"].as_str().unwrap();
+            assert!(allowed.contains(&dep_name), "{name} -> {dep_name}");
+            assert_eq!(
+                dep["path"].is_string(),
+                names.contains(dep_name),
+                "{name} -> {dep_name}"
+            );
+        }
+    }
+    assert!(!root().join("crates/storage-sqlite").exists());
+}
+
+#[derive(Default)]
+struct Paths {
+    paths: Vec<Vec<String>>,
+}
+
+impl Paths {
+    fn use_tree(&mut self, prefix: Vec<String>, tree: &syn::UseTree) {
+        match tree {
+            syn::UseTree::Path(path) => {
+                let mut path_prefix = prefix;
+                path_prefix.push(path.ident.to_string());
+                self.use_tree(path_prefix, &path.tree);
+            }
+            syn::UseTree::Group(group) => {
+                for child in &group.items {
+                    self.use_tree(prefix.clone(), child);
+                }
+            }
+            syn::UseTree::Name(name) => {
+                let mut path = prefix;
+                path.push(name.ident.to_string());
+                self.paths.push(path);
+            }
+            syn::UseTree::Rename(rename) => {
+                let mut path = prefix;
+                path.push(rename.ident.to_string());
+                self.paths.push(path);
+            }
+            syn::UseTree::Glob(_) => self.paths.push(prefix),
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Paths {
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        self.use_tree(Vec::new(), &item.tree);
+    }
+
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        self.paths.push(
+            path.segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .collect(),
+        );
+        syn::visit::visit_path(self, path);
+    }
+}
+
+fn violations(
+    layer: &str,
+    relative: &Path,
+    source: &str,
+    core_areas: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut imports = Paths::default();
+    imports.visit_file(&syn::parse_file(source).unwrap());
+    let area = relative
+        .components()
+        .next()
+        .unwrap()
+        .as_os_str()
+        .to_string_lossy();
+    let own = area.trim_end_matches(".rs");
+    imports
+        .paths
+        .into_iter()
+        .filter(|path| {
+            let has = |name: &str| path.iter().any(|part| part == name);
+            let io = || {
+                ["fs", "net", "env", "process", "SystemTime", "Instant"]
+                    .into_iter()
+                    .any(has)
+            };
+            match layer {
+                "desktop" if relative != Path::new("wiring.rs") => {
+                    [
+                        "mypikpak_provider_fake",
+                        "mypikpak_provider_pikpak",
+                        "mypikpak_storage_sqlite",
+                    ]
+                    .into_iter()
+                    .any(has)
+                        || (own != "platform" && has("platform"))
+                }
+                "core" => {
+                    io() || path.windows(2).any(|edge| {
+                        core_areas.contains(&edge[0])
+                            && edge[0] != own
+                            && matches!(edge[1].as_str(), "state" | "ports")
+                    })
+                }
+                "domain" | "provider-fake" => io(),
+                _ => false,
+            }
+        })
+        .map(|path| path.join("::"))
+        .collect()
+}
+
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if entry.file_type().unwrap().is_dir() {
+            files.extend(rust_files(&path));
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[test]
+fn checks_all_rust_source_boundaries_and_negative_cases() {
+    let core_src = root().join("crates/core/src");
+    let mut core_areas: BTreeSet<_> = fs::read_dir(core_src)
+        .unwrap()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .file_stem()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    for layer in ["domain", "core", "provider-fake", "desktop"] {
+        let dir = root().join("crates").join(layer).join("src");
+        for file in rust_files(&dir) {
+            let found = violations(
+                layer,
+                file.strip_prefix(&dir).unwrap(),
+                &fs::read_to_string(&file).unwrap(),
+                &core_areas,
+            );
+            assert!(found.is_empty(), "{}: {found:?}", file.display());
+        }
+    }
+    core_areas.extend(["drive".into(), "session".into()]);
+    for (layer, path, mutation) in [
+        (
+            "desktop",
+            "commands/capability.rs",
+            "use mypikpak_provider_fake::Auth;",
+        ),
+        (
+            "desktop",
+            "lib.rs",
+            "pub use mypikpak_storage_sqlite::Store;",
+        ),
+        (
+            "desktop",
+            "ipc/access.rs",
+            "fn f() { crate::platform::credentials::WindowsCredentialStore::new(); }",
+        ),
+        (
+            "core",
+            "drive/mod.rs",
+            "use crate::{session::{state::State, ports::CredentialStore}};",
+        ),
+        (
+            "core",
+            "drive/state.rs",
+            "fn f() { crate::session::state::hidden(); }",
+        ),
+    ] {
+        assert!(
+            !violations(layer, Path::new(path), mutation, &core_areas).is_empty(),
+            "{mutation}"
+        );
+    }
+}

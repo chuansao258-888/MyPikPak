@@ -1,0 +1,9 @@
+[package]
+name = "mypikpak-provider-fake"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+mypikpak-core.workspace = true
+mypikpak-domain.workspace = true
+tokio.workspace = true

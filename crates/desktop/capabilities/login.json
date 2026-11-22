@@ -1,0 +1,12 @@
+{
+  "identifier": "login",
+  "windows": ["login"],
+  "permissions": [
+    "allow-capability-get",
+    "allow-session-get",
+    "allow-session-start-login",
+    "allow-session-cancel-login",
+    "allow-session-logout",
+    "allow-session-subscribe"
+  ]
+}

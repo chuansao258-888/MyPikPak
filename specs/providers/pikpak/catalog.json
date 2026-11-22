@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "operations": [
+    {
+      "operationId": "auth.session.login",
+      "capabilityFamily": "PK-AUTH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M1"
+    },
+    {
+      "operationId": "account.summary.get",
+      "capabilityFamily": "PK-ACCOUNT",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M7"
+    },
+    {
+      "operationId": "drive.list.children",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M2"
+    },
+    {
+      "operationId": "drive.item.get",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M2"
+    },
+    {
+      "operationId": "trash.list",
+      "capabilityFamily": "PK-TRASH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "search.query",
+      "capabilityFamily": "PK-SEARCH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M7"
+    },
+    {
+      "operationId": "transfer.download.enqueue",
+      "capabilityFamily": "PK-DOWN",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M3"
+    },
+    {
+      "operationId": "transfer.upload.enqueue",
+      "capabilityFamily": "PK-UP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "share.create",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "cloud.task.create",
+      "capabilityFamily": "PK-CLOUD",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "archive.extract",
+      "capabilityFamily": "PK-ARCHIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "media.stream.resolve",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M8"
+    },
+    {
+      "operationId": "desktop.update.check",
+      "capabilityFamily": "PK-DESKTOP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M7"
+    }
+  ]
+}

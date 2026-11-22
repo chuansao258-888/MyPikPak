@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { App } from "../../src/app";
+import { App, type AppProps } from "../../src/app";
 import type { DrivePort } from "../../src/features/files";
 import {
   initialLoginState,
@@ -281,5 +281,52 @@ describe("login state and session isolation (FE-AC-02)", () => {
     await user.click(screen.getByRole("button", { name: "重试加载" }));
     expect(await screen.findByText("恢复成功文件.mp4")).toBeInTheDocument();
     expect(listMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the formal mount projection and keeps failed logout retry visible on the login screen", async () => {
+    const user = userEvent.setup();
+    const sessionCtrl = createControllableSessionPort();
+    const signedIn = { session: { sessionId: "restored", accountLabel: "已恢复账号" } };
+    const signedOut = { session: null };
+    const unsubscribe = vi.fn();
+    type Attach = NonNullable<AppProps["sessionControl"]>["attach"];
+    let publish!: Parameters<Attach>[0];
+    let reportError!: Parameters<Attach>[1];
+    const attach: Attach = vi.fn((projection, error) => {
+      publish = projection;
+      reportError = error;
+      return unsubscribe;
+    });
+    const retryLogout = vi.fn(async () => publish(signedOut));
+    const listMock = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
+    const app = render(<App
+      sessionPort={sessionCtrl.port}
+      sessionControl={{ attach, retryLogout }}
+      drivePort={{ listDirectory: listMock }}
+    />);
+
+    expect(attach).toHaveBeenCalledTimes(1);
+    const storageError = { code: "storage_failed", messageKey: "auth.storage_failed", retry: "manual" as const };
+    act(() => reportError(storageError));
+    expect(screen.getByText("无法恢复上次会话，请重新登录。")).toBeInTheDocument();
+    act(() => publish(signedIn));
+    expect(await screen.findByText("已恢复账号")).toBeInTheDocument();
+    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ expectedSessionId: "restored" }));
+    await user.click(screen.getByRole("button", { name: "退出登录" }));
+    expect(sessionCtrl.logoutCalls).toEqual(["restored"]);
+    expect(screen.getByText("已恢复账号")).toBeInTheDocument();
+
+    act(() => publish(signedOut));
+    expect(screen.queryByText("已恢复账号")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    act(() => sessionCtrl.emitResult({ ok: true, attemptId: "attempt-1", session: signedIn.session }));
+    expect(screen.queryByText("已恢复账号")).not.toBeInTheDocument();
+    act(() => publish({ ...signedOut, logoutFailure: { revision: 7, error: storageError } }));
+    expect(screen.getByText("退出未完成，请重试")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "重试退出" }));
+    expect(retryLogout).toHaveBeenCalledExactlyOnceWith(7);
+    expect(screen.queryByText("退出未完成，请重试")).not.toBeInTheDocument();
+    app.unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

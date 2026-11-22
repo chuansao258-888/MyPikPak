@@ -1,0 +1,40 @@
+{
+  "productName": "MyPikPak Dev",
+  "mainBinaryName": "mypikpak-desktop",
+  "version": "0.1.0",
+  "identifier": "com.mypikpak.dev",
+  "build": {
+    "beforeDevCommand": "npm.cmd run dev:app",
+    "beforeBuildCommand": "npm.cmd run build",
+    "devUrl": "http://127.0.0.1:5174",
+    "frontendDist": "../../ui/dist/app"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "login",
+        "title": "MyPikPak Dev",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 700
+      },
+      {
+        "label": "workspace",
+        "title": "MyPikPak Dev",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 700,
+        "visible": false
+      }
+    ],
+    "security": {
+      "capabilities": ["login", "workspace"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.ico"]
+  }
+}

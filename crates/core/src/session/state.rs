@@ -1,0 +1,184 @@
+use std::collections::HashMap;
+
+use mypikpak_domain::{
+    error::DomainError,
+    session::{AccountScope, AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot},
+};
+use tokio::sync::{mpsc, watch};
+
+use super::ports::StoredCredential;
+
+#[derive(Clone, Debug)]
+pub struct Projection {
+    pub phase: SessionPhase,
+    pub session: Option<SessionSnapshot>,
+    pub revision: u32,
+    pub logout_failure: Option<LogoutFailure>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LogoutFailure {
+    pub error: DomainError,
+    pub revision: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct SessionEvent {
+    pub snapshot: bool,
+    pub projection: Projection,
+}
+
+#[derive(Debug)]
+pub enum LoginStep {
+    WaitingBrowser,
+    Verifying,
+    Settled(LoginAttemptOutcome),
+}
+
+#[derive(Debug)]
+pub struct LoginEvent {
+    pub attempt_id: AttemptId,
+    pub seq: u32,
+    pub step: LoginStep,
+}
+
+pub struct StartedLogin {
+    pub attempt_id: AttemptId,
+    pub events: mpsc::UnboundedReceiver<LoginEvent>,
+}
+
+pub(super) struct Attempt {
+    pub id: AttemptId,
+    pub epoch: u64,
+    pub seq: u32,
+    pub sender: mpsc::UnboundedSender<LoginEvent>,
+}
+
+impl Attempt {
+    pub fn send(&mut self, step: LoginStep) {
+        self.seq += 1;
+        let _ = self.sender.send(LoginEvent {
+            attempt_id: self.id.clone(),
+            seq: self.seq,
+            step,
+        });
+    }
+}
+
+pub(super) struct ActiveSession {
+    pub snapshot: SessionSnapshot,
+    pub credential: StoredCredential,
+}
+
+pub(super) struct Cleanup {
+    pub epoch: u64,
+    pub scope: AccountScope,
+    pub failure: Option<LogoutFailure>,
+    pub protected: bool,
+}
+
+pub(super) type RefreshResult = Result<(), DomainError>;
+pub(super) type RefreshSender = watch::Sender<Option<RefreshResult>>;
+
+#[derive(Default)]
+pub(super) struct State {
+    pub phase: SessionPhase,
+    pub revision: u32,
+    pub epoch: u64,
+    pub identity: u64,
+    pub attempt: Option<Attempt>,
+    pub active: Option<ActiveSession>,
+    pub saving: Option<AccountScope>,
+    pub cleanup: Option<Cleanup>,
+    pub refresh: Option<RefreshSender>,
+    pub subscribers: HashMap<u64, mpsc::UnboundedSender<SessionEvent>>,
+}
+
+impl State {
+    pub fn can_restore(&self, epoch: u64) -> bool {
+        self.epoch == epoch && self.phase == SessionPhase::SignedOut && self.cleanup.is_none()
+    }
+
+    pub fn projection(&self) -> Projection {
+        Projection {
+            phase: self.phase,
+            session: self.active.as_ref().map(|session| session.snapshot.clone()),
+            revision: self.revision,
+            logout_failure: self
+                .cleanup
+                .as_ref()
+                .and_then(|cleanup| cleanup.failure.clone()),
+        }
+    }
+
+    pub fn publish(&mut self) {
+        self.revision += 1;
+        let event = SessionEvent {
+            snapshot: false,
+            projection: self.projection(),
+        };
+        self.subscribers
+            .retain(|_, sink| sink.send(event.clone()).is_ok());
+    }
+
+    pub fn is_attempt(&self, id: &AttemptId, epoch: u64) -> bool {
+        self.epoch == epoch
+            && self
+                .attempt
+                .as_ref()
+                .is_some_and(|attempt| attempt.id == *id)
+    }
+
+    pub fn is_session(&self, id: &str, epoch: u64) -> bool {
+        self.epoch == epoch
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.snapshot.session_id == id)
+    }
+
+    pub fn authenticate(
+        &mut self,
+        instance: &str,
+        credential: StoredCredential,
+    ) -> SessionSnapshot {
+        self.identity += 1;
+        let snapshot = SessionSnapshot {
+            session_id: format!("{instance}-{}", self.identity),
+            account_scope: credential.account_scope.clone(),
+            account_label: credential.account_label.clone(),
+        };
+        self.active = Some(ActiveSession {
+            snapshot: snapshot.clone(),
+            credential,
+        });
+        self.phase = SessionPhase::Authenticated;
+        self.publish();
+        snapshot
+    }
+
+    pub fn revoke_memory(&mut self, cleanup: Option<AccountScope>) -> Option<AttemptId> {
+        self.epoch += 1;
+        self.active = None;
+        self.refresh = None;
+        let attempt = self.attempt.take().map(|mut attempt| {
+            attempt.send(LoginStep::Settled(LoginAttemptOutcome::Failed(
+                DomainError::Cancelled,
+            )));
+            attempt.id
+        });
+        if let Some(pending) = &mut self.cleanup {
+            pending.epoch = self.epoch;
+        } else if let Some(scope) = cleanup {
+            self.cleanup = Some(Cleanup {
+                epoch: self.epoch,
+                scope,
+                failure: None,
+                protected: false,
+            });
+        }
+        self.phase = SessionPhase::SignedOut;
+        self.publish();
+        attempt
+    }
+}

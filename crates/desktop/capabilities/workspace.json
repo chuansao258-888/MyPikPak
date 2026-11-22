@@ -1,0 +1,10 @@
+{
+  "identifier": "workspace",
+  "windows": ["workspace"],
+  "permissions": [
+    "allow-capability-get",
+    "allow-session-get",
+    "allow-session-logout",
+    "allow-session-subscribe"
+  ]
+}

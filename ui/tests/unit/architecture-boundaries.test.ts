@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { normalizeIpcError } from "../../src/ipc/client";
 
 const UI_ROOT = path.resolve(import.meta.dirname, "../..");
 const SRC_ROOT = path.join(UI_ROOT, "src");
@@ -23,13 +24,19 @@ function collectTsFiles(dir: string): string[] {
   return results;
 }
 
-function extractSpecifiers(filePath: string): string[] {
-  const sourceText = fs.readFileSync(filePath, "utf8");
+function extractSpecifiers(filePath: string, sourceText = fs.readFileSync(filePath, "utf8")): string[] {
   const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.ES2022, true);
   const specs: string[] = [];
 
   const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteral(node.argument.literal)) {
+      specs.push(node.argument.literal.text);
+    } else if (ts.isImportEqualsDeclaration(node) &&
+        ts.isExternalModuleReference(node.moduleReference) && node.moduleReference.expression &&
+        ts.isStringLiteral(node.moduleReference.expression)) {
+      specs.push(node.moduleReference.expression.text);
+    } else if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       specs.push(node.moduleSpecifier.text);
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       specs.push(node.moduleSpecifier.text);
@@ -73,11 +80,18 @@ function toPosixRel(target: string): string {
   return path.relative(UI_ROOT, target).split(path.sep).join("/");
 }
 
-describe("FE-01 architecture and isolation boundaries (FE-AC-09)", () => {
+function isPrivateFeatureImport(from: string, to: string): boolean {
+  const portConsumer = from.startsWith("src/app/") || from.startsWith("src/ipc/") ||
+    from === "src/main.tsx";
+  const feature = /^src\/features\/[^/]+\/(.+)$/.exec(to);
+  return portConsumer && feature !== null && feature[1] !== "index.ts";
+}
+
+describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
   const srcFiles = collectTsFiles(SRC_ROOT);
   const previewFiles = collectTsFiles(PREVIEW_ROOT);
 
-  it("forbids @tauri-apps/* dependencies and empty ui/src/ipc/ directory in FE-01", () => {
+  it("restricts Tauri and generated bindings to IPC and isolates preview", () => {
     const pkgJson = JSON.parse(fs.readFileSync(path.join(UI_ROOT, "package.json"), "utf8")) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
@@ -87,17 +101,24 @@ describe("FE-01 architecture and isolation boundaries (FE-AC-09)", () => {
       ...pkgJson.devDependencies,
     };
     const tauriDeps = Object.keys(allDeps).filter((dep) => dep.startsWith("@tauri-apps/"));
-    expect(tauriDeps).toEqual([]);
-    expect(fs.existsSync(path.join(SRC_ROOT, "ipc"))).toBe(false);
+    expect(tauriDeps).toEqual(["@tauri-apps/api"]);
 
     for (const file of [...srcFiles, ...previewFiles]) {
       for (const spec of extractSpecifiers(file)) {
-        expect(spec.startsWith("@tauri-apps/"), `${toPosixRel(file)} imported ${spec}`).toBe(false);
+        const from = toPosixRel(file);
+        const target = resolveImportTarget(file, spec);
+        const to = target ? toPosixRel(target) : "";
+        if (spec.startsWith("@tauri-apps/") || to.startsWith("src/ipc/generated/")) {
+          expect(from.startsWith("src/ipc/"), `${from} imported ${spec}`).toBe(true);
+        }
+        if (from.startsWith("preview/")) {
+          expect(to.startsWith("src/ipc/"), `${from} imported ${spec}`).toBe(false);
+        }
       }
     }
   });
 
-  it("enforces all 5 static import forbidden-edge rules inside ui/src/**", () => {
+  it("enforces static import forbidden-edge rules inside ui/src/**", () => {
     for (const file of srcFiles) {
       const relFrom = toPosixRel(file);
       const specs = extractSpecifiers(file);
@@ -121,6 +142,7 @@ describe("FE-01 architecture and isolation boundaries (FE-AC-09)", () => {
           expect(relTarget.startsWith("src/features/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/ipc/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/locales/"), `${relFrom} -> ${relTarget}`).toBe(false);
+          expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(false);
         }
 
         // Rule 3: ui/src/features/<A>/** must not import features/<B>/**, app/**, ipc/**
@@ -135,17 +157,29 @@ describe("FE-01 architecture and isolation boundaries (FE-AC-09)", () => {
           }
         }
 
-        // Rule 4: ui/src/app/** only imports feature public barrels (index.ts)
-        if (relFrom.startsWith("src/app/")) {
-          const targetFeatMatch = /^src\/features\/([^/]+)\/(.+)$/.exec(relTarget);
-          if (targetFeatMatch) {
-            expect(targetFeatMatch[2], `${relFrom} must import public barrel, got ${relTarget}`).toBe(
-              "index.ts",
-            );
-          }
-        }
+        expect(isPrivateFeatureImport(relFrom, relTarget), `${relFrom} -> ${relTarget}`).toBe(false);
       }
     }
+    const app = path.join(SRC_ROOT, "app", "App.tsx");
+    const imports = extractSpecifiers(app, [
+      'import type { SessionPort } from "../features/login/types";',
+      'import type { SessionPort } from "../features/login";',
+    ].join("\n"));
+    const violations = imports.filter((specifier) => {
+      const target = resolveImportTarget(app, specifier);
+      return target !== null && isPrivateFeatureImport(toPosixRel(app), toPosixRel(target));
+    });
+    expect(violations).toEqual(["../features/login/types"]);
+  });
+
+  it("normalizes framework and Rust ACL errors while dropping raw failures", () => {
+    const denied = { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
+    expect(normalizeIpcError("capability_get not allowed on window denied")).toEqual(denied);
+    expect(normalizeIpcError("Command capability_get not allowed by ACL")).toEqual(denied);
+    expect(normalizeIpcError({ ...denied, raw: "internal" })).toEqual(denied);
+    expect(normalizeIpcError("internal failure")).toEqual({
+      code: "ipc_failed", messageKey: "ipc.failed", retry: "manual",
+    });
   });
 
   it("keeps preview/demo wording and external font CDN links out of ui/src/** and ui/preview/index.html", () => {

@@ -6,11 +6,14 @@
   "scripts": {
     "dev:preview": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build:preview": "vite build",
+    "dev:app": "vite --mode app",
+    "build": "vite build --mode app",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.12.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
