@@ -45,3 +45,18 @@ desktop.ini
 /CLAUDE.md
 /.agents/
 /docs/
+
+# Local AI coding workflow files
+/.zcode/
+/.agent-workflow/
+/.codex/
+/GEMINI.md
+/CONTEXT.md
+
+# Rust/Tauri and web UI generated outputs
+/target/
+/ui/node_modules/
+/ui/dist/
+/.env
+/.env.local
+/.local/
