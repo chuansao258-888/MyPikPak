@@ -1,0 +1,162 @@
+export type IconName =
+  | "grid"
+  | "list"
+  | "folder"
+  | "video"
+  | "image"
+  | "audio"
+  | "doc"
+  | "archive"
+  | "other"
+  | "clock"
+  | "chevron-right"
+  | "ellipsis"
+  | "check"
+  | "minus-circle"
+  | "retry"
+  | "alert"
+  | "logout"
+  | "refresh";
+
+export interface IconProps {
+  name: IconName;
+  size?: number;
+  className?: string;
+}
+
+export function Icon({ name, size = 20, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={name === "minus-circle" ? "0 0 20 20" : "0 0 24 24"}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      {renderIconPaths(name)}
+    </svg>
+  );
+}
+
+function renderIconPaths(name: IconName) {
+  switch (name) {
+    case "grid": // Figma 2:93
+      return (
+        <>
+          <path d="M9.5 4H5.5C4.67157 4 4 4.67157 4 5.5V9.5C4 10.3284 4.67157 11 5.5 11H9.5C10.3284 11 11 10.3284 11 9.5V5.5C11 4.67157 10.3284 4 9.5 4Z" fill="currentColor" stroke="none"/>
+          <path d="M18.5 4H14.5C13.6716 4 13 4.67157 13 5.5V9.5C13 10.3284 13.6716 11 14.5 11H18.5C19.3284 11 20 10.3284 20 9.5V5.5C20 4.67157 19.3284 4 18.5 4Z" fill="currentColor" stroke="none"/>
+          <path d="M9.5 13H5.5C4.67157 13 4 13.6716 4 14.5V18.5C4 19.3284 4.67157 20 5.5 20H9.5C10.3284 20 11 19.3284 11 18.5V14.5C11 13.6716 10.3284 13 9.5 13Z" fill="currentColor" stroke="none"/>
+          <path d="M18.5 13H14.5C13.6716 13 13 13.6716 13 14.5V18.5C13 19.3284 13.6716 20 14.5 20H18.5C19.3284 20 20 19.3284 20 18.5V14.5C20 13.6716 19.3284 13 18.5 13Z" fill="currentColor" stroke="none"/>
+        </>
+      );
+    case "list": // Figma 2:99
+      return (
+        <>
+          <path d="M8 6H20M8 12H20M8 18H20"/>
+          <path d="M4.5 7.30001C5.21797 7.30001 5.8 6.71798 5.8 6.00001C5.8 5.28204 5.21797 4.70001 4.5 4.70001C3.78203 4.70001 3.2 5.28204 3.2 6.00001C3.2 6.71798 3.78203 7.30001 4.5 7.30001Z" fill="currentColor" stroke="none"/>
+          <path d="M4.5 13.3C5.21797 13.3 5.8 12.718 5.8 12C5.8 11.282 5.21797 10.7 4.5 10.7C3.78203 10.7 3.2 11.282 3.2 12C3.2 12.718 3.78203 13.3 4.5 13.3Z" fill="currentColor" stroke="none"/>
+          <path d="M4.5 19.3C5.21797 19.3 5.8 18.718 5.8 18C5.8 17.282 5.21797 16.7 4.5 16.7C3.78203 16.7 3.2 17.282 3.2 18C3.2 18.718 3.78203 19.3 4.5 19.3Z" fill="currentColor" stroke="none"/>
+        </>
+      );
+    case "folder": // Figma 497:22785
+      return (
+        <path d="M3 7C3 6.46957 3.21071 5.96086 3.58579 5.58579C3.96086 5.21071 4.46957 5 5 5H9L11 7H19C19.5304 7 20.0391 7.21071 20.4142 7.58579C20.7893 7.96086 21 8.46957 21 9V17C21 17.5304 20.7893 18.0391 20.4142 18.4142C20.0391 18.7893 19.5304 19 19 19H5C4.46957 19 3.96086 18.7893 3.58579 18.4142C3.21071 18.0391 3 17.5304 3 17V7Z"/>
+      );
+    case "video": // Figma 497:22781
+      return (
+        <>
+          <path d="M5 6H14C15.1046 6 16 6.89543 16 8V16C16 17.1046 15.1046 18 14 18H5C3.89543 18 3 17.1046 3 16V8C3 6.89543 3.89543 6 5 6Z"/>
+          <path d="M16 10L21 7V17L16 14"/>
+        </>
+      );
+    case "image": // Figma 497:22788
+      return (
+        <>
+          <path d="M5 5H19C20.1046 5 21 5.89543 21 7V17C21 18.1046 20.1046 19 19 19H5C3.89543 19 3 18.1046 3 17V7C3 5.89543 3.89543 5 5 5Z"/>
+          <path d="M10.6 9.99999C10.6 10.8836 9.88368 11.6 9.00002 11.6C8.11637 11.6 7.40002 10.8836 7.40002 9.99999C7.40002 9.11634 8.11637 8.39999 9.00002 8.39999C9.88368 8.39999 10.6 9.11634 10.6 9.99999Z"/>
+          <path d="M5 17L9.5 12.5L12.5 15.5L16 12L19 15"/>
+        </>
+      );
+    case "audio": // Figma 497:22793
+      return (
+        <>
+          <path d="M9 18V6L19 4V16"/>
+          <path d="M9.4 18C9.4 19.436 8.23594 20.6 6.8 20.6C5.36406 20.6 4.2 19.436 4.2 18C4.2 16.5641 5.36406 15.4 6.8 15.4C8.23594 15.4 9.4 16.5641 9.4 18Z"/>
+          <path d="M19.4 16C19.4 17.436 18.2359 18.6 16.8 18.6C15.3641 18.6 14.2 17.436 14.2 16C14.2 14.5641 15.3641 13.4 16.8 13.4C18.2359 13.4 19.4 14.5641 19.4 16Z"/>
+        </>
+      );
+    case "doc": // Figma 497:22777
+      return (
+        <>
+          <path d="M6 3H14L18 7V21H6V3Z"/>
+          <path d="M14 3V7H18"/>
+        </>
+      );
+    case "archive": // Figma 497:22798
+      return (
+        <>
+          <path d="M10.0002 12.0016V11.0016"/>
+          <path d="M10.0002 17.9985V15.9984"/>
+          <path d="M10.0002 7V6"/>
+          <path d="M13.9998 2.00159V6.00158C13.9998 6.53202 14.2105 7.04072 14.5856 7.41579C14.9606 7.79087 15.4693 8.00159 15.9998 8.00159H19.9998"/>
+          <path d="M15.5002 22.0015H18.0002C18.5306 22.0015 19.0393 21.7908 19.4144 21.4158C19.7894 21.0407 20.0002 20.532 20.0002 20.0016V7.00159L15.0002 2.00159H6.00019C5.46977 2.00159 4.96105 2.2123 4.58598 2.58737C4.21091 2.96244 4.0002 3.47116 4.0002 4.00159V20.0016C4.00027 20.3566 4.09484 20.7052 4.27419 21.0115"/>
+          <path d="M9.99981 22C11.1044 22 11.9998 21.1045 11.9998 20C11.9998 18.8954 11.1044 18 9.99981 18C8.89524 18 7.9998 18.8954 7.9998 20C7.9998 21.1045 8.89524 22 9.99981 22Z"/>
+        </>
+      );
+    case "other":
+      return (
+        <>
+          <path d="M7 3.5h7l4 4v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" />
+          <path d="M14 3.5v4h4" />
+        </>
+      );
+    case "clock":
+      return (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M12 8v4.5l3 1.8" />
+        </>
+      );
+    case "chevron-right":
+      return <path d="M9.5 6.5L15 12l-5.5 5.5" />;
+    case "ellipsis":
+      return (
+        <>
+          <circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" />
+        </>
+      );
+    case "check":
+      return <path d="M5 12.5l4.5 4.5L19 7.5" />;
+    case "minus-circle": // Figma 644:3630
+      return (
+        <>
+          <rect width="20" height="20" rx="10" fill="var(--color-accent)" stroke="none"/>
+          <rect x="5" y="9" width="10" height="2" rx="1" fill="white" stroke="none"/>
+        </>
+      );
+    case "retry":
+    case "refresh":
+      return <path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4" />;
+    case "alert":
+      return (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M12 8v5M12 16h.01" />
+        </>
+      );
+    case "logout":
+      return (
+        <>
+          <path d="M10 5.5H6.5A1.5 1.5 0 0 0 5 7v10a1.5 1.5 0 0 0 1.5 1.5H10" />
+          <path d="M14 8l4 4-4 4M9 12h9" />
+        </>
+      );
+  }
+}

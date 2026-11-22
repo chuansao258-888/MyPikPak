@@ -1,0 +1,61 @@
+.mp-preview-host-bar {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #1d2430;
+}
+
+.mp-preview-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6f2ff;
+  color: #0055b3;
+  font-weight: 700;
+}
+
+.mp-preview-host-bar select,
+.mp-preview-host-bar button {
+  font: inherit;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid #c9d1db;
+  background: #ffffff;
+  color: #1d2430;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.mp-preview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.mp-preview-restore-pill {
+  position: fixed;
+  bottom: 10px;
+  left: 10px;
+  z-index: 9999;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #c9d1db;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d2430;
+  font-size: 12px;
+  cursor: pointer;
+}

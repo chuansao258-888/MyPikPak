@@ -1,0 +1,80 @@
+export const zhCN = {
+  brandName: "MyPikPak",
+  languageLabel: "简体中文",
+  unknownMeta: "未知",
+  folderKindLabel: "文件夹",
+
+  login: {
+    title: "登录或注册",
+    subtitle: "登录后即可浏览云盘并下载到此设备。",
+    startAuth: "发起授权登录",
+    launchingTitle: "正在打开授权页面",
+    launchingDesc: "正在请求浏览器授权入口，请稍候。",
+    waitingTitle: "在浏览器中完成登录",
+    waitingDesc: "请在打开的浏览器窗口完成授权，完成后返回本应用核验。",
+    cancelAuth: "取消登录",
+    verifyingTitle: "正在确认登录",
+    verifyingSubtitle: "只有会话保存成功后才会进入云盘。",
+    verifyingCardTitle: "正在核验并保存会话",
+    verifyingCardDesc: "请不要关闭窗口，核验完成后将进入全部文件。",
+    failedTitle: "未能完成登录",
+    retryAuth: "重新发起授权",
+  },
+
+  shell: {
+    navAriaLabel: "主导航",
+    toolbarAriaLabel: "工作台工具栏",
+    navAllFiles: "全部文件",
+    logout: "退出登录",
+  },
+
+  files: {
+    title: "全部文件",
+    rootAncestor: "全部文件",
+    rootLocation: "云盘 / 根目录",
+    breadcrumbNavLabel: "目录路径",
+    collapsedAncestorsLabel: "展开上级目录",
+    collapsedMenuLabel: "上级目录列表",
+    gridViewLabel: "网格视图",
+    listViewLabel: "列表视图",
+    collectionAriaLabel: "文件与文件夹列表",
+    colName: "名称",
+    colSize: "大小",
+    colModified: "修改时间",
+    modifiedToday: (time: string) => `今天 ${time}`,
+    modifiedYesterday: "昨天",
+    itemCountText: (count: number) => `${count} 个项目`,
+    selectionCountText: (count: number) => `已选 ${count} 项`,
+    toggleAllSelectionLabel: (allSelected: boolean) =>
+      allSelected ? "取消全选" : "全选当前已加载项",
+    loadingTitle: "正在读取目录",
+    loadingDesc: "正在加载当前目录条目，请稍候。",
+    emptyTitle: "此文件夹为空",
+    emptyDesc: "当前目录下没有可显示的文件或子文件夹。",
+    loadErrorTitle: "暂时无法读取此目录",
+    retryLoad: "重试加载",
+    backToRoot: "返回全部文件",
+    loadMore: "加载更多",
+    loadingMore: "正在加载更多...",
+    retryAppend: "重试下一页",
+    allLoadedText: "已显示全部条目",
+  },
+
+  errors: {
+    "auth.cancelled": "已取消本次登录，可以重新发起授权。",
+    "auth.launch_failed": "无法打开授权浏览器，请检查默认浏览器设置后重试。",
+    "auth.rejected": "授权未获得批准，请重新发起授权。",
+    "auth.expired": "本次授权尝试已过期，请重新发起授权。",
+    "auth.storage_failed": "授权核验通过，但本地会话保存失败，未进入工作台，请重试。",
+    "auth.network_failed": "核验登录状态时遇到网络异常，请重试。",
+    "session.changed": "当前登录会话已失效或发生切换，请重新登录。",
+    "drive.load_failed": "读取目录内容失败，请重试。",
+    "drive.append_failed": "加载下一页失败，已保留当前已加载条目。",
+    "drive.duplicate_cursor": "检测到重复分页游标，已停止继续翻页以防循环加载。",
+    "drive.invalid_response": "收到格式异常的目录响应，已拒绝写入当前视图。",
+  } as Record<string, string>,
+} as const;
+
+export function resolveMessage(messageKey: string, fallback = "操作未完成，请重试。"): string {
+  return zhCN.errors[messageKey] ?? fallback;
+}

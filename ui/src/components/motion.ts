@@ -1,0 +1,116 @@
+/**
+ * Checks whether reduced motion is active via standard media query or root attribute.
+ */
+export function isReducedMotionActive(): boolean {
+  if (typeof document !== "undefined" && document.documentElement.dataset.reducedMotion === "true") {
+    return true;
+  }
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  return false;
+}
+
+/**
+ * Samples a damped harmonic spring (mass = 1) into a CSS linear() easing curve,
+ * matching the Figma / HTML motion prototype parameters.
+ */
+export function createSpringEasing(stiffness: number, damping: number, steps = 36): string {
+  const w0 = Math.sqrt(stiffness);
+  const zeta = damping / (2 * w0);
+  const settledSec = Math.min(0.65, 4.2 / Math.max(1, zeta * w0));
+  const points: string[] = [];
+
+  for (let i = 0; i <= steps; i += 1) {
+    const t = (i / steps) * settledSec;
+    let value: number;
+    if (zeta < 1) {
+      const wd = w0 * Math.sqrt(1 - zeta * zeta);
+      const decay = Math.exp(-zeta * w0 * t);
+      value = 1 - decay * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t));
+    } else {
+      const decay = Math.exp(-w0 * t);
+      value = 1 - decay * (1 + w0 * t);
+    }
+    points.push(value.toFixed(4));
+  }
+  return `linear(${points.join(",")})`;
+}
+
+export const SPRING_GLASS_EASING = createSpringEasing(320, 28);
+export const SPRING_BOUNCY_EASING = createSpringEasing(158, 17.6);
+export const SPRING_SNAPPY_EASING = createSpringEasing(420, 38);
+
+const ANIMATED_STYLE_PROPS = ["transform", "opacity", "clipPath"] as const;
+
+function clearAnimatedInlineStyles(element: HTMLElement): void {
+  for (const prop of ANIMATED_STYLE_PROPS) {
+    element.style[prop] = "";
+  }
+}
+
+/**
+ * Runs an interruptible Web Animation on an element.
+ * Commits current computed styles on live interruption so the next animation continues
+ * smoothly from the mid-flight state, then clears temporary inline styles on completion.
+ */
+export function runInterruptibleAnimation(
+  element: HTMLElement | null,
+  activeRef: { current: Animation | null },
+  keyframes: Keyframe[],
+  reducedKeyframes: Keyframe[],
+  options: { duration: number; easing: string },
+): void {
+  if (!element || typeof element.animate !== "function") {
+    return;
+  }
+
+  const reduced = isReducedMotionActive();
+  const prev = activeRef.current;
+  const isPrevLive = prev !== null && (prev.playState === "running" || prev.pending);
+  // Clear activeRef before cancelling prev so prev's oncancel knows it was superseded
+  activeRef.current = null;
+
+  let selectedFrames: Keyframe[];
+  if (isPrevLive && !reduced) {
+    try {
+      prev.commitStyles?.();
+    } catch {
+      // Ignore environments where commitStyles is unsupported
+    }
+    prev.cancel();
+    const targetFrame = keyframes[keyframes.length - 1];
+    selectedFrames = targetFrame ? [targetFrame] : keyframes;
+  } else {
+    prev?.cancel();
+    clearAnimatedInlineStyles(element);
+    selectedFrames = reduced ? reducedKeyframes : keyframes;
+  }
+
+  const anim = element.animate(selectedFrames, {
+    duration: reduced ? 120 : options.duration,
+    easing: reduced ? "ease-out" : options.easing,
+    fill: "both",
+  });
+
+  activeRef.current = anim;
+
+  const finalize = () => {
+    if (activeRef.current !== anim) {
+      return;
+    }
+    activeRef.current = null;
+    anim.cancel();
+    clearAnimatedInlineStyles(element);
+  };
+
+  anim.onfinish = finalize;
+  anim.oncancel = () => {
+    if (activeRef.current !== anim) {
+      return;
+    }
+    activeRef.current = null;
+    clearAnimatedInlineStyles(element);
+  };
+  anim.finished?.then(finalize).catch(() => undefined);
+}

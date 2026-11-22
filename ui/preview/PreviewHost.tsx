@@ -1,0 +1,148 @@
+import { useEffect, useMemo, useState } from "react";
+import { App } from "../src/app";
+import { createSyntheticPorts, type PreviewScenarioId } from "./syntheticPorts";
+import "./PreviewHost.css";
+
+const VALID_SCENARIOS: PreviewScenarioId[] = [
+  "normal",
+  "pagination",
+  "auth-slow",
+  "auth-launch-fail",
+  "auth-storage-fail",
+  "root-fail-once",
+  "append-fail-once",
+  "slow-travel-race",
+];
+
+const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
+
+function parseInitialParams() {
+  const params = new URLSearchParams(window.location.search);
+  const rawScenario = params.get("scenario") as PreviewScenarioId | null;
+  const scenario: PreviewScenarioId =
+    rawScenario && VALID_SCENARIOS.includes(rawScenario) ? rawScenario : "normal";
+  const delayParam = params.get("delayMs");
+  const delayRaw = delayParam !== null && delayParam.trim() !== "" ? Number(delayParam) : Number.NaN;
+  const delayMs = Number.isFinite(delayRaw) && delayRaw >= 0 ? delayRaw : undefined;
+  const chromeHidden = params.get("chrome") === "hidden";
+  const rt = params.get("rt") === "1";
+  const hc = params.get("hc") === "1";
+  const rm = params.get("rm") === "1";
+  return { scenario, delayMs, chromeHidden, rt, hc, rm };
+}
+
+export function PreviewHost() {
+  const initial = useMemo(parseInitialParams, []);
+  const [scenario, setScenario] = useState<PreviewScenarioId>(initial.scenario);
+  const [resetTick, setResetTick] = useState(0);
+  const [chromeVisible, setChromeVisible] = useState(!initial.chromeHidden);
+  const [reducedTransparency, setReducedTransparency] = useState(initial.rt);
+  const [highContrast, setHighContrast] = useState(initial.hc);
+  const [reducedMotion, setReducedMotion] = useState(initial.rm);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (reducedTransparency) {
+      root.dataset.reducedTransparency = "true";
+    } else {
+      delete root.dataset.reducedTransparency;
+    }
+    if (highContrast) {
+      root.dataset.highContrast = "true";
+    } else {
+      delete root.dataset.highContrast;
+    }
+    if (reducedMotion) {
+      root.dataset.reducedMotion = "true";
+    } else {
+      delete root.dataset.reducedMotion;
+    }
+  }, [reducedTransparency, highContrast, reducedMotion]);
+
+  const geometry = initial.chromeHidden && scenario === "normal";
+  const ports = useMemo(
+    () => createSyntheticPorts({ scenario, baseDelayMs: initial.delayMs, geometry }),
+    [scenario, resetTick, initial.delayMs, geometry],
+  );
+
+  // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
+  if (initial.chromeHidden) {
+    return (
+      <App
+        key={`${scenario}:${resetTick}`}
+        sessionPort={ports.sessionPort}
+        drivePort={ports.drivePort}
+        now={geometry ? geometryClock : undefined}
+      />
+    );
+  }
+
+  return (
+    <>
+      {chromeVisible ? (
+        <div className="mp-preview-host-bar" role="region" aria-label="离线预览控制">
+          <span className="mp-preview-badge">离线预览</span>
+          <label>
+            场景：
+            <select
+              aria-label="预览场景"
+              value={scenario}
+              onChange={(e) => {
+                setScenario(e.target.value as PreviewScenarioId);
+                setResetTick((n) => n + 1);
+              }}
+            >
+              <option value="normal">正常流程</option>
+              <option value="pagination">分页与长路径</option>
+              <option value="auth-slow">慢速授权（可取消）</option>
+              <option value="auth-launch-fail">授权启动失败后重试</option>
+              <option value="auth-storage-fail">会话保存失败后重试</option>
+              <option value="root-fail-once">根目录首加载失败后重试</option>
+              <option value="append-fail-once">续页失败后重试</option>
+              <option value="slow-travel-race">切目录竞态（慢响应）</option>
+            </select>
+          </label>
+          <label className="mp-preview-toggle">
+            <input
+              type="checkbox"
+              checked={reducedTransparency}
+              onChange={(e) => setReducedTransparency(e.target.checked)}
+            />
+            <span>减少透明度</span>
+          </label>
+          <label className="mp-preview-toggle">
+            <input
+              type="checkbox"
+              checked={highContrast}
+              onChange={(e) => setHighContrast(e.target.checked)}
+            />
+            <span>提高对比度</span>
+          </label>
+          <label className="mp-preview-toggle">
+            <input
+              type="checkbox"
+              checked={reducedMotion}
+              onChange={(e) => setReducedMotion(e.target.checked)}
+            />
+            <span>减弱动效</span>
+          </label>
+          <button type="button" onClick={() => setResetTick((n) => n + 1)}>
+            重置预览
+          </button>
+          <button type="button" onClick={() => setChromeVisible(false)}>
+            隐藏预览条
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="mp-preview-restore-pill"
+          onClick={() => setChromeVisible(true)}
+        >
+          离线预览控制
+        </button>
+      )}
+      <App key={`${scenario}:${resetTick}`} sessionPort={ports.sessionPort} drivePort={ports.drivePort} />
+    </>
+  );
+}

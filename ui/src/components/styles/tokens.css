@@ -1,0 +1,317 @@
+:root {
+  color-scheme: light;
+
+  /* Typography — local font stack only, zero remote font requests */
+  --font-sans: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, Consolas, "Cascadia Mono", monospace;
+
+  /* Colors — verified >= 4.5:1 for normal text on light glass and solid surfaces */
+  --color-wall-solid: #e7ecf1;
+  --color-ink-primary: #1a1a1a;
+  --color-ink-strong: #1d2430;
+  --color-ink-secondary: #405462;
+  --color-ink-muted: #556270;
+  --color-ink-subtle: #595959;
+  --color-ink-location: #353535;
+
+  --color-accent: #007aff;
+  --color-accent-hover: #0071e3;
+  --color-accent-press: #0062c4;
+  --color-accent-link: #0066cc;
+  --color-primary-bg: #0066cc;
+  --color-primary-hover: #0058b8;
+  --color-primary-press: #004c9e;
+  --color-primary-fg: #ffffff;
+  --color-accent-tint: rgba(0, 122, 255, 0.12);
+  --color-accent-tint-row: rgba(0, 122, 255, 0.1);
+  --color-accent-ring: rgba(0, 122, 255, 0.72);
+
+  --color-danger: #cc3330;
+  --color-danger-tint: rgba(255, 59, 48, 0.1);
+  --color-danger-border: rgba(255, 59, 48, 0.28);
+  --color-warning: #8f5700;
+  --color-warning-tint: rgba(255, 149, 0, 0.12);
+  --color-warning-border: rgba(255, 149, 0, 0.28);
+  --color-info-tint: rgba(0, 122, 255, 0.1);
+  --color-info-border: rgba(0, 122, 255, 0.24);
+
+  /* File category thumbnail gradients & icon tile colors (Figma 306 / 229) */
+  --tile-folder: #b87400;
+  --tile-video: #5b4bb7;
+  --tile-image: #0e7c86;
+  --tile-audio: #b8426e;
+  --tile-doc: #6554d9;
+  --tile-archive: #9a5819;
+  --tile-other: #556270;
+
+  --grad-folder: linear-gradient(90deg, #2b6b80 0%, #73b3ad 100%);
+  --grad-video: linear-gradient(90deg, #383352 0%, #94759e 100%);
+  --grad-image: linear-gradient(125deg, #2b6380 0%, #6cb2c9 100%);
+  --grad-audio: linear-gradient(125deg, #6e3758 0%, #b86c92 100%);
+  --grad-doc: linear-gradient(90deg, #4d6b78 0%, #94adb3 100%);
+  --grad-archive: linear-gradient(90deg, #73574d 0%, #bd8f75 100%);
+  --grad-other: linear-gradient(125deg, #4b5a68 0%, #8696a4 100%);
+
+  /* Liquid Glass surface tokens (HTML prototype + Figma baseline) */
+  --surface-wall-image-opacity: 1;
+  --surface-glass-bg: rgb(255 255 255 / 7%);
+  --surface-toolbar-bg: rgb(255 255 255 / 4%);
+  --surface-login-bg: rgb(255 255 255 / 37%);
+  --surface-menu-bg: rgba(246, 248, 251, 0.88);
+  --surface-card-bg: rgb(255 255 255 / 27%);
+  --surface-card-hover-bg: rgb(255 255 255 / 32%);
+  --surface-card-selected-bg: rgba(234, 244, 251, 0.92);
+  --surface-panel-bg: rgb(255 255 255 / 23%);
+  --surface-secondary-btn-bg: rgba(237, 240, 245, 0.78);
+  --surface-secondary-btn-hover: rgba(237, 240, 245, 0.94);
+  --surface-secondary-btn-press: rgba(226, 231, 238, 0.9);
+  --surface-notice-base-bg: rgba(255, 255, 255, 0.72);
+  --surface-row-separator: rgba(64, 84, 98, 0.11);
+
+  --surface-backdrop-filter: blur(22px) saturate(1.35);
+  --surface-scroll-edge-filter: blur(8px);
+  --surface-scroll-edge-bg: linear-gradient(rgba(236, 241, 246, 0.72), rgba(236, 241, 246, 0));
+
+  --surface-border-width: 1px;
+  --surface-card-border-width: 1.2px;
+  --surface-border-color: rgba(255, 255, 255, 0.92);
+  --surface-card-border-color: transparent;
+  --surface-card-stroke: linear-gradient(135deg, rgb(255 255 255 / 95%), rgb(153 186 199 / 20%) 35%, rgb(232 247 255 / 75%) 70%, rgb(171 204 219 / 45%));
+  --surface-toolbar-action-border: #8e8e93;
+  --surface-view-icon: #59636d;
+  --surface-view-icon-active: #202124;
+  --surface-hair-color: rgba(15, 23, 42, 0.08);
+  --surface-panel-shadow: 0 10px 24px rgba(50, 79, 104, 0.08), 0 3px 5px rgba(19, 51, 79, 0.08);
+  --surface-highlight-shadow: inset 1px 2px 2px 0 rgb(255 255 255 / 93.33%), inset -1px -2px 2px 0 rgb(232 250 255 / 78.82%);
+
+  /* Specular & motion tokens */
+  --fx-specular-display: block;
+  --motion-duration-fast: 140ms;
+  --motion-duration-normal: 220ms;
+  --motion-duration-slow: 300ms;
+  --motion-duration-exit: 154ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --motion-press-scale: 0.97;
+
+  /* Geometry (1440x900 Figma baseline) */
+  --shell-pad: 20px;
+  --sidebar-width: 248px;
+  --content-gap: 30px;
+  --topbar-height: 64px;
+  --grid-gap: 20px;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --surface-glass-bg: #f4f6f9;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    --surface-menu-bg: #ffffff;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f8fafc;
+    --surface-panel-bg: #ffffff;
+  }
+}
+
+/* Reduced transparency — shared between @media and root attribute [FE-01-PR-03] */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-wall-image-opacity: 0;
+    --surface-glass-bg: #f4f6f9;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    --surface-menu-bg: #ffffff;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f8fafc;
+    --surface-card-selected-bg: #e8f3fd;
+    --surface-panel-bg: #ffffff;
+    --surface-secondary-btn-bg: #edf0f5;
+    --surface-secondary-btn-hover: #e2e7ef;
+    --surface-secondary-btn-press: #d7dee8;
+    --surface-notice-base-bg: #ffffff;
+    --surface-backdrop-filter: none;
+    --surface-scroll-edge-filter: none;
+    --surface-scroll-edge-bg: linear-gradient(#e7ecf1, rgba(231, 236, 241, 0));
+    --surface-border-color: #c9d1db;
+    --surface-card-border-color: #c9d1db;
+    --surface-card-stroke: none;
+    --surface-hair-color: #9ba7b6;
+  }
+}
+
+:root[data-reduced-transparency="true"] {
+  --surface-wall-image-opacity: 0;
+  --surface-glass-bg: #f4f6f9;
+  --surface-toolbar-bg: var(--surface-glass-bg);
+  --surface-login-bg: var(--surface-glass-bg);
+  --surface-menu-bg: #ffffff;
+  --surface-card-bg: #ffffff;
+  --surface-card-hover-bg: #f8fafc;
+  --surface-card-selected-bg: #e8f3fd;
+  --surface-panel-bg: #ffffff;
+  --surface-secondary-btn-bg: #edf0f5;
+  --surface-secondary-btn-hover: #e2e7ef;
+  --surface-secondary-btn-press: #d7dee8;
+  --surface-notice-base-bg: #ffffff;
+  --surface-backdrop-filter: none;
+  --surface-scroll-edge-filter: none;
+  --surface-scroll-edge-bg: linear-gradient(#e7ecf1, rgba(231, 236, 241, 0));
+  --surface-border-color: #c9d1db;
+  --surface-card-border-color: #c9d1db;
+  --surface-card-stroke: none;
+  --surface-hair-color: #9ba7b6;
+}
+
+/* High contrast — ordered after reduced-transparency so both stay active together */
+@media (prefers-contrast: more) {
+  :root {
+    --color-ink-primary: #0b1017;
+    --color-ink-strong: #0b1017;
+    --color-ink-secondary: #1e2936;
+    --color-ink-muted: #1e2936;
+    --color-ink-subtle: #1e2936;
+    --color-ink-location: var(--color-ink-primary);
+    --color-accent: #004999;
+    --color-accent-hover: #003a7a;
+    --color-accent-press: #002c5c;
+    --color-accent-link: #003d75;
+    --color-primary-bg: #004999;
+    --color-primary-hover: #003a7a;
+    --color-primary-press: #002c5c;
+    --color-primary-fg: #ffffff;
+    --color-accent-ring: #003d75;
+    --surface-glass-bg: #ffffff;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    --surface-menu-bg: #ffffff;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f1f5f9;
+    --surface-card-selected-bg: #dbeafe;
+    --surface-panel-bg: #ffffff;
+    --surface-secondary-btn-bg: #edf0f5;
+    --surface-secondary-btn-hover: #dce3ec;
+    --surface-secondary-btn-press: #cfd8e4;
+    --surface-notice-base-bg: #ffffff;
+    --surface-backdrop-filter: none;
+    --surface-scroll-edge-filter: none;
+    --surface-scroll-edge-bg: linear-gradient(#ffffff, rgba(255, 255, 255, 0));
+    --surface-border-width: 2px;
+    --surface-card-border-width: 2px;
+    --surface-border-color: #1a2230;
+    --surface-card-border-color: #1a2230;
+    --surface-card-stroke: none;
+    --surface-hair-color: #1a2230;
+    --surface-toolbar-action-border: #1a2230;
+    --surface-row-separator: rgba(15, 23, 42, 0.36);
+    --surface-highlight-shadow: 0 0 transparent;
+    --fx-specular-display: none;
+  }
+}
+
+:root[data-high-contrast="true"] {
+  --color-ink-primary: #0b1017;
+  --color-ink-strong: #0b1017;
+  --color-ink-secondary: #1e2936;
+  --color-ink-muted: #1e2936;
+  --color-ink-subtle: #1e2936;
+  --color-ink-location: var(--color-ink-primary);
+  --color-accent: #004999;
+  --color-accent-hover: #003a7a;
+  --color-accent-press: #002c5c;
+  --color-accent-link: #003d75;
+  --color-primary-bg: #004999;
+  --color-primary-hover: #003a7a;
+  --color-primary-press: #002c5c;
+  --color-primary-fg: #ffffff;
+  --color-accent-ring: #003d75;
+  --surface-glass-bg: #ffffff;
+  --surface-toolbar-bg: var(--surface-glass-bg);
+  --surface-login-bg: var(--surface-glass-bg);
+  --surface-menu-bg: #ffffff;
+  --surface-card-bg: #ffffff;
+  --surface-card-hover-bg: #f1f5f9;
+  --surface-card-selected-bg: #dbeafe;
+  --surface-panel-bg: #ffffff;
+  --surface-secondary-btn-bg: #edf0f5;
+  --surface-secondary-btn-hover: #dce3ec;
+  --surface-secondary-btn-press: #cfd8e4;
+  --surface-notice-base-bg: #ffffff;
+  --surface-backdrop-filter: none;
+  --surface-scroll-edge-filter: none;
+  --surface-scroll-edge-bg: linear-gradient(#ffffff, rgba(255, 255, 255, 0));
+  --surface-border-width: 2px;
+  --surface-card-border-width: 2px;
+  --surface-border-color: #1a2230;
+  --surface-card-border-color: #1a2230;
+  --surface-card-stroke: none;
+  --surface-hair-color: #1a2230;
+  --surface-toolbar-action-border: #1a2230;
+  --surface-row-separator: rgba(15, 23, 42, 0.36);
+  --surface-highlight-shadow: 0 0 transparent;
+  --fx-specular-display: none;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fx-specular-display: none;
+    --motion-duration-fast: 0ms;
+    --motion-duration-normal: 120ms;
+    --motion-duration-slow: 120ms;
+    --motion-duration-exit: 120ms;
+    --motion-press-scale: 1;
+  }
+}
+
+:root[data-reduced-motion="true"] {
+  --fx-specular-display: none;
+  --motion-duration-fast: 0ms;
+  --motion-duration-normal: 120ms;
+  --motion-duration-slow: 120ms;
+  --motion-duration-exit: 120ms;
+  --motion-press-scale: 1;
+}
+
+/* Forced colors */
+@media (forced-colors: active) {
+  :root {
+    --color-wall-solid: Canvas;
+    --color-ink-primary: CanvasText;
+    --color-ink-strong: CanvasText;
+    --color-ink-secondary: CanvasText;
+    --color-ink-muted: CanvasText;
+    --color-ink-subtle: CanvasText;
+    --color-ink-location: CanvasText;
+    --color-accent: Highlight;
+    --color-accent-link: Highlight;
+    --color-primary-bg: Highlight;
+    --color-primary-hover: Highlight;
+    --color-primary-press: Highlight;
+    --color-primary-fg: HighlightText;
+    --color-accent-tint: Canvas;
+    --color-accent-ring: Highlight;
+    --surface-wall-image-opacity: 0;
+    --surface-glass-bg: Canvas;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    --surface-menu-bg: Canvas;
+    --surface-card-bg: Canvas;
+    --surface-card-hover-bg: Canvas;
+    --surface-card-selected-bg: Canvas;
+    --surface-panel-bg: Canvas;
+    --surface-secondary-btn-bg: ButtonFace;
+    --surface-backdrop-filter: none;
+    --surface-scroll-edge-filter: none;
+    --surface-border-width: 1px;
+    --surface-border-color: ButtonText;
+    --surface-card-border-color: ButtonText;
+    --surface-card-stroke: none;
+    --surface-hair-color: CanvasText;
+    --surface-toolbar-action-border: ButtonText;
+    --surface-view-icon: ButtonText;
+    --surface-view-icon-active: Highlight;
+    --surface-highlight-shadow: 0 0 transparent;
+    --fx-specular-display: none;
+  }
+}

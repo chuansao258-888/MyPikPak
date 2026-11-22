@@ -1,0 +1,452 @@
+import type { BreadcrumbItem, CollectionViewMode } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
+import type {
+  DriveCategory,
+  DriveEntry,
+  DriveListOutput,
+  DrivePortError,
+  FilesState,
+  RequestScope,
+} from "./types";
+
+const VALID_CATEGORIES = new Set<DriveCategory>([
+  "folder",
+  "video",
+  "image",
+  "audio",
+  "doc",
+  "archive",
+  "other",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseDrivePortError(raw: unknown): DrivePortError {
+  if (!isRecord(raw)) {
+    return {
+      code: "drive_error",
+      messageKey: "drive.load_failed",
+      retry: "manual",
+    };
+  }
+  const code = typeof raw.code === "string" && raw.code.length > 0 ? raw.code : "drive_error";
+  const messageKey =
+    typeof raw.messageKey === "string" && raw.messageKey.length > 0
+      ? raw.messageKey
+      : "drive.load_failed";
+  const retry =
+    raw.retry === "none" || raw.retry === "manual" || raw.retry === "reconcile"
+      ? raw.retry
+      : "manual";
+  const operationId = typeof raw.operationId === "string" ? raw.operationId : undefined;
+  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+}
+
+function parseDriveEntry(raw: unknown): DriveEntry | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (
+    typeof raw.id !== "string" ||
+    raw.id.length === 0 ||
+    typeof raw.name !== "string" ||
+    (raw.kind !== "folder" && raw.kind !== "file") ||
+    typeof raw.category !== "string" ||
+    !VALID_CATEGORIES.has(raw.category as DriveCategory)
+  ) {
+    return null;
+  }
+
+  let sizeBytes: number | null;
+  if (raw.sizeBytes === null) {
+    sizeBytes = null;
+  } else if (typeof raw.sizeBytes === "number" && Number.isFinite(raw.sizeBytes) && raw.sizeBytes >= 0) {
+    sizeBytes = raw.sizeBytes;
+  } else {
+    return null;
+  }
+
+  let modifiedAt: string | null;
+  if (raw.modifiedAt === null) {
+    modifiedAt = null;
+  } else if (typeof raw.modifiedAt === "string") {
+    modifiedAt = raw.modifiedAt;
+  } else {
+    return null;
+  }
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    kind: raw.kind,
+    category: raw.category as DriveCategory,
+    sizeBytes,
+    modifiedAt,
+  };
+}
+
+export function parseDriveListOutput(raw: unknown): DriveListOutput | null {
+  if (!isRecord(raw) || !Array.isArray(raw.items)) {
+    return null;
+  }
+  if (raw.nextCursor !== null && typeof raw.nextCursor !== "string") {
+    return null;
+  }
+  if (typeof raw.nextCursor === "string" && raw.nextCursor.length === 0) {
+    return null;
+  }
+
+  const parsedItems: DriveEntry[] = [];
+  for (const item of raw.items) {
+    const entry = parseDriveEntry(item);
+    if (!entry) {
+      return null;
+    }
+    parsedItems.push(entry);
+  }
+
+  return {
+    items: parsedItems,
+    nextCursor: raw.nextCursor,
+  };
+}
+
+function dedupeEntries(existing: readonly DriveEntry[], incoming: readonly DriveEntry[]): DriveEntry[] {
+  const seen = new Set(existing.map((item) => item.id));
+  const result = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+export function createInitialFilesState(sessionId: string): FilesState {
+  const scope: RequestScope = {
+    sessionId,
+    parentId: null,
+    epoch: 1,
+    cursor: undefined,
+    kind: "initial",
+  };
+  return {
+    sessionId,
+    parentId: null,
+    breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+    viewMode: "grid",
+    items: [],
+    selectedIds: [],
+    requestEpoch: 1,
+    inFlight: scope,
+    seenCursors: [],
+    nextCursor: null,
+    loadStatus: "loading",
+    paginationStatus: "idle",
+    error: null,
+  };
+}
+
+export function isMatchingRequestScope(state: FilesState, scope: RequestScope): boolean {
+  return (
+    state.inFlight !== null &&
+    state.sessionId === scope.sessionId &&
+    state.parentId === scope.parentId &&
+    state.requestEpoch === scope.epoch &&
+    state.inFlight.cursor === scope.cursor &&
+    state.inFlight.kind === scope.kind
+  );
+}
+
+export function beginDirectoryNavigation(
+  state: FilesState,
+  target: { parentId: string | null; breadcrumbs: BreadcrumbItem[] },
+): FilesState {
+  const nextEpoch = state.requestEpoch + 1;
+  const scope: RequestScope = {
+    sessionId: state.sessionId,
+    parentId: target.parentId,
+    epoch: nextEpoch,
+    cursor: undefined,
+    kind: "initial",
+  };
+  return {
+    ...state,
+    parentId: target.parentId,
+    breadcrumbs: target.breadcrumbs,
+    items: [],
+    selectedIds: [],
+    requestEpoch: nextEpoch,
+    inFlight: scope,
+    seenCursors: [],
+    nextCursor: null,
+    loadStatus: "loading",
+    paginationStatus: "idle",
+    error: null,
+  };
+}
+
+export function beginRetryInitial(state: FilesState): FilesState {
+  const nextEpoch = state.requestEpoch + 1;
+  const scope: RequestScope = {
+    sessionId: state.sessionId,
+    parentId: state.parentId,
+    epoch: nextEpoch,
+    cursor: undefined,
+    kind: "initial",
+  };
+  return {
+    ...state,
+    items: [],
+    selectedIds: [],
+    requestEpoch: nextEpoch,
+    inFlight: scope,
+    seenCursors: [],
+    nextCursor: null,
+    loadStatus: "loading",
+    paginationStatus: "idle",
+    error: null,
+  };
+}
+
+export function beginLoadMore(state: FilesState): FilesState {
+  if (
+    state.inFlight !== null ||
+    state.nextCursor === null ||
+    (state.paginationStatus !== "has_more" && state.paginationStatus !== "append_error")
+  ) {
+    return state;
+  }
+
+  const cursor = state.nextCursor;
+  if (state.seenCursors.includes(cursor)) {
+    return {
+      ...state,
+      nextCursor: null,
+      paginationStatus: "stopped_duplicate_cursor",
+      error: {
+        code: "duplicate_cursor",
+        messageKey: "drive.duplicate_cursor",
+        retry: "none",
+      },
+    };
+  }
+
+  const nextEpoch = state.requestEpoch + 1;
+  const scope: RequestScope = {
+    sessionId: state.sessionId,
+    parentId: state.parentId,
+    epoch: nextEpoch,
+    cursor,
+    kind: "append",
+  };
+  return {
+    ...state,
+    requestEpoch: nextEpoch,
+    inFlight: scope,
+    paginationStatus: "loading_more",
+    error: null,
+  };
+}
+
+export type FilesOutcome =
+  | { ok: true; data: unknown }
+  | { ok: false; error: unknown };
+
+export function settleFilesRequest(
+  state: FilesState,
+  scope: RequestScope,
+  outcome: FilesOutcome,
+): { state: FilesState; notifySessionChanged: boolean } {
+  // FE-01-PR-04 fence: check active scope BEFORE handling ANY success or failure (including session_changed)
+  if (!isMatchingRequestScope(state, scope)) {
+    return { state, notifySessionChanged: false };
+  }
+
+  if (!outcome.ok) {
+    const parsedError = parseDrivePortError(outcome.error);
+    if (parsedError.code === "session_changed") {
+      return {
+        state: {
+          ...state,
+          inFlight: null,
+          loadStatus: scope.kind === "initial" ? "error" : state.loadStatus,
+          error: parsedError,
+        },
+        notifySessionChanged: true,
+      };
+    }
+
+    if (scope.kind === "initial") {
+      return {
+        state: {
+          ...state,
+          inFlight: null,
+          items: [],
+          selectedIds: [],
+          nextCursor: null,
+          loadStatus: "error",
+          paginationStatus: "idle",
+          error: parsedError,
+        },
+        notifySessionChanged: false,
+      };
+    }
+
+    return {
+      state: {
+        ...state,
+        inFlight: null,
+        paginationStatus: "append_error",
+        error: {
+          ...parsedError,
+          messageKey:
+            parsedError.messageKey === "drive.load_failed"
+              ? "drive.append_failed"
+              : parsedError.messageKey,
+        },
+      },
+      notifySessionChanged: false,
+    };
+  }
+
+  const parsed = parseDriveListOutput(outcome.data);
+  if (!parsed) {
+    const invalidErr: DrivePortError = {
+      code: "invalid_response",
+      messageKey: "drive.invalid_response",
+      retry: "manual",
+    };
+    if (scope.kind === "initial") {
+      return {
+        state: {
+          ...state,
+          inFlight: null,
+          items: [],
+          selectedIds: [],
+          nextCursor: null,
+          loadStatus: "error",
+          paginationStatus: "idle",
+          error: invalidErr,
+        },
+        notifySessionChanged: false,
+      };
+    }
+    return {
+      state: {
+        ...state,
+        inFlight: null,
+        paginationStatus: "append_error",
+        error: invalidErr,
+      },
+      notifySessionChanged: false,
+    };
+  }
+
+  if (scope.kind === "initial") {
+    const deduped = dedupeEntries([], parsed.items);
+    return {
+      state: {
+        ...state,
+        inFlight: null,
+        items: deduped,
+        selectedIds: [],
+        seenCursors: [],
+        nextCursor: parsed.nextCursor,
+        loadStatus: deduped.length === 0 ? "empty" : "ready",
+        paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
+        error: null,
+      },
+      notifySessionChanged: false,
+    };
+  }
+
+  const nextSeen =
+    scope.cursor && !state.seenCursors.includes(scope.cursor)
+      ? [...state.seenCursors, scope.cursor]
+      : state.seenCursors;
+  const merged = dedupeEntries(state.items, parsed.items);
+  const duplicateCursor =
+    parsed.nextCursor !== null && nextSeen.includes(parsed.nextCursor);
+
+  if (duplicateCursor) {
+    return {
+      state: {
+        ...state,
+        inFlight: null,
+        items: merged,
+        seenCursors: nextSeen,
+        nextCursor: null,
+        paginationStatus: "stopped_duplicate_cursor",
+        error: {
+          code: "duplicate_cursor",
+          messageKey: "drive.duplicate_cursor",
+          retry: "none",
+        },
+      },
+      notifySessionChanged: false,
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      inFlight: null,
+      items: merged,
+      seenCursors: nextSeen,
+      nextCursor: parsed.nextCursor,
+      paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
+      error: null,
+    },
+    notifySessionChanged: false,
+  };
+}
+
+export function setFilesViewMode(state: FilesState, viewMode: CollectionViewMode): FilesState {
+  if (state.viewMode === viewMode) {
+    return state;
+  }
+  return {
+    ...state,
+    viewMode,
+  };
+}
+
+export function selectFilesEntry(
+  state: FilesState,
+  entryId: string,
+  additive: boolean,
+): FilesState {
+  if (!state.items.some((item) => item.id === entryId)) {
+    return state;
+  }
+  if (!additive) {
+    return {
+      ...state,
+      selectedIds: [entryId],
+    };
+  }
+  const exists = state.selectedIds.includes(entryId);
+  return {
+    ...state,
+    selectedIds: exists
+      ? state.selectedIds.filter((id) => id !== entryId)
+      : [...state.selectedIds, entryId],
+  };
+}
+
+export function toggleSelectAllLoaded(state: FilesState): FilesState {
+  if (state.items.length === 0) {
+    return state;
+  }
+  const allSelected =
+    state.selectedIds.length === state.items.length &&
+    state.items.every((item) => state.selectedIds.includes(item.id));
+  return {
+    ...state,
+    selectedIds: allSelected ? [] : state.items.map((item) => item.id),
+  };
+}
