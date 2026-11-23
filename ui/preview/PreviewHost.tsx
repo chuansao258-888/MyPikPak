@@ -28,6 +28,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "transfer-missing-file",
   "transfer-delete-fail",
   "transfer-mixed",
+  "ui-active-transfers",
   "m4-writes",
   "m4-scope-change",
   "m4-create-load-fail",
@@ -202,6 +203,7 @@ export function PreviewHost() {
               <option value="transfer-missing-file">本地文件缺失</option>
               <option value="transfer-delete-fail">删除本地文件失败</option>
               <option value="transfer-mixed">混合任务列表</option>
+              <option value="ui-active-transfers">进行中的本地传输</option>
               <option value="m4-writes">文件操作与回收站</option>
               <option value="m4-scope-change">回收站确认期间范围变化</option>
               <option value="m4-create-load-fail">新目录首次读取失败</option>
