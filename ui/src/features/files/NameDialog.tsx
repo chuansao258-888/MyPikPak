@@ -32,10 +32,13 @@ export function NameDialog({
   onSubmit,
 }: NameDialogProps) {
   const [draft, setDraft] = useState(initialValue);
+  // U-1 (HIG entering-data): validate as people type, not before they have typed anything.
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDraft(initialValue);
+      setTouched(false);
     }
   }, [open, initialValue]);
 
@@ -53,12 +56,12 @@ export function NameDialog({
         <FormField
           label={isCreate ? zhCN.files.folderNameLabel : zhCN.files.newNameLabel}
           value={draft}
-          onChange={setDraft}
+          onChange={(value) => { setDraft(value); setTouched(true); }}
           autoFocus
-          error={errorText ?? validationError}
+          error={errorText ?? (touched ? validationError : null)}
           suggestion={
             suggestion
-              ? { label: zhCN.files.useSuggestedName, onClick: () => setDraft(suggestion) }
+              ? { label: zhCN.files.useSuggestedName, onClick: () => { setDraft(suggestion); setTouched(true); } }
               : null
           }
         />
