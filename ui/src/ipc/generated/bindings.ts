@@ -50,9 +50,142 @@ export const commands = {
 	transferCancel: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_cancel", { input }, options),
 	transferRemove: (input: TransferRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<RemoveResultDto_Serialize>("transfer_remove", { input }, options),
 	transferReveal: (input: TransferRevealInput, options?: InvokeOptions) => __TAURI_INVOKE<RevealResultDto>("transfer_reveal", { input }, options),
+	cloudPickTorrent: (input: CloudPickTorrentInput, options?: InvokeOptions) => __TAURI_INVOKE<TorrentPickDto_Serialize>("cloud_pick_torrent", { input }, options),
+	cloudReadClipboardMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetDto_Serialize>("cloud_read_clipboard_magnet", { input }, options),
+	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
+	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
+	cloudReconcileSubmission: (input: CloudReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudReconcileResultDto_Serialize>("cloud_reconcile_submission", { input }, options),
+	cloudListTasks: (input: CloudListInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize>("cloud_list_tasks", { input }, options),
+	cloudSubscribe: (input: CloudSubscribeInput, onEvent: Channel<CloudSnapshotDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("cloud_subscribe", { input, onEvent }, options),
+	cloudSetPolling: (input: CloudPollingInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudPollingDto>("cloud_set_polling", { input }, options),
+	cloudRemoveTask: (input: CloudRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudRemoveResultDto>("cloud_remove_task", { input }, options),
+	archiveListEntries: (input: ArchiveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveListingDto_Serialize>("archive_list_entries", { input }, options),
+	archiveIssueOperationId: (input: ArchiveIssueInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveIssueDto>("archive_issue_operation_id", { input }, options),
+	archiveStartExtract: (input: ArchiveStartInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStartDto_Serialize>("archive_start_extract", { input }, options),
+	archiveGetStatus: (input: ArchiveStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStatusDto_Serialize>("archive_get_status", { input }, options),
 };
 
 /* Types */
+export type ArchiveEntryDto = ArchiveEntryDto_Serialize | ArchiveEntryDto_Deserialize;
+
+export type ArchiveEntryDto_Deserialize = {
+	path: string,
+	isDirectory: boolean,
+	sizeBytes: number,
+	modifiedAt?: string | null,
+};
+
+export type ArchiveEntryDto_Serialize = {
+	path: string,
+	isDirectory: boolean,
+	sizeBytes: number,
+	modifiedAt: string | null,
+};
+
+export type ArchiveExtractStartDto = ArchiveExtractStartDto_Serialize | ArchiveExtractStartDto_Deserialize;
+
+export type ArchiveExtractStartDto_Deserialize = {
+	operationId: string,
+	extractId?: string | null,
+	state: ArchiveExtractStateDto,
+};
+
+export type ArchiveExtractStartDto_Serialize = {
+	operationId: string,
+	extractId: string | null,
+	state: ArchiveExtractStateDto,
+};
+
+export type ArchiveExtractStateDto = "extracting" | "completed" | "failed_wrong_password" | "failed_corrupted" | "outcome_unknown";
+
+export type ArchiveExtractStatusDto = ArchiveExtractStatusDto_Serialize | ArchiveExtractStatusDto_Deserialize;
+
+export type ArchiveExtractStatusDto_Deserialize = {
+	state: ArchiveExtractStateDto,
+	completedCount: number,
+	totalCount: number,
+	extractId?: string | null,
+};
+
+export type ArchiveExtractStatusDto_Serialize = {
+	state: ArchiveExtractStateDto,
+	completedCount: number,
+	totalCount: number,
+	extractId: string | null,
+};
+
+export type ArchiveIssueDto = {
+	operationId: string,
+};
+
+export type ArchiveIssueInputDto = {
+	expectedSessionId: string,
+	archiveFileId: string,
+	targetFolderId: string,
+	selectedPaths: string[],
+};
+
+export type ArchiveListInputDto = ArchiveListInputDto_Serialize | ArchiveListInputDto_Deserialize;
+
+export type ArchiveListInputDto_Deserialize = {
+	expectedSessionId: string,
+	archiveFileId: string,
+	innerPath?: string | null,
+	password?: string | null,
+	cursor?: string | null,
+};
+
+export type ArchiveListInputDto_Serialize = {
+	expectedSessionId: string,
+	archiveFileId: string,
+	innerPath: string | null,
+	password: string | null,
+	cursor: string | null,
+};
+
+export type ArchiveListingDto = ArchiveListingDto_Serialize | ArchiveListingDto_Deserialize;
+
+export type ArchiveListingDto_Deserialize = {
+	archiveName: string,
+	encrypted: boolean,
+	passwordRequired: boolean,
+	entries: ArchiveEntryDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type ArchiveListingDto_Serialize = {
+	archiveName: string,
+	encrypted: boolean,
+	passwordRequired: boolean,
+	entries: ArchiveEntryDto_Serialize[],
+	nextCursor: string | null,
+};
+
+export type ArchiveStartInputDto = ArchiveStartInputDto_Serialize | ArchiveStartInputDto_Deserialize;
+
+export type ArchiveStartInputDto_Deserialize = {
+	expectedSessionId: string,
+	operationId: string,
+	archiveFileId: string,
+	targetFolderId: string,
+	selectedPaths: string[],
+	password?: string | null,
+};
+
+export type ArchiveStartInputDto_Serialize = {
+	expectedSessionId: string,
+	operationId: string,
+	archiveFileId: string,
+	targetFolderId: string,
+	selectedPaths: string[],
+	password: string | null,
+};
+
+export type ArchiveStatusInputDto = {
+	expectedSessionId: string,
+	operationId: string,
+};
+
 export type BatchItemResultDto = BatchItemResultDto_Serialize | BatchItemResultDto_Deserialize;
 
 export type BatchItemResultDto_Deserialize = {
@@ -97,6 +230,229 @@ export type CapabilityFamily = "PK-AUTH" | "PK-ACCOUNT" | "PK-DRIVE" | "PK-TRASH
 
 export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
+};
+
+export type ClipboardMagnetDto = ClipboardMagnetDto_Serialize | ClipboardMagnetDto_Deserialize;
+
+export type ClipboardMagnetDto_Deserialize = {
+	found: boolean,
+	grantId?: string | null,
+	displayHint?: string | null,
+};
+
+export type ClipboardMagnetDto_Serialize = {
+	found: boolean,
+	grantId: string | null,
+	displayHint: string | null,
+};
+
+export type CloudAdmissionDto = CloudAdmissionDto_Serialize | CloudAdmissionDto_Deserialize;
+
+export type CloudAdmissionDto_Deserialize = {
+	index: number,
+	operationId: string,
+	taskId?: string | null,
+	errorCode?: string | null,
+	outcome: CloudAdmissionOutcomeDto,
+};
+
+export type CloudAdmissionDto_Serialize = {
+	index: number,
+	operationId: string,
+	taskId: string | null,
+	errorCode: string | null,
+	outcome: CloudAdmissionOutcomeDto,
+};
+
+export type CloudAdmissionOutcomeDto = "confirmed" | "failed" | "outcome_unknown";
+
+export type CloudClipboardInput = {
+	expectedSessionId: string,
+};
+
+export type CloudCreateInput = CloudCreateInput_Serialize | CloudCreateInput_Deserialize;
+
+export type CloudCreateInput_Deserialize = {
+	expectedSessionId: string,
+	requestId: string,
+	targetFolderId: string | null,
+	lines: CloudCreateLineDto_Deserialize[],
+};
+
+export type CloudCreateInput_Serialize = {
+	expectedSessionId: string,
+	requestId: string,
+	targetFolderId: string | null,
+	lines: CloudCreateLineDto_Serialize[],
+};
+
+export type CloudCreateLineDto = CloudCreateLineDto_Serialize | CloudCreateLineDto_Deserialize;
+
+export type CloudCreateLineDto_Deserialize = {
+	index: number,
+	kind: CloudTaskKindDto,
+	text?: string | null,
+	grantId?: string | null,
+	operationId: string,
+};
+
+export type CloudCreateLineDto_Serialize = {
+	index: number,
+	kind: CloudTaskKindDto,
+	text: string | null,
+	grantId: string | null,
+	operationId: string,
+};
+
+export type CloudLineInput = {
+	index: number,
+	text: string,
+};
+
+export type CloudListInput = CloudListInput_Serialize | CloudListInput_Deserialize;
+
+export type CloudListInput_Deserialize = {
+	expectedSessionId: string,
+	cursor?: string | null,
+};
+
+export type CloudListInput_Serialize = {
+	expectedSessionId: string,
+	cursor: string | null,
+};
+
+export type CloudListingDto = CloudListingDto_Serialize | CloudListingDto_Deserialize;
+
+export type CloudListingDto_Deserialize = {
+	tasks: CloudTaskDto_Deserialize[],
+	nextCursor?: string | null,
+	pending: PendingSubmissionDto[],
+};
+
+export type CloudListingDto_Serialize = {
+	tasks: CloudTaskDto_Serialize[],
+	nextCursor: string | null,
+	pending: PendingSubmissionDto[],
+};
+
+export type CloudPickTorrentInput = {
+	expectedSessionId: string,
+};
+
+export type CloudPollingDto = {
+	enabled: boolean,
+};
+
+export type CloudPollingInput = {
+	expectedSessionId: string,
+	enabled: boolean,
+};
+
+export type CloudPrecheckInput = CloudPrecheckInput_Serialize | CloudPrecheckInput_Deserialize;
+
+export type CloudPrecheckInput_Deserialize = {
+	expectedSessionId: string,
+	lines?: CloudLineInput[],
+	torrents?: CloudTorrentInput[],
+};
+
+export type CloudPrecheckInput_Serialize = {
+	expectedSessionId: string,
+	lines: CloudLineInput[],
+	torrents: CloudTorrentInput[],
+};
+
+export type CloudReconcileInput = {
+	expectedSessionId: string,
+	operationId: string,
+};
+
+export type CloudReconcileOutcomeDto = "confirmed" | "failed" | "unknown";
+
+export type CloudReconcileResultDto = CloudReconcileResultDto_Serialize | CloudReconcileResultDto_Deserialize;
+
+export type CloudReconcileResultDto_Deserialize = {
+	operationId: string,
+	outcome: CloudReconcileOutcomeDto,
+	taskId?: string | null,
+};
+
+export type CloudReconcileResultDto_Serialize = {
+	operationId: string,
+	outcome: CloudReconcileOutcomeDto,
+	taskId: string | null,
+};
+
+export type CloudRemoveInput = {
+	expectedSessionId: string,
+	taskId: string,
+};
+
+export type CloudRemoveResultDto = {
+	removed: boolean,
+};
+
+export type CloudSnapshotDto = CloudSnapshotDto_Serialize | CloudSnapshotDto_Deserialize;
+
+export type CloudSnapshotDto_Deserialize = {
+	sessionId: string,
+	revision: number,
+	polling: boolean,
+	unavailable: boolean,
+	active: CloudTaskDto_Deserialize[],
+	unresolved: CloudTaskDto_Deserialize[],
+	completedCount: number,
+	failedCount: number,
+	transferredBytes: number,
+	totalBytes: number,
+};
+
+export type CloudSnapshotDto_Serialize = {
+	sessionId: string,
+	revision: number,
+	polling: boolean,
+	unavailable: boolean,
+	active: CloudTaskDto_Serialize[],
+	unresolved: CloudTaskDto_Serialize[],
+	completedCount: number,
+	failedCount: number,
+	transferredBytes: number,
+	totalBytes: number,
+};
+
+export type CloudSubscribeInput = {
+	expectedSessionId: string,
+};
+
+export type CloudTaskDto = CloudTaskDto_Serialize | CloudTaskDto_Deserialize;
+
+export type CloudTaskDto_Deserialize = {
+	taskId: string,
+	kind: CloudTaskKindDto,
+	state: CloudTaskStateDto,
+	fileName: string,
+	sizeBytes?: number | null,
+	progressPermille: number,
+	errorCode?: string | null,
+};
+
+export type CloudTaskDto_Serialize = {
+	taskId: string,
+	kind: CloudTaskKindDto,
+	state: CloudTaskStateDto,
+	fileName: string,
+	sizeBytes: number | null,
+	progressPermille: number,
+	errorCode: string | null,
+};
+
+export type CloudTaskKindDto = "url" | "magnet" | "torrent";
+
+export type CloudTaskStateDto = "queued" | "running" | "paused" | "completed" | "failed" | "removed" | "outcome_unknown";
+
+export type CloudTorrentInput = {
+	index: number,
+	grantId: string,
 };
 
 export type ConfirmationScopeDto = { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all"; discoveredTotalCount: number; scopeEpoch: number };
@@ -365,6 +721,24 @@ export type IpcError_Serialize = {
 	operationId?: string,
 };
 
+export type LineCheckDto = LineCheckDto_Serialize | LineCheckDto_Deserialize;
+
+export type LineCheckDto_Deserialize = {
+	index: number,
+	status: LineStatusDto,
+	kind?: CloudTaskKindDto | null,
+	displayHint: string,
+};
+
+export type LineCheckDto_Serialize = {
+	index: number,
+	status: LineStatusDto,
+	kind: CloudTaskKindDto | null,
+	displayHint: string,
+};
+
+export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "empty" | "duplicate" | "invalid_format" | "unsupported";
+
 export type LoginAttemptEvent = LoginAttemptEvent_Serialize | LoginAttemptEvent_Deserialize;
 
 export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
@@ -399,6 +773,11 @@ export type PartialFailureDto = {
 	entryId: string,
 	name: string,
 	code: string,
+};
+
+export type PendingSubmissionDto = {
+	operationId: string,
+	lineIndex: number,
 };
 
 export type PickDirectoryResultDto = ({ cancelled: boolean }) & { destination?: never } | { cancelled: boolean; destination: DestinationDescriptorDto };
@@ -742,6 +1121,20 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
+
+export type TorrentPickDto = TorrentPickDto_Serialize | TorrentPickDto_Deserialize;
+
+export type TorrentPickDto_Deserialize = {
+	cancelled: boolean,
+	grantId?: string | null,
+	displayName?: string | null,
+};
+
+export type TorrentPickDto_Serialize = {
+	cancelled: boolean,
+	grantId: string | null,
+	displayName: string | null,
+};
 
 export type TransferControlInput = {
 	transferIds: string[],

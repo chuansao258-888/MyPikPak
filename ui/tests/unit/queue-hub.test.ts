@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { createQueueHub, type TransferEvent } from "../../src/features/transfers";
+import { createQueueHub } from "../../src/ipc/queueHub";
+import type { TransferEvent } from "../../src/features/transfers";
 import { port, snapshot, task } from "./transfer-fixture";
 
 it("shares one upstream connection, caches snapshots, and discards a retired session callback", () => {

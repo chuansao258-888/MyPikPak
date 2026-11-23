@@ -11,10 +11,17 @@ use std::{
 
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService, CatalogError},
+    cloud::{
+        ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
+        CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
+        CLOUD_STATUS_OPERATION, CloudService,
+        ports::{ArchiveRemote, CloudClock, CloudFuture, CloudRemote},
+    },
     drive::{
         COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, GET_OPERATION,
         LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
     },
+    ledger::ports::SubmissionLedgerStore,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     transfers::{
@@ -33,6 +40,7 @@ use mypikpak_core::{
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
+    cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
     drive::{DriveScenario, FakeDrive},
     share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
@@ -47,7 +55,10 @@ use crate::{
         clock::MonotonicClock,
         credentials::{FakeCredentialStore, StoreStep},
         diag,
-        pickers::{DestinationRegistry, DirectoryPicker, FakeDirectoryPicker, FakePick},
+        pickers::{
+            CloudGrants, DestinationRegistry, DirectoryPicker, FakeDirectoryPicker, FakePick,
+            ResolvedCloudGrant,
+        },
         transfer_fs::DisabledFs,
         upload_fs::{NativeSources, scan_paths},
     },
@@ -61,6 +72,7 @@ pub enum StreamKind {
     Login(String),
     Session,
     Transfer,
+    Cloud,
 }
 
 type StreamKey = (String, StreamKind);
@@ -129,6 +141,7 @@ const STAGING_DIR: &str = "staging";
 pub struct TransferAssembly {
     pub remote: Option<Arc<dyn TransferRemote>>,
     pub store: Option<Arc<dyn TransferStore>>,
+    pub ledger: Option<Arc<dyn SubmissionLedgerStore>>,
     pub fs: Arc<dyn TransferFileSystem>,
     pub clock: Arc<dyn Clock>,
     pub picker: Arc<dyn DirectoryPicker>,
@@ -147,11 +160,24 @@ impl TransferAssembly {
         Self {
             remote: None,
             store: None,
+            ledger: None,
             fs: Arc::new(DisabledFs),
             clock: Arc::new(MonotonicClock::new()),
             picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
             default_directory: None,
         }
+    }
+}
+
+struct CloudClockAdapter(Arc<dyn Clock>);
+
+impl CloudClock for CloudClockAdapter {
+    fn now_ms(&self) -> u64 {
+        self.0.now_ms()
+    }
+
+    fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()> {
+        self.0.sleep_until(deadline_ms)
     }
 }
 
@@ -165,6 +191,8 @@ pub struct AppState {
     clipboard_fail_once: std::sync::atomic::AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
+    pub cloud: Arc<CloudService>,
+    pub cloud_grants: Arc<CloudGrants>,
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
     default_directory: Option<(PathBuf, String)>,
@@ -189,6 +217,8 @@ impl AppState {
             None,
             Some(token_source),
             share,
+            None,
+            None,
             None,
         )
     }
@@ -217,6 +247,8 @@ impl AppState {
             login_enabled,
             None,
             TransferAssembly::disabled(),
+            None,
+            None,
             None,
             None,
             None,
@@ -255,6 +287,8 @@ impl AppState {
             token_source,
             None,
             None,
+            None,
+            None,
         )
     }
 
@@ -274,6 +308,8 @@ impl AppState {
             login_enabled,
             drive,
             transfers,
+            None,
+            None,
             None,
             None,
             None,
@@ -300,6 +336,33 @@ impl AppState {
             None,
             None,
             Some(uploads),
+            None,
+            None,
+        )
+    }
+
+    pub fn with_cloud_services(
+        instance: String,
+        remote: Arc<dyn AuthRemote>,
+        store: Arc<dyn CredentialStore>,
+        drive: Arc<dyn DriveRemote>,
+        transfers: TransferAssembly,
+        cloud: Option<Arc<dyn CloudRemote>>,
+        archive: Option<Arc<dyn ArchiveRemote>>,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
+            instance,
+            Some(remote),
+            store,
+            true,
+            Some(drive),
+            transfers,
+            None,
+            None,
+            None,
+            None,
+            cloud,
+            archive,
         )
     }
 
@@ -315,6 +378,8 @@ impl AppState {
         token_source: Option<TokenSource>,
         share: Option<Arc<dyn ShareRemote>>,
         uploads: Option<DesktopUploads>,
+        cloud: Option<Arc<dyn CloudRemote>>,
+        archive: Option<Arc<dyn ArchiveRemote>>,
     ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
@@ -355,6 +420,21 @@ impl AppState {
                 ("transfer.upload.complete", AdapterKind::Fake),
             ]);
         }
+        if cloud.is_some() {
+            wired.extend([
+                (CLOUD_CREATE_OPERATION, AdapterKind::Fake),
+                (CLOUD_LIST_OPERATION, AdapterKind::Fake),
+                (CLOUD_STATUS_OPERATION, AdapterKind::Fake),
+                (CLOUD_REMOVE_OPERATION, AdapterKind::Fake),
+            ]);
+        }
+        if archive.is_some() {
+            wired.extend([
+                (ARCHIVE_LIST_OPERATION, AdapterKind::Fake),
+                (ARCHIVE_EXTRACT_OPERATION, AdapterKind::Fake),
+                (ARCHIVE_STATUS_OPERATION, AdapterKind::Fake),
+            ]);
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -385,6 +465,15 @@ impl AppState {
             DOWNLOAD_RATE_BYTES_PER_SEC,
             upload_assembly,
         );
+        let cloud = CloudService::new(
+            capability.clone(),
+            session.clone(),
+            cloud,
+            archive,
+            transfers.ledger,
+            Arc::new(CloudClockAdapter(transfers.clock.clone())),
+        );
+        let cloud_grants = Arc::new(CloudGrants::new(transfers.clock.clone()));
         let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
         let token_source =
             token_source.unwrap_or_else(|| Arc::new(crate::platform::token::confirmation_token));
@@ -412,6 +501,8 @@ impl AppState {
             capability_reads: AtomicUsize::new(0),
             streams: WindowStreams::default(),
             transfer,
+            cloud,
+            cloud_grants,
             destinations,
             picker: transfers.picker,
             default_directory: transfers.default_directory,
@@ -433,6 +524,10 @@ impl AppState {
 
     pub fn capability_reads(&self) -> usize {
         self.capability_reads.load(Ordering::Relaxed)
+    }
+
+    pub fn require_capability(&self, operation: &str) -> Result<(), DomainError> {
+        self.capability.require_enabled(operation)
     }
 
     pub async fn pick_directory(&self) -> Result<Option<PathBuf>, DomainError> {
@@ -484,6 +579,54 @@ impl AppState {
         }
     }
 
+    pub async fn pick_torrent_display<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+    ) -> Result<Option<String>, DomainError> {
+        let Some(path) = crate::platform::pickers::pick_torrent(window).await? else {
+            return Ok(None);
+        };
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .ok_or(DomainError::DriveInvalidResponse)
+            .map(Some)
+    }
+
+    pub fn issue_torrent_grant(&self, window: &str, session: &str, display_name: String) -> String {
+        self.cloud_grants
+            .issue_torrent(window, session, display_name)
+    }
+
+    pub fn clipboard_magnet_grant(&self, window: &str, session: &str) -> Option<String> {
+        let text = crate::platform::clipboard::read_magnet()?;
+        Some(self.cloud_grants.issue_magnet(window, session, text))
+    }
+
+    pub fn resolve_torrent_grant(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+    ) -> Result<String, DomainError> {
+        match self.cloud_grants.resolve(token, window, session)? {
+            ResolvedCloudGrant::Torrent { display_name } => Ok(display_name),
+            ResolvedCloudGrant::Magnet { .. } => Err(DomainError::InvalidInput),
+        }
+    }
+
+    pub fn resolve_magnet_grant(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+    ) -> Result<String, DomainError> {
+        match self.cloud_grants.resolve(token, window, session)? {
+            ResolvedCloudGrant::Magnet { text } => Ok(text),
+            ResolvedCloudGrant::Torrent { .. } => Err(DomainError::InvalidInput),
+        }
+    }
+
     pub fn diag_report<T>(
         &self,
         operation: &'static str,
@@ -524,6 +667,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 data_dir.clone(),
             ));
             let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+            let stored = open_transfer_store(&data_dir);
             AppState::with_transfers(
                 instance,
                 None,
@@ -532,7 +676,8 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 None,
                 TransferAssembly {
                     remote: None,
-                    store: open_transfer_store(&data_dir),
+                    store: stored.as_ref().map(|(store, _)| store.clone()),
+                    ledger: stored.as_ref().map(|(_, ledger)| ledger.clone()),
                     fs: Arc::new(WindowsTransferFs::new(
                         data_dir.join(STAGING_DIR),
                         Arc::new(ShellRevealer),
@@ -593,13 +738,21 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
-fn open_transfer_store(data_dir: &Path) -> Option<Arc<dyn TransferStore>> {
+fn open_transfer_store(
+    data_dir: &Path,
+) -> Option<(Arc<dyn TransferStore>, Arc<dyn SubmissionLedgerStore>)> {
     if std::fs::create_dir_all(data_dir).is_err() {
         diag::record("transfer.storage_open", "storage_failed", 0);
         return None;
     }
     match SqliteTransferStore::open(&data_dir.join(DATABASE_FILE)) {
-        Ok(store) => Some(Arc::new(store) as Arc<dyn TransferStore>),
+        Ok(store) => {
+            let store = Arc::new(store);
+            Some((
+                store.clone() as Arc<dyn TransferStore>,
+                store as Arc<dyn SubmissionLedgerStore>,
+            ))
+        }
         Err(error) => {
             let code = match error {
                 StorageError::MigrationFailed => "storage_migration_failed",
@@ -729,6 +882,10 @@ fn development_state<R: Runtime>(
         None
     };
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
+    let cloud_scenario = CloudScenario::parse(scenario.strip_prefix("cloud-").unwrap_or_default());
+    let archive_scenario =
+        ArchiveScenario::parse(scenario.strip_prefix("archive-").unwrap_or_default());
+    let stored = open_transfer_store(data_dir);
     let state = AppState::with_full_services(
         instance,
         Some(auth),
@@ -737,7 +894,8 @@ fn development_state<R: Runtime>(
         Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
         TransferAssembly {
             remote: Some(fake),
-            store: open_transfer_store(data_dir),
+            store: stored.as_ref().map(|(store, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -747,6 +905,8 @@ fn development_state<R: Runtime>(
         Some(token_source),
         Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
         uploads,
+        Some(Arc::new(FakeCloud::new(cloud_scenario))),
+        Some(Arc::new(FakeArchive::new(archive_scenario))),
     )?;
     state
         .clipboard_fail_once

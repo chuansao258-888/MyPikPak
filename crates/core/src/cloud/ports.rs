@@ -1,0 +1,148 @@
+use std::{future::Future, pin::Pin};
+
+use mypikpak_domain::{
+    cloud::{
+        ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
+        SecretPassword,
+    },
+    error::DomainError,
+    session::AccountScope,
+    transfers::OperationId,
+};
+
+pub type CloudFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+/// Core-side clock port; desktop supplies the wall clock, tests a manual clock.
+pub trait CloudClock: Send + Sync {
+    fn now_ms(&self) -> u64;
+    fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()>;
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudCreateRequest {
+    pub operation: OperationId,
+    pub kind: CloudTaskKind,
+    /// Raw URL or magnet text for user-typed lines; never persisted or logged.
+    pub text: Option<String>,
+    /// Safe display name of a native-picker torrent grant.
+    pub torrent_display: Option<String>,
+    pub target_folder_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudReceipt {
+    pub task_id: CloudTaskId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudListScope {
+    Active,
+    Completed,
+    All,
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudListRequest {
+    pub scope: CloudListScope,
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudPage {
+    pub tasks: Vec<CloudTaskRecord>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CloudTaskResult {
+    Confirmed(CloudReceipt),
+    Failed {
+        retryable: bool,
+    },
+    /// The adapter can prove the original operation never created a task.
+    Absent,
+    Unknown,
+}
+
+pub trait CloudRemote: Send + Sync {
+    fn create_task<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: CloudCreateRequest,
+    ) -> CloudFuture<'a, CloudReceipt>;
+    fn list_tasks<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: CloudListRequest,
+    ) -> CloudFuture<'a, CloudPage>;
+    fn get_task<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        task: &'a CloudTaskId,
+    ) -> CloudFuture<'a, CloudTaskRecord>;
+    fn get_task_result<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, CloudTaskResult>;
+    fn remove_task_record<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        task: &'a CloudTaskId,
+    ) -> CloudFuture<'a, ()>;
+}
+
+#[derive(Debug)]
+pub struct ArchiveListRequest {
+    pub archive_file_id: String,
+    pub inner_path: String,
+    pub cursor: Option<String>,
+    pub password: Option<SecretPassword>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ArchivePage {
+    pub archive_name: String,
+    pub encrypted: bool,
+    pub entries: Vec<ArchiveEntry>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct ExtractRequest {
+    pub operation: OperationId,
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+    pub password: Option<SecretPassword>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtractReceipt {
+    pub extract_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtractStatus {
+    pub state: ArchiveExtractState,
+    pub completed_count: u32,
+    pub total_count: u32,
+}
+
+pub trait ArchiveRemote: Send + Sync {
+    fn list_entries<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: ArchiveListRequest,
+    ) -> CloudFuture<'a, ArchivePage>;
+    fn start_extract<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: ExtractRequest,
+    ) -> CloudFuture<'a, ExtractReceipt>;
+    fn get_extract_status<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, ExtractStatus>;
+}

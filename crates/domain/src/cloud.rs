@@ -1,0 +1,107 @@
+//! Cloud download, archive extraction values and transient secrets.
+
+use crate::{error::DomainError, transfers::OperationId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudTaskKind {
+    Url,
+    Magnet,
+    Torrent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CloudTaskId(pub String);
+
+/// One input line before submission; the raw text never leaves the request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudSubmissionLine {
+    pub index: u32,
+    pub kind: CloudTaskKind,
+    pub display_hint: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudAdmission {
+    pub operation_id: OperationId,
+    pub task_id: Option<CloudTaskId>,
+    pub error: Option<DomainError>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudTaskState {
+    Queued,
+    Running,
+    Paused,
+    Completed,
+    Failed,
+    Removed,
+    OutcomeUnknown,
+}
+
+impl CloudTaskState {
+    pub fn is_active(self) -> bool {
+        matches!(self, Self::Queued | Self::Running | Self::Paused)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudTaskRecord {
+    pub task_id: CloudTaskId,
+    pub kind: CloudTaskKind,
+    pub state: CloudTaskState,
+    pub file_name: String,
+    pub size_bytes: Option<u64>,
+    pub progress_permille: u32,
+    pub created_at_unix_ms: Option<i64>,
+    pub error_code: Option<String>,
+}
+
+/// An entry inside an archive; `path` is always relative and normalized.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveEntry {
+    pub path: String,
+    pub is_directory: bool,
+    pub size_bytes: u64,
+    pub modified_at_unix_ms: Option<i64>,
+}
+
+/// Archive password that only lives on the call stack.
+pub struct SecretPassword(String);
+
+impl SecretPassword {
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+
+    /// Only provider boundaries may read the raw value.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretPassword {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SecretPassword(***)")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveExtractState {
+    Extracting,
+    Completed,
+    FailedWrongPassword,
+    FailedCorrupted,
+    OutcomeUnknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveExtractTask {
+    pub operation_id: OperationId,
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+    pub state: ArchiveExtractState,
+    pub extract_id: Option<String>,
+    pub completed_count: u32,
+    pub total_count: u32,
+}

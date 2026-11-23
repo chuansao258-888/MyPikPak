@@ -1,0 +1,282 @@
+/* M5b floating cloud-download bubble (334/346/707:112155/707:112407). */
+
+.mp-bubble-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.mp-bubble-anchor {
+  position: fixed;
+  width: 72px;
+  height: 72px;
+  pointer-events: auto;
+}
+
+.mp-bubble-ball {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(120% 120% at 30% 22%, #4d9dff 0%, #0071e3 55%, #0058b8 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(0, 84, 173, 0.32), 0 2px 6px rgba(0, 45, 95, 0.22);
+  cursor: grab;
+  touch-action: none;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mp-bubble-ball:hover {
+  transform: translateY(-1px);
+}
+
+.mp-bubble-ball:focus-visible {
+  outline: 3px solid var(--color-accent-ring);
+  outline-offset: 3px;
+}
+
+.mp-bubble-layer[data-dragging="true"] .mp-bubble-ball {
+  cursor: grabbing;
+  transform: none;
+}
+
+.mp-bubble-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--color-danger);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.mp-bubble-bridge {
+  position: absolute;
+  bottom: 64px;
+  width: 56px;
+}
+
+.mp-bubble-panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 340px;
+  height: 266.4px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface-menu-bg);
+  box-shadow: var(--surface-panel-shadow), 0 18px 36px rgba(35, 62, 88, 0.16);
+  animation: mp-bubble-panel-in 160ms var(--motion-ease-standard) both;
+}
+
+@keyframes mp-bubble-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mp-bubble-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mp-bubble-titlebar strong {
+  font-size: 14px;
+}
+
+.mp-bubble-title-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.mp-bubble-title-actions .mp-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.mp-bubble-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-bubble-tab {
+  flex: 1;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mp-bubble-tab[aria-selected="true"] {
+  background: var(--surface-panel-bg);
+  color: var(--color-ink-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mp-bubble-tab:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 1px;
+}
+
+.mp-bubble-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mp-bubble-section {
+  display: grid;
+  gap: 8px;
+}
+
+.mp-bubble-metrics {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.mp-bubble-metrics small {
+  color: var(--color-ink-secondary);
+}
+
+.mp-bubble-unresolved {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-warning);
+}
+
+.mp-bubble-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.mp-bubble-recent-row {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.mp-bubble-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.mp-bubble-dot[data-state="failed"],
+.mp-bubble-dot[data-state="outcome_unknown"] {
+  background: var(--color-warning);
+}
+
+.mp-bubble-dot[data-state="completed"] {
+  background: #278448;
+}
+
+.mp-bubble-recent-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-bubble-recent-row small {
+  color: var(--color-ink-secondary);
+}
+
+.mp-bubble-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+.mp-bubble-completed {
+  gap: 6px;
+}
+
+.mp-bubble-completed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 12px;
+}
+
+.mp-bubble-completed-title {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mp-bubble-failed {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mp-bubble-failed:hover {
+  background: var(--color-danger-tint);
+}
+
+.mp-bubble-nofail {
+  color: var(--color-ink-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-bubble-panel {
+    animation: none;
+  }
+
+  .mp-bubble-ball {
+    transition: none;
+  }
+
+  .mp-bubble-ball:hover {
+    transform: none;
+  }
+}

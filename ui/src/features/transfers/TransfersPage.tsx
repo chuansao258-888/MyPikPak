@@ -35,6 +35,7 @@ export interface TransfersPageProps {
   canDownload?: boolean;
   canUpload?: boolean;
   queueKind?: "download" | "upload";
+  initialFilter?: TransferFilter;
   onQueueChange?: (kind: "download" | "upload") => void;
   onReselectUpload?: (task: TransferTask) => void;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
@@ -112,6 +113,7 @@ export function TransfersPage({
   canDownload = true,
   canUpload = false,
   queueKind = "download",
+  initialFilter,
   onQueueChange,
   onReselectUpload,
   onReconcileUpload,
@@ -119,7 +121,11 @@ export function TransfersPage({
   onSessionChanged,
   onBackToFiles,
 }: TransfersPageProps) {
-  const [state, setState] = useState<TransfersState>(() => ({ ...createInitialTransfersState(sessionId), queueKind }));
+  const [state, setState] = useState<TransfersState>(() => ({
+    ...createInitialTransfersState(sessionId),
+    queueKind,
+    ...(initialFilter ? { filter: initialFilter } : {}),
+  }));
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<TransferTask[] | null>(null);
   const [busyIds, setBusyIds] = useState<string[]>([]);

@@ -2,7 +2,6 @@ export { DownloadConfirmDialog, type DownloadConfirmDialogProps } from "./Downlo
 export { TransferDeleteDialog, type TransferDeleteDialogProps } from "./TransferDeleteDialog";
 export { TransfersPage, type TransfersPageProps } from "./TransfersPage";
 export { formatBytes, formatCompletedAt } from "./format";
-export { createQueueHub } from "./queueHub";
 export {
   applyTransferEvent,
   applyTransferSnapshot,

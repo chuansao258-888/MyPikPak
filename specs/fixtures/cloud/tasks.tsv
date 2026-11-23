@@ -1,0 +1,6 @@
+account	task_id	kind	state	name	size	progress	error
+synthetic-a	fixture-cloud-1	magnet	running	海边纪录片.mkv	1048576	350	
+synthetic-a	fixture-cloud-2	url	queued	资料包.zip	524288	0	
+synthetic-a	fixture-cloud-3	torrent	completed	落语合集.mp4	2097152	1000	
+synthetic-a	fixture-cloud-4	url	failed	失效链接.bin	0	0	cloud_source_invalid
+synthetic-b	fixture-b-cloud-1	magnet	queued	b-任务.bin	1024	0	

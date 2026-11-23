@@ -1,0 +1,80 @@
+# Cloud download
+
+All nine commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider.
+
+Cloud task data is never mirrored locally: the provider is the only authority for task lists, and the `cloud_operation_ledger` in `0002` only records submission receipts. Submissions write a `pending` ledger row before the provider call, and every provider round trip is fenced by the session epoch so a late reply after a session switch commits nothing.
+
+| Command | Additional input | Result | Capability |
+| --- | --- | --- | --- |
+| `cloud_pick_torrent` | `expectedSessionId` | `{cancelled:true}` or `{cancelled:false, grantId, displayName}` | `cloud.task.create` |
+| `cloud_read_clipboard_magnet` | `expectedSessionId` | `{found, grantId, displayHint}`; `found:false` has null fields | `cloud.task.create` |
+| `cloud_precheck_links` | `lines:[{index,text}]`, `torrents:[{index,grantId}]` | `LineCheck[]` | `cloud.task.create` |
+| `cloud_create_tasks` | `requestId`, required nullable `targetFolderId`, `lines` | `CloudAdmission[]` | `cloud.task.create` |
+| `cloud_reconcile_submission` | `operationId` | `{operationId, outcome, taskId}` | `cloud.task.status` |
+| `cloud_list_tasks` | optional `cursor` | `{tasks, nextCursor, pending}` | `cloud.task.list` |
+| `cloud_subscribe` | `expectedSessionId` + `Channel<CloudSnapshot>` | `()`; first frame is a snapshot | `cloud.task.list` |
+| `cloud_set_polling` | `enabled` | `{enabled}` | `cloud.task.list` |
+| `cloud_remove_task` | `taskId` | `{removed:true}` | `cloud.task.remove` |
+
+## Torrent and clipboard grants
+
+`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call, accepts `magnet:` URIs only, and returns no text. Torrent and clipboard grants are opaque random tokens held in Rust memory, bound to the issuing window and session, and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
+
+## Precheck and admission
+
+`cloud_precheck_links` is pure and offline: no provider, network, ledger or persistence access. It classifies up to 128 links plus torrents:
+
+| Status | Meaning |
+| --- | --- |
+| `valid_url` | `http://` or `https://` link with a syntactically valid host |
+| `valid_magnet` | Link starting with `magnet:?` |
+| `torrent_path` | Native-picker torrent grant resolved from the same window and session |
+| `empty` | Whitespace-only line |
+| `duplicate` | Same normalized link (trimmed, case-insensitive) already seen |
+| `invalid_format` | Over 2048 characters, control characters, or an unparseable host |
+| `unsupported` | A different URI scheme such as `ftp://` |
+
+`displayHint` contains only a sanitized host (`example.com`), the constant `磁力链接`, or the sanitized torrent display name; raw text and paths never appear in checks, logs or errors.
+
+`cloud_create_tasks` accepts 1–64 lines with unique indexes and unique operation IDs per line. `requestId` is at most 128 characters. `targetFolderId:null` means the default cloud location. URL and magnet lines carry exactly one of `text` or `grantId`; torrent lines carry only `grantId`. Each line is admitted independently:
+
+1. A `pending` ledger row keyed by `(account, operationId)` is inserted with digest `cloud:` + FNV-1a-64 of kind, lowercased trimmed text (or torrent display name) and target folder.
+2. The provider is called for that line.
+3. The same row is updated to `confirmed` (with remote task ID), `outcome_unknown`, or `failed`.
+
+Line outcomes are reported in input order and never share a transaction; one failed line does not roll back its siblings. Reusing an operation ID with the same digest replays without any provider call (a confirmed receipt returns its task ID; failed or unresolved rows replay as `outcome_unknown`). A different digest returns `request_conflict`. A provider receipt loss always yields `outcome_unknown`; it is never retried automatically.
+
+`CloudAdmission` is `{index, operationId, taskId:string|null, errorCode:string|null, outcome}` with outcome `confirmed`, `failed`, or `outcome_unknown`.
+
+## Reconciliation
+
+`cloud_reconcile_submission` is the only way to resolve an unknown receipt, and it accepts only the original `operationId`. Confirmed and failed rows answer from the ledger without a provider call. Pending or unknown rows perform a read-only provider lookup: a confirmed result records the remote task ID and returns `confirmed`; an explicit failure or absence returns `failed`; anything unprovable stays `unknown` (a pending row also becomes `outcome_unknown` in the ledger). Unknown or foreign operation IDs and non-cloud ledger rows return `task_not_found`.
+
+## Task list, shared polling and removal
+
+`cloud_list_tasks` returns one provider page per call and passes the provider cursor through unchanged; the host never fabricates, reorders or caches cursors. An invalid or overlong cursor returns `invalid_input`, and `nextCursor:null` ends the collection. Each page also returns `pending` ledger rows (`{operationId, lineIndex}`) so a lost admission stays visible and reconcilable after a page reload or restart.
+
+`cloud_subscribe` keeps one channel per window: a new subscription replaces the previous forwarder generation. The first frame is a snapshot and later frames are snapshots after each shared refresh. The service runs a single polling loop per session at a 2500 ms interval and fans out to all subscribers; `CloudSnapshot` is `{sessionId, revision, polling, unavailable, active, unresolved, completedCount, failedCount, transferredBytes, totalBytes}`. Active tasks are `queued`/`running`/`paused`; tasks whose outcome cannot be proven are projected as `unresolved`. `revision` increases on every change.
+
+When an active task vanishes from a refresh, the service checks it by ID and then the completed/failed lists; an unconfirmable result becomes `outcome_unknown` and is never inferred as completed. `cloud_set_polling({enabled:false})` is the local “stop watching” action: it stops refresh ticks and notifications for the session and changes nothing remotely. Enabling resumes the shared loop. Snapshots for another session are discarded by the UI.
+
+`cloud_remove_task` removes only the provider task record; it never cancels a running download and never deletes a cloud file. A provider rejection returns the mapped error and keeps the record. The real provider record-removal API and task state names remain **实施前核验**; the fake provider is the only authority.
+
+| Code | Message key | Retry |
+| --- | --- | --- |
+| permission_denied | ipc.permission_denied | none |
+| unsupported_capability | ipc.unsupported_capability | none |
+| invalid_input | ipc.invalid_input | none |
+| session_changed | session.changed | none |
+| request_conflict | ipc.request_conflict | none |
+| task_not_found | cloud.task_not_found | none |
+| cloud_input_invalid | cloud.input_invalid | none |
+| outcome_unknown | upload.outcome_unknown | reconcile |
+| network_failed | cloud.network_failed | manual |
+| storage_failed | cloud.storage_failed | manual |
+| rate_limited | transfer.rate_limited | manual |
+| cloud_polling_unavailable | cloud.polling_unavailable | manual |
+| pagination_limit | cloud.pagination_limit | none |
+| ipc_failed | ipc.failed | manual |
+
+Example create: `{"expectedSessionId":"synthetic-session","requestId":"req-1","targetFolderId":null,"lines":[{"index":0,"kind":"url","text":"https://example.com/a.bin","operationId":"op-1"}]}`. Archive preview and extraction commands are documented in [Archive](archive.md).

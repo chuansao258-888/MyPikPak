@@ -47,4 +47,12 @@ pub enum DomainError {
     CheckpointRejected,
     OutcomeUnknown,
     UploadLimitExceeded,
+    TaskNotFound,
+    CloudInputInvalid,
+    ArchivePasswordRequired,
+    ArchivePasswordIncorrect,
+    ArchiveUnsupported,
+    ArchiveCorrupted,
+    CloudPollingUnavailable,
+    PaginationLimit,
 }

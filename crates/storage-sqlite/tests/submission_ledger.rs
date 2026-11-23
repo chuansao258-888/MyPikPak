@@ -130,6 +130,84 @@ fn ledger_updates_are_one_way_and_attempt_fenced() {
 }
 
 #[test]
+fn cloud_and_extract_rows_reconcile_by_kind_and_operation() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("test.sqlite")).unwrap();
+    let mut cloud = submission(SubmissionStatus::Pending);
+    cloud.operation_id = OperationId("cloud-op".into());
+    cloud.kind = OperationKind::Cloud;
+    cloud.digest = "cloud:digest".into();
+    let mut extract = submission(SubmissionStatus::Pending);
+    extract.operation_id = OperationId("extract-op".into());
+    extract.kind = OperationKind::Extract;
+    extract.request_id = "ledger-request-extract".into();
+    extract.key = "ledger-item-extract".into();
+    extract.digest = "extract:digest".into();
+    store.issue_operation(&cloud).unwrap();
+    store.issue_operation(&extract).unwrap();
+    assert_eq!(
+        store
+            .list_unresolved(&cloud.account, OperationKind::Cloud)
+            .unwrap(),
+        vec![cloud.clone()]
+    );
+    assert_eq!(
+        store
+            .list_unresolved(&cloud.account, OperationKind::Extract)
+            .unwrap(),
+        vec![extract.clone()]
+    );
+
+    let mut unknown = extract.clone();
+    unknown.status = SubmissionStatus::OutcomeUnknown;
+    unknown.updated_at = 10;
+    assert!(
+        store
+            .update_operation(&unknown, SubmissionStatus::Pending, 0)
+            .unwrap()
+    );
+    let mut confirmed = unknown.clone();
+    confirmed.status = SubmissionStatus::Confirmed;
+    confirmed.extract_id = Some("extract-remote-1".into());
+    confirmed.updated_at = 11;
+    assert!(
+        store
+            .update_operation(&confirmed, SubmissionStatus::OutcomeUnknown, 0)
+            .unwrap()
+    );
+    assert_eq!(
+        store
+            .get_operation(&extract.account, &extract.operation_id)
+            .unwrap()
+            .unwrap()
+            .extract_id
+            .as_deref(),
+        Some("extract-remote-1")
+    );
+    assert!(
+        store
+            .list_unresolved(&cloud.account, OperationKind::Extract)
+            .unwrap()
+            .is_empty()
+    );
+
+    let mut failed = cloud.clone();
+    failed.status = SubmissionStatus::Failed;
+    failed.updated_at = 12;
+    assert!(
+        store
+            .update_operation(&failed, SubmissionStatus::Pending, 0)
+            .unwrap()
+    );
+    assert!(
+        store
+            .list_unresolved(&cloud.account, OperationKind::Cloud)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn ledger_schema_holds_no_secret_columns_and_appends_after_0001() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.sqlite");

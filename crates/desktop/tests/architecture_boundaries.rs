@@ -222,6 +222,9 @@ fn violations(
                         || path.windows(2).any(|edge| {
                             core_areas.contains(&edge[0])
                                 && edge[0] != own
+                                // `ledger` is the shared submission ledger every
+                                // capability may depend on (M5 Architecture Contract).
+                                && edge[0] != "ledger"
                                 && matches!(
                                     edge[1].as_str(),
                                     "state" | "ports" | "cursors" | "ledger"
@@ -368,6 +371,16 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "desktop",
             "commands/transfers.rs",
             "use mypikpak_storage_sqlite::SqliteTransferStore;",
+        ),
+        (
+            "core",
+            "cloud/mod.rs",
+            "use crate::transfers::ports::TransferPort;",
+        ),
+        (
+            "core",
+            "transfers/mod.rs",
+            "use crate::cloud::state::Runtime;",
         ),
         (
             "core",

@@ -44,6 +44,19 @@
     "allow-transfer-retry",
     "allow-transfer-cancel",
     "allow-transfer-remove",
-    "allow-transfer-reveal"
+    "allow-transfer-reveal",
+    "allow-cloud-pick-torrent",
+    "allow-cloud-read-clipboard-magnet",
+    "allow-cloud-precheck-links",
+    "allow-cloud-create-tasks",
+    "allow-cloud-reconcile-submission",
+    "allow-cloud-list-tasks",
+    "allow-cloud-subscribe",
+    "allow-cloud-set-polling",
+    "allow-cloud-remove-task",
+    "allow-archive-list-entries",
+    "allow-archive-issue-operation-id",
+    "allow-archive-start-extract",
+    "allow-archive-get-status"
   ]
 }

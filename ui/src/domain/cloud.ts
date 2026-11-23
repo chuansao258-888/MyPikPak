@@ -1,0 +1,171 @@
+import type { DrivePortError } from "./drive";
+
+export type CloudPortError = DrivePortError;
+
+export type CloudTaskKind = "url" | "magnet" | "torrent";
+
+export type CloudTaskState =
+  | "queued"
+  | "running"
+  | "paused"
+  | "completed"
+  | "failed"
+  | "removed"
+  | "outcome_unknown";
+
+export interface CloudTask {
+  taskId: string;
+  kind: CloudTaskKind;
+  state: CloudTaskState;
+  fileName: string;
+  sizeBytes: number | null;
+  progressPermille: number;
+  errorCode: string | null;
+}
+
+export function isCloudTaskActive(state: CloudTaskState): boolean {
+  return state === "queued" || state === "running" || state === "paused";
+}
+
+export function cloudProgress(task: CloudTask): number {
+  return Math.min(1, Math.max(0, task.progressPermille / 1000));
+}
+
+export type LineStatus =
+  | "valid_url"
+  | "valid_magnet"
+  | "torrent_path"
+  | "empty"
+  | "duplicate"
+  | "invalid_format"
+  | "unsupported";
+
+export interface CloudLineInput {
+  index: number;
+  text: string;
+}
+
+export interface LineCheck {
+  index: number;
+  status: LineStatus;
+  kind: CloudTaskKind | null;
+  displayHint: string;
+}
+
+export function isSubmittableLine(status: LineStatus): boolean {
+  return status === "valid_url" || status === "valid_magnet" || status === "torrent_path";
+}
+
+export interface TorrentPick {
+  cancelled: boolean;
+  grantId: string | null;
+  displayName: string | null;
+}
+
+export interface ClipboardMagnet {
+  grantId: string;
+  displayHint: string;
+}
+
+export interface CloudCreateLineInput {
+  index: number;
+  kind: CloudTaskKind;
+  text?: string;
+  grantId?: string;
+  operationId: string;
+}
+
+export type CloudAdmissionOutcome = "confirmed" | "failed" | "outcome_unknown";
+
+export interface CloudAdmissionItem {
+  index: number;
+  operationId: string;
+  taskId: string | null;
+  errorCode: string | null;
+  outcome: CloudAdmissionOutcome;
+}
+
+export type CloudReconcileOutcome = "confirmed" | "failed" | "unknown";
+
+export interface CloudReconcileResult {
+  operationId: string;
+  outcome: CloudReconcileOutcome;
+  taskId: string | null;
+}
+
+export interface PendingSubmission {
+  operationId: string;
+  lineIndex: number;
+}
+
+export interface CloudPage {
+  tasks: CloudTask[];
+  nextCursor: string | null;
+  pending: PendingSubmission[];
+}
+
+export interface CloudSnapshot {
+  sessionId: string;
+  revision: number;
+  polling: boolean;
+  unavailable: boolean;
+  active: CloudTask[];
+  unresolved: CloudTask[];
+  completedCount: number;
+  failedCount: number;
+  transferredBytes: number;
+  totalBytes: number;
+}
+
+export interface CloudTarget {
+  id: string | null;
+  name: string;
+}
+
+export interface ArchiveEntry {
+  path: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  modifiedAt: string | null;
+}
+
+export interface ArchivePage {
+  archiveName: string;
+  encrypted: boolean;
+  passwordRequired: boolean;
+  entries: ArchiveEntry[];
+  nextCursor: string | null;
+}
+
+export type ArchiveExtractState =
+  | "extracting"
+  | "completed"
+  | "failed_wrong_password"
+  | "failed_corrupted"
+  | "outcome_unknown";
+
+export interface ExtractStartResult {
+  operationId: string;
+  extractId: string | null;
+  state: ArchiveExtractState;
+}
+
+export interface ExtractStatus {
+  state: ArchiveExtractState;
+  completedCount: number;
+  totalCount: number;
+  extractId: string | null;
+}
+
+export function archiveEntryName(path: string): string {
+  const segments = path.split("/");
+  return segments.at(-1) || path;
+}
+
+export function archiveEntryDepth(path: string): number {
+  return path.split("/").length - 1;
+}
+
+export function isZipFileName(name: string): boolean {
+  return name.toLowerCase().endsWith(".zip");
+}

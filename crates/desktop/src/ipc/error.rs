@@ -170,6 +170,26 @@ impl From<DomainError> for IpcError {
             DomainError::UploadLimitExceeded => {
                 ("upload_limit_exceeded", "upload.limit_exceeded", None)
             }
+            DomainError::TaskNotFound => ("task_not_found", "cloud.task_not_found", None),
+            DomainError::CloudInputInvalid => ("cloud_input_invalid", "cloud.input_invalid", None),
+            DomainError::ArchivePasswordRequired => (
+                "archive_password_required",
+                "archive.password_required",
+                Manual,
+            ),
+            DomainError::ArchivePasswordIncorrect => (
+                "archive_password_incorrect",
+                "archive.password_incorrect",
+                Manual,
+            ),
+            DomainError::ArchiveUnsupported => ("archive_unsupported", "archive.unsupported", None),
+            DomainError::ArchiveCorrupted => ("archive_corrupted", "archive.corrupted", None),
+            DomainError::CloudPollingUnavailable => (
+                "cloud_polling_unavailable",
+                "cloud.polling_unavailable",
+                Manual,
+            ),
+            DomainError::PaginationLimit => ("pagination_limit", "cloud.pagination_limit", None),
         };
         Self {
             code,
@@ -193,6 +213,17 @@ impl IpcError {
         if error == DomainError::Cancelled {
             mapped.retry = RetryPolicy::None;
         }
+        mapped
+    }
+
+    pub fn cloud(error: DomainError, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::NetworkFailed => "cloud.network_failed",
+            DomainError::StorageFailed => "cloud.storage_failed",
+            _ => mapped.message_key,
+        };
         mapped
     }
 

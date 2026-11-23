@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use mypikpak_core::transfers::ports::{Clock, TransferFuture};
+use mypikpak_core::{
+    cloud::ports::{CloudClock, CloudFuture},
+    transfers::ports::{Clock, TransferFuture},
+};
 
 /// Monotonic millisecond clock; the origin is arbitrary and never wall time.
 pub struct MonotonicClock {
@@ -67,7 +70,23 @@ impl Clock for MonotonicClock {
     }
 
     fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()> {
-        let wait = deadline_ms.saturating_sub(self.now_ms());
+        let wait = deadline_ms.saturating_sub(<Self as Clock>::now_ms(self));
+        Box::pin(async move {
+            if wait > 0 {
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+            }
+            Ok(())
+        })
+    }
+}
+
+impl CloudClock for MonotonicClock {
+    fn now_ms(&self) -> u64 {
+        <Self as Clock>::now_ms(self)
+    }
+
+    fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()> {
+        let wait = deadline_ms.saturating_sub(<Self as Clock>::now_ms(self));
         Box::pin(async move {
             if wait > 0 {
                 tokio::time::sleep(Duration::from_millis(wait)).await;

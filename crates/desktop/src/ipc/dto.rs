@@ -1643,3 +1643,522 @@ impl TryFrom<TransferEvent> for TransferEventDto {
         })
     }
 }
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudPickTorrentInput {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentPickDto {
+    pub cancelled: bool,
+    pub grant_id: Option<String>,
+    pub display_name: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudLineInput {
+    pub index: u32,
+    pub text: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudTorrentInput {
+    pub index: u32,
+    pub grant_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudPrecheckInput {
+    pub expected_session_id: String,
+    #[serde(default)]
+    pub lines: Vec<CloudLineInput>,
+    #[serde(default)]
+    pub torrents: Vec<CloudTorrentInput>,
+}
+
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudTaskKindDto {
+    Url,
+    Magnet,
+    Torrent,
+}
+
+impl From<mypikpak_domain::cloud::CloudTaskKind> for CloudTaskKindDto {
+    fn from(kind: mypikpak_domain::cloud::CloudTaskKind) -> Self {
+        use mypikpak_domain::cloud::CloudTaskKind;
+        match kind {
+            CloudTaskKind::Url => Self::Url,
+            CloudTaskKind::Magnet => Self::Magnet,
+            CloudTaskKind::Torrent => Self::Torrent,
+        }
+    }
+}
+
+impl From<CloudTaskKindDto> for mypikpak_domain::cloud::CloudTaskKind {
+    fn from(kind: CloudTaskKindDto) -> Self {
+        use mypikpak_domain::cloud::CloudTaskKind;
+        match kind {
+            CloudTaskKindDto::Url => CloudTaskKind::Url,
+            CloudTaskKindDto::Magnet => CloudTaskKind::Magnet,
+            CloudTaskKindDto::Torrent => CloudTaskKind::Torrent,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LineStatusDto {
+    ValidUrl,
+    ValidMagnet,
+    TorrentPath,
+    Empty,
+    Duplicate,
+    InvalidFormat,
+    Unsupported,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineCheckDto {
+    pub index: u32,
+    pub status: LineStatusDto,
+    pub kind: Option<CloudTaskKindDto>,
+    pub display_hint: String,
+}
+
+impl From<mypikpak_core::cloud::LineCheck> for LineCheckDto {
+    fn from(check: mypikpak_core::cloud::LineCheck) -> Self {
+        use mypikpak_core::cloud::LineStatus;
+        Self {
+            index: check.index,
+            status: match check.status {
+                LineStatus::ValidUrl => LineStatusDto::ValidUrl,
+                LineStatus::ValidMagnet => LineStatusDto::ValidMagnet,
+                LineStatus::TorrentPath => LineStatusDto::TorrentPath,
+                LineStatus::Empty => LineStatusDto::Empty,
+                LineStatus::Duplicate => LineStatusDto::Duplicate,
+                LineStatus::InvalidFormat => LineStatusDto::InvalidFormat,
+                LineStatus::Unsupported => LineStatusDto::Unsupported,
+            },
+            kind: check.kind.map(CloudTaskKindDto::from),
+            display_hint: check.display_hint,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudCreateLineDto {
+    pub index: u32,
+    pub kind: CloudTaskKindDto,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub grant_id: Option<String>,
+    pub operation_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudCreateInput {
+    pub expected_session_id: String,
+    pub request_id: String,
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub target_folder_id: Option<String>,
+    pub lines: Vec<CloudCreateLineDto>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudAdmissionOutcomeDto {
+    Confirmed,
+    Failed,
+    OutcomeUnknown,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudAdmissionDto {
+    pub index: u32,
+    pub operation_id: String,
+    pub task_id: Option<String>,
+    pub error_code: Option<String>,
+    pub outcome: CloudAdmissionOutcomeDto,
+}
+
+impl CloudAdmissionDto {
+    pub fn new(index: u32, admission: mypikpak_domain::cloud::CloudAdmission) -> Self {
+        let (outcome, error_code) = match admission.error {
+            None => (CloudAdmissionOutcomeDto::Confirmed, None),
+            Some(DomainError::OutcomeUnknown) => (
+                CloudAdmissionOutcomeDto::OutcomeUnknown,
+                Some("outcome_unknown".to_string()),
+            ),
+            Some(error) => (
+                CloudAdmissionOutcomeDto::Failed,
+                Some(IpcError::from(error).code.to_string()),
+            ),
+        };
+        Self {
+            index,
+            operation_id: admission.operation_id.0,
+            task_id: admission.task_id.map(|task| task.0),
+            error_code,
+            outcome,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudReconcileInput {
+    pub expected_session_id: String,
+    pub operation_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudReconcileOutcomeDto {
+    Confirmed,
+    Failed,
+    Unknown,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudReconcileResultDto {
+    pub operation_id: String,
+    pub outcome: CloudReconcileOutcomeDto,
+    pub task_id: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudListInput {
+    pub expected_session_id: String,
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudTaskStateDto {
+    Queued,
+    Running,
+    Paused,
+    Completed,
+    Failed,
+    Removed,
+    OutcomeUnknown,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudTaskDto {
+    pub task_id: String,
+    pub kind: CloudTaskKindDto,
+    pub state: CloudTaskStateDto,
+    pub file_name: String,
+    #[specta(type = Option<Number>)]
+    pub size_bytes: Option<u64>,
+    pub progress_permille: u32,
+    pub error_code: Option<String>,
+}
+
+impl TryFrom<mypikpak_core::cloud::CloudTaskView> for CloudTaskDto {
+    type Error = DomainError;
+
+    fn try_from(view: mypikpak_core::cloud::CloudTaskView) -> Result<Self, Self::Error> {
+        use mypikpak_domain::cloud::CloudTaskState;
+        Ok(Self {
+            task_id: view.task_id.0,
+            kind: view.kind.into(),
+            state: match view.state {
+                CloudTaskState::Queued => CloudTaskStateDto::Queued,
+                CloudTaskState::Running => CloudTaskStateDto::Running,
+                CloudTaskState::Paused => CloudTaskStateDto::Paused,
+                CloudTaskState::Completed => CloudTaskStateDto::Completed,
+                CloudTaskState::Failed => CloudTaskStateDto::Failed,
+                CloudTaskState::Removed => CloudTaskStateDto::Removed,
+                CloudTaskState::OutcomeUnknown => CloudTaskStateDto::OutcomeUnknown,
+            },
+            file_name: view.file_name,
+            size_bytes: view.size_bytes.map(safe_integer).transpose()?,
+            progress_permille: view.progress_permille,
+            error_code: view.error_code,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingSubmissionDto {
+    pub operation_id: String,
+    pub line_index: u32,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudListingDto {
+    pub tasks: Vec<CloudTaskDto>,
+    pub next_cursor: Option<String>,
+    pub pending: Vec<PendingSubmissionDto>,
+}
+
+impl TryFrom<mypikpak_core::cloud::CloudListing> for CloudListingDto {
+    type Error = DomainError;
+
+    fn try_from(listing: mypikpak_core::cloud::CloudListing) -> Result<Self, Self::Error> {
+        Ok(Self {
+            tasks: listing
+                .tasks
+                .into_iter()
+                .map(CloudTaskDto::try_from)
+                .collect::<Result<_, _>>()?,
+            next_cursor: listing.next_cursor,
+            pending: listing
+                .pending
+                .into_iter()
+                .map(|pending| PendingSubmissionDto {
+                    operation_id: pending.operation_id.0,
+                    line_index: pending.line_index,
+                })
+                .collect(),
+        })
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudSubscribeInput {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudSnapshotDto {
+    pub session_id: String,
+    #[specta(type = Number)]
+    pub revision: u64,
+    pub polling: bool,
+    pub unavailable: bool,
+    pub active: Vec<CloudTaskDto>,
+    pub unresolved: Vec<CloudTaskDto>,
+    pub completed_count: u32,
+    pub failed_count: u32,
+    #[specta(type = Number)]
+    pub transferred_bytes: u64,
+    #[specta(type = Number)]
+    pub total_bytes: u64,
+}
+
+impl TryFrom<mypikpak_core::cloud::CloudSnapshot> for CloudSnapshotDto {
+    type Error = DomainError;
+
+    fn try_from(snapshot: mypikpak_core::cloud::CloudSnapshot) -> Result<Self, Self::Error> {
+        Ok(Self {
+            session_id: snapshot.session_id,
+            revision: safe_integer(snapshot.revision)?,
+            polling: snapshot.polling,
+            unavailable: snapshot.unavailable,
+            active: snapshot
+                .active
+                .into_iter()
+                .map(CloudTaskDto::try_from)
+                .collect::<Result<_, _>>()?,
+            unresolved: snapshot
+                .unresolved
+                .into_iter()
+                .map(CloudTaskDto::try_from)
+                .collect::<Result<_, _>>()?,
+            completed_count: snapshot.completed_count,
+            failed_count: snapshot.failed_count,
+            transferred_bytes: safe_integer(snapshot.transferred_bytes)?,
+            total_bytes: safe_integer(snapshot.total_bytes)?,
+        })
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudPollingInput {
+    pub expected_session_id: String,
+    pub enabled: bool,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudPollingDto {
+    pub enabled: bool,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudRemoveInput {
+    pub expected_session_id: String,
+    pub task_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudRemoveResultDto {
+    pub removed: bool,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudClipboardInput {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardMagnetDto {
+    pub found: bool,
+    pub grant_id: Option<String>,
+    pub display_hint: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArchiveListInputDto {
+    pub expected_session_id: String,
+    pub archive_file_id: String,
+    #[serde(default)]
+    pub inner_path: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveEntryDto {
+    pub path: String,
+    pub is_directory: bool,
+    #[specta(type = Number)]
+    pub size_bytes: u64,
+    pub modified_at: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveListingDto {
+    pub archive_name: String,
+    pub encrypted: bool,
+    pub password_required: bool,
+    pub entries: Vec<ArchiveEntryDto>,
+    pub next_cursor: Option<String>,
+}
+
+impl TryFrom<mypikpak_core::cloud::ArchiveListing> for ArchiveListingDto {
+    type Error = DomainError;
+
+    fn try_from(listing: mypikpak_core::cloud::ArchiveListing) -> Result<Self, Self::Error> {
+        Ok(Self {
+            archive_name: listing.archive_name,
+            encrypted: listing.encrypted,
+            password_required: listing.encrypted,
+            entries: listing
+                .entries
+                .into_iter()
+                .map(|entry| {
+                    Ok(ArchiveEntryDto {
+                        path: entry.path,
+                        is_directory: entry.is_directory,
+                        size_bytes: safe_integer(entry.size_bytes)?,
+                        modified_at: entry
+                            .modified_at_unix_ms
+                            .filter(|ms| *ms >= 0)
+                            .map(|ms| rfc3339_utc(ms as u64))
+                            .transpose()?,
+                    })
+                })
+                .collect::<Result<_, DomainError>>()?,
+            next_cursor: listing.next_cursor,
+        })
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArchiveIssueInputDto {
+    pub expected_session_id: String,
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveIssueDto {
+    pub operation_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArchiveStartInputDto {
+    pub expected_session_id: String,
+    pub operation_id: String,
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ArchiveExtractStateDto {
+    Extracting,
+    Completed,
+    FailedWrongPassword,
+    FailedCorrupted,
+    OutcomeUnknown,
+}
+
+impl From<mypikpak_domain::cloud::ArchiveExtractState> for ArchiveExtractStateDto {
+    fn from(state: mypikpak_domain::cloud::ArchiveExtractState) -> Self {
+        use mypikpak_domain::cloud::ArchiveExtractState;
+        match state {
+            ArchiveExtractState::Extracting => Self::Extracting,
+            ArchiveExtractState::Completed => Self::Completed,
+            ArchiveExtractState::FailedWrongPassword => Self::FailedWrongPassword,
+            ArchiveExtractState::FailedCorrupted => Self::FailedCorrupted,
+            ArchiveExtractState::OutcomeUnknown => Self::OutcomeUnknown,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveExtractStartDto {
+    pub operation_id: String,
+    pub extract_id: Option<String>,
+    pub state: ArchiveExtractStateDto,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArchiveStatusInputDto {
+    pub expected_session_id: String,
+    pub operation_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveExtractStatusDto {
+    pub state: ArchiveExtractStateDto,
+    pub completed_count: u32,
+    pub total_count: u32,
+    pub extract_id: Option<String>,
+}

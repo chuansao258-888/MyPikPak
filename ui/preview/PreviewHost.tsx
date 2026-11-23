@@ -33,6 +33,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m4-create-load-fail",
   "m5a-uploads",
   "m5a-upload-recovery",
+  "m5b",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -155,6 +156,14 @@ export function PreviewHost() {
         canDownload={ports.canDownload}
         trashPort={ports.trashPort}
         canListTrash={Boolean(ports.trashPort)}
+        cloudPort={ports.cloudPort}
+        canCreateCloud={ports.canCreateCloud}
+        canListCloud={ports.canListCloud}
+        canReconcileCloud={ports.canReconcileCloud}
+        canRemoveCloud={ports.canRemoveCloud}
+        archivePort={ports.archivePort}
+        canArchive={ports.canArchive}
+        canExtractArchive={ports.canExtractArchive}
         sharePort={shareLifecycle ? share.port : undefined}
         now={geometry || shareLifecycle ? geometryClock : undefined}
       />
@@ -198,6 +207,7 @@ export function PreviewHost() {
               <option value="m4-create-load-fail">新目录首次读取失败</option>
               <option value="m5a-uploads">本地上传与确认草稿</option>
               <option value="m5a-upload-recovery">上传失败恢复与核对</option>
+              <option value="m5b">云下载 / 解压预览 / 悬浮球</option>
             </select>
           </label>
           <label className="mp-preview-toggle">

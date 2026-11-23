@@ -73,6 +73,9 @@ export interface FilesPageProps {
   onDirectoryKeyChange?: (transitionKey: string) => void;
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[]) => void;
+  onOpenArchive?: (entry: { id: string; name: string }) => void;
+  navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
+  onNavigateConsumed?: () => void;
 }
 
 type BatchKind = "move" | "copy" | "trash" | "star" | "name";
@@ -108,6 +111,9 @@ export function FilesPage({
   onDirectoryKeyChange,
   onDownload,
   onShare,
+  onOpenArchive,
+  navigateRequest,
+  onNavigateConsumed,
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
@@ -549,16 +555,32 @@ export function FilesPage({
     });
   };
 
+  const lastNavigateToken = useRef<number>(0);
+  useEffect(() => {
+    if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
+    lastNavigateToken.current = navigateRequest.token;
+    const target = navigateRequest.path.at(-1);
+    if (target) {
+      focusAfterNavigation.current = true;
+      updateFiles((prev) => beginDirectoryNavigation(prev, {
+        parentId: target.id,
+        breadcrumbs: navigateRequest.path,
+      }));
+    }
+    onNavigateConsumed?.();
+  }, [navigateRequest]);
+
   const handleOpenEntry = (entry: CollectionEntry) => {
-    if (entry.kind !== "folder") {
+    if (entry.kind === "folder") {
+      updateFiles((prev) =>
+        beginDirectoryNavigation(prev, {
+          parentId: entry.id,
+          breadcrumbs: [...prev.breadcrumbs, { id: entry.id, name: entry.name }],
+        }),
+      );
       return;
     }
-    updateFiles((prev) =>
-      beginDirectoryNavigation(prev, {
-        parentId: entry.id,
-        breadcrumbs: [...prev.breadcrumbs, { id: entry.id, name: entry.name }],
-      }),
-    );
+    onOpenArchive?.({ id: entry.id, name: entry.name });
   };
 
   const handleSelectEntry = (entryId: string, additive: boolean) => {

@@ -1,0 +1,310 @@
+mod cloud_common;
+
+use cloud_common::{CloudFixture, TestClock, input, line, row_has_secret, task};
+use mypikpak_core::cloud::{
+    CloudCreateInput, CloudCreateLine,
+    precheck::{LineStatus, LinkInput, TorrentInput, precheck_lines},
+};
+use mypikpak_domain::{
+    cloud::{CloudTaskId, CloudTaskKind, CloudTaskState},
+    error::DomainError,
+};
+
+#[test]
+fn precheck_classifies_lines_without_echoing_raw_text() {
+    let checks = precheck_lines(
+        &[
+            LinkInput {
+                index: 0,
+                text: "https://mirror.example.org/a.bin".into(),
+            },
+            LinkInput {
+                index: 1,
+                text: "magnet:?xt=urn:btih:abc".into(),
+            },
+            LinkInput {
+                index: 2,
+                text: "MAGNET:?xt=urn:btih:ABC".into(),
+            },
+            LinkInput {
+                index: 3,
+                text: "   ".into(),
+            },
+            LinkInput {
+                index: 4,
+                text: "ftp://files.example.org/a.bin".into(),
+            },
+            LinkInput {
+                index: 5,
+                text: "just words".into(),
+            },
+        ],
+        &[TorrentInput {
+            index: 6,
+            display_name: "合集.torrent".into(),
+        }],
+    );
+    let statuses: Vec<_> = checks.iter().map(|check| check.status).collect();
+    assert_eq!(
+        statuses,
+        vec![
+            LineStatus::ValidUrl,
+            LineStatus::ValidMagnet,
+            LineStatus::Duplicate,
+            LineStatus::Empty,
+            LineStatus::Unsupported,
+            LineStatus::InvalidFormat,
+            LineStatus::TorrentPath,
+        ]
+    );
+    assert_eq!(checks[0].display_hint, "mirror.example.org");
+    assert_eq!(checks[1].display_hint, "磁力链接");
+    assert_eq!(checks[5].display_hint, "");
+    assert!(!checks[1].display_hint.contains("magnet"));
+    assert!(!checks[1].display_hint.contains("btih"));
+}
+
+fn url_line(index: u32, text: &str, operation: &str) -> CloudCreateLine {
+    line(index, CloudTaskKind::Url, Some(text), None, operation)
+}
+
+#[tokio::test]
+async fn create_admits_each_line_and_replays_without_resubmitting() {
+    let fixture = CloudFixture::new().await;
+    let lines = vec![
+        url_line(0, "https://example.com/a.bin", "op-a"),
+        line(
+            1,
+            CloudTaskKind::Magnet,
+            Some("magnet:?xt=urn:btih:ok"),
+            None,
+            "op-b",
+        ),
+        url_line(2, "https://example.com/reject.bin", "op-c"),
+    ];
+    let admitted = fixture.create(input("req-1", lines.clone())).await.unwrap();
+    assert_eq!(admitted.len(), 3);
+    assert_eq!(admitted[0].operation_id.0, "op-a");
+    assert_eq!(
+        admitted[0].task_id.as_ref().map(|task| task.0.as_str()),
+        Some("task-1")
+    );
+    assert_eq!(admitted[1].operation_id.0, "op-b");
+    assert!(admitted[1].task_id.is_some());
+    assert_eq!(admitted[2].error, Some(DomainError::InvalidInput));
+    assert!(admitted[2].task_id.is_none());
+    assert_eq!(fixture.peer.counters().0, 3);
+    assert!(!row_has_secret(
+        fixture.row("op-a").as_ref().unwrap(),
+        "https://"
+    ));
+    assert_eq!(fixture.row("op-a").unwrap().remote_ids, ["task-1"]);
+    assert_eq!(
+        fixture.row("op-c").unwrap().status,
+        mypikpak_core::ledger::SubmissionStatus::Failed
+    );
+
+    let replay = fixture.create(input("req-1", lines)).await.unwrap();
+    assert_eq!(
+        replay[0].task_id.as_ref().map(|task| task.0.as_str()),
+        Some("task-1")
+    );
+    assert_eq!(replay[2].error, Some(DomainError::OutcomeUnknown));
+    assert_eq!(fixture.peer.counters().0, 3, "replay must not resubmit");
+
+    let conflict = fixture
+        .create(input(
+            "req-1",
+            vec![url_line(0, "https://example.com/changed", "op-a")],
+        ))
+        .await;
+    assert_eq!(conflict.err(), Some(DomainError::RequestConflict));
+    assert_eq!(fixture.peer.counters().0, 3);
+}
+
+#[tokio::test]
+async fn lost_receipts_become_outcome_unknown_and_are_projected_as_pending() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().lost_create_after_effect = true;
+    let admitted = fixture
+        .create(input(
+            "req-lost",
+            vec![url_line(0, "https://example.com/a.bin", "op-lost")],
+        ))
+        .await
+        .unwrap();
+    assert!(admitted[0].task_id.is_none());
+    assert_eq!(admitted[0].error, Some(DomainError::OutcomeUnknown));
+    let row = fixture.row("op-lost").unwrap();
+    assert_eq!(
+        row.status,
+        mypikpak_core::ledger::SubmissionStatus::OutcomeUnknown
+    );
+    assert_eq!(row.attempts, 0);
+    let listing = fixture
+        .service
+        .list_tasks(&fixture.sid, None)
+        .await
+        .unwrap();
+    assert_eq!(listing.pending.len(), 1);
+    assert_eq!(listing.pending[0].line_index, 0);
+    assert_eq!(listing.pending[0].operation_id.0, "op-lost");
+    assert_eq!(listing.tasks.len(), 1);
+    assert_eq!(listing.tasks[0].state, CloudTaskState::Queued);
+}
+
+#[tokio::test]
+async fn validation_and_capability_gates_run_before_any_provider_call() {
+    let fixture = CloudFixture::new().await;
+
+    let empty = fixture.create(input("req-empty", Vec::new())).await;
+    assert_eq!(empty.err(), Some(DomainError::InvalidInput));
+
+    let duplicate_index = fixture
+        .create(input(
+            "req-index",
+            vec![
+                url_line(0, "https://example.com/a", "op-1"),
+                url_line(0, "https://example.com/b", "op-2"),
+            ],
+        ))
+        .await;
+    assert_eq!(duplicate_index.err(), Some(DomainError::InvalidInput));
+
+    let torrent_with_text = fixture
+        .create(input(
+            "req-torrent",
+            vec![line(
+                0,
+                CloudTaskKind::Torrent,
+                Some("https://not-allowed"),
+                Some("x.torrent"),
+                "op-3",
+            )],
+        ))
+        .await;
+    assert_eq!(torrent_with_text.err(), Some(DomainError::InvalidInput));
+
+    let control = fixture
+        .create(input(
+            "req-control",
+            vec![url_line(0, "https://example.com/\u{1}", "op-4")],
+        ))
+        .await;
+    assert_eq!(control.err(), Some(DomainError::InvalidInput));
+
+    let too_many: Vec<_> = (0..65)
+        .map(|index| {
+            url_line(
+                index,
+                "https://example.com/item",
+                &format!("op-many-{index}"),
+            )
+        })
+        .collect();
+    let capped = fixture
+        .create(CloudCreateInput {
+            request_id: "req-many".into(),
+            target_folder_id: None,
+            lines: too_many,
+        })
+        .await;
+    assert_eq!(capped.err(), Some(DomainError::InvalidInput));
+    assert_eq!(
+        fixture.peer.counters().0,
+        0,
+        "rejected input never reaches the provider"
+    );
+
+    let bad_cursor = fixture
+        .service
+        .list_tasks(&fixture.sid, Some("bad\ncursor"))
+        .await;
+    assert_eq!(bad_cursor.err(), Some(DomainError::InvalidInput));
+    assert_eq!(fixture.peer.counters().1, 0);
+
+    let disabled = CloudFixture::build(false, true, true, TestClock::manual()).await;
+    let gated = disabled
+        .create(input(
+            "req-gated",
+            vec![url_line(0, "https://example.com/a", "op-gated")],
+        ))
+        .await;
+    assert_eq!(gated.err(), Some(DomainError::UnsupportedCapability));
+    assert_eq!(
+        disabled.service.list_tasks(&disabled.sid, None).await.err(),
+        Some(DomainError::UnsupportedCapability)
+    );
+    assert_eq!(disabled.peer.counters(), (0, 0, 0, 0, 0));
+    assert_eq!(
+        disabled
+            .service
+            .remove_task(&disabled.sid, &CloudTaskId("task-1".into()))
+            .await
+            .err(),
+        Some(DomainError::UnsupportedCapability)
+    );
+
+    let stale = fixture
+        .service
+        .create_tasks(
+            "missing-session",
+            input("req-x", vec![url_line(0, "https://a", "op-x")]),
+        )
+        .await;
+    assert_eq!(stale.err(), Some(DomainError::SessionChanged));
+    fixture.logout().await;
+    assert_eq!(
+        fixture
+            .service
+            .create_tasks(
+                &fixture.sid,
+                input("req-y", vec![url_line(0, "https://a", "op-y")])
+            )
+            .await
+            .err(),
+        Some(DomainError::SessionChanged)
+    );
+    assert_eq!(fixture.peer.counters().0, 0);
+}
+
+#[tokio::test]
+async fn remove_deletes_the_record_only_and_surfaces_failures() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Queued, 0, 1024)];
+    fixture
+        .service
+        .remove_task(&fixture.sid, &CloudTaskId("t1".into()))
+        .await
+        .unwrap();
+    assert_eq!(fixture.peer.counters().4, 1);
+    assert!(fixture.peer.state.lock().unwrap().tasks.is_empty());
+    assert_eq!(
+        fixture
+            .service
+            .remove_task(&fixture.sid, &CloudTaskId("t1".into()))
+            .await
+            .err(),
+        Some(DomainError::TaskNotFound)
+    );
+
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t2", CloudTaskState::Queued, 0, 1024)];
+    fixture.peer.state.lock().unwrap().remove_error = Some(DomainError::NetworkFailed);
+    assert_eq!(
+        fixture
+            .service
+            .remove_task(&fixture.sid, &CloudTaskId("t2".into()))
+            .await
+            .err(),
+        Some(DomainError::NetworkFailed)
+    );
+    assert_eq!(fixture.peer.state.lock().unwrap().tasks.len(), 1);
+    assert_eq!(
+        fixture
+            .service
+            .remove_task(&fixture.sid, &CloudTaskId("bad\nid".into()))
+            .await
+            .err(),
+        Some(DomainError::InvalidInput)
+    );
+}

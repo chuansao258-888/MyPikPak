@@ -136,6 +136,88 @@ impl DestinationRegistry {
     }
 }
 
+/// One-shot in-memory grants for native torrents and clipboard magnets.
+/// Tokens never encode the underlying text; both expire with the window session.
+pub const CLOUD_GRANT_TTL_MS: u64 = 1_800_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolvedCloudGrant {
+    Torrent { display_name: String },
+    Magnet { text: String },
+}
+
+struct CloudGrant {
+    value: ResolvedCloudGrant,
+    window: String,
+    session: String,
+    expires_at_ms: u64,
+}
+
+pub struct CloudGrants {
+    clock: std::sync::Arc<dyn Clock>,
+    grants: Mutex<HashMap<String, CloudGrant>>,
+    counter: AtomicU64,
+}
+
+impl CloudGrants {
+    pub fn new(clock: std::sync::Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            grants: Mutex::new(HashMap::new()),
+            counter: AtomicU64::new(0),
+        }
+    }
+
+    fn issue(&self, window: &str, session: &str, value: ResolvedCloudGrant) -> String {
+        let now = self.clock.now_ms();
+        let mut grants = self.grants.lock().unwrap();
+        grants.retain(|_, grant| grant.expires_at_ms > now);
+        let seq = self.counter.fetch_add(1, Ordering::Relaxed);
+        let token = random_token("cloud-grant", session, seq);
+        grants.insert(
+            token.clone(),
+            CloudGrant {
+                value,
+                window: window.to_owned(),
+                session: session.to_owned(),
+                expires_at_ms: now + CLOUD_GRANT_TTL_MS,
+            },
+        );
+        token
+    }
+
+    pub fn issue_torrent(&self, window: &str, session: &str, display_name: String) -> String {
+        self.issue(
+            window,
+            session,
+            ResolvedCloudGrant::Torrent { display_name },
+        )
+    }
+
+    pub fn issue_magnet(&self, window: &str, session: &str, text: String) -> String {
+        self.issue(window, session, ResolvedCloudGrant::Magnet { text })
+    }
+
+    pub fn resolve(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+    ) -> Result<ResolvedCloudGrant, DomainError> {
+        let now = self.clock.now_ms();
+        let mut grants = self.grants.lock().unwrap();
+        let grant = grants.get(token).ok_or(DomainError::InvalidInput)?;
+        if grant.expires_at_ms <= now {
+            grants.remove(token);
+            return Err(DomainError::InvalidInput);
+        }
+        if grant.window != window || grant.session != session {
+            return Err(DomainError::InvalidInput);
+        }
+        Ok(grant.value.clone())
+    }
+}
+
 fn random_token(path: &str, session: &str, seq: u64) -> String {
     let mut token = String::new();
     for salt in [0x1f_u8, 0x7a] {
@@ -183,7 +265,7 @@ pub fn default_download_directory() -> Result<(PathBuf, String), DomainError> {
 pub use windows_picker::WindowsDirectoryPicker;
 
 #[cfg(windows)]
-pub(crate) use windows_picker::pick_upload_paths;
+pub(crate) use windows_picker::{pick_torrent, pick_upload_paths};
 
 #[cfg(windows)]
 mod windows_picker {
@@ -364,4 +446,72 @@ mod windows_picker {
             .map_err(|_| DomainError::SourceUnreadable)?;
         rx.await.map_err(|_| DomainError::SourceUnreadable)?
     }
+
+    fn browse_torrent(owner: HWND) -> Result<Option<PathBuf>, DomainError> {
+        const EXPLORER: u32 = 0x0008_0000;
+        const FILE_MUST_EXIST: u32 = 0x0000_1000;
+        const NO_DEREFERENCE_LINKS: u32 = 0x0010_0000;
+        const NO_CHANGE_DIR: u32 = 0x0000_0008;
+        const DONT_ADD_TO_RECENT: u32 = 0x0200_0000;
+        let mut buffer = vec![0_u16; 32_768];
+        let title = wide("选择 Torrent 文件");
+        let mut filter: Vec<u16> = Vec::new();
+        for part in [
+            "Torrent 文件 (*.torrent)",
+            "*.torrent",
+            "所有文件 (*.*)",
+            "*.*",
+        ] {
+            filter.extend(wide(part));
+        }
+        filter.push(0);
+        let mut options: OpenFileName = unsafe { std::mem::zeroed() };
+        options.size = std::mem::size_of::<OpenFileName>() as u32;
+        options.owner = owner;
+        options.filter = filter.as_ptr();
+        options.filter_index = 1;
+        options.title = title.as_ptr();
+        options.file = buffer.as_mut_ptr();
+        options.max_file = buffer.len() as u32;
+        options.flags =
+            EXPLORER | FILE_MUST_EXIST | NO_DEREFERENCE_LINKS | NO_CHANGE_DIR | DONT_ADD_TO_RECENT;
+        if unsafe { GetOpenFileNameW(&mut options) } == 0 {
+            return match unsafe { CommDlgExtendedError() } {
+                0 => Ok(None),
+                _ => Err(DomainError::SourceUnreadable),
+            };
+        }
+        let len = buffer.iter().position(|&unit| unit == 0).unwrap_or(0);
+        if len == 0 {
+            return Err(DomainError::SourceUnreadable);
+        }
+        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..len]));
+        if !path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("torrent"))
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        Ok(Some(path))
+    }
+
+    pub(crate) async fn pick_torrent<R: tauri::Runtime>(
+        window: &tauri::WebviewWindow<R>,
+    ) -> Result<Option<PathBuf>, DomainError> {
+        let owner = window.hwnd().map_err(|_| DomainError::SourceUnreadable)?.0 as usize;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window
+            .run_on_main_thread(move || {
+                let _ = tx.send(browse_torrent(owner as HWND));
+            })
+            .map_err(|_| DomainError::SourceUnreadable)?;
+        rx.await.map_err(|_| DomainError::SourceUnreadable)?
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) async fn pick_torrent<R: tauri::Runtime>(
+    _: &tauri::WebviewWindow<R>,
+) -> Result<Option<PathBuf>, DomainError> {
+    Err(DomainError::UnsupportedCapability)
 }

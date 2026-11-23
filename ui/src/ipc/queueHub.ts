@@ -1,8 +1,19 @@
-import { applyTransferEvent, createInitialTransfersState, parseTransferEvent, parseTransferSnapshot } from "./reducer";
-import type { TransferPort, TransferPortError, TransfersState } from "./types";
+import {
+  applyTransferEvent,
+  createInitialTransfersState,
+  parseTransferEvent,
+  parseTransferSnapshot,
+  type TransferPort,
+  type TransferPortError,
+  type TransfersState,
+} from "../features/transfers";
 
 type Listener = Parameters<TransferPort["subscribe"]>[0];
 
+/**
+ * One window-level `transfer_subscribe` connection shared by the transfer page
+ * and the floating bubble; the port shape is unchanged, so the hub is a drop-in.
+ */
 export function createQueueHub(upstream: TransferPort, sessionId: string): TransferPort {
   const listeners = new Set<Listener>();
   let state: TransfersState = createInitialTransfersState(sessionId);

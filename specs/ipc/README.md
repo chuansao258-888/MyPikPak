@@ -8,5 +8,9 @@ Commands return their documented output or a structured error with `code`, `mess
 - [Transfers](commands/transfers.md)
 - [Trash](commands/trash.md)
 - [Share](commands/share.md)
+- [Cloud download](commands/cloud.md)
+- [Archive preview and extraction](commands/archive.md)
 - M5a adds the workspace-only upload picker, admission, and reconciliation commands
   documented in [Transfers](commands/transfers.md#m5a-local-uploads).
+- M5b adds the cloud download and archive commands documented in
+  [Cloud download](commands/cloud.md) and [Archive](commands/archive.md).

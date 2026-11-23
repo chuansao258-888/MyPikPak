@@ -54,6 +54,19 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::transfers::transfer_cancel::<tauri::Wry>,
             crate::commands::transfers::transfer_remove::<tauri::Wry>,
             crate::commands::transfers::transfer_reveal::<tauri::Wry>,
+            crate::commands::cloud::cloud_pick_torrent::<tauri::Wry>,
+            crate::commands::cloud::cloud_read_clipboard_magnet::<tauri::Wry>,
+            crate::commands::cloud::cloud_precheck_links::<tauri::Wry>,
+            crate::commands::cloud::cloud_create_tasks::<tauri::Wry>,
+            crate::commands::cloud::cloud_reconcile_submission::<tauri::Wry>,
+            crate::commands::cloud::cloud_list_tasks::<tauri::Wry>,
+            crate::commands::cloud::cloud_subscribe::<tauri::Wry>,
+            crate::commands::cloud::cloud_set_polling::<tauri::Wry>,
+            crate::commands::cloud::cloud_remove_task::<tauri::Wry>,
+            crate::commands::cloud::archive_list_entries::<tauri::Wry>,
+            crate::commands::cloud::archive_issue_operation_id::<tauri::Wry>,
+            crate::commands::cloud::archive_start_extract::<tauri::Wry>,
+            crate::commands::cloud::archive_get_status::<tauri::Wry>,
         ])
         .typ::<IpcError>()
         .error_handling(ErrorHandlingMode::Throw)

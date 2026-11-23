@@ -1,0 +1,207 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import { CloudTasksPage } from "../../src/features/cloud-downloads";
+import type {
+  CloudPage,
+  CloudPort,
+  CloudSnapshot,
+  CloudTask,
+} from "../../src/features/cloud-downloads";
+
+const sessionId = "session-1";
+
+const task = (overrides: Partial<CloudTask> & Pick<CloudTask, "taskId">): CloudTask => ({
+  kind: "url",
+  state: "running",
+  fileName: "任务.bin",
+  sizeBytes: 1024,
+  progressPermille: 400,
+  errorCode: null,
+  ...overrides,
+});
+
+const snapshot = (revision: number, overrides: Partial<CloudSnapshot> = {}): CloudSnapshot => ({
+  sessionId,
+  revision,
+  polling: true,
+  unavailable: false,
+  active: [],
+  unresolved: [],
+  completedCount: 0,
+  failedCount: 0,
+  transferredBytes: 0,
+  totalBytes: 0,
+  ...overrides,
+});
+
+function fakeCloud(pages: CloudPage | (() => CloudPage), overrides: Partial<CloudPort> = {}) {
+  const listTasks = vi.fn().mockImplementation(() =>
+    Promise.resolve(typeof pages === "function" ? pages() : pages));
+  const port: CloudPort = {
+    pickTorrent: vi.fn(),
+    precheck: vi.fn(),
+    createTasks: vi.fn(),
+    reconcileSubmission: vi.fn().mockResolvedValue({ operationId: "op-1", outcome: "confirmed", taskId: "task-new" }),
+    listTasks,
+    subscribe: vi.fn(() => () => undefined),
+    setPolling: vi.fn().mockImplementation(({ enabled }: { enabled: boolean }) => Promise.resolve({ enabled })),
+    removeTask: vi.fn().mockResolvedValue(true),
+    readClipboardMagnet: vi.fn(),
+    ...overrides,
+  };
+  return { port, listTasks };
+}
+
+function renderPage(port: CloudPort, snap: CloudSnapshot | null, options: {
+  canCreate?: boolean; canRemove?: boolean; canReconcile?: boolean; initialFilter?: "active" | "completed" | "failed";
+} = {}) {
+  const onNewTask = vi.fn();
+  const view = render(
+    <CloudTasksPage
+      sessionId={sessionId}
+      port={port}
+      snapshot={snap}
+      snapshotError={null}
+      canCreate={options.canCreate ?? true}
+      canRemove={options.canRemove ?? true}
+      canReconcile={options.canReconcile ?? true}
+      initialFilter={options.initialFilter}
+      refreshToken={0}
+      onNewTask={onNewTask}
+      onSessionChanged={vi.fn()}
+    />,
+  );
+  return { view, onNewTask };
+}
+
+it("appends cursor pages and keeps stop watching separate from removal", async () => {
+  const page: CloudPage = {
+    tasks: [
+      task({ taskId: "cloud-1", fileName: "进行中.mkv", state: "running" }),
+      task({ taskId: "cloud-2", fileName: "排队.zip", state: "queued" }),
+      task({ taskId: "cloud-3", fileName: "已完成.mp4", state: "completed" }),
+    ],
+    nextCursor: "3",
+    pending: [],
+  };
+  const { port, listTasks } = fakeCloud(({ ...page }));
+  listTasks.mockResolvedValueOnce(page).mockResolvedValue({
+    tasks: [
+      ...page.tasks,
+      task({ taskId: "cloud-4", fileName: "已完成-2.mp4", state: "completed" }),
+      task({ taskId: "cloud-5", fileName: "失败.bin", state: "failed", errorCode: "cloud_source_invalid" }),
+    ],
+    nextCursor: null,
+    pending: [],
+  });
+  const { view } = renderPage(port, snapshot(1, {
+    polling: true,
+    active: [page.tasks[0]!, page.tasks[1]!],
+    completedCount: 1,
+    failedCount: 1,
+    transferredBytes: 409,
+    totalBytes: 1024,
+  }));
+  const user = userEvent.setup();
+  expect(await screen.findByText("已加载 3 项")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "加载更多" }));
+  expect(await screen.findByText("已加载 5 项")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  expect(listTasks).toHaveBeenLastCalledWith({ expectedSessionId: sessionId, cursor: "3" });
+  expect(port.setPolling).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "停止观察" }));
+  expect(port.setPolling).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: sessionId, enabled: false });
+  expect(await screen.findByText("已停止自动刷新，任务仍在云端运行。")).toBeVisible();
+  view.rerender(
+    <CloudTasksPage sessionId={sessionId} port={port} snapshot={snapshot(2, { polling: false })}
+      snapshotError={null} canCreate canRemove canReconcile refreshToken={0}
+      onNewTask={vi.fn()} onSessionChanged={vi.fn()} />,
+  );
+  expect(screen.getByText("已停止自动刷新。")).toBeVisible();
+  await user.click(screen.getAllByRole("button", { name: "恢复自动刷新" })[0]!);
+  expect(port.setPolling).toHaveBeenLastCalledWith({ expectedSessionId: sessionId, enabled: true });
+  expect(port.removeTask).not.toHaveBeenCalled();
+});
+
+it("removes only the local record with confirmation, hides removed controls, and resubmits failures", async () => {
+  const page: CloudPage = {
+    tasks: [
+      task({ taskId: "cloud-done", fileName: "已完成.mp4", state: "completed", kind: "torrent" }),
+      task({ taskId: "cloud-failed", fileName: "失败.bin", state: "failed", errorCode: "cloud_source_invalid" }),
+    ],
+    nextCursor: null,
+    pending: [],
+  };
+  const { port } = fakeCloud(() => page);
+  const { view, onNewTask } = renderPage(port, snapshot(1, {
+    active: [], completedCount: 1, failedCount: 1,
+  }), { canRemove: false });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "已完成" }));
+  expect(await screen.findByText("已完成.mp4")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "移除记录" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "失败" }));
+  const failedRow = (await screen.findByText("失败.bin")).closest("[data-task-id]") as HTMLElement;
+  await user.click(within(failedRow).getByRole("button", { name: "重新提交" }));
+  expect(onNewTask).toHaveBeenCalledTimes(1);
+  expect(port.createTasks).not.toHaveBeenCalled();
+
+  port.removeTask = vi.fn().mockImplementation(({ taskId }: { taskId: string }) => {
+    page.tasks = page.tasks.filter((item) => item.taskId !== taskId);
+    return Promise.resolve(true);
+  });
+  view.rerender(
+    <CloudTasksPage sessionId={sessionId} port={port} snapshot={snapshot(2, { completedCount: 1 })}
+      snapshotError={null} canCreate canRemove canReconcile refreshToken={0}
+      onNewTask={vi.fn()} onSessionChanged={vi.fn()} />,
+  );
+  await user.click(screen.getByRole("button", { name: "已完成" }));
+  await user.click(within(screen.getByText("已完成.mp4").closest("[data-task-id]") as HTMLElement)
+    .getByRole("button", { name: "移除记录" }));
+  const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
+  expect(within(dialog).getByText(/仅移除本地任务记录，不会删除云端文件，也不会停止云端下载。/)).toBeVisible();
+  await user.click(within(dialog).getByRole("button", { name: "移除记录" }));
+  expect(port.removeTask).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: sessionId, taskId: "cloud-done" });
+  expect(await screen.findByText("已移除任务记录。")).toBeVisible();
+  await waitFor(() => expect(screen.queryByText("已完成.mp4")).toBeNull());
+});
+
+it("reconciles pending submissions by operation id and reloads when an active task vanishes", async () => {
+  const active = task({ taskId: "cloud-live", fileName: "直播节目.mkv", state: "running" });
+  let page: CloudPage = {
+    tasks: [active],
+    nextCursor: null,
+    pending: [{ operationId: "op-1", lineIndex: 0 }],
+  };
+  const { port, listTasks } = fakeCloud(() => page);
+  const { view } = renderPage(port, snapshot(1, { active: [active] }));
+  const user = userEvent.setup();
+  const pendingPanel = await screen.findByRole("region", { name: "待确认提交" });
+  expect(within(pendingPanel).getByText("第 1 行")).toBeVisible();
+  expect(screen.getByText("直播节目.mkv")).toBeVisible();
+  page = { ...page, pending: [] };
+  await user.click(within(pendingPanel).getByRole("button", { name: "核对状态" }));
+  expect(port.reconcileSubmission).toHaveBeenCalledExactlyOnceWith({
+    expectedSessionId: sessionId,
+    operationId: "op-1",
+  });
+  expect(await screen.findByText("已核对，任务已创建。")).toBeVisible();
+  await waitFor(() => expect(listTasks.mock.calls.length).toBeGreaterThanOrEqual(2));
+
+  page = { tasks: [task({ taskId: "cloud-live", fileName: "直播节目.mkv", state: "outcome_unknown" })], nextCursor: null, pending: [] };
+  const unknowns = page.tasks;
+  const before = listTasks.mock.calls.length;
+  act(() => {
+    view.rerender(
+      <CloudTasksPage sessionId={sessionId} port={port}
+        snapshot={snapshot(2, { active: [], unresolved: unknowns })}
+        snapshotError={null} canCreate canRemove canReconcile refreshToken={0}
+        onNewTask={vi.fn()} onSessionChanged={vi.fn()} />,
+    );
+  });
+  await waitFor(() => expect(listTasks.mock.calls.length).toBeGreaterThan(before));
+  const unresolvedPanel = await screen.findByRole("region", { name: "待确认任务" });
+  expect(within(unresolvedPanel).getByText("直播节目.mkv")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "移除记录" })).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, Button, FolderPickerDialog, Icon, InlineNotice } from "../components";
+import { AppShell, Button, FolderPickerDialog, Icon, InlineNotice, type BreadcrumbItem } from "../components";
 import {
   LoginPage,
   type AuthPortError,
@@ -11,17 +11,35 @@ import {
   DownloadConfirmDialog,
   TransfersPage,
   type EnqueueResult,
+  type TransferFilter,
   type TransferPort,
   type TransferTask,
-  createQueueHub,
   parseTransferPortError,
 } from "../features/transfers";
+import { createQueueHub } from "../ipc/queueHub";
 import {
   UploadAdmissionNotice, UploadConfirmDialog, UploadMenu, mergeUploadCandidates,
   type UploadAdmission, type UploadCandidate, type UploadError, type UploadMode, type UploadPort, type UploadTarget,
 } from "../features/uploads";
 import { TrashPage, type TrashPort } from "../features/trash";
 import { ShareCreateDialog, SharesPage, type SharePort } from "../features/shares";
+import {
+  CloudCreateDialog,
+  CloudTasksPage,
+  useCloudSnapshot,
+  type CloudPort,
+  type CloudTarget,
+} from "../features/cloud-downloads";
+import {
+  ArchivePreviewPage,
+  isZipFileName,
+  type ArchivePort,
+} from "../features/archive";
+import {
+  FloatingBubble,
+  type QueueSectionSummary,
+  type QueueSummary,
+} from "../features/floating-bubble";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import { newRequestId } from "../domain/id";
 import brandMarkImg from "../assets/mypikpak-mark.png";
@@ -35,6 +53,14 @@ export interface AppProps {
   uploadPort?: UploadPort;
   trashPort?: TrashPort;
   sharePort?: SharePort;
+  cloudPort?: CloudPort;
+  canCreateCloud?: boolean;
+  canListCloud?: boolean;
+  canReconcileCloud?: boolean;
+  canRemoveCloud?: boolean;
+  archivePort?: ArchivePort;
+  canArchive?: boolean;
+  canExtractArchive?: boolean;
   now?: () => Date;
   windowLabel?: string;
   canListDrive?: boolean;
@@ -55,7 +81,11 @@ interface SessionProjection {
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
 
+export type AppRoute = "files" | "transfers" | "trash" | "shares" | "cloud" | "archive";
+
+const cloudLabels = zhCN.cloud;
 const uploadLabels = zhCN.uploads;
+
 const rootTarget = { id: null, name: uploadLabels.root };
 const uploadPickerLabels = {
   title: uploadLabels.chooseTarget,
@@ -85,6 +115,13 @@ export function App({
   uploadPort,
   trashPort,
   sharePort,
+  cloudPort,
+  canCreateCloud = false,
+  canListCloud = false,
+  canReconcileCloud = false,
+  canRemoveCloud = false,
+  archivePort,
+  canExtractArchive = false,
   now,
   sessionControl,
   windowLabel,
@@ -92,7 +129,7 @@ export function App({
   canListTrash = false,
 }: AppProps) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
-  const [activePage, setActivePage] = useState<"files" | "transfers" | "trash" | "shares">("files");
+  const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[] } | null>(null);
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
@@ -108,6 +145,17 @@ export function App({
   const [trashRevision, setTrashRevision] = useState<number>(0);
   const [contentRevision, setContentRevision] = useState<number>(0);
   const [queueKind, setQueueKind] = useState<"upload" | "download">("download");
+  const [transferFilter, setTransferFilter] = useState<TransferFilter | undefined>();
+  const [transferEpoch, setTransferEpoch] = useState(0);
+  const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
+  const [cloudCreateOpen, setCloudCreateOpen] = useState(false);
+  const [cloudTarget, setCloudTarget] = useState<CloudTarget>({ id: null, name: cloudLabels.root });
+  const [cloudRefreshToken, setCloudRefreshToken] = useState(0);
+  const [cloudInitialFilter, setCloudInitialFilter] = useState<"active" | "completed" | "failed">("active");
+  const [cloudPageEpoch, setCloudPageEpoch] = useState(0);
+  const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string } | null>(null);
+  const [filesNavigate, setFilesNavigate] = useState<{ token: number; path: BreadcrumbItem[] } | null>(null);
+  const filesNavToken = useRef(0);
   const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
   const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
   const [uploadError, setUploadError] = useState<UploadError | null>(null);
@@ -133,9 +181,10 @@ export function App({
   activeSessionIdRef.current = session?.sessionId ?? null;
   const sessionId = session?.sessionId;
   const canUpload = Boolean(uploadPort && transferPort);
-  const queue = useMemo(() => transferPort && sessionId && canUpload
-    ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId, canUpload]);
+  const queue = useMemo(() => transferPort && sessionId
+    ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId]);
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
+  const cloudSnapshot = useCloudSnapshot(canListCloud ? cloudPort : undefined, sessionId ?? null);
 
   useEffect(() => {
     uploadPending.current = null;
@@ -145,29 +194,82 @@ export function App({
     setUploadAdmission(null);
     setChoosingUploadTarget(false);
     setQueueKind("download");
+    setTransferFilter(undefined);
+    setTransferEpoch(0);
+    setCloudCreateOpen(false);
+    setCloudTarget({ id: null, name: cloudLabels.root });
+    setCloudInitialFilter("active");
+    setCloudPageEpoch(0);
+    setArchiveRequest(null);
+    setFilesNavigate(null);
   }, [sessionId]);
 
   useEffect(() => {
-    if (!queue || !sessionId || !canUpload) return;
+    if (!queue || !sessionId) {
+      setTransferTasks([]);
+      return;
+    }
+    let tasks = new Map<string, TransferTask>();
     const completed = new Set<string>();
     let initialized = false;
     return queue.subscribe({
       expectedSessionId: sessionId,
       onEvent: (event) => {
         if (activeSessionIdRef.current !== event.sessionId) return;
-        const tasks = event.kind === "snapshot" ? event.tasks
-          : event.kind === "delta" && event.update.type === "task" ? [event.update.task] : [];
+        if (event.kind === "snapshot") {
+          tasks = new Map(event.tasks.map((task) => [task.transferId, task]));
+        } else if (event.kind === "delta") {
+          if (event.update.type === "task") {
+            tasks.set(event.update.task.transferId, event.update.task);
+          } else {
+            tasks.delete(event.update.transferId);
+          }
+        } else {
+          return;
+        }
+        const observed = event.kind === "delta" && event.update.type === "task"
+          ? [event.update.task] : event.kind === "snapshot" ? event.tasks : [];
         let changed = false;
-        for (const task of tasks) {
+        for (const task of observed) {
           if (task.queueKind !== "upload" || task.state !== "completed" || completed.has(task.transferId)) continue;
           completed.add(task.transferId);
           changed = true;
         }
         if (initialized && changed) setContentRevision((n) => n + 1);
         initialized = true;
+        setTransferTasks([...tasks.values()]);
       },
     });
-  }, [queue, sessionId, canUpload]);
+  }, [queue, sessionId]);
+
+  const queueSummary = useMemo<QueueSummary | null>(() => {
+    if (!sessionId) return null;
+    const sectionFor = (kind: "upload" | "download"): QueueSectionSummary => {
+      const scoped = transferTasks.filter((task) => (task.queueKind ?? "download") === kind);
+      const active = scoped.filter((task) =>
+        task.state === "queued" || task.state === "running" || task.state === "pausing");
+      return {
+        activeCount: active.length,
+        completedCount: scoped.filter((task) => task.state === "completed").length,
+        failedCount: scoped.filter((task) => task.state === "failed").length,
+        recent: active.slice(0, 3).map((task) => ({ taskId: task.transferId, name: task.name, state: task.state })),
+      };
+    };
+    const snapshot = cloudSnapshot.snapshot;
+    const cloud: QueueSectionSummary | undefined = cloudPort && canListCloud && snapshot ? {
+      activeCount: snapshot.active.length,
+      completedCount: snapshot.completedCount,
+      failedCount: snapshot.failedCount,
+      unresolvedCount: snapshot.unresolved.length,
+      transferredBytes: snapshot.transferredBytes,
+      totalBytes: snapshot.totalBytes,
+      recent: [...snapshot.active, ...snapshot.unresolved].slice(0, 3)
+        .map((task) => ({ taskId: task.taskId, name: task.fileName, state: task.state })),
+    } : undefined;
+    const upload = canUpload ? sectionFor("upload") : undefined;
+    const download = transferPort && canDownload ? sectionFor("download") : undefined;
+    return { sessionId, cloud, upload, download };
+  }, [sessionId, cloudPort, canListCloud, cloudSnapshot.snapshot, canUpload, transferPort, canDownload, transferTasks]);
 
   const handleAuthenticated = useCallback((nextSession: SessionSnapshot) => {
     if (sessionControl) return;
@@ -242,6 +344,8 @@ export function App({
       : null);
     setActivePage("transfers");
     setQueueKind("download");
+    setTransferFilter(undefined);
+    setTransferEpoch((n) => n + 1);
   }, []);
 
   const reportUploadError = (raw: unknown, expected: string) => {
@@ -312,6 +416,8 @@ export function App({
         setTransferNotice(null);
         setActivePage("transfers");
         setQueueKind("upload");
+        setTransferFilter(undefined);
+        setTransferEpoch((n) => n + 1);
       }
     } catch (error) {
       reportUploadError(error, draft.sessionId);
@@ -332,6 +438,103 @@ export function App({
     setActivePage("trash");
     setTrashRevision((n) => n + 1);
   }, []);
+
+  const handleTransfersNav = () => {
+    setQueueKind("download");
+    setTransferFilter(undefined);
+    setTransferEpoch((n) => n + 1);
+    setActivePage("transfers");
+  };
+
+  const openCloudTasks = (filter: "active" | "completed" | "failed" = "active") => {
+    if (!cloudPort || !canListCloud) return false;
+    setCloudInitialFilter(filter);
+    setCloudPageEpoch((n) => n + 1);
+    setActivePage("cloud");
+    return true;
+  };
+
+  const handleBubbleOpenCreate = () => {
+    if (cloudPort && canCreateCloud) {
+      setCloudCreateOpen(true);
+      return;
+    }
+    if (!openCloudTasks()) setActivePage("transfers");
+  };
+
+  const handleBubbleOpenFull = (tab: "cloud" | "upload" | "completed") => {
+    if (tab === "cloud") {
+      if (!openCloudTasks()) setActivePage("transfers");
+      return;
+    }
+    if (tab === "upload") {
+      if (canUpload && transferPort) setQueueKind("upload");
+      setTransferFilter("active");
+      setTransferEpoch((n) => n + 1);
+      setActivePage("transfers");
+      return;
+    }
+    if (!transferPort && !cloudPort) return;
+    setQueueKind("download");
+    setTransferFilter("active");
+    setTransferEpoch((n) => n + 1);
+    setActivePage("transfers");
+  };
+
+  const handleBubbleOpenFailed = (kind: "cloud" | "upload" | "download") => {
+    if (kind === "cloud") {
+      if (!openCloudTasks("failed")) setActivePage("transfers");
+      return;
+    }
+    if (kind === "upload" && (!canUpload || !transferPort)) return;
+    if (kind === "download" && !transferPort) return;
+    setQueueKind(kind);
+    setTransferFilter("failed");
+    setTransferEpoch((n) => n + 1);
+    setActivePage("transfers");
+  };
+
+  const handleOpenArchive = (entry: { id: string; name: string }) => {
+    if (!archivePort || !isZipFileName(entry.name)) return;
+    setArchiveRequest({ fileId: entry.id, name: entry.name });
+    setActivePage("archive");
+  };
+
+  const handleOpenExtractFolder = (folderId: string) => {
+    const expected = activeSessionIdRef.current;
+    setContentRevision((n) => n + 1);
+    const goFiles = () => setActivePage("files");
+    if (!expected) {
+      goFiles();
+      return;
+    }
+    if (!drivePort.getEntry) {
+      setRootResetSignal((n) => n + 1);
+      goFiles();
+      return;
+    }
+    void drivePort.getEntry({ entryId: folderId, expectedSessionId: expected }).then((detail) => {
+      if (activeSessionIdRef.current !== expected) return;
+      filesNavToken.current += 1;
+      setFilesNavigate({
+        token: filesNavToken.current,
+        path: [...detail.locationPath, { id: folderId, name: detail.name }],
+      });
+      goFiles();
+    }, (raw: unknown) => {
+      if (activeSessionIdRef.current !== expected) return;
+      const parsed = raw as DrivePortError;
+      if (parsed.code === "session_changed") {
+        handleSessionChanged(parsed, expected);
+        return;
+      }
+      setRootResetSignal((n) => n + 1);
+      goFiles();
+    });
+  };
+
+  const hasCloud = Boolean(cloudPort && (canCreateCloud || canListCloud));
+  const showBubble = hasCloud || canUpload || Boolean(transferPort && canDownload);
 
   if (workspace && windowLabel === "workspace" && !session) return null;
 
@@ -386,7 +589,7 @@ export function App({
           subtitle: zhCN.shell.navTransfersSubtitle,
           icon: "download" as const,
           active: activePage === "transfers",
-          onSelect: () => setActivePage("transfers"),
+          onSelect: handleTransfersNav,
         }] : []),
         ...(showTrashNav
           ? [{
@@ -413,13 +616,20 @@ export function App({
           <div ref={setToolbarActionsHost} />
           <div className="mp-compact-sort-host" ref={setCompactToolbar} />
         </div>
+        {cloudPort && canCreateCloud ? (
+          <Button variant="secondary" className="mp-toolbar-action" onClick={() => setCloudCreateOpen(true)}>
+            <Icon name="download" size={20} />
+            <span>{cloudLabels.entry}</span>
+          </Button>
+        ) : null}
         {canUpload ? <UploadMenu disabled={uploadBusy} onPick={(mode) => void pickUpload(mode)} /> : null}
         <Button variant="secondary" className="mp-toolbar-action" onClick={handleLogout}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
         </Button>
       </>}
-      transitionKey={activePage === "transfers" || activePage === "shares" ? `${session.sessionId}:${activePage}` : transitionKey}
+      transitionKey={["transfers", "shares", "cloud", "archive"].includes(activePage)
+        ? `${session.sessionId}:${activePage}` : transitionKey}
     >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
       {restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
@@ -431,13 +641,17 @@ export function App({
             <UploadAdmissionNotice result={uploadAdmission} onClose={() => setUploadAdmission(null)} />
           ) : null}
           <TransfersPage
-            key={`${session.sessionId}:${queueKind}`}
+            key={`${session.sessionId}:${queueKind}:${transferEpoch}`}
             sessionId={session.sessionId}
             transferPort={queue}
             canDownload={canDownload}
             canUpload={canUpload}
             queueKind={queueKind}
-            onQueueChange={setQueueKind}
+            initialFilter={transferFilter}
+            onQueueChange={(kind) => {
+              setTransferFilter(undefined);
+              setQueueKind(kind);
+            }}
             onReselectUpload={canUpload ? (task) => void pickUpload("files", task) : undefined}
             onReconcileUpload={uploadPort?.reconcileUpload
               ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: session.sessionId })
@@ -469,6 +683,9 @@ export function App({
             contentRevision={contentRevision}
             moveToTrash={trashPort?.moveToTrash}
             reconcileTrashMutation={trashPort?.reconcileMutation}
+            onOpenArchive={archivePort ? handleOpenArchive : undefined}
+            navigateRequest={filesNavigate}
+            onNavigateConsumed={() => setFilesNavigate(null)}
           />
           {activePage === "files" && downloadRequest && transferPort ? (
             <DownloadConfirmDialog
@@ -495,11 +712,44 @@ export function App({
         />
       ) : null}
       {activePage === "shares" && sharePort?.list ? (
-        <SharesPage key={session.sessionId} sessionId={session.sessionId}
+        <SharesPage key={`${session.sessionId}:shares`} sessionId={session.sessionId}
           port={sharePort} now={now} contentRevision={contentRevision} onSessionChanged={handleSessionChanged} />
       ) : null}
+      {activePage === "cloud" && cloudPort && canListCloud ? (
+        <CloudTasksPage
+          key={`${session.sessionId}:${cloudPageEpoch}`}
+          sessionId={session.sessionId}
+          port={cloudPort}
+          snapshot={cloudSnapshot.snapshot}
+          snapshotError={cloudSnapshot.snapshotError}
+          canCreate={canCreateCloud}
+          canRemove={canRemoveCloud}
+          canReconcile={canReconcileCloud}
+          initialFilter={cloudInitialFilter}
+          refreshToken={cloudRefreshToken}
+          onNewTask={() => setCloudCreateOpen(true)}
+          onSessionChanged={handleSessionChanged}
+        />
+      ) : null}
+      {activePage === "archive" && archiveRequest && archivePort ? (
+        <ArchivePreviewPage
+          key={`${session.sessionId}:${archiveRequest.fileId}`}
+          sessionId={session.sessionId}
+          archiveFileId={archiveRequest.fileId}
+          archiveName={archiveRequest.name}
+          port={archivePort}
+          canExtract={canExtractArchive}
+          listFolders={drivePort.listFolders}
+          onBack={() => {
+            setArchiveRequest(null);
+            setActivePage("files");
+          }}
+          onOpenFolder={handleOpenExtractFolder}
+          onSessionChanged={handleSessionChanged}
+        />
+      ) : null}
       {activePage === "files" && sharePort?.create && shareRequest?.sessionId === session.sessionId ? (
-        <ShareCreateDialog key={session.sessionId} entries={shareRequest.entries} sessionId={session.sessionId}
+        <ShareCreateDialog key={`${session.sessionId}:share-create`} entries={shareRequest.entries} sessionId={session.sessionId}
           port={sharePort} now={now} onClose={() => setShareRequest(null)}
           onChanged={() => setContentRevision((n) => n + 1)} onSessionChanged={handleSessionChanged} />
       ) : null}
@@ -524,6 +774,34 @@ export function App({
             setUploadAdmission(null);
             setChoosingUploadTarget(false);
           }} />
+      ) : null}
+      {cloudCreateOpen && cloudPort && canCreateCloud ? (
+        <CloudCreateDialog
+          key={`${session.sessionId}:cloud-create`}
+          sessionId={session.sessionId}
+          port={cloudPort}
+          target={cloudTarget}
+          listFolders={drivePort.listFolders}
+          canReconcile={canReconcileCloud}
+          onClose={() => setCloudCreateOpen(false)}
+          onCreated={() => setCloudRefreshToken((n) => n + 1)}
+          onOpenTasks={() => {
+            setCloudCreateOpen(false);
+            openCloudTasks();
+          }}
+          onTargetChange={setCloudTarget}
+          onSessionChanged={handleSessionChanged}
+        />
+      ) : null}
+      {showBubble ? (
+        <FloatingBubble
+          key={`${session.sessionId}:bubble`}
+          sessionId={session.sessionId}
+          summary={queueSummary}
+          onOpenCreate={handleBubbleOpenCreate}
+          onOpenFull={handleBubbleOpenFull}
+          onOpenFailed={handleBubbleOpenFailed}
+        />
       ) : null}
     </AppShell>
   );

@@ -2,10 +2,14 @@ import type { DriveListInput, DriveListOutput, DrivePort } from "../src/features
 import type { SessionPort, SessionStartCallbacks } from "../src/features/login";
 import type { TransferEvent, TransferPort, TransferTask } from "../src/features/transfers";
 import type { UploadAdmission, UploadCandidate, UploadPort } from "../src/features/uploads";
+import type { CloudPort } from "../src/features/cloud-downloads";
+import type { ArchivePort } from "../src/features/archive";
 import { directoryEntries, driveFixtures, entryDetails } from "./fixtures";
 import { createSyntheticTransferPort } from "./syntheticTransfers";
 import type { TrashPort } from "../src/features/trash";
 import { attachSyntheticWrites } from "./syntheticWrites";
+import { createSyntheticCloud } from "./syntheticCloud";
+import { createSyntheticArchive } from "./syntheticArchive";
 
 export type PreviewScenarioId =
   | "normal"
@@ -29,7 +33,8 @@ export type PreviewScenarioId =
   | "m4-scope-change"
   | "m4-create-load-fail"
   | "m5a-uploads"
-  | "m5a-upload-recovery";
+  | "m5a-upload-recovery"
+  | "m5b";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -49,6 +54,14 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   canDownload: boolean;
   uploadPort?: UploadPort;
   trashPort?: TrashPort;
+  cloudPort?: CloudPort;
+  canCreateCloud: boolean;
+  canListCloud: boolean;
+  canReconcileCloud: boolean;
+  canRemoveCloud: boolean;
+  archivePort?: ArchivePort;
+  canArchive: boolean;
+  canExtractArchive: boolean;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -230,12 +243,25 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   });
 
   const uploadPreview = options.scenario.startsWith("m5a-");
-  const trashPort = options.scenario.startsWith("m4-") || uploadPreview
+  const m5bPreview = options.scenario === "m5b";
+  const uploadsPreview = uploadPreview || m5bPreview;
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
     : undefined;
+  const trashPort = options.scenario.startsWith("m4-") || uploadPreview ? writes : undefined;
+  const cloudPort = m5bPreview ? createSyntheticCloud(accountFor) : undefined;
+  const archivePort = m5bPreview ? createSyntheticArchive(accountFor) : undefined;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
-    ...(uploadPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
+    ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
+    ...(cloudPort ? { cloudPort } : {}),
+    canCreateCloud: Boolean(cloudPort),
+    canListCloud: Boolean(cloudPort),
+    canReconcileCloud: Boolean(cloudPort),
+    canRemoveCloud: Boolean(cloudPort),
+    ...(archivePort ? { archivePort } : {}),
+    canArchive: Boolean(archivePort),
+    canExtractArchive: Boolean(archivePort),
   };
 }
 

@@ -1,0 +1,16 @@
+account	archive_id	archive_name	encrypted	parent	path	kind	size	modified
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	docs	folder	0	
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	readme.txt	file	128	2026-01-02T03:04:05Z
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	image-1.jpg	file	2048	2026-01-03T03:04:05Z
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	video-1.mp4	file	40960	2026-01-04T03:04:05Z
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	notes.md	file	512	2026-01-05T03:04:05Z
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	../escape.bin	file	32	
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	/abs.bin	file	32	
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	C:evil.exe	file	32	
+synthetic-a	fixture-archive-1	归档包.zip	0	__root__	back\\slash.bin	file	32	
+synthetic-a	fixture-archive-1	归档包.zip	0	docs	docs/guide.pdf	file	1024	2026-01-06T03:04:05Z
+synthetic-a	fixture-archive-1	归档包.zip	0	docs	docs/../../evil.sh	file	16	
+synthetic-a	fixture-archive-1	归档包.zip	0	docs	docs/sub	folder	0	
+synthetic-a	fixture-archive-1	归档包.zip	0	docs/sub	docs/sub/deep.txt	file	64	2026-01-07T03:04:05Z
+synthetic-a	fixture-archive-2	加密包.zip	1	__root__	secret.txt	file	256	2026-02-01T00:00:00Z
+synthetic-b	fixture-archive-b	归档包.zip	0	__root__	b-note.txt	file	8	

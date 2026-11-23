@@ -234,7 +234,47 @@
       "implementedInModule": "M5"
     },
     {
+      "operationId": "cloud.task.list",
+      "capabilityFamily": "PK-CLOUD",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "cloud.task.status",
+      "capabilityFamily": "PK-CLOUD",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "cloud.task.remove",
+      "capabilityFamily": "PK-CLOUD",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "archive.list",
+      "capabilityFamily": "PK-ARCHIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
       "operationId": "archive.extract",
+      "capabilityFamily": "PK-ARCHIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "archive.status",
       "capabilityFamily": "PK-ARCHIVE",
       "surface": "UNDECIDED",
       "evidenceLevel": "SOURCE_CANDIDATE",
