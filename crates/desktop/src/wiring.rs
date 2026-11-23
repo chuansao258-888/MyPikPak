@@ -517,7 +517,8 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
         #[cfg(windows)]
         let state = {
             use crate::platform::{
-                pickers::WindowsDirectoryPicker, transfer_fs::WindowsTransferFs,
+                pickers::WindowsDirectoryPicker,
+                transfer_fs::{ShellRevealer, WindowsTransferFs},
             };
             let credentials = Arc::new(crate::platform::credentials::WindowsCredentialStore::new(
                 data_dir.clone(),
@@ -532,7 +533,10 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 TransferAssembly {
                     remote: None,
                     store: open_transfer_store(&data_dir),
-                    fs: Arc::new(WindowsTransferFs::new(data_dir.join(STAGING_DIR))),
+                    fs: Arc::new(WindowsTransferFs::new(
+                        data_dir.join(STAGING_DIR),
+                        Arc::new(ShellRevealer),
+                    )),
                     clock,
                     picker: Arc::new(WindowsDirectoryPicker::new(app.handle().clone())),
                     default_directory: None,
@@ -665,9 +669,15 @@ fn development_state<R: Runtime>(
         });
     #[cfg(windows)]
     let (fs, picker): (Arc<dyn TransferFileSystem>, Arc<dyn DirectoryPicker>) = {
-        use crate::platform::{pickers::WindowsDirectoryPicker, transfer_fs::WindowsTransferFs};
+        use crate::platform::{
+            pickers::WindowsDirectoryPicker,
+            transfer_fs::{ShellRevealer, WindowsTransferFs},
+        };
         (
-            Arc::new(WindowsTransferFs::new(data_dir.join(STAGING_DIR))),
+            Arc::new(WindowsTransferFs::new(
+                data_dir.join(STAGING_DIR),
+                Arc::new(ShellRevealer),
+            )),
             Arc::new(WindowsDirectoryPicker::new(handle.clone())),
         )
     };

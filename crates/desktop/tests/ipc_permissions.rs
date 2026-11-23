@@ -2135,7 +2135,10 @@ mod transfers {
     };
     use mypikpak_domain::transfers::TransferId;
     use mypikpak_provider_fake::transfers::{FakeTransfer, TransferScenario};
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    };
 
     struct StepClock(AtomicU64);
 
@@ -2173,11 +2176,46 @@ mod transfers {
     }
 
     #[cfg(windows)]
+    #[derive(Default)]
+    struct RecordingRevealer(Mutex<Vec<std::path::PathBuf>>);
+
+    #[cfg(windows)]
+    impl mypikpak_desktop::platform::transfer_fs::Revealer for RecordingRevealer {
+        fn reveal(
+            &self,
+            path: &std::path::Path,
+        ) -> Result<
+            mypikpak_core::transfers::ports::RevealOutcome,
+            mypikpak_domain::error::DomainError,
+        > {
+            self.0.lock().unwrap().push(path.to_owned());
+            Ok(mypikpak_core::transfers::ports::RevealOutcome::Revealed)
+        }
+    }
+
+    #[cfg(windows)]
     fn transfer_app_in(
         dir: &std::path::Path,
         scenario: TransferScenario,
         enabled: bool,
         picker: Arc<FakeDirectoryPicker>,
+    ) -> (tauri::App<MockRuntime>, Frames, Arc<FakeTransfer>) {
+        transfer_app_in_with_revealer(
+            dir,
+            scenario,
+            enabled,
+            picker,
+            Arc::new(RecordingRevealer::default()),
+        )
+    }
+
+    #[cfg(windows)]
+    fn transfer_app_in_with_revealer(
+        dir: &std::path::Path,
+        scenario: TransferScenario,
+        enabled: bool,
+        picker: Arc<FakeDirectoryPicker>,
+        revealer: Arc<dyn mypikpak_desktop::platform::transfer_fs::Revealer>,
     ) -> (tauri::App<MockRuntime>, Frames, Arc<FakeTransfer>) {
         use mypikpak_desktop::platform::transfer_fs::WindowsTransferFs;
         use mypikpak_storage_sqlite::SqliteTransferStore;
@@ -2198,7 +2236,7 @@ mod transfers {
                     TransferAssembly {
                         remote: enabled.then(|| fake.clone() as Arc<dyn TransferRemote>),
                         store: Some(Arc::new(store)),
-                        fs: Arc::new(WindowsTransferFs::new(dir.join("staging"))),
+                        fs: Arc::new(WindowsTransferFs::new(dir.join("staging"), revealer)),
                         clock,
                         picker,
                         default_directory: Some((downloads, "下载".into())),
@@ -2588,8 +2626,14 @@ mod transfers {
     fn enqueue_replay_channel_frames_and_file_lifecycle() {
         scenario(async {
             let temp = tempfile::tempdir().unwrap();
-            let (app, mut frames, fake) =
-                transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+            let revealer = Arc::new(RecordingRevealer::default());
+            let (app, mut frames, fake) = transfer_app_in_with_revealer(
+                temp.path(),
+                TransferScenario::Normal,
+                true,
+                picker(vec![]),
+                revealer.clone(),
+            );
             let workspace = window(&app, "workspace");
             let sid = session_id(&workspace).await;
             invoke(
@@ -2691,6 +2735,11 @@ mod transfers {
                 .await
                 .unwrap(),
                 json!({"status":"revealed","targetName":"拍摄清单.pdf"})
+            );
+            assert_eq!(
+                *revealer.0.lock().unwrap(),
+                vec![file.clone()],
+                "the test revealer must see only the completed file"
             );
             std::fs::remove_file(&file).unwrap();
             assert_eq!(

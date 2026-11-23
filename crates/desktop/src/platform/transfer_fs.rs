@@ -63,7 +63,7 @@ impl TransferFileSystem for DisabledFs {
 }
 
 #[cfg(windows)]
-pub use windows_fs::WindowsTransferFs;
+pub use windows_fs::{Revealer, ShellRevealer, WindowsTransferFs};
 
 #[cfg(windows)]
 mod windows_fs {
@@ -94,13 +94,48 @@ mod windows_fs {
 
     const PREPARED_DIR: &str = ".mypikpak-staging";
 
+    pub trait Revealer: Send + Sync {
+        fn reveal(&self, path: &Path) -> Result<RevealOutcome, DomainError>;
+    }
+
+    pub struct ShellRevealer;
+
+    impl Revealer for ShellRevealer {
+        fn reveal(&self, path: &Path) -> Result<RevealOutcome, DomainError> {
+            // spawn_blocking threads have no COM apartment; the shell call needs STA.
+            let initialized =
+                unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+            let pidl = unsafe { ILCreateFromPathW(wide(&path.to_string_lossy()).as_ptr()) };
+            let outcome = if pidl.is_null() {
+                Ok(RevealOutcome::MissingOrReplaced)
+            } else {
+                let status = unsafe { SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0) };
+                unsafe { ILFree(pidl) };
+                if status >= 0 {
+                    Ok(RevealOutcome::Revealed)
+                } else {
+                    Err(DomainError::FileFailed)
+                }
+            };
+            // S_OK/S_FALSE both require a balancing CoUninitialize; RPC_E_CHANGED_MODE does not.
+            if initialized >= 0 {
+                unsafe { CoUninitialize() };
+            }
+            outcome
+        }
+    }
+
     pub struct WindowsTransferFs {
         staging_root: PathBuf,
+        revealer: Arc<dyn Revealer>,
     }
 
     impl WindowsTransferFs {
-        pub fn new(staging_root: PathBuf) -> Self {
-            Self { staging_root }
+        pub fn new(staging_root: PathBuf, revealer: Arc<dyn Revealer>) -> Self {
+            Self {
+                staging_root,
+                revealer,
+            }
         }
     }
 
@@ -583,6 +618,7 @@ mod windows_fs {
 
         fn reveal<'a>(&'a self, file: &'a FinalFile) -> TransferFuture<'a, RevealOutcome> {
             let file = file.clone();
+            let revealer = Arc::clone(&self.revealer);
             fs_io(move || {
                 let path = Path::new(&file.path.0);
                 if let Some(expected) = file.identity.as_ref() {
@@ -594,27 +630,7 @@ mod windows_fs {
                 {
                     return Ok(RevealOutcome::MissingOrReplaced);
                 }
-                // spawn_blocking threads have no COM apartment; the shell call needs STA.
-                let initialized =
-                    unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
-                let pidl = unsafe { ILCreateFromPathW(wide(&path.to_string_lossy()).as_ptr()) };
-                let outcome = if pidl.is_null() {
-                    Ok(RevealOutcome::MissingOrReplaced)
-                } else {
-                    let status =
-                        unsafe { SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0) };
-                    unsafe { ILFree(pidl) };
-                    if status >= 0 {
-                        Ok(RevealOutcome::Revealed)
-                    } else {
-                        Err(DomainError::FileFailed)
-                    }
-                };
-                // S_OK/S_FALSE both require a balancing CoUninitialize; RPC_E_CHANGED_MODE does not.
-                if initialized >= 0 {
-                    unsafe { CoUninitialize() };
-                }
-                outcome
+                revealer.reveal(path)
             })
         }
     }
