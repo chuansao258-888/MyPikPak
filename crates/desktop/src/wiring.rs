@@ -18,20 +18,24 @@ use mypikpak_core::{
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     transfers::{
-        Destination, ENQUEUE_OPERATION, TransferService,
-        ports::{Clock, StorageError, TransferFileSystem, TransferRemote, TransferStore},
+        Destination, ENQUEUE_OPERATION, TransferService, UPLOAD_ENQUEUE_OPERATION,
+        UPLOAD_RESULT_OPERATION, UploadAssembly,
+        ports::{
+            Clock, StorageError, TransferFileSystem, TransferFuture, TransferRemote, TransferStore,
+            UploadRemote,
+        },
     },
     trash::{
         TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
         TRASH_RESTORE_OPERATION, TokenSource, TrashRemote, TrashService,
     },
 };
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     drive::{DriveScenario, FakeDrive},
     share::{FakeShare, ShareScenario},
-    transfers::{FakeTransfer, TransferScenario},
+    transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
     trash::{FakeTrash, TrashScenario},
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
@@ -45,6 +49,7 @@ use crate::{
         diag,
         pickers::{DestinationRegistry, DirectoryPicker, FakeDirectoryPicker, FakePick},
         transfer_fs::DisabledFs,
+        upload_fs::{NativeSources, scan_paths},
     },
 };
 
@@ -130,6 +135,13 @@ pub struct TransferAssembly {
     pub default_directory: Option<(PathBuf, String)>,
 }
 
+type UploadPicker = Arc<dyn Fn(bool) -> TransferFuture<'static, Vec<PathBuf>> + Send + Sync>;
+pub struct DesktopUploads {
+    pub remote: Arc<dyn UploadRemote>,
+    pub picker: UploadPicker,
+    pub source_change: bool,
+}
+
 impl TransferAssembly {
     fn disabled() -> Self {
         Self {
@@ -156,6 +168,8 @@ pub struct AppState {
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
     default_directory: Option<(PathBuf, String)>,
+    upload_sources: Arc<NativeSources>,
+    upload_picker: Option<UploadPicker>,
 }
 
 impl AppState {
@@ -175,6 +189,7 @@ impl AppState {
             None,
             Some(token_source),
             share,
+            None,
         )
     }
 
@@ -202,6 +217,7 @@ impl AppState {
             login_enabled,
             None,
             TransferAssembly::disabled(),
+            None,
             None,
             None,
             None,
@@ -238,6 +254,7 @@ impl AppState {
             trash,
             token_source,
             None,
+            None,
         )
     }
 
@@ -260,6 +277,29 @@ impl AppState {
             None,
             None,
             None,
+            None,
+        )
+    }
+
+    pub fn with_upload_services(
+        instance: String,
+        remote: Arc<dyn AuthRemote>,
+        store: Arc<dyn CredentialStore>,
+        drive: Arc<dyn DriveRemote>,
+        transfers: TransferAssembly,
+        uploads: DesktopUploads,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
+            instance,
+            Some(remote),
+            store,
+            true,
+            Some(drive),
+            transfers,
+            None,
+            None,
+            None,
+            Some(uploads),
         )
     }
 
@@ -274,6 +314,7 @@ impl AppState {
         trash: Option<Arc<dyn TrashRemote>>,
         token_source: Option<TokenSource>,
         share: Option<Arc<dyn ShareRemote>>,
+        uploads: Option<DesktopUploads>,
     ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
@@ -305,6 +346,15 @@ impl AppState {
         if share.is_some() {
             wired.extend(SHARE_OPERATIONS.map(|operation| (operation, AdapterKind::Fake)));
         }
+        if uploads.is_some() && transfers.store.is_some() && drive.is_some() {
+            wired.extend([
+                (UPLOAD_ENQUEUE_OPERATION, AdapterKind::Fake),
+                (UPLOAD_RESULT_OPERATION, AdapterKind::Fake),
+                ("transfer.upload.probe", AdapterKind::Fake),
+                ("transfer.upload.put", AdapterKind::Fake),
+                ("transfer.upload.complete", AdapterKind::Fake),
+            ]);
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -312,7 +362,20 @@ impl AppState {
             remote,
             store,
         ));
-        let transfer = TransferService::new(
+        let drive_service = Arc::new(DriveService::new(
+            capability.clone(),
+            session.clone(),
+            drive,
+        ));
+        let upload_sources = Arc::new(NativeSources::new(
+            uploads.as_ref().is_some_and(|upload| upload.source_change),
+        ));
+        let upload_assembly = uploads.as_ref().map(|upload| UploadAssembly {
+            drive: drive_service.clone(),
+            remote: upload.remote.clone(),
+            source: upload_sources.clone(),
+        });
+        let transfer = TransferService::with_uploads(
             capability.clone(),
             session.clone(),
             transfers.remote,
@@ -320,13 +383,9 @@ impl AppState {
             transfers.fs,
             transfers.clock.clone(),
             DOWNLOAD_RATE_BYTES_PER_SEC,
+            upload_assembly,
         );
         let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
-        let drive_service = Arc::new(DriveService::new(
-            capability.clone(),
-            session.clone(),
-            drive,
-        ));
         let token_source =
             token_source.unwrap_or_else(|| Arc::new(crate::platform::token::confirmation_token));
         let share_service = Arc::new(ShareService::new(
@@ -356,6 +415,8 @@ impl AppState {
             destinations,
             picker: transfers.picker,
             default_directory: transfers.default_directory,
+            upload_sources,
+            upload_picker: uploads.map(|upload| upload.picker),
         })
     }
 
@@ -376,6 +437,25 @@ impl AppState {
 
     pub async fn pick_directory(&self) -> Result<Option<PathBuf>, DomainError> {
         self.picker.pick().await
+    }
+
+    pub async fn pick_upload_sources(
+        &self,
+        expected: &str,
+        folder: bool,
+    ) -> Result<Vec<(UploadCandidate, u32)>, DomainError> {
+        let epoch = self
+            .transfer
+            .require_upload(expected, UPLOAD_ENQUEUE_OPERATION)?;
+        let picker = self
+            .upload_picker
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let paths = picker(folder).await?;
+        let selections = scan_paths(paths, folder).await?;
+        self.transfer.with_upload_session(expected, epoch, || {
+            self.upload_sources.issue(expected, selections)
+        })
     }
 
     pub fn issue_destination(
@@ -470,12 +550,19 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     };
     let mut commits = state.session.observe_commits();
     let share = state.share.clone();
+    let upload_sources = state.upload_sources.clone();
     app.manage(state);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = None;
         while let Some(event) = commits.recv().await {
             share.clear_ended_session();
+            let active = event
+                .projection
+                .session
+                .as_ref()
+                .map(|session| session.session_id.as_str());
+            upload_sources.select_session(active);
             let label = if event.projection.session.is_some() {
                 "workspace"
             } else {
@@ -607,6 +694,30 @@ fn development_state<R: Runtime>(
         "share-create-ok" => ShareScenario::CreateOk,
         _ => ShareScenario::ListMixedStatuses,
     };
+    let upload_scenario =
+        UploadScenario::parse(scenario.strip_prefix("upload-").unwrap_or_default());
+    #[cfg(windows)]
+    let uploads = {
+        let handle = handle.clone();
+        Some(DesktopUploads {
+            remote: Arc::new(FakeUpload::new(tree.clone(), upload_scenario)),
+            picker: Arc::new(move |folder| {
+                let handle = handle.clone();
+                Box::pin(async move {
+                    let window = handle
+                        .get_webview_window("workspace")
+                        .ok_or(DomainError::SourceUnreadable)?;
+                    crate::platform::pickers::pick_upload_paths(&window, folder).await
+                })
+            }),
+            source_change: upload_scenario == UploadScenario::SourceChangedBeforePart,
+        })
+    };
+    #[cfg(not(windows))]
+    let uploads = {
+        let _ = (upload_scenario, FakeUpload::new);
+        None
+    };
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
     let state = AppState::with_full_services(
         instance,
@@ -624,7 +735,8 @@ fn development_state<R: Runtime>(
         },
         Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
         Some(token_source),
-        Some(Arc::new(FakeShare::with_tree(tree, share_scenario))),
+        Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
+        uploads,
     )?;
     state
         .clipboard_fail_once

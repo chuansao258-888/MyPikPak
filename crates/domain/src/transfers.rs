@@ -9,6 +9,105 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TransferId(pub String);
 
+/// The queue has one state machine for local downloads and uploads.  The
+/// direction is deliberately a value on the task rather than a second queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferKind {
+    Download,
+    Upload,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SourceGrantId(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct UploadId(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct OperationId(pub String);
+
+/// Metadata captured by the privileged picker and rechecked before each
+/// upload.  It is never serialised to the webview.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SourceFingerprint {
+    pub size_bytes: u64,
+    pub modified_at_unix_ms: i64,
+    pub identity: Option<String>,
+    pub content_hash: Option<String>,
+}
+
+impl std::fmt::Debug for SourceFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SourceFingerprint")
+            .field("size_bytes", &self.size_bytes)
+            .field("modified_at_unix_ms", &self.modified_at_unix_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UploadCandidateKind {
+    File,
+    Directory,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadCandidate {
+    pub source_grant_id: SourceGrantId,
+    pub kind: UploadCandidateKind,
+    pub display_name: String,
+    pub relative_dir: String,
+    pub file_count: u32,
+    pub total_bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadAdmissionItem {
+    pub candidate: UploadCandidate,
+    pub upload_id: Option<UploadId>,
+    pub error_code: Option<String>,
+    pub empty_directory: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadAdmission {
+    pub request_id: String,
+    pub items: Vec<UploadAdmissionItem>,
+    pub expanded_file_count: u32,
+    pub empty_directory_count: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadTaskRecord {
+    pub transfer_id: TransferId,
+    pub account: AccountScope,
+    pub request_id: String,
+    pub item_key: String,
+    pub grant_id: SourceGrantId,
+    pub source: PrivatePath,
+    pub fingerprint: SourceFingerprint,
+    pub target: Option<EntryId>,
+    pub target_label: String,
+    pub relative_dir: String,
+    pub name: String,
+    pub operation: OperationId,
+    pub state: TransferState,
+    pub bytes: u64,
+    pub attempt: u64,
+    pub error: Option<String>,
+    pub created_at: u64,
+    pub completed_at: Option<u64>,
+    pub receipt: Option<UploadReceipt>,
+    pub needs_reprobe: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadReceipt {
+    pub remote_entry_id: EntryId,
+    pub final_name: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {

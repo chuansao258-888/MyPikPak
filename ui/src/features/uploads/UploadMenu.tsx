@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button, Icon } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
+import type { UploadMode } from "./types";
+
+const labels = zhCN.uploads;
+
+export function UploadMenu({ disabled, onPick }: {
+  disabled?: boolean;
+  onPick: (mode: UploadMode) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!anchor) return;
+    menu.current?.querySelector("button")?.focus();
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target) && !anchor.contains(event.target)) {
+        setAnchor(null);
+      }
+    };
+    const dismiss = () => setAnchor(null);
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [anchor]);
+  const rect = anchor?.getBoundingClientRect();
+  const close = () => { anchor?.focus({ preventScroll: true }); setAnchor(null); };
+  return <>
+    <Button variant="primary" className="mp-toolbar-action mp-upload-trigger"
+      disabled={disabled} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
+      onClick={(event) => anchor ? close() : setAnchor(event.currentTarget)}>
+      <Icon name="plus" size={16} /><span>{labels.toolbar}</span>
+    </Button>
+    {rect ? createPortal(
+      <div ref={menu} className="mp-drive-menu mp-glass mp-glass-menu mp-upload-menu"
+        role="menu" aria-label={labels.title} style={{ left: Math.max(8, rect.right - 240), top: rect.bottom + 7 }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" || event.key === "Tab") {
+            if (event.key === "Escape") event.preventDefault();
+            close();
+          } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+            event.preventDefault();
+            const items = Array.from(event.currentTarget.querySelectorAll("button"));
+            const current = items.findIndex((item) => item === document.activeElement);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+              : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+            items[next]?.focus();
+          }
+        }}>
+        <div className="mp-upload-menu-heading">{labels.title}</div>
+        {(["files", "folder"] as const).map((mode) => (
+          <button type="button" role="menuitem" key={mode} aria-label={labels.pick[mode]}
+            aria-describedby={`upload-hint-${mode}`} onClick={() => { close(); onPick(mode); }}>
+            <Icon name={mode === "files" ? "doc" : "folder"} size={18} />
+            <span>{labels.pick[mode]}<small id={`upload-hint-${mode}`}>{labels.pickHint[mode]}</small></span>
+          </button>
+        ))}
+      </div>, document.body,
+    ) : null}
+  </>;
+}

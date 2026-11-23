@@ -46,3 +46,37 @@ An empty folder contributes neither an accepted task nor a partial failure. A ta
 | ipc_failed | ipc.failed | manual |
 
 Example enqueue: `{"entryIds":["synthetic-e1"],"destinationGrant":"<random>","expectedSessionId":"synthetic-session","requestId":"req-1"}`. Missing fields, unknown fields, empty IDs or an invalid shape are rejected before store or provider invocation.
+# M5a local uploads
+
+Only `workspace` may invoke these three commands. Each input requires
+`expectedSessionId`. The host checks the real window and the active session
+before touching the picker, store, or provider. The release build has no
+upload provider until the relevant P01 operations are verified.
+
+| Command | Additional input | Result | Capability |
+|---|---|---|---|
+| `transfer_pick_upload_sources` | `mode: "files" \| "folder"` | `{cancelled, candidates}`; each candidate has an opaque grant ID, safe display name, kind, relative directory, file count, empty directory count and total bytes. | `transfer.upload.enqueue` |
+| `transfer_enqueue_upload` | `requestId`, `sourceGrantIds`, required nullable `targetFolderId` | `{requestId, items, acceptedCount, rejectedCount, expandedFileCount, emptyDirectoryCount}`. Each item returns an upload ID, a stable rejection, or an explicit empty directory. | `transfer.upload.enqueue` |
+| `transfer_reconcile_upload` | `uploadId` | `{uploadId, state, remoteEntryId, outcome}` where outcome is `confirmed`, `unknown`, or `failed`. | `transfer.upload.result` |
+
+The picker stores grants in Rust for the current session. Paths and
+fingerprints never cross IPC. The request digest hashes canonical JSON of the
+target ID and sorted unique grant IDs using FNV-1a-64, prefixed with
+`upload:`. The same request replays its original admission. A different
+digest or transfer direction returns `request_conflict`. Acceptance, the
+initial pending ledger entries, and per-item results are one SQLite transaction.
+Empty directories never create remote directories.
+
+The existing transfer stream, revision and FIFO activity slots carry both
+directions. The task projection includes `queueKind`, nullable
+`targetFolderId`, and `sourceReverifyRequired`. Uploads cannot reveal or delete
+a source file. Pause and cancel wait for the current part call to settle.
+Resume in the same process can continue from a validated checkpoint. A
+reopened queue pauses unfinished records and resumes by revalidating the source
+and probing again. Byte offsets across restarts are display history only.
+
+`source_changed` requires a new selection. `checkpoint_rejected` permits an
+explicit retry from the start. `outcome_unknown` includes the original
+operation ID and permits only read-only remote reconciliation. A confirmed
+result updates the upload and the ledger together. Removing a record does not
+issue a remote cancellation or delete existing cloud content.

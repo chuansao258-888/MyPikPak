@@ -183,6 +183,9 @@ pub fn default_download_directory() -> Result<(PathBuf, String), DomainError> {
 pub use windows_picker::WindowsDirectoryPicker;
 
 #[cfg(windows)]
+pub(crate) use windows_picker::pick_upload_paths;
+
+#[cfg(windows)]
 mod windows_picker {
     use super::*;
     use tauri::Manager;
@@ -212,10 +215,10 @@ mod windows_picker {
         text.encode_utf16().chain([0]).collect()
     }
 
-    fn browse(owner: HWND) -> Option<PathBuf> {
+    fn browse(owner: HWND, prompt: &str) -> Option<PathBuf> {
         let initialized =
             unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
-        let title = wide("选择下载目标文件夹");
+        let title = wide(prompt);
         let info = BROWSEINFOW {
             hwndOwner: owner,
             lpszTitle: title.as_ptr(),
@@ -256,11 +259,109 @@ mod windows_picker {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 window
                     .run_on_main_thread(move || {
-                        let _ = tx.send(browse(owner as HWND));
+                        let _ = tx.send(browse(owner as HWND, "选择下载目标文件夹"));
                     })
                     .map_err(|_| DomainError::FileFailed)?;
                 rx.await.map_err(|_| DomainError::FileFailed)
             })
         }
+    }
+
+    // OPENFILENAMEW layout with reserved fields for the current desktop ABI.
+    #[repr(C)]
+    struct OpenFileName {
+        size: u32,
+        owner: HWND,
+        instance: *mut std::ffi::c_void,
+        filter: *const u16,
+        custom_filter: *mut u16,
+        max_custom_filter: u32,
+        filter_index: u32,
+        file: *mut u16,
+        max_file: u32,
+        file_title: *mut u16,
+        max_file_title: u32,
+        initial_directory: *const u16,
+        title: *const u16,
+        flags: u32,
+        file_offset: u16,
+        extension_offset: u16,
+        default_extension: *const u16,
+        custom_data: isize,
+        hook: Option<unsafe extern "system" fn(HWND, u32, usize, isize) -> usize>,
+        template: *const u16,
+        reserved: *mut std::ffi::c_void,
+        reserved_flags: u32,
+        extended_flags: u32,
+    }
+
+    #[link(name = "comdlg32")]
+    unsafe extern "system" {
+        fn GetOpenFileNameW(parameters: *mut OpenFileName) -> i32;
+        fn CommDlgExtendedError() -> u32;
+    }
+
+    fn browse_files(owner: HWND) -> Result<Vec<PathBuf>, DomainError> {
+        use std::os::windows::ffi::OsStringExt;
+
+        const EXPLORER: u32 = 0x0008_0000;
+        const ALLOW_MULTISELECT: u32 = 0x0000_0200;
+        const FILE_MUST_EXIST: u32 = 0x0000_1000;
+        const NO_DEREFERENCE_LINKS: u32 = 0x0010_0000;
+        const NO_CHANGE_DIR: u32 = 0x0000_0008;
+        const DONT_ADD_TO_RECENT: u32 = 0x0200_0000;
+        const BUFFER_TOO_SMALL: u32 = 0x3003;
+        let mut buffer = vec![0_u16; 1 << 20];
+        let title = wide("选择上传文件");
+        let mut options: OpenFileName = unsafe { std::mem::zeroed() };
+        options.size = std::mem::size_of::<OpenFileName>() as u32;
+        options.owner = owner;
+        options.title = title.as_ptr();
+        options.file = buffer.as_mut_ptr();
+        options.max_file = buffer.len() as u32;
+        options.flags = EXPLORER
+            | ALLOW_MULTISELECT
+            | FILE_MUST_EXIST
+            | NO_DEREFERENCE_LINKS
+            | NO_CHANGE_DIR
+            | DONT_ADD_TO_RECENT;
+        // The dialog fills the caller-owned UTF-16 buffer before returning.
+        if unsafe { GetOpenFileNameW(&mut options) } == 0 {
+            return match unsafe { CommDlgExtendedError() } {
+                0 => Ok(Vec::new()),
+                BUFFER_TOO_SMALL => Err(DomainError::UploadLimitExceeded),
+                _ => Err(DomainError::SourceUnreadable),
+            };
+        }
+        let mut parts = buffer
+            .split(|unit| *unit == 0)
+            .take_while(|part| !part.is_empty());
+        let first = parts.next().ok_or(DomainError::SourceUnreadable)?;
+        let root = PathBuf::from(std::ffi::OsString::from_wide(first));
+        let files: Vec<_> = parts
+            .map(|part| root.join(std::ffi::OsString::from_wide(part)))
+            .collect();
+        Ok(if files.is_empty() { vec![root] } else { files })
+    }
+
+    pub(crate) async fn pick_upload_paths<R: tauri::Runtime>(
+        window: &tauri::WebviewWindow<R>,
+        folder: bool,
+    ) -> Result<Vec<PathBuf>, DomainError> {
+        let owner = window.hwnd().map_err(|_| DomainError::SourceUnreadable)?.0 as usize;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window
+            .run_on_main_thread(move || {
+                let paths = if folder {
+                    Ok(browse(owner as HWND, "选择上传文件夹")
+                        .into_iter()
+                        .collect())
+                } else {
+                    browse_files(owner as HWND)
+                };
+                let _ = tx.send(paths);
+            })
+            .map_err(|_| DomainError::SourceUnreadable)?;
+        rx.await.map_err(|_| DomainError::SourceUnreadable)?
     }
 }

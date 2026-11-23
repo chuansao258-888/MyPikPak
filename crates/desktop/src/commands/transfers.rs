@@ -1,7 +1,11 @@
 use std::time::Instant;
 
-use mypikpak_core::transfers::ControlAction;
-use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::TransferId};
+use mypikpak_core::transfers::{ControlAction, UploadInput, ports::UploadResult};
+use mypikpak_domain::{
+    drive::EntryId,
+    error::DomainError,
+    transfers::{SourceGrantId, TransferId},
+};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
@@ -11,7 +15,9 @@ use crate::{
             ControlResultDto, EnqueueResultDto, PickDirectoryResultDto, RemoveResultDto,
             RevealResultDto, TransferControlInput, TransferEnqueueInput, TransferEventDto,
             TransferPickDirectoryInput, TransferRemoveInput, TransferRevealInput,
-            TransferSnapshotDto, TransferSnapshotInput,
+            TransferSnapshotDto, TransferSnapshotInput, UploadAdmissionDto, UploadCandidateDto,
+            UploadEnqueueInput, UploadPickInput, UploadPickMode, UploadPickResultDto,
+            UploadReconcileInput, UploadReconcileOutcomeDto, UploadReconcileResultDto,
         },
         error::IpcError,
     },
@@ -24,6 +30,113 @@ const SNAPSHOT_OPERATION: &str = "transfer.get_snapshot";
 const SUBSCRIBE_OPERATION: &str = "transfer.subscribe";
 const REMOVE_OPERATION: &str = "transfer.remove";
 const REVEAL_OPERATION: &str = "transfer.reveal";
+
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_pick_upload_sources<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadPickInput,
+) -> Result<UploadPickResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    const OPERATION: &str = "transfer.pick_upload_sources";
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let candidates = state
+            .pick_upload_sources(
+                &input.expected_session_id,
+                matches!(input.mode, UploadPickMode::Folder),
+            )
+            .await?;
+        let cancelled = candidates.is_empty();
+        Ok(UploadPickResultDto {
+            cancelled,
+            candidates: candidates
+                .into_iter()
+                .map(|(candidate, empty)| UploadCandidateDto::new(candidate, empty))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+    .await
+    .map_err(|error| IpcError::transfer(error, OPERATION));
+    state.diag_report(OPERATION, started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_enqueue_upload<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadEnqueueInput,
+) -> Result<UploadAdmissionDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    const OPERATION: &str = "transfer.enqueue_upload";
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state
+            .transfer
+            .enqueue_upload(
+                &input.expected_session_id,
+                UploadInput {
+                    request_id: input.request_id,
+                    grants: input
+                        .source_grant_ids
+                        .into_iter()
+                        .map(SourceGrantId)
+                        .collect(),
+                    target: input.target_folder_id.map(EntryId),
+                },
+            )
+            .await?
+            .try_into()
+    }
+    .await
+    .map_err(|error| IpcError::transfer(error, OPERATION));
+    state.diag_report(OPERATION, started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_reconcile_upload<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadReconcileInput,
+) -> Result<UploadReconcileResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    const OPERATION: &str = "transfer.reconcile_upload";
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let (task, result) = state
+            .transfer
+            .reconcile_upload(&input.expected_session_id, TransferId(input.upload_id))
+            .await?;
+        let (outcome, remote_entry_id) = match result {
+            UploadResult::Confirmed(receipt) => (
+                UploadReconcileOutcomeDto::Confirmed,
+                Some(receipt.remote_entry_id.0),
+            ),
+            UploadResult::Failed { .. } | UploadResult::Absent => {
+                (UploadReconcileOutcomeDto::Failed, None)
+            }
+            UploadResult::Unknown => (UploadReconcileOutcomeDto::Unknown, None),
+        };
+        Ok(UploadReconcileResultDto {
+            upload_id: task.transfer_id.0,
+            state: task.state,
+            remote_entry_id,
+            outcome,
+        })
+    }
+    .await
+    .map_err(|error| IpcError::transfer(error, OPERATION));
+    state.diag_report(OPERATION, started, &result);
+    result
+}
 
 async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
     if expected.trim().is_empty() {

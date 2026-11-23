@@ -1,0 +1,553 @@
+#![allow(dead_code)]
+
+#[path = "../transfer_common.rs"]
+mod transfer_common;
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    },
+};
+
+use mypikpak_core::{
+    capability::{AdapterKind, CapabilityService},
+    drive::DriveService,
+    session::LOGIN_OPERATION,
+    transfers::{
+        ControlAction, ENQUEUE_OPERATION, TransferEvent, TransferService, TransferTaskView,
+        TransferUpdate, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
+        UploadInput,
+        ports::{
+            InsertOutcome, ResolvedUpload, SourceGrants, StorageError, TransferFuture,
+            TransferStore, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadWrite,
+        },
+    },
+};
+use mypikpak_domain::{
+    drive::{EntryCategory, EntryId},
+    error::DomainError,
+    session::AccountScope,
+    transfers::{
+        CommitIntent, FinalFile, OperationId, PrivatePath, SourceFingerprint, SourceGrantId,
+        StagingFile, TransferId, TransferRequestRecord, TransferState, TransferTask,
+        UploadAdmission, UploadCandidate, UploadCandidateKind, UploadReceipt, UploadTaskRecord,
+    },
+};
+use tokio::sync::{mpsc, oneshot};
+use transfer_common::{Fixture, MemStore, TestClock};
+
+#[derive(Default)]
+struct MemoryRows {
+    requests: HashMap<(String, String), (TransferRequestRecord, UploadAdmission)>,
+    tasks: HashMap<TransferId, UploadTaskRecord>,
+}
+
+#[derive(Default)]
+pub struct UploadStore {
+    download: MemStore,
+    uploads: Mutex<MemoryRows>,
+}
+
+macro_rules! downloads {
+    ($(fn $name:ident(&self, $($arg:ident: $type:ty),*) -> $result:ty;)*) => {
+        $(fn $name(&self, $($arg: $type),*) -> Result<$result, StorageError> {
+            self.download.$name($($arg),*)
+        })*
+    };
+}
+
+impl TransferStore for UploadStore {
+    downloads! {
+        fn load_account(&self, account: &str) -> Vec<TransferTask>;
+        fn save_task_state(&self, id: &TransferId, state: TransferState, error: Option<&str>, bytes: Option<u64>) -> ();
+        fn checkpoint_progress(&self, id: &TransferId, bytes: u64) -> ();
+        fn record_staging(&self, id: &TransferId, file: &StagingFile) -> ();
+        fn record_commit_intent(&self, id: &TransferId, intent: &CommitIntent) -> ();
+        fn mark_completed(&self, id: &TransferId, file: &FinalFile) -> ();
+        fn clear_staging(&self, id: &TransferId) -> ();
+        fn clear_commit(&self, id: &TransferId) -> ();
+        fn reset_progress(&self, id: &TransferId) -> ();
+        fn set_source_metadata(&self, id: &TransferId, identity: &str, bytes: u64) -> ();
+        fn mark_removed(&self, id: &TransferId) -> ();
+        fn set_removal_intent(&self, id: &TransferId) -> ();
+        fn clear_intent(&self, id: &TransferId) -> ();
+    }
+
+    fn find_request(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<Option<TransferRequestRecord>, StorageError> {
+        if let Some((header, _)) = self
+            .uploads
+            .lock()
+            .unwrap()
+            .requests
+            .get(&(account.into(), request.into()))
+        {
+            return Ok(Some(header.clone()));
+        }
+        self.download.find_request(account, request)
+    }
+
+    fn insert_request_and_tasks(
+        &self,
+        header: &TransferRequestRecord,
+        tasks: &[TransferTask],
+    ) -> Result<InsertOutcome, StorageError> {
+        if self
+            .uploads
+            .lock()
+            .unwrap()
+            .requests
+            .contains_key(&(header.account_scope.clone(), header.request_id.clone()))
+        {
+            return Ok(InsertOutcome::Conflict);
+        }
+        self.download.insert_request_and_tasks(header, tasks)
+    }
+
+    fn load_uploads(&self, account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        Ok(self
+            .uploads
+            .lock()
+            .unwrap()
+            .tasks
+            .values()
+            .filter(|task| task.account == account)
+            .cloned()
+            .collect())
+    }
+
+    fn replay_upload(&self, account: &str, request: &str) -> Result<UploadAdmission, StorageError> {
+        Ok(
+            self.uploads.lock().unwrap().requests[&(account.into(), request.into())]
+                .1
+                .clone(),
+        )
+    }
+
+    fn admit_upload(
+        &self,
+        header: &TransferRequestRecord,
+        result: &UploadAdmission,
+        tasks: &[UploadTaskRecord],
+    ) -> Result<InsertOutcome, StorageError> {
+        let mut rows = self.uploads.lock().unwrap();
+        rows.requests.insert(
+            (header.account_scope.clone(), header.request_id.clone()),
+            (header.clone(), result.clone()),
+        );
+        rows.tasks.extend(
+            tasks
+                .iter()
+                .map(|task| (task.transfer_id.clone(), task.clone())),
+        );
+        Ok(InsertOutcome::Inserted)
+    }
+
+    fn save_upload(
+        &self,
+        next: &UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+    ) -> Result<(), StorageError> {
+        let mut rows = self.uploads.lock().unwrap();
+        let current = rows
+            .tasks
+            .get_mut(&next.transfer_id)
+            .ok_or(StorageError::Failed)?;
+        if current.state != previous || current.attempt != attempt {
+            return Err(StorageError::Failed);
+        }
+        *current = next.clone();
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct UploadSource {
+    pub resolves: AtomicUsize,
+    pub changed: AtomicBool,
+}
+
+const FILE_SIZE: u64 = 6;
+
+impl SourceGrants for UploadSource {
+    fn resolve(
+        &self,
+        _: &str,
+        grant: &SourceGrantId,
+    ) -> Result<(UploadCandidate, Vec<ResolvedUpload>, u32), DomainError> {
+        self.resolves.fetch_add(1, Relaxed);
+        let (files, size, folder, empty) = match grant.0.as_str() {
+            "denied" => return Err(DomainError::SourceUnreadable),
+            "large" => (1, 1_u64 << 45, false, 0),
+            "empty" => (0, 0, true, 1),
+            "directory" => (2, FILE_SIZE, true, 1),
+            _ => (1, FILE_SIZE, false, 0),
+        };
+        Ok((
+            UploadCandidate {
+                source_grant_id: grant.clone(),
+                kind: if folder {
+                    UploadCandidateKind::Directory
+                } else {
+                    UploadCandidateKind::File
+                },
+                display_name: if folder {
+                    "folder".into()
+                } else {
+                    "same.bin".into()
+                },
+                relative_dir: String::new(),
+                file_count: files,
+                total_bytes: size * u64::from(files),
+            },
+            (0..files)
+                .map(|index| ResolvedUpload {
+                    path: PrivatePath(format!("private-{}-{index}", grant.0)),
+                    fingerprint: SourceFingerprint {
+                        size_bytes: size,
+                        modified_at_unix_ms: 1,
+                        identity: Some("identity".into()),
+                        content_hash: None,
+                    },
+                    name: "same.bin".into(),
+                    relative_dir: if folder {
+                        format!("folder/branch{index}")
+                    } else {
+                        String::new()
+                    },
+                })
+                .collect(),
+            empty,
+        ))
+    }
+    fn consume(&self, _: &str, _: &[SourceGrantId]) {}
+    fn fingerprint<'a>(&'a self, _: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint> {
+        Box::pin(async move {
+            Ok(SourceFingerprint {
+                size_bytes: FILE_SIZE,
+                modified_at_unix_ms: if self.changed.load(Relaxed) { 2 } else { 1 },
+                identity: Some("identity".into()),
+                content_hash: None,
+            })
+        })
+    }
+    fn hash<'a>(&'a self, _: &'a PrivatePath) -> TransferFuture<'a, String> {
+        Box::pin(async { Ok("synthetic-hash".into()) })
+    }
+    fn read<'a>(
+        &'a self,
+        _: &'a PrivatePath,
+        offset: u64,
+        len: usize,
+    ) -> TransferFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            Ok((offset..offset + len as u64)
+                .map(|byte| byte as u8)
+                .collect())
+        })
+    }
+}
+
+type Gate = (oneshot::Sender<()>, oneshot::Receiver<()>);
+type PartResponse = (String, u64, Option<UploadReceipt>);
+
+pub struct UploadPeer {
+    pub plan: UploadPlan,
+    pub lost: AtomicBool,
+    pub report_unknown: AtomicBool,
+    pub reject_part: Mutex<Option<DomainError>>,
+    pub probes: AtomicUsize,
+    pub submissions: AtomicUsize,
+    pub reconciles: AtomicUsize,
+    pub offsets: Mutex<Vec<u64>>,
+    pub operations: Mutex<Vec<OperationId>>,
+    gate: Mutex<Option<Gate>>,
+}
+
+impl UploadPeer {
+    fn new(plan: UploadPlan) -> Self {
+        Self {
+            plan,
+            lost: AtomicBool::new(false),
+            report_unknown: AtomicBool::new(false),
+            reject_part: Mutex::new(None),
+            probes: AtomicUsize::new(0),
+            submissions: AtomicUsize::new(0),
+            reconciles: AtomicUsize::new(0),
+            offsets: Mutex::default(),
+            operations: Mutex::default(),
+            gate: Mutex::default(),
+        }
+    }
+
+    pub fn gate_part(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (enter, entered) = oneshot::channel();
+        let (release, wait) = oneshot::channel();
+        *self.gate.lock().unwrap() = Some((enter, wait));
+        (entered, release)
+    }
+
+    fn finish(&self, request: &UploadWrite<'_>) -> Result<UploadReceipt, DomainError> {
+        self.submissions.fetch_add(1, Relaxed);
+        self.operations
+            .lock()
+            .unwrap()
+            .push(request.operation.clone());
+        if self.lost.load(Relaxed) {
+            return Err(DomainError::OutcomeUnknown);
+        }
+        Ok(receipt(request.operation))
+    }
+}
+
+fn receipt(operation: &OperationId) -> UploadReceipt {
+    UploadReceipt {
+        remote_entry_id: EntryId(operation.0.clone()),
+        final_name: "remote.bin".into(),
+    }
+}
+
+impl UploadRemote for UploadPeer {
+    fn probe_instant<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadPlan> {
+        Box::pin(async move {
+            assert_eq!(write.hash, "synthetic-hash");
+            self.probes.fetch_add(1, Relaxed);
+            Ok(self.plan)
+        })
+    }
+    fn commit_instant<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(async move { self.finish(write) })
+    }
+    fn upload_whole<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+        bytes: Vec<u8>,
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(async move {
+            assert_eq!(bytes, [0, 1, 2, 3, 4, 5]);
+            self.finish(write)
+        })
+    }
+    fn upload_part<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+        part: UploadPart<'a>,
+    ) -> TransferFuture<'a, PartResponse> {
+        Box::pin(async move {
+            self.offsets.lock().unwrap().push(part.offset);
+            let gate = self.gate.lock().unwrap().take();
+            if let Some((enter, wait)) = gate {
+                let _ = enter.send(());
+                let _ = wait.await;
+            }
+            if part.offset > 0 {
+                assert_eq!(part.session, Some("remote-checkpoint"));
+                if let Some(error) = self.reject_part.lock().unwrap().take() {
+                    return Err(error);
+                }
+            }
+            let next = part.offset + part.bytes.len() as u64;
+            Ok((
+                "remote-checkpoint".into(),
+                next,
+                if part.last {
+                    Some(self.finish(write)?)
+                } else {
+                    None
+                },
+            ))
+        })
+    }
+    fn get_upload_result<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(async move {
+            self.reconciles.fetch_add(1, Relaxed);
+            let operations = self.operations.lock().unwrap();
+            Ok(if self.report_unknown.load(Relaxed) {
+                UploadResult::Unknown
+            } else if operations.contains(operation) {
+                UploadResult::Confirmed(receipt(operation))
+            } else {
+                UploadResult::Absent
+            })
+        })
+    }
+}
+
+pub struct UploadFixture {
+    fixture: Fixture,
+    pub sid: String,
+    pub store: Arc<UploadStore>,
+    pub provider: Arc<UploadPeer>,
+    pub source: Arc<UploadSource>,
+    pub service: Arc<TransferService>,
+}
+
+impl UploadFixture {
+    pub async fn new(plan: UploadPlan) -> Self {
+        let fixture = Fixture::build(true, true, TestClock::auto(), 0);
+        let sid = fixture.login("synthetic-a").await;
+        let store = Arc::new(UploadStore::default());
+        let provider = Arc::new(UploadPeer::new(plan));
+        let source = Arc::new(UploadSource::default());
+        let service = Self::service(&fixture, store.clone(), provider.clone(), source.clone());
+        Self {
+            fixture,
+            sid,
+            store,
+            provider,
+            source,
+            service,
+        }
+    }
+
+    fn service(
+        fixture: &Fixture,
+        store: Arc<UploadStore>,
+        remote: Arc<UploadPeer>,
+        source: Arc<UploadSource>,
+    ) -> Arc<TransferService> {
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../specs/providers/pikpak/catalog.json"),
+                &[
+                    (LOGIN_OPERATION, AdapterKind::Fake),
+                    (ENQUEUE_OPERATION, AdapterKind::Fake),
+                    (UPLOAD_ENQUEUE_OPERATION, AdapterKind::Fake),
+                    (UPLOAD_RESULT_OPERATION, AdapterKind::Fake),
+                    ("transfer.upload.probe", AdapterKind::Fake),
+                    ("transfer.upload.put", AdapterKind::Fake),
+                    ("transfer.upload.complete", AdapterKind::Fake),
+                ],
+            )
+            .unwrap(),
+        );
+        let drive = Arc::new(DriveService::new(
+            capability.clone(),
+            fixture.session.clone(),
+            None,
+        ));
+        TransferService::with_uploads(
+            capability,
+            fixture.session.clone(),
+            Some(fixture.remote.clone()),
+            Some(store),
+            Arc::new(fixture.fs.clone()),
+            fixture.clock.clone(),
+            0,
+            Some(UploadAssembly {
+                source,
+                remote,
+                drive,
+            }),
+        )
+    }
+
+    pub fn reopen(&mut self) {
+        self.service = Self::service(
+            &self.fixture,
+            self.store.clone(),
+            self.provider.clone(),
+            self.source.clone(),
+        );
+    }
+
+    pub async fn admit(
+        &self,
+        request_id: &str,
+        ids: &[&str],
+    ) -> Result<UploadAdmission, DomainError> {
+        self.service
+            .enqueue_upload(
+                &self.sid,
+                UploadInput {
+                    request_id: request_id.into(),
+                    grants: ids.iter().map(|id| SourceGrantId((*id).into())).collect(),
+                    target: None,
+                },
+            )
+            .await
+    }
+
+    pub async fn download(&self, request: &str) -> Result<TransferId, DomainError> {
+        self.fixture
+            .remote
+            .add_file("local-test", "file.bin", EntryCategory::Other, 128);
+        let result = self
+            .service
+            .enqueue_download(
+                &self.sid,
+                request,
+                vec![EntryId("local-test".into())],
+                self.fixture.destination(),
+            )
+            .await?;
+        Ok(result.accepted_transfer_ids[0].clone())
+    }
+
+    pub fn gate_download(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        self.fixture.remote.gate_first_chunk()
+    }
+
+    pub async fn control(&self, id: &TransferId, action: ControlAction) -> u64 {
+        self.service
+            .control(&self.sid, action, vec![id.clone()])
+            .await
+            .unwrap()
+            .skipped_count
+    }
+
+    pub async fn subscribe(&self) -> mpsc::Receiver<TransferEvent> {
+        self.service.subscribe(&self.sid).await.unwrap()
+    }
+}
+
+pub fn id(result: &UploadAdmission) -> TransferId {
+    TransferId(result.items[0].upload_id.as_ref().unwrap().0.clone())
+}
+
+pub async fn wait_state(
+    events: &mut mpsc::Receiver<TransferEvent>,
+    task_id: &TransferId,
+    state: TransferState,
+) -> TransferTaskView {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let result = match events.recv().await.expect("open projection") {
+                TransferEvent::Snapshot(snapshot) => snapshot
+                    .tasks
+                    .into_iter()
+                    .find(|task| &task.transfer_id == task_id && task.state == state),
+                TransferEvent::Delta {
+                    update: TransferUpdate::Task(task),
+                    ..
+                } if &task.transfer_id == task_id && task.state == state => Some(task),
+                _ => None,
+            };
+            if let Some(result) = result {
+                return result;
+            }
+        }
+    })
+    .await
+    .expect("task did not reach expected state")
+}

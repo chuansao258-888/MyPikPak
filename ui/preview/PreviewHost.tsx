@@ -31,6 +31,8 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m4-writes",
   "m4-scope-change",
   "m4-create-load-fail",
+  "m5a-uploads",
+  "m5a-upload-recovery",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -149,6 +151,7 @@ export function PreviewHost() {
         sessionPort={ports.sessionPort}
         drivePort={ports.drivePort}
         transferPort={ports.transferPort}
+        uploadPort={ports.uploadPort}
         canDownload={ports.canDownload}
         trashPort={ports.trashPort}
         canListTrash={Boolean(ports.trashPort)}
@@ -193,6 +196,8 @@ export function PreviewHost() {
               <option value="m4-writes">文件操作与回收站</option>
               <option value="m4-scope-change">回收站确认期间范围变化</option>
               <option value="m4-create-load-fail">新目录首次读取失败</option>
+              <option value="m5a-uploads">本地上传与确认草稿</option>
+              <option value="m5a-upload-recovery">上传失败恢复与核对</option>
             </select>
           </label>
           <label className="mp-preview-toggle">

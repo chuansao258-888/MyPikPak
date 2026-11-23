@@ -1,18 +1,372 @@
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
 };
 
-use mypikpak_core::transfers::ports::{Clock, TransferFuture, TransferRemote};
+use mypikpak_core::transfers::{
+    ports::{
+        Clock, TransferFuture, TransferRemote, UploadPart, UploadPlan, UploadRemote, UploadResult,
+        UploadWrite,
+    },
+    state::{MAX_CANDIDATE_ATTEMPTS, candidate_name},
+};
 use mypikpak_domain::{
     drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
     error::DomainError,
     session::AccountScope,
     transfers::{
         ChunkFuture, ChunkSource, DownloadSource, DownloadSourceKind, DownloadSourceToken,
-        DownloadStream, FolderPage,
+        DownloadStream, FolderPage, OperationId, UploadReceipt,
     },
 };
+
+use crate::drive::{Node, Tree};
+
+const UPLOADS: &str = include_str!("../../../specs/fixtures/transfers/uploads.tsv");
+const PART_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UploadScenario {
+    InstantHit,
+    InstantMissWhole,
+    InstantMissParts,
+    PartFailOnce,
+    CheckpointRejected,
+    SourceChangedBeforePart,
+    LostReceiptInstant,
+    LostReceiptFinal,
+    ReconcileConfirmed,
+    ReconcileUnknown,
+    #[default]
+    Normal,
+}
+
+impl UploadScenario {
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "instant-hit" => Self::InstantHit,
+            "instant-miss-whole" => Self::InstantMissWhole,
+            "instant-miss-parts" => Self::InstantMissParts,
+            "part-fail-once" => Self::PartFailOnce,
+            "checkpoint-rejected" => Self::CheckpointRejected,
+            "source-changed" => Self::SourceChangedBeforePart,
+            "lost-receipt-instant" => Self::LostReceiptInstant,
+            "lost-receipt-final" => Self::LostReceiptFinal,
+            "reconcile-confirmed" => Self::ReconcileConfirmed,
+            "reconcile-unknown" => Self::ReconcileUnknown,
+            _ => Self::Normal,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::InstantHit => "instant-hit",
+            Self::InstantMissWhole => "instant-miss-whole",
+            Self::InstantMissParts => "instant-miss-parts",
+            Self::PartFailOnce => "part-fail-once",
+            Self::CheckpointRejected => "checkpoint-rejected",
+            Self::SourceChangedBeforePart => "source-changed",
+            Self::LostReceiptInstant => "lost-receipt-instant",
+            Self::LostReceiptFinal => "lost-receipt-final",
+            Self::ReconcileConfirmed => "reconcile-confirmed",
+            Self::ReconcileUnknown => "reconcile-unknown",
+            Self::Normal => "normal",
+        }
+    }
+}
+
+type UploadKey = (String, String);
+type UploadPartReply = (String, u64, Option<UploadReceipt>);
+
+#[derive(Default)]
+struct FakeUploadState {
+    receipts: std::collections::HashMap<UploadKey, UploadReceipt>,
+    offsets: std::collections::HashMap<UploadKey, u64>,
+    roots: std::collections::HashMap<UploadKey, String>,
+}
+
+pub struct FakeUpload {
+    scenario: UploadScenario,
+    tree: Arc<Mutex<Tree>>,
+    state: Mutex<FakeUploadState>,
+    part_failed: AtomicBool,
+    checkpoint_rejected: AtomicBool,
+    probes: AtomicUsize,
+    parts: AtomicUsize,
+    submissions: AtomicUsize,
+    reconciles: AtomicUsize,
+}
+
+impl FakeUpload {
+    pub fn new(tree: Arc<Mutex<Tree>>, scenario: UploadScenario) -> Self {
+        Self {
+            scenario,
+            tree,
+            state: Mutex::default(),
+            part_failed: AtomicBool::new(false),
+            checkpoint_rejected: AtomicBool::new(false),
+            probes: AtomicUsize::new(0),
+            parts: AtomicUsize::new(0),
+            submissions: AtomicUsize::new(0),
+            reconciles: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn counts(&self) -> (usize, usize, usize, usize) {
+        (
+            self.probes.load(Relaxed),
+            self.parts.load(Relaxed),
+            self.submissions.load(Relaxed),
+            self.reconciles.load(Relaxed),
+        )
+    }
+
+    fn complete(
+        &self,
+        state: &mut FakeUploadState,
+        account: &str,
+        request: &UploadWrite<'_>,
+    ) -> Result<UploadReceipt, DomainError> {
+        self.submissions.fetch_add(1, Relaxed);
+        let key = (account.to_string(), request.operation.0.clone());
+        if let Some(receipt) = state.receipts.get(&key) {
+            return Ok(receipt.clone());
+        }
+        let mut tree = self.tree.lock().unwrap();
+        let original = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
+        let mut entries = original.clone();
+        let root_key = (account.to_string(), request.target.folder_group.clone());
+        let mut new_root = None;
+        let mut parent = request.target.folder.as_ref().map(|id| id.0.clone());
+        if parent.as_ref().is_some_and(|id| {
+            entries
+                .get(id)
+                .is_none_or(|node| node.entry.kind != EntryKind::Folder)
+        }) {
+            return Err(DomainError::DriveNotFound);
+        }
+        for (depth, segment) in request
+            .target
+            .relative_dir
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .enumerate()
+        {
+            if depth == 0
+                && let Some(root) = state
+                    .roots
+                    .get(&root_key)
+                    .filter(|id| entries.contains_key(*id))
+            {
+                parent = Some(root.clone());
+                continue;
+            }
+            let existing = entries.values().find(|node| {
+                node.parent == parent && node.entry.name.eq_ignore_ascii_case(segment)
+            });
+            if let Some(node) =
+                existing.filter(|node| depth > 0 && node.entry.kind == EntryKind::Folder)
+            {
+                parent = Some(node.entry.id.0.clone());
+                continue;
+            }
+            let name = available_name(&entries, &parent, segment)?;
+            let id = format!("folder-{}-{depth}", request.operation.0);
+            entries.insert(
+                id.clone(),
+                Node {
+                    parent,
+                    entry: DriveEntry {
+                        id: EntryId(id.clone()),
+                        name,
+                        kind: EntryKind::Folder,
+                        category: EntryCategory::Folder,
+                        size_bytes: None,
+                        modified_at: None,
+                        starred: false,
+                    },
+                },
+            );
+            if depth == 0 {
+                new_root = Some(id.clone());
+            }
+            parent = Some(id);
+        }
+        let name = available_name(&entries, &parent, &request.target.name)?;
+        let id = EntryId(request.operation.0.clone());
+        entries.insert(
+            id.0.clone(),
+            Node {
+                parent,
+                entry: DriveEntry {
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: EntryKind::File,
+                    category: EntryCategory::Other,
+                    size_bytes: Some(request.size),
+                    modified_at: None,
+                    starred: false,
+                },
+            },
+        );
+        let receipt = UploadReceipt {
+            remote_entry_id: id,
+            final_name: name,
+        };
+        *original = entries;
+        if let Some(root) = new_root {
+            state.roots.insert(root_key, root);
+        }
+        state.receipts.insert(key, receipt.clone());
+        if matches!(
+            self.scenario,
+            UploadScenario::LostReceiptInstant
+                | UploadScenario::LostReceiptFinal
+                | UploadScenario::ReconcileConfirmed
+                | UploadScenario::ReconcileUnknown
+        ) {
+            return Err(DomainError::OutcomeUnknown);
+        }
+        Ok(receipt)
+    }
+}
+
+fn available_name(
+    entries: &std::collections::HashMap<String, Node>,
+    parent: &Option<String>,
+    original: &str,
+) -> Result<String, DomainError> {
+    (0..=MAX_CANDIDATE_ATTEMPTS)
+        .map(|index| candidate_name(original, index))
+        .find(|name| {
+            !entries
+                .values()
+                .any(|node| &node.parent == parent && node.entry.name.eq_ignore_ascii_case(name))
+        })
+        .ok_or(DomainError::FileFailed)
+}
+
+impl UploadRemote for FakeUpload {
+    fn probe_instant<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadPlan> {
+        Box::pin(async move {
+            self.probes.fetch_add(1, Relaxed);
+            if request.hash.len() != 16
+                || !request.hash.bytes().all(|digit| digit.is_ascii_hexdigit())
+            {
+                return Err(DomainError::InvalidInput);
+            }
+            let plan = UPLOADS
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .find_map(|(name, plan)| (name == self.scenario.name()).then_some(plan));
+            Ok(match plan {
+                Some("instant") => UploadPlan::InstantHit,
+                _ if request.size == 0 => UploadPlan::Whole,
+                Some("parts") => UploadPlan::Parts {
+                    part_bytes: PART_BYTES,
+                },
+                Some("whole") if request.size <= 8 * 1024 * 1024 => UploadPlan::Whole,
+                _ if request.size <= PART_BYTES as u64 => UploadPlan::Whole,
+                _ => UploadPlan::Parts {
+                    part_bytes: PART_BYTES,
+                },
+            })
+        })
+    }
+
+    fn commit_instant<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(async move { self.complete(&mut self.state.lock().unwrap(), account, request) })
+    }
+
+    fn upload_whole<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        bytes: Vec<u8>,
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(async move {
+            if bytes.len() as u64 != request.size {
+                return Err(DomainError::InvalidInput);
+            }
+            let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
+                (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+            });
+            if format!("{hash:016x}") != request.hash {
+                return Err(DomainError::SourceChanged);
+            }
+            self.complete(&mut self.state.lock().unwrap(), account, request)
+        })
+    }
+
+    fn upload_part<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        part: UploadPart<'a>,
+    ) -> TransferFuture<'a, UploadPartReply> {
+        Box::pin(async move {
+            self.parts.fetch_add(1, Relaxed);
+            let mut state = self.state.lock().unwrap();
+            let key = (account.clone(), request.operation.0.clone());
+            let session = format!("synthetic-parts:{}", request.operation.0);
+            if part.offset > 0 {
+                if part.session != Some(session.as_str())
+                    || state.offsets.get(&key) != Some(&part.offset)
+                    || (self.scenario == UploadScenario::CheckpointRejected
+                        && !self.checkpoint_rejected.swap(true, Relaxed))
+                {
+                    return Err(DomainError::CheckpointRejected);
+                }
+                if self.scenario == UploadScenario::PartFailOnce
+                    && !self.part_failed.swap(true, Relaxed)
+                {
+                    return Err(DomainError::NetworkFailed);
+                }
+            }
+            let next = part
+                .offset
+                .checked_add(part.bytes.len() as u64)
+                .ok_or(DomainError::InvalidInput)?;
+            if part.bytes.is_empty() || next > request.size || part.last != (next == request.size) {
+                return Err(DomainError::InvalidInput);
+            }
+            if part.last {
+                state.offsets.remove(&key);
+                let receipt = self.complete(&mut state, account, request)?;
+                return Ok((session, next, Some(receipt)));
+            }
+            state.offsets.insert(key, next);
+            Ok((session, next, None))
+        })
+    }
+
+    fn get_upload_result<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(async move {
+            self.reconciles.fetch_add(1, Relaxed);
+            let state = self.state.lock().unwrap();
+            let receipt = state.receipts.get(&(account.clone(), operation.0.clone()));
+            Ok(match receipt {
+                Some(_) if self.scenario == UploadScenario::ReconcileUnknown => {
+                    UploadResult::Unknown
+                }
+                Some(receipt) => UploadResult::Confirmed(receipt.clone()),
+                None => UploadResult::Absent,
+            })
+        })
+    }
+}
 
 const DOWNLOADS: &str = include_str!("../../../specs/fixtures/transfers/downloads.tsv");
 const TREE: &str = include_str!("../../../specs/fixtures/drive/entries.tsv");
@@ -397,6 +751,151 @@ mod tests {
         (0..len)
             .map(|index| (((offset + index) * 31 + 7) % 256) as u8)
             .collect()
+    }
+
+    #[test]
+    fn upload_fixture_names_round_trip_and_unknown_names_stay_normal() {
+        let names = UPLOADS
+            .lines()
+            .filter_map(|line| line.split_once('\t').map(|(name, _)| name))
+            .collect::<Vec<_>>();
+        assert_eq!(names.len(), 10);
+        for name in names {
+            assert_eq!(UploadScenario::parse(name).name(), name);
+        }
+        assert_eq!(UploadScenario::parse("missing").name(), "normal");
+    }
+
+    #[tokio::test]
+    async fn upload_probe_plans_and_counters_are_deterministic() {
+        use mypikpak_core::transfers::ports::{UploadTarget, UploadWrite};
+
+        let api = FakeUpload::new(
+            crate::drive::FakeDrive::new_shared_tree(),
+            UploadScenario::InstantHit,
+        );
+        let account = "synthetic-a".to_string();
+        let operation = OperationId("synthetic-operation".into());
+        let target = UploadTarget {
+            folder: None,
+            folder_group: "synthetic".into(),
+            relative_dir: String::new(),
+            name: "sample.bin".into(),
+        };
+        let request = UploadWrite {
+            operation: &operation,
+            target: &target,
+            size: 16,
+            hash: "0123456789abcdef",
+        };
+        assert_eq!(api.counts(), (0, 0, 0, 0));
+        assert!(matches!(
+            api.probe_instant(&account, &request).await.unwrap(),
+            UploadPlan::InstantHit
+        ));
+        assert_eq!(api.counts(), (1, 0, 0, 0));
+        assert!(matches!(
+            api.probe_instant(&account, &request).await.unwrap(),
+            UploadPlan::InstantHit
+        ));
+        assert_eq!(api.counts(), (2, 0, 0, 0));
+        let invalid = UploadWrite {
+            hash: "not-a-hash",
+            ..request
+        };
+        assert_eq!(
+            api.probe_instant(&account, &invalid).await.err(),
+            Some(DomainError::InvalidInput)
+        );
+        assert_eq!(api.counts(), (3, 0, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn upload_creates_relative_folders_and_numbers_conflicting_names() {
+        use mypikpak_core::transfers::ports::{UploadTarget, UploadWrite};
+
+        fn digest(bytes: &[u8]) -> String {
+            let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
+                (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+            });
+            format!("{hash:016x}")
+        }
+
+        let api = FakeUpload::new(
+            crate::drive::FakeDrive::new_shared_tree(),
+            UploadScenario::InstantMissWhole,
+        );
+        let account = "synthetic-a".to_string();
+        let bytes = b"same".to_vec();
+        let hash = digest(&bytes);
+        let target = UploadTarget {
+            folder: None,
+            folder_group: "batch".into(),
+            relative_dir: "Album/2026".into(),
+            name: "same.txt".into(),
+        };
+        let first = OperationId("upload-one".into());
+        let receipt = api
+            .upload_whole(
+                &account,
+                &UploadWrite {
+                    operation: &first,
+                    target: &target,
+                    size: 4,
+                    hash: &hash,
+                },
+                bytes.clone(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(receipt.final_name, "same.txt");
+
+        let second = OperationId("upload-two".into());
+        let receipt = api
+            .upload_whole(
+                &account,
+                &UploadWrite {
+                    operation: &second,
+                    target: &target,
+                    size: 4,
+                    hash: &hash,
+                },
+                bytes,
+            )
+            .await
+            .unwrap();
+        assert_eq!(receipt.final_name, "same(1).txt");
+
+        let tree = api.tree.lock().unwrap();
+        let nodes = tree.get(&account).unwrap();
+        let album = nodes
+            .values()
+            .find(|node| node.entry.name == "Album")
+            .unwrap();
+        let year = nodes
+            .values()
+            .find(|node| {
+                node.parent.as_deref() == Some(album.entry.id.0.as_str())
+                    && node.entry.name == "2026"
+            })
+            .unwrap();
+        assert_eq!(
+            nodes
+                .values()
+                .filter(|node| node.entry.name == "Album")
+                .count(),
+            1
+        );
+        assert_eq!(
+            nodes
+                .values()
+                .filter(|node| {
+                    node.parent.as_deref() == Some(year.entry.id.0.as_str())
+                        && node.entry.kind == EntryKind::File
+                })
+                .count(),
+            2
+        );
     }
 
     #[tokio::test]

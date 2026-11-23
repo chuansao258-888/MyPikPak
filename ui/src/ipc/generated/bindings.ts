@@ -39,6 +39,9 @@ export const commands = {
 	sessionSubscribe: (onEvent: Channel<SessionEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_subscribe", { onEvent }, options),
 	transferPickDirectory: (input: TransferPickDirectoryInput, options?: InvokeOptions) => __TAURI_INVOKE<PickDirectoryResultDto>("transfer_pick_directory", { input }, options),
 	transferEnqueueDownload: (input: TransferEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<EnqueueResultDto_Serialize>("transfer_enqueue_download", { input }, options),
+	transferPickUploadSources: (input: UploadPickInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadPickResultDto>("transfer_pick_upload_sources", { input }, options),
+	transferEnqueueUpload: (input: UploadEnqueueInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UploadAdmissionDto_Serialize>("transfer_enqueue_upload", { input }, options),
+	transferReconcileUpload: (input: UploadReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadReconcileResultDto_Serialize>("transfer_reconcile_upload", { input }, options),
 	transferGetSnapshot: (input: TransferSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<TransferSnapshotDto_Serialize>("transfer_get_snapshot", { input }, options),
 	transferSubscribe: (input: TransferSnapshotInput, onEvent: Channel<TransferEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("transfer_subscribe", { input, onEvent }, options),
 	transferPause: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_pause", { input }, options),
@@ -758,6 +761,12 @@ export type TransferEventDto_Deserialize = { kind: "snapshot"; sessionId: string
 
 export type TransferEventDto_Serialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Serialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Serialize } | { kind: "resync_required"; sessionId: string; revision: number };
 
+/**
+ *  The queue has one state machine for local downloads and uploads.  The
+ *  direction is deliberately a value on the task rather than a second queue.
+ */
+export type TransferKind = "download" | "upload";
+
 export type TransferPickDirectoryInput = {
 	expectedSessionId: string,
 	pick: boolean,
@@ -798,6 +807,9 @@ export type TransferTaskDto = TransferTaskDto_Serialize | TransferTaskDto_Deseri
 
 export type TransferTaskDto_Deserialize = {
 	transferId: string,
+	queueKind: TransferKind,
+	targetFolderId?: string | null,
+	sourceReverifyRequired: boolean,
 	sourceEntryId: string,
 	name: string,
 	category: EntryCategory,
@@ -813,6 +825,9 @@ export type TransferTaskDto_Deserialize = {
 
 export type TransferTaskDto_Serialize = {
 	transferId: string,
+	queueKind: TransferKind,
+	targetFolderId: string | null,
+	sourceReverifyRequired: boolean,
 	sourceEntryId: string,
 	name: string,
 	category: EntryCategory,
@@ -945,4 +960,103 @@ export type TrashRestoreResultDto_Serialize = { status: "restored"; results: Bat
 export type TrashTokenInputDto = {
 	confirmationToken: string,
 	expectedSessionId: string,
+};
+
+export type UploadAdmissionDto = UploadAdmissionDto_Serialize | UploadAdmissionDto_Deserialize;
+
+export type UploadAdmissionDto_Deserialize = {
+	requestId: string,
+	items: UploadAdmissionItemDto_Deserialize[],
+	acceptedCount: number,
+	rejectedCount: number,
+	expandedFileCount: number,
+	emptyDirectoryCount: number,
+};
+
+export type UploadAdmissionDto_Serialize = {
+	requestId: string,
+	items: UploadAdmissionItemDto_Serialize[],
+	acceptedCount: number,
+	rejectedCount: number,
+	expandedFileCount: number,
+	emptyDirectoryCount: number,
+};
+
+export type UploadAdmissionItemDto = UploadAdmissionItemDto_Serialize | UploadAdmissionItemDto_Deserialize;
+
+export type UploadAdmissionItemDto_Deserialize = {
+	candidate: UploadCandidateDto,
+	uploadId?: string | null,
+	errorCode?: string | null,
+	emptyDirectory: boolean,
+};
+
+export type UploadAdmissionItemDto_Serialize = {
+	candidate: UploadCandidateDto,
+	uploadId: string | null,
+	errorCode: string | null,
+	emptyDirectory: boolean,
+};
+
+export type UploadCandidateDto = {
+	sourceGrantId: string,
+	kind: UploadCandidateKindDto,
+	displayName: string,
+	relativeDir: string,
+	fileCount: number,
+	emptyDirectoryCount: number,
+	totalBytes: number,
+};
+
+export type UploadCandidateKindDto = "file" | "directory";
+
+export type UploadEnqueueInput = UploadEnqueueInput_Serialize | UploadEnqueueInput_Deserialize;
+
+export type UploadEnqueueInput_Deserialize = {
+	expectedSessionId: string,
+	requestId: string,
+	sourceGrantIds: string[],
+	targetFolderId: string | null,
+};
+
+export type UploadEnqueueInput_Serialize = {
+	expectedSessionId: string,
+	requestId: string,
+	sourceGrantIds: string[],
+	targetFolderId: string | null,
+};
+
+export type UploadPickInput = {
+	expectedSessionId: string,
+	mode: UploadPickMode,
+};
+
+export type UploadPickMode = "files" | "folder";
+
+export type UploadPickResultDto = {
+	cancelled: boolean,
+	candidates: UploadCandidateDto[],
+};
+
+export type UploadReconcileInput = {
+	expectedSessionId: string,
+	uploadId: string,
+};
+
+export type UploadReconcileOutcomeDto = "confirmed" | "unknown" | "failed";
+
+export type UploadReconcileResultDto = UploadReconcileResultDto_Serialize | UploadReconcileResultDto_Deserialize;
+
+export type UploadReconcileResultDto_Deserialize = {
+	uploadId: string,
+	state: TransferState,
+	remoteEntryId?: string | null,
+	outcome: UploadReconcileOutcomeDto,
+};
+
+export type UploadReconcileResultDto_Serialize = {
+	uploadId: string,
+	state: TransferState,
+	remoteEntryId: string | null,
+	outcome: UploadReconcileOutcomeDto,
 };

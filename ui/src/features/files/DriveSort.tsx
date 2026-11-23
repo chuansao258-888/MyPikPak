@@ -13,13 +13,14 @@ const SORTS: [DriveSortField, DriveSortDirection, string][] = [
   ["sizeBytes", "asc", "大小（从小到大）"],
 ];
 
-export function DriveSort({ compact, query, onChange, onCreate }: {
+export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
   compact: boolean;
   onCreate?: () => void;
+  onUpload?: (mode: "files" | "folder") => void;
   query: DriveQueryOptions;
   onChange: (query: Partial<DriveQueryOptions>) => void;
 }) {
-  const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; level: "more" | "sort" } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; level: "more" | "sort" | "upload" } | null>(null);
   const anchorBox = menu?.anchor.getBoundingClientRect();
   const cutout = menu?.level === "sort"
     ? menu.anchor.closest(".mp-shell")?.querySelector(".mp-content-header")?.getBoundingClientRect()
@@ -40,10 +41,12 @@ export function DriveSort({ compact, query, onChange, onCreate }: {
       {compact ? <Icon name="ellipsis" /> : <><span>{title}</span><Icon name="chevron-right" size={14} /></>}
     </button>
     {menu && anchorBox ? (
-      <DriveMenu className={menu.level === "more" ? "mp-more-popover" : "mp-sort-popover"}
-        anchor={menu.anchor} label={menu.level === "more" ? zhCN.files.more : "排序方式"}
+      <DriveMenu className={menu.level === "sort" ? "mp-sort-popover" : "mp-more-popover"}
+        anchor={menu.anchor}
+        label={menu.level === "more" ? zhCN.files.more
+          : menu.level === "upload" ? zhCN.uploads.title : "排序方式"}
         position={{
-          left: compact ? Math.max(8, anchorBox.right - (menu.level === "more" ? 160 : 248)) : anchorBox.left,
+          left: compact ? Math.max(8, anchorBox.right - (menu.level === "sort" ? 248 : 160)) : anchorBox.left,
           top: anchorBox.bottom + 7,
         }} cutout={cutout} onClose={close}>
         {menu.level === "more" ? <>
@@ -53,9 +56,22 @@ export function DriveSort({ compact, query, onChange, onCreate }: {
               {zhCN.files.newFolder}
             </button>
           ) : null}
+          {onUpload ? (
+            <button type="button" role="menuitem" onClick={() => setMenu({ ...menu, level: "upload" })}>
+              {zhCN.uploads.toolbar}
+            </button>
+          ) : null}
           <button type="button" role="menuitem" onClick={() => setMenu({ ...menu, level: "sort" })}>
             {zhCN.files.sort}
           </button>
+        </> : menu.level === "upload" && onUpload ? <>
+          {(["files", "folder"] as const).map((mode) => (
+            <button key={mode} type="button" role="menuitem"
+              onClick={() => { close(true); onUpload(mode); }}>
+              <Icon name={mode === "files" ? "doc" : "folder"} size={16} />
+              {zhCN.uploads.pick[mode]}
+            </button>
+          ))}
         </> : <>
           <div className="mp-sort-heading">排序方式</div>
           {SORTS.map(([sortField, sortDirection, label]) => (

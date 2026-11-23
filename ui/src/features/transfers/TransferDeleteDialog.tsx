@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Checkbox, Icon, InlineNotice } from "../../components";
+import { Button, Checkbox, Dialog, Icon, InlineNotice } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "./reducer";
 import type { TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "./types";
@@ -28,6 +28,7 @@ export function TransferDeleteDialog({
   const closeButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const cancelledActive = useRef(false);
+  const uploadOnly = tasks.every((task) => task.queueKind === "upload");
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TransferPortError | null>(null);
@@ -138,6 +139,28 @@ export function TransferDeleteDialog({
       ? zhCN.transfers.removeDialog.removeAndFiles
       : zhCN.transfers.removeDialog.removeOnly;
   const closeLabel = mode === "cancel" ? zhCN.transfers.cancelDialog.close : zhCN.transfers.removeDialog.close;
+
+  if (uploadOnly) {
+    return (
+      <Dialog open closeDisabled={busy} labelledBy="upload-remove-title"
+        className="mp-upload-remove" onClose={onClose} dismissOnMask>
+        <header className="mp-dialog-header">
+          <h2 id="upload-remove-title">{zhCN.uploads.removeTitle}</h2>
+          <button type="button" className="mp-detail-close" aria-label={zhCN.uploads.close}
+            disabled={busy} data-dialog-cancel><Icon name="x" size={16} /></button>
+        </header>
+        {active.length > 0 ? <p>{zhCN.uploads.removeDescription}</p> : null}
+        <p>{zhCN.uploads.removeSafety}</p>
+        {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
+        <footer className="mp-dialog-footer">
+          <Button variant="secondary" disabled={busy} data-dialog-cancel>{zhCN.uploads.keep}</Button>
+          <Button variant="secondary" className="mp-btn--danger-tint" disabled={busy} onClick={handleConfirm}>
+            {zhCN.uploads.remove}
+          </Button>
+        </footer>
+      </Dialog>
+    );
+  }
 
   return createPortal(
     <dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog" data-dialog="transfer-delete"

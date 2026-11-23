@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, scenario = "m5a-uploads", width = 1440) {
+  await page.setViewportSize({ width, height: width < 1000 ? 700 : 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+}
+
+async function chooseFiles(page: Page) {
+  await page.getByRole("button", { name: "上传", exact: true }).click();
+  await page.getByRole("menuitem", { name: "上传文件", exact: true }).click();
+  return page.getByRole("dialog", { name: "确认上传" });
+}
+
+test("keyboard, 620px confirmation, draft retention, changed target and cancellation", async ({ page }) => {
+  await signIn(page);
+  const upload = page.getByRole("button", { name: "上传", exact: true });
+  await upload.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "本地上传" });
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "上传文件夹", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(upload).toBeFocused();
+  const dialog = await chooseFiles(page);
+  await expect(dialog.getByText(/已选择 3 项 \/ 展开 3 个文件/)).toBeVisible();
+  await expect.poll(async () => Math.abs((await dialog.boundingBox())!.width - 620)).toBeLessThanOrEqual(2);
+  await dialog.getByRole("button", { name: "添加文件", exact: true }).click();
+  await expect(dialog.getByText(/已选择 3 项 \/ 展开 3 个文件/)).toBeVisible();
+  await dialog.getByRole("button", { name: "添加文件夹" }).click();
+  await expect(dialog.getByText("同名文件自动编号，已有文件不会被覆盖。 空文件夹不会在云端创建。")).toBeVisible();
+  await dialog.getByRole("button", { name: "移除 展位平面图.png" }).click();
+  await expect(dialog.getByText(/已选择 3 项 \/ 展开 3 个文件/)).toBeVisible();
+  await dialog.getByRole("button", { name: "更改" }).click();
+  const folder = page.getByRole("dialog", { name: "选择上传位置" });
+  await folder.getByRole("option", { name: "旅行照片", exact: true }).click();
+  await folder.getByRole("button", { name: "上传到此处" }).click();
+  await expect(dialog.getByText("云盘 / 旅行照片")).toBeVisible();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
+  await page.getByRole("button", { name: "本地上传", exact: true }).click();
+  await expect(page.getByText("暂无上传任务", { exact: true })).toBeVisible();
+});
+
+test("source reselect, unknown reconciliation and local-only removal", async ({ page }) => {
+  await signIn(page, "m5a-upload-recovery");
+  const initial = await chooseFiles(page);
+  await initial.getByRole("button", { name: "开始上传 3 个文件" }).click();
+  await expect(page.getByRole("heading", { name: "传输 · 本地上传" })).toBeVisible();
+  const changed = page.getByRole("option").filter({ hasText: "本地源已变更" });
+  const unknown = page.getByRole("option").filter({ hasText: "上传结果待核对" });
+  await expect(changed).toBeVisible();
+  await expect(unknown).toBeVisible();
+  await expect(unknown.getByRole("button", { name: /重试/ })).toHaveCount(0);
+  await changed.getByRole("button", { name: /重新选择此项/ }).click();
+  const replacement = page.getByRole("dialog", { name: "确认上传" });
+  await replacement.getByRole("button", { name: "开始上传 1 个文件" }).click();
+  await expect(changed).toBeVisible();
+  await unknown.getByRole("button", { name: /核对状态/ }).click();
+  await expect(page.getByText("已核对，上传完成。")).toBeVisible();
+  await changed.getByRole("button", { name: /移除/ }).click();
+  const remove = page.getByRole("dialog", { name: "移除上传任务？" });
+  await expect(remove.getByText("本地文件和已创建的云文件均不受影响。")).toBeVisible();
+  await expect(remove.getByRole("checkbox")).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await remove.boundingBox())!.width - 620)).toBeLessThanOrEqual(2);
+  await remove.getByRole("button", { name: "移除任务", exact: true }).click();
+  await expect(changed).toHaveCount(0);
+});
+
+test("compact toolbar exposes upload through the existing more menu", async ({ page }) => {
+  await signIn(page, "m5a-uploads", 980);
+  await expect(page.getByRole("button", { name: "上传", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "新建文件夹", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "上传", exact: true }).click();
+  await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "确认上传" })).toBeVisible();
+});

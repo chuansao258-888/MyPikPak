@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppShell, Button, Icon, InlineNotice } from "../components";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppShell, Button, FolderPickerDialog, Icon, InlineNotice } from "../components";
 import {
   LoginPage,
   type AuthPortError,
@@ -12,10 +12,18 @@ import {
   TransfersPage,
   type EnqueueResult,
   type TransferPort,
+  type TransferTask,
+  createQueueHub,
+  parseTransferPortError,
 } from "../features/transfers";
+import {
+  UploadAdmissionNotice, UploadConfirmDialog, UploadMenu, mergeUploadCandidates,
+  type UploadAdmission, type UploadCandidate, type UploadError, type UploadMode, type UploadPort, type UploadTarget,
+} from "../features/uploads";
 import { TrashPage, type TrashPort } from "../features/trash";
 import { ShareCreateDialog, SharesPage, type SharePort } from "../features/shares";
-import { zhCN } from "../locales/zh-CN";
+import { resolveMessage, zhCN } from "../locales/zh-CN";
+import { newRequestId } from "../domain/id";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import wallpaperImg from "../assets/wallpaper";
 
@@ -24,6 +32,7 @@ export interface AppProps {
   drivePort: DrivePort;
   transferPort?: TransferPort;
   canDownload?: boolean;
+  uploadPort?: UploadPort;
   trashPort?: TrashPort;
   sharePort?: SharePort;
   now?: () => Date;
@@ -46,11 +55,34 @@ interface SessionProjection {
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
 
+const uploadLabels = zhCN.uploads;
+const rootTarget = { id: null, name: uploadLabels.root };
+const uploadPickerLabels = {
+  title: uploadLabels.chooseTarget,
+  rootLabel: uploadLabels.root,
+  backLabel: zhCN.files.pickerBackLabel,
+  currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
+  loadingLabel: zhCN.files.pickerLoadingLabel,
+  emptyLabel: zhCN.files.pickerEmptyLabel,
+  retryLabel: zhCN.files.pickerRetryLabel,
+  reloadLabel: zhCN.files.pickerReloadLabel,
+  confirmLabel: uploadLabels.useTarget,
+  cancelLabel: uploadLabels.cancel,
+};
+
+interface UploadDraft {
+  sessionId: string;
+  candidates: UploadCandidate[];
+  target: UploadTarget;
+  requestId?: string;
+}
+
 export function App({
   sessionPort,
   drivePort,
   transferPort,
   canDownload = false,
+  uploadPort,
   trashPort,
   sharePort,
   now,
@@ -75,6 +107,13 @@ export function App({
   const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
   const [trashRevision, setTrashRevision] = useState<number>(0);
   const [contentRevision, setContentRevision] = useState<number>(0);
+  const [queueKind, setQueueKind] = useState<"upload" | "download">("download");
+  const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
+  const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
+  const [uploadError, setUploadError] = useState<UploadError | null>(null);
+  const [choosingUploadTarget, setChoosingUploadTarget] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadPending = useRef<symbol | null>(null);
   const toasted = useRef<string | null>(null);
   const workspace = !sessionControl || windowLabel === "workspace";
 
@@ -92,6 +131,43 @@ export function App({
 
   const activeSessionIdRef = useRef<string | null>(null);
   activeSessionIdRef.current = session?.sessionId ?? null;
+  const sessionId = session?.sessionId;
+  const canUpload = Boolean(uploadPort && transferPort);
+  const queue = useMemo(() => transferPort && sessionId && canUpload
+    ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId, canUpload]);
+  const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
+
+  useEffect(() => {
+    uploadPending.current = null;
+    setUploadBusy(false);
+    setUploadError(null);
+    setUploadDraft(null);
+    setUploadAdmission(null);
+    setChoosingUploadTarget(false);
+    setQueueKind("download");
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!queue || !sessionId || !canUpload) return;
+    const completed = new Set<string>();
+    let initialized = false;
+    return queue.subscribe({
+      expectedSessionId: sessionId,
+      onEvent: (event) => {
+        if (activeSessionIdRef.current !== event.sessionId) return;
+        const tasks = event.kind === "snapshot" ? event.tasks
+          : event.kind === "delta" && event.update.type === "task" ? [event.update.task] : [];
+        let changed = false;
+        for (const task of tasks) {
+          if (task.queueKind !== "upload" || task.state !== "completed" || completed.has(task.transferId)) continue;
+          completed.add(task.transferId);
+          changed = true;
+        }
+        if (initialized && changed) setContentRevision((n) => n + 1);
+        initialized = true;
+      },
+    });
+  }, [queue, sessionId, canUpload]);
 
   const handleAuthenticated = useCallback((nextSession: SessionSnapshot) => {
     if (sessionControl) return;
@@ -165,7 +241,84 @@ export function App({
       ? zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"))
       : null);
     setActivePage("transfers");
+    setQueueKind("download");
   }, []);
+
+  const reportUploadError = (raw: unknown, expected: string) => {
+    if (activeSessionIdRef.current !== expected) return;
+    const error = parseTransferPortError(raw);
+    if (error.code === "session_changed") handleSessionChanged(error, expected);
+    else setUploadError(error);
+  };
+
+  const startUploadAction = () => {
+    if (uploadPending.current) return null;
+    const token = Symbol();
+    uploadPending.current = token;
+    setUploadBusy(true);
+    setUploadError(null);
+    return token;
+  };
+
+  const finishUploadAction = (token: symbol) => {
+    if (uploadPending.current !== token) return;
+    uploadPending.current = null;
+    setUploadBusy(false);
+  };
+
+  async function pickUpload(mode: UploadMode, reselect?: TransferTask) {
+    if (!sessionId || !uploadPort) return;
+    const token = startUploadAction();
+    if (!token) return;
+    try {
+      const picked = await uploadPort.pickUploadSources({ mode, expectedSessionId: sessionId });
+      if (activeSessionIdRef.current !== sessionId || picked.cancelled || picked.candidates.length === 0) return;
+      const currentDir = transitionKey.slice(sessionId.length + 1);
+      const folderId = reselect ? reselect.targetFolderId ?? null
+        : activePage === "files" && transitionKey.startsWith(`${sessionId}:`) && currentDir !== "__root__"
+          ? currentDir : null;
+      let target = draft?.target ?? rootTarget;
+      if (!draft && folderId && drivePort.getEntry) {
+        const folder = await drivePort.getEntry({ expectedSessionId: sessionId, entryId: folderId });
+        target = { id: folderId, name: folder.name };
+      }
+      if (activeSessionIdRef.current !== sessionId) return;
+      setUploadDraft({ sessionId, target, candidates: mergeUploadCandidates(draft?.candidates ?? [], picked.candidates) });
+      setUploadAdmission(null);
+    } catch (error) {
+      reportUploadError(error, sessionId);
+    } finally {
+      finishUploadAction(token);
+    }
+  }
+
+  async function confirmUpload() {
+    if (!draft || !uploadPort || draft.candidates.every((item) => item.fileCount === 0)) return;
+    const token = startUploadAction();
+    if (!token) return;
+    const requestId = draft.requestId ?? newRequestId();
+    setUploadDraft({ ...draft, requestId });
+    try {
+      const result = await uploadPort.enqueueUpload({
+        expectedSessionId: draft.sessionId,
+        requestId,
+        targetFolderId: draft.target.id,
+        sourceGrantIds: draft.candidates.map((item) => item.sourceGrantId),
+      });
+      if (activeSessionIdRef.current !== draft.sessionId) return;
+      setUploadAdmission(result);
+      if (result.acceptedCount > 0) {
+        setUploadDraft(null);
+        setTransferNotice(null);
+        setActivePage("transfers");
+        setQueueKind("upload");
+      }
+    } catch (error) {
+      reportUploadError(error, draft.sessionId);
+    } finally {
+      finishUploadAction(token);
+    }
+  }
 
   const handleFilesNav = useCallback(() => {
     if (activePage === "files") {
@@ -260,6 +413,7 @@ export function App({
           <div ref={setToolbarActionsHost} />
           <div className="mp-compact-sort-host" ref={setCompactToolbar} />
         </div>
+        {canUpload ? <UploadMenu disabled={uploadBusy} onPick={(mode) => void pickUpload(mode)} /> : null}
         <Button variant="secondary" className="mp-toolbar-action" onClick={handleLogout}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
@@ -269,14 +423,25 @@ export function App({
     >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
       {restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
-      {activePage === "transfers" && transferPort ? (
+      {uploadError && !draft ? <InlineNotice tone="error" message={resolveMessage(uploadError.messageKey)} /> : null}
+      {activePage === "transfers" && queue ? (
         <>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
+          {queueKind === "upload" && uploadAdmission ? (
+            <UploadAdmissionNotice result={uploadAdmission} onClose={() => setUploadAdmission(null)} />
+          ) : null}
           <TransfersPage
-            key={session.sessionId}
+            key={`${session.sessionId}:${queueKind}`}
             sessionId={session.sessionId}
-            transferPort={transferPort}
+            transferPort={queue}
             canDownload={canDownload}
+            canUpload={canUpload}
+            queueKind={queueKind}
+            onQueueChange={setQueueKind}
+            onReselectUpload={canUpload ? (task) => void pickUpload("files", task) : undefined}
+            onReconcileUpload={uploadPort?.reconcileUpload
+              ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: session.sessionId })
+              : undefined}
             now={now}
             onSessionChanged={handleSessionChanged}
             onBackToFiles={() => {
@@ -295,6 +460,7 @@ export function App({
             compactToolbar={activePage === "files" ? compactToolbar : null}
             now={now}
             rootResetSignal={rootResetSignal}
+            onUpload={canUpload ? (mode) => void pickUpload(mode) : undefined}
             onSessionChanged={handleSessionChanged}
             onDirectoryKeyChange={setTransitionKey}
             onDownload={transferPort && canDownload ? handleDownload : undefined}
@@ -336,6 +502,28 @@ export function App({
         <ShareCreateDialog key={session.sessionId} entries={shareRequest.entries} sessionId={session.sessionId}
           port={sharePort} now={now} onClose={() => setShareRequest(null)}
           onChanged={() => setContentRevision((n) => n + 1)} onSessionChanged={handleSessionChanged} />
+      ) : null}
+      {draft ? (
+        <UploadConfirmDialog candidates={draft.candidates} target={draft.target}
+          busy={uploadBusy} hidden={choosingUploadTarget} error={uploadError} admission={uploadAdmission}
+          chooseTarget={drivePort.listFolders ? () => setChoosingUploadTarget(true) : undefined}
+          onPick={(mode) => void pickUpload(mode)}
+          onRemove={(id) => {
+            setUploadDraft({ ...draft, requestId: undefined, candidates: draft.candidates.filter((item) => item.sourceGrantId !== id) });
+            setUploadAdmission(null);
+          }}
+          onClose={() => { setUploadDraft(null); setUploadError(null); setUploadAdmission(null); }}
+          onConfirm={() => void confirmUpload()} />
+      ) : null}
+      {draft && drivePort.listFolders && choosingUploadTarget ? (
+        <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={session.sessionId}
+          labels={uploadPickerLabels} listFolders={drivePort.listFolders}
+          onClose={() => setChoosingUploadTarget(false)}
+          onConfirm={(target) => {
+            setUploadDraft({ ...draft, target, requestId: undefined });
+            setUploadAdmission(null);
+            setChoosingUploadTarget(false);
+          }} />
       ) : null}
     </AppShell>
   );

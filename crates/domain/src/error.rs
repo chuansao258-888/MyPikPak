@@ -42,4 +42,9 @@ pub enum DomainError {
     ShareNotFound,
     PasscodeRequired,
     PasscodeInvalid,
+    SourceChanged,
+    SourceUnreadable,
+    CheckpointRejected,
+    OutcomeUnknown,
+    UploadLimitExceeded,
 }

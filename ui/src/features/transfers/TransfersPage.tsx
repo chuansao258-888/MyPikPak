@@ -33,6 +33,11 @@ export interface TransfersPageProps {
   sessionId: string;
   transferPort: TransferPort;
   canDownload?: boolean;
+  canUpload?: boolean;
+  queueKind?: "download" | "upload";
+  onQueueChange?: (kind: "download" | "upload") => void;
+  onReselectUpload?: (task: TransferTask) => void;
+  onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
   now?: () => Date;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   onBackToFiles: () => void;
@@ -82,13 +87,17 @@ function TaskStatus({ task, now }: { task: TransferTask; now: () => Date }) {
       ? Math.min(1, task.transferredBytes / task.totalBytes)
       : null;
   const percent = fraction === null ? null : Math.floor(fraction * 100);
-  const stateLabel = zhCN.transfers.state[task.state];
+  const stateLabel = task.queueKind === "upload" && task.state === "running"
+    ? zhCN.uploads.running : zhCN.transfers.state[task.state];
   return (
     <span className="mp-task-status">
       <span className="mp-task-status-text">
         {stateLabel}
         {percent !== null && task.state !== "queued" ? ` ${percent}%` : ""}
       </span>
+      {task.state === "paused" && task.error ? (
+        <span className="mp-task-status-text">{resolveMessage(task.error.messageKey)}</span>
+      ) : null}
       <ProgressBar
         value={task.state === "queued" ? null : fraction}
         label={`${task.name} ${stateLabel}`}
@@ -101,16 +110,24 @@ export function TransfersPage({
   sessionId,
   transferPort,
   canDownload = true,
+  canUpload = false,
+  queueKind = "download",
+  onQueueChange,
+  onReselectUpload,
+  onReconcileUpload,
   now = systemNow,
   onSessionChanged,
   onBackToFiles,
 }: TransfersPageProps) {
-  const [state, setState] = useState<TransfersState>(() => createInitialTransfersState(sessionId));
+  const [state, setState] = useState<TransfersState>(() => ({ ...createInitialTransfersState(sessionId), queueKind }));
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<TransferTask[] | null>(null);
   const [busyIds, setBusyIds] = useState<string[]>([]);
   const controlInFlight = useRef(new Set<string>());
   const [syncEpoch, setSyncEpoch] = useState(0);
+  const upload = queueKind === "upload";
+  const canRun = upload ? canUpload : canDownload;
+  const uploadLabels = zhCN.uploads;
   const page = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
   const mountedRef = useRef(true);
@@ -247,13 +264,17 @@ export function TransfersPage({
   };
 
   const visible = visibleTransferTasks(state);
-  const selectedTasks = state.tasks.filter((task) => state.selectedIds.includes(task.transferId));
+  const currentTasks = state.tasks.filter((task) => (task.queueKind ?? "download") === queueKind);
+  const selectedTasks = currentTasks.filter((task) => state.selectedIds.includes(task.transferId));
   const allVisibleSelected = visible.length > 0 && visible.every((task) => state.selectedIds.includes(task.transferId));
-  const pauseCandidates = state.tasks.filter((task) =>
+  const pauseCandidates = currentTasks.filter((task) =>
     (task.state === "queued" || task.state === "running") && !busyIds.includes(task.transferId));
-  const resumeCandidates = state.tasks.filter((task) => task.state === "paused" && !busyIds.includes(task.transferId));
-  const activeCount = state.tasks.filter((task) => task.state !== "completed").length;
-  const completedCount = state.tasks.length - activeCount;
+  const resumeCandidates = currentTasks.filter((task) => task.state === "paused"
+    && !(upload && task.error?.code === "source_unreadable") && !busyIds.includes(task.transferId));
+  const retryCandidates = currentTasks.filter((task) =>
+    task.state === "failed" && task.error?.retry === "manual" && !busyIds.includes(task.transferId));
+  const activeCount = currentTasks.filter((task) => task.state !== "completed").length;
+  const completedCount = currentTasks.length - activeCount;
 
   const handleArrowNav = (currentId: string, direction: "next" | "prev") => {
     const index = visible.findIndex((task) => task.transferId === currentId);
@@ -273,6 +294,28 @@ export function TransfersPage({
     setSyncEpoch((n) => n + 1);
   };
 
+  const reconcile = (id: string) => {
+    if (!onReconcileUpload || controlInFlight.current.has(id)) return;
+    controlInFlight.current.add(id);
+    setBusyIds([...controlInFlight.current]);
+    void onReconcileUpload(id).then(
+      ({ outcome }) => {
+        if (!mountedRef.current) return;
+        setNotice({ tone: "info", message: outcome === "confirmed" ? uploadLabels.reconcileConfirmed
+          : outcome === "failed" ? uploadLabels.reconcileFailed : uploadLabels.reconcileUnknown });
+      },
+      (error: unknown) => {
+        if (!mountedRef.current) return;
+        const parsed = parseTransferPortError(error);
+        if (parsed.code === "session_changed") onSessionChangedRef.current(parsed, sessionId);
+        else setNotice({ tone: "error", message: resolveMessage(parsed.messageKey) });
+      },
+    ).finally(() => {
+      controlInFlight.current.delete(id);
+      if (mountedRef.current) setBusyIds([...controlInFlight.current]);
+    });
+  };
+
   const rowActions = (task: TransferTask) => {
     const busy = busyIds.includes(task.transferId);
     return (
@@ -286,7 +329,7 @@ export function TransfersPage({
             <span>{zhCN.transfers.pause}</span>
           </button>
         ) : null}
-        {task.state === "paused" && canDownload ? (
+        {task.state === "paused" && canRun && !(upload && task.error?.code === "source_unreadable") ? (
           <button type="button" className="mp-task-btn" disabled={busy}
             aria-label={`${zhCN.transfers.resume} ${task.name}`}
             onClick={() => runControl([task.transferId], "resume")}>
@@ -294,7 +337,7 @@ export function TransfersPage({
             <span>{zhCN.transfers.resume}</span>
           </button>
         ) : null}
-        {task.state === "failed" && canDownload ? (
+        {task.state === "failed" && canRun && (!upload || task.error?.retry === "manual") ? (
           <button type="button" className="mp-task-btn" disabled={busy}
             aria-label={`${zhCN.transfers.retry} ${task.name}`}
             onClick={() => runControl([task.transferId], "retry")}>
@@ -302,7 +345,20 @@ export function TransfersPage({
             <span>{zhCN.transfers.retry}</span>
           </button>
         ) : null}
-        {task.state === "completed" ? (
+        {upload && onReconcileUpload && task.error?.code === "outcome_unknown" ? (
+          <button type="button" className="mp-task-btn" disabled={busy}
+            aria-label={`${uploadLabels.reconcile} ${task.name}`} onClick={() => reconcile(task.transferId)}>
+            <Icon name="refresh" size={14} /><span>{uploadLabels.reconcile}</span>
+          </button>
+        ) : null}
+        {upload && onReselectUpload && (task.error?.code === "source_changed"
+          || (task.state === "paused" && task.error?.code === "source_unreadable")) ? (
+          <button type="button" className="mp-task-btn" disabled={busy}
+            aria-label={`${uploadLabels.reselect} ${task.name}`} onClick={() => onReselectUpload(task)}>
+            <span>{uploadLabels.reselect}</span>
+          </button>
+        ) : null}
+        {!upload && task.state === "completed" ? (
           <button type="button" className="mp-task-btn mp-task-btn--reveal"
             aria-label={`${zhCN.transfers.reveal} ${task.name}`}
             onClick={() => handleReveal(task)}>
@@ -311,10 +367,10 @@ export function TransfersPage({
           </button>
         ) : null}
         <button type="button" className="mp-task-btn mp-task-btn--danger" disabled={busy}
-          aria-label={`${zhCN.transfers.remove} ${task.name}`}
+          aria-label={`${upload ? uploadLabels.remove : zhCN.transfers.remove} ${task.name}`}
           onClick={() => setDeleteSelection([task])}>
           <Icon name="trash" size={14} />
-          <span>{zhCN.transfers.remove}</span>
+          <span>{upload ? uploadLabels.remove : zhCN.transfers.remove}</span>
         </button>
       </>
     );
@@ -325,7 +381,7 @@ export function TransfersPage({
       <div className="mp-content-header">
         <div className="mp-content-title-row">
           <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1}>{zhCN.transfers.title}</h1>
+            <h1 className="mp-page-title" tabIndex={-1}>{upload ? uploadLabels.queueTitle : zhCN.transfers.title}</h1>
             <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
               <Button variant="secondary" size="sm" disabled={visible.length === 0}
                 onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
@@ -336,7 +392,7 @@ export function TransfersPage({
                 <Icon name="pause" size={14} />
                 <span>{zhCN.transfers.pauseAll}</span>
               </Button>
-              {canDownload ? (
+              {canRun ? (
                 <Button variant="secondary" size="sm" disabled={resumeCandidates.length === 0}
                   onClick={() => runControl(resumeCandidates.map((task) => task.transferId), "resume")}>
                   <Icon name="play" size={14} />
@@ -347,7 +403,7 @@ export function TransfersPage({
                 <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
                   onClick={() => setDeleteSelection(selectedTasks)}>
                   <Icon name="trash" size={14} />
-                  <span>{zhCN.transfers.deleteSelected}</span>
+                  <span>{upload ? uploadLabels.remove : zhCN.transfers.deleteSelected}</span>
                 </Button>
               ) : null}
             </div>
@@ -364,14 +420,25 @@ export function TransfersPage({
             </div>
           ) : null}
         </div>
-        <div className="mp-breadcrumb-row">{zhCN.transfers.subtitle}</div>
+        <div className="mp-breadcrumb-row">{upload ? uploadLabels.queuePath : zhCN.transfers.subtitle}</div>
       </div>
 
+      {canUpload && onQueueChange ? (
+        <div className="mp-filter-chips mp-queue-tabs" role="group" aria-label="传输队列">
+          {(["download", "upload"] as const).map((kind) => (
+            <button type="button" key={kind} className="mp-filter-chip mp-press"
+              aria-pressed={queueKind === kind} onClick={() => onQueueChange(kind)}>
+              {kind === "upload" ? uploadLabels.title : uploadLabels.downloadTab}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="mp-filter-chips" role="group" aria-label={zhCN.transfers.filterGroupLabel}>
-        {(["active", "completed"] as const).map((filter) => (
+        {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
           <button type="button" key={filter} className="mp-filter-chip mp-press"
             aria-pressed={state.filter === filter} onClick={() => handleFilter(filter)}>
-            {zhCN.transfers.filter[filter]}
+            {filter === "failed" ? uploadLabels.failed : upload && filter === "active"
+              ? uploadLabels.active : zhCN.transfers.filter[filter]}
           </button>
         ))}
       </div>
@@ -395,7 +462,10 @@ export function TransfersPage({
             </Button>
           ) : undefined} />
       ) : visible.length === 0 ? (
-        state.filter === "active" ? (
+        upload ? (
+          <EmptyState icon="doc" title={uploadLabels.empty} description={uploadLabels.emptyDescription}
+            action={<Button variant="secondary" onClick={onBackToFiles}>{zhCN.transfers.backToFiles}</Button>} />
+        ) : state.filter === "active" ? (
           <EmptyState icon="download" title={zhCN.transfers.emptyActiveTitle}
             description={zhCN.transfers.emptyActiveDesc}
             action={
@@ -434,8 +504,14 @@ export function TransfersPage({
         </div>
       )}
 
+      {upload && canRun && retryCandidates.length > 0 ? (
+        <Button variant="primary" onClick={() => runControl(retryCandidates.map((task) => task.transferId), "retry")}>
+          {uploadLabels.retryFailed}
+        </Button>
+      ) : null}
       <div className="mp-sr-only" aria-live="polite">
-        {state.loadStatus === "ready" ? zhCN.transfers.liveSummary(activeCount, completedCount) : ""}
+        {state.loadStatus === "ready" ? upload ? `${activeCount} 项未完成上传，${completedCount} 项已完成`
+          : zhCN.transfers.liveSummary(activeCount, completedCount) : ""}
       </div>
 
       {deleteSelection ? (

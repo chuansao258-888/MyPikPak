@@ -44,8 +44,30 @@ it("buffers before the snapshot, deduplicates, and makes one read for an overlap
   expect(received).toHaveBeenCalledTimes(5);
 });
 
-it("maps the default and picker to the same IPC command with different pick flags", async () => {
+it("preserves upload queue metadata from the IPC DTO", async () => {
   const { transferPort } = createTransferAdapter({ operations: [] });
+  commands.transferSubscribe.mockResolvedValue(undefined);
+  commands.transferGetSnapshot.mockResolvedValueOnce({
+    sessionId: "session-1",
+    revision: 1,
+    tasks: [{
+      transferId: "upload-1", queueKind: "upload", targetFolderId: "folder-1",
+      sourceReverifyRequired: true, sourceEntryId: "", name: "upload.bin", category: "other",
+      transferredBytes: 1, totalBytes: 2, speedBytesPerSec: null, state: "paused",
+      destinationLabel: "云盘", completedAt: null, canDeleteLocalFile: false,
+      error: { code: "source_unreadable", messageKey: "upload.source_unreadable", retry: "reconcile" },
+    }],
+  });
+  const received = vi.fn();
+  const unsubscribe = transferPort.subscribe({ expectedSessionId: "session-1", onEvent: received });
+  await vi.waitFor(() => expect(received).toHaveBeenCalled());
+  expect(received.mock.calls[0]![0].tasks[0]).toMatchObject({
+    queueKind: "upload", targetFolderId: "folder-1", sourceReverifyRequired: true,
+  });
+  unsubscribe();
+});
+
+it("maps the default and picker to the same IPC command with different pick flags", async () => {  const { transferPort } = createTransferAdapter({ operations: [] });
   commands.transferPickDirectory.mockResolvedValueOnce({
     cancelled: false, destination: { destinationGrant: "grant", destinationLabel: "下载" },
   }).mockResolvedValueOnce({ cancelled: true });

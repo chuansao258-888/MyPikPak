@@ -1,0 +1,10 @@
+instant-hit	instant
+instant-miss-whole	whole
+instant-miss-parts	parts
+part-fail-once	parts
+checkpoint-rejected	parts
+source-changed	parts
+lost-receipt-instant	instant
+lost-receipt-final	parts
+reconcile-confirmed	whole
+reconcile-unknown	whole

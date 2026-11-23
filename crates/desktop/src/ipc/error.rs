@@ -155,6 +155,21 @@ impl From<DomainError> for IpcError {
             DomainError::ShareNotFound => ("share_not_found", "share.not_found", None),
             DomainError::PasscodeRequired => ("passcode_required", "share.passcode_required", None),
             DomainError::PasscodeInvalid => ("passcode_invalid", "share.passcode_invalid", Manual),
+            DomainError::SourceChanged => ("source_changed", "upload.source_changed", None),
+            DomainError::SourceUnreadable => {
+                ("source_unreadable", "upload.source_unreadable", Manual)
+            }
+            DomainError::CheckpointRejected => {
+                ("checkpoint_rejected", "upload.checkpoint_rejected", Manual)
+            }
+            DomainError::OutcomeUnknown => (
+                "outcome_unknown",
+                "upload.outcome_unknown",
+                RetryPolicy::Reconcile,
+            ),
+            DomainError::UploadLimitExceeded => {
+                ("upload_limit_exceeded", "upload.limit_exceeded", None)
+            }
         };
         Self {
             code,
@@ -206,6 +221,11 @@ impl IpcError {
             "transfer_source_expired" => DomainError::TransferSourceExpired,
             "transfer_source_mismatch" => DomainError::TransferSourceMismatch,
             "transfer_folder_limit" => DomainError::TransferFolderLimit,
+            "source_changed" => DomainError::SourceChanged,
+            "source_unreadable" => DomainError::SourceUnreadable,
+            "checkpoint_rejected" => DomainError::CheckpointRejected,
+            "outcome_unknown" => DomainError::OutcomeUnknown,
+            "upload_limit_exceeded" => DomainError::UploadLimitExceeded,
             _ => {
                 return Self {
                     code: "ipc_failed",

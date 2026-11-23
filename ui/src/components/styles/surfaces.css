@@ -1253,6 +1253,7 @@ a:focus-visible,
 
   .mp-filter-chips { margin-bottom: 9px; }
   .mp-compact-sort-host:not(:empty) { display: flex; }
+  .mp-toolbar .mp-upload-trigger { display: none; }
 
   :root {
     --shell-pad: 16px;
@@ -2118,4 +2119,154 @@ a:focus-visible,
     animation: none;
     transition: none;
   }
+}
+.mp-upload-menu {
+  width: 240px;
+  padding: 10px 14px;
+}
+
+.mp-upload-menu-heading,
+.mp-upload-menu small,
+.mp-upload-source-name small,
+.mp-upload-target small,
+.mp-upload-hint {
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+}
+
+.mp-upload-menu [role="menuitem"] {
+  height: 46px;
+  gap: 12px;
+}
+
+.mp-upload-menu [role="menuitem"] + [role="menuitem"] {
+  border-top: 1px solid rgba(81, 106, 129, 0.14);
+}
+
+.mp-upload-menu small,
+.mp-upload-source-name small,
+.mp-upload-target small {
+  display: block;
+}
+
+.mp-upload-confirm,
+.mp-upload-remove {
+  width: min(620px, calc(100vw - 40px));
+  max-width: none;
+  box-sizing: border-box;
+  border-radius: 20px;
+  padding: 24px 29px 20px;
+}
+
+.mp-upload-confirm {
+  max-height: calc(100dvh - 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mp-upload-confirm .mp-dialog-header {
+  margin-bottom: 8px;
+}
+
+.mp-upload-confirm .mp-dialog-header,
+.mp-upload-remove .mp-dialog-header {
+  padding: 4px 0 2px;
+}
+
+.mp-upload-confirm .mp-dialog-header h2,
+.mp-upload-remove .mp-dialog-header h2 {
+  font-size: 22px;
+  line-height: 31px;
+}
+
+.mp-upload-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px 8px 15px;
+  border: 1px solid rgba(81, 106, 129, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.46);
+}
+
+.mp-upload-target > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mp-upload-draft-tools,
+.mp-upload-draft-tools > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-upload-draft-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.mp-upload-draft-tools > p,
+.mp-upload-hint {
+  margin: 0;
+}
+
+.mp-upload-draft-list {
+  flex: 0 1 auto;
+  margin: 0;
+  max-height: 216px;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.46);
+}
+
+.mp-upload-draft-list .mp-batch-item {
+  min-height: 54px;
+  gap: 12px;
+}
+
+.mp-upload-source-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-upload-source-name span,
+.mp-upload-source-name small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-upload-admission-errors {
+  margin-block: 0;
+  max-height: 100px;
+  overflow-y: auto;
+}
+
+.mp-upload-confirm .mp-dialog-footer,
+.mp-upload-remove .mp-dialog-footer {
+  margin-top: 8px;
+  padding-top: 15px;
+  border-top: 1px solid rgba(81, 106, 129, 0.2);
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.mp-upload-remove {
+  min-height: 245px;
+  padding-inline: 33px;
+}
+
+.mp-upload-remove p {
+  font-size: 13px;
+  color: var(--color-ink-secondary);
+  margin: 16px 0;
+}
+
+.mp-queue-tabs {
+  margin-bottom: 4px;
 }

@@ -19,6 +19,9 @@ import {
 function toTask(dto: TransferTaskDto): TransferTask {
   return {
     transferId: dto.transferId,
+    ...(dto.queueKind ? { queueKind: dto.queueKind } : {}),
+    ...(dto.targetFolderId != null ? { targetFolderId: dto.targetFolderId } : {}),
+    ...(dto.sourceReverifyRequired ? { sourceReverifyRequired: true } : {}),
     sourceEntryId: dto.sourceEntryId,
     name: dto.name,
     category: dto.category,

@@ -60,6 +60,7 @@ export interface FilesPageProps {
   toolbarActionsHost?: HTMLElement | null;
   now?: () => Date;
   rootResetSignal: number;
+  onUpload?: (mode: "files" | "folder") => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
   moveToTrash?: (input: {
@@ -99,6 +100,7 @@ export function FilesPage({
   toolbarActionsHost,
   now = systemNow,
   rootResetSignal,
+  onUpload,
   contentRevision = 0,
   moveToTrash,
   reconcileTrashMutation,
@@ -692,7 +694,8 @@ export function FilesPage({
     >
       {compact && canList ? createPortal(
         <DriveSort compact query={state.query} onChange={changeQuery}
-          onCreate={drivePort.createFolder ? () => openNameDialog("create") : undefined} />,
+          onCreate={drivePort.createFolder ? () => openNameDialog("create") : undefined}
+          onUpload={onUpload} />,
         compact,
       ) : null}
       {!compact && toolbarActionsHost && drivePort.createFolder ? createPortal(

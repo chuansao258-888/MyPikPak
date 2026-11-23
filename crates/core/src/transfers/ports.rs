@@ -7,7 +7,7 @@ use mypikpak_domain::{
     transfers::{
         CommitIntent, DownloadSource, DownloadSourceToken, DownloadStream, FileIdentity, FinalFile,
         FolderPage, PrivatePath, StagingFile, TransferId, TransferRequestRecord, TransferState,
-        TransferTask,
+        TransferTask, UploadAdmission, UploadTaskRecord,
     },
 };
 
@@ -50,6 +50,33 @@ pub enum InsertOutcome {
 /// Synchronous store port; implementations serialize writes internally and are
 /// called through `tokio::task::spawn_blocking` by the service.
 pub trait TransferStore: Send + Sync {
+    fn load_uploads(&self, _account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        Ok(Vec::new())
+    }
+    fn replay_upload(
+        &self,
+        _account: &str,
+        _request: &str,
+    ) -> Result<UploadAdmission, StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn admit_upload(
+        &self,
+        _header: &TransferRequestRecord,
+        _result: &UploadAdmission,
+        _tasks: &[UploadTaskRecord],
+    ) -> Result<InsertOutcome, StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// Mutates the task and its ledger row in the same transaction.
+    fn save_upload(
+        &self,
+        _record: &UploadTaskRecord,
+        _previous: TransferState,
+        _attempt: u64,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
     fn find_request(
         &self,
         account: &str,
@@ -93,6 +120,11 @@ pub trait TransferStore: Send + Sync {
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError>;
     fn clear_intent(&self, id: &TransferId) -> Result<(), StorageError>;
 }
+
+pub use super::upload::{
+    ResolvedUpload, SourceGrants, UploadCheckpoint, UploadPart, UploadPlan, UploadRemote,
+    UploadResult, UploadTarget, UploadWrite,
+};
 
 #[derive(Clone, Debug)]
 pub struct PreparedCommit {

@@ -13,6 +13,9 @@ export type TransferStateName =
 
 export interface TransferTask {
   transferId: string;
+  queueKind?: "download" | "upload";
+  targetFolderId?: string | null;
+  sourceReverifyRequired?: boolean;
   sourceEntryId: string;
   name: string;
   category: DriveCategory;
@@ -107,13 +110,14 @@ export interface TransferPort {
   reveal(input: { transferId: string; expectedSessionId: string }): Promise<RevealResult>;
 }
 
-export type TransferFilter = "active" | "completed";
+export type TransferFilter = "active" | "completed" | "failed";
 
 export type TransfersLoadStatus = "loading" | "ready" | "error";
 
 export interface TransfersState {
   sessionId: string;
   filter: TransferFilter;
+  queueKind?: "download" | "upload";
   revision: number;
   tasks: TransferTask[];
   selectedIds: string[];

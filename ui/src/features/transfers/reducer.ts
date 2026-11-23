@@ -55,9 +55,15 @@ function parseTransferTask(raw: unknown): TransferTask | null {
   if (raw.totalBytes !== null && raw.totalBytes !== undefined && !isSafeCount(raw.totalBytes)) return null;
   if (raw.speedBytesPerSec !== null && raw.speedBytesPerSec !== undefined && !isSafeCount(raw.speedBytesPerSec)) return null;
   if (raw.completedAt !== null && raw.completedAt !== undefined && typeof raw.completedAt !== "string") return null;
+  if (raw.queueKind !== undefined && raw.queueKind !== "upload" && raw.queueKind !== "download") return null;
+  if (raw.targetFolderId != null && typeof raw.targetFolderId !== "string") return null;
+  if (raw.sourceReverifyRequired !== undefined && typeof raw.sourceReverifyRequired !== "boolean") return null;
   const error = raw.error === undefined || raw.error === null ? undefined : parseTransferPortError(raw.error);
   return {
     transferId: raw.transferId,
+    ...(raw.queueKind !== undefined ? { queueKind: raw.queueKind } : {}),
+    ...(raw.targetFolderId != null ? { targetFolderId: raw.targetFolderId } : {}),
+    ...(raw.sourceReverifyRequired ? { sourceReverifyRequired: true } : {}),
     sourceEntryId: raw.sourceEntryId,
     name: raw.name,
     category: raw.category as DriveCategory,
@@ -194,8 +200,11 @@ export function setTransferFilter(state: TransfersState, filter: TransferFilter)
 }
 
 export function visibleTransferTasks(state: TransfersState): TransferTask[] {
-  return state.tasks.filter((task) =>
-    state.filter === "completed" ? task.state === "completed" : task.state !== "completed");
+  return state.tasks.filter((task) => {
+    if ((task.queueKind ?? "download") !== (state.queueKind ?? "download")) return false;
+    if (state.filter === "failed") return task.state === "failed";
+    return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
+  });
 }
 
 export function selectTransferTask(state: TransfersState, transferId: string, additive: boolean): TransfersState {

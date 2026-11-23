@@ -6,6 +6,7 @@ import { createSessionAdapter } from "./ipc/sessionAdapter";
 import { createTransferAdapter } from "./ipc/transferAdapter";
 import { createTrashAdapter } from "./ipc/trashAdapter";
 import { createShareAdapter } from "./ipc/shareAdapter";
+import { createUploadAdapter } from "./ipc/uploadAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/surfaces.css";
 
@@ -24,6 +25,7 @@ void getCapabilities().then((capabilities) => {
       {...createTransferAdapter(capabilities)}
       {...createTrashAdapter(capabilities)}
       {...createShareAdapter(capabilities)}
+      {...createUploadAdapter(capabilities)}
     />,
   );
 }).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));

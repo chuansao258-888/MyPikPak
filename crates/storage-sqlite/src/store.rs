@@ -16,6 +16,7 @@ use mypikpak_domain::{
 };
 
 use crate::migrations;
+mod uploads;
 
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 
@@ -358,6 +359,38 @@ impl SqliteTransferStore {
 }
 
 impl TransferStore for SqliteTransferStore {
+    fn load_uploads(
+        &self,
+        account: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadTaskRecord>, StorageError> {
+        self.read_uploads(account)
+    }
+
+    fn replay_upload(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<mypikpak_domain::transfers::UploadAdmission, StorageError> {
+        self.read_upload_admission(account, request)
+    }
+
+    fn admit_upload(
+        &self,
+        header: &TransferRequestRecord,
+        result: &mypikpak_domain::transfers::UploadAdmission,
+        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+    ) -> Result<InsertOutcome, StorageError> {
+        self.write_upload_admission(header, result, tasks)
+    }
+
+    fn save_upload(
+        &self,
+        record: &mypikpak_domain::transfers::UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+    ) -> Result<(), StorageError> {
+        self.write_upload(record, previous, attempt)
+    }
     fn find_request(
         &self,
         account: &str,
@@ -400,6 +433,15 @@ impl TransferStore for SqliteTransferStore {
             let tx = conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|_| StorageError::Failed)?;
+            let claimed: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM cloud_operation_ledger
+                 WHERE account_scope=?1 AND request_id=?2 AND kind <> 'upload')",
+                params![request.account_scope, request.request_id],
+                |row| row.get(0),
+            ).map_err(|_| StorageError::Failed)?;
+            if claimed {
+                return Ok(InsertOutcome::Conflict);
+            }
             let inserted = tx.execute(
                 "INSERT INTO transfer_requests(account_scope, request_id, request_digest, created_at)
                  VALUES (?1, ?2, ?3, ?4)",

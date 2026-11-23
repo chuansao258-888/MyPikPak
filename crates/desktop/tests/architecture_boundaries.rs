@@ -214,11 +214,19 @@ fn violations(
                 .into_iter()
                 .any(has),
                 "core" => {
-                    io() || path.windows(2).any(|edge| {
-                        core_areas.contains(&edge[0])
-                            && edge[0] != own
-                            && matches!(edge[1].as_str(), "state" | "ports" | "cursors" | "ledger")
-                    })
+                    io() || (own == "ledger"
+                        && path.first().is_some_and(|part| part == "crate")
+                        && path
+                            .iter()
+                            .any(|part| core_areas.contains(part) && part != own))
+                        || path.windows(2).any(|edge| {
+                            core_areas.contains(&edge[0])
+                                && edge[0] != own
+                                && matches!(
+                                    edge[1].as_str(),
+                                    "state" | "ports" | "cursors" | "ledger"
+                                )
+                        })
                 }
                 "domain" | "provider-fake" => io(),
                 _ => false,

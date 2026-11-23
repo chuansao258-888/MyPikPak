@@ -138,6 +138,38 @@
       "implementedInModule": "M5"
     },
     {
+      "operationId": "transfer.upload.probe",
+      "capabilityFamily": "PK-UP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "transfer.upload.put",
+      "capabilityFamily": "PK-UP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "transfer.upload.complete",
+      "capabilityFamily": "PK-UP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
+      "operationId": "transfer.upload.result",
+      "capabilityFamily": "PK-UP",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5"
+    },
+    {
       "operationId": "share.create",
       "capabilityFamily": "PK-SHARE",
       "surface": "UNDECIDED",

@@ -3,6 +3,7 @@ use mypikpak_storage_sqlite::{SqliteTransferStore, migrations};
 use rusqlite::Connection;
 
 const MIGRATION_0001_CHECKSUM: &str = "a29065387a977d0d";
+const MIGRATION_0002_CHECKSUM: &str = "9e3373bf4aa87c93";
 
 #[test]
 fn checksum_of_0001_is_fixed() {
@@ -32,7 +33,13 @@ fn migrations_apply_in_order_and_are_idempotent() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(rows, vec![(1, MIGRATION_0001_CHECKSUM.to_string())]);
+    assert_eq!(
+        rows,
+        vec![
+            (1, MIGRATION_0001_CHECKSUM.to_string()),
+            (2, MIGRATION_0002_CHECKSUM.to_string()),
+        ]
+    );
 }
 
 #[test]
@@ -60,7 +67,7 @@ fn database_newer_than_program_is_rejected() {
     drop(SqliteTransferStore::open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (2, 'x', 0)",
+        "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (3, 'x', 0)",
         [],
     )
     .unwrap();

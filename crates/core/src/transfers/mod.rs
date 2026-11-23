@@ -2,6 +2,9 @@ pub mod ports;
 pub mod rate;
 pub mod scheduler;
 pub mod state;
+mod upload;
+
+pub use upload::{UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadInput};
 
 use std::{
     collections::{HashMap, HashSet, VecDeque, hash_map::RandomState},
@@ -17,9 +20,9 @@ use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
     transfers::{
-        CommitIntent, DownloadSourceKind, FileIdentity, FinalFile, FolderPage, PrivatePath,
-        RequestItem, RequestItemOutcome, StagingFile, StagingState, TransferId,
-        TransferRequestRecord, TransferState, TransferTask,
+        CommitIntent, DownloadSourceKind, FileIdentity, FinalFile, FolderPage, OperationId,
+        PrivatePath, RequestItem, RequestItemOutcome, StagingFile, StagingState, TransferId,
+        TransferRequestRecord, TransferState, TransferTask, UploadTaskRecord,
     },
 };
 use tokio::{
@@ -53,6 +56,7 @@ pub struct Destination {
 #[derive(Clone, Debug)]
 pub struct TransferTaskView {
     pub transfer_id: TransferId,
+    pub upload: Option<Box<UploadTaskView>>,
     pub source_entry_id: EntryId,
     pub name: String,
     pub category: EntryCategory,
@@ -64,6 +68,13 @@ pub struct TransferTaskView {
     pub completed_at_ms: Option<u64>,
     pub can_delete_local_file: bool,
     pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadTaskView {
+    pub operation_id: OperationId,
+    pub target_folder_id: Option<EntryId>,
+    pub source_reverify_required: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -166,6 +177,11 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::TransferSourceExpired => "transfer_source_expired",
         DomainError::TransferSourceMismatch => "transfer_source_mismatch",
         DomainError::TransferFolderLimit => "transfer_folder_limit",
+        DomainError::SourceChanged => "source_changed",
+        DomainError::SourceUnreadable => "source_unreadable",
+        DomainError::CheckpointRejected => "checkpoint_rejected",
+        DomainError::OutcomeUnknown => "outcome_unknown",
+        DomainError::UploadLimitExceeded => "upload_limit_exceeded",
         _ => "ipc_failed",
     }
 }
@@ -200,6 +216,17 @@ fn random_tag(parts: &[&str]) -> String {
 }
 
 enum WorkerReport {
+    UploadCheckpoint {
+        id: TransferId,
+        attempt: u64,
+        checkpoint: upload::UploadCheckpoint,
+        reply: oneshot::Sender<bool>,
+    },
+    UploadSettled {
+        id: TransferId,
+        attempt: u64,
+        status: upload::WorkerOutcome,
+    },
     Progress {
         id: TransferId,
         attempt: u64,
@@ -256,6 +283,18 @@ enum WorkerReport {
 }
 
 enum EngineCommand {
+    RegisterUploads {
+        expected: String,
+        epoch: u64,
+        tasks: Vec<UploadTaskRecord>,
+        reply: oneshot::Sender<Result<(), DomainError>>,
+    },
+    ReconcileUpload {
+        expected: String,
+        id: TransferId,
+        outcome: Option<(u64, OperationId, upload::UploadResult)>,
+        reply: oneshot::Sender<Result<UploadTaskRecord, DomainError>>,
+    },
     Snapshot {
         expected: String,
         reply: oneshot::Sender<Result<TransferSnapshot, DomainError>>,
@@ -292,6 +331,8 @@ enum EngineCommand {
 
 struct Runtime {
     task: TransferTask,
+    upload: Option<UploadTaskRecord>,
+    upload_checkpoint: Option<upload::UploadCheckpoint>,
     attempt: u64,
     disk_name: String,
     candidate_attempt: u32,
@@ -316,6 +357,8 @@ impl Runtime {
             sanitize_segment(&task.display_name).unwrap_or_else(|| task.transfer_id.0.clone());
         Self {
             task,
+            upload: None,
+            upload_checkpoint: None,
             attempt: 0,
             disk_name,
             candidate_attempt: 0,
@@ -334,6 +377,13 @@ impl Runtime {
     fn view(&self) -> TransferTaskView {
         TransferTaskView {
             transfer_id: self.task.transfer_id.clone(),
+            upload: self.upload.as_ref().map(|record| {
+                Box::new(UploadTaskView {
+                    operation_id: record.operation.clone(),
+                    target_folder_id: record.target.clone(),
+                    source_reverify_required: record.needs_reprobe,
+                })
+            }),
             source_entry_id: self.task.source_entry_id.clone(),
             name: self.task.display_name.clone(),
             category: self.task.category,
@@ -369,6 +419,8 @@ struct CurrentSession {
 }
 
 struct Engine {
+    upload: Option<UploadAssembly>,
+    capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     remote: Option<Arc<dyn TransferRemote>>,
     store: Arc<dyn TransferStore>,
@@ -488,6 +540,10 @@ impl Engine {
             let _ = handle.await;
         }
         for runtime in self.tasks.values() {
+            if let Some(mut record) = runtime.upload.clone() {
+                let _ = self.recover_upload(&mut record).await;
+                continue;
+            }
             if matches!(
                 runtime.task.state,
                 TransferState::Queued | TransferState::Running | TransferState::Pausing
@@ -522,7 +578,10 @@ impl Engine {
             }
             self.teardown().await;
         }
-        let loaded = store_call(&self.store, move |store| store.load_account(&account)).await?;
+        let (loaded, uploads) = store_call(&self.store, move |store| {
+            Ok((store.load_account(&account)?, store.load_uploads(&account)?))
+        })
+        .await?;
         let now = self.clock.now_ms();
         let mut recovered = HashMap::new();
         for mut task in loaded {
@@ -535,6 +594,16 @@ impl Engine {
                 continue;
             }
             recovered.insert(task.transfer_id.clone(), Runtime::new(task, now));
+        }
+        for mut record in uploads {
+            self.fence(expected, Some(epoch))?;
+            if record.state != TransferState::Removed {
+                self.recover_upload(&mut record).await?;
+                recovered.insert(
+                    record.transfer_id.clone(),
+                    Runtime::from_upload(record, now),
+                );
+            }
         }
         self.fence(expected, Some(epoch))?;
         self.tasks = recovered;
@@ -793,6 +862,10 @@ impl Engine {
             self.scheduler.release_slot();
             return;
         }
+        if runtime.upload.is_some() {
+            self.start_upload(id).await;
+            return;
+        }
         if runtime.task.staging_state == StagingState::Committing {
             let mut task = runtime.task.clone();
             if self.recover_commit(&mut task).await.is_err() {
@@ -938,12 +1011,21 @@ impl Engine {
             worker.abort();
             let _ = worker.await;
         }
-        let bytes = runtime.task.transferred_bytes;
-        let persisted = store_call(&self.store, {
-            let id = id.clone();
-            move |store| store.save_task_state(&id, TransferState::Failed, Some(code), Some(bytes))
-        })
-        .await;
+        let persisted = if let Some(mut next) = runtime.upload.clone() {
+            next.state = TransferState::Failed;
+            next.error = Some(code.into());
+            self.save_upload(next).await
+        } else {
+            let bytes = runtime.task.transferred_bytes;
+            store_call(&self.store, {
+                let id = id.clone();
+                move |store| {
+                    store.save_task_state(&id, TransferState::Failed, Some(code), Some(bytes))
+                }
+            })
+            .await
+        };
+        let runtime = self.tasks.get_mut(id).unwrap();
         let code = if persisted.is_ok() {
             code
         } else {
@@ -976,6 +1058,9 @@ impl Engine {
         let Some(runtime) = self.tasks.get(id) else {
             return Ok(());
         };
+        if runtime.upload.is_some() {
+            return self.remove_upload(id).await;
+        }
         let staging = runtime.task.staging.clone();
         let destination = runtime.task.destination_path.clone();
         let owner = staging.as_ref().map(|file| file.owner.clone());
@@ -1011,6 +1096,21 @@ impl Engine {
         let mut skipped = 0u64;
         let mut to_start = false;
         for id in ids {
+            if self
+                .tasks
+                .get(&id)
+                .is_some_and(|runtime| runtime.upload.is_some())
+            {
+                if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+                    self.capability.require_enabled(UPLOAD_ENQUEUE_OPERATION)?;
+                }
+                if self.control_upload(action, &id).await? {
+                    to_start |= matches!(action, ControlAction::Resume | ControlAction::Retry);
+                } else {
+                    skipped += 1;
+                }
+                continue;
+            }
             let Some(runtime) = self.tasks.get_mut(&id) else {
                 skipped += 1;
                 continue;
@@ -1055,6 +1155,7 @@ impl Engine {
                     }
                 }
                 ControlAction::Resume | ControlAction::Retry => {
+                    self.capability.require_enabled(ENQUEUE_OPERATION)?;
                     let eligible = if action == ControlAction::Resume {
                         state == TransferState::Paused
                     } else {
@@ -1234,7 +1335,9 @@ impl Engine {
     async fn handle_report(&mut self, report: WorkerReport) {
         let stale = self.session_stale();
         let (id, attempt) = match &report {
-            WorkerReport::Progress { id, attempt, .. }
+            WorkerReport::UploadCheckpoint { id, attempt, .. }
+            | WorkerReport::UploadSettled { id, attempt, .. }
+            | WorkerReport::Progress { id, attempt, .. }
             | WorkerReport::IdentityAdopted { id, attempt, .. }
             | WorkerReport::Stopped { id, attempt, .. }
             | WorkerReport::Failed { id, attempt, .. }
@@ -1257,12 +1360,24 @@ impl Engine {
                 | WorkerReport::Failed { .. }
                 | WorkerReport::SourceMismatch { .. }
                 | WorkerReport::RangeMismatch { .. }
+                | WorkerReport::UploadSettled { .. }
                 | WorkerReport::Committed { .. }
         ) {
             self.workers.lock().unwrap().remove(&attempt);
         }
         let now = self.clock.now_ms();
         match report {
+            WorkerReport::UploadCheckpoint {
+                checkpoint, reply, ..
+            } => {
+                let result = self.checkpoint_upload(&id, checkpoint).await;
+                let _ = reply.send(result.is_ok());
+                if let Err(error) = result {
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                }
+            }
+            WorkerReport::UploadSettled { status, .. } => self.settle_upload(&id, status).await,
             WorkerReport::Progress { bytes, .. } => {
                 runtime.task.transferred_bytes = bytes;
                 let (window_start, window_bytes) = runtime.speed_window;
@@ -1851,6 +1966,7 @@ async fn run_worker(mut context: WorkerContext) {
 }
 
 pub struct TransferService {
+    upload: Option<UploadAssembly>,
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     remote: Option<Arc<dyn TransferRemote>>,
@@ -1887,6 +2003,29 @@ impl TransferService {
         clock: Arc<dyn Clock>,
         rate_bytes_per_sec: u64,
     ) -> Arc<Self> {
+        Self::with_uploads(
+            capability,
+            session,
+            remote,
+            store,
+            files,
+            clock,
+            rate_bytes_per_sec,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_uploads(
+        capability: Arc<CapabilityService>,
+        session: Arc<SessionService>,
+        remote: Option<Arc<dyn TransferRemote>>,
+        store: Option<Arc<dyn TransferStore>>,
+        files: Arc<dyn TransferFileSystem>,
+        clock: Arc<dyn Clock>,
+        rate_bytes_per_sec: u64,
+        upload: Option<UploadAssembly>,
+    ) -> Arc<Self> {
         let rate = Arc::new(RateLimiter::new(Arc::clone(&clock), rate_bytes_per_sec));
         let (command_tx, mut command_rx) = mpsc::unbounded_channel();
         let (report_tx, mut report_rx) = mpsc::unbounded_channel();
@@ -1894,6 +2033,8 @@ impl TransferService {
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
         let mut engine = Engine {
+            upload: upload.clone(),
+            capability: capability.clone(),
             session: Arc::clone(&session),
             remote: remote.clone(),
             store: store.clone().unwrap_or_else(|| Arc::new(NullStore)),
@@ -1955,6 +2096,12 @@ impl TransferService {
                                 let result = engine.register(&expected, epoch, tasks).await;
                                 let _ = reply.send(result);
                             }
+                            EngineCommand::RegisterUploads { expected, epoch, tasks, reply } => {
+                                let _ = reply.send(engine.register_uploads(&expected, epoch, tasks).await);
+                            }
+                            EngineCommand::ReconcileUpload { expected, id, outcome, reply } => {
+                                let _ = reply.send(engine.reconcile_upload(&expected, id, outcome).await);
+                            }
                             EngineCommand::Control { expected, action, ids, reply } => {
                                 let result = match engine.ensure_session(&expected).await {
                                     Ok(()) => engine.handle_control(action, ids).await,
@@ -1996,6 +2143,7 @@ impl TransferService {
             workers.clear();
         });
         Arc::new(Self {
+            upload,
             capability,
             session,
             remote,
@@ -2079,8 +2227,15 @@ impl TransferService {
         if expected.trim().is_empty() || ids.is_empty() || ids.iter().any(|id| !valid_key(&id.0)) {
             return Err(DomainError::InvalidInput);
         }
-        if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+        if matches!(action, ControlAction::Resume | ControlAction::Retry)
+            && ids.iter().any(|id| !id.0.starts_with("u-"))
+        {
             self.remote()?;
+        }
+        if matches!(action, ControlAction::Resume | ControlAction::Retry)
+            && ids.iter().any(|id| id.0.starts_with("u-"))
+        {
+            self.require_upload(expected, UPLOAD_ENQUEUE_OPERATION)?;
         }
         let expected = expected.to_string();
         self.request(|reply| EngineCommand::Control {

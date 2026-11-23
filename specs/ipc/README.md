@@ -8,3 +8,5 @@ Commands return their documented output or a structured error with `code`, `mess
 - [Transfers](commands/transfers.md)
 - [Trash](commands/trash.md)
 - [Share](commands/share.md)
+- M5a adds the workspace-only upload picker, admission, and reconciliation commands
+  documented in [Transfers](commands/transfers.md#m5a-local-uploads).
