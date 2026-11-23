@@ -9,15 +9,17 @@ export interface FormFieldProps {
   error?: string | null;
   suggestion?: { label: string; onClick: () => void } | null;
   autoFocus?: boolean;
+  type?: "text" | "password";
 }
 
-export function FormField({ label, value, onChange, error, suggestion, autoFocus }: FormFieldProps) {
+export function FormField({ label, value, onChange, error, suggestion, autoFocus, type }: FormFieldProps) {
   const id = useId();
   return (
     <div className="mp-form-field">
       <label className="mp-form-field-label" htmlFor={id}>{label}</label>
       <Input
         id={id}
+        type={type}
         value={value}
         autoFocus={autoFocus}
         aria-invalid={error ? true : undefined}
@@ -32,4 +34,14 @@ export function FormField({ label, value, onChange, error, suggestion, autoFocus
       ) : null}
     </div>
   );
+}
+
+export function Toggle({ checked, onChange, labelledBy, className }: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  labelledBy: string;
+  className?: string;
+}) {
+  return <button type="button" className={className} role="switch" aria-labelledby={labelledBy}
+    aria-checked={checked} onClick={() => onChange(!checked)} />;
 }

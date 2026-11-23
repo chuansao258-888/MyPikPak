@@ -323,6 +323,26 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "trash/mod.rs",
             "use crate::drive::state::DriveState;",
         ),
+        (
+            "core",
+            "share/mod.rs",
+            "use crate::drive::cursors::CursorChains;",
+        ),
+        (
+            "core",
+            "share/ports.rs",
+            "use crate::trash::state::TrashState;",
+        ),
+        (
+            "core",
+            "share/state.rs",
+            "use crate::transfers::ports::TransferPort;",
+        ),
+        (
+            "provider-fake",
+            "share.rs",
+            "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
+        ),
         ("core", "transfers/mod.rs", "use rusqlite::Connection;"),
         (
             "storage-sqlite",

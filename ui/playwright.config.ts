@@ -1,6 +1,9 @@
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
+const port = Number(process.env.MYPIKPAK_PREVIEW_PORT ?? 5173);
+const origin = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: path.resolve(import.meta.dirname, "tests/e2e"),
   outputDir: path.resolve(import.meta.dirname, "dist/playwright"),
@@ -11,13 +14,13 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: origin,
     headless: true,
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "npm.cmd run dev:preview",
-    url: "http://127.0.0.1:5173",
+    command: `npm.cmd exec -- vite --host 127.0.0.1 --port ${port} --strictPort`,
+    url: origin,
     reuseExistingServer: false,
     timeout: 30_000,
   },

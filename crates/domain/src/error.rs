@@ -39,4 +39,7 @@ pub enum DomainError {
     OperationNotFound,
     MutationUnknown,
     TrashScopeLimit,
+    ShareNotFound,
+    PasscodeRequired,
+    PasscodeInvalid,
 }

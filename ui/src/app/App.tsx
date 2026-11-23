@@ -14,6 +14,7 @@ import {
   type TransferPort,
 } from "../features/transfers";
 import { TrashPage, type TrashPort } from "../features/trash";
+import { ShareCreateDialog, SharesPage, type SharePort } from "../features/shares";
 import { zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import wallpaperImg from "../assets/wallpaper";
@@ -24,6 +25,7 @@ export interface AppProps {
   transferPort?: TransferPort;
   canDownload?: boolean;
   trashPort?: TrashPort;
+  sharePort?: SharePort;
   now?: () => Date;
   windowLabel?: string;
   canListDrive?: boolean;
@@ -50,6 +52,7 @@ export function App({
   transferPort,
   canDownload = false,
   trashPort,
+  sharePort,
   now,
   sessionControl,
   windowLabel,
@@ -57,7 +60,8 @@ export function App({
   canListTrash = false,
 }: AppProps) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
-  const [activePage, setActivePage] = useState<"files" | "transfers" | "trash">("files");
+  const [activePage, setActivePage] = useState<"files" | "transfers" | "trash" | "shares">("files");
+  const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[] } | null>(null);
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<AuthPortError | null>(null);
@@ -108,6 +112,7 @@ export function App({
         setActivePage("files");
         setTransferNotice(null);
         setDownloadRequest(null);
+        setShareRequest(null);
       }
       if (next && observedAttempt && workspace) showLoginToast(next.sessionId);
       observedAttempt = ["launching", "waiting_browser", "verifying"].includes(projection.phase ?? "");
@@ -239,6 +244,13 @@ export function App({
               onSelect: handleTrashNav,
             }]
           : []),
+        ...(sharePort?.list ? [{
+          id: "shares",
+          label: zhCN.shell.navShares,
+          icon: "share" as const,
+          active: activePage === "shares",
+          onSelect: () => setActivePage("shares"),
+        }] : []),
       ]}
       toolbarLeading={
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
@@ -253,7 +265,7 @@ export function App({
           <span>{zhCN.shell.logout}</span>
         </Button>
       </>}
-      transitionKey={activePage === "transfers" ? `${session.sessionId}:__transfers__` : transitionKey}
+      transitionKey={activePage === "transfers" || activePage === "shares" ? `${session.sessionId}:${activePage}` : transitionKey}
     >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
       {restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
@@ -286,6 +298,7 @@ export function App({
             onSessionChanged={handleSessionChanged}
             onDirectoryKeyChange={setTransitionKey}
             onDownload={transferPort && canDownload ? handleDownload : undefined}
+            onShare={sharePort?.create ? (entries) => setShareRequest({ sessionId: session.sessionId, entries }) : undefined}
             toolbarActionsHost={activePage === "files" ? toolbarActionsHost : null}
             contentRevision={contentRevision}
             moveToTrash={trashPort?.moveToTrash}
@@ -314,6 +327,15 @@ export function App({
           onSessionChanged={handleSessionChanged}
           onContentRevision={() => setContentRevision((n) => n + 1)}
         />
+      ) : null}
+      {activePage === "shares" && sharePort?.list ? (
+        <SharesPage key={session.sessionId} sessionId={session.sessionId}
+          port={sharePort} now={now} contentRevision={contentRevision} onSessionChanged={handleSessionChanged} />
+      ) : null}
+      {activePage === "files" && sharePort?.create && shareRequest?.sessionId === session.sessionId ? (
+        <ShareCreateDialog key={session.sessionId} entries={shareRequest.entries} sessionId={session.sessionId}
+          port={sharePort} now={now} onClose={() => setShareRequest(null)}
+          onChanged={() => setContentRevision((n) => n + 1)} onSessionChanged={handleSessionChanged} />
       ) : null}
     </AppShell>
   );

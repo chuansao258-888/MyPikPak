@@ -16,6 +16,7 @@ use mypikpak_core::{
         LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
     },
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
+    share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     transfers::{
         Destination, ENQUEUE_OPERATION, TransferService,
         ports::{Clock, StorageError, TransferFileSystem, TransferRemote, TransferStore},
@@ -29,6 +30,7 @@ use mypikpak_domain::error::DomainError;
 use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     drive::{DriveScenario, FakeDrive},
+    share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, TransferScenario},
     trash::{FakeTrash, TrashScenario},
 };
@@ -147,6 +149,8 @@ pub struct AppState {
     pub session: Arc<SessionService>,
     pub drive: Arc<DriveService>,
     pub trash: TrashService,
+    pub share: Arc<ShareService>,
+    clipboard_fail_once: std::sync::atomic::AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
     pub destinations: Arc<DestinationRegistry>,
@@ -155,6 +159,36 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn with_share(
+        store: Arc<dyn CredentialStore>,
+        drive: Arc<dyn DriveRemote>,
+        share: Option<Arc<dyn ShareRemote>>,
+        token_source: TokenSource,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
+            "share-test".into(),
+            Some(Arc::new(FakeAuth::default())),
+            store,
+            true,
+            Some(drive),
+            TransferAssembly::disabled(),
+            None,
+            Some(token_source),
+            share,
+        )
+    }
+
+    pub fn copy_share_text<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+        value: &str,
+    ) -> bool {
+        if cfg!(debug_assertions) && self.clipboard_fail_once.swap(false, Ordering::Relaxed) {
+            return false;
+        }
+        crate::platform::clipboard::write(window, value)
+    }
+
     pub fn with_session(
         instance: String,
         remote: Option<Arc<dyn AuthRemote>>,
@@ -168,6 +202,7 @@ impl AppState {
             login_enabled,
             None,
             TransferAssembly::disabled(),
+            None,
             None,
             None,
         )
@@ -202,6 +237,7 @@ impl AppState {
             TransferAssembly::disabled(),
             trash,
             token_source,
+            None,
         )
     }
 
@@ -223,6 +259,7 @@ impl AppState {
             transfers,
             None,
             None,
+            None,
         )
     }
 
@@ -236,6 +273,7 @@ impl AppState {
         transfers: TransferAssembly,
         trash: Option<Arc<dyn TrashRemote>>,
         token_source: Option<TokenSource>,
+        share: Option<Arc<dyn ShareRemote>>,
     ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
@@ -264,6 +302,9 @@ impl AppState {
         if transfers.remote.is_some() {
             wired.push((ENQUEUE_OPERATION, AdapterKind::Fake));
         }
+        if share.is_some() {
+            wired.extend(SHARE_OPERATIONS.map(|operation| (operation, AdapterKind::Fake)));
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -286,16 +327,27 @@ impl AppState {
             session.clone(),
             drive,
         ));
+        let token_source =
+            token_source.unwrap_or_else(|| Arc::new(crate::platform::token::confirmation_token));
+        let share_service = Arc::new(ShareService::new(
+            capability.clone(),
+            session.clone(),
+            drive_service.clone(),
+            share,
+            token_source.clone(),
+        ));
         let trash_service = TrashService::new(
             capability.clone(),
             session.clone(),
             drive_service.clone(),
             trash,
-            token_source.unwrap_or_else(|| Arc::new(|| None)),
+            token_source,
         );
         Ok(Self {
             drive: drive_service,
             trash: trash_service,
+            share: share_service,
+            clipboard_fail_once: std::sync::atomic::AtomicBool::new(false),
             session,
             capability,
             capability_reads: AtomicUsize::new(0),
@@ -417,11 +469,13 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
         state
     };
     let mut commits = state.session.observe_commits();
+    let share = state.share.clone();
     app.manage(state);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = None;
         while let Some(event) = commits.recv().await {
+            share.clear_ended_session();
             let label = if event.projection.session.is_some() {
                 "workspace"
             } else {
@@ -545,8 +599,16 @@ fn development_state<R: Runtime>(
         _ => TrashScenario::Normal,
     };
     let tree = FakeDrive::new_shared_tree();
+    let share_scenario = match scenario.as_str() {
+        "share-password-required" => ShareScenario::CreateWithPasscode,
+        "share-expired" => ShareScenario::UpdateRejectedOnExpired,
+        "share-revoked" => ShareScenario::RevokeOk,
+        "share-timeout-unknown" => ShareScenario::CreateTimeoutUnknown,
+        "share-create-ok" => ShareScenario::CreateOk,
+        _ => ShareScenario::ListMixedStatuses,
+    };
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
-    AppState::with_full_services(
+    let state = AppState::with_full_services(
         instance,
         Some(auth),
         store,
@@ -560,7 +622,12 @@ fn development_state<R: Runtime>(
             picker,
             default_directory,
         },
-        Some(Arc::new(FakeTrash::with_tree(tree, trash_scenario))),
+        Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
         Some(token_source),
-    )
+        Some(Arc::new(FakeShare::with_tree(tree, share_scenario))),
+    )?;
+    state
+        .clipboard_fail_once
+        .store(scenario == "share-password-required", Ordering::Relaxed);
+    Ok(state)
 }

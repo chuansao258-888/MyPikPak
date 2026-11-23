@@ -1,0 +1,57 @@
+import { expect, test, type Locator } from "@playwright/test";
+import { beginShare, openM6, sharesNav } from "./m6-helpers";
+
+async function box(target: Locator, width: number, height: number, x?: number, y?: number) {
+  await expect.poll(async () => {
+    const rect = await target.boundingBox();
+    return rect ? Math.max(Math.abs(rect.width - width), Math.abs(rect.height - height),
+      x === undefined ? 0 : Math.abs(rect.x - x), y === undefined ? 0 : Math.abs(rect.y - y)) : Infinity;
+  }).toBeLessThanOrEqual(2);
+}
+
+for (const mode of ["", "clipboard-failure"]) {
+  test(`create and result frame sizes ${mode || "copied"}`, async ({ page }) => {
+    await openM6(page, mode);
+    const create = await beginShare(page);
+    await box(create, 560, 419.6, 440, 240);
+    await box(create.locator("footer"), 557.4, 77, 441, 581);
+    await box(create.getByRole("switch"), 40, 24, 569, 533);
+    await box(create.getByLabel("有效期"), 381.4, 40, 569, 479);
+    await create.getByLabel("有效期").selectOption("custom");
+    const calendar = create.getByRole("group", { name: "自定义有效期" });
+    await box(calendar, 308, 304, 683, 529);
+    await box(calendar.locator(".mp-share-month"), 280, 44, 697, 541);
+    await create.getByRole("button", { name: "2026年11月22日" }).click();
+    if (!mode) await create.getByRole("switch", { name: "密码" }).click();
+    await create.getByRole("button", { name: "创建分享" }).click();
+    const success = page.getByRole("dialog", { name: "分享链接创建成功" });
+    if (mode) await box(success, 560, 412.6, 440, 244);
+    else {
+      await box(success, 560, 470.6, 440, 215);
+      await box(success.getByRole("button", { name: "复制链接", exact: true }), 40, 40, 906, 485);
+      await box(success.getByRole("button", { name: "复制密码" }), 40, 40, 906, 541);
+      await box(success.locator("footer"), 557.4, 77, 441, 607);
+    }
+  });
+}
+
+test("share table, detail and revoke geometry", async ({ page }) => {
+  await openM6(page);
+  await sharesNav(page).click();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"]);
+  await expect.poll(async () => Math.abs((await table.getByRole("row").nth(1).boundingBox())!.height - 56)).toBeLessThanOrEqual(2);
+  const row = table.getByRole("button", { name: /海边日记/ });
+  await row.click();
+  await row.click();
+  const detail = page.getByRole("dialog", { name: "分享详情" });
+  await box(detail, 560, 623.6, 566, 138);
+  await detail.getByRole("button", { name: "取消分享" }).click();
+  await box(page.getByRole("dialog", { name: "撤销这个分享？" }), 620, 266.6, 410, 317);
+});
+
+test("155 primary action geometry", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?scenario=share-external&chrome=hidden");
+  await box(page.getByRole("button", { name: "保存到网盘" }), 103.9, 40, 1290, 103);
+});

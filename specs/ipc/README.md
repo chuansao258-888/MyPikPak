@@ -7,3 +7,4 @@ Commands return their documented output or a structured error with `code`, `mess
 - [Drive](commands/drive.md)
 - [Transfers](commands/transfers.md)
 - [Trash](commands/trash.md)
+- [Share](commands/share.md)

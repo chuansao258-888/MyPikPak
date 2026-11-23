@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
+import { AppShell } from "../src/components";
+import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
+import brandMarkImg from "../src/assets/mypikpak-mark.png";
+import wallpaperImg from "../src/assets/wallpaper";
+import { zhCN } from "../src/locales/zh-CN";
+import { createSyntheticShare } from "./syntheticShare";
 import type { DriveListInput } from "../src/features/files";
 import { createSyntheticPorts, type PreviewScenarioId } from "./syntheticPorts";
 import "./PreviewHost.css";
@@ -41,7 +47,9 @@ function parseInitialParams() {
   const rt = params.get("rt") === "1";
   const hc = params.get("hc") === "1";
   const rm = params.get("rm") === "1";
-  return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1" };
+  return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
+    shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
+  };
 }
 
 function createDriveTest() {
@@ -65,6 +73,7 @@ function createDriveTest() {
 declare global {
   interface Window {
     previewDriveTest?: ReturnType<typeof createDriveTest>;
+    previewShareCalls?: ReturnType<typeof createSyntheticShare>["calls"];
   }
 }
 
@@ -76,6 +85,16 @@ export function PreviewHost() {
   const [reducedTransparency, setReducedTransparency] = useState(initial.rt);
   const [highContrast, setHighContrast] = useState(initial.hc);
   const [reducedMotion, setReducedMotion] = useState(initial.rm);
+  const [externalClosed, setExternalClosed] = useState(false);
+  const [externalRevision, setExternalRevision] = useState(0);
+  const share = useMemo(() => createSyntheticShare(initial.shareMode), [initial.shareMode]);
+  const shareLifecycle = initial.shareScenario === "share-lifecycle";
+  const external = initial.shareScenario === "share-external";
+  useEffect(() => {
+    if (!shareLifecycle && !external) return;
+    window.previewShareCalls = share.calls;
+    return () => { delete window.previewShareCalls; };
+  }, [share, shareLifecycle, external]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -108,6 +127,20 @@ export function PreviewHost() {
     [scenario, resetTick, initial.delayMs, geometry, driveTest],
   );
 
+  if (external && !externalClosed) {
+    const back = () => setExternalClosed(true);
+    return <AppShell wallpaperSrc={wallpaperImg} brandName={zhCN.brandName} brandLogoSrc={brandMarkImg}
+      navAriaLabel={zhCN.shell.navAriaLabel} toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
+      navItems={[{ id: "files", label: zhCN.shell.navAllFiles, icon: "grid", active: false, onSelect: back }]}
+      transitionKey="share-preview">
+      <div data-content-revision={externalRevision}>
+        <ExternalSharePage sessionId="share-preview" shareCode="DEMO-external" port={share.port}
+          listFolders={async ({ parentId }) => ({ items: parentId === null ? [{ id: "travel", name: "旅行照片" }] : [], nextCursor: null })}
+          onBack={back} onContentRevision={() => setExternalRevision((n) => n + 1)} />
+      </div>
+    </AppShell>;
+  }
+
   // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
   if (initial.chromeHidden) {
     return (
@@ -119,7 +152,8 @@ export function PreviewHost() {
         canDownload={ports.canDownload}
         trashPort={ports.trashPort}
         canListTrash={Boolean(ports.trashPort)}
-        now={geometry ? geometryClock : undefined}
+        sharePort={shareLifecycle ? share.port : undefined}
+        now={geometry || shareLifecycle ? geometryClock : undefined}
       />
     );
   }
@@ -201,7 +235,8 @@ export function PreviewHost() {
           离线预览控制
         </button>
       )}
-      <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)} />
+      <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
+        sharePort={shareLifecycle ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined} />
     </>
   );
 }

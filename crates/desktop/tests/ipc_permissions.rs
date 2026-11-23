@@ -21,6 +21,413 @@ use tokio::sync::{mpsc, oneshot};
 type Window = tauri::WebviewWindow<MockRuntime>;
 type Frames = mpsc::UnboundedReceiver<(String, u32, usize, Value)>;
 
+mod shares {
+    use super::*;
+    use mypikpak_provider_fake::{
+        drive::{DriveScenario, FakeDrive},
+        share::{FakeShare, ShareScenario},
+    };
+
+    fn app(mode: Option<ShareScenario>) -> (tauri::App<MockRuntime>, Arc<FakeShare>) {
+        let tree = FakeDrive::new_shared_tree();
+        let remote = Arc::new(FakeShare::with_tree(tree.clone(), mode.unwrap_or_default()));
+        let sequence = std::sync::atomic::AtomicUsize::new(0);
+        let state = AppState::with_share(
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            Arc::new(FakeDrive::with_tree(tree, DriveScenario::Normal)),
+            mode.map(|_| remote.clone() as Arc<dyn mypikpak_core::share::ShareRemote>),
+            Arc::new(move || {
+                Some(format!(
+                    "share-test-ticket-{}",
+                    sequence.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                ))
+            }),
+        )
+        .unwrap();
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(export::builder().invoke_handler())
+            .build(tauri::generate_context!())
+            .unwrap();
+        (app, remote)
+    }
+
+    async fn call(
+        window: &Window,
+        session: &Value,
+        command: &str,
+        mut input: Value,
+    ) -> Result<Value, Value> {
+        input["expectedSessionId"] = session.clone();
+        invoke(window, command, json!({ "input": input })).await
+    }
+
+    #[test]
+    fn ten_share_commands_have_framework_and_rust_window_fences() {
+        scenario(async {
+            let (app, remote) = app(None);
+            let login = window(&app, "login");
+            let viewer = window(&app, "viewer");
+            let workspace = window(&app, "workspace");
+            let session = drive_session(&workspace).await;
+            macro_rules! acl {
+                ($command:ident, $input:expr) => {{
+                    let body = $input;
+                    for origin in [&login, &viewer] {
+                        acl_denied(
+                            stringify!($command),
+                            call(origin, &session, stringify!($command), body.clone())
+                                .await
+                                .unwrap_err(),
+                        );
+                        let mut input = body.clone();
+                        input["expectedSessionId"] = session.clone();
+                        let error = mypikpak_desktop::commands::share::$command(
+                            origin.clone(),
+                            app.state(),
+                            serde_json::from_value(input).unwrap(),
+                        )
+                        .await
+                        .err()
+                        .unwrap();
+                        assert_eq!(error.code, "permission_denied");
+                    }
+                }};
+            }
+            acl!(
+                share_create,
+                json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"forever"},"requirePassword":true,"requestId":"create"})
+            );
+            acl!(
+                share_copy_link,
+                json!({"shareUrl":"https://example.invalid/DEMO-test","passcode":null})
+            );
+            acl!(share_list, json!({"statusFilter":"all"}));
+            acl!(share_get, json!({"shareId":"fixture-share-a"}));
+            acl!(
+                share_update,
+                json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":14},"requestId":"update"})
+            );
+            acl!(
+                share_issue_revoke_confirmation,
+                json!({"shareIds":["fixture-share-a"]})
+            );
+            acl!(share_revoke, json!({"confirmationToken":"missing"}));
+            acl!(
+                share_reconcile_mutation,
+                json!({"mutationReceiptId":"missing"})
+            );
+            acl!(share_resolve_code, json!({"shareCode":"DEMO-external"}));
+            acl!(
+                share_save,
+                json!({"shareCode":"DEMO-external","itemIds":["shared-1"],"targetFolderId":null,"requestId":"save"})
+            );
+            for (command, input) in [
+                (
+                    "share_create",
+                    json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"forever"},"requirePassword":true,"requestId":"create"}),
+                ),
+                ("share_list", json!({"statusFilter":"all"})),
+                ("share_get", json!({"shareId":"fixture-share-a"})),
+                (
+                    "share_update",
+                    json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":14},"requestId":"update"}),
+                ),
+                ("share_resolve_code", json!({"shareCode":"DEMO-external"})),
+                (
+                    "share_save",
+                    json!({"shareCode":"DEMO-external","itemIds":["shared-1"],"targetFolderId":null,"requestId":"save"}),
+                ),
+            ] {
+                assert_eq!(
+                    call(&workspace, &session, command, input)
+                        .await
+                        .unwrap_err()["code"],
+                    "unsupported_capability"
+                );
+            }
+            let token = call(
+                &workspace,
+                &session,
+                "share_issue_revoke_confirmation",
+                json!({"shareIds":["a"]}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                call(
+                    &workspace,
+                    &session,
+                    "share_revoke",
+                    json!({"confirmationToken":token["confirmationToken"]})
+                )
+                .await
+                .unwrap_err()["code"],
+                "unsupported_capability"
+            );
+            assert_eq!(remote.write_calls(), 0);
+            assert_eq!(remote.list_calls(), 0);
+        });
+    }
+
+    #[test]
+    fn share_create_list_update_copy_revoke_and_confirm_invalidation() {
+        scenario(async {
+            let (app, remote) = app(Some(ShareScenario::CreateOk));
+            let workspace = window(&app, "workspace");
+            let session = drive_session(&workspace).await;
+            let create = json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"days","days":365},"requirePassword":true,"requestId":"request"});
+            for input in [
+                json!({"entryIds":[],"expiration":{"kind":"forever","days":0},"requirePassword":false,"requestId":"x"}),
+                json!({"entryIds":[],"expiration":{"kind":"days","days":0.5},"requirePassword":false,"requestId":"x"}),
+                json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"days","days":366},"requirePassword":false,"requestId":"x"}),
+            ] {
+                assert!(
+                    call(&workspace, &session, "share_create", input)
+                        .await
+                        .is_err()
+                );
+            }
+            assert_eq!(remote.write_calls(), 0);
+            assert_eq!(
+                call(&workspace, &json!("stale"), "share_create", create.clone())
+                    .await
+                    .unwrap_err()["code"],
+                "session_changed"
+            );
+            assert_eq!(remote.write_calls(), 0);
+            let created = call(&workspace, &session, "share_create", create.clone())
+                .await
+                .unwrap();
+            let replay = call(&workspace, &session, "share_create", create)
+                .await
+                .unwrap();
+            assert_eq!(created["record"], replay["record"]);
+            assert_eq!(created["record"]["expirationDisplayLabel"], "365 天");
+            assert_eq!(created["passcode"].as_str().map(str::len), Some(4));
+            assert_eq!(created["clipboardCopied"], false);
+            let copy = call(
+                &workspace,
+                &session,
+                "share_copy_link",
+                json!({"shareUrl":created["shareUrl"],"passcode":created["passcode"]}),
+            )
+            .await
+            .unwrap();
+            assert!(copy["copied"].is_boolean());
+            assert_eq!(remote.write_calls(), 1);
+
+            let list = call(
+                &workspace,
+                &session,
+                "share_list",
+                json!({"statusFilter":"all"}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(list["counts"]["all"], 6);
+            assert!(list["nextCursor"].is_string());
+            assert!(
+                !list.to_string().contains("shareUrl") && !list.to_string().contains("passcode")
+            );
+            let id = &created["record"]["id"];
+            let detail = call(&workspace, &session, "share_get", json!({"shareId":id}))
+                .await
+                .unwrap();
+            assert_eq!(detail["shareUrl"], created["shareUrl"]);
+            let update = call(
+                &workspace,
+                &session,
+                "share_update",
+                json!({"shareId":id,"expiration":{"kind":"forever"},"requestId":"update"}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(update["record"]["id"], *id);
+            assert_eq!(update["record"]["expirationDisplayLabel"], "永久有效");
+            assert!(update.get("shareUrl").is_none());
+            let token = call(
+                &workspace,
+                &session,
+                "share_issue_revoke_confirmation",
+                json!({"shareIds":[id,id]}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(token["shareIds"], json!([id]));
+            let token = token["confirmationToken"].clone();
+            let invalidated = call(
+                &workspace,
+                &json!("stale"),
+                "share_revoke",
+                json!({"confirmationToken":token}),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(invalidated["code"], "confirmation_invalidated");
+            assert_eq!(invalidated["messageKey"], "share.confirmation_invalidated");
+            assert_eq!(remote.write_calls(), 2);
+            let response = call(
+                &workspace,
+                &session,
+                "share_revoke",
+                json!({"confirmationToken":token}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(response["results"][0]["outcome"], "succeeded");
+            assert_eq!(
+                call(
+                    &workspace,
+                    &session,
+                    "share_revoke",
+                    json!({"confirmationToken":token})
+                )
+                .await
+                .unwrap_err()["code"],
+                "confirmation_invalidated"
+            );
+            assert_eq!(remote.write_calls(), 3);
+        });
+    }
+
+    #[test]
+    fn write_timeouts_reconcile_read_only_through_share_and_drive() {
+        scenario(async {
+            for (mode, command, input) in [
+                (
+                    ShareScenario::CreateTimeoutUnknown,
+                    "share_create",
+                    json!({"entryIds":["fixture-doc-1"],"expiration":{"kind":"days","days":7},"requirePassword":false,"requestId":"timeout"}),
+                ),
+                (
+                    ShareScenario::UpdateTimeoutUnknown,
+                    "share_update",
+                    json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":7},"requestId":"timeout"}),
+                ),
+                (
+                    ShareScenario::SaveTimeoutUnknown,
+                    "share_save",
+                    json!({"shareCode":"DEMO-external","itemIds":["shared-1","shared-2"],"targetFolderId":"fixture-folder-travel","requestId":"timeout"}),
+                ),
+            ] {
+                let (app, remote) = app(Some(mode));
+                let workspace = window(&app, "workspace");
+                let session = drive_session(&workspace).await;
+                let outcome = call(&workspace, &session, command, input.clone())
+                    .await
+                    .unwrap_err();
+                assert_eq!(outcome["code"], "outcome_unknown");
+                assert_eq!(outcome["retry"], "reconcile");
+                assert_eq!(outcome["messageKey"], "share.mutation_unknown");
+                assert!(outcome["operationId"].is_string());
+                assert_eq!(
+                    call(&workspace, &session, command, input)
+                        .await
+                        .unwrap_err(),
+                    outcome
+                );
+                assert!(!outcome.to_string().contains("DEMO-"));
+                let result = call(
+                    &workspace,
+                    &session,
+                    "share_reconcile_mutation",
+                    json!({"mutationReceiptId":outcome["operationId"]}),
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "resolved");
+                assert_eq!(result["results"][0]["outcome"], "succeeded");
+                if mode == ShareScenario::SaveTimeoutUnknown {
+                    assert_eq!(result["results"][1]["outcome"], "failed");
+                    let drive = call(
+                        &workspace,
+                        &session,
+                        "drive_list",
+                        json!({"parentId":"fixture-folder-travel"}),
+                    )
+                    .await
+                    .unwrap();
+                    assert!(
+                        drive["items"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|entry| entry["name"] == "行程计划.pdf")
+                    );
+                }
+                assert_eq!(remote.write_calls(), 1);
+            }
+        });
+    }
+
+    #[test]
+    fn external_resolve_and_save_preserve_discriminants_and_partial_results() {
+        scenario(async {
+            let (app, remote) = app(Some(ShareScenario::SavePartialFail));
+            let workspace = window(&app, "workspace");
+            let session = drive_session(&workspace).await;
+            for (code, reason) in [
+                ("DEMO-expired", "expired"),
+                ("DEMO-revoked", "revoked"),
+                ("DEMO-missing", "not_found"),
+            ] {
+                let result = call(
+                    &workspace,
+                    &session,
+                    "share_resolve_code",
+                    json!({"shareCode":code}),
+                )
+                .await
+                .unwrap();
+                assert_eq!(result, json!({"status":"unavailable","reason":reason}));
+            }
+            let input = json!({"shareCode":"DEMO-password"});
+            assert_eq!(
+                call(&workspace, &session, "share_resolve_code", input)
+                    .await
+                    .unwrap(),
+                json!({"status":"passcode_required"})
+            );
+            let invalid = call(
+                &workspace,
+                &session,
+                "share_resolve_code",
+                json!({"shareCode":"DEMO-password","passcode":"TEST-secret"}),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(invalid["code"], "passcode_invalid");
+            assert!(!invalid.to_string().contains("TEST-secret"));
+            let result = call(
+                &workspace,
+                &session,
+                "share_resolve_code",
+                json!({"shareCode":"DEMO-password","passcode":"2468"}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["status"], "ok");
+            assert!(result.get("passcode").is_none());
+            assert_eq!(remote.write_calls(), 0);
+            assert!(call(&workspace,&session,"share_save",json!({"shareCode":"DEMO-external","itemIds":["shared-1"],"requestId":"invalid"})).await.is_err());
+            let input = json!({"shareCode":"DEMO-external","targetFolderId":null,"itemIds":["shared-1","shared-2"],"requestId":"save"});
+            let result = call(&workspace, &session, "share_save", input.clone())
+                .await
+                .unwrap();
+            assert_eq!(result["savedCount"], 1);
+            assert_eq!(result["results"][1]["outcome"], "failed");
+            assert_eq!(
+                call(&workspace, &session, "share_save", input)
+                    .await
+                    .unwrap(),
+                result
+            );
+            assert_eq!(remote.write_calls(), 1);
+        });
+    }
+}
+
 fn request(window: &Window, cmd: &str, body: Value) -> oneshot::Receiver<Result<Value, Value>> {
     let (respond, response) = oneshot::channel();
     window.as_ref().clone().on_message(

@@ -1,0 +1,113 @@
+.mp-share-dialog { width: min(560px, calc(100vw - 32px)); }
+.mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
+.mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
+.mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
+.mp-share-details { left: clamp(0px, calc((100vw - 1000px) / 2), 126px); height: min(623.6px, calc(100vh - 32px)); }
+.mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
+.mp-share-dialog .mp-dialog-header { min-height: 64px; }
+.mp-share-dialog .mp-dialog-footer { min-height: 77px; }
+.mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: 14px; padding-inline: 28px 48px; }
+.mp-share-create .mp-share-body { padding-bottom: 0; }
+.mp-share-success .mp-share-body { padding-right: 53px; padding-bottom: 0; }
+.mp-share-success .mp-share-summary { min-height: 142px; }
+.mp-share-success-compact .mp-share-summary { min-height: 110px; }
+.mp-share-success .mp-share-passcode { margin-top: 2px; }
+.mp-share-success .mp-share-body > .mp-dialog-desc { margin-top: -8px; line-height: 1.3; }
+.mp-share-dialog:has(.mp-share-calendar-shell),
+.mp-share-dialog:has(.mp-share-calendar-shell) .mp-share-body { overflow: visible; }
+.mp-share-summary {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 8px; min-height: 74px; text-align: center;
+}
+.mp-share-summary-thumb { width: 128px; height: 88px; flex: none; display: grid; place-items: center; border-radius: 16px; color: white; }
+.mp-share-success-compact .mp-share-summary-thumb { height: 60px; width: 96px; }
+.mp-share-create .mp-share-summary { min-height: 157px; }
+.mp-share-summary strong { overflow-wrap: anywhere; }
+.mp-share-summary p { margin: 4px 0 0; color: var(--color-ink-secondary); font-size: 13px; }
+.mp-share-field { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 0; align-items: start; }
+.mp-share-field > :first-child { padding-top: 10px; color: var(--color-ink-secondary); font-size: 14px; }
+.mp-share-field > span:last-child { padding-top: 10px; }
+.mp-share-draft { padding: 0; margin: 0; border: 0; min-width: 0; }
+.mp-share-draft > .mp-btn { margin: 10px 0 0 100px; }
+.mp-share-expiration { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.mp-share-expiration:has(> button) { grid-template-columns: minmax(0, 1fr) auto; }
+.mp-share-select, .mp-share-value input {
+  color: var(--color-ink-primary); background: rgb(255 255 255 / 50%);
+  border: 1px solid rgb(127 127 127 / 25%); border-radius: 10px; min-width: 0;
+  font: inherit; min-height: 40px; padding-inline: 10px;
+}
+.mp-share-select option { color: CanvasText; background: Canvas; }
+.mp-share-toggle {
+  width: 40px; height: 24px; border-radius: 999px; border: 0;
+  padding: 3px; background: rgb(127 127 127 / 40%); cursor: pointer; transition: background-color 120ms;
+}
+.mp-share-toggle::after { content: ""; display: block; height: 18px; width: 18px; border-radius: 100%; background: white; }
+.mp-share-toggle[aria-checked="true"] { background: var(--color-accent); }
+.mp-share-toggle[aria-checked="true"]::after { transform: translateX(16px); }
+.mp-share-password { margin-top: 14px; }
+.mp-share-password > span:first-child { padding-top: 2px; }
+.mp-share-password p { margin-top: 3px; line-height: 1.35; }
+.mp-share-calendar-shell {
+  position: absolute; z-index: 1; top: min(50px, calc(50vh - 400px)); right: -40px;
+  display: grid; grid-template-columns: 114px minmax(0, 308px);
+  width: min(422px, calc(100vw - 64px)); min-height: 304px;
+  border: 0; border-radius: 14px; background-color: var(--surface-menu-bg);
+}
+.mp-share-calendar { padding: 12px 14px 14px; }
+.mp-share-calendar-presets { padding: 10px 8px; border-inline-end: 1px solid var(--surface-row-separator); }
+.mp-share-calendar-presets .mp-btn { width: 100%; justify-content: flex-start; }
+.mp-share-month { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.mp-share-month .mp-btn { width: 40px; height: 40px; padding: 0; }
+.mp-share-calendar p { margin: 6px 0; font-size: 12px; color: var(--color-ink-secondary); }
+.mp-share-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; gap: 2px; }
+.mp-share-days > * { min-height: 27px; align-content: center; }
+.mp-share-days button { border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer; }
+.mp-share-days button:disabled { opacity: .35; cursor: default; }
+.mp-share-days button:not(:disabled):hover, .mp-share-days button[aria-pressed=true] { background: rgb(0 122 255 / 18%); }
+.mp-share-days button[data-today=true] { color: var(--color-accent-link); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.mp-share-next-month-day { opacity: .35; }
+.mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; }
+.mp-share-value .mp-btn { width: 40px; min-width: 0; padding-inline: 0; }
+.mp-share-link { text-overflow: ellipsis; }
+.mp-share-page-header { display: flex; justify-content: space-between; align-items: flex-start; min-height: 78px; gap: 16px; }
+.mp-share-page-header h1 { margin: 0; font-size: 26px; line-height: 1.3; }
+.mp-share-page-header p { margin: 6px 0; color: var(--color-ink-secondary); font-size: 14px; }
+.mp-shares-page .mp-filter-chip { width: auto; min-width: 62px; padding-inline: 10px; }
+.mp-share-table-wrap { overflow-x: auto; }
+.mp-share-table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 13px; }
+.mp-share-table th, .mp-share-table td { text-align: left; padding-inline: 8px; }
+.mp-share-table th { font-size: 13px; height: 38px; color: var(--color-ink-secondary); }
+.mp-share-table tbody tr { height: 56px; cursor: pointer; }
+.mp-share-table tbody tr[data-selected=true], .mp-external-items button[aria-pressed=true] { background: rgb(0 122 255 / 8%); }
+.mp-share-table tbody tr:hover, .mp-external-items button:hover { background: rgb(0 122 255 / 12%); }
+.mp-share-row-name {
+  display: flex; align-items: center; gap: 8px; border: 0; background: transparent;
+  text-align: left; color: inherit; font: inherit; padding: 4px; cursor: pointer; min-height: 40px;
+}
+.mp-share-row-name span { min-width: 0; }
+.mp-share-row-name strong, .mp-share-row-name small {
+  display: block; max-width: min(30vw, 370px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mp-share-row-name small { color: var(--color-ink-secondary); margin-top: 4px; }
+.mp-share-row-status { display: flex; align-items: center; gap: 6px; }
+.mp-share-row-status .mp-share-destructive { min-width: 92px; min-height: 32px; }
+.mp-share-row-status [data-status=active] { color: var(--color-ink-primary); }
+.mp-share-row-status [data-status=expired], .mp-share-row-status [data-status=revoked] { color: var(--color-ink-secondary); }
+.mp-btn.mp-share-destructive { color: var(--color-danger); white-space: nowrap; }
+.mp-btn.mp-share-danger { background: var(--color-danger); }
+.mp-share-tail { min-height: 1px; }
+.mp-share-back { padding-inline: 0; }
+.mp-external-save { width: 104px; height: 40px; white-space: nowrap; }
+.mp-external-share .mp-share-page-header { padding-top: 6px; }
+.mp-external-passcode { max-width: 340px; display: grid; gap: 8px; }
+.mp-external-items { list-style: none; padding: 0; }
+.mp-external-items button { width: 100%; min-height: 56px; }
+.mp-external-items button .mp-external-item-status { margin-inline-start: auto; }
+@media (max-width: 580px) {
+  .mp-share-dialog .mp-share-body { padding-inline: 14px; }
+  .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }
+  .mp-share-calendar-presets { display: none; }
+  .mp-share-field { grid-template-columns: 62px minmax(0, 1fr); }
+  .mp-share-draft > .mp-btn { margin-left: 62px; }
+  .mp-share-create .mp-share-summary { min-height: 90px; }
+}

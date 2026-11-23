@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+import { openM6, sharesNav } from "./m6-helpers";
+
+test("list uses provider counts, FE-D10, details edit and renewed revoke confirmation", async ({ page }) => {
+  await openM6(page, "reconfirm");
+  await sharesNav(page).click();
+  const table = page.getByRole("table", { name: "分享列表" });
+  await expect(table.getByRole("row")).toHaveCount(6);
+  await expect(table.getByText("已撤销", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "已过期 2" }).click();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.getByRole("button", { name: "全部 5" }).click();
+  const name = table.getByRole("button", { name: /海边日记/ });
+  await name.click();
+  await expect(name).toHaveAttribute("aria-pressed", "true");
+  await name.click();
+  const detail = page.getByRole("dialog", { name: "分享详情" });
+  await detail.getByLabel("有效期").selectOption("14");
+  await detail.getByRole("button", { name: "保存有效期" }).click();
+  await expect(detail.getByLabel("有效期")).toHaveValue("current");
+  await expect(detail.getByText("已更新有效期")).toBeVisible();
+  await detail.getByRole("button", { name: "取消分享" }).click();
+  const confirm = page.getByRole("dialog", { name: "撤销这个分享？" });
+  await expect(confirm.getByText("撤销后原链接失效；源文件不受影响。")).toBeVisible();
+  await confirm.getByRole("button", { name: "确认撤销" }).click();
+  await expect(confirm.getByText("撤销确认已失效，请重新确认。")).toBeVisible();
+  await confirm.getByRole("button", { name: "重新确认" }).click();
+  await confirm.getByRole("button", { name: "确认撤销" }).click();
+  await expect(page.getByText("已撤销分享")).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "全部 4" })).toBeVisible();
+  await expect(page.getByText("来自分享的文件")).toHaveCount(0);
+});
+
+test("append errors use explicit retry and retain first-page rows", async ({ page }) => {
+  await openM6(page, "append-error");
+  await sharesNav(page).click();
+  await expect(page.getByRole("row")).toHaveCount(3);
+  await page.getByRole("button", { name: "重试加载更多" }).click();
+  await expect(page.getByRole("row")).toHaveCount(6);
+});

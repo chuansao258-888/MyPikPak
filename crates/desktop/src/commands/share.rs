@@ -1,0 +1,330 @@
+use mypikpak_core::share::{
+    SHARE_CREATE_OPERATION, SHARE_GET_OPERATION, SHARE_LIST_OPERATION, SHARE_RESOLVE_OPERATION,
+    SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION, SHARE_UPDATE_OPERATION,
+};
+use mypikpak_domain::{
+    drive::{EntryId, MutationOutcome, MutationReceiptId},
+    error::DomainError,
+    share::{ShareId, ShareListQuery},
+};
+use tauri::{Runtime, State, WebviewWindow};
+
+use crate::{
+    ipc::{
+        access,
+        dto::{
+            BatchResultsDto, ReconcileInputDto, ReconcileResultDto, ShareCopiedDto,
+            ShareCopyInputDto, ShareCreateInputDto, ShareCreatedDto, ShareDetailDto,
+            ShareGetInputDto, ShareIssueInputDto, ShareListInputDto, ShareListPageDto,
+            ShareRecordDto, ShareResolveDto, ShareResolveInputDto, ShareRevokeInputDto,
+            ShareSaveInputDto, ShareSavedDto, ShareTicketDto, ShareUpdateInputDto, ShareUpdatedDto,
+            batch_results,
+        },
+        error::IpcError,
+    },
+    wiring::AppState,
+};
+
+fn write_error(
+    state: &AppState,
+    error: DomainError,
+    operation: &'static str,
+    session: &str,
+    request: &str,
+) -> IpcError {
+    if error == DomainError::MutationUnknown {
+        return match state.share.pending_receipt(session, request) {
+            Ok(receipt) => IpcError::unknown(operation, Some(receipt.0), "share.mutation_unknown"),
+            Err(error) => IpcError::share(error, operation, "share.mutation_failed"),
+        };
+    }
+    IpcError::share(error, operation, "share.mutation_failed")
+}
+
+fn clipboard_payload(url: &str, passcode: Option<&str>) -> Result<String, DomainError> {
+    let fields: Vec<_> = [Some(url), passcode]
+        .into_iter()
+        .flatten()
+        .filter(|field| !field.is_empty())
+        .collect();
+    if fields.is_empty()
+        || fields
+            .iter()
+            .any(|value| value.len() > 4096 || value.chars().any(char::is_control))
+    {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(fields.join("\n"))
+}
+
+fn copy<R: Runtime>(
+    window: &WebviewWindow<R>,
+    state: &AppState,
+    session: &str,
+    url: &str,
+    passcode: Option<&str>,
+) -> Result<bool, IpcError> {
+    let payload = clipboard_payload(url, passcode)?;
+    state
+        .share
+        .with_current_session(session, || state.copy_share_text(window, &payload))
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_create<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareCreateInputDto,
+) -> Result<ShareCreatedDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let detail = state
+        .share
+        .create(
+            &input.expected_session_id,
+            &input.request_id,
+            input.entry_ids,
+            input.expiration,
+            input.require_password,
+        )
+        .await
+        .map_err(|error| {
+            write_error(
+                &state,
+                error,
+                SHARE_CREATE_OPERATION,
+                &input.expected_session_id,
+                &input.request_id,
+            )
+        })?;
+    let detail = ShareDetailDto::try_from(detail)
+        .map_err(|error| IpcError::share(error, SHARE_CREATE_OPERATION, "share.mutation_failed"))?;
+    let clipboard_copied =
+        state
+            .share
+            .copy_creation_once(&input.expected_session_id, &input.request_id, || {
+                clipboard_payload(&detail.share_url, detail.passcode.as_deref())
+                    .is_ok_and(|payload| state.copy_share_text(&window, &payload))
+            })?;
+    Ok(ShareCreatedDto {
+        detail,
+        clipboard_copied,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_copy_link<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareCopyInputDto,
+) -> Result<ShareCopiedDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    Ok(ShareCopiedDto {
+        copied: copy(
+            &window,
+            &state,
+            &input.expected_session_id,
+            &input.share_url,
+            input.passcode.as_deref(),
+        )?,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_list<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareListInputDto,
+) -> Result<ShareListPageDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let message = if input.cursor.is_some() {
+        "share.append_failed"
+    } else {
+        "share.load_failed"
+    };
+    state
+        .share
+        .list(
+            &input.expected_session_id,
+            ShareListQuery {
+                filter: input.status_filter,
+                sort: input.sort_key.unwrap_or_default(),
+                cursor: input.cursor,
+            },
+        )
+        .await
+        .and_then(ShareListPageDto::try_from)
+        .map_err(|error| IpcError::share(error, SHARE_LIST_OPERATION, message))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_get<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareGetInputDto,
+) -> Result<ShareDetailDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .share
+        .get(&input.expected_session_id, ShareId(input.share_id))
+        .await
+        .and_then(ShareDetailDto::try_from)
+        .map_err(|error| IpcError::share(error, SHARE_GET_OPERATION, "share.details_failed"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_update<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareUpdateInputDto,
+) -> Result<ShareUpdatedDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let record = state
+        .share
+        .update(
+            &input.expected_session_id,
+            &input.request_id,
+            ShareId(input.share_id),
+            input.expiration,
+        )
+        .await
+        .and_then(ShareRecordDto::try_from)
+        .map_err(|error| {
+            write_error(
+                &state,
+                error,
+                SHARE_UPDATE_OPERATION,
+                &input.expected_session_id,
+                &input.request_id,
+            )
+        })?;
+    Ok(ShareUpdatedDto { record })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_issue_revoke_confirmation<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareIssueInputDto,
+) -> Result<ShareTicketDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let ticket = state
+        .share
+        .issue_revoke_confirmation(&input.expected_session_id, input.share_ids)
+        .map_err(|error| {
+            IpcError::share(
+                error,
+                "share.issue_revoke_confirmation",
+                "share.mutation_failed",
+            )
+        })?;
+    Ok(ShareTicketDto {
+        confirmation_token: ticket.token,
+        share_ids: ticket.share_ids.into_iter().map(|id| id.0).collect(),
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_revoke<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareRevokeInputDto,
+) -> Result<BatchResultsDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let results = state
+        .share
+        .revoke(&input.expected_session_id, &input.confirmation_token)
+        .await
+        .map_err(|error| IpcError::share(error, SHARE_REVOKE_OPERATION, "share.mutation_failed"))?;
+    Ok(BatchResultsDto {
+        results: batch_results(results),
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_reconcile_mutation<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ReconcileInputDto,
+) -> Result<ReconcileResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .share
+        .reconcile(
+            &input.expected_session_id,
+            MutationReceiptId(input.mutation_receipt_id),
+        )
+        .await
+        .map(ReconcileResultDto::from)
+        .map_err(|error| {
+            IpcError::share(error, "share.reconcile_mutation", "share.reconcile_failed")
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_resolve_code<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareResolveInputDto,
+) -> Result<ShareResolveDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .share
+        .resolve(
+            &input.expected_session_id,
+            &input.share_code,
+            input.passcode.as_deref(),
+        )
+        .await
+        .and_then(ShareResolveDto::try_from)
+        .map_err(|error| IpcError::share(error, SHARE_RESOLVE_OPERATION, "share.resolve_failed"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_save<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareSaveInputDto,
+) -> Result<ShareSavedDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let saved = state
+        .share
+        .save(
+            &input.expected_session_id,
+            &input.request_id,
+            &input.share_code,
+            input.passcode.as_deref(),
+            input.item_ids,
+            input.target_folder_id.map(EntryId),
+        )
+        .await
+        .map_err(|error| {
+            write_error(
+                &state,
+                error,
+                SHARE_SAVE_OPERATION,
+                &input.expected_session_id,
+                &input.request_id,
+            )
+        })?;
+    let saved_count = saved
+        .results
+        .iter()
+        .filter(|item| item.outcome == MutationOutcome::Succeeded)
+        .count() as u32;
+    Ok(ShareSavedDto {
+        results: batch_results(saved.results),
+        saved_count,
+        target_path_label: saved.target_label,
+    })
+}

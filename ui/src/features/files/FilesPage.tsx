@@ -71,6 +71,7 @@ export interface FilesPageProps {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDirectoryKeyChange?: (transitionKey: string) => void;
   onDownload?: (entries: DriveEntry[]) => void;
+  onShare?: (entries: DriveEntry[]) => void;
 }
 
 type BatchKind = "move" | "copy" | "trash" | "star" | "name";
@@ -104,6 +105,7 @@ export function FilesPage({
   onSessionChanged,
   onDirectoryKeyChange,
   onDownload,
+  onShare,
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
@@ -656,9 +658,9 @@ export function FilesPage({
 
   const hasWritePort = Boolean(
     drivePort.createFolder || drivePort.renameEntry || drivePort.setStarred
-    || drivePort.moveEntries || drivePort.copyEntries || moveToTrash,
+    || drivePort.moveEntries || drivePort.copyEntries || moveToTrash || onShare,
   );
-  const selectionBarOpen = Boolean(state.selectedIds.length > 0 && (onDownload || drivePort.setStarred || moveToTrash
+  const selectionBarOpen = Boolean(state.selectedIds.length > 0 && (onShare || onDownload || drivePort.setStarred || moveToTrash
         || (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries))
         || (state.selectedIds.length === 1 && (drivePort.getEntry || drivePort.renameEntry))));
   const confirmTitle =
@@ -673,6 +675,7 @@ export function FilesPage({
     + (drivePort.renameEntry && state.selectedIds.length === 1 ? 1 : 0)
     + (drivePort.moveEntries ? 1 : 0)
     + (drivePort.copyEntries ? 1 : 0)
+    + (onShare ? 1 : 0)
     + (moveToTrash ? 1 : 0);
 
   return (
@@ -848,6 +851,12 @@ export function FilesPage({
               <Icon name="download" />
             </Button>
           ) : null}
+          {onShare ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.share}
+              title={zhCN.files.share} onClick={() => onShare(selectedEntries)}>
+              <Icon name="share" />
+            </Button>
+          ) : null}
           {drivePort.setStarred ? (
             <Button className="mp-detail-action" variant="secondary"
               aria-label={allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
@@ -903,6 +912,13 @@ export function FilesPage({
               setContext(null);
               requestDetails(openContext.entry.id, openContext.anchor);
             }}><Icon name="doc" size={16} />{zhCN.files.details}</button>
+          ) : null}
+          {onShare ? (
+            <button type="button" role="menuitem" onClick={() => {
+              setContext(null);
+              const target = state.items.find((entry) => entry.id === openContext.entry.id);
+              if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target]);
+            }}><Icon name="share" size={16} />{zhCN.files.share}</button>
           ) : null}
           {drivePort.setStarred ? (
             <button type="button" role="menuitem" onClick={() => {

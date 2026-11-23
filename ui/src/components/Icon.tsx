@@ -27,6 +27,7 @@ export type IconName =
   | "pencil"
   | "move"
   | "copy"
+  | "share"
   | "plus"
   | "x"
   | "restore";
@@ -58,6 +59,8 @@ export function Icon({ name, size = 20, className }: IconProps) {
 
 function renderIconPaths(name: IconName) {
   switch (name) {
+    case "share":
+      return <path d="M12 15V3m-4 4 4-4 4 4M6 10H4v11h16V10h-2" />;
     case "grid": // Figma 2:93
       return (
         <>

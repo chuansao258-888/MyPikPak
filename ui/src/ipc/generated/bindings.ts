@@ -23,6 +23,16 @@ export const commands = {
 	trashEmpty: (input: TrashTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TrashEmptyResultDto>("trash_empty", { input }, options),
 	trashReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("trash_reconcile_mutation", { input }, options),
 	sessionGet: (options?: InvokeOptions) => __TAURI_INVOKE<SessionProjectionDto_Serialize>("session_get", undefined, options),
+	shareCreate: (input: ShareCreateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareCreatedDto_Serialize>("share_create", { input }, options),
+	shareCopyLink: (input: ShareCopyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareCopiedDto>("share_copy_link", { input }, options),
+	shareList: (input: ShareListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareListPageDto_Serialize>("share_list", { input }, options),
+	shareGet: (input: ShareGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareDetailDto_Serialize>("share_get", { input }, options),
+	shareUpdate: (input: ShareUpdateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareUpdatedDto_Serialize>("share_update", { input }, options),
+	shareIssueRevokeConfirmation: (input: ShareIssueInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareTicketDto>("share_issue_revoke_confirmation", { input }, options),
+	shareRevoke: (input: ShareRevokeInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("share_revoke", { input }, options),
+	shareReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("share_reconcile_mutation", { input }, options),
+	shareResolveCode: (input: ShareResolveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareResolveDto_Serialize>("share_resolve_code", { input }, options),
+	shareSave: (input: ShareSaveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareSavedDto_Serialize>("share_save", { input }, options),
 	sessionStartLogin: (input: SessionStartInput, onEvent: Channel<LoginAttemptEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<StartedLoginDto>("session_start_login", { input, onEvent }, options),
 	sessionCancelLogin: (input: SessionCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_cancel_login", { input }, options),
 	sessionLogout: (input: SessionLogoutInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_logout", { input }, options),
@@ -309,6 +319,20 @@ export type EntryKind = "folder" | "file";
 
 export type EvidenceLevel = "PUBLIC_DOC" | "SOURCE_CANDIDATE" | "FIXTURE_TESTED" | "LIVE_OBSERVED" | "LIVE_REPRODUCED";
 
+export type ExternalShareSnapshotDto = ExternalShareSnapshotDto_Serialize | ExternalShareSnapshotDto_Deserialize;
+
+export type ExternalShareSnapshotDto_Deserialize = {
+	titleLabel?: string | null,
+	items: SharedFileItemDto_Deserialize[],
+};
+
+export type ExternalShareSnapshotDto_Serialize = {
+	titleLabel: string | null,
+	items: SharedFileItemDto_Serialize[],
+};
+
+export type ExternalUnavailableReason = "expired" | "revoked" | "not_found";
+
 export type FailedFileDeleteDto = {
 	transferId: string,
 	name: string,
@@ -472,6 +496,237 @@ export type SessionSnapshotDto = {
 };
 
 export type SessionStartInput = Record<string, never>;
+
+export type ShareCopiedDto = {
+	copied: boolean,
+};
+
+export type ShareCopyInputDto = ShareCopyInputDto_Serialize | ShareCopyInputDto_Deserialize;
+
+export type ShareCopyInputDto_Deserialize = {
+	shareUrl: string,
+	passcode?: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareCopyInputDto_Serialize = {
+	shareUrl: string,
+	passcode: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareCreateInputDto = {
+	entryIds: string[],
+	expiration: ShareExpiration,
+	requirePassword: boolean,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ShareCreatedDto = ShareCreatedDto_Serialize | ShareCreatedDto_Deserialize;
+
+export type ShareCreatedDto_Deserialize = {
+	clipboardCopied: boolean,
+} & ShareDetailDto_Deserialize;
+
+export type ShareCreatedDto_Serialize = {
+	clipboardCopied: boolean,
+} & ShareDetailDto_Serialize;
+
+export type ShareDetailDto = ShareDetailDto_Serialize | ShareDetailDto_Deserialize;
+
+export type ShareDetailDto_Deserialize = {
+	record: ShareRecordDto_Deserialize,
+	shareUrl: string,
+	passcode?: string | null,
+};
+
+export type ShareDetailDto_Serialize = {
+	record: ShareRecordDto_Serialize,
+	shareUrl: string,
+	passcode: string | null,
+};
+
+export type ShareExpiration = { kind: "forever" } | { kind: "days"; days: number };
+
+export type ShareGetInputDto = {
+	shareId: string,
+	expectedSessionId: string,
+};
+
+export type ShareIssueInputDto = {
+	shareIds: string[],
+	expectedSessionId: string,
+};
+
+export type ShareListCountsDto = {
+	all: number,
+	active: number,
+	expired: number,
+};
+
+export type ShareListInputDto = ShareListInputDto_Serialize | ShareListInputDto_Deserialize;
+
+export type ShareListInputDto_Deserialize = {
+	statusFilter?: ShareStatusFilter,
+	sortKey?: ShareSort | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareListInputDto_Serialize = {
+	statusFilter: ShareStatusFilter,
+	sortKey: ShareSort | null,
+	cursor: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareListPageDto = ShareListPageDto_Serialize | ShareListPageDto_Deserialize;
+
+export type ShareListPageDto_Deserialize = {
+	items: ShareRecordDto_Deserialize[],
+	nextCursor?: string | null,
+	counts?: ShareListCountsDto | null,
+};
+
+export type ShareListPageDto_Serialize = {
+	items: ShareRecordDto_Serialize[],
+	nextCursor: string | null,
+	counts: ShareListCountsDto | null,
+};
+
+export type ShareRecordDto = ShareRecordDto_Serialize | ShareRecordDto_Deserialize;
+
+export type ShareRecordDto_Deserialize = {
+	id: string,
+	name: string,
+	status: ShareStatus,
+	expirationDisplayLabel?: string | null,
+	createdAt?: string | null,
+	modifiedAt?: string | null,
+	sizeBytes?: number | null,
+	viewCount?: number | null,
+	saveCount?: number | null,
+	followerCount?: number | null,
+	fileCount?: number | null,
+};
+
+export type ShareRecordDto_Serialize = {
+	id: string,
+	name: string,
+	status: ShareStatus,
+	expirationDisplayLabel: string | null,
+	createdAt: string | null,
+	modifiedAt: string | null,
+	sizeBytes: number | null,
+	viewCount: number | null,
+	saveCount: number | null,
+	followerCount: number | null,
+	fileCount: number | null,
+};
+
+export type ShareResolveDto = ShareResolveDto_Serialize | ShareResolveDto_Deserialize;
+
+export type ShareResolveDto_Deserialize = { status: "ok"; snapshot: ExternalShareSnapshotDto_Deserialize } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+
+export type ShareResolveDto_Serialize = { status: "ok"; snapshot: ExternalShareSnapshotDto_Serialize } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+
+export type ShareResolveInputDto = ShareResolveInputDto_Serialize | ShareResolveInputDto_Deserialize;
+
+export type ShareResolveInputDto_Deserialize = {
+	shareCode: string,
+	passcode?: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareResolveInputDto_Serialize = {
+	shareCode: string,
+	passcode: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareRevokeInputDto = {
+	confirmationToken: string,
+	expectedSessionId: string,
+};
+
+export type ShareSaveInputDto = ShareSaveInputDto_Serialize | ShareSaveInputDto_Deserialize;
+
+export type ShareSaveInputDto_Deserialize = {
+	shareCode: string,
+	passcode?: string | null,
+	itemIds: string[],
+	targetFolderId: string | null,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ShareSaveInputDto_Serialize = {
+	shareCode: string,
+	passcode: string | null,
+	itemIds: string[],
+	targetFolderId: string | null,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ShareSavedDto = ShareSavedDto_Serialize | ShareSavedDto_Deserialize;
+
+export type ShareSavedDto_Deserialize = {
+	results: BatchItemResultDto_Deserialize[],
+	savedCount: number,
+	targetPathLabel: string,
+};
+
+export type ShareSavedDto_Serialize = {
+	results: BatchItemResultDto_Serialize[],
+	savedCount: number,
+	targetPathLabel: string,
+};
+
+export type ShareSort = "created" | "modified";
+
+export type ShareStatus = "active" | "expired" | "revoked";
+
+export type ShareStatusFilter = "all" | "active" | "expired";
+
+export type ShareTicketDto = {
+	confirmationToken: string,
+	shareIds: string[],
+};
+
+export type ShareUpdateInputDto = {
+	shareId: string,
+	expiration: ShareExpiration,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ShareUpdatedDto = ShareUpdatedDto_Serialize | ShareUpdatedDto_Deserialize;
+
+export type ShareUpdatedDto_Deserialize = {
+	record: ShareRecordDto_Deserialize,
+};
+
+export type ShareUpdatedDto_Serialize = {
+	record: ShareRecordDto_Serialize,
+};
+
+export type SharedFileItemDto = SharedFileItemDto_Serialize | SharedFileItemDto_Deserialize;
+
+export type SharedFileItemDto_Deserialize = {
+	id: string,
+	name: string,
+	kind: string,
+	sizeBytes?: number | null,
+};
+
+export type SharedFileItemDto_Serialize = {
+	id: string,
+	name: string,
+	kind: string,
+	sizeBytes: number | null,
+};
 
 export type SortDirection = "asc" | "desc";
 

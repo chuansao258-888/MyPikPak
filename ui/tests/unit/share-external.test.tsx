@@ -1,0 +1,39 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { ExternalSharePage } from "../../src/features/shares";
+import type { ResolveShare } from "../../src/features/shares/types";
+import { sharePort } from "./share-fixture";
+
+const snapshot: ResolveShare = { status: "ok", snapshot: { titleLabel: null, items: [
+  { id: "a", kind: "file", name: "文件 A", sizeBytes: 1024 },
+] } };
+
+it("keeps the passcode draft after rejection and resolves without saving", async () => {
+  const resolve = vi.fn().mockResolvedValueOnce({ status: "passcode_required" })
+    .mockRejectedValueOnce({ code: "passcode_invalid", retry: "manual", messageKey: "share.passcode_invalid" })
+    .mockResolvedValueOnce(snapshot);
+  const save = vi.fn();
+  render(<ExternalSharePage shareCode="DEMO-external" sessionId="session" port={sharePort({ resolve, save })}
+    onBack={vi.fn()} onContentRevision={vi.fn()} />);
+  const passcode = await screen.findByLabelText("提取码");
+  fireEvent.change(passcode, { target: { value: "1111" } });
+  fireEvent.click(screen.getByRole("button", { name: "查看文件" }));
+  expect(await screen.findByText("提取码不正确，请重新输入。")).toBeVisible();
+  expect(passcode).toHaveValue("1111");
+  fireEvent.change(passcode, { target: { value: "2468" } });
+  fireEvent.click(screen.getByRole("button", { name: "查看文件" }));
+  expect(await screen.findByRole("button", { name: /文件 A/ })).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+});
+
+for (const [reason, title] of [["expired", "分享已过期"], ["revoked", "分享已撤销"], ["not_found", "分享不存在"]]) {
+  it(`displays ${reason} with no save action`, async () => {
+    const resolve = vi.fn().mockResolvedValue({ status: "unavailable", reason });
+    const save = vi.fn();
+    render(<ExternalSharePage shareCode="DEMO-external" sessionId="session" port={sharePort({ resolve, save })}
+      onBack={vi.fn()} onContentRevision={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "保存到网盘" })).not.toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
+}

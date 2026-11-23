@@ -146,6 +146,54 @@
       "implementedInModule": "M6"
     },
     {
+      "operationId": "share.list",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.get",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.update",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.revoke",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.resolve",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.save",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M6"
+    },
+    {
       "operationId": "cloud.task.create",
       "capabilityFamily": "PK-CLOUD",
       "surface": "UNDECIDED",

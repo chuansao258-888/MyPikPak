@@ -19,6 +19,27 @@ pub enum DriveContext {
 }
 
 impl IpcError {
+    pub fn share(error: DomainError, operation: &'static str, failed_key: &'static str) -> Self {
+        let mut mapped = Self::write(error, operation, failed_key);
+        match error {
+            DomainError::ConfirmationInvalidated => {
+                mapped.message_key = "share.confirmation_invalidated"
+            }
+            DomainError::OperationNotFound => mapped.message_key = "share.operation_not_found",
+            DomainError::DrivePaginationLimit => {
+                mapped.code = "pagination_limit";
+                mapped.message_key = "share.pagination_limit";
+            }
+            DomainError::DriveInvalidResponse => {
+                mapped.code = "invalid_response";
+                mapped.message_key = "ipc.invalid_response";
+            }
+            DomainError::RateLimited => mapped.message_key = "ipc.rate_limited",
+            _ => {}
+        }
+        mapped
+    }
+
     pub fn drive(error: DomainError, context: DriveContext, operation: &'static str) -> Self {
         let mut mapped = Self::from(error);
         mapped.operation_id = Some(operation.into());
@@ -131,6 +152,9 @@ impl From<DomainError> for IpcError {
                 RetryPolicy::Reconcile,
             ),
             DomainError::TrashScopeLimit => ("trash_scope_limit", "trash.scope_limit", None),
+            DomainError::ShareNotFound => ("share_not_found", "share.not_found", None),
+            DomainError::PasscodeRequired => ("passcode_required", "share.passcode_required", None),
+            DomainError::PasscodeInvalid => ("passcode_invalid", "share.passcode_invalid", Manual),
         };
         Self {
             code,

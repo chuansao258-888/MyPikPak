@@ -1,0 +1,188 @@
+import { useRef, useState } from "react";
+import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, Toast } from "../../components";
+import { ShareTable } from "../../components/ShareTable";
+import { formatByteSize } from "../../domain/format";
+import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import type { BatchItemResult, DrivePortError } from "../files";
+import { ShareDetailDialog } from "./ShareDetailDialog";
+import { ShareFeedback, shareError } from "./ShareFeedback";
+import { useSharePages } from "./useSharePages";
+import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./types";
+
+const headings = ["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"];
+const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
+const statuses = { active: "有效", expired: "已过期", revoked: "已撤销" };
+const statistic = (value: number | null) => value ?? "—";
+const displayTime = (value: string | null) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("zh-CN") : "—";
+};
+
+interface Confirmation {
+  record: ShareRecord;
+  token: string | null;
+  reconfirm: boolean;
+}
+
+export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now }: {
+  port: SharePort; sessionId: string; contentRevision: number; onSessionChanged: SessionChanged; now?: () => Date;
+}) {
+  const [filter, setFilter] = useState<ShareFilter>("all");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<DrivePortError | null>(null);
+  const [batch, setBatch] = useState<BatchItemResult[]>([]);
+  const [batchError, setBatchError] = useState<DrivePortError | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const busy = useRef(false);
+  const { load, page, tail, fetch } = useSharePages(port.list, sessionId, filter, onSessionChanged, contentRevision + revision);
+  const reload = () => setRevision((n) => n + 1);
+  const removeSucceeded = (results: BatchItemResult[]) => {
+    const succeeded = results.filter((item) => item.outcome === "succeeded");
+    if (!succeeded.length) return;
+    setSelected(null);
+    setRemoved((previous) => new Set([...previous, ...succeeded.map((item) => item.entryId)]));
+    setNotice("已撤销分享");
+  };
+
+  const selectRow = (record: ShareRecord) => {
+    if (selected === record.id && port.get) setDetail(record.id);
+    else setSelected(record.id);
+  };
+
+  const issue = async (record: ShareRecord, reconfirm = false) => {
+    if (!port.issueConfirmation || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setDetail(null);
+    setConfirmation({ record, token: null, reconfirm });
+    setError(null);
+    try {
+      const result = await port.issueConfirmation({ expectedSessionId: sessionId, shareIds: [record.id] });
+      setConfirmation({ record, token: result.confirmationToken, reconfirm });
+    } catch (failure) {
+      setError(shareError(failure, sessionId, onSessionChanged));
+    } finally { busy.current = false; setPending(false); }
+  };
+
+  const revoke = async () => {
+    if (!confirmation || !port.revoke || busy.current) return;
+    if (!confirmation.token) { void issue(confirmation.record, confirmation.reconfirm); return; }
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      const { results } = await port.revoke({ expectedSessionId: sessionId, confirmationToken: confirmation.token });
+      removeSucceeded(results);
+      setConfirmation(null);
+      setBatchError(null);
+      if (results.some((item) => item.outcome !== "succeeded")) setBatch(results);
+      reload();
+    } catch (failure) {
+      const parsed = shareError(failure, sessionId, onSessionChanged);
+      const invalidated = parsed.code === "confirmation_invalidated";
+      setError(parsed);
+      setConfirmation({ record: confirmation.record, token: null, reconfirm: invalidated });
+      if (invalidated) reload();
+    } finally { busy.current = false; setPending(false); }
+  };
+
+  const receipt = batch.find((item) => item.outcome === "unknown" && item.operationId)?.operationId;
+  const reconcile = async () => {
+    if (!receipt || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setBatchError(null);
+    try {
+      const outcome = await port.reconcile({ expectedSessionId: sessionId, mutationReceiptId: receipt });
+      removeSucceeded(outcome.results.filter((item) => batch.some((old) =>
+        old.entryId === item.entryId && old.outcome === "unknown")));
+      setBatch(outcome.results.every((item) => item.outcome === "succeeded") ? [] : outcome.results);
+      reload();
+    } catch (failure) {
+      setBatchError(shareError(failure, sessionId, onSessionChanged));
+    } finally { busy.current = false; setPending(false); }
+  };
+
+  const visible = load.page?.items.filter((record) => !removed.has(record.id)) ?? [];
+  const canRevoke = Boolean(port.issueConfirmation && port.revoke);
+  const rows = visible.map((record) => ({
+    id: record.id, selected: selected === record.id, onSelect: () => selectRow(record),
+    cells: [
+      <button type="button" className="mp-share-row-name" title={record.name}
+        aria-pressed={selected === record.id}
+        onClick={(event) => { event.stopPropagation(); selectRow(record); }}>
+        <Icon name="doc" />
+        <span><strong>{record.name}</strong><small>{[
+          record.createdAt ? `创建于 ${displayTime(record.createdAt)}` : null,
+          record.fileCount !== null ? `分享 ${record.fileCount} 个文件` : null,
+          `浏览 ${statistic(record.viewCount)}`, `保存 ${statistic(record.saveCount)}`, `关注 ${statistic(record.followerCount)}`,
+        ].filter(Boolean).join(" · ")}</small></span>
+      </button>,
+      statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
+      displayTime(record.createdAt),
+      <div className="mp-share-row-status">
+        {canRevoke && record.status === "active" ? <Button variant="secondary" size="sm" className="mp-share-destructive"
+          onClick={(event) => { event.stopPropagation(); void issue(record); }}>撤销分享</Button> : null}
+        <span data-status={record.status}>{statuses[record.status]}</span>
+      </div>,
+      formatByteSize(record.sizeBytes, "file", "—"), displayTime(record.modifiedAt),
+    ],
+  }));
+
+  return <div className="mp-shares-page" ref={page}>
+    <header className="mp-share-page-header"><div><h1>我的分享</h1><p>管理已创建的分享链接</p></div></header>
+    <div className="mp-filter-chips" role="group" aria-label="分享状态筛选">
+      {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
+        aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); setSelected(null); }}>
+        {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
+      </button>)}
+    </div>
+    {load.status === "loading" ? <p role="status">正在读取分享…</p> : null}
+    {load.page ? <ShareTable headings={headings} rows={rows} /> : null}
+    {load.status === "ready" && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
+    <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
+      {load.status === "appending" ? <p role="status">正在加载更多…</p> : null}
+      {load.status === "duplicate" ? <InlineNotice tone="warning" message="已停止加载重复的分享分页。" /> : null}
+      {load.error ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
+        load.status === "reload" || (load.status === "initial_error" && load.error.retry === "manual")
+          ? <Button variant="secondary" onClick={reload}>重新读取</Button>
+          : load.status === "append_error" && load.error.retry === "manual"
+            ? <Button variant="secondary" onClick={() => void fetch(load.page?.nextCursor ?? null)}>重试加载更多</Button>
+            : undefined
+      } /> : null}
+      {load.status === "ready" && load.page?.nextCursor ? (
+        <button type="button" className="mp-sr-only mp-share-tail-button" onFocus={() => void fetch(load.page!.nextCursor)}
+          onClick={() => void fetch(load.page!.nextCursor)}>加载更多分享</button>
+      ) : null}
+    </div>
+    {detail ? <ShareDetailDialog key={detail} id={detail} sessionId={sessionId} port={port} now={now}
+      onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
+      onRevoke={canRevoke ? (record) => void issue(record) : undefined} /> : null}
+    {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
+      className="mp-share-dialog mp-share-revoke" labelledBy="mp-share-revoke-title">
+      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">撤销这个分享？</h2></header>
+      <div className="mp-dialog-body">
+        <p className="mp-dialog-desc">撤销后原链接失效；源文件不受影响。</p>
+        <ul><li>{confirmation.record.name}</li></ul>
+        {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
+      </div>
+      <footer className="mp-dialog-footer">
+        <Button variant="secondary" data-dialog-cancel disabled={pending}>取消</Button>
+        <Button variant="primary" className="mp-share-danger" disabled={pending}
+          onClick={() => void revoke()}>{confirmation.token ? "确认撤销" : confirmation.reconfirm ? "重新确认" : "重试确认"}</Button>
+      </footer>
+    </Dialog> : null}
+    {notice ? <Toast message={notice} onDone={() => setNotice(null)} /> : null}
+    {batch.length ? <BatchResultNotice results={batch}
+      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
+      groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
+      reconcileLabel={zhCN.files.reconcileLabel} closeLabel="关闭" onClose={() => { setBatch([]); setBatchError(null); }}
+      onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}
+    <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch([]); }} />
+  </div>;
+}

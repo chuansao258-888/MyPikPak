@@ -1,0 +1,6 @@
+synthetic-a	fixture-share-a	DEMO-a	海边日记.mp4	active	永久有效	2026-11-22T10:00:00+08:00	2026-11-22T10:00:00+08:00	632291328	15	2	5	1
+synthetic-a	fixture-share-b	DEMO-b	拍摄清单.pdf	expired	7 天	2026-11-12T10:00:00+08:00		8493465	9			1
+synthetic-a	fixture-share-c	DEMO-c	配乐参考.zip	revoked	14 天	2026-11-11T10:00:00+08:00						
+synthetic-a	fixture-share-d	DEMO-d	旅行照片	active	永久有效	2026-11-10T10:00:00+08:00			0	0	0	7
+synthetic-a	fixture-share-e	DEMO-e	夏季归档	expired	30 天	2026-10-01T10:00:00+08:00						
+synthetic-b	fixture-share-f	DEMO-f	另一账号的文件	active	永久有效	2026-11-20T10:00:00+08:00						
