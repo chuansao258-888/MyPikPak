@@ -462,3 +462,325 @@
 .mp-filter-chip[aria-pressed="true"] {
   color: var(--color-accent-text);
 }
+
+/* ======================= Stage D · demo v2 design pass (Claude, 2026-11-24) ======================= */
+
+/* AD-08: folder hue distinct from the accent (selection/primary) blue */
+:root {
+  --tint-folder: #e3f1f6;
+  --hue-folder: #1f7fa3;
+  --color-ok-icon: #1f8a5b;
+  --surface-content-bg: rgba(255, 255, 255, 0.86);
+  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+/* AD-05: content-layer containers are solid near-white, never glass */
+.mp-glass-panel,
+.mp-share-table-wrap,
+.mp-external-items {
+  background: var(--surface-content-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--surface-content-ring);
+}
+
+.mp-share-table-wrap,
+.mp-external-items {
+  padding: 6px 8px;
+}
+
+/* Context menu: icon + label left aligned (fixes the split icon/label bug) — prototype .ctx */
+.mp-drive-menu {
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.mp-context-menu button {
+  justify-content: flex-start;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+.mp-context-menu button svg {
+  color: var(--color-ink-secondary);
+}
+
+.mp-drive-menu button:hover,
+.mp-drive-menu button:focus-visible {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--color-accent-text);
+}
+
+/* Selection bars whose actions carry text labels (trash: 恢复 / 永久删除) — fixes overlapping labels */
+.mp-selection-bar .mp-detail-action:has(> span) {
+  width: auto;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.mp-selection-bar .mp-detail-action:has(> span):last-child:not(:first-child) {
+  color: var(--color-danger);
+}
+
+/* Native transfer-delete <dialog>: centred, content-height (fixes full-height top-stuck panel) */
+.mp-dialog.mp-delete-dialog[open],
+.mp-dialog.mp-download-dialog[open] {
+  margin: auto;
+  inset: 0;
+  height: fit-content;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-dialog.mp-delete-dialog::backdrop,
+.mp-dialog.mp-download-dialog::backdrop {
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* Row-level actions (trash, transfers, shares): quiet text buttons; only destructive ones turn red */
+.mp-trash-inline-btn,
+.mp-task-actions .mp-btn,
+.mp-share-danger {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-trash-inline-btn:hover,
+.mp-task-actions .mp-btn:hover,
+.mp-share-danger:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-trash-inline-btn--danger,
+.mp-share-danger,
+.mp-task-actions .mp-btn--danger-tint {
+  color: var(--color-danger);
+}
+
+.mp-trash-inline-btn--danger:hover,
+.mp-share-danger:hover,
+.mp-task-actions .mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+/* Fields: white, 12px radius, hairline; focus = soft accent ring (replaces the 2px black outline) */
+.mp-form-field input,
+.mp-form-field textarea,
+.mp-form-field select,
+.mp-dialog-panel input[type="text"],
+.mp-dialog-panel textarea {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-form-field textarea,
+.mp-dialog-panel textarea {
+  padding: 10px 12px;
+}
+
+.mp-form-field input:focus-visible,
+.mp-form-field textarea:focus-visible,
+.mp-form-field select:focus-visible,
+.mp-dialog-panel input[type="text"]:focus-visible,
+.mp-dialog-panel textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+}
+
+.mp-form-field[aria-invalid="true"] input,
+.mp-form-field input[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px rgba(204, 51, 48, 0.14);
+}
+
+/* Login: elevated glass card, primary CTA */
+.mp-login-card.mp-glass {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-login-cta {
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.mp-login-cta:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+/* Floating ball (prototype .ball / .ring): glass disc, accent glyph, real progress ring */
+.mp-bubble-ball {
+  background: var(--surface-glass-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: 1px solid var(--surface-border-color);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+}
+
+.mp-bubble-ring {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  pointer-events: none;
+}
+
+.mp-bubble-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.mp-bubble-ring-track {
+  stroke: rgba(0, 122, 255, 0.15);
+}
+
+.mp-bubble-ring-fill {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 400ms var(--motion-ease-standard);
+}
+
+.mp-bubble-badge {
+  background: var(--color-danger);
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+/* Bubble summary card = elevated glass (prototype .ballcard) */
+.mp-bubble-panel.mp-glass {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+/* Empty-state icon: content layer → solid (AD-05 named, no glass) */
+.mp-empty-icon,
+.mp-empty-state-icon {
+  background: var(--surface-content-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--surface-content-ring);
+}
+
+/* Feature stylesheets load after this layer; scope the overrides so the restyle wins without !important */
+.mp-bubble-anchor .mp-bubble-ball {
+  background: var(--surface-glass-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: 1px solid var(--surface-border-color);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+}
+
+.mp-bubble-layer .mp-bubble-panel.mp-glass {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-bubble-layer .mp-bubble-tabs {
+  background: rgba(15, 23, 42, 0.06);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+/* Revoke share (row) = quiet danger text; transfer row actions = quiet text buttons */
+.mp-shares-page .mp-share-destructive,
+.mp-task-actions .mp-btn.mp-btn--secondary {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-shares-page .mp-share-destructive,
+.mp-task-actions .mp-btn.mp-btn--danger-tint {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-shares-page .mp-share-destructive:hover,
+.mp-task-actions .mp-btn.mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+.mp-task-actions .mp-btn.mp-btn--secondary:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-row .mp-task-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn--danger {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
+  background: rgba(204, 51, 48, 0.08);
+}
