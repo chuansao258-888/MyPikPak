@@ -924,3 +924,20 @@
 .mp-logout-confirm .mp-dialog-header,
 .mp-logout-confirm .mp-dialog-body { padding: 0 0 10px; }
 .mp-logout-confirm .mp-dialog-footer { padding: 14px 0 0; display: flex; justify-content: flex-end; gap: 10px; }
+
+/* M-04 shared selection plate (prototype .nav-ind); the active item itself becomes transparent */
+.mp-nav-list { position: relative; }
+.mp-nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 12px;
+  background: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.mp-nav-list .mp-nav-item { position: relative; }
+.mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }

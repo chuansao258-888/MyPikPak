@@ -79,6 +79,16 @@ export function Dialog({
     closedRef.current = false;
     outAnim.current?.cancel();
     const reduced = isReducedMotionActive();
+    // M-02: the panel grows from the control that opened it (the focused trigger); centre when unknown.
+    const panelEl = panelRef.current;
+    if (panelEl) {
+      const box = origin instanceof HTMLElement && origin !== document.body && origin.isConnected
+        ? origin.getBoundingClientRect() : null;
+      const own = panelEl.getBoundingClientRect();
+      panelEl.style.transformOrigin = box && box.width > 0 && box.height > 0
+        ? `${Math.round(box.left + box.width / 2 - own.left)}px ${Math.round(box.top + box.height / 2 - own.top)}px`
+        : "50% 50%";
+    }
     runInterruptibleAnimation(
       maskRef.current,
       maskAnim,

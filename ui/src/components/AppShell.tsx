@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
-import { runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
+import { runInterruptibleAnimation } from "./motion";
 
 export interface AppShellProps {
   wallpaperSrc: string;
@@ -52,12 +52,10 @@ export function AppShell({
     runInterruptibleAnimation(
       slotRef.current,
       animRef,
-      [
-        { opacity: 0.65, transform: "translateY(16px) scale(0.985)" },
-        { opacity: 1, transform: "translateY(0) scale(1)" },
-      ],
-      [{ opacity: 0.72 }, { opacity: 1 }],
-      { duration: 360, easing: SPRING_BOUNCY_EASING },
+      // M-05 (AD-07): page switches are frequent, so only a 140 ms opacity crossfade — no slide or scale.
+      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
   }, [transitionKey]);
 
