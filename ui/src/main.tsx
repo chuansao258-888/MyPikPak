@@ -11,6 +11,7 @@ import { createCloudAdapter } from "./ipc/cloudAdapter";
 import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/surfaces.css";
+import "./components/styles/restyle.css";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");

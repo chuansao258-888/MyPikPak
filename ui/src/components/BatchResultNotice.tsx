@@ -62,6 +62,20 @@ export function BatchResultNotice({
       </section>
     );
 
+  // Prototype M-08: an all-success result is a one-line ✓ capsule, not a list of names.
+  if (failed.length === 0 && unknown.length === 0) {
+    return (
+      <div className="mp-batch-result mp-batch-result--compact" role="status"
+        title={succeeded.map((item) => item.name).join("\n")}>
+        <span className="mp-notice-icon mp-notice-icon--ok"><Icon name="check" size={16} /></span>
+        <span className="mp-batch-result-text">{groupSucceededLabel(succeeded.length)}</span>
+        <button type="button" className="mp-notice-close" aria-label={closeLabel} onClick={onClose}>
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="mp-batch-result mp-glass" role="status">
       <div className="mp-batch-groups">

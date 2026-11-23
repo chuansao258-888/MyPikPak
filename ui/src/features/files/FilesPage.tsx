@@ -863,25 +863,14 @@ export function FilesPage({
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <div className="mp-selection-bar mp-glass" data-open={selectionBarOpen}
         aria-hidden={!selectionBarOpen} inert={!selectionBarOpen}>
-          {drivePort.getEntry && state.selectedIds.length === 1 ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
-              title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
-              <Icon name="doc" />
-            </Button>
-          ) : null}
-          {onDownload ? (
-            <Button className="mp-detail-action mp-download-action" variant="secondary" aria-label={zhCN.files.download}
-              title={zhCN.files.download}
-              onClick={() => onDownload(state.items.filter((item) => state.selectedIds.includes(item.id)))}>
-              <Icon name="download" />
-            </Button>
-          ) : null}
+          {/* Demo: DEC-047 groups — share | star, details | download, move, copy, rename | trash */}
           {onShare ? (
             <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.share}
               title={zhCN.files.share} onClick={() => onShare(selectedEntries)}>
               <Icon name="share" />
             </Button>
           ) : null}
+          {Boolean(onShare) && ((Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && state.selectedIds.length === 1)) || (Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) || Boolean(moveToTrash)) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
           {drivePort.setStarred ? (
             <Button className="mp-detail-action" variant="secondary"
               aria-label={allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
@@ -890,10 +879,18 @@ export function FilesPage({
               <Icon name="star" />
             </Button>
           ) : null}
-          {drivePort.renameEntry && state.selectedIds.length === 1 ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.rename}
-              title={zhCN.files.rename} onClick={() => openNameDialog("rename", selectedEntries[0])}>
-              <Icon name="pencil" />
+          {drivePort.getEntry && state.selectedIds.length === 1 ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
+              title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
+              <Icon name="doc" />
+            </Button>
+          ) : null}
+          {(Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && state.selectedIds.length === 1)) && ((Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) || Boolean(moveToTrash)) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
+          {onDownload ? (
+            <Button className="mp-detail-action mp-download-action" variant="secondary" aria-label={zhCN.files.download}
+              title={zhCN.files.download}
+              onClick={() => onDownload(state.items.filter((item) => state.selectedIds.includes(item.id)))}>
+              <Icon name="download" />
             </Button>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
@@ -908,8 +905,15 @@ export function FilesPage({
               <Icon name="copy" />
             </Button>
           ) : null}
+          {drivePort.renameEntry && state.selectedIds.length === 1 ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.rename}
+              title={zhCN.files.rename} onClick={() => openNameDialog("rename", selectedEntries[0])}>
+              <Icon name="pencil" />
+            </Button>
+          ) : null}
+          {(Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) && Boolean(moveToTrash) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
           {moveToTrash ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.moveToTrash}
+            <Button className="mp-detail-action mp-detail-action--danger" variant="secondary" aria-label={zhCN.files.moveToTrash}
               title={zhCN.files.moveToTrash} onClick={openTrashConfirm}>
               <Icon name="trash" />
             </Button>
