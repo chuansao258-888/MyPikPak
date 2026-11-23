@@ -1,32 +1,63 @@
 use std::{
     cmp::Ordering,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    collections::{HashMap, HashSet},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 use mypikpak_core::drive::{DriveFuture, DriveRemote};
 use mypikpak_domain::{
     drive::{
-        DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryCategory,
-        EntryId, EntryKind, FilterCategory, FolderStats, SortDirection, SortField,
+        BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage,
+        EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
+        MutationOutcome, RenameOutcome, SortDirection, SortField,
     },
     error::DomainError,
     session::AccountScope,
 };
+use tokio::sync::oneshot;
 
 const FIXTURE: &str = include_str!("../../../specs/fixtures/drive/entries.tsv");
 const DUPLICATE_FOLDER: &str = "fixture-folder-dup";
 const TRAVEL_FOLDER: &str = "fixture-folder-travel";
+const ROOT_LABEL: &str = "全部文件";
+const CREATED_TIME: &str = "2026-11-23T10:00:00+08:00";
 
-struct Record {
-    account: &'static str,
-    parent: Option<&'static str>,
-    entry: DriveEntry,
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub(crate) entry: DriveEntry,
+    pub(crate) parent: Option<String>,
 }
 
-fn records() -> impl Iterator<Item = Record> {
-    FIXTURE.lines().map(|line| {
+pub type Tree = HashMap<String, HashMap<String, Node>>;
+
+// Children are ordered by ID so synthetic copy IDs remain deterministic.
+pub(crate) fn subtree_ids(nodes: &HashMap<String, Node>, root: &str) -> Vec<String> {
+    let mut ordered = vec![root.to_owned()];
+    let mut seen = HashSet::from([root.to_owned()]);
+    let mut cursor = 0;
+    while cursor < ordered.len() {
+        let mut children: Vec<_> = nodes
+            .iter()
+            .filter(|(id, node)| {
+                node.parent.as_ref() == ordered.get(cursor) && seen.insert((*id).clone())
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        children.sort_unstable();
+        ordered.extend(children);
+        cursor += 1;
+    }
+    ordered
+}
+
+pub(crate) fn load_tree() -> Tree {
+    let mut tree: Tree = HashMap::new();
+    for line in FIXTURE.lines() {
         let columns: Vec<_> = line.split('\t').collect();
-        let [account, parent, id, name, category, size, time] = columns[..] else {
+        let [account, parent, id, name, category, size, time, starred] = columns[..] else {
             panic!("invalid synthetic drive record");
         };
         let category = match category {
@@ -39,23 +70,28 @@ fn records() -> impl Iterator<Item = Record> {
             "other" => EntryCategory::Other,
             _ => panic!("invalid synthetic drive category"),
         };
-        Record {
-            account,
-            parent: (parent != "__root__").then_some(parent),
-            entry: DriveEntry {
-                id: EntryId(id.into()),
-                name: name.into(),
-                kind: if category == EntryCategory::Folder {
-                    EntryKind::Folder
-                } else {
-                    EntryKind::File
+        tree.entry(account.into()).or_default().insert(
+            id.into(),
+            Node {
+                entry: DriveEntry {
+                    id: EntryId(id.into()),
+                    name: name.into(),
+                    kind: if category == EntryCategory::Folder {
+                        EntryKind::Folder
+                    } else {
+                        EntryKind::File
+                    },
+                    category,
+                    size_bytes: (!size.is_empty())
+                        .then(|| size.parse().expect("synthetic drive size")),
+                    modified_at: (!time.is_empty()).then(|| time.into()),
+                    starred: starred == "1",
                 },
-                category,
-                size_bytes: (!size.is_empty()).then(|| size.parse().expect("synthetic drive size")),
-                modified_at: (!time.is_empty()).then(|| time.into()),
+                parent: (parent != "__root__").then(|| parent.into()),
             },
-        }
-    })
+        );
+    }
+    tree
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -67,25 +103,92 @@ pub enum DriveScenario {
     DetailsFailOnce,
     DuplicateCursor,
     CircularCursor,
+    WriteNameConflict,
+    WritePartialFail,
+    WriteTimeoutUnknown,
+    WriteTimeoutLost,
+    WriteLateResponse,
+    WriteParentVanished,
 }
 
-#[derive(Default)]
+pub struct WriteGate {
+    pub entered: oneshot::Receiver<()>,
+    pub release: oneshot::Sender<()>,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum TimeoutOnce {
+    #[default]
+    Inactive,
+    Applied,
+    Lost,
+}
+
 pub struct FakeDrive {
     scenario: DriveScenario,
     failed: AtomicBool,
     calls: AtomicUsize,
+    tree: std::sync::Arc<Mutex<Tree>>,
+    seq: AtomicUsize,
+    write_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+    name_conflict_once: AtomicBool,
+    timeout_once: AtomicBool,
+    vanished_once: AtomicBool,
+}
+
+impl Default for FakeDrive {
+    fn default() -> Self {
+        Self {
+            scenario: DriveScenario::Normal,
+            failed: AtomicBool::new(false),
+            calls: AtomicUsize::new(0),
+            tree: std::sync::Arc::new(Mutex::new(load_tree())),
+            seq: AtomicUsize::new(0),
+            write_gate: Mutex::new(None),
+            name_conflict_once: AtomicBool::new(false),
+            timeout_once: AtomicBool::new(false),
+            vanished_once: AtomicBool::new(false),
+        }
+    }
 }
 
 impl FakeDrive {
     pub fn new(scenario: DriveScenario) -> Self {
         Self {
             scenario,
+            tree: std::sync::Arc::new(Mutex::new(load_tree())),
             ..Self::default()
         }
     }
 
+    pub fn new_shared_tree() -> std::sync::Arc<Mutex<Tree>> {
+        std::sync::Arc::new(Mutex::new(load_tree()))
+    }
+
+    pub fn with_tree(tree: std::sync::Arc<Mutex<Tree>>, scenario: DriveScenario) -> Self {
+        Self {
+            scenario,
+            tree,
+            ..Self::default()
+        }
+    }
+
+    pub fn tree(&self) -> &std::sync::Arc<Mutex<Tree>> {
+        &self.tree
+    }
+
     pub fn calls(&self) -> usize {
         self.calls.load(Relaxed)
+    }
+
+    pub fn arm_write_gate(&self) -> WriteGate {
+        let (entered, observed) = oneshot::channel();
+        let (release, resumed) = oneshot::channel();
+        *self.write_gate.lock().unwrap() = Some((entered, resumed));
+        WriteGate {
+            entered: observed,
+            release,
+        }
     }
 
     fn fail_once(&self, scenario: DriveScenario) -> Result<(), DomainError> {
@@ -95,12 +198,383 @@ impl FakeDrive {
         Ok(())
     }
 
+    async fn write_prologue(&self) -> Result<TimeoutOnce, DomainError> {
+        let gate = if self.scenario == DriveScenario::WriteLateResponse {
+            self.write_gate.lock().unwrap().take()
+        } else {
+            None
+        };
+        if let Some((entered, resumed)) = gate {
+            let _ = entered.send(());
+            let _ = resumed.await;
+        }
+        let timeout = match self.scenario {
+            DriveScenario::WriteTimeoutUnknown if !self.timeout_once.swap(true, Relaxed) => {
+                TimeoutOnce::Applied
+            }
+            DriveScenario::WriteTimeoutLost if !self.timeout_once.swap(true, Relaxed) => {
+                TimeoutOnce::Lost
+            }
+            _ => TimeoutOnce::Inactive,
+        };
+        if timeout == TimeoutOnce::Lost {
+            return Err(DomainError::MutationUnknown);
+        }
+        Ok(timeout)
+    }
+
+    pub(crate) fn siblings_of(
+        nodes: Option<&HashMap<String, Node>>,
+        parent: Option<&str>,
+    ) -> Vec<(String, EntryKind)> {
+        nodes
+            .map(|nodes| {
+                nodes
+                    .values()
+                    .filter(|node| node.parent.as_deref() == parent)
+                    .map(|node| (node.entry.name.clone(), node.entry.kind))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn numbered_name(name: &str, is_file: bool, taken: impl Fn(&str) -> bool) -> String {
+        for n in 1.. {
+            let candidate = if is_file {
+                match name.rfind('.').filter(|&dot| dot > 0) {
+                    Some(dot) => format!("{}({}){}", &name[..dot], n, &name[dot..]),
+                    None => format!("{}({})", name, n),
+                }
+            } else {
+                format!("{}({})", name, n)
+            };
+            if !taken(&candidate) {
+                return candidate;
+            }
+        }
+        unreachable!("synthetic name numbering exhausted")
+    }
+
+    fn fresh_id(&self, prefix: &str) -> EntryId {
+        EntryId(format!(
+            "synthetic-{prefix}-{}",
+            self.seq.fetch_add(1, Relaxed)
+        ))
+    }
+
+    fn create_folder(
+        &self,
+        account: &str,
+        parent: Option<&EntryId>,
+        name: &str,
+    ) -> Result<FolderCreateOutcome, DomainError> {
+        let mut tree = self.tree.lock().unwrap();
+        let parent_id = parent.map(|id| id.0.as_str());
+        if let Some(id) = parent_id {
+            let exists = tree
+                .get(account)
+                .and_then(|nodes| nodes.get(id))
+                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
+            if !exists {
+                return Err(DomainError::DriveNotFound);
+            }
+        }
+        let forced = self.scenario == DriveScenario::WriteNameConflict
+            && !self.name_conflict_once.swap(true, Relaxed);
+        let siblings = Self::siblings_of(tree.get(account), parent_id);
+        let conflict = forced
+            || siblings
+                .iter()
+                .any(|(sibling, kind)| *kind == EntryKind::Folder && sibling == name);
+        if conflict {
+            let suggested = Self::numbered_name(name, false, |candidate| {
+                siblings
+                    .iter()
+                    .any(|(sibling, kind)| *kind == EntryKind::Folder && sibling == candidate)
+            });
+            return Ok(FolderCreateOutcome::NameConflict {
+                suggested_name: suggested,
+            });
+        }
+        let entry = DriveEntry {
+            id: self.fresh_id("created"),
+            name: name.into(),
+            kind: EntryKind::Folder,
+            category: EntryCategory::Folder,
+            size_bytes: None,
+            modified_at: Some(CREATED_TIME.into()),
+            starred: false,
+        };
+        let node = Node {
+            entry: entry.clone(),
+            parent: parent_id.map(str::to_owned),
+        };
+        tree.entry(account.into())
+            .or_default()
+            .insert(entry.id.0.clone(), node);
+        Ok(FolderCreateOutcome::Created(entry))
+    }
+
+    fn rename_entry(
+        &self,
+        account: &str,
+        id: &EntryId,
+        new_name: &str,
+    ) -> Result<RenameOutcome, DomainError> {
+        let mut tree = self.tree.lock().unwrap();
+        let parent = tree
+            .get(account)
+            .and_then(|nodes| nodes.get(id.0.as_str()))
+            .map(|node| node.parent.clone())
+            .ok_or(DomainError::DriveNotFound)?;
+        let forced = self.scenario == DriveScenario::WriteNameConflict
+            && !self.name_conflict_once.swap(true, Relaxed);
+        let siblings = Self::siblings_of(tree.get(account), parent.as_deref());
+        let node = tree
+            .get_mut(account)
+            .and_then(|nodes| nodes.get_mut(id.0.as_str()))
+            .ok_or(DomainError::DriveNotFound)?;
+        if node.entry.name == new_name {
+            return Ok(RenameOutcome::Renamed(node.entry.clone()));
+        }
+        let conflict = forced
+            || siblings
+                .iter()
+                .any(|(sibling, kind)| *kind == node.entry.kind && sibling == new_name);
+        if conflict {
+            let kind = node.entry.kind;
+            let suggested = Self::numbered_name(new_name, kind == EntryKind::File, |candidate| {
+                siblings
+                    .iter()
+                    .any(|(sibling, sibling_kind)| *sibling_kind == kind && sibling == candidate)
+            });
+            return Ok(RenameOutcome::NameConflict {
+                suggested_name: suggested,
+            });
+        }
+        node.entry.name = new_name.into();
+        Ok(RenameOutcome::Renamed(node.entry.clone()))
+    }
+
+    fn set_starred(
+        &self,
+        account: &str,
+        ids: &[EntryId],
+        starred: bool,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        let mut tree = self.tree.lock().unwrap();
+        Ok(ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let Some(node) = tree
+                    .get_mut(account)
+                    .and_then(|nodes| nodes.get_mut(id.0.as_str()))
+                else {
+                    return Self::item_failed(id, "drive_not_found");
+                };
+                if self.partial_fail(index) {
+                    return Self::item_failed(id, "network_failed");
+                }
+                node.entry.starred = starred;
+                Self::item_succeeded(&node.entry, None)
+            })
+            .collect())
+    }
+
+    fn move_entries(
+        &self,
+        account: &str,
+        ids: &[EntryId],
+        target: Option<&EntryId>,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        if self.scenario == DriveScenario::WriteParentVanished
+            && !self.vanished_once.swap(true, Relaxed)
+        {
+            return Err(DomainError::DriveNotFound);
+        }
+        let mut tree = self.tree.lock().unwrap();
+        let target_id = target.map(|id| id.0.as_str());
+        if let Some(id) = target_id {
+            let exists = tree
+                .get(account)
+                .and_then(|nodes| nodes.get(id))
+                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
+            if !exists {
+                return Err(DomainError::DriveNotFound);
+            }
+        }
+        let mut taken = Self::siblings_of(tree.get(account), target_id);
+        let results =
+            ids.iter()
+                .enumerate()
+                .map(|(index, id)| {
+                    let nodes = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
+                    let Some(node) = nodes.get_mut(id.0.as_str()) else {
+                        return Ok(Self::item_failed(id, "drive_not_found"));
+                    };
+                    if self.partial_fail(index) {
+                        return Ok(Self::item_failed(id, "network_failed"));
+                    }
+                    if node.parent.as_deref() == target_id {
+                        return Ok(Self::item_succeeded(&node.entry, None));
+                    }
+                    let final_name = if taken.iter().any(|(sibling, kind)| {
+                        *kind == node.entry.kind && sibling == &node.entry.name
+                    }) {
+                        let kind = node.entry.kind;
+                        let name = Self::numbered_name(
+                            &node.entry.name,
+                            kind == EntryKind::File,
+                            |candidate| {
+                                taken.iter().any(|(sibling, sibling_kind)| {
+                                    *sibling_kind == kind && sibling == candidate
+                                })
+                            },
+                        );
+                        Some(name)
+                    } else {
+                        None
+                    };
+                    if let Some(name) = &final_name {
+                        node.entry.name = name.clone();
+                    }
+                    taken.push((node.entry.name.clone(), node.entry.kind));
+                    node.parent = target_id.map(str::to_owned);
+                    Ok(Self::item_succeeded(&node.entry, final_name))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+        Ok(results)
+    }
+
+    fn copy_entries(
+        &self,
+        account: &str,
+        ids: &[EntryId],
+        target: Option<&EntryId>,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        let mut tree = self.tree.lock().unwrap();
+        let target_id = target.map(|id| id.0.as_str());
+        if let Some(id) = target_id {
+            let exists = tree
+                .get(account)
+                .and_then(|nodes| nodes.get(id))
+                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
+            if !exists {
+                return Err(DomainError::DriveNotFound);
+            }
+        }
+        let mut taken = Self::siblings_of(tree.get(account), target_id);
+        let results = ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let nodes = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
+                let Some(source) = nodes.get(id.0.as_str()).cloned() else {
+                    return Ok(Self::item_failed(id, "drive_not_found"));
+                };
+                if self.partial_fail(index) {
+                    return Ok(Self::item_failed(id, "network_failed"));
+                }
+                let mut entry = source.entry;
+                let subtree = subtree_ids(nodes, &id.0);
+                let copied_ids: HashMap<_, _> = subtree
+                    .iter()
+                    .map(|id| (id.clone(), self.fresh_id("copy")))
+                    .collect();
+                entry.id = copied_ids[&id.0].clone();
+                let final_name = if taken
+                    .iter()
+                    .any(|(sibling, kind)| *kind == entry.kind && sibling == &entry.name)
+                {
+                    let kind = entry.kind;
+                    let name =
+                        Self::numbered_name(&entry.name, kind == EntryKind::File, |candidate| {
+                            taken.iter().any(|(sibling, sibling_kind)| {
+                                *sibling_kind == kind && sibling == candidate
+                            })
+                        });
+                    Some(name)
+                } else {
+                    None
+                };
+                if let Some(name) = &final_name {
+                    entry.name = name.clone();
+                }
+                taken.push((entry.name.clone(), entry.kind));
+                for child in subtree.into_iter().skip(1) {
+                    let mut node = nodes[&child].clone();
+                    node.parent = node
+                        .parent
+                        .as_ref()
+                        .map(|parent| copied_ids[parent].0.clone());
+                    node.entry.id = copied_ids[&child].clone();
+                    nodes.insert(node.entry.id.0.clone(), node);
+                }
+                nodes.insert(
+                    entry.id.0.clone(),
+                    Node {
+                        entry: entry.clone(),
+                        parent: target_id.map(str::to_owned),
+                    },
+                );
+                let mut result = Self::item_succeeded(&entry, final_name);
+                result.entry_id = id.clone();
+                result.name = nodes[&id.0].entry.name.clone();
+                Ok(result)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(results)
+    }
+
+    fn partial_fail(&self, index: usize) -> bool {
+        self.scenario == DriveScenario::WritePartialFail && index % 2 == 1
+    }
+
+    fn item_succeeded(entry: &DriveEntry, final_name: Option<String>) -> BatchItemResult {
+        BatchItemResult {
+            entry_id: entry.id.clone(),
+            name: entry.name.clone(),
+            outcome: MutationOutcome::Succeeded,
+            final_name,
+            code: None,
+            receipt: None,
+        }
+    }
+
+    fn item_failed(id: &EntryId, code: &str) -> BatchItemResult {
+        BatchItemResult {
+            entry_id: id.clone(),
+            name: String::new(),
+            outcome: MutationOutcome::Failed,
+            final_name: None,
+            code: Some(code.into()),
+            receipt: None,
+        }
+    }
+
+    fn entry(&self, account: &str, id: &str) -> Option<DriveEntry> {
+        self.tree
+            .lock()
+            .unwrap()
+            .get(account)
+            .and_then(|nodes| nodes.get(id))
+            .map(|node| node.entry.clone())
+    }
+
+    fn folder_exists(&self, account: &str, id: &str) -> bool {
+        self.tree
+            .lock()
+            .unwrap()
+            .get(account)
+            .and_then(|nodes| nodes.get(id))
+            .is_some_and(|node| node.entry.kind == EntryKind::Folder)
+    }
+
     fn list(&self, account: &str, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
         let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
         if let Some(parent) = parent {
-            if !records().any(|r| {
-                r.account == account && r.entry.id.0 == parent && r.entry.kind == EntryKind::Folder
-            }) {
+            if !self.folder_exists(account, parent) {
                 return Err(DomainError::DriveNotFound);
             }
         } else if query.cursor.is_none() {
@@ -115,16 +589,25 @@ impl FakeDrive {
             Some(DUPLICATE_FOLDER) => 1,
             Some(_) => 8,
         };
-        let mut entries: Vec<_> = records()
-            .filter(|r| r.account == account && r.parent == parent)
-            .map(|r| r.entry)
-            .filter(|entry| match query.filter_category {
-                FilterCategory::All => true,
-                FilterCategory::Folder => entry.kind == EntryKind::Folder,
-                FilterCategory::Video => entry.category == EntryCategory::Video,
-                FilterCategory::File => entry.kind == EntryKind::File,
+        let mut entries: Vec<_> = self
+            .tree
+            .lock()
+            .unwrap()
+            .get(account)
+            .map(|nodes| {
+                nodes
+                    .values()
+                    .filter(|node| node.parent.as_deref() == parent)
+                    .map(|node| node.entry.clone())
+                    .collect()
             })
-            .collect();
+            .unwrap_or_default();
+        entries.retain(|entry| match query.filter_category {
+            FilterCategory::All => true,
+            FilterCategory::Folder => entry.kind == EntryKind::Folder,
+            FilterCategory::Video => entry.category == EntryCategory::Video,
+            FilterCategory::File => entry.kind == EntryKind::File,
+        });
         entries.sort_by(|a, b| compare_entries(a, b, query));
         let offset = query
             .cursor
@@ -171,34 +654,37 @@ impl FakeDrive {
     }
 
     fn detail(&self, account: &str, id: &EntryId) -> Result<DriveEntryDetail, DomainError> {
-        let row = records()
-            .find(|r| r.account == account && r.entry.id == *id)
+        let entry = self
+            .entry(account, id.0.as_str())
             .ok_or(DomainError::DriveNotFound)?;
         self.fail_once(DriveScenario::DetailsFailOnce)?;
+        let tree = self.tree.lock().unwrap();
+        let nodes = tree.get(account).ok_or(DomainError::DriveInvalidResponse)?;
         let mut location_path = Vec::new();
-        let mut parent = row.parent;
+        let mut parent = nodes
+            .get(id.0.as_str())
+            .and_then(|node| node.parent.clone());
         while let Some(id) = parent {
-            let ancestor = records()
-                .find(|r| r.account == account && r.entry.id.0 == id)
-                .ok_or(DomainError::DriveInvalidResponse)?;
-            parent = ancestor.parent;
+            let ancestor = nodes.get(&id).ok_or(DomainError::DriveInvalidResponse)?;
+            parent = ancestor.parent.clone();
             location_path.push(DriveAncestor {
-                id: Some(ancestor.entry.id),
-                name: ancestor.entry.name,
+                id: Some(ancestor.entry.id.clone()),
+                name: ancestor.entry.name.clone(),
             });
         }
         location_path.push(DriveAncestor {
             id: None,
-            name: "全部文件".into(),
+            name: ROOT_LABEL.into(),
         });
         location_path.reverse();
-        let folder_stats = (row.entry.kind == EntryKind::Folder).then(|| {
+        let folder_stats = (entry.kind == EntryKind::Folder).then(|| {
             let mut stats = FolderStats {
                 folder_count: 0,
                 file_count: 0,
             };
-            for child in
-                records().filter(|r| r.account == account && r.parent == Some(id.0.as_str()))
+            for child in nodes
+                .values()
+                .filter(|node| node.parent.as_deref() == Some(id.0.as_str()))
             {
                 match child.entry.kind {
                     EntryKind::Folder => stats.folder_count += 1,
@@ -208,7 +694,7 @@ impl FakeDrive {
             stats
         });
         Ok(DriveEntryDetail {
-            entry: row.entry,
+            entry,
             location_path,
             created_at: None,
             folder_stats,
@@ -260,11 +746,125 @@ impl DriveRemote for FakeDrive {
         self.calls.fetch_add(1, Relaxed);
         Box::pin(async move { self.detail(account, id) })
     }
+
+    fn create_folder<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        parent: Option<&'a EntryId>,
+        name: &'a str,
+    ) -> DriveFuture<'a, FolderCreateOutcome> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let timeout = self.write_prologue().await?;
+            let outcome = self.create_folder(account, parent, name)?;
+            if timeout == TimeoutOnce::Applied {
+                return Err(DomainError::MutationUnknown);
+            }
+            Ok(outcome)
+        })
+    }
+
+    fn rename_entry<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+        new_name: &'a str,
+    ) -> DriveFuture<'a, RenameOutcome> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let timeout = self.write_prologue().await?;
+            let outcome = self.rename_entry(account, id, new_name)?;
+            if timeout == TimeoutOnce::Applied {
+                return Err(DomainError::MutationUnknown);
+            }
+            Ok(outcome)
+        })
+    }
+
+    fn set_starred<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        ids: &'a [EntryId],
+        starred: bool,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let timeout = self.write_prologue().await?;
+            let results = self.set_starred(account, ids, starred)?;
+            if timeout == TimeoutOnce::Applied {
+                return Err(DomainError::MutationUnknown);
+            }
+            Ok(results)
+        })
+    }
+
+    fn move_entries<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        ids: &'a [EntryId],
+        target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let timeout = self.write_prologue().await?;
+            let results = self.move_entries(account, ids, target)?;
+            if timeout == TimeoutOnce::Applied {
+                return Err(DomainError::MutationUnknown);
+            }
+            Ok(results)
+        })
+    }
+
+    fn copy_entries<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        ids: &'a [EntryId],
+        target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let timeout = self.write_prologue().await?;
+            let results = self.copy_entries(account, ids, target)?;
+            if timeout == TimeoutOnce::Applied {
+                return Err(DomainError::MutationUnknown);
+            }
+            Ok(results)
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_copy_preserves_source_identity_and_clones_nested_contents() {
+        let api = FakeDrive::default();
+        let account = "synthetic-a";
+        let source = EntryId(TRAVEL_FOLDER.into());
+        let target = EntryId("travel-folder-sub".into());
+        let results = api
+            .copy_entries(account, std::slice::from_ref(&source), Some(&target))
+            .unwrap();
+        assert_eq!(results[0].entry_id, source);
+        let tree = api.tree.lock().unwrap();
+        let nodes = &tree[account];
+        let copy = nodes
+            .values()
+            .find(|node| {
+                node.parent.as_deref() == Some(target.0.as_str()) && node.entry.name == "旅行照片"
+            })
+            .unwrap();
+        assert_ne!(copy.entry.id, source);
+        let descendants = subtree_ids(nodes, &copy.entry.id.0);
+        assert_eq!(descendants.len(), 8);
+        assert!(
+            descendants
+                .iter()
+                .any(|id| nodes[id].entry.name == "灯塔晨光.jpg")
+        );
+        assert!(nodes.contains_key("sub-img-1"));
+    }
     use std::collections::HashSet;
 
     #[test]
@@ -429,5 +1029,36 @@ mod tests {
             )
             .unwrap();
         assert_eq!(third.next_cursor, tail.cursor);
+    }
+
+    #[test]
+    fn starred_column_is_parsed_into_entries() {
+        let api = FakeDrive::default();
+        let root = api.list("synthetic-a", &DriveListQuery::default()).unwrap();
+        let starred: Vec<_> = root
+            .items
+            .iter()
+            .filter(|entry| entry.starred)
+            .map(|entry| entry.id.0.as_str())
+            .collect();
+        assert_eq!(starred, ["fixture-doc-1"]);
+    }
+
+    #[test]
+    fn numbered_name_inserts_before_extension_and_appends_for_dotfiles() {
+        let none = |_: &str| false;
+        assert_eq!(
+            FakeDrive::numbered_name("海边日记.mp4", true, none),
+            "海边日记(1).mp4"
+        );
+        assert_eq!(FakeDrive::numbered_name("旧项目", false, none), "旧项目(1)");
+        // ".env" has no extension: the number lands at the end.
+        assert_eq!(FakeDrive::numbered_name(".env", true, none), ".env(1)");
+        // Taken candidates are skipped in order.
+        let taken = |name: &str| name == "海边日记(1).mp4" || name == "海边日记(2).mp4";
+        assert_eq!(
+            FakeDrive::numbered_name("海边日记.mp4", true, taken),
+            "海边日记(3).mp4"
+        );
     }
 }

@@ -156,7 +156,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
                 kind: "folder",
                 category: "folder",
                 sizeBytes: null,
-                modifiedAt: null,
+                starred: false, modifiedAt: null,
               },
             ],
             nextCursor: null,
@@ -170,7 +170,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
               kind: "file",
               category: "doc",
               sizeBytes: 1024,
-              modifiedAt: "2026-11-22T10:00:00Z",
+              starred: false, modifiedAt: "2026-11-22T10:00:00Z",
             },
           ],
           nextCursor: null,
@@ -224,7 +224,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
 
     // Select item in B, then logout and log into A (B -> A cleanup check)
     await user.click(screen.getByRole("option", { name: /B账号专属目录/ }));
-    expect(screen.getByText("已选 1 项")).toBeInTheDocument();
+    expect(screen.getByLabelText("已选 1 项")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "退出登录" }));
     expect(sessionCtrl.logoutCalls).toEqual(["session-b"]);
@@ -242,7 +242,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
 
     expect(await screen.findByText("A账号文件.pdf")).toBeInTheDocument();
     expect(screen.queryByText("B账号专属目录")).not.toBeInTheDocument();
-    expect(screen.queryByText("已选 1 项")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("已选 1 项")).not.toBeInTheDocument();
     expect(driveListCalls.map((c) => c.expectedSessionId)).toEqual(["session-b", "session-a2"]);
   });
 
@@ -260,7 +260,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
             kind: "file",
             category: "video",
             sizeBytes: 2048,
-            modifiedAt: null,
+            starred: false, modifiedAt: null,
           },
         ],
         nextCursor: null,

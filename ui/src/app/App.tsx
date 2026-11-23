@@ -13,6 +13,7 @@ import {
   type EnqueueResult,
   type TransferPort,
 } from "../features/transfers";
+import { TrashPage, type TrashPort } from "../features/trash";
 import { zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import wallpaperImg from "../assets/wallpaper";
@@ -22,9 +23,11 @@ export interface AppProps {
   drivePort: DrivePort;
   transferPort?: TransferPort;
   canDownload?: boolean;
+  trashPort?: TrashPort;
   now?: () => Date;
   windowLabel?: string;
   canListDrive?: boolean;
+  canListTrash?: boolean;
   sessionControl?: {
     attach(
       onProjection: (projection: SessionProjection) => void,
@@ -41,9 +44,20 @@ interface SessionProjection {
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
 
-export function App({ sessionPort, drivePort, transferPort, canDownload = false, now, sessionControl, windowLabel, canListDrive = true }: AppProps) {
+export function App({
+  sessionPort,
+  drivePort,
+  transferPort,
+  canDownload = false,
+  trashPort,
+  now,
+  sessionControl,
+  windowLabel,
+  canListDrive = true,
+  canListTrash = false,
+}: AppProps) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
-  const [activePage, setActivePage] = useState<"files" | "transfers">("files");
+  const [activePage, setActivePage] = useState<"files" | "transfers" | "trash">("files");
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<AuthPortError | null>(null);
@@ -54,6 +68,9 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
   const [retryingLogout, setRetryingLogout] = useState(false);
   const [toastSession, setToastSession] = useState<string | null>(null);
   const [compactToolbar, setCompactToolbar] = useState<HTMLDivElement | null>(null);
+  const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
+  const [trashRevision, setTrashRevision] = useState<number>(0);
+  const [contentRevision, setContentRevision] = useState<number>(0);
   const toasted = useRef<string | null>(null);
   const workspace = !sessionControl || windowLabel === "workspace";
 
@@ -145,6 +162,19 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
     setActivePage("transfers");
   }, []);
 
+  const handleFilesNav = useCallback(() => {
+    if (activePage === "files") {
+      setRootResetSignal((n) => n + 1);
+      return;
+    }
+    setActivePage("files");
+  }, [activePage]);
+
+  const handleTrashNav = useCallback(() => {
+    setActivePage("trash");
+    setTrashRevision((n) => n + 1);
+  }, []);
+
   if (workspace && windowLabel === "workspace" && !session) return null;
 
   if (!session || !workspace) {
@@ -175,6 +205,8 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
     );
   }
 
+  const showTrashNav = canListTrash && Boolean(trashPort);
+
   return (
     <AppShell
       wallpaperSrc={wallpaperImg}
@@ -188,10 +220,7 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
           label: zhCN.shell.navAllFiles,
           icon: "grid",
           active: activePage === "files",
-          onSelect: () => {
-            setActivePage("files");
-            setRootResetSignal((n) => n + 1);
-          },
+          onSelect: handleFilesNav,
         },
         ...(transferPort ? [{
           id: "transfers",
@@ -201,12 +230,24 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
           active: activePage === "transfers",
           onSelect: () => setActivePage("transfers"),
         }] : []),
+        ...(showTrashNav
+          ? [{
+              id: "trash",
+              label: zhCN.shell.navTrash,
+              icon: "trash" as const,
+              active: activePage === "trash",
+              onSelect: handleTrashNav,
+            }]
+          : []),
       ]}
       toolbarLeading={
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
       }
       toolbarTrailing={<>
-        <div className="mp-compact-sort-host" ref={setCompactToolbar} />
+        <div className="mp-toolbar-trailing-group">
+          <div ref={setToolbarActionsHost} />
+          <div className="mp-compact-sort-host" ref={setCompactToolbar} />
+        </div>
         <Button variant="secondary" className="mp-toolbar-action" onClick={handleLogout}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
@@ -233,27 +274,45 @@ export function App({ sessionPort, drivePort, transferPort, canDownload = false,
           />
         </>
       ) : (
-        <FilesPage
-          key={session.sessionId}
-          sessionId={session.sessionId}
-          drivePort={drivePort}
-          canList={canListDrive}
-          compactToolbar={compactToolbar}
-          now={now}
-          rootResetSignal={rootResetSignal}
-          onSessionChanged={handleSessionChanged}
-          onDirectoryKeyChange={setTransitionKey}
-          onDownload={transferPort && canDownload ? handleDownload : undefined}
-        />
+        <div style={{ display: activePage === "files" ? undefined : "none" }}>
+          <FilesPage
+            key={session.sessionId}
+            sessionId={session.sessionId}
+            drivePort={drivePort}
+            canList={canListDrive}
+            compactToolbar={activePage === "files" ? compactToolbar : null}
+            now={now}
+            rootResetSignal={rootResetSignal}
+            onSessionChanged={handleSessionChanged}
+            onDirectoryKeyChange={setTransitionKey}
+            onDownload={transferPort && canDownload ? handleDownload : undefined}
+            toolbarActionsHost={activePage === "files" ? toolbarActionsHost : null}
+            contentRevision={contentRevision}
+            moveToTrash={trashPort?.moveToTrash}
+            reconcileTrashMutation={trashPort?.reconcileMutation}
+          />
+          {activePage === "files" && downloadRequest && transferPort ? (
+            <DownloadConfirmDialog
+              entries={downloadRequest.entries}
+              sessionId={session.sessionId}
+              transferPort={transferPort}
+              onClose={() => setDownloadRequest(null)}
+              onEnqueued={handleEnqueued}
+              onSessionChanged={handleSessionChanged}
+            />
+          ) : null}
+        </div>
       )}
-      {downloadRequest && transferPort ? (
-        <DownloadConfirmDialog
-          entries={downloadRequest.entries}
+      {activePage === "trash" && trashPort && canListTrash ? (
+        <TrashPage
+          key={`${session.sessionId}:${trashRevision}`}
           sessionId={session.sessionId}
-          transferPort={transferPort}
-          onClose={() => setDownloadRequest(null)}
-          onEnqueued={handleEnqueued}
+          trashPort={trashPort}
+          canList={canListTrash}
+          listFolders={drivePort.listFolders}
+          now={now}
           onSessionChanged={handleSessionChanged}
+          onContentRevision={() => setContentRevision((n) => n + 1)}
         />
       ) : null}
     </AppShell>

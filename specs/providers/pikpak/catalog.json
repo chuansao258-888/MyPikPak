@@ -34,7 +34,79 @@
       "implementedInModule": "M2"
     },
     {
+      "operationId": "drive.folder.create",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "drive.entry.rename",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "drive.entry.star",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "drive.entry.move",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "drive.entry.copy",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
       "operationId": "trash.list",
+      "capabilityFamily": "PK-TRASH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "trash.entry.remove",
+      "capabilityFamily": "PK-TRASH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "trash.entry.restore",
+      "capabilityFamily": "PK-TRASH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "trash.entry.purge",
+      "capabilityFamily": "PK-TRASH",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M4"
+    },
+    {
+      "operationId": "trash.empty",
       "capabilityFamily": "PK-TRASH",
       "surface": "UNDECIDED",
       "evidenceLevel": "SOURCE_CANDIDATE",

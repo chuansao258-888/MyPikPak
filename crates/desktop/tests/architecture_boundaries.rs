@@ -92,9 +92,9 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "syn",
                 "mypikpak-provider-fake",
                 "mypikpak-storage-sqlite",
-                "tempfile",
                 "tokio",
                 "windows-sys",
+                "tempfile",
             ],
             _ => unreachable!(),
         };
@@ -217,7 +217,7 @@ fn violations(
                     io() || path.windows(2).any(|edge| {
                         core_areas.contains(&edge[0])
                             && edge[0] != own
-                            && matches!(edge[1].as_str(), "state" | "ports")
+                            && matches!(edge[1].as_str(), "state" | "ports" | "cursors" | "ledger")
                     })
                 }
                 "domain" | "provider-fake" => io(),
@@ -276,7 +276,12 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             assert!(found.is_empty(), "{}: {found:?}", file.display());
         }
     }
-    core_areas.extend(["drive".into(), "session".into()]);
+    core_areas.extend([
+        "drive".into(),
+        "session".into(),
+        "transfers".into(),
+        "trash".into(),
+    ]);
     for (layer, path, mutation) in [
         (
             "desktop",
@@ -294,6 +299,16 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "fn f() { crate::platform::credentials::WindowsCredentialStore::new(); }",
         ),
         (
+            "desktop",
+            "commands/trash.rs",
+            "use mypikpak_provider_fake::trash::FakeTrash;",
+        ),
+        (
+            "desktop",
+            "ipc/dto.rs",
+            "use mypikpak_provider_pikpak::Protocol;",
+        ),
+        (
             "core",
             "drive/mod.rs",
             "use crate::{session::{state::State, ports::CredentialStore}};",
@@ -302,6 +317,11 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "core",
             "drive/state.rs",
             "fn f() { crate::session::state::hidden(); }",
+        ),
+        (
+            "core",
+            "trash/mod.rs",
+            "use crate::drive::state::DriveState;",
         ),
         ("core", "transfers/mod.rs", "use rusqlite::Connection;"),
         (
@@ -320,6 +340,31 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "desktop",
             "commands/transfers.rs",
             "use mypikpak_storage_sqlite::SqliteTransferStore;",
+        ),
+        (
+            "core",
+            "trash/cursors.rs",
+            "use crate::drive::cursors::DriveCursorChains;",
+        ),
+        (
+            "core",
+            "trash/mod.rs",
+            "use crate::transfers::ports::TransferPort;",
+        ),
+        (
+            "core",
+            "drive/mod.rs",
+            "use crate::trash::ledger::TrashLedger;",
+        ),
+        (
+            "provider-fake",
+            "drive.rs",
+            "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
+        ),
+        (
+            "provider-fake",
+            "trash.rs",
+            "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
         ),
     ] {
         assert!(

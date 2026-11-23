@@ -8,6 +8,20 @@ export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
 	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
+	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
+	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
+	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
+	driveListFolders: (input: DriveListFoldersInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveFoldersDto_Serialize>("drive_list_folders", { input }, options),
+	driveMove: (input: DriveBatchInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveBatchResultDto_Serialize>("drive_move", { input }, options),
+	driveCopy: (input: DriveBatchInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveBatchResultDto_Serialize>("drive_copy", { input }, options),
+	driveReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("drive_reconcile_mutation", { input }, options),
+	trashMove: (input: TrashMoveInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("trash_move", { input }, options),
+	trashList: (input: TrashListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashPageDto_Serialize>("trash_list", { input }, options),
+	trashRestore: (input: TrashRestoreInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashRestoreResultDto_Serialize>("trash_restore", { input }, options),
+	trashIssueConfirmation: (input: TrashIssueConfirmationInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ConfirmationTicketDto>("trash_issue_confirmation", { input }, options),
+	trashDeletePermanently: (input: TrashTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TrashDeleteResultDto_Serialize>("trash_delete_permanently", { input }, options),
+	trashEmpty: (input: TrashTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TrashEmptyResultDto>("trash_empty", { input }, options),
+	trashReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("trash_reconcile_mutation", { input }, options),
 	sessionGet: (options?: InvokeOptions) => __TAURI_INVOKE<SessionProjectionDto_Serialize>("session_get", undefined, options),
 	sessionStartLogin: (input: SessionStartInput, onEvent: Channel<LoginAttemptEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<StartedLoginDto>("session_start_login", { input, onEvent }, options),
 	sessionCancelLogin: (input: SessionCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_cancel_login", { input }, options),
@@ -26,6 +40,36 @@ export const commands = {
 };
 
 /* Types */
+export type BatchItemResultDto = BatchItemResultDto_Serialize | BatchItemResultDto_Deserialize;
+
+export type BatchItemResultDto_Deserialize = {
+	entryId: string,
+	name: string,
+	outcome: MutationOutcome,
+	finalName?: string | null,
+	code?: string | null,
+	operationId?: string | null,
+};
+
+export type BatchItemResultDto_Serialize = {
+	entryId: string,
+	name: string,
+	outcome: MutationOutcome,
+	finalName?: string,
+	code?: string,
+	operationId?: string,
+};
+
+export type BatchResultsDto = BatchResultsDto_Serialize | BatchResultsDto_Deserialize;
+
+export type BatchResultsDto_Deserialize = {
+	results: BatchItemResultDto_Deserialize[],
+};
+
+export type BatchResultsDto_Serialize = {
+	results: BatchItemResultDto_Serialize[],
+};
+
 export type CapabilityDescriptorDto = {
 	operationId: OperationId,
 	capabilityFamily: CapabilityFamily,
@@ -42,6 +86,15 @@ export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
 };
 
+export type ConfirmationScopeDto = { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all"; discoveredTotalCount: number; scopeEpoch: number };
+
+export type ConfirmationScopeInputDto = { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" };
+
+export type ConfirmationTicketDto = {
+	confirmationToken: string,
+	scope: ConfirmationScopeDto,
+};
+
 export type ControlResultDto = ControlResultDto_Serialize | ControlResultDto_Deserialize;
 
 export type ControlResultDto_Deserialize = {
@@ -53,6 +106,12 @@ export type ControlResultDto_Serialize = {
 	snapshot: TransferSnapshotDto_Serialize,
 	skippedCount: number,
 };
+
+export type CreateFolderResultDto = CreateFolderResultDto_Serialize | CreateFolderResultDto_Deserialize;
+
+export type CreateFolderResultDto_Deserialize = { status: "created"; entry: DriveEntryDto_Deserialize } | { status: "name_conflict"; suggestedName: string };
+
+export type CreateFolderResultDto_Serialize = { status: "created"; entry: DriveEntryDto_Serialize } | { status: "name_conflict"; suggestedName: string };
 
 export type DestinationDescriptorDto = {
 	destinationGrant: string,
@@ -69,6 +128,50 @@ export type DriveAncestorDto_Deserialize = {
 export type DriveAncestorDto_Serialize = {
 	id: string | null,
 	name: string,
+};
+
+export type DriveBatchInputDto = DriveBatchInputDto_Serialize | DriveBatchInputDto_Deserialize;
+
+export type DriveBatchInputDto_Deserialize = {
+	entryIds: string[],
+	targetFolderId: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type DriveBatchInputDto_Serialize = {
+	entryIds: string[],
+	targetFolderId: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type DriveBatchResultDto = DriveBatchResultDto_Serialize | DriveBatchResultDto_Deserialize;
+
+export type DriveBatchResultDto_Deserialize = {
+	results: BatchItemResultDto_Deserialize[],
+	targetLabel: string,
+};
+
+export type DriveBatchResultDto_Serialize = {
+	results: BatchItemResultDto_Serialize[],
+	targetLabel: string,
+};
+
+export type DriveCreateFolderInputDto = DriveCreateFolderInputDto_Serialize | DriveCreateFolderInputDto_Deserialize;
+
+export type DriveCreateFolderInputDto_Deserialize = {
+	parentId: string | null,
+	name: string,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type DriveCreateFolderInputDto_Serialize = {
+	parentId: string | null,
+	name: string,
+	expectedSessionId: string,
+	requestId: string,
 };
 
 export type DriveEntryDetailDto = DriveEntryDetailDto_Serialize | DriveEntryDetailDto_Deserialize;
@@ -94,6 +197,7 @@ export type DriveEntryDto_Deserialize = {
 	category: EntryCategory,
 	sizeBytes?: number | null,
 	modifiedAt?: string | null,
+	starred: boolean,
 };
 
 export type DriveEntryDto_Serialize = {
@@ -103,10 +207,37 @@ export type DriveEntryDto_Serialize = {
 	category: EntryCategory,
 	sizeBytes: number | null,
 	modifiedAt: string | null,
+	starred: boolean,
+};
+
+export type DriveFoldersDto = DriveFoldersDto_Serialize | DriveFoldersDto_Deserialize;
+
+export type DriveFoldersDto_Deserialize = {
+	items: DriveEntryDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type DriveFoldersDto_Serialize = {
+	items: DriveEntryDto_Serialize[],
+	nextCursor: string | null,
 };
 
 export type DriveGetInputDto = {
 	entryId: string,
+	expectedSessionId: string,
+};
+
+export type DriveListFoldersInputDto = DriveListFoldersInputDto_Serialize | DriveListFoldersInputDto_Deserialize;
+
+export type DriveListFoldersInputDto_Deserialize = {
+	parentId: string | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type DriveListFoldersInputDto_Serialize = {
+	parentId: string | null,
+	cursor: string | null,
 	expectedSessionId: string,
 };
 
@@ -142,6 +273,20 @@ export type DrivePageDto_Deserialize = {
 export type DrivePageDto_Serialize = {
 	items: DriveEntryDto_Serialize[],
 	nextCursor: string | null,
+};
+
+export type DriveRenameInputDto = {
+	entryId: string,
+	newName: string,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type DriveSetStarredInputDto = {
+	entryIds: string[],
+	starred: boolean,
+	expectedSessionId: string,
+	requestId: string,
 };
 
 export type EnqueueResultDto = EnqueueResultDto_Serialize | EnqueueResultDto_Deserialize;
@@ -219,6 +364,8 @@ export type LogoutFailureDto_Serialize = {
 
 export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8";
 
+export type MutationOutcome = "succeeded" | "failed" | "unknown";
+
 export type OperationId = string;
 
 export type PartialFailureDto = {
@@ -228,6 +375,17 @@ export type PartialFailureDto = {
 };
 
 export type PickDirectoryResultDto = ({ cancelled: boolean }) & { destination?: never } | { cancelled: boolean; destination: DestinationDescriptorDto };
+
+export type ReconcileInputDto = {
+	mutationReceiptId: string,
+	expectedSessionId: string,
+};
+
+export type ReconcileResultDto = ReconcileResultDto_Serialize | ReconcileResultDto_Deserialize;
+
+export type ReconcileResultDto_Deserialize = { status: "resolved"; results: BatchItemResultDto_Deserialize[] } | { status: "unresolved"; results: BatchItemResultDto_Deserialize[] };
+
+export type ReconcileResultDto_Serialize = { status: "resolved"; results: BatchItemResultDto_Serialize[] } | { status: "unresolved"; results: BatchItemResultDto_Serialize[] };
 
 export type RemoveResultDto = RemoveResultDto_Serialize | RemoveResultDto_Deserialize;
 
@@ -242,6 +400,12 @@ export type RemoveResultDto_Serialize = {
 	missingLocalFileNames: string[],
 	failedFileDeletes: FailedFileDeleteDto[],
 };
+
+export type RenameResultDto = RenameResultDto_Serialize | RenameResultDto_Deserialize;
+
+export type RenameResultDto_Deserialize = { status: "renamed"; entry: DriveEntryDto_Deserialize } | { status: "name_conflict"; suggestedName: string };
+
+export type RenameResultDto_Serialize = { status: "renamed"; entry: DriveEntryDto_Serialize } | { status: "name_conflict"; suggestedName: string };
 
 export type RetryPolicy = "none" | "manual" | "reconcile";
 
@@ -412,3 +576,118 @@ export type TransferUpdateDto = TransferUpdateDto_Serialize | TransferUpdateDto_
 export type TransferUpdateDto_Deserialize = { type: "task"; task: TransferTaskDto_Deserialize } | { type: "removed"; transferId: string };
 
 export type TransferUpdateDto_Serialize = { type: "task"; task: TransferTaskDto_Serialize } | { type: "removed"; transferId: string };
+
+export type TrashDeleteResultDto = TrashDeleteResultDto_Serialize | TrashDeleteResultDto_Deserialize;
+
+export type TrashDeleteResultDto_Deserialize = {
+	results: BatchItemResultDto_Deserialize[],
+	newScopeEpoch: number,
+	remainingTotalCount: number,
+};
+
+export type TrashDeleteResultDto_Serialize = {
+	results: BatchItemResultDto_Serialize[],
+	newScopeEpoch: number,
+	remainingTotalCount: number,
+};
+
+export type TrashEmptyResultDto = {
+	deletedTotalCount: number,
+	newScopeEpoch: number,
+};
+
+export type TrashEntryDto = TrashEntryDto_Serialize | TrashEntryDto_Deserialize;
+
+export type TrashEntryDto_Deserialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes?: number | null,
+	deletedAt?: string | null,
+	originalParentId?: string | null,
+	originalPathLabel: string,
+	retentionLabel?: string | null,
+};
+
+export type TrashEntryDto_Serialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes: number | null,
+	deletedAt: string | null,
+	originalParentId: string | null,
+	originalPathLabel: string,
+	retentionLabel: string | null,
+};
+
+export type TrashIssueConfirmationInputDto = {
+	scope: ConfirmationScopeInputDto,
+	expectedSessionId: string,
+};
+
+export type TrashListInputDto = TrashListInputDto_Serialize | TrashListInputDto_Deserialize;
+
+export type TrashListInputDto_Deserialize = {
+	filterCategory?: FilterCategory | null,
+	sortDirection?: SortDirection | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type TrashListInputDto_Serialize = {
+	filterCategory: FilterCategory | null,
+	sortDirection: SortDirection | null,
+	cursor: string | null,
+	expectedSessionId: string,
+};
+
+export type TrashMoveInputDto = {
+	entryIds: string[],
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TrashPageDto = TrashPageDto_Serialize | TrashPageDto_Deserialize;
+
+export type TrashPageDto_Deserialize = {
+	items: TrashEntryDto_Deserialize[],
+	nextCursor?: string | null,
+	discoveredTotalCount: number,
+	scopeEpoch: number,
+};
+
+export type TrashPageDto_Serialize = {
+	items: TrashEntryDto_Serialize[],
+	nextCursor: string | null,
+	discoveredTotalCount: number,
+	scopeEpoch: number,
+};
+
+export type TrashRestoreInputDto = TrashRestoreInputDto_Serialize | TrashRestoreInputDto_Deserialize;
+
+export type TrashRestoreInputDto_Deserialize = {
+	entryIds: string[],
+	targetFolderId?: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TrashRestoreInputDto_Serialize = {
+	entryIds: string[],
+	targetFolderId: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TrashRestoreResultDto = TrashRestoreResultDto_Serialize | TrashRestoreResultDto_Deserialize;
+
+export type TrashRestoreResultDto_Deserialize = { status: "restored"; results: BatchItemResultDto_Deserialize[]; targetLabel: string } | { status: "original_parent_missing"; missingEntryIds: string[]; originalPathLabel: string };
+
+export type TrashRestoreResultDto_Serialize = { status: "restored"; results: BatchItemResultDto_Serialize[]; targetLabel: string } | { status: "original_parent_missing"; missingEntryIds: string[]; originalPathLabel: string };
+
+export type TrashTokenInputDto = {
+	confirmationToken: string,
+	expectedSessionId: string,
+};

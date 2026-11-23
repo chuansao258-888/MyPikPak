@@ -8,7 +8,7 @@ const entry: DriveEntry = {
   kind: "file",
   category: "video",
   name: "海边日记.mp4",
-  modifiedAt: null,
+  starred: false, modifiedAt: null,
   sizeBytes: null,
 };
 

@@ -1,3 +1,4 @@
+import { newRequestId as domainNewRequestId } from "../domain/id";
 import { commands, type IpcError_Serialize } from "./generated/bindings";
 
 export function normalizeIpcError(value: unknown): IpcError_Serialize {
@@ -16,11 +17,13 @@ export function normalizeIpcError(value: unknown): IpcError_Serialize {
     return { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
   }
   if (typeof value === "string" &&
-      /^(?:invalid args `input` for command `(?:drive_(?:list|get)|transfer_[a-z_]+)`:|command (?:drive_(?:list|get)|transfer_[a-z_]+) missing required key input$)/.test(value)) {
+      /^(?:invalid args `input` for command `(?:(?:drive|trash|transfer)_[\w.-]+)`:|command (?:(?:drive|trash|transfer)_[\w.-]+) missing required key input$)/.test(value)) {
     return { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
   }
   return { code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" };
 }
+
+export const newRequestId = domainNewRequestId;
 
 export async function callIpc<T>(invoke: () => Promise<T>): Promise<T> {
   try {

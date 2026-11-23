@@ -111,6 +111,14 @@ async function box(locator: Locator, expected: [number, number, number, number])
   for (const [index, target] of expected.entries()) expect(Math.abs(actual[index]! - target)).toBeLessThanOrEqual(2);
 }
 
+async function selectionBox(page: Page, expected: [number, number, number, number]) {
+  const bar = page.locator(".mp-selection-bar[data-open='true']");
+  await bar.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+  });
+  await box(bar, expected);
+}
+
 test("Wide sorting and detail overlays and trimmed actions follow the adopted bounds", async ({ page }) => {
   await browse(page, "normal", 1440, 900);
   await box(page.locator(".mp-login-toast"), [727, 812, 238.4, 40.4]);
@@ -131,7 +139,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.getByRole("menuitem")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await folder.click();
-  await box(page.locator(".mp-selection-bar"), [792.8, 801.6, 106.4, 58.4]);
+  await selectionBox(page, [792.8, 801.6, 106.4, 58.4]);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
   await page.keyboard.press("Escape");
@@ -162,7 +170,7 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   expect(Math.abs(menu!.height - 84.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await file.click();
-  await box(page.locator(".mp-selection-bar"), [474.8, 601.6, 106.4, 58.4]);
+  await selectionBox(page, [474.8, 601.6, 106.4, 58.4]);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [230, 178.2, 520, 343.6]);
 });

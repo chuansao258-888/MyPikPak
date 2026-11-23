@@ -33,6 +33,42 @@ impl IpcError {
         };
         mapped
     }
+
+    pub fn trash(error: DomainError, context: DriveContext, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::NetworkFailed | DomainError::DriveTimeout => match context {
+                DriveContext::Initial => "trash.load_failed",
+                DriveContext::Append => "trash.append_failed",
+                DriveContext::Details => "trash.details_failed",
+            },
+            DomainError::Cancelled => "trash.cancelled",
+            _ => mapped.message_key,
+        };
+        mapped
+    }
+
+    pub fn write(error: DomainError, operation: &'static str, failed_key: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::NetworkFailed | DomainError::DriveTimeout => failed_key,
+            _ => mapped.message_key,
+        };
+        mapped
+    }
+
+    pub fn unknown(
+        operation: &'static str,
+        receipt: Option<String>,
+        message_key: &'static str,
+    ) -> Self {
+        let mut mapped = Self::from(DomainError::MutationUnknown);
+        mapped.operation_id = Some(receipt.unwrap_or_else(|| operation.into()));
+        mapped.message_key = message_key;
+        mapped
+    }
 }
 
 impl From<DomainError> for IpcError {
@@ -79,6 +115,22 @@ impl From<DomainError> for IpcError {
             DomainError::TransferFolderLimit => {
                 ("transfer_folder_limit", "transfer.folder_limit", None)
             }
+            DomainError::MoveIntoSubtree => ("invalid_input", "drive.move_into_subtree", None),
+            DomainError::ConfirmationInvalidated => (
+                "confirmation_invalidated",
+                "trash.confirmation_invalidated",
+                None,
+            ),
+            DomainError::TrashNotFound => ("trash_not_found", "trash.not_found", None),
+            DomainError::OperationNotFound => {
+                ("operation_not_found", "drive.operation_not_found", None)
+            }
+            DomainError::MutationUnknown => (
+                "outcome_unknown",
+                "drive.mutation_unknown",
+                RetryPolicy::Reconcile,
+            ),
+            DomainError::TrashScopeLimit => ("trash_scope_limit", "trash.scope_limit", None),
         };
         Self {
             code,

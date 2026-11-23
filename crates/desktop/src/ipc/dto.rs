@@ -1,19 +1,23 @@
 use super::error::IpcError;
+use mypikpak_core::drive::ReconcileOutcome;
 use mypikpak_core::session::{LoginEvent, LoginStep, LogoutInput, Projection, SessionEvent};
 use mypikpak_core::transfers::{
     ControlOutcome, EnqueueOutcome, RemoveOutcome, RevealResult, RevealStatus, TransferEvent,
     TransferSnapshot, TransferTaskView, TransferUpdate,
 };
+use mypikpak_core::trash::{DeleteOutcome, EmptyResult, TrashListOutcome};
 use mypikpak_domain::capability::{
     CapabilityFamily, CatalogOperation, EvidenceLevel, Module, OperationId, Status, Surface,
 };
 use mypikpak_domain::drive::{
-    DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryCategory, EntryId,
-    EntryKind, FilterCategory, FolderStats, SortDirection, SortField,
+    BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage,
+    EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
+    MutationOutcome, RenameOutcome, SortDirection, SortField,
 };
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::session::{AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot};
 use mypikpak_domain::transfers::TransferState;
+use mypikpak_domain::trash::{ConfirmationScope, ConfirmationTicket, TrashEntry, TrashListQuery};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use specta_typescript::Number;
@@ -79,6 +83,7 @@ pub struct DriveEntryDto {
     #[specta(type = Option<Number>)]
     size_bytes: Option<u64>,
     modified_at: Option<String>,
+    starred: bool,
 }
 
 impl TryFrom<DriveEntry> for DriveEntryDto {
@@ -92,6 +97,7 @@ impl TryFrom<DriveEntry> for DriveEntryDto {
             category: entry.category,
             size_bytes: entry.size_bytes.map(safe_integer).transpose()?,
             modified_at: entry.modified_at,
+            starred: entry.starred,
         })
     }
 }
@@ -389,6 +395,446 @@ impl From<LoginEvent> for LoginAttemptEvent {
                 },
             },
         }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveCreateFolderInputDto {
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub(crate) parent_id: Option<String>,
+    pub name: String,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveRenameInputDto {
+    pub entry_id: String,
+    pub new_name: String,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveSetStarredInputDto {
+    pub entry_ids: Vec<String>,
+    pub starred: bool,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveListFoldersInputDto {
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub(crate) parent_id: Option<String>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveBatchInputDto {
+    pub entry_ids: Vec<String>,
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub(crate) target_folder_id: Option<String>,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReconcileInputDto {
+    pub mutation_receipt_id: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashMoveInputDto {
+    pub entry_ids: Vec<String>,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashListInputDto {
+    #[serde(default)]
+    filter_category: Option<FilterCategory>,
+    #[serde(default)]
+    sort_direction: Option<SortDirection>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub expected_session_id: String,
+}
+
+impl From<TrashListInputDto> for TrashListQuery {
+    fn from(value: TrashListInputDto) -> Self {
+        Self {
+            cursor: value.cursor,
+            filter_category: value.filter_category.unwrap_or_default(),
+            sort_direction: value.sort_direction.unwrap_or_default(),
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashRestoreInputDto {
+    pub entry_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) target_folder_id: Option<String>,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ConfirmationScopeInputDto {
+    DeleteSelected { target_ids: Vec<String> },
+    EmptyAll,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashIssueConfirmationInputDto {
+    pub scope: ConfirmationScopeInputDto,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashTokenInputDto {
+    pub confirmation_token: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchItemResultDto {
+    entry_id: String,
+    name: String,
+    outcome: MutationOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operation_id: Option<String>,
+}
+
+impl From<BatchItemResult> for BatchItemResultDto {
+    fn from(item: BatchItemResult) -> Self {
+        Self {
+            entry_id: item.entry_id.0,
+            name: item.name,
+            outcome: item.outcome,
+            final_name: item.final_name,
+            code: item.code,
+            operation_id: item.receipt.map(|receipt| receipt.0),
+        }
+    }
+}
+
+pub fn batch_results(items: Vec<BatchItemResult>) -> Vec<BatchItemResultDto> {
+    items.into_iter().map(BatchItemResultDto::from).collect()
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchResultsDto {
+    pub results: Vec<BatchItemResultDto>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum CreateFolderResultDto {
+    Created { entry: DriveEntryDto },
+    NameConflict { suggested_name: String },
+}
+
+impl TryFrom<FolderCreateOutcome> for CreateFolderResultDto {
+    type Error = DomainError;
+
+    fn try_from(value: FolderCreateOutcome) -> Result<Self, Self::Error> {
+        Ok(match value {
+            FolderCreateOutcome::Created(entry) => Self::Created {
+                entry: entry.try_into()?,
+            },
+            FolderCreateOutcome::NameConflict { suggested_name } => {
+                Self::NameConflict { suggested_name }
+            }
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum RenameResultDto {
+    Renamed { entry: DriveEntryDto },
+    NameConflict { suggested_name: String },
+}
+
+impl TryFrom<RenameOutcome> for RenameResultDto {
+    type Error = DomainError;
+
+    fn try_from(value: RenameOutcome) -> Result<Self, Self::Error> {
+        Ok(match value {
+            RenameOutcome::Renamed(entry) => Self::Renamed {
+                entry: entry.try_into()?,
+            },
+            RenameOutcome::NameConflict { suggested_name } => Self::NameConflict { suggested_name },
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveFoldersDto {
+    items: Vec<DriveEntryDto>,
+    next_cursor: Option<String>,
+}
+
+impl TryFrom<DrivePage> for DriveFoldersDto {
+    type Error = DomainError;
+
+    fn try_from(page: DrivePage) -> Result<Self, Self::Error> {
+        Ok(Self {
+            items: page
+                .items
+                .into_iter()
+                .map(DriveEntryDto::try_from)
+                .collect::<Result<_, _>>()?,
+            next_cursor: page.next_cursor,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveBatchResultDto {
+    pub results: Vec<BatchItemResultDto>,
+    pub target_label: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ReconcileResultDto {
+    Resolved { results: Vec<BatchItemResultDto> },
+    Unresolved { results: Vec<BatchItemResultDto> },
+}
+
+impl From<ReconcileOutcome> for ReconcileResultDto {
+    fn from(value: ReconcileOutcome) -> Self {
+        match value {
+            ReconcileOutcome::Resolved { results } => Self::Resolved {
+                results: batch_results(results),
+            },
+            ReconcileOutcome::Unresolved { results } => Self::Unresolved {
+                results: batch_results(results),
+            },
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashEntryDto {
+    id: String,
+    name: String,
+    kind: EntryKind,
+    category: EntryCategory,
+    #[specta(type = Option<Number>)]
+    size_bytes: Option<u64>,
+    deleted_at: Option<String>,
+    original_parent_id: Option<String>,
+    original_path_label: String,
+    retention_label: Option<String>,
+}
+
+impl TryFrom<TrashEntry> for TrashEntryDto {
+    type Error = DomainError;
+
+    fn try_from(entry: TrashEntry) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: entry.id.0,
+            name: entry.name,
+            kind: entry.kind,
+            category: entry.category,
+            size_bytes: entry.size_bytes.map(safe_integer).transpose()?,
+            deleted_at: entry.deleted_at,
+            original_parent_id: entry.original_parent_id.map(|id| id.0),
+            original_path_label: entry.original_path_label,
+            retention_label: entry.retention_label,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashPageDto {
+    items: Vec<TrashEntryDto>,
+    next_cursor: Option<String>,
+    #[specta(type = Number)]
+    discovered_total_count: u64,
+    #[specta(type = Number)]
+    scope_epoch: u64,
+}
+
+impl TryFrom<TrashListOutcome> for TrashPageDto {
+    type Error = DomainError;
+
+    fn try_from(outcome: TrashListOutcome) -> Result<Self, Self::Error> {
+        Ok(Self {
+            items: outcome
+                .page
+                .items
+                .into_iter()
+                .map(TrashEntryDto::try_from)
+                .collect::<Result<_, _>>()?,
+            next_cursor: outcome.page.next_cursor,
+            discovered_total_count: safe_integer(outcome.scope.discovered_total_count)?,
+            scope_epoch: safe_integer(outcome.scope.scope_epoch)?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum TrashRestoreResultDto {
+    Restored {
+        results: Vec<BatchItemResultDto>,
+        target_label: String,
+    },
+    OriginalParentMissing {
+        missing_entry_ids: Vec<String>,
+        original_path_label: String,
+    },
+}
+
+#[derive(Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ConfirmationScopeDto {
+    DeleteSelected {
+        target_ids: Vec<String>,
+    },
+    EmptyAll {
+        #[specta(type = Number)]
+        discovered_total_count: u64,
+        #[specta(type = Number)]
+        scope_epoch: u64,
+    },
+}
+
+impl TryFrom<ConfirmationScope> for ConfirmationScopeDto {
+    type Error = DomainError;
+
+    fn try_from(value: ConfirmationScope) -> Result<Self, Self::Error> {
+        Ok(match value {
+            ConfirmationScope::DeleteSelected { target_ids } => Self::DeleteSelected {
+                target_ids: target_ids.into_iter().map(|id| id.0).collect(),
+            },
+            ConfirmationScope::EmptyAll {
+                discovered_total_count,
+                scope_epoch,
+            } => Self::EmptyAll {
+                discovered_total_count: safe_integer(discovered_total_count)?,
+                scope_epoch: safe_integer(scope_epoch)?,
+            },
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmationTicketDto {
+    confirmation_token: String,
+    scope: ConfirmationScopeDto,
+}
+
+impl TryFrom<ConfirmationTicket> for ConfirmationTicketDto {
+    type Error = DomainError;
+
+    fn try_from(value: ConfirmationTicket) -> Result<Self, Self::Error> {
+        Ok(Self {
+            confirmation_token: value.token,
+            scope: value.scope_binding.try_into()?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashDeleteResultDto {
+    results: Vec<BatchItemResultDto>,
+    #[specta(type = Number)]
+    new_scope_epoch: u64,
+    #[specta(type = Number)]
+    remaining_total_count: u64,
+}
+
+impl TryFrom<DeleteOutcome> for TrashDeleteResultDto {
+    type Error = DomainError;
+
+    fn try_from(value: DeleteOutcome) -> Result<Self, Self::Error> {
+        Ok(Self {
+            results: batch_results(value.results),
+            new_scope_epoch: safe_integer(value.new_scope_epoch)?,
+            remaining_total_count: safe_integer(value.remaining_total_count)?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashEmptyResultDto {
+    #[specta(type = Number)]
+    deleted_total_count: u64,
+    #[specta(type = Number)]
+    new_scope_epoch: u64,
+}
+
+impl TryFrom<EmptyResult> for TrashEmptyResultDto {
+    type Error = DomainError;
+
+    fn try_from(value: EmptyResult) -> Result<Self, Self::Error> {
+        Ok(Self {
+            deleted_total_count: safe_integer(value.deleted_total_count)?,
+            new_scope_epoch: safe_integer(value.new_scope_epoch)?,
+        })
     }
 }
 

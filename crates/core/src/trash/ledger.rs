@@ -1,0 +1,103 @@
+use std::collections::{HashMap, VecDeque};
+
+use mypikpak_domain::{
+    drive::{BatchItemResult, EntryId, MutationReceiptId},
+    trash::RestoreOutcome,
+};
+
+const LEDGER_CAPACITY: usize = 512;
+
+#[derive(Clone, Debug)]
+pub(super) struct Capture {
+    pub(super) name: String,
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum TrashOutcome {
+    Remove {
+        results: Vec<BatchItemResult>,
+        timed_out: bool,
+    },
+    Restore {
+        target: Option<EntryId>,
+        outcome: Option<RestoreOutcome>,
+        timed_out: bool,
+    },
+    Purge {
+        results: Vec<BatchItemResult>,
+    },
+    Empty,
+}
+
+pub(super) struct TrashLedgerEntry {
+    pub(super) digest: String,
+    pub(super) receipt: MutationReceiptId,
+    pub(super) outcome: TrashOutcome,
+    pub(super) captures: HashMap<EntryId, Capture>,
+}
+
+#[derive(Default)]
+pub(super) struct TrashWriteLedger {
+    session_id: String,
+    sequence: u64,
+    entries: HashMap<String, TrashLedgerEntry>,
+    order: VecDeque<String>,
+}
+
+impl TrashWriteLedger {
+    pub(super) fn select_session(&mut self, session_id: &str) {
+        if self.session_id != session_id {
+            self.entries.clear();
+            self.order.clear();
+            self.sequence = 0;
+            self.session_id = session_id.to_owned();
+        }
+    }
+
+    pub(super) fn lookup(&self, key: &str) -> Option<&TrashLedgerEntry> {
+        self.entries.get(key)
+    }
+
+    pub(super) fn receipt_for(&self, key: &str) -> Option<&MutationReceiptId> {
+        self.entries.get(key).map(|entry| &entry.receipt)
+    }
+
+    pub(super) fn reconcile_entry(
+        &self,
+        receipt: &MutationReceiptId,
+    ) -> Option<(TrashOutcome, HashMap<EntryId, Capture>)> {
+        self.entries
+            .values()
+            .find(|entry| &entry.receipt == receipt)
+            .map(|entry| (entry.outcome.clone(), entry.captures.clone()))
+    }
+
+    pub(super) fn reconcile_entry_mut(
+        &mut self,
+        receipt: &MutationReceiptId,
+    ) -> Option<&mut TrashLedgerEntry> {
+        self.entries
+            .values_mut()
+            .find(|entry| &entry.receipt == receipt)
+    }
+
+    pub(super) fn record(&mut self, key: &str, entry: TrashLedgerEntry) {
+        if self.entries.len() == LEDGER_CAPACITY
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.entries.remove(&oldest);
+        }
+        if self.entries.insert(key.to_owned(), entry).is_none() {
+            self.order.push_back(key.to_owned());
+        }
+    }
+
+    pub(super) fn fresh_receipt(&mut self) -> MutationReceiptId {
+        let receipt = MutationReceiptId(format!("{}:{}", self.session_id, self.sequence));
+        self.sequence = self
+            .sequence
+            .checked_add(1)
+            .expect("trash write receipt sequence exhausted");
+        receipt
+    }
+}

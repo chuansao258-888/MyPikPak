@@ -549,6 +549,7 @@ pub fn file_entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
         category,
         size_bytes: None,
         modified_at: None,
+        starred: false,
     }
 }
 
@@ -560,6 +561,7 @@ pub fn folder_entry(id: &str, name: &str) -> DriveEntry {
         category: EntryCategory::Folder,
         size_bytes: None,
         modified_at: None,
+        starred: false,
     }
 }
 

@@ -57,7 +57,8 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
     typeof raw.name !== "string" ||
     (raw.kind !== "folder" && raw.kind !== "file") ||
     typeof raw.category !== "string" ||
-    !VALID_CATEGORIES.has(raw.category as DriveCategory)
+    !VALID_CATEGORIES.has(raw.category as DriveCategory) ||
+    typeof raw.starred !== "boolean"
   ) {
     return null;
   }
@@ -87,6 +88,7 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
     category: raw.category as DriveCategory,
     sizeBytes,
     modifiedAt,
+    starred: raw.starred,
   };
 }
 
@@ -431,5 +433,49 @@ export function toggleSelectAllLoaded(state: FilesState): FilesState {
   return {
     ...state,
     selectedIds: allSelected ? [] : state.items.map((item) => item.id),
+  };
+}
+
+export function patchFilesEntry(
+  state: FilesState,
+  entryId: string,
+  patch: Partial<Pick<DriveEntry, "name" | "starred">>,
+): FilesState {
+  if (!state.items.some((item) => item.id === entryId)) {
+    return state;
+  }
+  return {
+    ...state,
+    items: state.items.map((item) => (item.id === entryId ? { ...item, ...patch } : item)),
+  };
+}
+
+export function removeFilesEntries(state: FilesState, entryIds: readonly string[]): FilesState {
+  if (entryIds.length === 0) {
+    return state;
+  }
+  const removed = new Set(entryIds);
+  return {
+    ...state,
+    items: state.items.filter((item) => !removed.has(item.id)),
+    selectedIds: state.selectedIds.filter((id) => !removed.has(id)),
+  };
+}
+
+/** Applies per-item final names for same-directory moves/copies without dropping entries. */
+export function applyFilesFinalNames(
+  state: FilesState,
+  results: readonly { entryId: string; finalName?: string | null }[],
+): FilesState {
+  const byId = new Map(results.map((item) => [item.entryId, item.finalName ?? null]));
+  if (!state.items.some((item) => byId.has(item.id))) {
+    return state;
+  }
+  return {
+    ...state,
+    items: state.items.map((item) => {
+      const finalName = byId.get(item.id);
+      return finalName ? { ...item, name: finalName } : item;
+    }),
   };
 }

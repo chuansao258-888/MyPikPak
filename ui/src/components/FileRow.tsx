@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Icon } from "./Icon";
 import type { CollectionEntry } from "./FileCard";
 
@@ -9,6 +9,8 @@ export interface FileRowProps {
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
   itemRef?: (el: HTMLElement | null) => void;
+  /** Optional trailing cell (e.g. trash inline actions); clicks do not toggle selection. */
+  actions?: ReactNode;
 }
 
 /**
@@ -22,12 +24,14 @@ export function FileRow({
   onOpen,
   onArrowNav,
   itemRef,
+  actions,
 }: FileRowProps) {
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, event.ctrlKey || event.metaKey);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === " ") {
       event.preventDefault();
       onSelect(entry.id, true);
@@ -50,7 +54,7 @@ export function FileRow({
       tabIndex={0}
       aria-selected={selected}
       data-entry-id={entry.id}
-      className="mp-file-row"
+      className={actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}
       onClick={handleClick}
       onDoubleClick={() => onOpen(entry)}
       onKeyDown={handleKeyDown}
@@ -64,12 +68,22 @@ export function FileRow({
             </span>
           ) : null}
         </span>
-        <span className="mp-file-row-name" title={entry.name}>
-          {entry.name}
-        </span>
+        <div className="mp-file-row-name-text">
+          <span className="mp-file-row-name" title={entry.name}>{entry.name}</span>
+          {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
+        </div>
       </div>
       <span className="mp-file-row-cell mp-list-size">{entry.sizeLabel}</span>
       <span className="mp-file-row-cell">{entry.modifiedLabel}</span>
+      {actions !== undefined ? (
+        <span
+          className="mp-file-row-actions"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {actions}
+        </span>
+      ) : null}
     </div>
   );
 }

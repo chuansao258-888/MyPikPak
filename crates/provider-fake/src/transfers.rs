@@ -69,12 +69,13 @@ struct TreeRecord {
     name: &'static str,
     category: EntryCategory,
     modified_at: Option<&'static str>,
+    starred: bool,
 }
 
 fn tree() -> impl Iterator<Item = TreeRecord> {
     TREE.lines().map(|line| {
         let columns: Vec<_> = line.split('\t').collect();
-        let [account, parent, entry, name, kind, _size, time] = columns[..] else {
+        let [account, parent, entry, name, kind, _size, time, starred] = columns[..] else {
             panic!("invalid synthetic drive record");
         };
         TreeRecord {
@@ -84,6 +85,7 @@ fn tree() -> impl Iterator<Item = TreeRecord> {
             name,
             category: category(kind),
             modified_at: (!time.is_empty()).then_some(time),
+            starred: starred == "1",
         }
     })
 }
@@ -261,6 +263,7 @@ impl FakeTransfer {
                     .find(|download| download.account == account && download.entry == record.entry)
                     .map(|download| download.total),
                 modified_at: record.modified_at.map(str::to_string),
+                starred: record.starred,
             })
             .collect();
         children.sort_by(|a, b| a.id.0.cmp(&b.id.0));

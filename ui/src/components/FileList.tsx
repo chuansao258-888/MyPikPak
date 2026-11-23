@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { FileCard, type CollectionEntry } from "./FileCard";
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
@@ -21,6 +21,9 @@ export interface FileListProps {
   onOpen: (entry: CollectionEntry) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
+  onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void;
+  /** Trailing per-row actions for list view (e.g. trash restore/permanent delete). */
+  rowActions?: (entry: CollectionEntry) => ReactNode;
 }
 
 export function FileList({
@@ -32,6 +35,8 @@ export function FileList({
   onOpen,
   onTailFocus,
   onContext,
+  onBlankContext,
+  rowActions,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
@@ -109,7 +114,11 @@ export function FileList({
       const anchor = (event.target as HTMLElement).closest<HTMLElement>("[data-entry-id]");
       const entry = items.find((item) => item.id === anchor?.dataset.entryId);
       event.preventDefault();
-      if (entry && anchor) onContext?.(entry, anchor, event.clientX, event.clientY);
+      if (entry && anchor) {
+        onContext?.(entry, anchor, event.clientX, event.clientY);
+      } else {
+        onBlankContext?.(event.currentTarget as HTMLElement, event.clientX, event.clientY);
+      }
     },
   };
 
@@ -130,7 +139,7 @@ export function FileList({
               key={entry.id}
               entry={entry}
               selected={selectedSet.has(entry.id)}
-              metaText={`${primaryMeta}  ·  ${entry.modifiedLabel}`}
+              metaText={[primaryMeta, entry.modifiedLabel, entry.secondaryLabel].filter(Boolean).join("  ·  ")}
               onSelect={onSelect}
               onOpen={onOpen}
               onArrowNav={handleArrowNav}
@@ -144,10 +153,11 @@ export function FileList({
 
   return (
     <div ref={containerRef} className="mp-list-panel mp-glass-panel">
-      <div className="mp-list-header" aria-hidden="true">
+      <div className={rowActions ? "mp-list-header mp-list-header--with-actions" : "mp-list-header"} aria-hidden="true">
         <span>{labels.colName}</span>
         <span className="mp-list-size">{labels.colSize}</span>
         <span>{labels.colModified}</span>
+        {rowActions ? <span className="mp-list-header-actions" /> : null}
       </div>
       <div
         {...collectionEvents}
@@ -164,6 +174,7 @@ export function FileList({
             onOpen={onOpen}
             onArrowNav={handleArrowNav}
             itemRef={registerRef(entry.id)}
+            actions={rowActions?.(entry)}
           />
         ))}
       </div>

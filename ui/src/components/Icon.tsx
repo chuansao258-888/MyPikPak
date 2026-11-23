@@ -10,6 +10,7 @@ export type IconName =
   | "other"
   | "clock"
   | "chevron-right"
+  | "chevron-left"
   | "ellipsis"
   | "check"
   | "minus-circle"
@@ -21,7 +22,14 @@ export type IconName =
   | "play"
   | "trash"
   | "folder-open"
-  | "refresh";
+  | "refresh"
+  | "star"
+  | "pencil"
+  | "move"
+  | "copy"
+  | "plus"
+  | "x"
+  | "restore";
 
 export interface IconProps {
   name: IconName;
@@ -194,5 +202,47 @@ function renderIconPaths(name: IconName) {
           <path d="M14 8l4 4-4 4M9 12h9" />
         </>
       );
+    case "star":
+      return (
+        <path d="M12 4.3l2.44 4.95 5.46.79-3.95 3.85.93 5.44L12 16.66l-4.88 2.57.93-5.44-3.95-3.85 5.46-.79L12 4.3Z" />
+      );
+    case "pencil":
+      return (
+        <>
+          <path d="M4.5 19.5l.9-3.8L16.2 4.9a1.9 1.9 0 0 1 2.7 2.7L8.1 18.4l-3.6.9Z" />
+          <path d="M14.4 6.7l2.7 2.7" />
+        </>
+      );
+    case "move":
+      return (
+        <>
+          <path d="M3 7C3 6.46957 3.21071 5.96086 3.58579 5.58579C3.96086 5.21071 4.46957 5 5 5H9L11 7H19C19.5304 7 20.0391 7.21071 20.4142 7.58579C20.7893 7.96086 21 8.46957 21 9V17C21 17.5304 20.7893 18.0391 20.4142 18.4142C20.0391 18.7893 19.5304 19 19 19H5C4.46957 19 3.96086 18.7893 3.58579 18.4142C3.21071 18.0391 3 17.5304 3 17V7Z" />
+          <path d="M9.5 13.5h5M12.5 11.5l2 2-2 2" />
+        </>
+      );
+    case "copy":
+      return (
+        <>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+        </>
+      );
+    case "trash":
+      return (
+        <>
+          <path d="M4 7h16" />
+          <path d="M9 7V5h6v2" />
+          <path d="M6 7l1 13h10l1-13" />
+          <path d="M10 11v5M14 11v5" />
+        </>
+      );
+    case "plus":
+      return <path d="M12 5v14M5 12h14" />;
+    case "x":
+      return <path d="M6 6l12 12M18 6L6 18" />;
+    case "restore":
+      return <path d="M4.5 10a8 8 0 1 0 1.8-5M4.5 4.5V10H10" />;
+    case "chevron-left":
+      return <path d="M14.5 6.5L9 12l5.5 5.5" />;
   }
 }

@@ -1,0 +1,11 @@
+import { expect, type Page } from "@playwright/test";
+
+export async function openM4(page: Page, scenario = "m4-writes") {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+export const trashNav = (page: Page) => page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true });

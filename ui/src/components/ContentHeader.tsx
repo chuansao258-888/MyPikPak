@@ -19,6 +19,19 @@ export interface ContentHeaderLabels {
   toggleAllSelectionLabel: (allSelected: boolean) => string;
 }
 
+export function SelectionCount({ count, text }: { count: number; text: string }) {
+  const digits = String(count);
+  const start = text.indexOf(digits);
+  if (start < 0) return <span>{text}</span>;
+  return (
+    <span className="mp-selection-caption" aria-label={text}>
+      {text.slice(0, start)}
+      <span key={count} className="mp-selection-count">{digits}</span>
+      {text.slice(start + digits.length)}
+    </span>
+  );
+}
+
 export interface ContentHeaderProps {
   breadcrumbs: readonly BreadcrumbItem[];
   rootSummary?: string;
@@ -176,7 +189,7 @@ export function ContentHeader({
 
         {selectedCount > 0 && totalLoadedCount > 0 ? (
           <div className="mp-selection-header">
-            <span>{labels.selectionCountText(selectedCount)}</span>
+            <SelectionCount count={selectedCount} text={labels.selectionCountText(selectedCount)} />
             <button
               type="button"
               className="mp-selection-toggle mp-press"

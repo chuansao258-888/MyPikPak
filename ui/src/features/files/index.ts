@@ -1,6 +1,9 @@
 export { FilesPage, type FilesPageProps } from "./FilesPage";
+export { NameDialog, type NameDialogProps } from "./NameDialog";
+export { validateEntryName } from "./names";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export {
+  applyFilesFinalNames,
   beginDirectoryNavigation,
   beginLoadMore,
   beginRetryInitial,
@@ -8,6 +11,8 @@ export {
   isMatchingRequestScope,
   parseDriveListOutput,
   parseDrivePortError,
+  patchFilesEntry,
+  removeFilesEntries,
   selectFilesEntry,
   setFilesViewMode,
   settleFilesRequest,
@@ -15,17 +20,28 @@ export {
   type FilesOutcome,
 } from "./reducer";
 export type {
+  BatchItemResult,
+  DriveBatchInput,
+  DriveBatchResult,
   DriveCategory,
+  DriveCreateFolderInput,
   DriveEntry,
   DriveEntryDetail,
   DriveGetInput,
+  DriveListFoldersInput,
   DriveQueryOptions,
   DriveListInput,
   DriveListOutput,
   DrivePort,
   DrivePortError,
+  DriveReconcileInput,
+  DriveRenameInput,
+  DriveSetStarredInput,
   FilesLoadStatus,
   FilesState,
+  FolderCreateOutcome,
   PaginationStatus,
+  ReconcileResult,
+  RenameOutcome,
   RequestScope,
 } from "./types";

@@ -6,3 +6,4 @@ Commands return their documented output or a structured error with `code`, `mess
 - [Session](commands/session.md)
 - [Drive](commands/drive.md)
 - [Transfers](commands/transfers.md)
+- [Trash](commands/trash.md)

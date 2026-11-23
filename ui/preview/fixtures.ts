@@ -1,11 +1,12 @@
 import fixture from "../../specs/fixtures/drive/entries.tsv?raw";
 import type { DriveCategory, DriveEntry, DriveEntryDetail, DriveListInput } from "../src/features/files";
 
-const records = fixture.trimEnd().split(/\r?\n/).map((line) => {
-  const [account, parent, id, name, category, size, time] = line.split("\t");
+export const driveFixtures = fixture.trimEnd().split(/\r?\n/).map((line) => {
+  const [account, parent, id, name, category, size, time, starred] = line.split("\t");
   const entry: DriveEntry = {
     id: id!, name: name!, kind: category === "folder" ? "folder" : "file",
-    category: category as DriveCategory, sizeBytes: size ? Number(size) : null, modifiedAt: time || null,
+    category: category as DriveCategory, sizeBytes: size ? Number(size) : null,
+    modifiedAt: time || null, starred: starred === "1",
   };
   return { account, parent: parent === "__root__" ? null : parent!, entry };
 });
@@ -17,7 +18,7 @@ const compare = <T extends string | number>(left: T | null, right: T | null, des
   return (left < right ? -1 : 1) * (descending ? -1 : 1);
 };
 
-export function directoryEntries(account: string, query: DriveListInput, geometry: boolean) {
+export function directoryEntries(account: string, query: DriveListInput, geometry: boolean, records = driveFixtures) {
   const rows = records.filter((record) => record.account === account);
   if (query.parentId !== null && !rows.some(({ entry }) => entry.id === query.parentId && entry.kind === "folder")) return null;
   const entries = rows.filter((row) => row.parent === query.parentId).map((row) => row.entry);
@@ -45,11 +46,11 @@ export function directoryEntries(account: string, query: DriveListInput, geometr
 }
 
 export function fixtureEntries(account: string): DriveEntry[] {
-  return records.filter((record) => record.account === account).map((record) => record.entry);
+  return driveFixtures.filter((record) => record.account === account).map((record) => record.entry);
 }
 
 export function folderFiles(account: string, folderId: string): DriveEntry[] {
-  const rows = records.filter((record) => record.account === account);
+  const rows = driveFixtures.filter((record) => record.account === account);
   const files: DriveEntry[] = [];
   const queue = [folderId];
   while (queue.length > 0) {
@@ -62,7 +63,7 @@ export function folderFiles(account: string, folderId: string): DriveEntry[] {
   return files;
 }
 
-export function entryDetails(account: string, id: string): DriveEntryDetail | null {
+export function entryDetails(account: string, id: string, records = driveFixtures): DriveEntryDetail | null {
   const rows = records.filter((row) => row.account === account);
   const match = rows.find((row) => row.entry.id === id);
   if (!match) return null;

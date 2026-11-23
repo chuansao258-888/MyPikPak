@@ -55,6 +55,40 @@ pub struct DriveEntry {
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
     pub modified_at: Option<String>,
+    pub starred: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MutationOutcome {
+    Succeeded,
+    Failed,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MutationReceiptId(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchItemResult {
+    pub entry_id: EntryId,
+    pub name: String,
+    pub outcome: MutationOutcome,
+    pub final_name: Option<String>,
+    pub code: Option<String>,
+    pub receipt: Option<MutationReceiptId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FolderCreateOutcome {
+    Created(DriveEntry),
+    NameConflict { suggested_name: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameOutcome {
+    Renamed(DriveEntry),
+    NameConflict { suggested_name: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

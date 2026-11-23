@@ -4,6 +4,7 @@ import { createDriveAdapter } from "./ipc/driveAdapter";
 import { getCapabilities } from "./ipc";
 import { createSessionAdapter } from "./ipc/sessionAdapter";
 import { createTransferAdapter } from "./ipc/transferAdapter";
+import { createTrashAdapter } from "./ipc/trashAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/surfaces.css";
 
@@ -20,6 +21,7 @@ void getCapabilities().then((capabilities) => {
       sessionControl={sessionControl}
       {...createDriveAdapter(capabilities)}
       {...createTransferAdapter(capabilities)}
+      {...createTrashAdapter(capabilities)}
     />,
   );
 }).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));

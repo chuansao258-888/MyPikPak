@@ -9,6 +9,19 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
   const drivePort: DrivePort = {
     listDirectory: (input) => callIpc(() => commands.driveList(input)),
     getEntry: enabled("drive.item.get") ? (input) => callIpc(() => commands.driveGet(input)) : undefined,
+    createFolder: enabled("drive.folder.create")
+      ? (input) => callIpc(() => commands.driveCreateFolder(input)) : undefined,
+    renameEntry: enabled("drive.entry.rename")
+      ? (input) => callIpc(() => commands.driveRename(input)) : undefined,
+    setStarred: enabled("drive.entry.star")
+      ? (input) => callIpc(() => commands.driveSetStarred(input)).then((out) => out.results) : undefined,
+    listFolders: enabled("drive.list.children")
+      ? (input) => callIpc(() => commands.driveListFolders(input)) : undefined,
+    moveEntries: enabled("drive.entry.move")
+      ? (input) => callIpc(() => commands.driveMove(input)) : undefined,
+    copyEntries: enabled("drive.entry.copy")
+      ? (input) => callIpc(() => commands.driveCopy(input)) : undefined,
+    reconcileMutation: (input) => callIpc(() => commands.driveReconcileMutation(input)),
   };
   return { drivePort, canListDrive: enabled("drive.list.children"), windowLabel: getCurrentWebviewWindow().label };
 }

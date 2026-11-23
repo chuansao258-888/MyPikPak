@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createDriveAdapter } from "../../src/ipc/driveAdapter";
 import type { CapabilitySnapshotDto, DriveListInputDto_Deserialize } from "../../src/ipc/generated/bindings";
 
-const commands = vi.hoisted(() => ({ driveList: vi.fn(), driveGet: vi.fn() }));
+const commands = vi.hoisted(() => ({ driveList: vi.fn(), driveGet: vi.fn(), driveCreateFolder: vi.fn() }));
 vi.mock("../../src/ipc/generated/bindings", () => ({ commands }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ label: "workspace" }) }));
 
@@ -46,5 +46,17 @@ describe("Drive IPC adapter", () => {
     await expect(drivePort.listDirectory({ parentId: null, expectedSessionId: "S" })).rejects.toEqual({
       code: "ipc_failed", messageKey: "ipc.failed", retry: "manual",
     });
+  });
+
+  it("exposes create independently and preserves its required null root", async () => {
+    const { drivePort } = createDriveAdapter({ operations: [enabled("drive.folder.create")] });
+    expect(drivePort.listFolders).toBeUndefined();
+    expect(drivePort.renameEntry).toBeUndefined();
+    expect(drivePort.moveEntries).toBeUndefined();
+    const input = { parentId: null, expectedSessionId: "S", requestId: "R", name: "album" };
+    const conflict = { status: "name_conflict", suggestedName: "album(1)" };
+    commands.driveCreateFolder.mockResolvedValue(conflict);
+    await expect(drivePort.createFolder?.(input)).resolves.toEqual(conflict);
+    expect(commands.driveCreateFolder).toHaveBeenCalledExactlyOnceWith(input);
   });
 });

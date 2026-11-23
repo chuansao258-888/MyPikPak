@@ -7,7 +7,7 @@ import { deferred, port, snapshot } from "./transfer-fixture";
 afterEach(cleanup);
 
 const entry: DriveEntry = {
-  id: "entry-1", name: "fixture.bin", kind: "file", category: "other", sizeBytes: 100, modifiedAt: null,
+  id: "entry-1", name: "fixture.bin", kind: "file", category: "other", sizeBytes: 100, modifiedAt: null, starred: false,
 };
 
 function open(transferPort = port()) {

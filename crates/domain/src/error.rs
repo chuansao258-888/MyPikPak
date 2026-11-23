@@ -33,4 +33,10 @@ pub enum DomainError {
     TransferSourceExpired,
     TransferSourceMismatch,
     TransferFolderLimit,
+    MoveIntoSubtree,
+    ConfirmationInvalidated,
+    TrashNotFound,
+    OperationNotFound,
+    MutationUnknown,
+    TrashScopeLimit,
 }

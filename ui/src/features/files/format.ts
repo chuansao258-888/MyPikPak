@@ -1,4 +1,5 @@
 import type { CollectionEntry } from "../../components";
+import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 import type { DriveEntry } from "./types";
 
@@ -9,26 +10,7 @@ function localDateLabel(date: Date): string {
 }
 
 export function formatEntrySize(entry: DriveEntry): string {
-  if (entry.kind === "folder") {
-    return "—";
-  }
-  if (entry.sizeBytes === null) {
-    return zhCN.unknownMeta;
-  }
-  const bytes = entry.sizeBytes;
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
-  }
-  const mb = kb / 1024;
-  if (mb < 1024) {
-    return `${mb.toFixed(1)} MB`;
-  }
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
+  return formatByteSize(entry.sizeBytes, entry.kind, zhCN.unknownMeta);
 }
 
 export function formatEntryModified(entry: DriveEntry, now: Date): string {

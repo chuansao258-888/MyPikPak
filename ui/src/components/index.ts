@@ -1,22 +1,36 @@
 export { AppShell, type AppShellProps } from "./AppShell";
+export { BatchConfirmDialog, type BatchConfirmDialogProps, type BatchConfirmItem } from "./BatchConfirmDialog";
+export { BatchResultNotice, type BatchNoticeItem, type BatchResultNoticeProps } from "./BatchResultNotice";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export {
   ContentHeader,
+  SelectionCount,
   type BreadcrumbItem,
   type CollectionViewMode,
   type ContentHeaderLabels,
   type ContentHeaderProps,
 } from "./ContentHeader";
+export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { FileCard, type CollectionEntry, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
 export { FileRow, type FileRowProps } from "./FileRow";
+export {
+  FolderPickerDialog,
+  type FolderPickerDialogProps,
+  type FolderPickerLabels,
+  type PickerFolder,
+} from "./FolderPickerDialog";
+export { FormField, type FormFieldProps } from "./FormField";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
 export { Input, type InputProps } from "./Input";
+export { ListItem, type ListItemProps } from "./ListItem";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { Sidebar, type SidebarNavEntry, type SidebarProps } from "./Sidebar";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
+export { Toast, type ToastProps } from "./Toast";
 export { Toolbar, type ToolbarProps } from "./Toolbar";
+export { TrashHeaderTools, type TrashHeaderToolsProps } from "./TrashHeaderTools";

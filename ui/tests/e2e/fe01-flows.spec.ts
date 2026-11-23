@@ -185,6 +185,7 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   await travelCard.click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await expect(page.getByRole("button", { name: "下载到 PC" })).toBeVisible();
+  await expect(page.getByLabel("已选 1 项")).toBeVisible();
 
   // FE-01-IR-01 / FE-AC-08: mid-flight Grid <-> List interruption continues from committed state and cleans inline styles on settle
   const listBtn = page.getByRole("button", { name: "列表视图" });
@@ -263,12 +264,12 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   });
   await expect(listBtn).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("已选 1 项")).toBeVisible();
+  await expect(page.getByLabel("已选 1 项")).toBeVisible();
   await saveScreenshot(page, "fe01-root-list-1440x900.png");
 
   // Enter subdirectory -> clears old selection & settles AppShell M-05 without residual inline styles -> deep breadcrumb menu
   await page.getByRole("option", { name: /2026 夏季归档/ }).dblclick();
-  await expect(page.getByText("已选 1 项")).toHaveCount(0);
+  await expect(page.getByLabel("已选 1 项")).toHaveCount(0);
   await expect(page.getByRole("option", { name: /海岸与灯塔/ })).toBeVisible();
   await waitForAnimations(page);
   const settledSlotState = await page.locator("main.mp-page-slot").evaluate((el) => {

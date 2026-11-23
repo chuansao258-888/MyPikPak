@@ -11,11 +11,18 @@ use std::{
 
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService, CatalogError},
-    drive::{DriveRemote, DriveService, GET_OPERATION, LIST_OPERATION},
+    drive::{
+        COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, GET_OPERATION,
+        LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
+    },
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     transfers::{
         Destination, ENQUEUE_OPERATION, TransferService,
         ports::{Clock, StorageError, TransferFileSystem, TransferRemote, TransferStore},
+    },
+    trash::{
+        TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
+        TRASH_RESTORE_OPERATION, TokenSource, TrashRemote, TrashService,
     },
 };
 use mypikpak_domain::error::DomainError;
@@ -23,6 +30,7 @@ use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     drive::{DriveScenario, FakeDrive},
     transfers::{FakeTransfer, TransferScenario},
+    trash::{FakeTrash, TrashScenario},
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
@@ -137,7 +145,8 @@ pub struct AppState {
     capability: Arc<CapabilityService>,
     capability_reads: AtomicUsize,
     pub session: Arc<SessionService>,
-    pub drive: DriveService,
+    pub drive: Arc<DriveService>,
+    pub trash: TrashService,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
     pub destinations: Arc<DestinationRegistry>,
@@ -152,7 +161,16 @@ impl AppState {
         store: Arc<dyn CredentialStore>,
         login_enabled: bool,
     ) -> Result<Self, CatalogError> {
-        Self::with_drive(instance, remote, store, login_enabled, None)
+        Self::with_full_services(
+            instance,
+            remote,
+            store,
+            login_enabled,
+            None,
+            TransferAssembly::disabled(),
+            None,
+            None,
+        )
     }
 
     pub fn with_drive(
@@ -162,16 +180,32 @@ impl AppState {
         login_enabled: bool,
         drive: Option<Arc<dyn DriveRemote>>,
     ) -> Result<Self, CatalogError> {
-        Self::with_transfers(
+        Self::with_services(instance, remote, store, login_enabled, drive, None, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_services(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        trash: Option<Arc<dyn TrashRemote>>,
+        token_source: Option<TokenSource>,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
             instance,
             remote,
             store,
             login_enabled,
             drive,
             TransferAssembly::disabled(),
+            trash,
+            token_source,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn with_transfers(
         instance: String,
         remote: Option<Arc<dyn AuthRemote>>,
@@ -179,6 +213,29 @@ impl AppState {
         login_enabled: bool,
         drive: Option<Arc<dyn DriveRemote>>,
         transfers: TransferAssembly,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
+            instance,
+            remote,
+            store,
+            login_enabled,
+            drive,
+            transfers,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn with_full_services(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        transfers: TransferAssembly,
+        trash: Option<Arc<dyn TrashRemote>>,
+        token_source: Option<TokenSource>,
     ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
@@ -188,6 +245,20 @@ impl AppState {
             wired.extend([
                 (LIST_OPERATION, AdapterKind::Fake),
                 (GET_OPERATION, AdapterKind::Fake),
+                (CREATE_FOLDER_OPERATION, AdapterKind::Fake),
+                (RENAME_OPERATION, AdapterKind::Fake),
+                (STAR_OPERATION, AdapterKind::Fake),
+                (MOVE_OPERATION, AdapterKind::Fake),
+                (COPY_OPERATION, AdapterKind::Fake),
+            ]);
+        }
+        if trash.is_some() {
+            wired.extend([
+                (TRASH_LIST_OPERATION, AdapterKind::Fake),
+                (TRASH_REMOVE_OPERATION, AdapterKind::Fake),
+                (TRASH_RESTORE_OPERATION, AdapterKind::Fake),
+                (TRASH_PURGE_OPERATION, AdapterKind::Fake),
+                (TRASH_EMPTY_OPERATION, AdapterKind::Fake),
             ]);
         }
         if transfers.remote.is_some() {
@@ -210,8 +281,21 @@ impl AppState {
             DOWNLOAD_RATE_BYTES_PER_SEC,
         );
         let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
+        let drive_service = Arc::new(DriveService::new(
+            capability.clone(),
+            session.clone(),
+            drive,
+        ));
+        let trash_service = TrashService::new(
+            capability.clone(),
+            session.clone(),
+            drive_service.clone(),
+            trash,
+            token_source.unwrap_or_else(|| Arc::new(|| None)),
+        );
         Ok(Self {
-            drive: DriveService::new(capability.clone(), session.clone(), drive),
+            drive: drive_service,
+            trash: trash_service,
             session,
             capability,
             capability_reads: AtomicUsize::new(0),
@@ -411,6 +495,9 @@ fn development_state<R: Runtime>(
     let drive_scenario = match scenario.as_str() {
         "drive-append-fail-once" => DriveScenario::AppendFailOnce,
         "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,
+        "drive-name-conflict" => DriveScenario::WriteNameConflict,
+        "drive-partial-fail" => DriveScenario::WritePartialFail,
+        "drive-timeout-unknown" => DriveScenario::WriteTimeoutUnknown,
         _ => DriveScenario::Normal,
     };
     let transfer_scenario = match scenario.as_str() {
@@ -451,12 +538,20 @@ fn development_state<R: Runtime>(
             Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
         )
     };
-    AppState::with_transfers(
+    let trash_scenario = match scenario.as_str() {
+        "trash-two-pages" => TrashScenario::TrashTwoPagesSeven,
+        "trash-parent-missing" => TrashScenario::TrashRestoreParentMissing,
+        "trash-scope-change" => TrashScenario::TrashScopeMutatesDuringConfirm,
+        _ => TrashScenario::Normal,
+    };
+    let tree = FakeDrive::new_shared_tree();
+    let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
+    AppState::with_full_services(
         instance,
         Some(auth),
         store,
         true,
-        Some(Arc::new(FakeDrive::new(drive_scenario))),
+        Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
         TransferAssembly {
             remote: Some(fake),
             store: open_transfer_store(data_dir),
@@ -465,5 +560,7 @@ fn development_state<R: Runtime>(
             picker,
             default_directory,
         },
+        Some(Arc::new(FakeTrash::with_tree(tree, trash_scenario))),
+        Some(token_source),
     )
 }

@@ -10,6 +10,7 @@ export interface CollectionEntry {
   category: EntryCategory;
   sizeLabel: string;
   modifiedLabel: string;
+  secondaryLabel?: string;
 }
 
 export interface FileCardProps {

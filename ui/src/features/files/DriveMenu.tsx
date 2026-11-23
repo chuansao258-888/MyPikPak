@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isReducedMotionActive, runInterruptibleAnimation } from "../../components/motion";
 
 interface DriveMenuProps {
   className: string;
@@ -13,14 +14,36 @@ interface DriveMenuProps {
 
 export function DriveMenu({ className, label, anchor, position, cutout, onClose, children }: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
+  const motion = useRef<Animation | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  const closeMenu = () => {
+    const entryMenu = className === "mp-context-menu";
+    if (!entryMenu || !menu.current?.animate || isReducedMotionActive()) {
+      close.current(true);
+      return;
+    }
+    if (menu.current.dataset.closing === "true") return;
+    menu.current.dataset.closing = "true";
+    const exit = menu.current.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 100, fill: "forwards",
+    });
+    exit.finished.then(() => close.current(true)).catch(() => undefined);
+  };
+  const dismiss = useRef(closeMenu);
+  dismiss.current = closeMenu;
 
   useEffect(() => {
+    if (className === "mp-context-menu") {
+      runInterruptibleAnimation(menu.current, motion,
+        [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    }
     menu.current?.querySelector("button")?.focus({ preventScroll: true });
     const pointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !menu.current?.contains(event.target) && !anchor.contains(event.target)) {
-        close.current(true);
+        dismiss.current();
       }
     };
     const resize = () => close.current(true);
@@ -46,7 +69,7 @@ export function DriveMenu({ className, label, anchor, position, cutout, onClose,
       onKeyDown={(event) => {
         if (event.key === "Escape" || event.key === "Tab") {
           if (event.key === "Escape") event.preventDefault();
-          close.current(true);
+          dismiss.current();
           return;
         }
         const buttons = Array.from(event.currentTarget.querySelectorAll("button"));

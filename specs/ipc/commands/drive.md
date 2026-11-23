@@ -29,3 +29,31 @@ A null next cursor marks the final page. Continuations bind to the issuing sessi
 | ipc_failed | ipc.failed | manual |
 
 Example first page: `{"parentId":null,"expectedSessionId":"synthetic-session"}`. A missing parentId, unknown field, invalid enum, or malformed shape is rejected before provider invocation.
+
+# Drive write IPC
+
+The write commands accept a single `input` object, require the real `workspace` WebView, and carry `requestId` fences. Repeating a request with the same `requestId` and identical parameters replays the recorded outcome without a provider call. The same `requestId` with different parameters is rejected with `request_conflict`.
+
+| Command | Operation | Required input |
+| --- | --- | --- |
+| `drive_create_folder` | `drive.folder.create` | nullable `parentId`, `name`, `expectedSessionId`, `requestId` |
+| `drive_rename` | `drive.entry.rename` | `entryId`, `newName`, `expectedSessionId`, `requestId` |
+| `drive_set_starred` | `drive.entry.star` | `entryIds`, `starred`, `expectedSessionId`, `requestId` |
+| `drive_list_folders` | `drive.list.children` | nullable `parentId`, optional `cursor`, `expectedSessionId` |
+| `drive_move` | `drive.entry.move` | `entryIds`, nullable `targetFolderId`, `expectedSessionId`, `requestId` |
+| `drive_copy` | `drive.entry.copy` | `entryIds`, nullable `targetFolderId`, `expectedSessionId`, `requestId` |
+| `drive_reconcile_mutation` | shared with the originating operation | `mutationReceiptId`, `expectedSessionId` |
+
+Names reject empty values, `.`, `..`, control characters and path separators. The service trims surrounding whitespace before submission. `entryIds` are deduplicated in input order and capped at 128. Moving an entry into itself or its own subtree fails with `invalid_input` and message key `drive.move_into_subtree` before the provider write. The subtree check can read the target ancestry. Copy can target a subtree.
+
+`drive_create_folder` returns `{status:"created", entry}` or `{status:"name_conflict", suggestedName}`. `drive_rename` returns `{status:"renamed", entry}` or `{status:"name_conflict", suggestedName}`. Conflicts never overwrite; the UI may offer the suggested name as a prefilled value. `drive_list_folders` returns `{items, nextCursor}` with folders only, ordered by name ascending. `drive_move` and `drive_copy` return `{results, targetLabel}` where `targetLabel` is the target folder name (`全部文件` for root). `drive_set_starred` returns `{results}`.
+
+Each batch item is `{entryId, name, outcome, finalName?, code?, operationId?}` with outcome `succeeded`, `failed`, or `unknown`. An unknown outcome carries `operationId` with the mutation receipt. `drive_reconcile_mutation` resolves a receipt by re-observing provider state and returns `{status:"resolved", results}` or `{status:"unresolved", results}`. Resolved items update the recorded replay. Copy reconciliation compares destination IDs against the pre-write snapshot and leaves ambiguous matches unknown.
+
+| Code | Message key | Retry |
+| --- | --- | --- |
+| request_conflict | ipc.request_conflict | none |
+| invalid_input | drive.move_into_subtree or ipc.invalid_input | none |
+| network_failed, drive_timeout | drive.mutation_failed | manual |
+| outcome_unknown | drive.mutation_unknown | reconcile |
+| operation_not_found | drive.operation_not_found | none |

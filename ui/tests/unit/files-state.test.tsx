@@ -33,7 +33,7 @@ const sampleRootPage1: DriveEntry[] = [
     kind: "folder",
     category: "folder",
     sizeBytes: null,
-    modifiedAt: "2026-11-22T10:00:00Z",
+    starred: false, modifiedAt: "2026-11-22T10:00:00Z",
   },
   {
     id: "dir-b",
@@ -41,7 +41,7 @@ const sampleRootPage1: DriveEntry[] = [
     kind: "folder",
     category: "folder",
     sizeBytes: null,
-    modifiedAt: null,
+    starred: false, modifiedAt: null,
   },
   {
     id: "file-null-meta",
@@ -49,7 +49,7 @@ const sampleRootPage1: DriveEntry[] = [
     kind: "file",
     category: "other",
     sizeBytes: null,
-    modifiedAt: null,
+    starred: false, modifiedAt: null,
   },
 ];
 
@@ -107,7 +107,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
             kind: "file",
             category: "video",
             sizeBytes: 4096,
-            modifiedAt: "2026-11-22T12:00:00Z",
+            starred: false, modifiedAt: "2026-11-22T12:00:00Z",
           },
         ],
         nextCursor: null,
@@ -211,7 +211,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
               kind: "file" as const,
               category: "video" as const,
               sizeBytes: 1_048_576,
-              modifiedAt: "2026-11-22T09:00:00Z",
+              starred: false, modifiedAt: "2026-11-22T09:00:00Z",
             },
           ],
           nextCursor: null,
@@ -280,11 +280,11 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     const drivePort: DrivePort = {
       async listDirectory(input) {
         const map: Record<string, DriveEntry[]> = {
-          __root__: [{ id: "d1", name: "L1", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null }],
-          d1: [{ id: "d2", name: "L2", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null }],
-          d2: [{ id: "d3", name: "L3", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null }],
-          d3: [{ id: "d4", name: "L4", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null }],
-          d4: [{ id: "leaf", name: "深层文件.txt", kind: "file", category: "doc", sizeBytes: 120, modifiedAt: null }],
+          __root__: [{ id: "d1", name: "L1", kind: "folder", category: "folder", sizeBytes: null, starred: false, modifiedAt: null }],
+          d1: [{ id: "d2", name: "L2", kind: "folder", category: "folder", sizeBytes: null, starred: false, modifiedAt: null }],
+          d2: [{ id: "d3", name: "L3", kind: "folder", category: "folder", sizeBytes: null, starred: false, modifiedAt: null }],
+          d3: [{ id: "d4", name: "L4", kind: "folder", category: "folder", sizeBytes: null, starred: false, modifiedAt: null }],
+          d4: [{ id: "leaf", name: "深层文件.txt", kind: "file", category: "doc", sizeBytes: 120, starred: false, modifiedAt: null }],
         };
         return { items: map[input.parentId ?? "__root__"] ?? [], nextCursor: null };
       },
@@ -370,7 +370,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
             kind: "file",
             category: "video",
             sizeBytes: 2048,
-            modifiedAt: null,
+            starred: false, modifiedAt: null,
           },
         ],
         nextCursor: null,
@@ -438,7 +438,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     render(<FilesPage sessionId="session" drivePort={{ listDirectory }} rootResetSignal={0} onSessionChanged={vi.fn()} />);
     await user.click(await screen.findByRole("option", { name: /目录A/ }));
     await user.click(screen.getByRole("button", { name: "文件夹" }));
-    expect(screen.queryByText("已选 1 项")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("已选 1 项")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "排序" }));
     await user.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
     await act(async () => old.resolve({ items: [sampleRootPage1[2]!], nextCursor: null }));

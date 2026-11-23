@@ -1,0 +1,268 @@
+use mypikpak_core::trash::{
+    TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
+    TRASH_RESTORE_OPERATION, TrashListOutcome,
+};
+use mypikpak_domain::drive::{EntryId, MutationReceiptId};
+use mypikpak_domain::error::DomainError;
+use mypikpak_domain::trash::{ConfirmationScope, RestoreOutcome};
+use tauri::{Runtime, State, WebviewWindow};
+
+use crate::{
+    ipc::{
+        access,
+        dto::{
+            BatchResultsDto, ConfirmationTicketDto, ReconcileInputDto, ReconcileResultDto,
+            TrashDeleteResultDto, TrashEmptyResultDto, TrashIssueConfirmationInputDto,
+            TrashListInputDto, TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto,
+            TrashRestoreResultDto, TrashTokenInputDto, batch_results,
+        },
+        error::{DriveContext, IpcError},
+    },
+    wiring::AppState,
+};
+
+const ROOT_LABEL: &str = "全部文件";
+
+fn ids(input: Vec<String>) -> Vec<EntryId> {
+    input.into_iter().map(EntryId).collect()
+}
+
+async fn trash_unknown(
+    state: &State<'_, AppState>,
+    expected_session_id: &str,
+    key: &str,
+    operation: &'static str,
+) -> IpcError {
+    let receipt = state
+        .trash
+        .pending_receipt(expected_session_id, key)
+        .ok()
+        .map(|receipt| receipt.0);
+    IpcError::unknown(operation, receipt, "trash.mutation_unknown")
+}
+
+async fn target_label(
+    state: &State<'_, AppState>,
+    expected_session_id: &str,
+    target: Option<&EntryId>,
+) -> String {
+    match target {
+        Some(target_id) => state
+            .drive
+            .get_entry(expected_session_id, target_id)
+            .await
+            .map(|detail| detail.entry.name)
+            .unwrap_or_else(|_| target_id.0.clone()),
+        None => ROOT_LABEL.into(),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_move<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashMoveInputDto,
+) -> Result<BatchResultsDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected = input.expected_session_id.clone();
+    let request_id = input.request_id.clone();
+    match state
+        .trash
+        .move_to_trash(&expected, &request_id, ids(input.entry_ids))
+        .await
+    {
+        Ok(results) => Ok(BatchResultsDto {
+            results: batch_results(results),
+        }),
+        Err(DomainError::MutationUnknown) => {
+            Err(trash_unknown(&state, &expected, &request_id, TRASH_REMOVE_OPERATION).await)
+        }
+        Err(error) => Err(IpcError::write(
+            error,
+            TRASH_REMOVE_OPERATION,
+            "trash.mutation_failed",
+        )),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_list<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashListInputDto,
+) -> Result<TrashPageDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let context = if input.cursor.is_some() {
+        DriveContext::Append
+    } else {
+        DriveContext::Initial
+    };
+    let expected = input.expected_session_id.clone();
+    let query = input.into();
+    state
+        .trash
+        .list_trash(&expected, query)
+        .await
+        .and_then(|outcome: TrashListOutcome| outcome.try_into())
+        .map_err(|error| IpcError::trash(error, context, TRASH_LIST_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_restore<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashRestoreInputDto,
+) -> Result<TrashRestoreResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected = input.expected_session_id.clone();
+    let request_id = input.request_id.clone();
+    let target = input.target_folder_id.map(EntryId);
+    let outcome = match state
+        .trash
+        .restore_entries(&expected, &request_id, ids(input.entry_ids), target.clone())
+        .await
+    {
+        Ok(outcome) => outcome,
+        Err(DomainError::MutationUnknown) => {
+            return Err(
+                trash_unknown(&state, &expected, &request_id, TRASH_RESTORE_OPERATION).await,
+            );
+        }
+        Err(error) => {
+            return Err(IpcError::write(
+                error,
+                TRASH_RESTORE_OPERATION,
+                "trash.mutation_failed",
+            ));
+        }
+    };
+    match outcome {
+        RestoreOutcome::Restored(results) => Ok(TrashRestoreResultDto::Restored {
+            results: batch_results(results),
+            target_label: target_label(&state, &expected, target.as_ref()).await,
+        }),
+        RestoreOutcome::OriginalParentMissing {
+            missing_ids,
+            original_path_label,
+        } => Ok(TrashRestoreResultDto::OriginalParentMissing {
+            missing_entry_ids: missing_ids.into_iter().map(|id| id.0).collect(),
+            original_path_label,
+        }),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_issue_confirmation<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashIssueConfirmationInputDto,
+) -> Result<ConfirmationTicketDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let (scope, operation) = match input.scope {
+        crate::ipc::dto::ConfirmationScopeInputDto::DeleteSelected { target_ids } => (
+            ConfirmationScope::DeleteSelected {
+                target_ids: ids(target_ids),
+            },
+            TRASH_PURGE_OPERATION,
+        ),
+        crate::ipc::dto::ConfirmationScopeInputDto::EmptyAll => (
+            ConfirmationScope::EmptyAll {
+                discovered_total_count: 0,
+                scope_epoch: 0,
+            },
+            TRASH_EMPTY_OPERATION,
+        ),
+    };
+    state
+        .trash
+        .issue_confirmation(&input.expected_session_id, scope)
+        .await
+        .map_err(|error| IpcError::trash(error, DriveContext::Initial, operation))?
+        .try_into()
+        .map_err(IpcError::from)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_delete_permanently<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashTokenInputDto,
+) -> Result<TrashDeleteResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected = input.expected_session_id.clone();
+    match state
+        .trash
+        .delete_permanently(&expected, &input.confirmation_token)
+        .await
+    {
+        Ok(outcome) => outcome.try_into().map_err(IpcError::from),
+        Err(DomainError::MutationUnknown) => Err(trash_unknown(
+            &state,
+            &expected,
+            &input.confirmation_token,
+            TRASH_PURGE_OPERATION,
+        )
+        .await),
+        Err(error) => Err(IpcError::write(
+            error,
+            TRASH_PURGE_OPERATION,
+            "trash.mutation_failed",
+        )),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_empty<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashTokenInputDto,
+) -> Result<TrashEmptyResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected = input.expected_session_id.clone();
+    match state
+        .trash
+        .empty_trash(&expected, &input.confirmation_token)
+        .await
+    {
+        Ok(outcome) => outcome.try_into().map_err(IpcError::from),
+        Err(DomainError::MutationUnknown) => Err(trash_unknown(
+            &state,
+            &expected,
+            &input.confirmation_token,
+            TRASH_EMPTY_OPERATION,
+        )
+        .await),
+        Err(error) => Err(IpcError::write(
+            error,
+            TRASH_EMPTY_OPERATION,
+            "trash.mutation_failed",
+        )),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_reconcile_mutation<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ReconcileInputDto,
+) -> Result<ReconcileResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .trash
+        .reconcile(
+            &input.expected_session_id,
+            &MutationReceiptId(input.mutation_receipt_id),
+        )
+        .await
+        .map(ReconcileResultDto::from)
+        .map_err(|error| {
+            IpcError::write(error, "trash.reconcile_mutation", "trash.mutation_failed")
+        })
+}

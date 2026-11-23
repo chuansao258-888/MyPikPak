@@ -1,4 +1,6 @@
 mod cursors;
+mod ledger;
+mod write;
 
 use std::{
     future::Future,
@@ -7,7 +9,10 @@ use std::{
 };
 
 use mypikpak_domain::{
-    drive::{DriveEntryDetail, DriveListQuery, DrivePage, EntryId, FilterCategory},
+    drive::{
+        BatchItemResult, DriveEntryDetail, DriveListQuery, DrivePage, EntryId, FilterCategory,
+        FolderCreateOutcome, RenameOutcome,
+    },
     error::DomainError,
     session::AccountScope,
 };
@@ -15,8 +20,15 @@ use mypikpak_domain::{
 use crate::{capability::CapabilityService, session::SessionService};
 use cursors::CursorChains;
 
+pub use write::{ReconcileOutcome, WRITE_BATCH_MAX};
+
 pub const LIST_OPERATION: &str = "drive.list.children";
 pub const GET_OPERATION: &str = "drive.item.get";
+pub const CREATE_FOLDER_OPERATION: &str = "drive.folder.create";
+pub const RENAME_OPERATION: &str = "drive.entry.rename";
+pub const STAR_OPERATION: &str = "drive.entry.star";
+pub const MOVE_OPERATION: &str = "drive.entry.move";
+pub const COPY_OPERATION: &str = "drive.entry.copy";
 
 pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
@@ -31,6 +43,46 @@ pub trait DriveRemote: Send + Sync {
         account: &'a AccountScope,
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail>;
+    fn create_folder<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _parent: Option<&'a EntryId>,
+        _name: &'a str,
+    ) -> DriveFuture<'a, FolderCreateOutcome> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn rename_entry<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _id: &'a EntryId,
+        _new_name: &'a str,
+    ) -> DriveFuture<'a, RenameOutcome> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn set_starred<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _starred: bool,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn move_entries<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn copy_entries<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
 }
 
 pub struct DriveService {
@@ -38,6 +90,8 @@ pub struct DriveService {
     session: Arc<SessionService>,
     remote: Option<Arc<dyn DriveRemote>>,
     cursors: Mutex<CursorChains>,
+    ledger: Mutex<ledger::WriteLedger>,
+    write_gate: tokio::sync::Mutex<()>,
 }
 
 impl DriveService {
@@ -51,14 +105,20 @@ impl DriveService {
             session,
             remote,
             cursors: Mutex::default(),
+            ledger: Mutex::default(),
+            write_gate: tokio::sync::Mutex::default(),
         }
     }
 
-    fn remote(&self, operation: &str) -> Result<&dyn DriveRemote, DomainError> {
+    pub(super) fn raw_remote(&self, operation: &str) -> Result<&dyn DriveRemote, DomainError> {
         self.capability.require_enabled(operation)?;
         self.remote
             .as_deref()
             .ok_or(DomainError::UnsupportedCapability)
+    }
+
+    fn remote(&self, operation: &str) -> Result<&dyn DriveRemote, DomainError> {
+        self.raw_remote(operation)
     }
 
     pub async fn list_directory(
@@ -135,5 +195,93 @@ impl DriveService {
         let result = remote.get_entry(&account, id).await;
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| result)
+    }
+
+    pub async fn list_folders(
+        &self,
+        expected_session_id: &str,
+        parent_id: Option<EntryId>,
+        cursor: Option<String>,
+    ) -> Result<DrivePage, DomainError> {
+        self.list_directory(
+            expected_session_id,
+            DriveListQuery {
+                parent_id,
+                cursor,
+                filter_category: FilterCategory::Folder,
+                sort_field: mypikpak_domain::drive::SortField::Name,
+                sort_direction: mypikpak_domain::drive::SortDirection::Asc,
+                folders_first: true,
+            },
+        )
+        .await
+    }
+}
+
+impl DriveService {
+    pub async fn create_folder(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        parent_id: Option<EntryId>,
+        name: String,
+    ) -> Result<FolderCreateOutcome, DomainError> {
+        write::create_folder(self, expected_session_id, request_id, parent_id, name).await
+    }
+
+    pub async fn rename_entry(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        entry_id: EntryId,
+        new_name: String,
+    ) -> Result<RenameOutcome, DomainError> {
+        write::rename_entry(self, expected_session_id, request_id, entry_id, new_name).await
+    }
+
+    pub async fn set_starred(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        entry_ids: Vec<EntryId>,
+        starred: bool,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        write::set_starred(self, expected_session_id, request_id, entry_ids, starred).await
+    }
+
+    pub async fn move_entries(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        entry_ids: Vec<EntryId>,
+        target: Option<EntryId>,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        write::move_entries(self, expected_session_id, request_id, entry_ids, target).await
+    }
+
+    pub async fn copy_entries(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        entry_ids: Vec<EntryId>,
+        target: Option<EntryId>,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        write::copy_entries(self, expected_session_id, request_id, entry_ids, target).await
+    }
+
+    pub async fn reconcile_mutation(
+        &self,
+        expected_session_id: &str,
+        receipt: &mypikpak_domain::drive::MutationReceiptId,
+    ) -> Result<ReconcileOutcome, DomainError> {
+        write::reconcile(self, expected_session_id, receipt).await
+    }
+
+    pub async fn pending_receipt(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::drive::MutationReceiptId, DomainError> {
+        write::pending_receipt(self, expected_session_id, request_id).await
     }
 }

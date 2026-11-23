@@ -1,8 +1,10 @@
 import type { DriveListInput, DriveListOutput, DrivePort } from "../src/features/files";
 import type { SessionPort, SessionStartCallbacks } from "../src/features/login";
 import type { TransferPort } from "../src/features/transfers";
-import { directoryEntries, entryDetails } from "./fixtures";
+import { directoryEntries, driveFixtures, entryDetails } from "./fixtures";
 import { createSyntheticTransferPort } from "./syntheticTransfers";
+import type { TrashPort } from "../src/features/trash";
+import { attachSyntheticWrites } from "./syntheticWrites";
 
 export type PreviewScenarioId =
   | "normal"
@@ -21,7 +23,10 @@ export type PreviewScenarioId =
   | "transfer-pick-cancel"
   | "transfer-missing-file"
   | "transfer-delete-fail"
-  | "transfer-mixed";
+  | "transfer-mixed"
+  | "m4-writes"
+  | "m4-scope-change"
+  | "m4-create-load-fail";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -39,6 +44,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   drivePort: DrivePort;
   transferPort: TransferPort;
   canDownload: boolean;
+  trashPort?: TrashPort;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -49,6 +55,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   let detailFailedOnce = false;
   let evictedOnce = false;
   let activeSessionId: string | null = null;
+  const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  let newDirectoryFailed = false;
 
   const baseDelay = options.baseDelayMs ?? 60;
 
@@ -183,7 +191,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         evictedOnce = true;
         throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
       }
-      const entries = directoryEntries(account, input, Boolean(options.geometry));
+      if (options.scenario === "m4-create-load-fail" && input.parentId?.startsWith("preview-new-") && !newDirectoryFailed) {
+        newDirectoryFailed = true;
+        throw { code: "network_failed", messageKey: "drive.load_failed", retry: "manual" };
+      }
+      const entries = directoryEntries(account, input, Boolean(options.geometry), records);
       if (!entries) throw notFound;
       const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
       const start = input.cursor ? Number(input.cursor) : 0;
@@ -201,7 +213,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         detailFailedOnce = true;
         throw { code: "network_failed", messageKey: "drive.details_failed", retry: "manual" };
       }
-      const detail = entryDetails(account, input.entryId);
+      const detail = entryDetails(account, input.entryId, records);
       if (!detail) throw notFound;
       return detail;
     },
@@ -213,5 +225,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     accountFor,
   });
 
-  return { sessionPort, drivePort, transferPort, canDownload };
+  const trashPort = options.scenario.startsWith("m4-")
+    ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
+    : undefined;
+  return { sessionPort, drivePort, transferPort, canDownload, trashPort };
 }

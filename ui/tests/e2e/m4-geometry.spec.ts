@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { openM4, trashNav } from "./m4-helpers";
+
+test("trash row and header tools match the adopted shared component geometry", async ({ page }) => {
+  await openM4(page);
+  await trashNav(page).click();
+  const row = page.locator(".mp-file-row").first();
+  const tools = page.locator(".mp-trash-header-tools");
+  await expect(row).toBeVisible();
+  const rowBounds = (await row.boundingBox())!;
+  const toolsBounds = (await tools.boundingBox())!;
+  expect(Math.abs(rowBounds.height - 56)).toBeLessThanOrEqual(2);
+  expect(Math.abs(toolsBounds.width - 388)).toBeLessThanOrEqual(2);
+  expect(Math.abs(toolsBounds.height - 40)).toBeLessThanOrEqual(2);
+});
+
+test("create and picker use the adopted dialog and row dimensions", async ({ page }) => {
+  await openM4(page);
+  await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "新建文件夹" });
+  await expect(create).toBeVisible();
+  await expect.poll(async () => Math.abs((await create.boundingBox())!.width - 480)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await create.boundingBox())!.height - 250)).toBeLessThanOrEqual(2);
+  await create.getByRole("button", { name: "取消" }).click();
+  await expect(create).toHaveCount(0);
+  await page.getByRole("option", { name: /旅行照片/ }).click();
+  await page.getByRole("button", { name: "移动到", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "移动到" });
+  const source = picker.getByRole("option", { name: "旅行照片" });
+  await expect(source).toHaveAttribute("aria-disabled", "true");
+  await expect.poll(async () => Math.abs((await picker.boundingBox())!.width - 620)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await picker.boundingBox())!.height - 321)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await source.boundingBox())!.height - 54)).toBeLessThanOrEqual(2);
+});

@@ -13,8 +13,9 @@ const SORTS: [DriveSortField, DriveSortDirection, string][] = [
   ["sizeBytes", "asc", "大小（从小到大）"],
 ];
 
-export function DriveSort({ compact, query, onChange }: {
+export function DriveSort({ compact, query, onChange, onCreate }: {
   compact: boolean;
+  onCreate?: () => void;
   query: DriveQueryOptions;
   onChange: (query: Partial<DriveQueryOptions>) => void;
 }) {
@@ -45,11 +46,17 @@ export function DriveSort({ compact, query, onChange }: {
           left: compact ? Math.max(8, anchorBox.right - (menu.level === "more" ? 160 : 248)) : anchorBox.left,
           top: anchorBox.bottom + 7,
         }} cutout={cutout} onClose={close}>
-        {menu.level === "more" ? (
+        {menu.level === "more" ? <>
+          {onCreate ? (
+            <button type="button" role="menuitem" onClick={() => { close(true); onCreate(); }}>
+              <Icon name="plus" size={16} />
+              {zhCN.files.newFolder}
+            </button>
+          ) : null}
           <button type="button" role="menuitem" onClick={() => setMenu({ ...menu, level: "sort" })}>
             {zhCN.files.sort}
           </button>
-        ) : <>
+        </> : <>
           <div className="mp-sort-heading">排序方式</div>
           {SORTS.map(([sortField, sortDirection, label]) => (
             <button key={label} type="button" role="menuitemradio"

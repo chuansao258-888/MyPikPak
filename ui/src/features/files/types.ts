@@ -1,7 +1,7 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../components";
 
-import type { DriveEntry, DrivePortError } from "../../domain/drive";
-export type { DriveCategory, DriveEntry, DrivePortError } from "../../domain/drive";
+import type { BatchItemResult, DriveEntry, DrivePortError, ReconcileResult } from "../../domain/drive";
+export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, ReconcileResult } from "../../domain/drive";
 
 export type DriveFilter = "all" | "folder" | "file" | "video";
 export type DriveSortField = "name" | "modifiedAt" | "sizeBytes";
@@ -44,9 +44,68 @@ export interface DriveGetInput {
   expectedSessionId: string;
 }
 
+export type FolderCreateOutcome =
+  | { status: "created"; entry: DriveEntry }
+  | { status: "name_conflict"; suggestedName: string };
+
+export type RenameOutcome =
+  | { status: "renamed"; entry: DriveEntry }
+  | { status: "name_conflict"; suggestedName: string };
+
+export interface DriveBatchResult {
+  results: BatchItemResult[];
+  targetLabel: string;
+}
+
+export interface DriveCreateFolderInput {
+  parentId: string | null;
+  name: string;
+  expectedSessionId: string;
+  requestId: string;
+}
+
+export interface DriveRenameInput {
+  entryId: string;
+  newName: string;
+  expectedSessionId: string;
+  requestId: string;
+}
+
+export interface DriveSetStarredInput {
+  entryIds: string[];
+  starred: boolean;
+  expectedSessionId: string;
+  requestId: string;
+}
+
+export interface DriveListFoldersInput {
+  parentId: string | null;
+  cursor?: string | null;
+  expectedSessionId: string;
+}
+
+export interface DriveBatchInput {
+  entryIds: string[];
+  targetFolderId: string | null;
+  expectedSessionId: string;
+  requestId: string;
+}
+
+export interface DriveReconcileInput {
+  mutationReceiptId: string;
+  expectedSessionId: string;
+}
+
 export interface DrivePort {
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
+  createFolder?(input: DriveCreateFolderInput): Promise<FolderCreateOutcome>;
+  renameEntry?(input: DriveRenameInput): Promise<RenameOutcome>;
+  setStarred?(input: DriveSetStarredInput): Promise<BatchItemResult[]>;
+  listFolders?(input: DriveListFoldersInput): Promise<DriveListOutput>;
+  moveEntries?(input: DriveBatchInput): Promise<DriveBatchResult>;
+  copyEntries?(input: DriveBatchInput): Promise<DriveBatchResult>;
+  reconcileMutation?(input: DriveReconcileInput): Promise<ReconcileResult>;
 }
 
 export type FilesLoadStatus = "loading" | "ready" | "empty" | "error";

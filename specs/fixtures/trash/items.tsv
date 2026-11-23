@@ -1,0 +1,8 @@
+synthetic-a	trash-video-1	海边日记.mp4	file	video	632291328	2026-11-23T09:12:00+08:00	fixture-folder-travel	全部文件/旅行照片
+synthetic-a	trash-doc-1	拍摄清单.pdf	file	doc	8493465	2026-11-23T08:10:00+08:00	__root__	全部文件
+synthetic-a	trash-folder-1	旧项目	folder	folder		2026-11-22T21:00:00+08:00	__root__	全部文件
+synthetic-a	trash-image-1	海岸日出.jpg	file	image	12897484	2026-11-22T20:45:00+08:00	__root__	全部文件
+synthetic-a	trash-archive-1	配乐参考.zip	file	archive	44669337	2026-11-22T18:30:00+08:00	__root__	全部文件
+synthetic-a	trash-doc-2	行程说明.docx	file	doc	2411724	2026-11-22T17:15:00+08:00	fixture-folder-deep	全部文件/2026 夏季归档
+synthetic-a	trash-other-null	未同步元信息.bin	file	other			__root__	全部文件
+synthetic-b	trash-b-1	账号 B 的回收站项	file	doc	1024	2026-11-22T16:00:00+08:00	__root__	全部文件

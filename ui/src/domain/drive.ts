@@ -7,7 +7,23 @@ export interface DriveEntry {
   category: DriveCategory;
   sizeBytes: number | null;
   modifiedAt: string | null;
+  starred: boolean;
 }
+
+export type MutationOutcome = "succeeded" | "failed" | "unknown";
+
+export interface BatchItemResult {
+  entryId: string;
+  name: string;
+  outcome: MutationOutcome;
+  finalName?: string | null;
+  code?: string | null;
+  operationId?: string | null;
+}
+
+export type ReconcileResult =
+  | { status: "resolved"; results: BatchItemResult[] }
+  | { status: "unresolved"; results: BatchItemResult[] };
 
 export interface DrivePortError {
   code: string;
