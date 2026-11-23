@@ -39,5 +39,6 @@ export function toCollectionEntry(entry: DriveEntry, now: Date): CollectionEntry
     category: entry.category,
     sizeLabel: formatEntrySize(entry),
     modifiedLabel: formatEntryModified(entry, now),
+    starred: entry.starred,
   };
 }

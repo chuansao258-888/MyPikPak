@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, Button, FolderPickerDialog, Icon, InlineNotice, type BreadcrumbItem } from "../components";
+import { AppShell, Button, Dialog, FolderPickerDialog, Icon, InlineNotice, type BreadcrumbItem } from "../components";
 import {
   LoginPage,
   type AuthPortError,
@@ -301,6 +301,14 @@ export function App({
     }, () => setRestoreFailed(true));
   }, [sessionControl, showLoginToast, workspace]);
 
+  // OQ-04 (user 2026-11-24): confirm only while local transfers are active; cloud tasks keep running.
+  const [logoutConfirm, setLogoutConfirm] = useState<number | null>(null);
+  const requestLogout = useCallback(() => {
+    const active = (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0);
+    if (active > 0) setLogoutConfirm(active);
+    else handleLogoutRef.current();
+  }, [queueSummary]);
+  const handleLogoutRef = useRef<() => void>(() => undefined);
   const handleLogout = useCallback(() => {
     const prevId = activeSessionIdRef.current;
     if (sessionControl) {
@@ -313,6 +321,7 @@ export function App({
       void sessionPort.logout(prevId).catch(() => undefined);
     }
   }, [sessionPort, sessionControl]);
+  handleLogoutRef.current = handleLogout;
 
   const handleSessionChanged = useCallback((error: DrivePortError, expectedSessionId: string) => {
     if (activeSessionIdRef.current !== expectedSessionId) return;
@@ -588,6 +597,7 @@ export function App({
           label: zhCN.shell.navTransfers,
           subtitle: zhCN.shell.navTransfersSubtitle,
           icon: "download" as const,
+          badge: (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0),
           active: activePage === "transfers",
           onSelect: handleTransfersNav,
         }] : []),
@@ -623,7 +633,7 @@ export function App({
           </Button>
         ) : null}
         {canUpload ? <UploadMenu disabled={uploadBusy} onPick={(mode) => void pickUpload(mode)} /> : null}
-        <Button variant="secondary" className="mp-toolbar-action" onClick={handleLogout}>
+        <Button variant="secondary" className="mp-toolbar-action" onClick={requestLogout}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
         </Button>
@@ -682,6 +692,12 @@ export function App({
             toolbarActionsHost={activePage === "files" ? toolbarActionsHost : null}
             contentRevision={contentRevision}
             moveToTrash={trashPort?.moveToTrash}
+            onUndoTrash={trashPort?.restore ? (entryIds) => {
+              // OQ-03 undo owner (App): restore exactly the confirmed batch, then refresh the listing.
+              const restore = trashPort.restore!;
+              return restore({ entryIds, expectedSessionId: session.sessionId, requestId: newRequestId() })
+                .then((result) => { setContentRevision((value) => value + 1); return result; });
+            } : undefined}
             reconcileTrashMutation={trashPort?.reconcileMutation}
             onOpenArchive={archivePort ? handleOpenArchive : undefined}
             navigateRequest={filesNavigate}
@@ -793,6 +809,21 @@ export function App({
           onSessionChanged={handleSessionChanged}
         />
       ) : null}
+      {logoutConfirm !== null ? (
+          <Dialog open labelledBy="mp-logout-confirm-title" className="mp-logout-confirm" dismissOnMask
+            onClose={() => setLogoutConfirm(null)}>
+            <header className="mp-dialog-header">
+              <h2 id="mp-logout-confirm-title">退出登录？</h2>
+            </header>
+            <div className="mp-dialog-body">
+              <p className="mp-dialog-desc">退出后将暂停 {logoutConfirm} 个本地传输。云下载任务不受影响。</p>
+            </div>
+            <footer className="mp-dialog-footer">
+              <Button variant="secondary" onClick={() => setLogoutConfirm(null)}>取消</Button>
+              <Button variant="primary" onClick={() => { setLogoutConfirm(null); handleLogout(); }}>退出登录</Button>
+            </footer>
+          </Dialog>
+        ) : null}
       {showBubble ? (
         <FloatingBubble
           key={`${session.sessionId}:bubble`}

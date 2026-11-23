@@ -11,6 +11,8 @@ export interface CollectionEntry {
   sizeLabel: string;
   modifiedLabel: string;
   secondaryLabel?: string;
+  /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
+  starred?: boolean;
 }
 
 export interface FileCardProps {
@@ -71,6 +73,9 @@ export function FileCard({
           <Icon name="check" size={14} />
         </span>
         <Icon name={iconName} size={24} />
+        {entry.starred ? (
+          <span className="mp-star-mark" role="img" aria-label="已加星标"><Icon name="star" size={14} /></span>
+        ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
         {entry.name}

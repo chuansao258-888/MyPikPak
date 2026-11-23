@@ -784,3 +784,67 @@
 .mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
   background: rgba(204, 51, 48, 0.08);
 }
+
+/* §9 T0 in-place star marker (warn amber; icon on tint ≥3:1) */
+.mp-star-mark {
+  display: inline-grid;
+  place-items: center;
+  color: #c27a00;
+}
+
+.mp-star-mark svg {
+  fill: currentColor;
+}
+
+.mp-file-card-thumb .mp-star-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mp-star-mark--inline {
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+
+/* §9 T1 sidebar count badge (prototype .badge; #0066CC on white text 5.57:1) */
+.mp-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* §9 T2 toast parts: icon chip, text, single action */
+.mp-toast .mp-notice-icon--ok { background: rgba(31, 138, 91, 0.12); color: #1f8a5b; }
+.mp-toast .mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+.mp-toast .mp-toast-text { white-space: nowrap; }
+.mp-toast-action {
+  height: 30px;
+  margin-left: 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.mp-toast-action:hover,
+.mp-toast-action:focus-visible { background: rgba(0, 122, 255, 0.1); }
+.mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }

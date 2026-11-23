@@ -70,6 +70,9 @@ export function FileRow({
         </span>
         <div className="mp-file-row-name-text">
           <span className="mp-file-row-name" title={entry.name}>{entry.name}</span>
+          {entry.starred ? (
+            <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label="已加星标"><Icon name="star" size={12} /></span>
+          ) : null}
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>
       </div>

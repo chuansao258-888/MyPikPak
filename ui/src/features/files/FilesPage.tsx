@@ -63,6 +63,8 @@ export interface FilesPageProps {
   onUpload?: (mode: "files" | "folder") => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
+  /** OQ-03: undo for the last trash batch shown in the T2 capsule (owner: App). */
+  onUndoTrash?: (entryIds: string[]) => Promise<{ status: string }>;
   moveToTrash?: (input: {
     entryIds: string[];
     expectedSessionId: string;
@@ -105,6 +107,7 @@ export function FilesPage({
   rootResetSignal,
   onUpload,
   contentRevision = 0,
+  onUndoTrash,
   moveToTrash,
   reconcileTrashMutation,
   onSessionChanged,
@@ -146,7 +149,7 @@ export function FilesPage({
   const [picker, setPicker] = useState<{ mode: "move" | "copy"; ids: string[] } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
-  const [toast, setToast] = useState<{ key: number; message: string; icon: "check" | "alert" } | null>(null);
+  const [toast, setToast] = useState<{ key: number; message: string; icon: "check" | "alert"; action?: { label: string; onClick: () => void } } | null>(null);
   const collectionScope = useRef({ sessionId, epoch: state.collectionEpoch });
   collectionScope.current = { sessionId, epoch: state.collectionEpoch };
   const stateRef = useRef(state);
@@ -174,8 +177,9 @@ export function FilesPage({
     });
   }, []);
 
-  const showToast = useCallback((message: string, icon: "check" | "alert" = "check") => {
-    setToast({ key: ++toastSeq.current, message, icon });
+  const [announcement, setAnnouncement] = useState("");
+  const showToast = useCallback((message: string, icon: "check" | "alert" = "check", action?: { label: string; onClick: () => void }) => {
+    setToast({ key: ++toastSeq.current, message, icon, action });
   }, []);
 
   useEffect(() => {
@@ -335,13 +339,25 @@ export function FilesPage({
         setBatch(null);
         if (kind === "move") showToast(zhCN.files.movedToast(succeededCount));
         else if (kind === "copy") showToast(zhCN.files.copiedToast(succeededCount));
-        else if (kind === "trash") showToast(zhCN.files.trashedToast(succeededCount));
-        else if (kind === "star") showToast(starred ? zhCN.files.starredToast : zhCN.files.unstarredToast);
+        else if (kind === "trash") {
+          const trashedIds = results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId);
+          showToast(zhCN.files.trashedToast(succeededCount), "check", onUndoTrash ? {
+            label: "撤销",
+            onClick: () => {
+              void onUndoTrash(trashedIds).then((result) => {
+                if (result.status === "restored") setAnnouncement(`已恢复 ${trashedIds.length} 项`);
+                else showToast("原位置已不存在，请在回收站中选择恢复位置", "alert");
+              }, () => showToast("撤销失败，请在回收站中恢复", "alert"));
+            },
+          } : undefined);
+        }
+        // §9 T0: the ★ appears in place; screen readers get a polite announcement, no toast.
+        else if (kind === "star") setAnnouncement(`${starred ? zhCN.files.starredToast : zhCN.files.unstarredToast} ${succeededCount} 项`);
       } else {
         setBatch({ kind, targetFolderId, currentParentId, starred, results, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
       }
     },
-    [applyBatchStateChange, sessionId, showToast, updateFiles],
+    [applyBatchStateChange, onUndoTrash, sessionId, showToast, updateFiles],
   );
 
   const handleWriteError = useCallback(
@@ -447,8 +463,9 @@ export function FilesPage({
       .filter((item) => ids.includes(item.id))
       .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
     if (items.length === 0) return;
-    setConfirm({ mode: "trash", targetId: null, items });
-  }, [moveToTrash]);
+    // OQ-03 (user 2026-11-24): moving to trash is undoable, so it runs at once; the T2 capsule offers 撤销.
+    runBatch("trash", items.map((item) => item.id), null, false);
+  }, [moveToTrash, runBatch]);
 
   const openPicker = useCallback(
     (mode: "move" | "copy") => {
@@ -860,6 +877,7 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}
       </div>
+      <div className="mp-sr-only" role="status" aria-live="polite">{announcement}</div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <div className="mp-selection-bar mp-glass" data-open={selectionBarOpen}
         aria-hidden={!selectionBarOpen} inert={!selectionBarOpen}>
@@ -1114,7 +1132,7 @@ export function FilesPage({
       ) : null}
 
       {toast ? (
-        <Toast key={toast.key} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />
+        <Toast key={toast.key} message={toast.message} icon={toast.icon} action={toast.action} onDone={() => setToast(null)} />
       ) : null}
     </div>
   );

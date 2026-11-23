@@ -8,6 +8,8 @@ export interface SidebarNavEntry {
   icon: IconName;
   active: boolean;
   onSelect: () => void;
+  /** §9 T1 in-place count (e.g. active local transfers); hidden when 0/undefined. */
+  badge?: number;
 }
 
 export interface SidebarProps {
@@ -34,6 +36,7 @@ export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items }: Sideba
             subtitle={item.subtitle}
             icon={item.icon}
             active={item.active}
+            badge={item.badge}
             onClick={item.onSelect}
           />
         ))}
