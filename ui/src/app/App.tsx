@@ -173,7 +173,8 @@ export function App({
 
   useEffect(() => {
     if (!toastSession) return;
-    const timer = setTimeout(() => setToastSession(null), 2500);
+    // OQ-01: the login confirmation stays 4 s (the CSS life animation matches).
+    const timer = setTimeout(() => setToastSession(null), 4000);
     return () => clearTimeout(timer);
   }, [toastSession]);
 
@@ -647,7 +648,8 @@ export function App({
       {activePage === "transfers" && queue ? (
         <>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
-          {queueKind === "upload" && uploadAdmission ? (
+          {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
+          {queueKind === "upload" && uploadAdmission && uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
             <UploadAdmissionNotice result={uploadAdmission} onClose={() => setUploadAdmission(null)} />
           ) : null}
           <TransfersPage

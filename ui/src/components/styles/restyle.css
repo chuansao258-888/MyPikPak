@@ -941,3 +941,24 @@
 }
 .mp-nav-list .mp-nav-item { position: relative; }
 .mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }
+
+/* OQ-01: the login confirmation lives 4 s (was 2.5 s); it stays non-interactive (pointer-events none) */
+.mp-login-toast {
+  animation-duration: 4000ms;
+}
+
+/* §8 transparency floor: the user multiplier is clamped to 0.5..2; thinner-than-default glass switches glass text
+   to the primary ink via [data-glass-thin] (set by the M7b setting together with --glass-opacity). */
+:root {
+  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
+  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
+  --glass-alpha: min(0.96, calc(0.42 * var(--glass-opacity-eff)));
+  --glass-el-alpha: min(0.97, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff))));
+}
+:root[data-glass-thin="true"] .mp-sidebar,
+:root[data-glass-thin="true"] .mp-toolbar,
+:root[data-glass-thin="true"] .mp-selection-bar {
+  --color-ink-secondary: var(--color-ink-primary);
+  --color-ink-muted: var(--color-ink-primary);
+  --color-ink-subtle: var(--color-ink-primary);
+}

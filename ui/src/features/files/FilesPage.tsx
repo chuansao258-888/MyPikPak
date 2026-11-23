@@ -509,10 +509,11 @@ export function FilesPage({
           parentId: outcome.entry.id,
           breadcrumbs: [...prev.breadcrumbs, { id: outcome.entry.id, name: outcome.entry.name }],
         }));
-        showToast(zhCN.files.folderCreatedToast);
+        // §9 T0: the new folder appears in place; announce politely instead of a toast.
+        setAnnouncement(zhCN.files.folderCreatedToast);
       } else {
         updateFiles((prev) => patchFilesEntry(prev, outcome.entry.id, { name: outcome.entry.name }));
-        showToast(zhCN.files.renamedToast);
+        setAnnouncement(zhCN.files.renamedToast);
       }
     } catch (error) {
       const parsed = parseDrivePortError(error);
