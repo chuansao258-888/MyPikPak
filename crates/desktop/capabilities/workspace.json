@@ -7,6 +7,16 @@
     "allow-drive-get",
     "allow-session-get",
     "allow-session-logout",
-    "allow-session-subscribe"
+    "allow-session-subscribe",
+    "allow-transfer-pick-directory",
+    "allow-transfer-enqueue-download",
+    "allow-transfer-get-snapshot",
+    "allow-transfer-subscribe",
+    "allow-transfer-pause",
+    "allow-transfer-resume",
+    "allow-transfer-retry",
+    "allow-transfer-cancel",
+    "allow-transfer-remove",
+    "allow-transfer-reveal"
   ]
 }

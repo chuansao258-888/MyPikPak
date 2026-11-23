@@ -9,6 +9,16 @@ fn main() {
             "session_cancel_login",
             "session_logout",
             "session_subscribe",
+            "transfer_pick_directory",
+            "transfer_enqueue_download",
+            "transfer_get_snapshot",
+            "transfer_subscribe",
+            "transfer_pause",
+            "transfer_resume",
+            "transfer_retry",
+            "transfer_cancel",
+            "transfer_remove",
+            "transfer_reveal",
         ]),
     ))
     .expect("build desktop resources and command permissions");

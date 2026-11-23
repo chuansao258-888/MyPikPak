@@ -744,3 +744,950 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
         }
     }
 }
+
+mod transfers {
+    use super::*;
+    use mypikpak_core::transfers::{
+        ControlAction, TransferEvent,
+        ports::{Clock, TransferFuture, TransferRemote},
+    };
+    use mypikpak_desktop::{
+        ipc::dto::TransferEventDto,
+        platform::{
+            clock::MonotonicClock,
+            pickers::{
+                DESTINATION_GRANT_TTL_MS, DestinationRegistry, FakeDirectoryPicker, FakePick,
+            },
+            transfer_fs::DisabledFs,
+        },
+        wiring::TransferAssembly,
+    };
+    use mypikpak_domain::transfers::TransferId;
+    use mypikpak_provider_fake::transfers::{FakeTransfer, TransferScenario};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct StepClock(AtomicU64);
+
+    impl Clock for StepClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(Ordering::Relaxed)
+        }
+
+        fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()> {
+            self.0.fetch_max(deadline_ms, Ordering::Relaxed);
+            Box::pin(std::future::ready(Ok(())))
+        }
+    }
+
+    fn picker(responses: Vec<FakePick>) -> Arc<FakeDirectoryPicker> {
+        let picker = Arc::new(FakeDirectoryPicker::new(FakePick::Cancel));
+        for response in responses {
+            picker.push(response);
+        }
+        picker
+    }
+
+    fn disabled_assembly(
+        clock: Arc<dyn Clock>,
+        remote: Option<Arc<dyn TransferRemote>>,
+    ) -> TransferAssembly {
+        TransferAssembly {
+            remote,
+            store: None,
+            fs: Arc::new(DisabledFs),
+            clock,
+            picker: picker(vec![]),
+            default_directory: None,
+        }
+    }
+
+    #[cfg(windows)]
+    fn transfer_app_in(
+        dir: &std::path::Path,
+        scenario: TransferScenario,
+        enabled: bool,
+        picker: Arc<FakeDirectoryPicker>,
+    ) -> (tauri::App<MockRuntime>, Frames, Arc<FakeTransfer>) {
+        use mypikpak_desktop::platform::transfer_fs::WindowsTransferFs;
+        use mypikpak_storage_sqlite::SqliteTransferStore;
+        let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+        let fake = Arc::new(FakeTransfer::new(scenario, clock.clone()));
+        let store = SqliteTransferStore::open(&dir.join("mypikpak.sqlite3")).unwrap();
+        let downloads = dir.join("downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        let (send, frames) = mpsc::unbounded_channel();
+        let app = mock_builder()
+            .manage(
+                AppState::with_transfers(
+                    "transfer-ipc-test".into(),
+                    Some(Arc::new(FakeAuth::default())),
+                    Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+                    true,
+                    None,
+                    TransferAssembly {
+                        remote: enabled.then(|| fake.clone() as Arc<dyn TransferRemote>),
+                        store: Some(Arc::new(store)),
+                        fs: Arc::new(WindowsTransferFs::new(dir.join("staging"))),
+                        clock,
+                        picker,
+                        default_directory: Some((downloads, "下载".into())),
+                    },
+                )
+                .unwrap(),
+            )
+            .invoke_handler(export::builder().invoke_handler())
+            .channel_interceptor(move |window, callback, index, body| {
+                let body = body.clone().deserialize().unwrap();
+                let _ = send.send((window.label().into(), callback.0, index, body));
+                true
+            })
+            .build(tauri::generate_context!())
+            .unwrap();
+        (app, frames, fake)
+    }
+
+    async fn session_id(window: &Window) -> Value {
+        invoke(window, "session_get", json!({})).await.unwrap()["sessionId"].clone()
+    }
+
+    async fn snapshot(window: &Window, sid: &Value) -> Value {
+        invoke(
+            window,
+            "transfer_get_snapshot",
+            json!({"input":{"expectedSessionId":sid}}),
+        )
+        .await
+        .unwrap()
+    }
+
+    async fn wait_task(window: &Window, sid: &Value, id: &str, state: &str) -> Value {
+        loop {
+            let current = snapshot(window, sid).await;
+            if let Some(task) = current["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|task| task["transferId"] == id)
+                && task["state"] == state
+            {
+                return task.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    }
+
+    async fn wait_all_completed(window: &Window, sid: &Value) -> Value {
+        loop {
+            let current = snapshot(window, sid).await;
+            let tasks = current["tasks"].as_array().unwrap();
+            if !tasks.is_empty() && tasks.iter().all(|task| task["state"] == "completed") {
+                return current;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    }
+
+    async fn default_grant(window: &Window, sid: &Value) -> String {
+        let picked = invoke(
+            window,
+            "transfer_pick_directory",
+            json!({"input":{"expectedSessionId":sid,"pick":false}}),
+        )
+        .await
+        .unwrap();
+        picked["destination"]["destinationGrant"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn enqueue(
+        window: &Window,
+        sid: &Value,
+        request_id: &str,
+        entries: &[&str],
+        grant: &str,
+    ) -> Result<Value, Value> {
+        invoke(
+            window,
+            "transfer_enqueue_download",
+            json!({"input":{
+                "entryIds": entries,
+                "destinationGrant": grant,
+                "expectedSessionId": sid,
+                "requestId": request_id,
+            }}),
+        )
+        .await
+    }
+
+    fn drain(frames: &mut Frames, callback: u32) -> Vec<Value> {
+        let mut drained = Vec::new();
+        while let Ok((_, id, _, value)) = frames.try_recv() {
+            if id == callback {
+                drained.push(value);
+            }
+        }
+        drained
+    }
+
+    fn assert_no_local_path(value: &Value, dir: &std::path::Path) {
+        let text = value.to_string();
+        let raw = dir.to_string_lossy();
+        assert!(!text.contains(raw.as_ref()), "{text}");
+        assert!(!text.contains(&raw.replace('\\', "\\\\")), "{text}");
+    }
+
+    #[test]
+    fn destination_grants_expire_and_bind_window_and_session() {
+        let clock = Arc::new(StepClock(AtomicU64::new(1_000)));
+        let registry = DestinationRegistry::new(clock.clone());
+        let grant = registry.issue(
+            "workspace",
+            "s1",
+            std::path::PathBuf::from("C:\\Users\\tester\\Downloads"),
+            "下载".into(),
+        );
+        assert!(!grant.contains("Downloads") && !grant.contains("C:"));
+        assert_eq!(
+            registry.resolve(&grant, "workspace", "s1").unwrap().label,
+            "下载"
+        );
+        for (window, session) in [("login", "s1"), ("workspace", "s2")] {
+            assert_eq!(
+                registry.resolve(&grant, window, session).err(),
+                Some(DomainError::DestinationUnavailable)
+            );
+        }
+        assert!(registry.resolve("forged", "workspace", "s1").is_err());
+        clock
+            .0
+            .store(1_000 + DESTINATION_GRANT_TTL_MS, Ordering::Relaxed);
+        assert!(registry.resolve(&grant, "workspace", "s1").is_err());
+    }
+
+    #[test]
+    fn missing_store_maps_storage_failed_before_any_provider_call() {
+        scenario(async {
+            let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+            let fake = Arc::new(FakeTransfer::new(TransferScenario::Normal, clock.clone()));
+            let app = mock_builder()
+                .manage(
+                    AppState::with_transfers(
+                        "transfer-storage-test".into(),
+                        Some(Arc::new(FakeAuth::default())),
+                        Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+                        true,
+                        None,
+                        disabled_assembly(clock, Some(fake.clone())),
+                    )
+                    .unwrap(),
+                )
+                .invoke_handler(export::builder().invoke_handler())
+                .build(tauri::generate_context!())
+                .unwrap();
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            let grant = app.state::<AppState>().issue_destination(
+                "workspace",
+                sid.as_str().unwrap(),
+                std::path::PathBuf::from("C:\\unused"),
+                "下载".into(),
+            );
+            assert_eq!(
+                enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &grant)
+                    .await
+                    .unwrap_err(),
+                json!({
+                    "code":"storage_failed","messageKey":"transfer.storage_failed",
+                    "retry":"manual","operationId":"transfer.enqueue_download"
+                })
+            );
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_get_snapshot",
+                    json!({"input":{"expectedSessionId":sid}})
+                )
+                .await
+                .unwrap_err()["code"],
+                "storage_failed"
+            );
+            assert_eq!(fake.calls(), 0);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn transfer_commands_require_workspace_and_current_session() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (app, _frames, fake) =
+                transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+            let login = window(&app, "login");
+            let workspace = window(&app, "workspace");
+            let viewer = window(&app, "viewer");
+            let sid = session_id(&workspace).await;
+            let control = json!({"input":{"transferIds":["t"],"expectedSessionId":sid}});
+            let bodies = [
+                (
+                    "transfer_pick_directory",
+                    json!({"input":{"expectedSessionId":sid,"pick":false}}),
+                ),
+                (
+                    "transfer_enqueue_download",
+                    json!({"input":{"entryIds":["fixture-doc-1"],"destinationGrant":"g","expectedSessionId":sid,"requestId":"r"}}),
+                ),
+                (
+                    "transfer_get_snapshot",
+                    json!({"input":{"expectedSessionId":sid}}),
+                ),
+                (
+                    "transfer_subscribe",
+                    json!({"input":{"expectedSessionId":sid},"onEvent":channel(80)}),
+                ),
+                ("transfer_pause", control.clone()),
+                ("transfer_resume", control.clone()),
+                ("transfer_retry", control.clone()),
+                ("transfer_cancel", control.clone()),
+                (
+                    "transfer_remove",
+                    json!({"input":{"transferIds":["t"],"deleteLocalFiles":false,"expectedSessionId":sid}}),
+                ),
+                (
+                    "transfer_reveal",
+                    json!({"input":{"transferId":"t","expectedSessionId":sid}}),
+                ),
+            ];
+            for origin in [&login, &viewer] {
+                for (command, body) in &bodies {
+                    acl_denied(
+                        command,
+                        invoke(origin, command, body.clone()).await.unwrap_err(),
+                    );
+                }
+            }
+            let dto = serde_json::from_value(json!({"expectedSessionId":sid})).unwrap();
+            assert_eq!(
+                mypikpak_desktop::commands::transfers::transfer_get_snapshot(
+                    viewer.clone(),
+                    app.state(),
+                    dto
+                )
+                .await
+                .err()
+                .unwrap()
+                .code,
+                "permission_denied"
+            );
+            let dto = serde_json::from_value(bodies[1].1["input"].clone()).unwrap();
+            assert_eq!(
+                mypikpak_desktop::commands::transfers::transfer_enqueue_download(
+                    login.clone(),
+                    app.state(),
+                    dto
+                )
+                .await
+                .err()
+                .unwrap()
+                .code,
+                "permission_denied"
+            );
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_get_snapshot",
+                    json!({"input":{"expectedSessionId":"not-committed"}})
+                )
+                .await
+                .unwrap_err()["code"],
+                "session_changed"
+            );
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_get_snapshot",
+                    json!({"input":{"expectedSessionId":"  "}})
+                )
+                .await
+                .unwrap_err()["code"],
+                "invalid_input"
+            );
+            for input in [
+                json!({"entryIds":["fixture-doc-1"],"destinationGrant":"g","expectedSessionId":sid,"requestId":"r","unknown":true}),
+                json!({"entryIds":["fixture-doc-1"],"destinationGrant":"g","expectedSessionId":sid}),
+                json!({"entryIds":"fixture-doc-1","destinationGrant":"g","expectedSessionId":sid,"requestId":"r"}),
+            ] {
+                let rejected = invoke(
+                    &workspace,
+                    "transfer_enqueue_download",
+                    json!({"input":input}),
+                )
+                .await
+                .unwrap_err();
+                assert!(
+                    rejected.as_str().unwrap().starts_with(
+                        "invalid args `input` for command `transfer_enqueue_download`:"
+                    ),
+                    "{rejected}"
+                );
+            }
+            assert_eq!(fake.calls(), 0);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn picker_cancel_and_grant_binding_never_leak_paths() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let custom = temp.path().join("自定义目录");
+            std::fs::create_dir_all(&custom).unwrap();
+            let (app, _frames, fake) = transfer_app_in(
+                temp.path(),
+                TransferScenario::Normal,
+                true,
+                picker(vec![FakePick::Cancel, FakePick::Path(custom.clone())]),
+            );
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            let cancelled = invoke(
+                &workspace,
+                "transfer_pick_directory",
+                json!({"input":{"expectedSessionId":sid,"pick":true}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(cancelled, json!({"cancelled":true}));
+            assert_eq!(
+                enqueue(&workspace, &sid, "req-forged", &["fixture-doc-1"], "forged")
+                    .await
+                    .unwrap_err(),
+                json!({
+                    "code":"destination_unavailable","messageKey":"transfer.destination_unavailable",
+                    "retry":"manual","operationId":"transfer.enqueue_download"
+                })
+            );
+            let picked = invoke(
+                &workspace,
+                "transfer_pick_directory",
+                json!({"input":{"expectedSessionId":sid,"pick":false}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(picked["cancelled"], false);
+            assert_eq!(picked["destination"]["destinationLabel"], "下载");
+            assert_no_local_path(&picked, temp.path());
+            let grant = picked["destination"]["destinationGrant"].as_str().unwrap();
+            assert_eq!(
+                enqueue(
+                    &workspace,
+                    &json!("other-session"),
+                    "req-1",
+                    &["fixture-doc-1"],
+                    grant
+                )
+                .await
+                .unwrap_err()["code"],
+                "destination_unavailable"
+            );
+            assert!(
+                app.state::<AppState>()
+                    .resolve_destination(grant, "login", sid.as_str().unwrap())
+                    .is_err()
+            );
+            let picked_custom = invoke(
+                &workspace,
+                "transfer_pick_directory",
+                json!({"input":{"expectedSessionId":sid,"pick":true}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                picked_custom["destination"]["destinationLabel"],
+                "自定义目录"
+            );
+            assert_no_local_path(&picked_custom, temp.path());
+            assert_eq!(fake.calls(), 0);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn enqueue_replay_channel_frames_and_file_lifecycle() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (app, mut frames, fake) =
+                transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            invoke(
+                &workspace,
+                "transfer_subscribe",
+                json!({"input":{"expectedSessionId":sid},"onEvent":channel(81)}),
+            )
+            .await
+            .unwrap();
+            let (label, index, first) = frame(&mut frames, 81).await;
+            assert_eq!((label.as_str(), index), ("workspace", 0));
+            assert_eq!(first["kind"], "snapshot");
+            assert_eq!(first["sessionId"], sid);
+            assert_eq!(first["tasks"], json!([]));
+            assert_eq!(
+                first["revision"],
+                snapshot(&workspace, &sid).await["revision"]
+            );
+            let grant = default_grant(&workspace, &sid).await;
+            let accepted = enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &grant)
+                .await
+                .unwrap();
+            let ids = accepted["acceptedTransferIds"].as_array().unwrap().clone();
+            assert_eq!(ids.len(), 1);
+            let id = ids[0].as_str().unwrap().to_owned();
+            assert_eq!(accepted["partialFailures"], json!([]));
+            assert_eq!(accepted["snapshot"]["tasks"].as_array().unwrap().len(), 1);
+            let task = &accepted["snapshot"]["tasks"][0];
+            assert_eq!(task["name"], "拍摄清单.pdf");
+            assert_eq!(task["category"], "doc");
+            assert_eq!(task["totalBytes"], 100_000);
+            assert_eq!(task["destinationLabel"], "下载");
+            assert!(task["state"] == "queued" || task["state"] == "running");
+            assert_no_local_path(&accepted, temp.path());
+            assert!(!accepted.to_string().contains("fake-token"));
+            let completed = wait_task(&workspace, &sid, &id, "completed").await;
+            let calls_before_replay = fake.calls();
+            let replayed = enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &grant)
+                .await
+                .unwrap();
+            assert_eq!(replayed["acceptedTransferIds"], json!(ids));
+            assert_eq!(replayed["snapshot"]["tasks"].as_array().unwrap().len(), 1);
+            assert_eq!(fake.calls(), calls_before_replay);
+            let other = temp.path().join("别处");
+            std::fs::create_dir_all(&other).unwrap();
+            let other_grant = app.state::<AppState>().issue_destination(
+                "workspace",
+                sid.as_str().unwrap(),
+                other,
+                "别处".into(),
+            );
+            assert_eq!(
+                enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &other_grant)
+                    .await
+                    .unwrap_err(),
+                json!({
+                    "code":"request_conflict","messageKey":"ipc.request_conflict",
+                    "retry":"none","operationId":"transfer.enqueue_download"
+                })
+            );
+            assert_eq!(completed["transferredBytes"], 100_000);
+            assert_eq!(completed["canDeleteLocalFile"], true);
+            assert!(completed["completedAt"].as_str().unwrap().ends_with('Z'));
+            assert!(completed.get("error").is_none());
+            let file = temp.path().join("downloads").join("拍摄清单.pdf");
+            assert_eq!(std::fs::metadata(&file).unwrap().len(), 100_000);
+            let mut events = drain(&mut frames, 81);
+            let saw_completed = |events: &[Value]| {
+                events.iter().any(|event| {
+                    event["kind"] == "delta"
+                        && event["update"]["type"] == "task"
+                        && event["update"]["task"]["transferId"] == id.as_str()
+                        && event["update"]["task"]["state"] == "completed"
+                })
+            };
+            for _ in 0..100 {
+                if saw_completed(&events) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                events.extend(drain(&mut frames, 81));
+            }
+            let mut last_revision = first["revision"].as_u64().unwrap();
+            for event in &events {
+                assert_eq!(event["sessionId"], sid);
+                if event["kind"] == "delta" {
+                    let revision = event["revision"].as_u64().unwrap();
+                    assert!(revision > last_revision, "{event}");
+                    last_revision = revision;
+                }
+            }
+            assert!(saw_completed(&events), "{events:?}");
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_reveal",
+                    json!({"input":{"transferId":id,"expectedSessionId":sid}})
+                )
+                .await
+                .unwrap(),
+                json!({"status":"revealed","targetName":"拍摄清单.pdf"})
+            );
+            std::fs::remove_file(&file).unwrap();
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_reveal",
+                    json!({"input":{"transferId":id,"expectedSessionId":sid}})
+                )
+                .await
+                .unwrap(),
+                json!({"status":"missing_or_replaced","targetName":"拍摄清单.pdf"})
+            );
+            let removed = invoke(
+                &workspace,
+                "transfer_remove",
+                json!({"input":{"transferIds":[id],"deleteLocalFiles":true,"expectedSessionId":sid}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(removed["snapshot"]["tasks"], json!([]));
+            assert_eq!(removed["missingLocalFileNames"], json!(["拍摄清单.pdf"]));
+            assert_eq!(removed["failedFileDeletes"], json!([]));
+            assert!(!file.exists());
+            invoke(
+                &workspace,
+                "transfer_remove",
+                json!({"input":{"transferIds":[id],"deleteLocalFiles":false,"expectedSessionId":sid}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_reveal",
+                    json!({"input":{"transferId":id,"expectedSessionId":sid}})
+                )
+                .await
+                .unwrap_err()["code"],
+                "transfer_not_found"
+            );
+            assert_eq!(fake.resolve_calls(), 2);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn subscriber_lag_emits_resync_required() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (app, _frames, _fake) =
+                transfer_app_in(temp.path(), TransferScenario::Slow, true, picker(vec![]));
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            let state = app.state::<AppState>();
+            let mut events = state
+                .transfer
+                .subscribe(sid.as_str().unwrap())
+                .await
+                .unwrap();
+            let grant = default_grant(&workspace, &sid).await;
+            let mut ids = Vec::new();
+            for request in 0..12 {
+                let accepted = enqueue(
+                    &workspace,
+                    &sid,
+                    &format!("req-bulk-{request}"),
+                    &["fixture-video-2"],
+                    &grant,
+                )
+                .await
+                .unwrap();
+                ids.extend(
+                    accepted["acceptedTransferIds"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|id| id.as_str().unwrap().to_owned()),
+                );
+            }
+            assert_eq!(ids.len(), 12);
+            for _ in 0..16 {
+                state
+                    .transfer
+                    .control(
+                        sid.as_str().unwrap(),
+                        ControlAction::Pause,
+                        ids.iter().cloned().map(TransferId).collect(),
+                    )
+                    .await
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                state
+                    .transfer
+                    .control(
+                        sid.as_str().unwrap(),
+                        ControlAction::Resume,
+                        ids.iter().cloned().map(TransferId).collect(),
+                    )
+                    .await
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+            // The never-drained subscriber is now full with resync_pending set;
+            // free slots, then one more emit must deliver ResyncRequired first.
+            for _ in 0..10 {
+                events.try_recv().expect("buffered events before overflow");
+            }
+            state
+                .transfer
+                .control(
+                    sid.as_str().unwrap(),
+                    ControlAction::Pause,
+                    ids.iter().cloned().map(TransferId).collect(),
+                )
+                .await
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            state
+                .transfer
+                .control(
+                    sid.as_str().unwrap(),
+                    ControlAction::Resume,
+                    ids.iter().cloned().map(TransferId).collect(),
+                )
+                .await
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let mut resync = None;
+            let mut last_delta_revision = 0u64;
+            while let Ok(event) = events.try_recv() {
+                match &event {
+                    TransferEvent::Delta { revision, .. } => {
+                        assert!(*revision > last_delta_revision);
+                        last_delta_revision = *revision;
+                    }
+                    TransferEvent::ResyncRequired { revision, .. } => {
+                        assert!(*revision >= last_delta_revision);
+                        resync = Some(event.clone());
+                    }
+                    TransferEvent::Snapshot(_) => {}
+                }
+            }
+            let resync = resync.expect("subscriber lag must emit resync_required");
+            let dto = TransferEventDto::try_from(resync).unwrap();
+            let value = serde_json::to_value(dto).unwrap();
+            assert_eq!(value["kind"], "resync_required");
+            assert_eq!(value["sessionId"], sid);
+            state
+                .transfer
+                .control(
+                    sid.as_str().unwrap(),
+                    ControlAction::Cancel,
+                    ids.iter().cloned().map(TransferId).collect(),
+                )
+                .await
+                .unwrap();
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn transfer_errors_use_operation_context_and_retry_recovers() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (app, _frames, fake) = transfer_app_in(
+                temp.path(),
+                TransferScenario::MidStreamFailOnce,
+                true,
+                picker(vec![]),
+            );
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            let grant = default_grant(&workspace, &sid).await;
+            let accepted = enqueue(&workspace, &sid, "req-1", &["fixture-archive-1"], &grant)
+                .await
+                .unwrap();
+            let id = accepted["acceptedTransferIds"][0]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let failed = wait_task(&workspace, &sid, &id, "failed").await;
+            assert_eq!(failed["transferredBytes"], 131_072);
+            assert_eq!(
+                failed["error"],
+                json!({
+                    "code":"network_failed","messageKey":"transfer.source_failed",
+                    "retry":"manual","operationId":"transfer.task"
+                })
+            );
+            invoke(
+                &workspace,
+                "transfer_retry",
+                json!({"input":{"transferIds":[id],"expectedSessionId":sid}}),
+            )
+            .await
+            .unwrap();
+            wait_task(&workspace, &sid, &id, "completed").await;
+            assert_eq!(
+                std::fs::metadata(temp.path().join("downloads").join("配乐参考.zip"))
+                    .unwrap()
+                    .len(),
+                524_288
+            );
+            let missing = enqueue(&workspace, &sid, "req-missing", &["missing-entry"], &grant)
+                .await
+                .unwrap();
+            assert_eq!(missing["acceptedTransferIds"], json!([]));
+            assert_eq!(
+                missing["partialFailures"],
+                json!([{"entryId":"missing-entry","name":"missing-entry","code":"drive_not_found"}])
+            );
+            // admission + first attempt + retry attempt + missing-entry admission
+            assert_eq!(fake.resolve_calls(), 4);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn folder_partial_failure_and_link_expiry_refresh_once() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (app, _frames, fake) = transfer_app_in(
+                temp.path(),
+                TransferScenario::FolderPartial,
+                true,
+                picker(vec![]),
+            );
+            let workspace = window(&app, "workspace");
+            let sid = session_id(&workspace).await;
+            let grant = default_grant(&workspace, &sid).await;
+            let accepted = enqueue(
+                &workspace,
+                &sid,
+                "req-folder",
+                &["fixture-folder-travel", "fixture-doc-1"],
+                &grant,
+            )
+            .await
+            .unwrap();
+            assert_eq!(accepted["acceptedTransferIds"].as_array().unwrap().len(), 1);
+            let failures = accepted["partialFailures"].as_array().unwrap();
+            assert_eq!(failures.len(), 1);
+            assert_eq!(failures[0]["entryId"], "fixture-folder-travel");
+            assert_eq!(failures[0]["name"], "旅行照片");
+            assert_eq!(failures[0]["code"], "network_failed");
+            wait_all_completed(&workspace, &sid).await;
+            let calls_before_replay = fake.calls();
+            let replayed = enqueue(
+                &workspace,
+                &sid,
+                "req-folder",
+                &["fixture-folder-travel", "fixture-doc-1"],
+                &grant,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                replayed["acceptedTransferIds"],
+                accepted["acceptedTransferIds"]
+            );
+            // RequestItem persists no display name; replay falls back to the entry id.
+            assert_eq!(replayed["partialFailures"].as_array().unwrap().len(), 1);
+            assert_eq!(
+                replayed["partialFailures"][0]["entryId"],
+                "fixture-folder-travel"
+            );
+            assert_eq!(replayed["partialFailures"][0]["code"], "network_failed");
+            assert_eq!(fake.calls(), calls_before_replay);
+
+            let expired_temp = tempfile::tempdir().unwrap();
+            let (expired_app, _frames, expired_fake) = transfer_app_in(
+                expired_temp.path(),
+                TransferScenario::LinkExpiredOnce,
+                true,
+                picker(vec![]),
+            );
+            let expired_workspace = window(&expired_app, "workspace");
+            let expired_sid = session_id(&expired_workspace).await;
+            let expired_grant = default_grant(&expired_workspace, &expired_sid).await;
+            let accepted = enqueue(
+                &expired_workspace,
+                &expired_sid,
+                "req-expire",
+                &["fixture-image-1"],
+                &expired_grant,
+            )
+            .await
+            .unwrap();
+            let id = accepted["acceptedTransferIds"][0].as_str().unwrap();
+            wait_task(&expired_workspace, &expired_sid, id, "completed").await;
+            // admission resolve + worker resolve + one refresh after expiry
+            assert_eq!(expired_fake.resolve_calls(), 3);
+            assert_eq!(expired_fake.open_calls(), 2);
+        });
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn rebuilt_service_replays_from_store_and_capability_off_keeps_local_queue() {
+        scenario(async {
+            let temp = tempfile::tempdir().unwrap();
+            let (first, _frames, _fake) =
+                transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+            let workspace = window(&first, "workspace");
+            let sid = session_id(&workspace).await;
+            let grant = default_grant(&workspace, &sid).await;
+            let accepted = enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &grant)
+                .await
+                .unwrap();
+            let ids = accepted["acceptedTransferIds"].clone();
+            let id = ids[0].as_str().unwrap().to_owned();
+            wait_task(&workspace, &sid, &id, "completed").await;
+            drop(first);
+
+            let (second, _frames, second_fake) =
+                transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+            let workspace = window(&second, "workspace");
+            let sid = session_id(&workspace).await;
+            let grant = default_grant(&workspace, &sid).await;
+            let replayed = enqueue(&workspace, &sid, "req-1", &["fixture-doc-1"], &grant)
+                .await
+                .unwrap();
+            assert_eq!(replayed["acceptedTransferIds"], ids);
+            assert_eq!(replayed["snapshot"]["tasks"].as_array().unwrap().len(), 1);
+            assert_eq!(replayed["snapshot"]["tasks"][0]["state"], "completed");
+            assert_eq!(second_fake.calls(), 0);
+            drop(second);
+
+            let (third, _frames, third_fake) =
+                transfer_app_in(temp.path(), TransferScenario::Normal, false, picker(vec![]));
+            let workspace = window(&third, "workspace");
+            let sid = session_id(&workspace).await;
+            let restored = snapshot(&workspace, &sid).await;
+            assert_eq!(restored["tasks"].as_array().unwrap().len(), 1);
+            assert_eq!(restored["tasks"][0]["state"], "completed");
+            let grant = default_grant(&workspace, &sid).await;
+            assert_eq!(
+                enqueue(&workspace, &sid, "req-new", &["fixture-video-1"], &grant)
+                    .await
+                    .unwrap_err(),
+                json!({
+                    "code":"unsupported_capability","messageKey":"ipc.unsupported_capability",
+                    "retry":"none","operationId":"transfer.enqueue_download"
+                })
+            );
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_retry",
+                    json!({"input":{"transferIds":[id],"expectedSessionId":sid}})
+                )
+                .await
+                .unwrap_err()["code"],
+                "unsupported_capability"
+            );
+            assert_eq!(
+                snapshot(&workspace, &sid).await["tasks"][0]["state"],
+                "completed"
+            );
+            assert_eq!(third_fake.calls(), 0);
+            invoke(
+                &workspace,
+                "transfer_remove",
+                json!({"input":{"transferIds":[id],"deleteLocalFiles":false,"expectedSessionId":sid}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(snapshot(&workspace, &sid).await["tasks"], json!([]));
+        });
+    }
+}

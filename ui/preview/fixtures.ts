@@ -44,6 +44,24 @@ export function directoryEntries(account: string, query: DriveListInput, geometr
   });
 }
 
+export function fixtureEntries(account: string): DriveEntry[] {
+  return records.filter((record) => record.account === account).map((record) => record.entry);
+}
+
+export function folderFiles(account: string, folderId: string): DriveEntry[] {
+  const rows = records.filter((record) => record.account === account);
+  const files: DriveEntry[] = [];
+  const queue = [folderId];
+  while (queue.length > 0) {
+    const parent = queue.shift()!;
+    for (const row of rows.filter((record) => record.parent === parent)) {
+      if (row.entry.kind === "folder") queue.push(row.entry.id);
+      else files.push(row.entry);
+    }
+  }
+  return files;
+}
+
 export function entryDetails(account: string, id: string): DriveEntryDetail | null {
   const rows = records.filter((row) => row.account === account);
   const match = rows.find((row) => row.entry.id === id);

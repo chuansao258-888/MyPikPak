@@ -4,6 +4,7 @@ import type { IconName } from "./Icon";
 export interface SidebarNavEntry {
   id: string;
   label: string;
+  subtitle?: string;
   icon: IconName;
   active: boolean;
   onSelect: () => void;
@@ -30,6 +31,7 @@ export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items }: Sideba
           <NavigationItem
             key={item.id}
             label={item.label}
+            subtitle={item.subtitle}
             icon={item.icon}
             active={item.active}
             onClick={item.onSelect}

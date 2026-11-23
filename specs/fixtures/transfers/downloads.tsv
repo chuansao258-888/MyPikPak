@@ -1,0 +1,23 @@
+synthetic-a	fixture-video-1	海边日记.mp4	video	1048576	synthetic-object:fixture-video-1:v1	2
+synthetic-a	fixture-doc-1	拍摄清单.pdf	doc	100000	synthetic-object:fixture-doc-1:v1	2
+synthetic-a	fixture-archive-1	配乐参考.zip	archive	524288	synthetic-object:fixture-archive-1:v1	2
+synthetic-a	fixture-image-1	海岸日出.jpg	image	262144	synthetic-object:fixture-image-1:v1	2
+synthetic-a	fixture-other-null	未同步元信息.bin	other	65536	synthetic-object:fixture-other-null:v1	2
+synthetic-a	fixture-doc-2	行程说明.docx	doc	131072	synthetic-object:fixture-doc-2:v1	2
+synthetic-a	fixture-audio-1	海浪环境声.mp3	audio	393216	synthetic-object:fixture-audio-1:v1	2
+synthetic-a	fixture-image-2	海风剪影.jpg	image	200000	synthetic-object:fixture-image-2:v1	2
+synthetic-a	fixture-doc-long	器材清单一览表_用于窄窗长中文截断与可读性检查.xlsx	doc	150000	synthetic-object:fixture-doc-long:v1	2
+synthetic-a	fixture-archive-2	剪辑工程模板.zip	archive	786432	synthetic-object:fixture-archive-2:v1	2
+synthetic-a	fixture-video-2	海港夜色延时摄影原始母版文件.mp4	video	2097152	synthetic-object:fixture-video-2:v1	2
+synthetic-a	travel-img-1	海湾清晨.jpg	image	262144	synthetic-object:travel-img-1:v1	2
+synthetic-a	travel-video-1	灯塔远眺.mp4	video	1048576	synthetic-object:travel-video-1:v1	2
+synthetic-a	travel-doc-1	拍摄笔记.md	doc	14336	synthetic-object:travel-doc-1:v1	2
+synthetic-a	travel-img-2	礁石长曝光.jpg	image	327680	synthetic-object:travel-img-2:v1	2
+synthetic-a	travel-img-3	黄昏全景.jpg	image	458752	synthetic-object:travel-img-3:v1	2
+synthetic-a	sub-img-1	灯塔晨光.jpg	image	196608	synthetic-object:sub-img-1:v1	2
+synthetic-a	deep-doc-1	归档索引.txt	doc	4096	synthetic-object:deep-doc-1:v1	2
+synthetic-a	deep-final-video	最终成片_4K.mp4	video	1572864	synthetic-object:deep-final-video:v1	2
+synthetic-a	recovered-item-1	重试后恢复的目录项.pdf	doc	98304	synthetic-object:recovered-item-1:v1	2
+synthetic-a	dup-item-1	分页样本_第1页.mp4	video	524288	synthetic-object:dup-item-1:v1	2
+synthetic-a	dup-item-2	分页样本_第2页.jpg	image	131072	synthetic-object:dup-item-2:v1	2
+synthetic-b	fixture-b-1	账号 B 的合成文件	doc	1024	synthetic-object:fixture-b-1:v1	2

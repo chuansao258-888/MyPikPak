@@ -1,28 +1,41 @@
 use std::{
     collections::HashMap,
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, AtomicUsize, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService, CatalogError},
     drive::{DriveRemote, DriveService, GET_OPERATION, LIST_OPERATION},
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
+    transfers::{
+        Destination, ENQUEUE_OPERATION, TransferService,
+        ports::{Clock, StorageError, TransferFileSystem, TransferRemote, TransferStore},
+    },
 };
+use mypikpak_domain::error::DomainError;
 use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     drive::{DriveScenario, FakeDrive},
+    transfers::{FakeTransfer, TransferScenario},
 };
+use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
 
 use crate::{
-    ipc::dto::CapabilitySnapshotDto,
-    platform::credentials::{FakeCredentialStore, StoreStep},
+    ipc::{dto::CapabilitySnapshotDto, error::IpcError},
+    platform::{
+        clock::MonotonicClock,
+        credentials::{FakeCredentialStore, StoreStep},
+        diag,
+        pickers::{DestinationRegistry, DirectoryPicker, FakeDirectoryPicker, FakePick},
+        transfer_fs::DisabledFs,
+    },
 };
 
 const CATALOG: &str = include_str!("../../../specs/providers/pikpak/catalog.json");
@@ -32,6 +45,7 @@ pub const APP_IDENTIFIER: &str = "com.mypikpak.dev";
 pub enum StreamKind {
     Login(String),
     Session,
+    Transfer,
 }
 
 type StreamKey = (String, StreamKind);
@@ -92,12 +106,43 @@ impl WindowStreams {
     }
 }
 
+/// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
+const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
+const DATABASE_FILE: &str = "mypikpak.sqlite3";
+const STAGING_DIR: &str = "staging";
+
+pub struct TransferAssembly {
+    pub remote: Option<Arc<dyn TransferRemote>>,
+    pub store: Option<Arc<dyn TransferStore>>,
+    pub fs: Arc<dyn TransferFileSystem>,
+    pub clock: Arc<dyn Clock>,
+    pub picker: Arc<dyn DirectoryPicker>,
+    pub default_directory: Option<(PathBuf, String)>,
+}
+
+impl TransferAssembly {
+    fn disabled() -> Self {
+        Self {
+            remote: None,
+            store: None,
+            fs: Arc::new(DisabledFs),
+            clock: Arc::new(MonotonicClock::new()),
+            picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+            default_directory: None,
+        }
+    }
+}
+
 pub struct AppState {
     capability: Arc<CapabilityService>,
     capability_reads: AtomicUsize,
     pub session: Arc<SessionService>,
     pub drive: DriveService,
     pub streams: WindowStreams,
+    pub transfer: Arc<TransferService>,
+    pub destinations: Arc<DestinationRegistry>,
+    pub picker: Arc<dyn DirectoryPicker>,
+    default_directory: Option<(PathBuf, String)>,
 }
 
 impl AppState {
@@ -117,6 +162,24 @@ impl AppState {
         login_enabled: bool,
         drive: Option<Arc<dyn DriveRemote>>,
     ) -> Result<Self, CatalogError> {
+        Self::with_transfers(
+            instance,
+            remote,
+            store,
+            login_enabled,
+            drive,
+            TransferAssembly::disabled(),
+        )
+    }
+
+    pub fn with_transfers(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        transfers: TransferAssembly,
+    ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
             wired.push((LOGIN_OPERATION, AdapterKind::Fake));
@@ -127,6 +190,9 @@ impl AppState {
                 (GET_OPERATION, AdapterKind::Fake),
             ]);
         }
+        if transfers.remote.is_some() {
+            wired.push((ENQUEUE_OPERATION, AdapterKind::Fake));
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -134,12 +200,26 @@ impl AppState {
             remote,
             store,
         ));
+        let transfer = TransferService::new(
+            capability.clone(),
+            session.clone(),
+            transfers.remote,
+            transfers.store,
+            transfers.fs,
+            transfers.clock.clone(),
+            DOWNLOAD_RATE_BYTES_PER_SEC,
+        );
+        let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
         Ok(Self {
             drive: DriveService::new(capability.clone(), session.clone(), drive),
             session,
             capability,
             capability_reads: AtomicUsize::new(0),
             streams: WindowStreams::default(),
+            transfer,
+            destinations,
+            picker: transfers.picker,
+            default_directory: transfers.default_directory,
         })
     }
 
@@ -157,6 +237,45 @@ impl AppState {
     pub fn capability_reads(&self) -> usize {
         self.capability_reads.load(Ordering::Relaxed)
     }
+
+    pub async fn pick_directory(&self) -> Result<Option<PathBuf>, DomainError> {
+        self.picker.pick().await
+    }
+
+    pub fn issue_destination(
+        &self,
+        window: &str,
+        session: &str,
+        path: PathBuf,
+        label: String,
+    ) -> String {
+        self.destinations.issue(window, session, path, label)
+    }
+
+    pub fn resolve_destination(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+    ) -> Result<Destination, DomainError> {
+        self.destinations.resolve(token, window, session)
+    }
+
+    pub fn default_destination(&self) -> Result<(PathBuf, String), DomainError> {
+        match self.default_directory.clone() {
+            Some(directory) => Ok(directory),
+            None => crate::platform::pickers::default_download_directory(),
+        }
+    }
+
+    pub fn diag_report<T>(
+        &self,
+        operation: &'static str,
+        started: Instant,
+        result: &Result<T, IpcError>,
+    ) {
+        diag::report(operation, started, result);
+    }
 }
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -165,21 +284,53 @@ pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
 
 pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = data_dir(app)?;
+    #[cfg(debug_assertions)]
+    let data_dir = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or(data_dir);
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let instance = format!("{:x}-{timestamp:x}", std::process::id());
+    // Tauri invokes setup on the Windows UI thread. The core transfer actors
+    // must be spawned on Tauri's Tokio runtime from that synchronous entry.
+    let runtime = tauri::async_runtime::handle();
+    let _runtime = runtime.inner().enter();
     let state = if cfg!(debug_assertions) {
-        development_state(instance)?
+        development_state(instance, &data_dir, &app.handle().clone())?
     } else {
         #[cfg(windows)]
-        let store = Arc::new(crate::platform::credentials::WindowsCredentialStore::new(
-            data_dir,
-        ));
-        #[cfg(not(windows))]
-        let store = {
-            let _ = data_dir;
-            Arc::new(FakeCredentialStore::default())
+        let state = {
+            use crate::platform::{
+                pickers::WindowsDirectoryPicker, transfer_fs::WindowsTransferFs,
+            };
+            let credentials = Arc::new(crate::platform::credentials::WindowsCredentialStore::new(
+                data_dir.clone(),
+            ));
+            let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+            AppState::with_transfers(
+                instance,
+                None,
+                credentials,
+                false,
+                None,
+                TransferAssembly {
+                    remote: None,
+                    store: open_transfer_store(&data_dir),
+                    fs: Arc::new(WindowsTransferFs::new(data_dir.join(STAGING_DIR))),
+                    clock,
+                    picker: Arc::new(WindowsDirectoryPicker::new(app.handle().clone())),
+                    default_directory: None,
+                },
+            )?
         };
-        AppState::with_session(instance, None, store, false)?
+        #[cfg(not(windows))]
+        let state = AppState::with_session(
+            instance,
+            None,
+            Arc::new(FakeCredentialStore::default()),
+            false,
+        )?;
+        state
     };
     let mut commits = state.session.observe_commits();
     app.manage(state);
@@ -213,7 +364,29 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
-fn development_state(instance: String) -> Result<AppState, CatalogError> {
+fn open_transfer_store(data_dir: &Path) -> Option<Arc<dyn TransferStore>> {
+    if std::fs::create_dir_all(data_dir).is_err() {
+        diag::record("transfer.storage_open", "storage_failed", 0);
+        return None;
+    }
+    match SqliteTransferStore::open(&data_dir.join(DATABASE_FILE)) {
+        Ok(store) => Some(Arc::new(store) as Arc<dyn TransferStore>),
+        Err(error) => {
+            let code = match error {
+                StorageError::MigrationFailed => "storage_migration_failed",
+                StorageError::Failed => "storage_failed",
+            };
+            diag::record("transfer.storage_open", code, 0);
+            None
+        }
+    }
+}
+
+fn development_state<R: Runtime>(
+    instance: String,
+    data_dir: &Path,
+    handle: &tauri::AppHandle<R>,
+) -> Result<AppState, CatalogError> {
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
     let seed = match scenario.as_str() {
         "restore" | "restore-logout-double-failure" | "restore-logout-marker" => {
@@ -240,11 +413,57 @@ fn development_state(instance: String) -> Result<AppState, CatalogError> {
         "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,
         _ => DriveScenario::Normal,
     };
-    AppState::with_drive(
+    let transfer_scenario = match scenario.as_str() {
+        "transfer-slow" => TransferScenario::Slow,
+        "transfer-link-expire" => TransferScenario::LinkExpiredOnce,
+        "transfer-midstream-fail" => TransferScenario::MidStreamFailOnce,
+        "transfer-429" => TransferScenario::RateLimitedOnce,
+        "transfer-partial" => TransferScenario::FolderPartial,
+        _ => TransferScenario::Normal,
+    };
+    let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+    let fake = Arc::new(FakeTransfer::new(transfer_scenario, clock.clone()));
+    // Debug-only default destination override for isolated smoke runs.
+    let default_directory = std::env::var("MYPIKPAK_FAKE_DOWNLOAD_DIR")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            let path = PathBuf::from(value);
+            let label = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "下载".into());
+            (path, label)
+        });
+    #[cfg(windows)]
+    let (fs, picker): (Arc<dyn TransferFileSystem>, Arc<dyn DirectoryPicker>) = {
+        use crate::platform::{pickers::WindowsDirectoryPicker, transfer_fs::WindowsTransferFs};
+        (
+            Arc::new(WindowsTransferFs::new(data_dir.join(STAGING_DIR))),
+            Arc::new(WindowsDirectoryPicker::new(handle.clone())),
+        )
+    };
+    #[cfg(not(windows))]
+    let (fs, picker): (Arc<dyn TransferFileSystem>, Arc<dyn DirectoryPicker>) = {
+        let _ = handle;
+        (
+            Arc::new(DisabledFs),
+            Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+        )
+    };
+    AppState::with_transfers(
         instance,
         Some(auth),
         store,
         true,
         Some(Arc::new(FakeDrive::new(drive_scenario))),
+        TransferAssembly {
+            remote: Some(fake),
+            store: open_transfer_store(data_dir),
+            fs,
+            clock,
+            picker,
+            default_directory,
+        },
     )
 }

@@ -6,7 +6,13 @@ import {
   type SessionPort,
   type SessionSnapshot,
 } from "../features/login";
-import { FilesPage, type DrivePort, type DrivePortError } from "../features/files";
+import { FilesPage, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
+import {
+  DownloadConfirmDialog,
+  TransfersPage,
+  type EnqueueResult,
+  type TransferPort,
+} from "../features/transfers";
 import { zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import wallpaperImg from "../assets/wallpaper";
@@ -14,6 +20,8 @@ import wallpaperImg from "../assets/wallpaper";
 export interface AppProps {
   sessionPort: SessionPort;
   drivePort: DrivePort;
+  transferPort?: TransferPort;
+  canDownload?: boolean;
   now?: () => Date;
   windowLabel?: string;
   canListDrive?: boolean;
@@ -33,8 +41,11 @@ interface SessionProjection {
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
 
-export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, canListDrive = true }: AppProps) {
+export function App({ sessionPort, drivePort, transferPort, canDownload = false, now, sessionControl, windowLabel, canListDrive = true }: AppProps) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
+  const [activePage, setActivePage] = useState<"files" | "transfers">("files");
+  const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<AuthPortError | null>(null);
   const [transitionKey, setTransitionKey] = useState<string>("root");
   const [rootResetSignal, setRootResetSignal] = useState<number>(0);
@@ -65,6 +76,8 @@ export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, 
     if (sessionControl) return;
     setLoginNotice(null);
     setSession(nextSession);
+    setActivePage("files");
+    setTransferNotice(null);
     setTransitionKey(`${nextSession.sessionId}:__root__`);
     showLoginToast(nextSession.sessionId);
   }, [sessionControl, showLoginToast]);
@@ -75,6 +88,9 @@ export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, 
       const next = projection.session;
       if (next && activeSessionIdRef.current !== next.sessionId) {
         setTransitionKey(`${next.sessionId}:__root__`);
+        setActivePage("files");
+        setTransferNotice(null);
+        setDownloadRequest(null);
       }
       if (next && observedAttempt && workspace) showLoginToast(next.sessionId);
       observedAttempt = ["launching", "waiting_browser", "verifying"].includes(projection.phase ?? "");
@@ -115,6 +131,19 @@ export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, 
       operationId: error.operationId,
     });
   }, [sessionControl]);
+
+  const handleDownload = useCallback((entries: DriveEntry[]) => {
+    if (!transferPort || !canDownload || entries.length === 0) return;
+    setDownloadRequest({ entries });
+  }, [transferPort, canDownload]);
+
+  const handleEnqueued = useCallback((result: EnqueueResult) => {
+    setDownloadRequest(null);
+    setTransferNotice(result.partialFailures.length > 0
+      ? zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"))
+      : null);
+    setActivePage("transfers");
+  }, []);
 
   if (workspace && windowLabel === "workspace" && !session) return null;
 
@@ -158,9 +187,20 @@ export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, 
           id: "all-files",
           label: zhCN.shell.navAllFiles,
           icon: "grid",
-          active: true,
-          onSelect: () => setRootResetSignal((n) => n + 1),
+          active: activePage === "files",
+          onSelect: () => {
+            setActivePage("files");
+            setRootResetSignal((n) => n + 1);
+          },
         },
+        ...(transferPort ? [{
+          id: "transfers",
+          label: zhCN.shell.navTransfers,
+          subtitle: zhCN.shell.navTransfersSubtitle,
+          icon: "download" as const,
+          active: activePage === "transfers",
+          onSelect: () => setActivePage("transfers"),
+        }] : []),
       ]}
       toolbarLeading={
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
@@ -172,21 +212,50 @@ export function App({ sessionPort, drivePort, now, sessionControl, windowLabel, 
           <span>{zhCN.shell.logout}</span>
         </Button>
       </>}
-      transitionKey={transitionKey}
+      transitionKey={activePage === "transfers" ? `${session.sessionId}:__transfers__` : transitionKey}
     >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
       {restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
-      <FilesPage
-        key={session.sessionId}
-        sessionId={session.sessionId}
-        drivePort={drivePort}
-        canList={canListDrive}
-        compactToolbar={compactToolbar}
-        now={now}
-        rootResetSignal={rootResetSignal}
-        onSessionChanged={handleSessionChanged}
-        onDirectoryKeyChange={setTransitionKey}
-      />
+      {activePage === "transfers" && transferPort ? (
+        <>
+          {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
+          <TransfersPage
+            key={session.sessionId}
+            sessionId={session.sessionId}
+            transferPort={transferPort}
+            canDownload={canDownload}
+            now={now}
+            onSessionChanged={handleSessionChanged}
+            onBackToFiles={() => {
+              setTransferNotice(null);
+              setActivePage("files");
+            }}
+          />
+        </>
+      ) : (
+        <FilesPage
+          key={session.sessionId}
+          sessionId={session.sessionId}
+          drivePort={drivePort}
+          canList={canListDrive}
+          compactToolbar={compactToolbar}
+          now={now}
+          rootResetSignal={rootResetSignal}
+          onSessionChanged={handleSessionChanged}
+          onDirectoryKeyChange={setTransitionKey}
+          onDownload={transferPort && canDownload ? handleDownload : undefined}
+        />
+      )}
+      {downloadRequest && transferPort ? (
+        <DownloadConfirmDialog
+          entries={downloadRequest.entries}
+          sessionId={session.sessionId}
+          transferPort={transferPort}
+          onClose={() => setDownloadRequest(null)}
+          onEnqueued={handleEnqueued}
+          onSessionChanged={handleSessionChanged}
+        />
+      ) : null}
     </AppShell>
   );
 }

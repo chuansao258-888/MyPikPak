@@ -13,6 +13,16 @@ export const commands = {
 	sessionCancelLogin: (input: SessionCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_cancel_login", { input }, options),
 	sessionLogout: (input: SessionLogoutInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_logout", { input }, options),
 	sessionSubscribe: (onEvent: Channel<SessionEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_subscribe", { onEvent }, options),
+	transferPickDirectory: (input: TransferPickDirectoryInput, options?: InvokeOptions) => __TAURI_INVOKE<PickDirectoryResultDto>("transfer_pick_directory", { input }, options),
+	transferEnqueueDownload: (input: TransferEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<EnqueueResultDto_Serialize>("transfer_enqueue_download", { input }, options),
+	transferGetSnapshot: (input: TransferSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<TransferSnapshotDto_Serialize>("transfer_get_snapshot", { input }, options),
+	transferSubscribe: (input: TransferSnapshotInput, onEvent: Channel<TransferEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("transfer_subscribe", { input, onEvent }, options),
+	transferPause: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_pause", { input }, options),
+	transferResume: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_resume", { input }, options),
+	transferRetry: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_retry", { input }, options),
+	transferCancel: (input: TransferControlInput, options?: InvokeOptions) => __TAURI_INVOKE<ControlResultDto_Serialize>("transfer_cancel", { input }, options),
+	transferRemove: (input: TransferRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<RemoveResultDto_Serialize>("transfer_remove", { input }, options),
+	transferReveal: (input: TransferRevealInput, options?: InvokeOptions) => __TAURI_INVOKE<RevealResultDto>("transfer_reveal", { input }, options),
 };
 
 /* Types */
@@ -30,6 +40,23 @@ export type CapabilityFamily = "PK-AUTH" | "PK-ACCOUNT" | "PK-DRIVE" | "PK-TRASH
 
 export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
+};
+
+export type ControlResultDto = ControlResultDto_Serialize | ControlResultDto_Deserialize;
+
+export type ControlResultDto_Deserialize = {
+	snapshot: TransferSnapshotDto_Deserialize,
+	skippedCount: number,
+};
+
+export type ControlResultDto_Serialize = {
+	snapshot: TransferSnapshotDto_Serialize,
+	skippedCount: number,
+};
+
+export type DestinationDescriptorDto = {
+	destinationGrant: string,
+	destinationLabel: string,
 };
 
 export type DriveAncestorDto = DriveAncestorDto_Serialize | DriveAncestorDto_Deserialize;
@@ -117,11 +144,31 @@ export type DrivePageDto_Serialize = {
 	nextCursor: string | null,
 };
 
+export type EnqueueResultDto = EnqueueResultDto_Serialize | EnqueueResultDto_Deserialize;
+
+export type EnqueueResultDto_Deserialize = {
+	acceptedTransferIds: string[],
+	snapshot: TransferSnapshotDto_Deserialize,
+	partialFailures: PartialFailureDto[],
+};
+
+export type EnqueueResultDto_Serialize = {
+	acceptedTransferIds: string[],
+	snapshot: TransferSnapshotDto_Serialize,
+	partialFailures: PartialFailureDto[],
+};
+
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
 
 export type EntryKind = "folder" | "file";
 
 export type EvidenceLevel = "PUBLIC_DOC" | "SOURCE_CANDIDATE" | "FIXTURE_TESTED" | "LIVE_OBSERVED" | "LIVE_REPRODUCED";
+
+export type FailedFileDeleteDto = {
+	transferId: string,
+	name: string,
+	code: string,
+};
 
 export type FilterCategory = "all" | "folder" | "video" | "file";
 
@@ -174,7 +221,36 @@ export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8";
 
 export type OperationId = string;
 
+export type PartialFailureDto = {
+	entryId: string,
+	name: string,
+	code: string,
+};
+
+export type PickDirectoryResultDto = ({ cancelled: boolean }) & { destination?: never } | { cancelled: boolean; destination: DestinationDescriptorDto };
+
+export type RemoveResultDto = RemoveResultDto_Serialize | RemoveResultDto_Deserialize;
+
+export type RemoveResultDto_Deserialize = {
+	snapshot: TransferSnapshotDto_Deserialize,
+	missingLocalFileNames: string[],
+	failedFileDeletes: FailedFileDeleteDto[],
+};
+
+export type RemoveResultDto_Serialize = {
+	snapshot: TransferSnapshotDto_Serialize,
+	missingLocalFileNames: string[],
+	failedFileDeletes: FailedFileDeleteDto[],
+};
+
 export type RetryPolicy = "none" | "manual" | "reconcile";
+
+export type RevealResultDto = {
+	status: RevealStatusDto,
+	targetName: string,
+};
+
+export type RevealStatusDto = "revealed" | "missing_or_replaced";
 
 export type SessionCancelInput = {
 	attemptId: string,
@@ -244,3 +320,95 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
+
+export type TransferControlInput = {
+	transferIds: string[],
+	expectedSessionId: string,
+};
+
+export type TransferEnqueueInput = {
+	entryIds: string[],
+	destinationGrant: string,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TransferEventDto = TransferEventDto_Serialize | TransferEventDto_Deserialize;
+
+export type TransferEventDto_Deserialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Deserialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Deserialize } | { kind: "resync_required"; sessionId: string; revision: number };
+
+export type TransferEventDto_Serialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Serialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Serialize } | { kind: "resync_required"; sessionId: string; revision: number };
+
+export type TransferPickDirectoryInput = {
+	expectedSessionId: string,
+	pick: boolean,
+};
+
+export type TransferRemoveInput = {
+	transferIds: string[],
+	deleteLocalFiles: boolean,
+	expectedSessionId: string,
+};
+
+export type TransferRevealInput = {
+	transferId: string,
+	expectedSessionId: string,
+};
+
+export type TransferSnapshotDto = TransferSnapshotDto_Serialize | TransferSnapshotDto_Deserialize;
+
+export type TransferSnapshotDto_Deserialize = {
+	sessionId: string,
+	revision: number,
+	tasks: TransferTaskDto_Deserialize[],
+};
+
+export type TransferSnapshotDto_Serialize = {
+	sessionId: string,
+	revision: number,
+	tasks: TransferTaskDto_Serialize[],
+};
+
+export type TransferSnapshotInput = {
+	expectedSessionId: string,
+};
+
+export type TransferState = "queued" | "running" | "pausing" | "paused" | "completed" | "failed" | "removed";
+
+export type TransferTaskDto = TransferTaskDto_Serialize | TransferTaskDto_Deserialize;
+
+export type TransferTaskDto_Deserialize = {
+	transferId: string,
+	sourceEntryId: string,
+	name: string,
+	category: EntryCategory,
+	transferredBytes: number,
+	totalBytes?: number | null,
+	speedBytesPerSec?: number | null,
+	state: TransferState,
+	destinationLabel: string,
+	completedAt?: string | null,
+	canDeleteLocalFile: boolean,
+	error?: IpcError_Deserialize | null,
+};
+
+export type TransferTaskDto_Serialize = {
+	transferId: string,
+	sourceEntryId: string,
+	name: string,
+	category: EntryCategory,
+	transferredBytes: number,
+	totalBytes: number | null,
+	speedBytesPerSec: number | null,
+	state: TransferState,
+	destinationLabel: string,
+	completedAt: string | null,
+	canDeleteLocalFile: boolean,
+	error?: IpcError_Serialize,
+};
+
+export type TransferUpdateDto = TransferUpdateDto_Serialize | TransferUpdateDto_Deserialize;
+
+export type TransferUpdateDto_Deserialize = { type: "task"; task: TransferTaskDto_Deserialize } | { type: "removed"; transferId: string };
+
+export type TransferUpdateDto_Serialize = { type: "task"; task: TransferTaskDto_Serialize } | { type: "removed"; transferId: string };

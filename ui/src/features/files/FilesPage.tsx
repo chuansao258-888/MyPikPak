@@ -29,7 +29,7 @@ import {
   settleFilesRequest,
   toggleSelectAllLoaded,
 } from "./reducer";
-import type { DriveFilter, DrivePort, DrivePortError, DriveQueryOptions, FilesState, RequestScope } from "./types";
+import type { DriveEntry, DriveFilter, DrivePort, DrivePortError, DriveQueryOptions, FilesState, RequestScope } from "./types";
 
 const systemNow = () => new Date();
 
@@ -42,6 +42,7 @@ export interface FilesPageProps {
   rootResetSignal: number;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDirectoryKeyChange?: (transitionKey: string) => void;
+  onDownload?: (entries: DriveEntry[]) => void;
 }
 
 export function FilesPage({
@@ -53,6 +54,7 @@ export function FilesPage({
   rootResetSignal,
   onSessionChanged,
   onDirectoryKeyChange,
+  onDownload,
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
@@ -434,7 +436,7 @@ export function FilesPage({
             onOpen={handleOpenEntry}
             onTailFocus={handleLoadMore}
             onContext={(entry, anchor, x, y) => {
-              if (state.selectedIds.length > 1 || (!drivePort.getEntry && entry.kind !== "folder")) return;
+              if (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder")) return;
               setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
             }}
           />
@@ -460,19 +462,33 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}
       </div>
-      {drivePort.getEntry && state.selectedIds.length === 1 ? (
+      {(drivePort.getEntry && state.selectedIds.length === 1) || (onDownload && state.selectedIds.length > 0) ? (
         <div className="mp-selection-bar mp-glass">
-          <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
-            title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
-            <Icon name="doc" />
-          </Button>
+          {drivePort.getEntry && state.selectedIds.length === 1 ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
+              title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
+              <Icon name="doc" />
+            </Button>
+          ) : null}
+          {onDownload ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.download}
+              title={zhCN.files.download}
+              onClick={() => onDownload(state.items.filter((item) => state.selectedIds.includes(item.id)))}>
+              <Icon name="download" />
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {openContext ? (
         <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor}
           position={{
             left: Math.min(openContext.x, window.innerWidth - 223),
-            top: Math.min(openContext.y, window.innerHeight - (openContext.entry.kind === "folder" && drivePort.getEntry ? 85 : 49)),
+            top: Math.min(
+              openContext.y,
+              window.innerHeight - (
+                ((openContext.entry.kind === "folder" ? 1 : 0) + (drivePort.getEntry ? 1 : 0) + (onDownload ? 1 : 0)) * 36 + 13
+              ),
+            ),
           }}
           onClose={(restore) => {
             if (restore) openContext.anchor.focus({ preventScroll: true });
@@ -490,6 +506,14 @@ export function FilesPage({
               setContext(null);
               requestDetails(openContext.entry.id, openContext.anchor);
             }}>{zhCN.files.details}</button>
+          ) : null}
+          {onDownload ? (
+            <button type="button" role="menuitem" onClick={() => {
+              const entry = state.items.find((item) => item.id === openContext.entry.id);
+              openContext.anchor.focus({ preventScroll: true });
+              setContext(null);
+              if (entry) onDownload([entry]);
+            }}>{zhCN.files.download}</button>
           ) : null}
         </DriveMenu>
       ) : null}

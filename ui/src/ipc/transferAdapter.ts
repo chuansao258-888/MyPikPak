@@ -1,0 +1,188 @@
+import { Channel } from "@tauri-apps/api/core";
+import type {
+  DestinationDescriptor,
+  TransferEvent,
+  TransferPort,
+  TransferSnapshot,
+  TransferStateName,
+  TransferTask,
+} from "../features/transfers";
+import { callIpc, normalizeIpcError } from "./client";
+import {
+  commands,
+  type CapabilitySnapshotDto,
+  type TransferEventDto_Deserialize as TransferEventDto,
+  type TransferSnapshotDto_Deserialize as TransferSnapshotDto,
+  type TransferTaskDto_Deserialize as TransferTaskDto,
+} from "./generated/bindings";
+
+function toTask(dto: TransferTaskDto): TransferTask {
+  return {
+    transferId: dto.transferId,
+    sourceEntryId: dto.sourceEntryId,
+    name: dto.name,
+    category: dto.category,
+    transferredBytes: dto.transferredBytes,
+    totalBytes: dto.totalBytes ?? null,
+    speedBytesPerSec: dto.speedBytesPerSec ?? null,
+    // "removed" is a persistent tombstone and never projected; the feature parser rejects it.
+    state: dto.state as TransferStateName,
+    destinationLabel: dto.destinationLabel,
+    completedAt: dto.completedAt ?? null,
+    canDeleteLocalFile: dto.canDeleteLocalFile,
+    ...(dto.error ? {
+      error: {
+        code: dto.error.code,
+        messageKey: dto.error.messageKey,
+        retry: dto.error.retry,
+        ...(dto.error.operationId ? { operationId: dto.error.operationId } : {}),
+      },
+    } : {}),
+  };
+}
+
+function toSnapshot(dto: TransferSnapshotDto): TransferSnapshot {
+  return { sessionId: dto.sessionId, revision: dto.revision, tasks: dto.tasks.map(toTask) };
+}
+
+function toEvent(dto: TransferEventDto): TransferEvent {
+  if (dto.kind === "snapshot") return { kind: "snapshot", ...toSnapshot(dto) };
+  if (dto.kind === "resync_required") {
+    return { kind: "resync_required", sessionId: dto.sessionId, revision: dto.revision };
+  }
+  return {
+    kind: "delta",
+    sessionId: dto.sessionId,
+    revision: dto.revision,
+    update: dto.update.type === "removed"
+      ? { type: "removed", transferId: dto.update.transferId }
+      : { type: "task", task: toTask(dto.update.task) },
+  };
+}
+
+export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
+  const enabled = (id: string) => capabilities.operations.some((operation) =>
+    operation.operationId === id && operation.enabled);
+
+  const transferPort: TransferPort = {
+    getSnapshot: (input) => callIpc(() => commands.transferGetSnapshot(input)).then(toSnapshot),
+
+    subscribe({ expectedSessionId, onEvent, onError }) {
+      let active = true;
+      let revision = -1;
+      let neededRevision = -1;
+      let fetching = false;
+      const buffer = new Map<number, TransferEvent>();
+
+      const establish = (snapshot: TransferSnapshot) => {
+        if (snapshot.sessionId !== expectedSessionId || snapshot.revision <= revision) return;
+        revision = snapshot.revision;
+        onEvent({ kind: "snapshot", ...snapshot });
+        for (const key of buffer.keys()) {
+          if (key <= revision) buffer.delete(key);
+        }
+      };
+
+      const drain = () => {
+        if (fetching || revision < 0 || revision < neededRevision) return;
+        let event = buffer.get(revision + 1);
+        while (event) {
+          revision = event.revision;
+          buffer.delete(revision);
+          onEvent(event);
+          event = buffer.get(revision + 1);
+        }
+      };
+
+      const report = (error: unknown) => {
+        if (active) onError?.(normalizeIpcError(error));
+      };
+
+      const refresh = async () => {
+        if (fetching) return;
+        fetching = true;
+        try {
+          const dto = await callIpc(() => commands.transferGetSnapshot({ expectedSessionId }));
+          if (!active) return;
+          const before = revision;
+          establish(toSnapshot(dto));
+          fetching = false;
+          drain();
+          if (revision < neededRevision || buffer.size > 0) {
+            if (revision > before) void refresh();
+            else report({ code: "transfer_sync_failed", messageKey: "transfer.sync_failed", retry: "manual" });
+          }
+        } catch (error) {
+          fetching = false;
+          report(error);
+        }
+      };
+
+      const channel = new Channel<TransferEventDto>((dto) => {
+        if (!active || dto.sessionId !== expectedSessionId || dto.revision <= revision) return;
+        const event = toEvent(dto);
+        if (event.kind === "snapshot") {
+          establish(event);
+        } else if (event.kind === "resync_required") {
+          neededRevision = Math.max(neededRevision, event.revision);
+        } else {
+          buffer.set(event.revision, event);
+          if (buffer.size > 256) {
+            neededRevision = Math.max(neededRevision, event.revision);
+            buffer.clear();
+          }
+        }
+        drain();
+        if (revision < 0 || revision < neededRevision || buffer.size > 0) void refresh();
+      });
+
+      void callIpc(() => commands.transferSubscribe({ expectedSessionId }, channel)).catch(report);
+      void refresh();
+
+      return () => {
+        active = false;
+        channel.onmessage = () => {};
+        buffer.clear();
+      };
+    },
+
+    prepareDestination: (input) =>
+      callIpc(() => commands.transferPickDirectory({ ...input, pick: false })).then((result) => {
+        if (result.cancelled || !result.destination) {
+          throw { code: "destination_unavailable", messageKey: "transfer.destination_unavailable", retry: "manual" };
+        }
+        return result.destination;
+      }),
+
+    pickDestination: (input) =>
+      callIpc(() => commands.transferPickDirectory({ ...input, pick: true })).then((result) =>
+        result.cancelled || !result.destination
+          ? { cancelled: true } as const
+          : { cancelled: false, destination: result.destination as DestinationDescriptor }),
+
+    enqueueDownload: (input) => callIpc(() => commands.transferEnqueueDownload(input)).then((result) => ({
+      acceptedTransferIds: result.acceptedTransferIds,
+      snapshot: toSnapshot(result.snapshot),
+      partialFailures: result.partialFailures,
+    })),
+
+    controlTask: ({ action, ...input }) => callIpc(() => {
+      switch (action) {
+        case "pause": return commands.transferPause(input);
+        case "resume": return commands.transferResume(input);
+        case "retry": return commands.transferRetry(input);
+        case "cancel": return commands.transferCancel(input);
+      }
+    }).then((result) => ({ snapshot: toSnapshot(result.snapshot), skippedCount: result.skippedCount })),
+
+    removeRecords: (input) => callIpc(() => commands.transferRemove(input)).then((result) => ({
+      snapshot: toSnapshot(result.snapshot),
+      missingLocalFileNames: result.missingLocalFileNames,
+      failedFileDeletes: result.failedFileDeletes,
+    })),
+
+    reveal: (input) => callIpc(() => commands.transferReveal(input)),
+  };
+
+  return { transferPort, canDownload: enabled("transfer.download.enqueue") };
+}

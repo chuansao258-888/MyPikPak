@@ -7,3 +7,6 @@ edition.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }

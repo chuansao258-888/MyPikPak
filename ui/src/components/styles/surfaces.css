@@ -329,6 +329,18 @@ a:focus-visible,
   color: var(--color-accent-link);
 }
 
+.mp-nav-label:has(.mp-nav-sublabel) {
+  display: grid;
+  line-height: 18px;
+}
+
+.mp-nav-sublabel {
+  color: var(--color-ink-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
 .mp-main-col {
   position: relative;
   display: flex;
@@ -1076,6 +1088,10 @@ a:focus-visible,
 }
 
 .mp-selection-bar .mp-detail-action { width: 40px; height: 40px; padding: 0; }
+.mp-selection-bar:has(.mp-detail-action + .mp-detail-action) {
+  width: 106.4px;
+  gap: 4px;
+}
 
 .mp-login-toast {
   bottom: 47.6px;
@@ -1277,5 +1293,210 @@ a:focus-visible,
   .mp-view-toggle-btn[aria-pressed="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+}
+.mp-transfers-actions,
+.mp-selection-header,
+.mp-task-actions,
+.mp-task-status-text,
+.mp-download-field,
+.mp-download-footer,
+.mp-delete-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-transfers-actions { flex-wrap: wrap; }
+.mp-transfers-page .mp-content-title-group { flex: 1 1 auto; justify-content: space-between; }
+.mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
+.mp-task-list { overflow: hidden; border-radius: 14px; }
+.mp-task-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px;
+  border-top: 1px solid var(--mp-line, #526a8133);
+}
+.mp-task-row[aria-selected="true"] { background: #007aff1f; }
+.mp-task-row:focus-visible { outline-offset: -3px; }
+.mp-task-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.mp-task-info, .mp-download-summary-text {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-task-name, .mp-delete-item-name { font-size: 14px; font-weight: 500; }
+.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }
+.mp-task-meta, .mp-download-meta { opacity: .75; }
+.mp-task-status { display: grid; gap: 8px; }
+.mp-task-status--error, .mp-task-status-text--error { color: #b52d29; }
+.mp-task-check { color: #278448; animation: mp-transfer-check 260ms ease-out both; }
+@keyframes mp-transfer-check {
+  from { opacity: 0; transform: scale(.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+.mp-task-actions { justify-content: flex-end; }
+.mp-task-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 16px;
+  background: #0066cc1f;
+  color: #0066cc;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mp-task-btn:disabled { opacity: .5; }
+.mp-task-btn--reveal { min-width: 163px; }
+.mp-task-btn--danger, .mp-btn--danger-tint {
+  background: #cc33301f;
+  color: #b52d29;
+}
+.mp-progress {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #3c3c435c;
+}
+.mp-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #0066cc;
+  transform-origin: left;
+  transition: transform 400ms ease;
+}
+.mp-progress--indeterminate .mp-progress-fill {
+  width: 35%;
+  animation: mp-transfer-sweep 1.6s ease-in-out infinite alternate;
+}
+.mp-progress--exit { animation: mp-transfer-exit 200ms ease forwards; }
+@keyframes mp-transfer-sweep { to { transform: translateX(185%); } }
+@keyframes mp-transfer-exit { to { opacity: 0; } }
+
+.mp-download-dialog, .mp-delete-dialog {
+  height: auto;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border-radius: 20px;
+  max-width: calc(100vw - 32px);
+}
+.mp-download-dialog { width: 520px; }
+.mp-delete-dialog { width: 620px; }
+.mp-download-header, .mp-delete-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.mp-download-header { padding: 22px 20px 2px 28px; }
+.mp-download-header .mp-detail-close { width: 40px; height: 40px; border-radius: 10px; }
+.mp-download-header h2, .mp-delete-header h2 { margin: 0; font-size: 20px; }
+.mp-download-summary {
+  display: flex;
+  padding: 12px 40px 0;
+  align-items: center;
+  gap: 16px;
+}
+.mp-download-thumb {
+  flex: 0 0 128px;
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border-radius: 16px;
+  background: #007aff1f;
+}
+.mp-download-name { font-size: 15px; font-weight: 500; }
+.mp-download-form { display: grid; gap: 10px; padding: 20px 40px 24px; }
+.mp-download-caption, .mp-download-change { font-size: 14px; }
+.mp-download-dest {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #516a81;
+  border-radius: 10px;
+  background: #ffffffb8;
+  overflow-wrap: anywhere;
+}
+.mp-download-change {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #0066cc;
+}
+.mp-download-footer {
+  justify-content: flex-end;
+  padding: 16px 24px 20px 28px;
+  border-top: 1px solid #516a8133;
+}
+.mp-delete-content { display: grid; gap: 16px; padding: 31px 33px 24px; }
+.mp-delete-header h2 { font-size: 22px; }
+.mp-delete-desc { margin: 0; font-size: 14px; }
+.mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
+.mp-delete-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.mp-delete-divider { border-top: 1px solid #516a8133; }
+.mp-delete-footer {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #516a8133;
+}
+.mp-checkbox { position: relative; display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.mp-checkbox input { position: absolute; width: 28px; height: 28px; margin: 0; opacity: 0; }
+.mp-checkbox-box {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin-inline: 4px 5px;
+  border: 1px solid #718a9c;
+  border-radius: 5px;
+  background: #ddeaf2;
+}
+.mp-checkbox input:checked + .mp-checkbox-box { background: #007aff; color: white; }
+.mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid #0066cc; outline-offset: 3px; }
+.mp-checkbox--disabled { opacity: .55; }
+.mp-checkbox-text { display: grid; gap: 4px; font-size: 14px; }
+.mp-checkbox-hint { font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
+  .mp-task-btn--reveal { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-progress-fill, .mp-progress--indeterminate .mp-progress-fill, .mp-progress--exit, .mp-task-check {
+    animation: none;
+    transition: none;
   }
 }

@@ -17,6 +17,16 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::session::session_cancel_login::<tauri::Wry>,
             crate::commands::session::session_logout::<tauri::Wry>,
             crate::commands::session::session_subscribe::<tauri::Wry>,
+            crate::commands::transfers::transfer_pick_directory::<tauri::Wry>,
+            crate::commands::transfers::transfer_enqueue_download::<tauri::Wry>,
+            crate::commands::transfers::transfer_get_snapshot::<tauri::Wry>,
+            crate::commands::transfers::transfer_subscribe::<tauri::Wry>,
+            crate::commands::transfers::transfer_pause::<tauri::Wry>,
+            crate::commands::transfers::transfer_resume::<tauri::Wry>,
+            crate::commands::transfers::transfer_retry::<tauri::Wry>,
+            crate::commands::transfers::transfer_cancel::<tauri::Wry>,
+            crate::commands::transfers::transfer_remove::<tauri::Wry>,
+            crate::commands::transfers::transfer_reveal::<tauri::Wry>,
         ])
         .typ::<IpcError>()
         .error_handling(ErrorHandlingMode::Throw)

@@ -26,4 +26,11 @@ pub enum DomainError {
     DriveTimeout,
     DriveInvalidResponse,
     DrivePaginationLimit,
+    DestinationUnavailable,
+    FileFailed,
+    RateLimited,
+    TransferNotFound,
+    TransferSourceExpired,
+    TransferSourceMismatch,
+    TransferFolderLimit,
 }

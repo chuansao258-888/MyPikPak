@@ -1,0 +1,12 @@
+[package]
+name = "mypikpak-storage-sqlite"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+mypikpak-domain.workspace = true
+mypikpak-core.workspace = true
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"

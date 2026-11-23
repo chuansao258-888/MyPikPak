@@ -1,0 +1,84 @@
+use rusqlite::Connection;
+
+use mypikpak_core::transfers::ports::StorageError;
+
+pub struct Migration {
+    pub version: i64,
+    pub sql: &'static str,
+}
+
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    version: 1,
+    sql: include_str!("../migrations/0001_transfers.sql"),
+}];
+
+pub fn checksum(sql: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in sql.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Applies pending migrations in order. Applied versions must be an exact
+/// prefix of `migrations` with matching checksums; anything else is an
+/// unrecoverable migration failure.
+pub fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<(), StorageError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations(
+           version INTEGER PRIMARY KEY,
+           checksum TEXT NOT NULL,
+           applied_at INTEGER NOT NULL
+         )",
+    )
+    .map_err(|_| StorageError::MigrationFailed)?;
+
+    for pair in migrations.windows(2) {
+        if pair[0].version >= pair[1].version {
+            return Err(StorageError::MigrationFailed);
+        }
+    }
+
+    let mut statement = conn
+        .prepare("SELECT version, checksum FROM schema_migrations ORDER BY version")
+        .map_err(|_| StorageError::MigrationFailed)?;
+    let applied = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+        .map_err(|_| StorageError::MigrationFailed)?;
+    drop(statement);
+
+    for (index, (version, stored_checksum)) in applied.iter().enumerate() {
+        let Some(migration) = migrations.get(index) else {
+            return Err(StorageError::MigrationFailed);
+        };
+        if migration.version != *version || checksum(migration.sql) != *stored_checksum {
+            return Err(StorageError::MigrationFailed);
+        }
+    }
+
+    for migration in migrations.iter().skip(applied.len()) {
+        let tx = conn
+            .transaction()
+            .map_err(|_| StorageError::MigrationFailed)?;
+        tx.execute_batch(migration.sql)
+            .map_err(|_| StorageError::MigrationFailed)?;
+        tx.execute(
+            "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![migration.version, checksum(migration.sql), now_ms()],
+        )
+        .map_err(|_| StorageError::MigrationFailed)?;
+        tx.commit().map_err(|_| StorageError::MigrationFailed)?;
+    }
+    Ok(())
+}

@@ -66,6 +66,7 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-domain",
             "mypikpak-core",
             "mypikpak-provider-fake",
+            "mypikpak-storage-sqlite",
             "mypikpak-desktop"
         ])
     );
@@ -75,6 +76,9 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-domain" => &["serde", "specta"],
             "mypikpak-core" => &["mypikpak-domain", "serde_json", "tokio"],
             "mypikpak-provider-fake" => &["mypikpak-core", "mypikpak-domain", "tokio"],
+            "mypikpak-storage-sqlite" => {
+                &["mypikpak-domain", "mypikpak-core", "rusqlite", "tempfile"]
+            }
             "mypikpak-desktop" => &[
                 "mypikpak-core",
                 "mypikpak-domain",
@@ -87,6 +91,8 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "serde_json",
                 "syn",
                 "mypikpak-provider-fake",
+                "mypikpak-storage-sqlite",
+                "tempfile",
                 "tokio",
                 "windows-sys",
             ],
@@ -102,7 +108,6 @@ fn cargo_workspace_members_and_dependency_edges() {
             );
         }
     }
-    assert!(!root().join("crates/storage-sqlite").exists());
 }
 
 #[derive(Default)]
@@ -175,9 +180,17 @@ fn violations(
         .filter(|path| {
             let has = |name: &str| path.iter().any(|part| part == name);
             let io = || {
-                ["fs", "net", "env", "process", "SystemTime", "Instant"]
-                    .into_iter()
-                    .any(has)
+                [
+                    "fs",
+                    "net",
+                    "env",
+                    "process",
+                    "SystemTime",
+                    "Instant",
+                    "rusqlite",
+                ]
+                .into_iter()
+                .any(has)
             };
             match layer {
                 "desktop" if relative != Path::new("wiring.rs") => {
@@ -190,6 +203,16 @@ fn violations(
                     .any(has)
                         || (own != "platform" && has("platform"))
                 }
+                "storage-sqlite" => [
+                    "tauri",
+                    "windows",
+                    "windows_sys",
+                    "tokio",
+                    "mypikpak_provider_fake",
+                    "mypikpak_provider_pikpak",
+                ]
+                .into_iter()
+                .any(has),
                 "core" => {
                     io() || path.windows(2).any(|edge| {
                         core_areas.contains(&edge[0])
@@ -235,7 +258,13 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
                 .to_owned()
         })
         .collect();
-    for layer in ["domain", "core", "provider-fake", "desktop"] {
+    for layer in [
+        "domain",
+        "core",
+        "provider-fake",
+        "storage-sqlite",
+        "desktop",
+    ] {
         let dir = root().join("crates").join(layer).join("src");
         for file in rust_files(&dir) {
             let found = violations(
@@ -273,6 +302,24 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "core",
             "drive/state.rs",
             "fn f() { crate::session::state::hidden(); }",
+        ),
+        ("core", "transfers/mod.rs", "use rusqlite::Connection;"),
+        (
+            "storage-sqlite",
+            "lib.rs",
+            "use tokio::task::spawn_blocking;",
+        ),
+        ("storage-sqlite", "store.rs", "use tauri::Manager;"),
+        ("storage-sqlite", "store.rs", "use windows::core::HRESULT;"),
+        (
+            "storage-sqlite",
+            "migrations.rs",
+            "use mypikpak_provider_fake::transfers::FakeTransfer;",
+        ),
+        (
+            "desktop",
+            "commands/transfers.rs",
+            "use mypikpak_storage_sqlite::SqliteTransferStore;",
         ),
     ] {
         assert!(

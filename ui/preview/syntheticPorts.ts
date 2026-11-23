@@ -1,6 +1,8 @@
 import type { DriveListInput, DriveListOutput, DrivePort } from "../src/features/files";
 import type { SessionPort, SessionStartCallbacks } from "../src/features/login";
+import type { TransferPort } from "../src/features/transfers";
 import { directoryEntries, entryDetails } from "./fixtures";
+import { createSyntheticTransferPort } from "./syntheticTransfers";
 
 export type PreviewScenarioId =
   | "normal"
@@ -12,7 +14,14 @@ export type PreviewScenarioId =
   | "append-fail-once"
   | "slow-travel-race"
   | "details-fail-once"
-  | "pagination-evicted";
+  | "pagination-evicted"
+  | "transfer-fail-once"
+  | "transfer-capability-off"
+  | "transfer-dest-unavailable"
+  | "transfer-pick-cancel"
+  | "transfer-missing-file"
+  | "transfer-delete-fail"
+  | "transfer-mixed";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -28,6 +37,8 @@ function wait(ms: number): Promise<void> {
 export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
   drivePort: DrivePort;
+  transferPort: TransferPort;
+  canDownload: boolean;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -196,5 +207,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     },
   };
 
-  return { sessionPort, drivePort };
+  const { transferPort, canDownload } = createSyntheticTransferPort({
+    scenario: options.scenario,
+    baseDelayMs: options.baseDelayMs,
+    accountFor,
+  });
+
+  return { sessionPort, drivePort, transferPort, canDownload };
 }

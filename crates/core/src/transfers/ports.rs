@@ -1,0 +1,199 @@
+use std::{future::Future, pin::Pin};
+
+use mypikpak_domain::{
+    drive::EntryId,
+    error::DomainError,
+    session::AccountScope,
+    transfers::{
+        CommitIntent, DownloadSource, DownloadSourceToken, DownloadStream, FileIdentity, FinalFile,
+        FolderPage, PrivatePath, StagingFile, TransferId, TransferRequestRecord, TransferState,
+        TransferTask,
+    },
+};
+
+pub type TransferFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+pub trait TransferRemote: Send + Sync {
+    fn resolve_source<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> TransferFuture<'a, DownloadSource>;
+    fn open_stream<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        token: &'a DownloadSourceToken,
+        offset: u64,
+        max_len: u64,
+    ) -> TransferFuture<'a, DownloadStream>;
+    fn list_folder_children<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+        cursor: Option<&'a str>,
+    ) -> TransferFuture<'a, FolderPage>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageError {
+    Failed,
+    MigrationFailed,
+}
+
+#[derive(Clone, Debug)]
+pub enum InsertOutcome {
+    Inserted,
+    Replayed(TransferRequestRecord),
+    Conflict,
+}
+
+/// Synchronous store port; implementations serialize writes internally and are
+/// called through `tokio::task::spawn_blocking` by the service.
+pub trait TransferStore: Send + Sync {
+    fn find_request(
+        &self,
+        account: &str,
+        request_id: &str,
+    ) -> Result<Option<TransferRequestRecord>, StorageError>;
+    fn insert_request_and_tasks(
+        &self,
+        request: &TransferRequestRecord,
+        tasks: &[TransferTask],
+    ) -> Result<InsertOutcome, StorageError>;
+    fn load_account(&self, account: &str) -> Result<Vec<TransferTask>, StorageError>;
+    fn save_task_state(
+        &self,
+        id: &TransferId,
+        state: TransferState,
+        error_code: Option<&str>,
+        transferred_bytes: Option<u64>,
+    ) -> Result<(), StorageError>;
+    fn checkpoint_progress(
+        &self,
+        id: &TransferId,
+        transferred_bytes: u64,
+    ) -> Result<(), StorageError>;
+    fn record_staging(&self, id: &TransferId, staging: &StagingFile) -> Result<(), StorageError>;
+    fn record_commit_intent(
+        &self,
+        id: &TransferId,
+        intent: &CommitIntent,
+    ) -> Result<(), StorageError>;
+    fn mark_completed(&self, id: &TransferId, final_file: &FinalFile) -> Result<(), StorageError>;
+    fn clear_staging(&self, id: &TransferId) -> Result<(), StorageError>;
+    fn clear_commit(&self, id: &TransferId) -> Result<(), StorageError>;
+    fn reset_progress(&self, id: &TransferId) -> Result<(), StorageError>;
+    fn set_source_metadata(
+        &self,
+        id: &TransferId,
+        identity: &str,
+        bytes: u64,
+    ) -> Result<(), StorageError>;
+    fn mark_removed(&self, id: &TransferId) -> Result<(), StorageError>;
+    fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError>;
+    fn clear_intent(&self, id: &TransferId) -> Result<(), StorageError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct PreparedCommit {
+    pub source_path: PrivatePath,
+    pub source_identity: Option<FileIdentity>,
+    pub cross_volume: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum CommitOutcome {
+    Committed(FinalFile),
+    NameTaken,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteOutcome {
+    Deleted,
+    Missing,
+    IdentityMismatch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevealOutcome {
+    Revealed,
+    MissingOrReplaced,
+}
+
+#[derive(Clone, Debug)]
+pub enum CandidateState {
+    Missing,
+    Present {
+        path: PrivatePath,
+        identity: Option<FileIdentity>,
+    },
+}
+
+pub trait StagingWriter: Send {
+    fn append<'a>(&'a mut self, bytes: &'a [u8]) -> TransferFuture<'a, ()>;
+    fn sync_data<'a>(&'a mut self) -> TransferFuture<'a, Option<FileIdentity>>;
+    fn close(self: Box<Self>) -> TransferFuture<'static, ()>;
+}
+
+pub trait TransferFileSystem: Send + Sync {
+    fn create_staging<'a>(
+        &'a self,
+        id: &'a TransferId,
+        owner: &'a str,
+    ) -> TransferFuture<'a, StagingFile>;
+    fn staging_size<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, Option<u64>>;
+    fn file_identity<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+    ) -> TransferFuture<'a, Option<FileIdentity>>;
+    fn open_append<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        offset: u64,
+    ) -> TransferFuture<'a, Box<dyn StagingWriter>>;
+    fn prepare_commit<'a>(
+        &'a self,
+        staging: &'a StagingFile,
+        destination: &'a PrivatePath,
+        relative_dir: &'a str,
+        owner: &'a str,
+    ) -> TransferFuture<'a, PreparedCommit>;
+    fn finalize_commit<'a>(
+        &'a self,
+        prepared: &'a PreparedCommit,
+        destination: &'a PrivatePath,
+        relative_dir: &'a str,
+        candidate: &'a str,
+    ) -> TransferFuture<'a, CommitOutcome>;
+    fn discard_prepared<'a>(&'a self, prepared: &'a PreparedCommit) -> TransferFuture<'a, ()>;
+    fn discard_orphan_prepared<'a>(
+        &'a self,
+        destination: &'a PrivatePath,
+        id: &'a TransferId,
+        owner: &'a str,
+    ) -> TransferFuture<'a, ()>;
+    fn delete_owned_staging<'a>(&'a self, staging: &'a StagingFile) -> TransferFuture<'a, ()>;
+    fn delete_completed<'a>(&'a self, file: &'a FinalFile) -> TransferFuture<'a, DeleteOutcome>;
+    fn create_directory<'a>(
+        &'a self,
+        destination: &'a PrivatePath,
+        relative_dir: &'a str,
+    ) -> TransferFuture<'a, ()>;
+    fn inspect_candidate<'a>(
+        &'a self,
+        destination: &'a PrivatePath,
+        relative_dir: &'a str,
+        candidate: &'a str,
+    ) -> TransferFuture<'a, CandidateState>;
+    fn reveal<'a>(&'a self, file: &'a FinalFile) -> TransferFuture<'a, RevealOutcome>;
+}
+
+pub trait Clock: Send + Sync {
+    fn now_ms(&self) -> u64;
+    /// Timestamp for persisted records and the user-facing completion time.
+    fn unix_ms(&self) -> u64 {
+        self.now_ms()
+    }
+    /// Dropping the returned future cancels the wait.
+    fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()>;
+}

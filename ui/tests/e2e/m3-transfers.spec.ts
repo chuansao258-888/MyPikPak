@@ -1,0 +1,62 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, scenario = "normal") {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+test("select, choose a destination, pause, resume, and remove the completed record", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page);
+  await page.getByRole("option", { name: /海边日记.mp4/ }).click();
+  const trigger = page.getByRole("button", { name: "下载到 PC" });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "下载到 PC" });
+  await expect(dialog.getByRole("status")).toHaveText("下载");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dialog.getByRole("button", { name: "更改" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("桌面");
+  await dialog.getByRole("button", { name: "确认下载" }).click();
+  const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
+  await row.getByRole("button", { name: /暂停/ }).click();
+  await expect(row).toHaveAttribute("data-state", "paused");
+  await row.getByRole("button", { name: /继续/ }).click();
+  await page.getByRole("button", { name: "已完成", exact: true }).click();
+  await expect(row).toHaveAttribute("data-state", "completed");
+  await row.getByRole("button", { name: /删除/ }).click();
+  const removal = page.getByRole("dialog", { name: "移除下载记录" });
+  await expect(removal.getByRole("checkbox")).not.toBeChecked();
+  await removal.getByRole("button", { name: "仅移除记录" }).click();
+  await expect(page.getByText("暂无已完成的下载")).toBeVisible();
+  await page.getByRole("button", { name: "未完成", exact: true }).click();
+  await expect(page.getByText("暂无未完成下载")).toBeVisible();
+  await page.getByRole("button", { name: "回到云盘" }).click();
+  await expect(trigger).toHaveCount(0);
+});
+
+test("cancel active downloads and report a missing local file", async ({ page }) => {
+  await signIn(page, "transfer-missing-file");
+  await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "下载到 PC" }).click();
+  await page.getByRole("button", { name: "确认下载" }).click();
+  const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
+  await row.getByRole("button", { name: /删除/ }).click();
+  await page.getByRole("button", { name: "取消这项下载" }).click();
+  await expect(page.getByText("暂无未完成下载")).toBeVisible();
+  await page.getByRole("button", { name: "回到云盘" }).click();
+  await page.getByRole("option", { name: /海边日记.mp4/ }).click();
+  await page.getByRole("button", { name: "下载到 PC" }).click();
+  await page.getByRole("button", { name: "确认下载" }).click();
+  await page.getByRole("button", { name: "已完成", exact: true }).click();
+  await row.getByRole("button", { name: /在资源管理器中显示/ }).click();
+  await expect(page.getByText(/已被移走或替换/)).toBeVisible();
+  await row.getByRole("button", { name: /删除/ }).click();
+  await page.getByRole("checkbox", { name: "同时删除本地文件" }).check();
+  await page.getByRole("button", { name: "移除记录与文件" }).click();
+  await expect(page.getByText(/以下本地文件已不存在/)).toBeVisible();
+});

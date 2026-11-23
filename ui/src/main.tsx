@@ -3,6 +3,7 @@ import { App } from "./app";
 import { createDriveAdapter } from "./ipc/driveAdapter";
 import { getCapabilities } from "./ipc";
 import { createSessionAdapter } from "./ipc/sessionAdapter";
+import { createTransferAdapter } from "./ipc/transferAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/surfaces.css";
 
@@ -13,5 +14,12 @@ const root = createRoot(element);
 void getCapabilities().then((capabilities) => {
   console.info("capability_get returned", capabilities.operations.length);
   const { sessionPort, sessionControl } = createSessionAdapter();
-  root.render(<App sessionPort={sessionPort} sessionControl={sessionControl} {...createDriveAdapter(capabilities)} />);
+  root.render(
+    <App
+      sessionPort={sessionPort}
+      sessionControl={sessionControl}
+      {...createDriveAdapter(capabilities)}
+      {...createTransferAdapter(capabilities)}
+    />,
+  );
 }).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));

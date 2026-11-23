@@ -181,8 +181,10 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
 
   // Select item -> toggle Grid <-> List rapidly (interruptible motion check) -> verify selection & focus preserved
   const travelCard = page.getByRole("option", { name: /海边日记.mp4/ });
+  await expect(page.getByRole("button", { name: "传输", exact: true })).toBeVisible();
   await travelCard.click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
+  await expect(page.getByRole("button", { name: "下载到 PC" })).toBeVisible();
 
   // FE-01-IR-01 / FE-AC-08: mid-flight Grid <-> List interruption continues from committed state and cleans inline styles on settle
   const listBtn = page.getByRole("button", { name: "列表视图" });

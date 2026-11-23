@@ -1,0 +1,48 @@
+# Download & transfers IPC
+
+All ten commands accept a single `input` object (subscribe also takes an `onEvent` channel) and require the real `workspace` WebView. The framework ACL and `access::require_window` both reject `login` and third windows. Paths never appear in inputs, outputs, errors or channel messages; destinations travel as opaque random grants held only in Rust memory.
+
+| Command | Required input | Success output |
+| --- | --- | --- |
+| `transfer_pick_directory` | `expectedSessionId`, `pick` (boolean) | `{cancelled:true}` or `{cancelled:false, destination:{destinationGrant, destinationLabel}}` |
+| `transfer_enqueue_download` | `entryIds` (string[]), `destinationGrant`, `expectedSessionId`, `requestId` | `{acceptedTransferIds, snapshot, partialFailures:[{entryId, name, code}]}` |
+| `transfer_get_snapshot` | `expectedSessionId` | `{sessionId, revision, tasks}` |
+| `transfer_subscribe` | `expectedSessionId` + `Channel<TransferEvent>` | `()`; first frame is a snapshot |
+| `transfer_pause` / `transfer_resume` / `transfer_retry` / `transfer_cancel` | `transferIds` (string[]), `expectedSessionId` | `{snapshot, skippedCount}` |
+| `transfer_remove` | `transferIds`, `deleteLocalFiles` (boolean), `expectedSessionId` | `{snapshot, missingLocalFileNames, failedFileDeletes:[{transferId, name, code}]}` |
+| `transfer_reveal` | `transferId`, `expectedSessionId` | `{status:"revealed"\|"missing_or_replaced", targetName}` |
+
+`pick:false` grants the platform default directory (Windows "Downloads" known folder, display label `下载`); `pick:true` opens the native folder dialog on the host main thread. Cancelling the dialog creates no task and changes no state. Grants expire after 30 minutes and are bound to the issuing window and session; unknown, expired or foreign grants return `destination_unavailable` before any store or provider access.
+
+`TransferTaskDto` is `{transferId, sourceEntryId, name, category, transferredBytes, totalBytes:number|null, speedBytesPerSec:number|null, state, destinationLabel, completedAt:string|null, canDeleteLocalFile, error?:IpcError}`. States are `queued`, `running`, `pausing`, `paused`, `completed`, `failed` (`removed` records are never projected). Byte counts and revisions are JSON integers in 0..9,007,199,254,740,991; `completedAt` is RFC 3339 with timezone. `canDeleteLocalFile` only states that the record holds a final identity; deletion re-verifies identity per item.
+
+`TransferEvent` is a discriminated union: `{kind:"snapshot", sessionId, revision, tasks}`, `{kind:"delta", sessionId, revision, update:{type:"task", task}|{type:"removed", transferId}}` or `{kind:"resync_required", sessionId, revision}`. Revisions increase strictly by one; after `resync_required` the client refetches `transfer_get_snapshot`. One channel per window; replacing or destroying the window aborts the old forwarder.
+
+Capability `transfer.download.enqueue` gates enqueue, resume and retry (paths that resolve sources or open provider streams). Snapshot, subscribe, pause, cancel, remove, reveal and request replay are local actions and never call the provider. With the capability disabled, resume/retry keep the original state and return `unsupported_capability`; the local queue stays manageable.
+
+`transfer_cancel` accepts only `queued`/`running`/`pausing`; other states count into `skippedCount`. `transfer_remove` accepts only `paused`/`failed`/`completed`; active tasks return `invalid_input`. `deleteLocalFiles:true` requires every selected record to be `completed` with a confirmable final identity. Removal is idempotent by record state and carries no `requestId`.
+
+Enqueue replays the original accepted IDs and per-item outcomes for the same account, `requestId` and digest (sorted entry IDs + normalized destination key) with zero provider calls; a different digest returns `request_conflict`. Accepted tasks are persisted as `queued` before the response.
+
+An empty folder contributes neither an accepted task nor a partial failure. A task restored as `paused` after a restart carries the `restarted` reason in its error field.
+
+| Code | Message key | Retry |
+| --- | --- | --- |
+| permission_denied | ipc.permission_denied | none |
+| unsupported_capability | ipc.unsupported_capability | none |
+| invalid_input | ipc.invalid_input | none |
+| session_changed | session.changed | none |
+| request_conflict | ipc.request_conflict | none |
+| destination_unavailable | transfer.destination_unavailable | manual |
+| storage_failed | transfer.storage_failed | manual |
+| file_failed | transfer.file_failed | manual |
+| network_failed | transfer.source_failed | manual |
+| transfer_source_expired | transfer.source_expired | manual |
+| rate_limited | transfer.rate_limited | manual |
+| transfer_source_mismatch | transfer.source_mismatch | manual |
+| transfer_folder_limit | transfer.folder_limit | none |
+| transfer_not_found | transfer.not_found | none |
+| cancelled | transfer.cancelled | none |
+| ipc_failed | ipc.failed | manual |
+
+Example enqueue: `{"entryIds":["synthetic-e1"],"destinationGrant":"<random>","expectedSessionId":"synthetic-session","requestId":"req-1"}`. Missing fields, unknown fields, empty IDs or an invalid shape are rejected before store or provider invocation.

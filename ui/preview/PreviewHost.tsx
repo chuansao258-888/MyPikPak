@@ -15,6 +15,13 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "slow-travel-race",
   "details-fail-once",
   "pagination-evicted",
+  "transfer-fail-once",
+  "transfer-capability-off",
+  "transfer-dest-unavailable",
+  "transfer-pick-cancel",
+  "transfer-missing-file",
+  "transfer-delete-fail",
+  "transfer-mixed",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -105,6 +112,8 @@ export function PreviewHost() {
         key={`${scenario}:${resetTick}`}
         sessionPort={ports.sessionPort}
         drivePort={ports.drivePort}
+        transferPort={ports.transferPort}
+        canDownload={ports.canDownload}
         now={geometry ? geometryClock : undefined}
       />
     );
@@ -135,6 +144,13 @@ export function PreviewHost() {
               <option value="details-fail-once">详情失败后重试</option>
               <option value="pagination-evicted">续页游标失效</option>
               <option value="slow-travel-race">切目录竞态（慢响应）</option>
+              <option value="transfer-fail-once">下载中断失败后重试</option>
+              <option value="transfer-capability-off">下载能力关闭</option>
+              <option value="transfer-dest-unavailable">下载目录不可用</option>
+              <option value="transfer-pick-cancel">选择目录被取消</option>
+              <option value="transfer-missing-file">本地文件缺失</option>
+              <option value="transfer-delete-fail">删除本地文件失败</option>
+              <option value="transfer-mixed">混合任务列表</option>
             </select>
           </label>
           <label className="mp-preview-toggle">
@@ -177,7 +193,13 @@ export function PreviewHost() {
           离线预览控制
         </button>
       )}
-      <App key={`${scenario}:${resetTick}`} sessionPort={ports.sessionPort} drivePort={ports.drivePort} />
+      <App
+        key={`${scenario}:${resetTick}`}
+        sessionPort={ports.sessionPort}
+        drivePort={ports.drivePort}
+        transferPort={ports.transferPort}
+        canDownload={ports.canDownload}
+      />
     </>
   );
 }

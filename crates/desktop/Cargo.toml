@@ -7,6 +7,7 @@ edition.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
 mypikpak-provider-fake.workspace = true
+mypikpak-storage-sqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta = { workspace = true, features = ["function"] }
@@ -16,10 +17,20 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["typescript"] }
 tokio = { workspace = true, features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Performance",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
 
 [build-dependencies]
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dev-dependencies]
 syn = { version = "=2.0.119", features = ["full", "visit"] }
+tempfile = "=3.27.0"

@@ -16,6 +16,11 @@ export type IconName =
   | "retry"
   | "alert"
   | "logout"
+  | "download"
+  | "pause"
+  | "play"
+  | "trash"
+  | "folder-open"
   | "refresh";
 
 export interface IconProps {
@@ -149,6 +154,37 @@ function renderIconPaths(name: IconName) {
         <>
           <circle cx="12" cy="12" r="8" />
           <path d="M12 8v5M12 16h.01" />
+        </>
+      );
+    case "download":
+      return (
+        <>
+          <path d="M12 4v10M8 10.5l4 4 4-4" />
+          <path d="M5 19h14" />
+        </>
+      );
+    case "pause":
+      return (
+        <>
+          <rect x="7.5" y="5" width="3" height="14" rx="1" fill="currentColor" stroke="none" />
+          <rect x="13.5" y="5" width="3" height="14" rx="1" fill="currentColor" stroke="none" />
+        </>
+      );
+    case "play":
+      return <path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" />;
+    case "trash":
+      return (
+        <>
+          <path d="M4.5 7h15M9.5 7V5h5v2" />
+          <path d="M6.5 7l1 13h9l1-13" />
+          <path d="M10 11v5.5M14 11v5.5" />
+        </>
+      );
+    case "folder-open":
+      return (
+        <>
+          <path d="M3 8V6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2" />
+          <path d="M3 8h18l-2.1 9.4a1 1 0 0 1-1 .6H6.1a1 1 0 0 1-1-.6L3 8z" />
         </>
       );
     case "logout":

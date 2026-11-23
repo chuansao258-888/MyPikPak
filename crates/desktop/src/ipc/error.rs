@@ -60,6 +60,25 @@ impl From<DomainError> for IpcError {
                 ("drive_pagination_limit", "drive.pagination_limit", None)
             }
             DomainError::Cancelled => ("cancelled", "auth.cancelled", Manual),
+            DomainError::DestinationUnavailable => (
+                "destination_unavailable",
+                "transfer.destination_unavailable",
+                Manual,
+            ),
+            DomainError::FileFailed => ("file_failed", "transfer.file_failed", Manual),
+            DomainError::RateLimited => ("rate_limited", "transfer.rate_limited", Manual),
+            DomainError::TransferNotFound => ("transfer_not_found", "transfer.not_found", None),
+            DomainError::TransferSourceExpired => {
+                ("transfer_source_expired", "transfer.source_expired", Manual)
+            }
+            DomainError::TransferSourceMismatch => (
+                "transfer_source_mismatch",
+                "transfer.source_mismatch",
+                Manual,
+            ),
+            DomainError::TransferFolderLimit => {
+                ("transfer_folder_limit", "transfer.folder_limit", None)
+            }
         };
         Self {
             code,
@@ -67,5 +86,59 @@ impl From<DomainError> for IpcError {
             retry,
             operation_id: Option::None,
         }
+    }
+}
+
+impl IpcError {
+    pub fn transfer(error: DomainError, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::NetworkFailed => "transfer.source_failed",
+            DomainError::StorageFailed => "transfer.storage_failed",
+            DomainError::Cancelled => "transfer.cancelled",
+            _ => mapped.message_key,
+        };
+        if error == DomainError::Cancelled {
+            mapped.retry = RetryPolicy::None;
+        }
+        mapped
+    }
+
+    pub fn from_stable_code(code: &str) -> Self {
+        let error = match code {
+            "restarted" => {
+                return Self {
+                    code: "restarted",
+                    message_key: "transfer.restarted",
+                    retry: RetryPolicy::None,
+                    operation_id: Some("transfer.task".into()),
+                };
+            }
+            "unsupported_capability" => DomainError::UnsupportedCapability,
+            "permission_denied" => DomainError::PermissionDenied,
+            "invalid_input" => DomainError::InvalidInput,
+            "session_changed" => DomainError::SessionChanged,
+            "request_conflict" => DomainError::RequestConflict,
+            "network_failed" => DomainError::NetworkFailed,
+            "storage_failed" => DomainError::StorageFailed,
+            "cancelled" => DomainError::Cancelled,
+            "destination_unavailable" => DomainError::DestinationUnavailable,
+            "file_failed" => DomainError::FileFailed,
+            "rate_limited" => DomainError::RateLimited,
+            "transfer_not_found" => DomainError::TransferNotFound,
+            "transfer_source_expired" => DomainError::TransferSourceExpired,
+            "transfer_source_mismatch" => DomainError::TransferSourceMismatch,
+            "transfer_folder_limit" => DomainError::TransferFolderLimit,
+            _ => {
+                return Self {
+                    code: "ipc_failed",
+                    message_key: "ipc.failed",
+                    retry: RetryPolicy::Manual,
+                    operation_id: Option::None,
+                };
+            }
+        };
+        Self::transfer(error, "transfer.task")
     }
 }
