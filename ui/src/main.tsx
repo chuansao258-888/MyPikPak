@@ -9,6 +9,7 @@ import { createShareAdapter } from "./ipc/shareAdapter";
 import { createUploadAdapter } from "./ipc/uploadAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/surfaces.css";
+import "./components/styles/restyle.css";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");
