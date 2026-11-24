@@ -18,6 +18,7 @@ use mypikpak_domain::{
 };
 
 use crate::migrations;
+mod search;
 mod uploads;
 
 const BUSY_TIMEOUT_MS: u64 = 5_000;
@@ -330,6 +331,8 @@ impl SqliteTransferStore {
         conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed)?;
         migrations::apply(&mut conn, migrations::MIGRATIONS)?;
+        Self::recover_search_generations(&mut conn, now_ms() as i64)
+            .map_err(|_| StorageError::Failed)?;
         Ok(conn)
     }
 

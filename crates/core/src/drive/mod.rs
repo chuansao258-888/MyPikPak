@@ -10,8 +10,8 @@ use std::{
 
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveEntryDetail, DriveListQuery, DrivePage, EntryId, FilterCategory,
-        FolderCreateOutcome, RenameOutcome,
+        BatchItemResult, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage,
+        EntryId, FilterCategory, FolderCreateOutcome, RenameOutcome,
     },
     error::DomainError,
     session::AccountScope,
@@ -23,6 +23,7 @@ use cursors::CursorChains;
 pub use write::{ReconcileOutcome, WRITE_BATCH_MAX};
 
 pub const LIST_OPERATION: &str = "drive.list.children";
+pub const FACET_OPERATION: &str = "drive.list.facet";
 pub const GET_OPERATION: &str = "drive.item.get";
 pub const CREATE_FOLDER_OPERATION: &str = "drive.folder.create";
 pub const RENAME_OPERATION: &str = "drive.entry.rename";
@@ -38,6 +39,15 @@ pub trait DriveRemote: Send + Sync {
         account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage>;
+    /// Read-only recent/starred facets (M7-D02); the real adapter stays gated
+    /// behind `P01` evidence, so the default refuses.
+    fn list_facet<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _query: &'a DriveFacetQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     fn get_entry<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -89,9 +99,20 @@ pub struct DriveService {
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     remote: Option<Arc<dyn DriveRemote>>,
-    cursors: Mutex<CursorChains>,
+    cursors: Mutex<CursorChains<DriveListQuery>>,
+    facet_cursors: Mutex<CursorChains<FacetChainKey>>,
     ledger: Mutex<ledger::WriteLedger>,
     write_gate: tokio::sync::Mutex<()>,
+}
+
+/// Facet cursor chains bind `sessionId + facet + filter + sort` independently
+/// from directory chains (M7-D02).
+#[derive(Clone, PartialEq, Eq)]
+struct FacetChainKey {
+    facet: DriveFacet,
+    filter_category: FilterCategory,
+    sort_field: mypikpak_domain::drive::SortField,
+    sort_direction: mypikpak_domain::drive::SortDirection,
 }
 
 impl DriveService {
@@ -105,6 +126,7 @@ impl DriveService {
             session,
             remote,
             cursors: Mutex::default(),
+            facet_cursors: Mutex::default(),
             ledger: Mutex::default(),
             write_gate: tokio::sync::Mutex::default(),
         }
@@ -150,6 +172,10 @@ impl DriveService {
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     let mut chains = self.cursors.lock().unwrap();
                     chains.select_session(expected_session_id);
+                    self.facet_cursors
+                        .lock()
+                        .unwrap()
+                        .select_session(expected_session_id);
                     let continuation = cursor
                         .as_deref()
                         .map(|cursor| chains.resolve(&query, cursor))
@@ -174,6 +200,62 @@ impl DriveService {
             })
     }
 
+    /// Read-only recent/starred continuous browse with cursor chains bound to
+    /// `sessionId + facet + filter + sort`, independent of directory chains
+    /// (M7-D02, FE-D10).
+    pub async fn list_facet(
+        &self,
+        expected_session_id: &str,
+        mut query: DriveFacetQuery,
+    ) -> Result<DrivePage, DomainError> {
+        let remote = self.remote(FACET_OPERATION)?;
+        if expected_session_id.trim().is_empty()
+            || query
+                .cursor
+                .as_ref()
+                .is_some_and(|cursor| cursor.trim().is_empty())
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        let key = FacetChainKey {
+            facet: query.facet,
+            filter_category: query.filter_category,
+            sort_field: query.sort_field,
+            sort_direction: query.sort_direction,
+        };
+        let cursor = query.cursor.take();
+        let (epoch, account, continuation) =
+            self.session
+                .with_committed_account(expected_session_id, None, |epoch, account| {
+                    self.cursors
+                        .lock()
+                        .unwrap()
+                        .select_session(expected_session_id);
+                    let mut chains = self.facet_cursors.lock().unwrap();
+                    chains.select_session(expected_session_id);
+                    let continuation = cursor
+                        .as_deref()
+                        .map(|cursor| chains.resolve(&key, cursor))
+                        .transpose()?;
+                    Ok((epoch, account.clone(), continuation))
+                })?;
+        query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
+        let result = remote.list_facet(&account, &query).await;
+
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, _| {
+                let mut chains = self.facet_cursors.lock().unwrap();
+                let chain = continuation.map(|(id, _)| id);
+                chains.check_live(chain)?;
+                let mut page = result?;
+                page.next_cursor = page
+                    .next_cursor
+                    .map(|upstream| chains.issue(key.clone(), chain, upstream))
+                    .transpose()?;
+                Ok(page)
+            })
+    }
+
     pub async fn get_entry(
         &self,
         expected_session_id: &str,
@@ -187,6 +269,10 @@ impl DriveService {
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     self.cursors
+                        .lock()
+                        .unwrap()
+                        .select_session(expected_session_id);
+                    self.facet_cursors
                         .lock()
                         .unwrap()
                         .select_session(expected_session_id);

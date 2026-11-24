@@ -11,6 +11,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .commands(collect_commands![
             crate::commands::capability::capability_get::<tauri::Wry>,
             crate::commands::drive::drive_list::<tauri::Wry>,
+            crate::commands::drive::drive_list_facet::<tauri::Wry>,
             crate::commands::drive::drive_get::<tauri::Wry>,
             crate::commands::drive::drive_create_folder::<tauri::Wry>,
             crate::commands::drive::drive_rename::<tauri::Wry>,
@@ -69,6 +70,13 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::archive_issue_operation_id::<tauri::Wry>,
             crate::commands::cloud::archive_start_extract::<tauri::Wry>,
             crate::commands::cloud::archive_get_status::<tauri::Wry>,
+            crate::commands::search::search_query::<tauri::Wry>,
+            crate::commands::search::search_history_list::<tauri::Wry>,
+            crate::commands::search::search_history_remove::<tauri::Wry>,
+            crate::commands::search::search_history_clear::<tauri::Wry>,
+            crate::commands::search::search_index_status::<tauri::Wry>,
+            crate::commands::search::search_rebuild::<tauri::Wry>,
+            crate::commands::search::search_cancel_rebuild::<tauri::Wry>,
         ])
         .typ::<IpcError>()
         .error_handling(ErrorHandlingMode::Throw)

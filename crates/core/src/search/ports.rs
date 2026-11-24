@@ -1,0 +1,316 @@
+use std::{future::Future, pin::Pin};
+
+use mypikpak_domain::{
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    error::DomainError,
+    search::{SearchCoverage, SearchFilter},
+    session::AccountScope,
+};
+
+pub type SearchFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+/// One child of an enumerated directory. `shared`/`uploaded` are only set
+/// when the source has facts for them (M7-D01); the schema default is false.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexedChild {
+    pub entry: DriveEntry,
+    pub shared: bool,
+    pub uploaded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChildPage {
+    pub items: Vec<IndexedChild>,
+    pub next_cursor: Option<String>,
+}
+
+/// One entry returned by full-drive (`list_all`, API-I1) or incremental
+/// (`list_changes_since`, DRV-03) enumeration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedEntry {
+    pub entry: DriveEntry,
+    pub parent_id: Option<EntryId>,
+    pub shared: bool,
+    pub uploaded: bool,
+    pub trashed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AllPage {
+    pub items: Vec<ListedEntry>,
+    pub next_token: Option<String>,
+    pub sync_time: Option<String>,
+}
+
+/// One incremental mutation applied to the active generation (and replayed onto
+/// a building generation at activation so double-write never loses updates).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IndexPatch {
+    Upsert(IndexedEntry),
+    Delete(String),
+    Rename {
+        entry_id: String,
+        display_name: String,
+        folded_name: String,
+        modified_at_ms: Option<i64>,
+    },
+    SetStarred {
+        entry_id: String,
+        starred: bool,
+    },
+    Move {
+        entry_id: String,
+        parent_id: Option<String>,
+        display_name: Option<String>,
+        folded_name: Option<String>,
+    },
+    ReconcileParent {
+        parent_id: Option<String>,
+        entries: Vec<IndexedEntry>,
+    },
+}
+
+/// Summary returned by `apply_active_patches` / `apply_changes` so L2 can
+/// trigger L3 only when a reconcile actually removed rows (M7A-IR-19).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PatchOutcome {
+    pub applied: bool,
+    pub removed_rows: usize,
+}
+
+/// One directory snapshot row for the generation under construction. Only
+/// visible metadata is stored: no local paths, URLs or credentials (SEC-01).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexedEntry {
+    pub entry_id: String,
+    pub parent_id: Option<String>,
+    pub display_name: String,
+    pub folded_name: String,
+    pub entry_kind: EntryKind,
+    pub category: EntryCategory,
+    pub size_bytes: Option<u64>,
+    /// Epoch milliseconds; `None` sorts as oldest.
+    pub modified_at_ms: Option<i64>,
+    pub starred: bool,
+    /// `None` means unknown (e.g. L1/L2); upserts preserve existing stored
+    /// values when `None` and default to `false` on insert (M7A-IR-11).
+    pub shared: Option<bool>,
+    pub uploaded: Option<bool>,
+}
+
+/// A query result row read back from the active generation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexedRow {
+    pub entry_id: String,
+    pub parent_id: Option<String>,
+    pub display_name: String,
+    pub folded_name: String,
+    pub entry_kind: EntryKind,
+    pub category: EntryCategory,
+    pub size_bytes: Option<u64>,
+    pub modified_at_ms: Option<i64>,
+    pub starred: bool,
+    pub location_label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveGeneration {
+    pub generation: i64,
+    pub coverage: SearchCoverage,
+    pub scanned_directories: u64,
+    pub indexed_entries: u64,
+    pub sync_time: Option<String>,
+    pub last_full_build_at_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenerationState {
+    Building,
+    Active,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GenerationRecord {
+    pub generation: i64,
+    pub state: GenerationState,
+    pub coverage: SearchCoverage,
+    pub scanned_directories: u64,
+    pub indexed_entries: u64,
+    pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IndexStatusRecord {
+    /// The `active` generation of the account, when one exists.
+    pub active: Option<ActiveGeneration>,
+    /// The newest generation row (building/failed/active), when any exists.
+    pub latest: Option<GenerationRecord>,
+}
+
+/// Directory enumeration seam for the index builder (fake or future real adapter).
+pub trait SearchIndexSource: Send + Sync {
+    fn list_children<'a>(
+        &'a self,
+        scope: &'a AccountScope,
+        parent: Option<&'a EntryId>,
+        cursor: Option<&'a str>,
+    ) -> SearchFuture<'a, ChildPage>;
+
+    /// Full-drive paginated enumeration (`parent_id=*`, page size 500, API-I1).
+    /// Builder tries this first and falls back to `list_children` only when
+    /// this returns `DomainError::UnsupportedCapability`.
+    fn list_all<'a>(
+        &'a self,
+        _scope: &'a AccountScope,
+        _page_token: Option<&'a str>,
+    ) -> SearchFuture<'a, AllPage> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    /// Incremental change feed since `sync_time` (`modified_time > sync_time`,
+    /// DRV-03 / API-I12). Defaults to unsupported.
+    fn list_changes_since<'a>(
+        &'a self,
+        _scope: &'a AccountScope,
+        _sync_time: &'a str,
+        _page_token: Option<&'a str>,
+    ) -> SearchFuture<'a, AllPage> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    /// Whether the source distinguishes shared/uploaded facts; when false the
+    /// matching chips are not offered (M7-D01).
+    fn supports_shared(&self) -> bool {
+        false
+    }
+
+    fn supports_uploaded(&self) -> bool {
+        false
+    }
+}
+
+/// Synchronous generation/history storage owned by `storage-sqlite`.
+pub trait SearchIndexStore: Send + Sync {
+    /// Newest usable generation for the account, if any.
+    fn status(&self, account: &str) -> Result<IndexStatusRecord, DomainError>;
+
+    /// Clears `failed` rows and opens `MAX(generation)+1` as `building`.
+    fn begin_generation(&self, account: &str, started_at_ms: i64) -> Result<i64, DomainError>;
+
+    fn insert_batch(
+        &self,
+        account: &str,
+        generation: i64,
+        entries: &[IndexedEntry],
+    ) -> Result<(), DomainError>;
+
+    /// Single transaction: retire every other generation, activate this one.
+    fn activate_generation(
+        &self,
+        account: &str,
+        generation: i64,
+        coverage: SearchCoverage,
+        scanned_directories: u64,
+        indexed_entries: u64,
+        finished_at_ms: i64,
+    ) -> Result<(), DomainError>;
+
+    /// Single transaction: retire every other generation, replay buffered
+    /// write-through patches onto `generation`, record watermark + full-build
+    /// timestamp, and activate `generation` (M7-R3).
+    #[allow(clippy::too_many_arguments)]
+    fn activate_generation_with_sync(
+        &self,
+        account: &str,
+        generation: i64,
+        coverage: SearchCoverage,
+        scanned_directories: u64,
+        indexed_entries: u64,
+        finished_at_ms: i64,
+        _sync_time: Option<&str>,
+        _last_full_build_at_ms: i64,
+        _patches: &[IndexPatch],
+    ) -> Result<(), DomainError> {
+        self.activate_generation(
+            account,
+            generation,
+            coverage,
+            scanned_directories,
+            indexed_entries,
+            finished_at_ms,
+        )
+    }
+
+    /// Applies incremental patches to the account's active generation and
+    /// optionally advances `sync_time` in the same transaction (M7-R3).
+    /// Returns `applied: false` when no active generation exists.
+    fn apply_active_patches(
+        &self,
+        _account: &str,
+        _patches: &[IndexPatch],
+        _new_sync_time: Option<&str>,
+    ) -> Result<PatchOutcome, DomainError> {
+        Ok(PatchOutcome::default())
+    }
+
+    /// Drops the generation's rows and records the failure; the previous
+    /// active generation keeps serving (M7-D01).
+    fn fail_generation(
+        &self,
+        account: &str,
+        generation: i64,
+        error_code: &str,
+        finished_at_ms: i64,
+    ) -> Result<(), DomainError>;
+
+    /// Searches over folded names, newest first; `folded_keyword` arrives
+    /// already Unicode case-folded, `after` is the keyset cursor
+    /// `(coalesced modified_at, entry_id)` of the previous page tail.
+    fn query_page(
+        &self,
+        account: &str,
+        generation: i64,
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError>;
+
+    fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError>;
+
+    fn history_record(
+        &self,
+        account: &str,
+        folded_keyword: &str,
+        keyword: &str,
+        used_at_ms: i64,
+    ) -> Result<(), DomainError>;
+
+    fn history_remove(&self, account: &str, folded_keyword: &str) -> Result<(), DomainError>;
+
+    fn history_clear(&self, account: &str) -> Result<(), DomainError>;
+}
+
+/// Server-side search seam; injected only when `search.query` has evidence
+/// (P01 gate, M7-D01). Never a silent fallback for local failures.
+pub trait SearchRemote: Send + Sync {
+    fn query_server_files<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        keyword: &'a str,
+        filter: Option<SearchFilter>,
+        cursor: Option<&'a str>,
+    ) -> SearchFuture<'a, mypikpak_domain::search::SearchPage>;
+}
+
+/// Monotonic clock seam so tests keep deterministic timestamps (TEST-01).
+pub trait SearchClock: Send + Sync {
+    fn now_ms(&self) -> i64;
+
+    fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(u64::from(ms))).await;
+        })
+    }
+}

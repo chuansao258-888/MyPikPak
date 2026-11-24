@@ -37,6 +37,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m5b",
   "m5c-tar",
   "large-folder",
+  "m7a",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -55,6 +56,7 @@ function parseInitialParams() {
   const rm = params.get("rm") === "1";
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
+    searchPhase: params.get("searchState") ?? "",
   };
 }
 
@@ -97,11 +99,12 @@ export function PreviewHost() {
   const share = useMemo(() => createSyntheticShare(initial.shareMode), [initial.shareMode]);
   const shareLifecycle = initial.shareScenario === "share-lifecycle";
   const external = initial.shareScenario === "share-external";
+  const m7a = initial.scenario === "m7a";
   useEffect(() => {
-    if (!shareLifecycle && !external) return;
+    if (!shareLifecycle && !external && !m7a) return;
     window.previewShareCalls = share.calls;
     return () => { delete window.previewShareCalls; };
-  }, [share, shareLifecycle, external]);
+  }, [share, shareLifecycle, external, m7a]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -130,8 +133,12 @@ export function PreviewHost() {
     return () => { driveTest.release(); delete window.previewDriveTest; };
   }, [driveTest]);
   const ports = useMemo(
-    () => createSyntheticPorts({ scenario, baseDelayMs: initial.delayMs, geometry, driveTest }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest],
+    () => createSyntheticPorts({
+      scenario, baseDelayMs: initial.delayMs, geometry, driveTest,
+      searchPhase: ["active", "partial", "building", "failed", "notbuilt"].includes(initial.searchPhase)
+        ? initial.searchPhase as "active" : undefined,
+    }),
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase],
   );
 
   if (external && !externalClosed) {
@@ -171,7 +178,8 @@ export function PreviewHost() {
         archivePort={ports.archivePort}
         canArchive={ports.canArchive}
         canExtractArchive={ports.canExtractArchive}
-        sharePort={shareLifecycle ? share.port : undefined}
+        sharePort={shareLifecycle || m7a ? share.port : undefined}
+        searchPort={ports.searchPort}
         now={geometry || shareLifecycle ? geometryClock : undefined}
       />
     );

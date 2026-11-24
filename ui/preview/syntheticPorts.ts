@@ -10,6 +10,8 @@ import type { TrashPort } from "../src/features/trash";
 import { attachSyntheticWrites } from "./syntheticWrites";
 import { createSyntheticCloud } from "./syntheticCloud";
 import { createSyntheticArchive } from "./syntheticArchive";
+import { createSyntheticSearch, type PreviewSearchPhase } from "./syntheticSearch";
+import type { SearchPort } from "../src/features/search";
 
 export type PreviewScenarioId =
   | "normal"
@@ -37,12 +39,14 @@ export type PreviewScenarioId =
   | "m5a-upload-recovery"
   | "m5b"
   | "m5c-tar"
-  | "large-folder";
+  | "large-folder"
+  | "m7a";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
   baseDelayMs?: number;
   geometry?: boolean;
+  searchPhase?: PreviewSearchPhase;
   driveTest?: { beforeList: (input: DriveListInput) => Promise<void> };
 }
 
@@ -65,6 +69,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   archivePort?: ArchivePort;
   canArchive: boolean;
   canExtractArchive: boolean;
+  searchPort?: SearchPort;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -258,6 +263,32 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return detail;
     },
   };
+  if (options.scenario === "m7a") {
+    // M7a only: facet nav must stay hidden in every other golden scenario.
+    drivePort.listFacet = async (input) => {
+      await wait(baseDelay);
+      const account = accountFor(input.expectedSessionId);
+      const rows = records.filter((record) => record.account === account);
+      const entries = rows
+        .filter((record) => (input.facet === "starred" ? record.entry.starred : true))
+        .filter((record) => {
+          switch (input.filterCategory ?? "all") {
+            case "folder": return record.entry.kind === "folder";
+            case "video": return record.entry.category === "video";
+            case "file": return record.entry.kind === "file";
+            default: return true;
+          }
+        })
+        .map((record) => record.entry)
+        .sort((a, b) => (b.modifiedAt ?? "").localeCompare(a.modifiedAt ?? ""));
+      const start = input.cursor ? Number(input.cursor) : 0;
+      const width = 8;
+      return {
+        items: entries.slice(start, start + width).map((entry) => ({ ...entry })),
+        nextCursor: start + width < entries.length ? String(start + width) : null,
+      };
+    };
+  }
 
   const { transferPort, canDownload } = createSyntheticTransferPort({
     scenario: options.scenario,
@@ -268,14 +299,18 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const uploadPreview = options.scenario.startsWith("m5a-");
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
   const uploadsPreview = uploadPreview || m5bPreview;
-  const writes = options.scenario.startsWith("m4-") || uploadsPreview
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a"
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
     : undefined;
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview ? writes : undefined;
   const cloudPort = m5bPreview ? createSyntheticCloud(accountFor) : undefined;
   const archivePort = m5bPreview ? createSyntheticArchive(accountFor) : undefined;
+  const search = options.scenario === "m7a"
+    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active")
+    : undefined;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
+    ...(search ? { searchPort: search.searchPort } : {}),
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),
     canCreateCloud: Boolean(cloudPort),

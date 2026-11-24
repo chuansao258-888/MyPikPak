@@ -31,7 +31,9 @@ export type IconName =
   | "share"
   | "plus"
   | "x"
-  | "restore";
+  | "restore"
+  | "search"
+  | "link";
 
 export interface IconProps {
   name: IconName;
@@ -250,5 +252,14 @@ function renderIconPaths(name: IconName) {
       return <path d="M4.5 10a8 8 0 1 0 1.8-5M4.5 4.5V10H10" />;
     case "chevron-left":
       return <path d="M14.5 6.5L9 12l5.5 5.5" />;
+    case "search": // Figma 2:5 · 24×24 wireframe, 1.8 px round strokes
+      return (
+        <>
+          <circle cx="10.8" cy="10.8" r="6.2" />
+          <path d="M15.4 15.4L20 20" />
+        </>
+      );
+    case "link":
+      return <path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 6M14 10a5 5 0 0 0-7.1 0l-2.4 2.4a5 5 0 0 0 7.1 7.1L13 18" />;
   }
 }

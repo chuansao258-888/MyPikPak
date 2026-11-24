@@ -1,0 +1,25 @@
+synthetic-a	__root__	s-folder-photos	相册文件夹	folder		2026-11-22T18:00:00+08:00	0	0	1
+synthetic-a	__root__	s-file-percent	100%完成照片.jpg	image	5242880	2026-11-22T17:00:00+08:00	1	0	1
+synthetic-a	__root__	s-file-underscore	a_b测试.txt	doc	1024	2026-11-21T16:30:00+08:00	0	1	0
+synthetic-a	__root__	s-file-backslash	c\d归档.zip	archive	2097152	2026-11-21T09:15:00+08:00	0	0	0
+synthetic-a	__root__	s-file-latin	Coastal-ROUTES.pdf	doc	3145728	2026-11-20T20:40:00+08:00	1	0	0
+synthetic-a	__root__	s-sea-photo	海岸日出.jpg	image	12897484	2026-11-20T06:45:00+08:00	0	0	1
+synthetic-a	__root__	s-sea-video	海边夜拍.mp4	video	671088640	2026-11-19T22:10:00+08:00	0	1	0
+synthetic-a	__root__	s-audio-track	海浪环境声.mp3	audio	18874368	2026-11-18T22:00:00+08:00	0	0	0
+synthetic-a	__root__	s-null-meta	未同步元信息.bin	other			0	0	0
+synthetic-a	s-folder-photos	s-photos-deep	2026 夏季归档	folder		2026-11-22T15:00:00+08:00	0	0	1
+synthetic-a	s-folder-photos	s-photo-a	星空原片.RAW	image	52428800	2026-11-22T14:00:00+08:00	1	0	0
+synthetic-a	s-folder-photos	s-photo-b	灯塔剪影.jpg	image	8388608	2026-11-21T13:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-c	礁石纹理.jpg	image	6291456	2026-11-20T12:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-d	黄昏全景.jpg	image	19293798	2026-11-19T11:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-e	清晨薄雾.jpg	image	7340032	2026-11-18T10:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-f	港湾灯塔.jpg	image	9437184	2026-11-17T09:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-g	旧码头.jpg	image	5242880	2026-11-16T08:00:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-h	防波堤.jpg	image	4194304	2026-11-15T07:30:00+08:00	0	0	0
+synthetic-a	s-folder-photos	s-photo-i	防波堤.jpg	image	4194305	2026-11-15T07:29:00+08:00	0	0	0
+synthetic-a	s-photos-deep	s-deep-level-2	待修图	folder		2026-11-22T14:50:00+08:00	0	0	0
+synthetic-a	s-deep-level-2	s-deep-level-3	导出样张	folder		2026-11-22T14:40:00+08:00	0	0	0
+synthetic-a	s-deep-level-3	s-deep-final	最终成片_4K.mp4	video	858993459	2026-11-22T14:30:00+08:00	0	0	0
+synthetic-a	s-deep-level-3	s-deep-percent	进度 50% 检查点.txt	doc	2048	2026-11-21T10:10:00+08:00	0	0	0
+synthetic-b	__root__	s-b-only	账号B私有文件.txt	doc	4096	2026-11-20T10:00:00+08:00	0	0	0
+synthetic-b	__root__	s-b-sea	账号B海边资料.txt	doc	8192	2026-11-19T10:00:00+08:00	0	0	0

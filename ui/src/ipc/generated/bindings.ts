@@ -7,6 +7,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
 	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
@@ -65,6 +66,13 @@ export const commands = {
 	archiveIssueOperationId: (input: ArchiveIssueInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveIssueDto>("archive_issue_operation_id", { input }, options),
 	archiveStartExtract: (input: ArchiveStartInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStartDto_Serialize>("archive_start_extract", { input }, options),
 	archiveGetStatus: (input: ArchiveStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStatusDto_Serialize>("archive_get_status", { input }, options),
+	searchQuery: (input: SearchQueryInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchPageDto_Serialize>("search_query", { input }, options),
+	searchHistoryList: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchKeywordsDto>("search_history_list", { input }, options),
+	searchHistoryRemove: (input: SearchHistoryRemoveInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchKeywordsDto>("search_history_remove", { input }, options),
+	searchHistoryClear: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchKeywordsDto>("search_history_clear", { input }, options),
+	searchIndexStatus: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_index_status", { input }, options),
+	searchRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_rebuild", { input }, options),
+	searchCancelRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_cancel_rebuild", { input }, options),
 };
 
 /* Types */
@@ -480,6 +488,12 @@ export type ControlResultDto_Serialize = {
 	skippedCount: number,
 };
 
+export type CoverageCompleteness = "none" | "complete" | "partial";
+
+export type CoverageReason = "limit";
+
+export type CoverageSource = "none" | "local" | "server";
+
 export type CreateFolderResultDto = CreateFolderResultDto_Serialize | CreateFolderResultDto_Deserialize;
 
 export type CreateFolderResultDto_Deserialize = { status: "created"; entry: DriveEntryDto_Deserialize } | { status: "name_conflict"; suggestedName: string };
@@ -583,6 +597,9 @@ export type DriveEntryDto_Serialize = {
 	starred: boolean,
 };
 
+/**  Read-only continuous-browse facets (M7-D02); share all file views and gates. */
+export type DriveFacet = "recent" | "starred";
+
 export type DriveFoldersDto = DriveFoldersDto_Serialize | DriveFoldersDto_Deserialize;
 
 export type DriveFoldersDto_Deserialize = {
@@ -597,6 +614,26 @@ export type DriveFoldersDto_Serialize = {
 
 export type DriveGetInputDto = {
 	entryId: string,
+	expectedSessionId: string,
+};
+
+export type DriveListFacetInputDto = DriveListFacetInputDto_Serialize | DriveListFacetInputDto_Deserialize;
+
+export type DriveListFacetInputDto_Deserialize = {
+	facet: DriveFacet,
+	filterCategory?: FilterCategory | null,
+	sortField?: SortField | null,
+	sortDirection?: SortDirection | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type DriveListFacetInputDto_Serialize = {
+	facet: DriveFacet,
+	filterCategory: FilterCategory | null,
+	sortField: SortField | null,
+	sortDirection: SortDirection | null,
+	cursor: string | null,
 	expectedSessionId: string,
 };
 
@@ -825,6 +862,117 @@ export type RevealResultDto = {
 };
 
 export type RevealStatusDto = "revealed" | "missing_or_replaced";
+
+export type SearchCoverageDto = SearchCoverageDto_Serialize | SearchCoverageDto_Deserialize;
+
+export type SearchCoverageDto_Deserialize = {
+	source: CoverageSource,
+	completeness: CoverageCompleteness,
+	reason?: CoverageReason | null,
+};
+
+export type SearchCoverageDto_Serialize = {
+	source: CoverageSource,
+	completeness: CoverageCompleteness,
+	reason: CoverageReason | null,
+};
+
+export type SearchFilter = "starred" | "audio" | "image" | "video" | "folder" | "shared" | "uploaded";
+
+export type SearchHistoryRemoveInputDto = {
+	keyword: string,
+	expectedSessionId: string,
+};
+
+export type SearchHitDto = SearchHitDto_Serialize | SearchHitDto_Deserialize;
+
+export type SearchHitDto_Deserialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes?: number | null,
+	modifiedAt?: string | null,
+	starred: boolean,
+	parentId?: string | null,
+	locationLabel: string,
+	matchedRanges: TextRangeDto[],
+};
+
+export type SearchHitDto_Serialize = {
+	id: string,
+	name: string,
+	kind: EntryKind,
+	category: EntryCategory,
+	sizeBytes: number | null,
+	modifiedAt: string | null,
+	starred: boolean,
+	parentId: string | null,
+	locationLabel: string,
+	matchedRanges: TextRangeDto[],
+};
+
+export type SearchIndexPhase = "not_built" | "building" | "active" | "failed";
+
+export type SearchIndexStatusDto = SearchIndexStatusDto_Serialize | SearchIndexStatusDto_Deserialize;
+
+export type SearchIndexStatusDto_Deserialize = {
+	phase: SearchIndexPhase,
+	generation?: number | null,
+	coverage: SearchCoverageDto_Deserialize,
+	scannedDirectories: number,
+	indexedEntries: number,
+	supportedFilters: SearchFilter[],
+	lastError?: string | null,
+};
+
+export type SearchIndexStatusDto_Serialize = {
+	phase: SearchIndexPhase,
+	generation: number | null,
+	coverage: SearchCoverageDto_Serialize,
+	scannedDirectories: number,
+	indexedEntries: number,
+	supportedFilters: SearchFilter[],
+	lastError: string | null,
+};
+
+export type SearchKeywordsDto = {
+	keywords: string[],
+};
+
+export type SearchPageDto = SearchPageDto_Serialize | SearchPageDto_Deserialize;
+
+export type SearchPageDto_Deserialize = {
+	items: SearchHitDto_Deserialize[],
+	nextCursor?: string | null,
+	coverage: SearchCoverageDto_Deserialize,
+};
+
+export type SearchPageDto_Serialize = {
+	items: SearchHitDto_Serialize[],
+	nextCursor: string | null,
+	coverage: SearchCoverageDto_Serialize,
+};
+
+export type SearchQueryInputDto = SearchQueryInputDto_Serialize | SearchQueryInputDto_Deserialize;
+
+export type SearchQueryInputDto_Deserialize = {
+	keyword: string,
+	filter?: SearchFilter | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type SearchQueryInputDto_Serialize = {
+	keyword: string,
+	filter: SearchFilter | null,
+	cursor: string | null,
+	expectedSessionId: string,
+};
+
+export type SearchSessionInputDto = {
+	expectedSessionId: string,
+};
 
 export type SessionCancelInput = {
 	attemptId: string,
@@ -1184,6 +1332,11 @@ export type TarTaskSnapshotDto_Serialize = {
 };
 
 export type TarTaskStateDto = "pending" | "running" | "confirmed" | "failed" | "outcome_unknown";
+
+export type TextRangeDto = {
+	start: number,
+	end: number,
+};
 
 export type TorrentPickDto = TorrentPickDto_Serialize | TorrentPickDto_Deserialize;
 

@@ -5,6 +5,7 @@ Commands return their documented output or a structured error with `code`, `mess
 - [Capabilities](commands/capability.md)
 - [Session](commands/session.md)
 - [Drive](commands/drive.md)
+- [Search](commands/search.md)
 - [Transfers](commands/transfers.md)
 - [Trash](commands/trash.md)
 - [Share](commands/share.md)

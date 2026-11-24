@@ -3,28 +3,37 @@ use std::{
     sync::Arc,
 };
 
-use mypikpak_domain::{drive::DriveListQuery, error::DomainError};
+use mypikpak_domain::error::DomainError;
 
 const MAX_CHAINS: usize = 16;
 const MAX_CURSORS: usize = 4096;
 const MAX_UPSTREAM_BYTES: usize = 4096;
 
-struct Chain {
+struct Chain<Q> {
     id: u64,
-    query: DriveListQuery,
+    query: Q,
     upstream: HashMap<u64, Arc<str>>,
     references: HashMap<Arc<str>, u64>,
     limit_reached: bool,
 }
 
-#[derive(Default)]
-pub(super) struct CursorChains {
+pub(super) struct CursorChains<Q> {
     session_id: String,
     sequence: u64,
-    chains: VecDeque<Chain>,
+    chains: VecDeque<Chain<Q>>,
 }
 
-impl CursorChains {
+impl<Q> Default for CursorChains<Q> {
+    fn default() -> Self {
+        Self {
+            session_id: String::new(),
+            sequence: 0,
+            chains: VecDeque::new(),
+        }
+    }
+}
+
+impl<Q: PartialEq + Clone> CursorChains<Q> {
     pub(super) fn select_session(&mut self, session_id: &str) {
         if self.session_id != session_id {
             self.chains.clear();
@@ -34,7 +43,7 @@ impl CursorChains {
 
     pub(super) fn resolve(
         &mut self,
-        query: &DriveListQuery,
+        query: &Q,
         reference: &str,
     ) -> Result<(u64, String), DomainError> {
         let (session, number) = reference
@@ -82,7 +91,7 @@ impl CursorChains {
 
     pub(super) fn issue(
         &mut self,
-        query: DriveListQuery,
+        query: Q,
         chain: Option<u64>,
         upstream: String,
     ) -> Result<String, DomainError> {

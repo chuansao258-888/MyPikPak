@@ -120,6 +120,23 @@ pub struct DrivePage {
     pub next_cursor: Option<String>,
 }
 
+/// Read-only continuous-browse facets (M7-D02); share all file views and gates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DriveFacet {
+    Recent,
+    Starred,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveFacetQuery {
+    pub facet: DriveFacet,
+    pub filter_category: FilterCategory,
+    pub sort_field: SortField,
+    pub sort_direction: SortDirection,
+    pub cursor: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveAncestor {
     pub id: Option<EntryId>,
@@ -138,4 +155,23 @@ pub struct DriveEntryDetail {
     pub location_path: Vec<DriveAncestor>,
     pub created_at: Option<String>,
     pub folder_stats: Option<FolderStats>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facet_wire_values_are_stable() {
+        assert_eq!(
+            serde_json::from_str::<DriveFacet>("\"recent\"").unwrap(),
+            DriveFacet::Recent
+        );
+        assert_eq!(
+            serde_json::from_str::<DriveFacet>("\"starred\"").unwrap(),
+            DriveFacet::Starred
+        );
+        assert!(serde_json::from_str::<DriveFacet>("\"playback\"").is_err());
+        assert!(serde_json::from_str::<DriveFacet>("\"Recent\"").is_err());
+    }
 }

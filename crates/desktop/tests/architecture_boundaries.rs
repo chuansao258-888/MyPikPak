@@ -73,7 +73,7 @@ fn cargo_workspace_members_and_dependency_edges() {
     for package in packages {
         let name = package["name"].as_str().unwrap();
         let allowed: &[&str] = match name {
-            "mypikpak-domain" => &["serde", "specta"],
+            "mypikpak-domain" => &["serde", "specta", "serde_json"],
             "mypikpak-core" => &["mypikpak-domain", "serde_json", "tokio"],
             "mypikpak-provider-fake" => &["mypikpak-core", "mypikpak-domain", "tokio"],
             "mypikpak-storage-sqlite" => {

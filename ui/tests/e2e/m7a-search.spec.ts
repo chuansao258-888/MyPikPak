@@ -1,0 +1,92 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, searchState?: string) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const state = searchState ? `&searchState=${searchState}` : "";
+  await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+}
+
+const field = (page: Page) => page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+
+test("the toolbar search field replaces the temporary account text", async ({ page }) => {
+  await signIn(page);
+  await expect(field(page)).toBeVisible();
+  await expect(field(page)).toHaveAttribute("placeholder", "搜索云盘文件、文件夹");
+  await expect(page.locator(".mp-toolbar-account")).toHaveCount(0);
+  // Account identity now lives on the temporary logout control (M7-D03).
+  await expect(page.getByRole("button", { name: "退出登录" })).toHaveAttribute("title", /演示账号/);
+});
+
+test("Ctrl+F opens the in-place overlay; Esc closes it without touching the page", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+f");
+  const overlay = page.getByRole("dialog", { name: "原位搜索" });
+  await expect(overlay).toBeVisible();
+  await expect(overlay.getByText("搜索历史")).toBeVisible();
+  await expect(overlay.getByRole("group", { name: "按类型或状态筛选" })).toBeVisible();
+  // DESIGN-PREF-42: uniform 520 px overlay width at 1440.
+  await expect(overlay).toHaveJSProperty("offsetWidth", 520);
+  await expect(overlay.getByRole("button", { name: "分享", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+});
+
+test("submitting a query routes to results with highlight, coverage tag and history", async ({ page }) => {
+  await signIn(page);
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "“海边” 的搜索结果" })).toBeVisible();
+  const option = page.getByRole("option", { name: /海边日记/ });
+  await expect(option).toBeVisible();
+  await expect(option.locator("mark.mp-search-mark")).toHaveText("海边");
+  await expect(page.getByText("本地索引", { exact: true })).toBeVisible();
+  // History records the submitted keyword only.
+  await field(page).click();
+  await expect(page.getByRole("dialog", { name: "原位搜索" }).getByText("海边")).toBeVisible();
+  // AC-02: a normal search never calls the share service.
+  expect(await page.evaluate(() => window.previewShareCalls?.resolve ?? 0)).toBe(0);
+});
+
+test("searchState=partial keeps the 部分结果 tag even for zero hits", async ({ page }) => {
+  await signIn(page, "partial");
+  await field(page).fill("不存在内容");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("没有匹配结果")).toBeVisible();
+  await expect(page.getByText("本地索引 · 部分结果")).toBeVisible();
+});
+
+test("searchState=building exposes cancel; searchState=failed offers rebuild", async ({ page }) => {
+  await signIn(page, "building");
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "取消构建" })).toBeVisible();
+  await page.getByRole("button", { name: "取消构建" }).click();
+  await signIn(page, "failed");
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "重建索引" })).toBeVisible();
+});
+
+test("searchState=notbuilt shows the index-pending empty state with rebuild", async ({ page }) => {
+  await signIn(page, "notbuilt");
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("本地索引尚未完成")).toBeVisible();
+  await expect(page.getByRole("button", { name: "重建索引" })).toBeVisible();
+});
+
+test("chips are exclusive, gated by supportedFilters and re-query the keyword", async ({ page }) => {
+  await signIn(page);
+  await field(page).fill("海");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: /海边日记/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "图片", exact: true }).click();
+  await expect(page.getByRole("option", { name: /海岸日出/ }).first()).toBeVisible();
+  await expect(page.getByRole("option", { name: /海边日记/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "图片", exact: true }).click();
+  await expect(page.getByRole("option", { name: /海边日记/ }).first()).toBeVisible();
+});

@@ -41,11 +41,13 @@ import {
   type QueueSectionSummary,
   type QueueSummary,
 } from "../features/floating-bubble";
+import { ExternalSharePage } from "../features/shares";
+import { SearchShell, type SearchPort } from "../features/search";
+import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import { newRequestId } from "../domain/id";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import wallpaperImg from "../assets/wallpaper";
-
 export interface AppProps {
   sessionPort: SessionPort;
   drivePort: DrivePort;
@@ -62,6 +64,7 @@ export interface AppProps {
   archivePort?: ArchivePort;
   canArchive?: boolean;
   canExtractArchive?: boolean;
+  searchPort?: SearchPort;
   now?: () => Date;
   windowLabel?: string;
   canListDrive?: boolean;
@@ -75,18 +78,13 @@ export interface AppProps {
     retryLogout(revision: number): Promise<void>;
   };
 }
-
 interface SessionProjection {
   phase?: string;
   session: SessionSnapshot | null;
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
-
-export type AppRoute = "files" | "transfers" | "trash" | "shares" | "cloud" | "archive";
-
 const cloudLabels = zhCN.cloud;
 const uploadLabels = zhCN.uploads;
-
 const rootTarget = { id: null, name: uploadLabels.root };
 const uploadPickerLabels = {
   title: uploadLabels.chooseTarget,
@@ -123,6 +121,7 @@ export function App({
   canRemoveCloud = false,
   archivePort,
   canExtractArchive = false,
+  searchPort,
   now,
   sessionControl,
   windowLabel,
@@ -828,6 +827,10 @@ export function App({
     });
   };
 
+  const openFolderFromFacet = useCallback((entry: { id: string }) => {
+    handleOpenExtractFolder(entry.id);
+  }, []);
+
   const hasCloud = Boolean(cloudPort && (canCreateCloud || canListCloud));
   const showBubble = hasCloud || canUpload || Boolean(transferPort && canDownload);
 
@@ -871,43 +874,21 @@ export function App({
       navAriaLabel={zhCN.shell.navAriaLabel}
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
       badgeDescription={zhCN.shell.activeCount}
-      navItems={[
-        {
-          id: "all-files",
-          label: zhCN.shell.navAllFiles,
-          icon: "grid",
-          active: activePage === "files",
-          onSelect: handleFilesNav,
-        },
-        ...(transferPort ? [{
-          id: "transfers",
-          label: zhCN.shell.navTransfers,
-          subtitle: zhCN.shell.navTransfersSubtitle,
-          icon: "download" as const,
-          badge: (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0),
-          active: activePage === "transfers",
-          onSelect: handleTransfersNav,
-        }] : []),
-        ...(showTrashNav
-          ? [{
-              id: "trash",
-              label: zhCN.shell.navTrash,
-              icon: "trash" as const,
-              active: activePage === "trash",
-              onSelect: handleTrashNav,
-            }]
-          : []),
-        ...(sharePort?.list ? [{
-          id: "shares",
-          label: zhCN.shell.navShares,
-          icon: "share" as const,
-          active: activePage === "shares",
-          onSelect: () => setActivePage("shares"),
-        }] : []),
-      ]}
-      toolbarLeading={
+      navItems={createSidebarNavItems({
+        activePage,
+        canListFacet: Boolean(drivePort.listFacet),
+        hasTransfers: Boolean(transferPort),
+        transferBadge: (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0),
+        showTrash: showTrashNav,
+        canListShares: Boolean(sharePort?.list),
+        onFiles: handleFilesNav,
+        onTransfers: handleTransfersNav,
+        onTrash: handleTrashNav,
+        onNavigate: setActivePage,
+      })}
+      toolbarLeading={searchPort ? <div id="mp-search-toolbar-slot" /> : (
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
-      }
+      )}
       toolbarTrailing={<>
         <div className="mp-toolbar-trailing-group">
           <div ref={setToolbarActionsHost} />
@@ -924,14 +905,47 @@ export function App({
         ) : null}
         {canUpload ? <UploadMenu disabled={uploadBusy} onPick={(mode) => void pickUpload(mode)} /> : null}
         <Button variant="secondary" className="mp-toolbar-action" disabled={logoutPending}
+          title={zhCN.shell.logoutAccount(session.accountLabel)}
           onClick={(event) => requestLogout(event.currentTarget)}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
         </Button>
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
     >
+      <SearchShell
+        activePage={activePage}
+        sessionId={session.sessionId}
+        searchPort={searchPort}
+        drivePort={drivePort}
+        shareResolve={sharePort?.resolve}
+        canDownload={Boolean(transferPort && canDownload)}
+        onNavigate={setActivePage}
+        onOpenFolder={(folderId) => {
+          if (folderId === null) {
+            setRootResetSignal((n) => n + 1);
+            return;
+          }
+          handleOpenExtractFolder(folderId);
+        }}
+        onDownload={handleDownload}
+        onSessionChanged={handleSessionChanged}
+        now={now}
+        renderExternalShare={({ code, token, onBack }) => (
+          <ExternalSharePage
+            key={`${session.sessionId}:external:${token}`}
+            sessionId={session.sessionId}
+            shareCode={code}
+            port={sharePort!}
+            listFolders={drivePort.listFolders}
+            onBack={onBack}
+            onContentRevision={() => setContentRevision((n) => n + 1)}
+            onSessionChanged={handleSessionChanged}
+            onPublishFeedback={(message, action) => publishFeedback(message, "check", action)}
+          />
+        )}
+      >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
       <div className="mp-sr-only" aria-live="polite">
         {appAnnouncement ? <span key={appAnnouncement.key}>{appAnnouncement.text}</span> : null}
@@ -983,13 +997,15 @@ export function App({
           />
         </>
       ) : (
-        <div style={{ display: activePage === "files" ? undefined : "none" }}>
+        <div style={{ display: activePage === "files" || activePage === "recent" || activePage === "starred" ? undefined : "none" }}>
           <FilesPage
             key={session.sessionId}
+            facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
+            onOpenFolderOutsideFacet={openFolderFromFacet}
             sessionId={session.sessionId}
             drivePort={drivePort}
             canList={canListDrive}
-            compactToolbar={activePage === "files" ? compactToolbar : null}
+            compactToolbar={activePage === "files" || activePage === "recent" || activePage === "starred" ? compactToolbar : null}
             now={now}
             rootResetSignal={rootResetSignal}
             onUpload={canUpload ? (mode) => void pickUpload(mode) : undefined}
@@ -997,7 +1013,7 @@ export function App({
             onDirectoryKeyChange={setTransitionKey}
             onDownload={transferPort && canDownload ? handleDownload : undefined}
             onShare={sharePort?.create ? (entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin }) : undefined}
-            toolbarActionsHost={activePage === "files" ? toolbarActionsHost : null}
+            toolbarActionsHost={activePage === "files" || activePage === "recent" || activePage === "starred" ? toolbarActionsHost : null}
             contentRevision={contentRevision}
             moveToTrash={trashPort?.moveToTrash}
             onTrashSucceeded={trashPort?.restore ? handleTrashSucceeded : undefined}
@@ -1170,6 +1186,7 @@ export function App({
           action={{ label: zhCN.files.undoAction, onClick: () => { void handleUndoTrash(); } }}
           onDone={clearTrashUndo} />
       ) : null}
+      </SearchShell>
       {appToast ? <Toast key={appToast.key} message={appToast.message} icon={appToast.icon} action={appToast.action} onDone={() => { appToast.onDone?.(); setAppToast(null); }} /> : null}
       {showBubble ? (
         <FloatingBubble

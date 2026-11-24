@@ -18,6 +18,51 @@ pub enum DriveContext {
     Details,
 }
 
+pub enum SearchContext {
+    Initial,
+    Append,
+    Index,
+    History,
+}
+
+impl IpcError {
+    pub fn search(error: DomainError, context: SearchContext, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        mapped.message_key = match error {
+            DomainError::SearchCursorExpired => "search.cursor_expired",
+            DomainError::NetworkFailed | DomainError::DriveTimeout => match context {
+                SearchContext::Initial => "search.load_failed",
+                SearchContext::Append => "search.append_failed",
+                SearchContext::Index | SearchContext::History => "search.remote_failed",
+            },
+            DomainError::StorageFailed => match context {
+                SearchContext::Index | SearchContext::History => "search.storage_failed",
+                _ => "search.load_failed",
+            },
+            DomainError::InvalidInput => match context {
+                SearchContext::History => "search.history_invalid",
+                _ => "ipc.invalid_input",
+            },
+            DomainError::UnsupportedCapability => "ipc.unsupported_capability",
+            _ => mapped.message_key,
+        };
+        if matches!(
+            error,
+            DomainError::StorageFailed | DomainError::NetworkFailed | DomainError::DriveTimeout
+        ) {
+            mapped.retry = RetryPolicy::Manual;
+        }
+        if matches!(
+            error,
+            DomainError::SearchCursorExpired | DomainError::InvalidInput
+        ) {
+            mapped.retry = RetryPolicy::None;
+        }
+        mapped
+    }
+}
+
 impl IpcError {
     pub fn share(error: DomainError, operation: &'static str, failed_key: &'static str) -> Self {
         let mut mapped = Self::write(error, operation, failed_key);
@@ -201,6 +246,9 @@ impl From<DomainError> for IpcError {
                 "cloud.tar_operation_namespace_mismatch",
                 None,
             ),
+            DomainError::SearchCursorExpired => {
+                ("search_cursor_expired", "search.cursor_expired", None)
+            }
         };
         Self {
             code,

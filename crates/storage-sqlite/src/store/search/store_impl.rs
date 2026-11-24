@@ -1,0 +1,128 @@
+//! Single `SearchIndexStore` implementation for the store: a thin dispatcher
+//! onto the concern modules beside it (a trait may only be implemented once).
+
+use mypikpak_core::search::ports::{
+    IndexPatch, IndexStatusRecord, IndexedEntry, IndexedRow, PatchOutcome, SearchIndexStore,
+};
+use mypikpak_domain::{
+    error::DomainError,
+    search::{SearchCoverage, SearchFilter},
+};
+
+use crate::store::SqliteTransferStore;
+
+impl SearchIndexStore for SqliteTransferStore {
+    fn status(&self, account: &str) -> Result<IndexStatusRecord, DomainError> {
+        self.store_status(account)
+    }
+
+    fn begin_generation(&self, account: &str, started_at_ms: i64) -> Result<i64, DomainError> {
+        self.store_begin_generation(account, started_at_ms)
+    }
+
+    fn insert_batch(
+        &self,
+        account: &str,
+        generation: i64,
+        entries: &[IndexedEntry],
+    ) -> Result<(), DomainError> {
+        self.store_insert_batch(account, generation, entries)
+    }
+
+    fn activate_generation(
+        &self,
+        account: &str,
+        generation: i64,
+        coverage: SearchCoverage,
+        scanned_directories: u64,
+        indexed_entries: u64,
+        finished_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.store_activate_generation(
+            account,
+            generation,
+            coverage,
+            scanned_directories,
+            indexed_entries,
+            finished_at_ms,
+        )
+    }
+
+    fn activate_generation_with_sync(
+        &self,
+        account: &str,
+        generation: i64,
+        coverage: SearchCoverage,
+        scanned_directories: u64,
+        indexed_entries: u64,
+        finished_at_ms: i64,
+        sync_time: Option<&str>,
+        last_full_build_at_ms: i64,
+        patches: &[IndexPatch],
+    ) -> Result<(), DomainError> {
+        self.store_activate_generation_with_sync(
+            account,
+            generation,
+            coverage,
+            scanned_directories,
+            indexed_entries,
+            finished_at_ms,
+            sync_time,
+            Some(last_full_build_at_ms),
+            patches,
+        )
+    }
+
+    fn apply_active_patches(
+        &self,
+        account: &str,
+        patches: &[IndexPatch],
+        new_sync_time: Option<&str>,
+    ) -> Result<PatchOutcome, DomainError> {
+        self.store_apply_active_patches(account, patches, new_sync_time)
+    }
+
+    fn fail_generation(
+        &self,
+        account: &str,
+        generation: i64,
+        error_code: &str,
+        finished_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.store_fail_generation(account, generation, error_code, finished_at_ms)
+    }
+
+    fn query_page(
+        &self,
+        account: &str,
+        generation: i64,
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_query_page(account, generation, folded_keyword, filter, after, limit)
+    }
+
+    fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError> {
+        self.store_history_list(account, limit)
+    }
+
+    fn history_record(
+        &self,
+        account: &str,
+        folded_keyword: &str,
+        keyword: &str,
+        used_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.store_history_record(account, folded_keyword, keyword, used_at_ms)
+    }
+
+    fn history_remove(&self, account: &str, folded_keyword: &str) -> Result<(), DomainError> {
+        self.store_history_remove(account, folded_keyword)
+    }
+
+    fn history_clear(&self, account: &str) -> Result<(), DomainError> {
+        self.store_history_clear(account)
+    }
+}

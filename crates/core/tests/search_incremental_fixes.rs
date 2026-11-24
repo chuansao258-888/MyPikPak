@@ -1,0 +1,389 @@
+mod search_common;
+
+use std::sync::{Arc, atomic::Ordering::Relaxed};
+
+use mypikpak_core::{
+    drive::DriveRemote,
+    search::{
+        AllPage, IndexPatch, IndexedEntry, ListedEntry, ObservedDriveRemote, SearchIndexStore,
+    },
+};
+use mypikpak_domain::{
+    drive::{DriveListQuery, DrivePage, EntryCategory, EntryId, EntryKind},
+    search::SearchIndexPhase,
+};
+use search_common::incremental::{Harness, ProgrammableSource, StubDriveRemote, make_entry};
+
+fn indexed_doc(id: &str, name: &str) -> IndexedEntry {
+    IndexedEntry {
+        entry_id: id.into(),
+        parent_id: None,
+        display_name: name.into(),
+        folded_name: name.to_lowercase(),
+        entry_kind: EntryKind::File,
+        category: EntryCategory::Doc,
+        size_bytes: Some(10),
+        modified_at_ms: Some(1_000),
+        starred: false,
+        shared: None,
+        uploaded: None,
+    }
+}
+
+#[tokio::test]
+async fn m7a_ir_13_throttled_and_in_flight_writes_schedule_exactly_one_trailing_run() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("e1", "alpha.txt", EntryKind::File, None),
+        parent_id: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source.clone());
+    let sid = h.login("acc-ir13").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+
+    // Start one immediate L3 run at t=12_000.
+    h.clock.advance(2_000);
+    let baseline = source.changes_calls.load(Relaxed);
+    let account = "acc-ir13".to_owned();
+    h.service.trigger_l3_for_account(&account);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.changes_calls.load(Relaxed), baseline + 1);
+
+    // Two writes within the 1s throttle window must schedule ONLY ONE trailing run.
+    h.clock.advance(200);
+    h.service.mark_dirty_and_trigger_l3(&account);
+    h.service.mark_dirty_and_trigger_l3(&account);
+    for _ in 0..30 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        source.changes_calls.load(Relaxed),
+        baseline + 2,
+        "multiple throttled writes must coalesce into exactly one trailing run"
+    );
+
+    // Idle after trailing run: zero extra requests.
+    for _ in 0..30 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.changes_calls.load(Relaxed), baseline + 2);
+}
+
+#[tokio::test]
+async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("e1", "base.txt", EntryKind::File, None),
+        parent_id: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    *source.sync_time.lock().unwrap() = "sync-0".into();
+
+    let h = Harness::new(source.clone());
+    let sid = h.login("acc-ir14").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    // Queue a 2-page L3 response where page 1 has "sync-page-1" and page 2 has "sync-page-2".
+    {
+        let mut q = source.changes_queue.lock().unwrap();
+        q.push_back(Ok(AllPage {
+            items: vec![ListedEntry {
+                entry: make_entry("p1", "page1.txt", EntryKind::File, None),
+                parent_id: None,
+                shared: false,
+                uploaded: false,
+                trashed: false,
+            }],
+            next_token: Some("tok-2".into()),
+            sync_time: Some("sync-page-1".into()),
+        }));
+        q.push_back(Ok(AllPage {
+            items: vec![ListedEntry {
+                entry: make_entry("p2", "page2.txt", EntryKind::File, None),
+                parent_id: None,
+                shared: false,
+                uploaded: false,
+                trashed: false,
+            }],
+            next_token: None,
+            sync_time: Some("sync-page-2".into()),
+        }));
+    }
+
+    h.clock.advance(2_000);
+    h.service.trigger_l3_for_account(&"acc-ir14".to_owned());
+    for _ in 0..40 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(
+        h.store.active("acc-ir14").unwrap().sync_time.as_deref(),
+        Some("sync-page-1"),
+        "L3 must persist the first page's sync_time watermark"
+    );
+}
+
+#[tokio::test]
+async fn m7a_ir_18_patches_between_take_and_activate_and_right_after_activate_are_preserved() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("base-1", "base.txt", EntryKind::File, None),
+        parent_id: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source.clone());
+    let sid = h.login("acc-ir18").await;
+    let account = "acc-ir18".to_owned();
+
+    // Inject one patch between the take and activation, and one right after activation
+    // (while `state.building` is still held until late replay completes).
+    let service_between = h.service.clone();
+    let acc_between = account.clone();
+    *h.store.between_take_and_activate.lock().unwrap() = Some(Box::new(move || {
+        service_between.apply_changes(
+            &acc_between,
+            vec![IndexPatch::Upsert(indexed_doc(
+                "between-1",
+                "between_patch.txt",
+            ))],
+        );
+    }));
+
+    let service_after = h.service.clone();
+    let acc_after = account.clone();
+    *h.store.after_activate.lock().unwrap() = Some(Box::new(move || {
+        service_after.apply_changes(
+            &acc_after,
+            vec![IndexPatch::Upsert(indexed_doc(
+                "after-1",
+                "after_patch.txt",
+            ))],
+        );
+    }));
+
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    let g = h.store.active(&account).unwrap().generation;
+
+    assert_eq!(
+        h.store
+            .query_page(&account, g, "between_patch", None, None, 10)
+            .unwrap()
+            .len(),
+        1,
+        "patch injected between take and activation must be replayed"
+    );
+    assert_eq!(
+        h.store
+            .query_page(&account, g, "after_patch", None, None, 10)
+            .unwrap()
+            .len(),
+        1,
+        "patch injected right after activation must be preserved"
+    );
+
+    // Failed rebuild: patches applied during the failed build stay in the active
+    // generation and the failed build's log is discarded.
+    source.changes_queue.lock().unwrap().clear();
+    let (entered, release) = source.arm_gate();
+    // Trigger a rebuild, inject a patch while paused, then cancel and release.
+    let _ = h.service.rebuild(&sid).unwrap();
+    let _ = entered.await;
+    h.service.apply_changes(
+        &account,
+        vec![IndexPatch::Upsert(indexed_doc(
+            "during-cancel",
+            "kept_on_cancel.txt",
+        ))],
+    );
+    let _ = h.service.cancel_rebuild(&sid).unwrap();
+    let _ = release.send(());
+    for _ in 0..30 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        h.store
+            .query_page(&account, g, "kept_on_cancel", None, None, 10)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("dir-a", "DirA", EntryKind::Folder, None),
+            parent_id: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("dir-b", "DirB", EntryKind::Folder, None),
+            parent_id: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("moved-dir", "MovedDir", EntryKind::Folder, None),
+            parent_id: Some(EntryId("dir-a".into())),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("moved-leaf", "moved_leaf.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("moved-dir".into())),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("trashed-dir", "TrashedDir", EntryKind::Folder, None),
+            parent_id: Some(EntryId("dir-b".into())),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("trashed-leaf", "trashed_leaf.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("trashed-dir".into())),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+
+    let h = Harness::new(source.clone());
+    let sid = h.login("acc-ir19").await;
+    let account = "acc-ir19".to_owned();
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    let g = h.store.active(&account).unwrap().generation;
+
+    let inner_drive = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner_drive.clone(), h.service.clone());
+
+    // 1. Unchanged re-browse of dir-a triggers NO L3 request.
+    h.clock.advance(2_000);
+    let before_unchanged = source.changes_calls.load(Relaxed);
+    inner_drive
+        .list_pages
+        .lock()
+        .unwrap()
+        .push_back(Ok(DrivePage {
+            items: vec![make_entry("moved-dir", "MovedDir", EntryKind::Folder, None)],
+            next_cursor: None,
+        }));
+    observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-a".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.changes_calls.load(Relaxed), before_unchanged);
+
+    // 2. Folder moved away remotely: L2 removes moved-dir from dir-a,
+    //    descendant moved-leaf stays searchable, and L3 is triggered once.
+    h.clock.advance(2_000);
+    let before_moved = source.changes_calls.load(Relaxed);
+    inner_drive
+        .list_pages
+        .lock()
+        .unwrap()
+        .push_back(Ok(DrivePage {
+            items: Vec::new(),
+            next_cursor: None,
+        }));
+    observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-a".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.changes_calls.load(Relaxed), before_moved + 1);
+    assert_eq!(
+        h.store
+            .query_page(&account, g, "moved_leaf", None, None, 10)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // 3. Folder trashed remotely: L2 removes trashed-dir from dir-b, then L3
+    //    delivers trashed-dir with trashed=true and removes the whole subtree.
+    h.clock.advance(2_000);
+    source.changes_queue.lock().unwrap().push_back(Ok(AllPage {
+        items: vec![ListedEntry {
+            entry: make_entry("trashed-dir", "TrashedDir", EntryKind::Folder, None),
+            parent_id: Some(EntryId("dir-b".into())),
+            shared: false,
+            uploaded: false,
+            trashed: true,
+        }],
+        next_token: None,
+        sync_time: Some("sync-after-trash".into()),
+    }));
+    inner_drive
+        .list_pages
+        .lock()
+        .unwrap()
+        .push_back(Ok(DrivePage {
+            items: Vec::new(),
+            next_cursor: None,
+        }));
+    observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-b".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for _ in 0..30 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        h.store
+            .query_page(&account, g, "trashed_leaf", None, None, 10)
+            .unwrap()
+            .is_empty(),
+        "L3 trashed folder must remove descendants even when L2 already deleted root row"
+    );
+}

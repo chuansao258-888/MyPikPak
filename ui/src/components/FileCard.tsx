@@ -13,6 +13,8 @@ export interface CollectionEntry {
   secondaryLabel?: string;
   /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
   starred?: boolean;
+  /** M7 search hits only: <mark> segments; text and order are never changed. */
+  highlight?: { text: string; matched: boolean }[];
 }
 
 export interface FileCardProps {
@@ -86,9 +88,16 @@ export const FileCard = memo(function FileCard({
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
-        {entry.name}
+        {renderEntryName(entry)}
       </p>
       <p className="mp-file-card-meta">{metaText}</p>
     </div>
   );
 });
+
+export function renderEntryName(entry: CollectionEntry) {
+  if (!entry.highlight) return entry.name;
+  return entry.highlight.map((segment, index) =>
+    segment.matched ? <mark key={index} className="mp-search-mark">{segment.text}</mark> : segment.text,
+  );
+}

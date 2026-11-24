@@ -1,0 +1,276 @@
+use std::collections::HashSet;
+
+use rusqlite::{OptionalExtension, Transaction, params};
+
+use mypikpak_core::search::ports::{IndexPatch, IndexedEntry, PatchOutcome};
+use mypikpak_domain::error::DomainError;
+
+use crate::store::{SqliteTransferStore, category_str};
+
+use super::rows::{kind_str, storage_error};
+
+pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
+       account_scope, generation, entry_id, parent_id, display_name, folded_name,
+       entry_kind, category, size_bytes, modified_at, starred, shared, uploaded
+     )
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, COALESCE(?12, 0), COALESCE(?13, 0))
+     ON CONFLICT(account_scope, generation, entry_id) DO UPDATE SET
+       parent_id = excluded.parent_id,
+       display_name = excluded.display_name,
+       folded_name = excluded.folded_name,
+       entry_kind = excluded.entry_kind,
+       category = excluded.category,
+       size_bytes = excluded.size_bytes,
+       modified_at = excluded.modified_at,
+       starred = excluded.starred,
+       shared = CASE WHEN ?12 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       uploaded = CASE WHEN ?13 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
+     WHERE (
+       search_index_entries.parent_id,
+       search_index_entries.display_name,
+       search_index_entries.folded_name,
+       search_index_entries.entry_kind,
+       search_index_entries.category,
+       search_index_entries.size_bytes,
+       search_index_entries.modified_at,
+       search_index_entries.starred,
+       search_index_entries.shared,
+       search_index_entries.uploaded
+     ) IS NOT (
+       excluded.parent_id,
+       excluded.display_name,
+       excluded.folded_name,
+       excluded.entry_kind,
+       excluded.category,
+       excluded.size_bytes,
+       excluded.modified_at,
+       excluded.starred,
+       CASE WHEN ?12 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       CASE WHEN ?13 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
+     )";
+
+pub(super) fn upsert_entry_in_tx(
+    tx: &Transaction<'_>,
+    account: &str,
+    generation: i64,
+    entry: &IndexedEntry,
+) -> Result<(), DomainError> {
+    // Always use ON CONFLICT DO UPDATE (never INSERT OR REPLACE) so the
+    // FTS5 AFTER UPDATE trigger fires and keeps external-content FTS consistent (M7-R3).
+    tx.execute(
+        UPSERT_ENTRY_SQL,
+        params![
+            account,
+            generation,
+            entry.entry_id,
+            entry.parent_id,
+            entry.display_name,
+            entry.folded_name,
+            kind_str(entry.entry_kind),
+            category_str(entry.category),
+            entry
+                .size_bytes
+                .map(i64::try_from)
+                .transpose()
+                .map_err(|_| storage_error())?,
+            entry.modified_at_ms,
+            i64::from(entry.starred),
+            entry.shared.map(i64::from),
+            entry.uploaded.map(i64::from),
+        ],
+    )
+    .map(|_| ())
+    .map_err(|_| storage_error())
+}
+
+fn delete_subtree_in_tx(
+    tx: &Transaction<'_>,
+    account: &str,
+    generation: i64,
+    root_id: &str,
+) -> Result<(), DomainError> {
+    tx.execute(
+        "WITH RECURSIVE subtree(id) AS (
+           SELECT ?3
+           UNION
+           SELECT e.entry_id
+           FROM search_index_entries e
+           JOIN subtree s ON e.parent_id = s.id
+           WHERE e.account_scope = ?1 AND e.generation = ?2
+         )
+         DELETE FROM search_index_entries
+         WHERE account_scope = ?1 AND generation = ?2
+           AND entry_id IN (SELECT id FROM subtree)",
+        params![account, generation, root_id],
+    )
+    .map(|_| ())
+    .map_err(|_| storage_error())
+}
+
+pub(super) fn apply_patches_in_tx(
+    tx: &Transaction<'_>,
+    account: &str,
+    generation: i64,
+    patches: &[IndexPatch],
+) -> Result<usize, DomainError> {
+    let mut removed_rows = 0usize;
+    for patch in patches {
+        match patch {
+            IndexPatch::Upsert(entry) => upsert_entry_in_tx(tx, account, generation, entry)?,
+            IndexPatch::Delete(entry_id) => {
+                delete_subtree_in_tx(tx, account, generation, entry_id)?;
+            }
+            IndexPatch::Rename {
+                entry_id,
+                display_name,
+                folded_name,
+                modified_at_ms,
+            } => {
+                tx.execute(
+                    "UPDATE search_index_entries
+                     SET display_name = ?4, folded_name = ?5,
+                         modified_at = COALESCE(?6, modified_at)
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![
+                        account,
+                        generation,
+                        entry_id,
+                        display_name,
+                        folded_name,
+                        modified_at_ms
+                    ],
+                )
+                .map_err(|_| storage_error())?;
+            }
+            IndexPatch::SetStarred { entry_id, starred } => {
+                tx.execute(
+                    "UPDATE search_index_entries
+                     SET starred = ?4
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![account, generation, entry_id, i64::from(*starred)],
+                )
+                .map_err(|_| storage_error())?;
+            }
+            IndexPatch::Move {
+                entry_id,
+                parent_id,
+                display_name,
+                folded_name,
+            } => {
+                tx.execute(
+                    "UPDATE search_index_entries
+                     SET parent_id = ?4,
+                         display_name = COALESCE(?5, display_name),
+                         folded_name = COALESCE(?6, folded_name)
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![
+                        account,
+                        generation,
+                        entry_id,
+                        parent_id,
+                        display_name,
+                        folded_name
+                    ],
+                )
+                .map_err(|_| storage_error())?;
+            }
+            IndexPatch::ReconcileParent { parent_id, entries } => {
+                removed_rows +=
+                    reconcile_parent_in_tx(tx, account, generation, parent_id.as_deref(), entries)?;
+            }
+        }
+    }
+    Ok(removed_rows)
+}
+
+fn reconcile_parent_in_tx(
+    tx: &Transaction<'_>,
+    account: &str,
+    generation: i64,
+    parent_id: Option<&str>,
+    entries: &[IndexedEntry],
+) -> Result<usize, DomainError> {
+    let keep: HashSet<&str> = entries
+        .iter()
+        .map(|entry| entry.entry_id.as_str())
+        .collect();
+    let existing: Vec<String> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT entry_id FROM search_index_entries
+                 WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3",
+            )
+            .map_err(|_| storage_error())?;
+        let rows = stmt
+            .query_map(params![account, generation, parent_id], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| storage_error())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|_| storage_error())?
+    };
+    let mut removed = 0usize;
+    for old_id in existing {
+        if !keep.contains(old_id.as_str()) {
+            // Delete only the missing row itself (not its subtree): it may have
+            // been moved away remotely; L3 resolves real deletions (M7A-IR-19).
+            removed += tx
+                .execute(
+                    "DELETE FROM search_index_entries
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![account, generation, old_id],
+                )
+                .map_err(|_| storage_error())?;
+        }
+    }
+    for entry in entries {
+        upsert_entry_in_tx(tx, account, generation, entry)?;
+    }
+    Ok(removed)
+}
+
+impl SqliteTransferStore {
+    pub(super) fn store_apply_active_patches(
+        &self,
+        account: &str,
+        patches: &[IndexPatch],
+        new_sync_time: Option<&str>,
+    ) -> Result<PatchOutcome, DomainError> {
+        let account = account.to_owned();
+        let patches = patches.to_vec();
+        let new_sync_time = new_sync_time.map(str::to_owned);
+        self.call_search(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|_| storage_error())?;
+            let generation: Option<i64> = tx
+                .query_row(
+                    "SELECT generation FROM search_index_generations
+                     WHERE account_scope = ?1 AND state = 'active'",
+                    params![account],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()
+                .map_err(|_| storage_error())?;
+            let Some(generation) = generation else {
+                return Ok(PatchOutcome::default());
+            };
+            let removed_rows = apply_patches_in_tx(&tx, &account, generation, &patches)?;
+            if let Some(sync_time) = new_sync_time.as_deref() {
+                tx.execute(
+                    "UPDATE search_index_generations
+                     SET sync_time = ?3
+                     WHERE account_scope = ?1 AND generation = ?2",
+                    params![account, generation, sync_time],
+                )
+                .map_err(|_| storage_error())?;
+            }
+            tx.commit()
+                .map(|()| PatchOutcome {
+                    applied: true,
+                    removed_rows,
+                })
+                .map_err(|_| storage_error())
+        })
+    }
+}

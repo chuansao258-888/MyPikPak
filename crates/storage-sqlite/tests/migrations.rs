@@ -4,6 +4,7 @@ use rusqlite::Connection;
 
 const MIGRATION_0001_CHECKSUM: &str = "a29065387a977d0d";
 const MIGRATION_0002_CHECKSUM: &str = "9e3373bf4aa87c93";
+const MIGRATION_0004_CHECKSUM: &str = "dfd3d9fd96198d08";
 
 #[test]
 fn checksum_of_0001_is_fixed() {
@@ -39,6 +40,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (1, MIGRATION_0001_CHECKSUM.to_string()),
             (2, MIGRATION_0002_CHECKSUM.to_string()),
             (3, migrations::checksum(migrations::MIGRATIONS[2].sql)),
+            (4, MIGRATION_0004_CHECKSUM.to_string()),
         ]
     );
 }

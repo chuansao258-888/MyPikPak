@@ -8,10 +8,19 @@ Release builds without an adapter report both operations disabled.
 | --- | --- | --- |
 | `drive_list` | `drive.list.children` | `parentId` (string or explicit null), `expectedSessionId` |
 | `drive_get` | `drive.item.get` | `entryId`, `expectedSessionId` |
+| `drive_list_facet` | `drive.list.facet` | `facet` (`"recent"` or `"starred"`), `expectedSessionId`; optional `filterCategory`, `sortField`, `sortDirection`, `cursor` |
 
 List options are nullable and optional. Defaults are `cursor: null`, `sortField: "modifiedAt"`, `sortDirection: "desc"`, `foldersFirst: true`, and `filterCategory: "all"`. Sort fields are `name`, `modifiedAt`, and `sizeBytes`. Root also accepts `folder` and `video`. Directories also accept `folder` and `file`.
 
 List returns `{items, nextCursor}`. Each entry exposes `id`, `name`, `kind`, `category`, nullable `sizeBytes` (bytes), and nullable `modifiedAt` (RFC 3339 with timezone). Details add the root-to-parent `locationPath` (root ID is null), nullable `createdAt`, and nullable `folderStats` containing `folderCount` and `fileCount`. Non-null numeric values are JSON integers in 0..9,007,199,254,740,991.
+
+`drive_list_facet` serves the read-only recent/starred facets (M7-D02). Both
+facets reuse the drive page shape and card/list/detail/download surfaces.
+Facet cursor chains bind `sessionId + facet + filter + sort` independently of
+directory chains; a foreign or re-issued cursor returns `invalid_input` and the
+client reloads only the first page. `recent` is ordered by modification time
+descending; `starred` contains only starred entries. Facets never mirror or
+mutate remote state and real upstream support stays gated behind `P01`.
 
 A null next cursor marks the final page. Continuations bind to the issuing session and normalized query. Retry a transient failure with the same cursor. For an evicted reference or pagination limit, reissue the current query without a cursor. No Drive subscription is needed.
 

@@ -61,6 +61,7 @@ pub struct FakeShare {
     tree: Arc<Mutex<Tree>>,
     writes: AtomicUsize,
     lists: AtomicUsize,
+    resolves: AtomicUsize,
     save_sequence: AtomicUsize,
     pub entered: Notify,
     pub release: Notify,
@@ -127,6 +128,7 @@ impl FakeShare {
             tree,
             writes: AtomicUsize::new(0),
             lists: AtomicUsize::new(0),
+            resolves: AtomicUsize::new(0),
             save_sequence: AtomicUsize::new(0),
             entered: Notify::new(),
             release: Notify::new(),
@@ -138,6 +140,9 @@ impl FakeShare {
     }
     pub fn list_calls(&self) -> usize {
         self.lists.load(Relaxed)
+    }
+    pub fn resolve_calls(&self) -> usize {
+        self.resolves.load(Relaxed)
     }
 
     fn external(&self, code: &str, passcode: Option<&str>) -> Result<ResolveOutcome, DomainError> {
@@ -386,6 +391,7 @@ impl ShareRemote for FakeShare {
         code: &'a str,
         passcode: Option<&'a str>,
     ) -> ShareFuture<'a, ResolveOutcome> {
+        self.resolves.fetch_add(1, Relaxed);
         Box::pin(async move { self.external(code, passcode) })
     }
 

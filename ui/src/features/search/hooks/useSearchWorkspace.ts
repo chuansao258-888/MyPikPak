@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { SearchFilter, SearchIndexStatus, SearchPort } from "../types";
+
+export interface SearchWorkspaceQuery {
+  keyword: string;
+  filter: SearchFilter | null;
+  token: number;
+}
+
+interface UseSearchWorkspaceOptions {
+  activePage: string;
+  onNavigate: (page: "files" | "search" | "external") => void;
+  onOpenFolder: (folderId: string | null) => void;
+  searchPort?: SearchPort;
+  sessionId?: string;
+}
+
+export function useSearchWorkspace({
+  activePage,
+  onNavigate,
+  onOpenFolder,
+  searchPort,
+  sessionId,
+}: UseSearchWorkspaceOptions) {
+  const activeSessionIdRef = useRef<string | null>(sessionId ?? null);
+  activeSessionIdRef.current = sessionId ?? null;
+  const [searchDraft, setSearchDraft] = useState("");
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [indexStatus, setIndexStatus] = useState<SearchIndexStatus | null>(null);
+  const [searchFilter, setSearchFilter] = useState<SearchFilter | null>(null);
+  const [searchQuery, setSearchQuery] = useState<SearchWorkspaceQuery | null>(null);
+  const [shareCodeDialog, setShareCodeDialog] = useState<{ origin: HTMLElement | null } | null>(null);
+  const [externalShare, setExternalShare] = useState<{ code: string; passcode: string | null; token: number } | null>(null);
+  const [searchViewMode, setSearchViewMode] = useState<"grid" | "list">("grid");
+  const searchQueryToken = useRef(0);
+  const searchFieldRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSearchDraft("");
+    setOverlayOpen(false);
+    setSearchHistory([]);
+    setIndexStatus(null);
+    setSearchFilter(null);
+    setSearchQuery(null);
+    setShareCodeDialog(null);
+    setExternalShare(null);
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!searchPort || !sessionId) return;
+    const expected = sessionId;
+    void searchPort.indexStatus({ expectedSessionId: expected }).then((value) => {
+      if (activeSessionIdRef.current === expected) setIndexStatus(value);
+    }, () => undefined);
+    void searchPort.historyList({ expectedSessionId: expected }).then((keywords) => {
+      if (activeSessionIdRef.current === expected) setSearchHistory(keywords);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort, sessionId]);
+
+  useEffect(() => {
+    if (!searchPort) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchFieldRef.current?.focus();
+        setOverlayOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchPort]);
+
+  const refreshHistory = useCallback(() => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort || !expected) return;
+    void searchPort.historyList({ expectedSessionId: expected }).then((keywords) => {
+      if (activeSessionIdRef.current === expected) setSearchHistory(keywords);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const refreshIndexStatus = useCallback(() => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort || !expected) return;
+    void searchPort.indexStatus({ expectedSessionId: expected }).then((value) => {
+      if (activeSessionIdRef.current === expected) setIndexStatus(value);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const submitSearch = useCallback((keyword: string, filter: SearchFilter | null) => {
+    const trimmed = keyword.trim();
+    if (!trimmed) return;
+    searchQueryToken.current += 1;
+    setSearchQuery({ keyword: trimmed, filter, token: searchQueryToken.current });
+    setSearchDraft(trimmed);
+    setSearchFilter(filter);
+    setOverlayOpen(false);
+    onNavigate("search");
+  }, [onNavigate]);
+
+  const changeSearchFilter = useCallback((filter: SearchFilter | null) => {
+    setSearchFilter(filter);
+    setSearchQuery((current) => {
+      if (!current) return current;
+      searchQueryToken.current += 1;
+      return { ...current, filter, token: searchQueryToken.current };
+    });
+  }, []);
+
+  const clearSearchDraft = useCallback(() => {
+    setSearchDraft("");
+    setSearchFilter(null);
+    setSearchQuery(null);
+    if (activePage === "search") onNavigate("files");
+  }, [activePage, onNavigate]);
+
+  const runSearchHistoryRemove = useCallback((keyword: string) => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort || !expected) return;
+    void searchPort.historyRemove({ keyword, expectedSessionId: expected }).then((keywords) => {
+      if (activeSessionIdRef.current === expected) setSearchHistory(keywords);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const runSearchHistoryClear = useCallback(() => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort || !expected) return;
+    void searchPort.historyClear({ expectedSessionId: expected }).then((keywords) => {
+      if (activeSessionIdRef.current === expected) setSearchHistory(keywords);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const runSearchRebuild = useCallback(() => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort?.rebuild || !expected) return;
+    void searchPort.rebuild({ expectedSessionId: expected }).then((value) => {
+      if (activeSessionIdRef.current === expected) setIndexStatus(value);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const runSearchCancelRebuild = useCallback(() => {
+    const expected = activeSessionIdRef.current;
+    if (!searchPort || !expected) return;
+    void searchPort.cancelRebuild({ expectedSessionId: expected }).then((value) => {
+      if (activeSessionIdRef.current === expected) setIndexStatus(value);
+    }, () => undefined);
+  }, [activeSessionIdRef, searchPort]);
+
+  const openSearchFolder = useCallback((hit: { parentId: string | null }) => {
+    if (!hit.parentId) {
+      onOpenFolder(null);
+      onNavigate("files");
+      return;
+    }
+    onOpenFolder(hit.parentId);
+  }, [onNavigate, onOpenFolder]);
+
+  const closeExternalShare = useCallback(() => {
+    setExternalShare(null);
+    onNavigate("files");
+  }, [onNavigate]);
+
+  const openShareCode = useCallback((origin: HTMLElement) => {
+    setOverlayOpen(false);
+    setShareCodeDialog({ origin });
+  }, []);
+
+  const acceptShareCode = useCallback((code: string, passcode: string | null) => {
+    setShareCodeDialog(null);
+    searchQueryToken.current += 1;
+    setExternalShare({ code, passcode, token: searchQueryToken.current });
+    onNavigate("external");
+  }, [onNavigate]);
+
+  return {
+    acceptShareCode, changeSearchFilter, clearSearchDraft, closeExternalShare,
+    externalShare, indexStatus, openShareCode, openSearchFolder, overlayOpen,
+    refreshHistory, refreshIndexStatus, runSearchCancelRebuild, runSearchHistoryClear,
+    runSearchHistoryRemove, runSearchRebuild, searchDraft, searchFieldRef, searchFilter,
+    searchHistory, searchQuery, searchViewMode, setOverlayOpen, setSearchDraft,
+    setSearchViewMode, shareCodeDialog, setShareCodeDialog, submitSearch,
+  };
+}

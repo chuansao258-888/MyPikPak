@@ -34,6 +34,14 @@
       "implementedInModule": "M2"
     },
     {
+      "operationId": "drive.list.facet",
+      "capabilityFamily": "PK-DRIVE",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M7"
+    },
+    {
       "operationId": "drive.folder.create",
       "capabilityFamily": "PK-DRIVE",
       "surface": "UNDECIDED",

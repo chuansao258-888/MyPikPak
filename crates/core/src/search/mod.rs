@@ -1,0 +1,33 @@
+pub mod incremental;
+pub mod ports;
+pub mod repair;
+
+mod builder;
+mod fold;
+mod history;
+mod query;
+mod service;
+
+pub use fold::{escape_like_pattern, fold_name};
+pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
+pub use ports::{
+    ActiveGeneration, AllPage, ChildPage, GenerationRecord, GenerationState, IndexPatch,
+    IndexStatusRecord, IndexedChild, IndexedEntry, IndexedRow, ListedEntry, PatchOutcome,
+    SearchClock, SearchFuture, SearchIndexSource, SearchIndexStore, SearchRemote,
+};
+pub use service::SearchService;
+
+pub const QUERY_OPERATION: &str = "search.query";
+
+/// Registered bounded constants (M7-D01/D03 `实施前核验`, SIMP-02: each bound
+/// keeps one build pass finite and one page small).
+pub const SEARCH_PAGE_SIZE: u64 = 50;
+pub const SEARCH_HISTORY_LIMIT: usize = 20;
+pub const LIST_ALL_PAGE_SIZE: usize = 500;
+pub const INDEX_ENTRY_LIMIT: u64 = 200_000;
+pub const INDEX_DIRECTORY_LIMIT: u64 = 1_000;
+/// Full rebuild interval (L4, M7-R2/R3): 3 days in milliseconds.
+pub const FULL_REBUILD_AFTER_MS: i64 = 3 * 24 * 60 * 60 * 1000;
+pub const L3_THROTTLE_MS: i64 = 1_000;
+pub const L3_RETRY_DELAY_MS: u32 = 2_000;
+pub const L3_MAX_RETRIES: u8 = 10;

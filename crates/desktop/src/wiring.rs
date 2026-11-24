@@ -18,10 +18,11 @@ use mypikpak_core::{
         ports::{ArchiveRemote, CloudClock, CloudFuture, CloudRemote},
     },
     drive::{
-        COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, GET_OPERATION,
-        LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
+        COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, FACET_OPERATION,
+        GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
     },
     ledger::ports::SubmissionLedgerStore,
+    search::{SearchClock, SearchIndexSource, SearchIndexStore, SearchRemote, SearchService},
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     transfers::{
@@ -42,6 +43,7 @@ use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
     drive::{DriveScenario, FakeDrive},
+    search::{FakeSearchSource, SearchScenario},
     share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
     trash::{FakeTrash, TrashScenario},
@@ -67,6 +69,9 @@ use crate::{
 const CATALOG: &str = include_str!("../../../specs/providers/pikpak/catalog.json");
 pub const APP_IDENTIFIER: &str = "com.mypikpak.dev";
 
+#[path = "wiring/search.rs"]
+mod search_wiring;
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum StreamKind {
     Login(String),
@@ -76,6 +81,11 @@ pub enum StreamKind {
 }
 
 type StreamKey = (String, StreamKind);
+type PersistedStores = (
+    Arc<dyn TransferStore>,
+    Arc<dyn SubmissionLedgerStore>,
+    Arc<dyn SearchIndexStore>,
+);
 type StreamEntry = (u64, tauri::async_runtime::JoinHandle<()>);
 
 #[derive(Default)]
@@ -170,6 +180,54 @@ const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 const DATABASE_FILE: &str = "mypikpak.sqlite3";
 const STAGING_DIR: &str = "staging";
 
+pub struct SearchAssembly {
+    pub source: Option<Arc<dyn SearchIndexSource>>,
+    pub store: Option<Arc<dyn SearchIndexStore>>,
+    pub remote: Option<Arc<dyn SearchRemote>>,
+    pub clock: Arc<dyn SearchClock>,
+}
+
+impl SearchAssembly {
+    /// Test/assembly constructor: the clock seam adapts the monotonic host clock.
+    pub fn new(
+        source: Option<Arc<dyn SearchIndexSource>>,
+        store: Option<Arc<dyn SearchIndexStore>>,
+        remote: Option<Arc<dyn SearchRemote>>,
+    ) -> Self {
+        Self {
+            source,
+            store,
+            remote,
+            clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
+        }
+    }
+
+    fn disabled() -> Self {
+        Self {
+            source: None,
+            store: None,
+            remote: None,
+            clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
+        }
+    }
+}
+
+struct SearchClockAdapter(Arc<dyn Clock>);
+
+impl SearchClock for SearchClockAdapter {
+    fn now_ms(&self) -> i64 {
+        self.0.now_ms() as i64
+    }
+
+    fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        let deadline = self.0.now_ms() + u64::from(ms);
+        let waiting = self.0.sleep_until(deadline);
+        Box::pin(async move {
+            let _ = waiting.await;
+        })
+    }
+}
+
 pub struct TransferAssembly {
     pub remote: Option<Arc<dyn TransferRemote>>,
     pub store: Option<Arc<dyn TransferStore>>,
@@ -220,6 +278,7 @@ pub struct AppState {
     pub drive: Arc<DriveService>,
     pub trash: TrashService,
     pub share: Arc<ShareService>,
+    pub search: Arc<SearchService>,
     clipboard_fail_once: std::sync::atomic::AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
@@ -252,6 +311,7 @@ impl AppState {
             None,
             None,
             None,
+            SearchAssembly::disabled(),
         )
     }
 
@@ -285,6 +345,7 @@ impl AppState {
             None,
             None,
             None,
+            SearchAssembly::disabled(),
         )
     }
 
@@ -321,6 +382,7 @@ impl AppState {
             None,
             None,
             None,
+            SearchAssembly::disabled(),
         )
     }
 
@@ -346,6 +408,7 @@ impl AppState {
             None,
             None,
             None,
+            SearchAssembly::disabled(),
         )
     }
 
@@ -370,6 +433,7 @@ impl AppState {
             Some(uploads),
             None,
             None,
+            SearchAssembly::disabled(),
         )
     }
 
@@ -395,6 +459,32 @@ impl AppState {
             None,
             cloud,
             archive,
+            SearchAssembly::disabled(),
+        )
+    }
+
+    /// M7a assembly: drive facets plus the generation-based search service.
+    pub fn with_search_services(
+        instance: String,
+        store: Arc<dyn CredentialStore>,
+        drive: Arc<dyn DriveRemote>,
+        share: Option<Arc<dyn ShareRemote>>,
+        search: SearchAssembly,
+    ) -> Result<Self, CatalogError> {
+        Self::with_full_services(
+            instance,
+            Some(Arc::new(mypikpak_provider_fake::auth::FakeAuth::default())),
+            store,
+            true,
+            Some(drive),
+            TransferAssembly::disabled(),
+            None,
+            None,
+            share,
+            None,
+            None,
+            None,
+            search,
         )
     }
 
@@ -412,6 +502,7 @@ impl AppState {
         uploads: Option<DesktopUploads>,
         cloud: Option<Arc<dyn CloudRemote>>,
         archive: Option<Arc<dyn ArchiveRemote>>,
+        search: SearchAssembly,
     ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
@@ -420,6 +511,7 @@ impl AppState {
         if drive.is_some() {
             wired.extend([
                 (LIST_OPERATION, AdapterKind::Fake),
+                (FACET_OPERATION, AdapterKind::Fake),
                 (GET_OPERATION, AdapterKind::Fake),
                 (CREATE_FOLDER_OPERATION, AdapterKind::Fake),
                 (RENAME_OPERATION, AdapterKind::Fake),
@@ -473,6 +565,9 @@ impl AppState {
                 (ARCHIVE_STATUS_OPERATION, AdapterKind::Fake),
             ]);
         }
+        if search.remote.is_some() {
+            wired.push(("search.query", AdapterKind::Fake));
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -480,6 +575,15 @@ impl AppState {
             remote,
             store,
         ));
+        let search_service = Arc::new(SearchService::new(
+            capability.clone(),
+            session.clone(),
+            search.source,
+            search.store,
+            search.remote,
+            search.clock,
+        ));
+        let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
         let drive_service = Arc::new(DriveService::new(
             capability.clone(),
             session.clone(),
@@ -531,6 +635,7 @@ impl AppState {
         );
         Ok(Self {
             drive: drive_service,
+            search: search_service,
             trash: trash_service,
             share: share_service,
             clipboard_fail_once: std::sync::atomic::AtomicBool::new(false),
@@ -547,6 +652,20 @@ impl AppState {
             upload_sources,
             upload_picker: uploads.map(|upload| upload.picker),
         })
+    }
+
+    /// Replaces the placeholder search service with a wired assembly
+    /// (used by the release path where the store opens after construction).
+    pub fn with_search(mut self, search: SearchAssembly) -> Self {
+        self.search = Arc::new(SearchService::new(
+            self.capability.clone(),
+            self.session.clone(),
+            search.source,
+            search.store,
+            search.remote,
+            search.clock,
+        ));
+        self
     }
 
     pub fn capability_snapshot(&self) -> CapabilitySnapshotDto {
@@ -706,7 +825,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
             ));
             let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
             let stored = open_transfer_store(&data_dir);
-            AppState::with_transfers(
+            let state = AppState::with_transfers(
                 instance,
                 None,
                 credentials,
@@ -714,17 +833,23 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 None,
                 TransferAssembly {
                     remote: None,
-                    store: stored.as_ref().map(|(store, _)| store.clone()),
-                    ledger: stored.as_ref().map(|(_, ledger)| ledger.clone()),
+                    store: stored.as_ref().map(|(store, _, _)| store.clone()),
+                    ledger: stored.as_ref().map(|(_, ledger, _)| ledger.clone()),
                     fs: Arc::new(WindowsTransferFs::new(
                         data_dir.join(STAGING_DIR),
                         Arc::new(ShellRevealer),
                     )),
-                    clock,
+                    clock: clock.clone(),
                     picker: Arc::new(WindowsDirectoryPicker::new(app.handle().clone())),
                     default_directory: None,
                 },
-            )?
+            )?;
+            state.with_search(SearchAssembly {
+                source: None,
+                store: stored.map(|(_, _, search)| search),
+                remote: None,
+                clock: Arc::new(SearchClockAdapter(clock)),
+            })
         };
         #[cfg(not(windows))]
         let state = AppState::with_session(
@@ -776,9 +901,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
-fn open_transfer_store(
-    data_dir: &Path,
-) -> Option<(Arc<dyn TransferStore>, Arc<dyn SubmissionLedgerStore>)> {
+fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
     if std::fs::create_dir_all(data_dir).is_err() {
         diag::record("transfer.storage_open", "storage_failed", 0);
         return None;
@@ -788,7 +911,8 @@ fn open_transfer_store(
             let store = Arc::new(store);
             Some((
                 store.clone() as Arc<dyn TransferStore>,
-                store as Arc<dyn SubmissionLedgerStore>,
+                store.clone() as Arc<dyn SubmissionLedgerStore>,
+                store as Arc<dyn SearchIndexStore>,
             ))
         }
         Err(error) => {
@@ -834,6 +958,8 @@ fn development_state<R: Runtime>(
         "drive-name-conflict" => DriveScenario::WriteNameConflict,
         "drive-partial-fail" => DriveScenario::WritePartialFail,
         "drive-timeout-unknown" => DriveScenario::WriteTimeoutUnknown,
+        "facet-empty" => DriveScenario::FacetEmpty,
+        "facet-duplicate-cursor" => DriveScenario::FacetDuplicateCursor,
         _ => DriveScenario::Normal,
     };
     let transfer_scenario = match scenario.as_str() {
@@ -923,6 +1049,8 @@ fn development_state<R: Runtime>(
     let cloud_scenario = CloudScenario::parse(scenario.strip_prefix("cloud-").unwrap_or_default());
     let archive_scenario =
         ArchiveScenario::parse(scenario.strip_prefix("archive-").unwrap_or_default());
+    let search_scenario = SearchScenario::parse(&scenario);
+    let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
     let stored = open_transfer_store(data_dir);
     let state = AppState::with_full_services(
         instance,
@@ -932,8 +1060,8 @@ fn development_state<R: Runtime>(
         Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
         TransferAssembly {
             remote: Some(fake),
-            store: stored.as_ref().map(|(store, _)| store.clone()),
-            ledger: stored.as_ref().map(|(_, ledger)| ledger.clone()),
+            store: stored.as_ref().map(|(store, _, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -945,6 +1073,17 @@ fn development_state<R: Runtime>(
         uploads,
         Some(Arc::new(FakeCloud::new(cloud_scenario))),
         Some(Arc::new(FakeArchive::new(archive_scenario))),
+        SearchAssembly {
+            source: Some(Arc::new(FakeSearchSource::new(
+                search_scenario,
+                Some(search_clock.clone()),
+            ))),
+            store: stored.map(|(_, _, search)| search),
+            // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
+            // 装配也不注入 remote，普通搜索始终走本地已激活代。
+            remote: None,
+            clock: search_clock,
+        },
     )?;
     state
         .clipboard_fail_once

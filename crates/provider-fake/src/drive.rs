@@ -10,9 +10,9 @@ use std::{
 use mypikpak_core::drive::{DriveFuture, DriveRemote};
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage,
-        EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
-        MutationOutcome, RenameOutcome, SortDirection, SortField,
+        BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery,
+        DriveListQuery, DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
+        FolderCreateOutcome, FolderStats, MutationOutcome, RenameOutcome, SortDirection, SortField,
     },
     error::DomainError,
     session::AccountScope,
@@ -109,6 +109,8 @@ pub enum DriveScenario {
     WriteTimeoutLost,
     WriteLateResponse,
     WriteParentVanished,
+    FacetEmpty,
+    FacetDuplicateCursor,
 }
 
 pub struct WriteGate {
@@ -653,6 +655,70 @@ impl FakeDrive {
         })
     }
 
+    fn facet(&self, account: &str, query: &DriveFacetQuery) -> Result<DrivePage, DomainError> {
+        let mut entries: Vec<DriveEntry> = self
+            .tree
+            .lock()
+            .unwrap()
+            .get(account)
+            .map(|nodes| {
+                nodes
+                    .values()
+                    .filter(|node| match query.facet {
+                        DriveFacet::Recent => true,
+                        DriveFacet::Starred => node.entry.starred,
+                    })
+                    .map(|node| node.entry.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if self.scenario == DriveScenario::FacetEmpty {
+            entries.clear();
+        }
+        entries.retain(|entry| match query.filter_category {
+            FilterCategory::All => true,
+            FilterCategory::Folder => entry.kind == EntryKind::Folder,
+            FilterCategory::Video => entry.category == EntryCategory::Video,
+            FilterCategory::File => entry.kind == EntryKind::File,
+        });
+        // Facets are canonical time-ordered lists (M7-D02); the sort controls
+        // of the directory view do not re-order them.
+        let order = DriveListQuery {
+            parent_id: None,
+            cursor: None,
+            filter_category: query.filter_category,
+            sort_field: SortField::ModifiedAt,
+            sort_direction: SortDirection::Desc,
+            folders_first: false,
+        };
+        entries.sort_by(|a, b| compare_entries(a, b, &order));
+        let width = 8;
+        let offset = query
+            .cursor
+            .as_ref()
+            .map(|value| {
+                value
+                    .parse::<usize>()
+                    .map_err(|_| DomainError::DriveInvalidResponse)
+            })
+            .transpose()?
+            .unwrap_or(0);
+        let end = offset
+            .checked_add(width)
+            .ok_or(DomainError::DriveInvalidResponse)?;
+        let next = if end < entries.len() {
+            Some(end)
+        } else if offset > 0 && self.scenario == DriveScenario::FacetDuplicateCursor {
+            Some(offset)
+        } else {
+            None
+        };
+        Ok(DrivePage {
+            items: entries.into_iter().skip(offset).take(width).collect(),
+            next_cursor: next.map(|index| index.to_string()),
+        })
+    }
+
     fn detail(&self, account: &str, id: &EntryId) -> Result<DriveEntryDetail, DomainError> {
         let entry = self
             .entry(account, id.0.as_str())
@@ -736,6 +802,15 @@ impl DriveRemote for FakeDrive {
     ) -> DriveFuture<'a, DrivePage> {
         self.calls.fetch_add(1, Relaxed);
         Box::pin(async move { self.list(account, query) })
+    }
+
+    fn list_facet<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveFacetQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move { self.facet(account, query) })
     }
 
     fn get_entry<'a>(

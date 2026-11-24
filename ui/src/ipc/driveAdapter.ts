@@ -21,6 +21,8 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       ? (input) => callIpc(() => commands.driveMove(input)) : undefined,
     copyEntries: enabled("drive.entry.copy")
       ? (input) => callIpc(() => commands.driveCopy(input)) : undefined,
+    listFacet: enabled("drive.list.facet")
+      ? (input) => callIpc(() => commands.driveListFacet(input)) : undefined,
     reconcileMutation: (input) => callIpc(() => commands.driveReconcileMutation(input)),
   };
   return { drivePort, canListDrive: enabled("drive.list.children"), windowLabel: getCurrentWebviewWindow().label };

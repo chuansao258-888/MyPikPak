@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Button,
+  ContentHeader,
+  EmptyState,
+  FileList,
+  FilterChips,
+  Icon,
+  InlineNotice,
+  type CollectionEntry,
+  type CollectionViewMode,
+} from "../../components";
+import {
+  DriveDetails,
+  parseDrivePortError,
+  toCollectionEntry,
+  type DetailResult,
+  type DriveEntry,
+  type DrivePort,
+  type DrivePortError,
+} from "../files";
+import { zhCN } from "../../locales/zh-CN";
+import {
+  beginLoadMore,
+  beginRetryInitial,
+  beginSearch,
+  createSearchState,
+  highlightSegments,
+  isMatchingSearchRequest,
+  settleSearch,
+} from "./reducer";
+import type { SearchFilter, SearchHit, SearchIndexStatus, SearchPort, SearchRequest } from "./types";
+import "./search.css";
+
+const CHIP_ORDER: SearchFilter[] = ["starred", "audio", "image", "video", "folder", "shared", "uploaded"];
+const systemNow = () => new Date();
+
+export interface SearchResultsPageProps {
+  sessionId: string;
+  port: SearchPort;
+  drivePort: DrivePort;
+  query: { keyword: string; filter: SearchFilter | null; token: number };
+  indexStatus: SearchIndexStatus | null;
+  onRebuild(): void;
+  onCancelRebuild(): void;
+  onFilterChange(filter: SearchFilter | null): void;
+  onOpenFolder(hit: SearchHit): void;
+  onDownload?: (entries: DriveEntry[]) => void;
+  viewMode?: CollectionViewMode;
+  onChannelViewMode?(mode: CollectionViewMode): void;
+  now?: () => Date;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+}
+
+/** 80 · 搜索结果 / 104 · 搜索结果 · 列表 (M7-D03/M7-AC-06). */
+export function SearchResultsPage({
+  sessionId,
+  port,
+  drivePort,
+  query,
+  indexStatus,
+  onRebuild,
+  onCancelRebuild,
+  onFilterChange,
+  onOpenFolder,
+  onDownload,
+  viewMode = "grid",
+  onChannelViewMode,
+  now = systemNow,
+  onSessionChanged,
+}: SearchResultsPageProps) {
+  const [state, setState] = useState(() => createSearchState(sessionId));
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const portRef = useRef(port);
+  portRef.current = port;
+  const executedRef = useRef<string | null>(null);
+  const lastQueryToken = useRef(0);
+  const mounted = useRef(true);
+  const page = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const [details, setDetails] = useState<{
+    entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null;
+  } | null>(null);
+  const detailRequest = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  // New submitted query: epoch fence clears old pages, selection and cursors.
+  useEffect(() => {
+    if (lastQueryToken.current === query.token) return;
+    lastQueryToken.current = query.token;
+    executedRef.current = null;
+    setState((prev) => beginSearch(prev, { keyword: query.keyword, filter: query.filter }));
+  }, [query]);
+
+  const execute = useCallback((request: SearchRequest) => {
+    const key = `${request.epoch}|${request.kind}|${request.cursor ?? ""}`;
+    if (executedRef.current === key) return;
+    executedRef.current = key;
+    const applyOutcome = (outcome: { ok: true; data: unknown } | { ok: false; error: unknown }) => {
+      if (!mounted.current) return;
+      const settled = settleSearch(stateRef.current, request, outcome);
+      if (!isMatchingSearchRequest(stateRef.current, request)) return;
+      setState((prev) => settleSearch(prev, request, outcome).state);
+      if (settled.notifySessionChanged && settled.state.error) {
+        onSessionChanged(settled.state.error, sessionId);
+      }
+    };
+    portRef.current
+      .query({
+        keyword: request.keyword,
+        filter: request.filter,
+        cursor: request.cursor,
+        expectedSessionId: sessionId,
+      })
+      .then(
+        (data) => applyOutcome({ ok: true, data }),
+        (error) => applyOutcome({ ok: false, error }),
+      );
+  }, [onSessionChanged, sessionId]);
+
+  useEffect(() => {
+    const request = state.request;
+    if (!request || request.epoch < 1) return;
+    execute(request);
+  }, [state.request, execute]);
+
+  const handleLoadMore = useCallback(() => {
+    setState((prev) => beginLoadMore(prev));
+  }, []);
+
+  useEffect(() => {
+    if (state.paginationStatus !== "has_more") return;
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    const sentinel = tail.current;
+    if (!scroll || !sentinel) return;
+    const check = () => {
+      if (scroll.clientHeight > 0
+        && sentinel.getBoundingClientRect().top - scroll.getBoundingClientRect().bottom <= scroll.clientHeight) {
+        handleLoadMore();
+      }
+    };
+    check();
+    scroll.addEventListener("scroll", check, { passive: true });
+    return () => scroll.removeEventListener("scroll", check);
+  }, [state.paginationStatus, state.items.length, handleLoadMore]);
+
+  const toEntry = useCallback((hit: SearchHit): CollectionEntry => {
+    const asDriveEntry: DriveEntry = {
+      id: hit.id,
+      name: hit.name,
+      kind: hit.kind,
+      category: hit.category,
+      sizeBytes: hit.sizeBytes,
+      modifiedAt: hit.modifiedAt,
+      starred: hit.starred,
+    };
+    const currentTime = now();
+    return {
+      ...toCollectionEntry(asDriveEntry, currentTime),
+      secondaryLabel: hit.locationLabel,
+      highlight: highlightSegments(hit.name, hit.matchedRanges),
+    };
+  }, [now]);
+
+  const items = useMemo(() => state.items.map(toEntry), [state.items, toEntry]);
+  const selectedHits = state.items.filter((hit) => state.selectedIds.includes(hit.id));
+  const singleHit = selectedHits.length === 1 ? selectedHits[0] ?? null : null;
+
+  const openDetails = (hitId: string, anchor: HTMLElement) => {
+    if (!drivePort.getEntry) return;
+    const request = ++detailRequest.current;
+    const epoch = state.epoch;
+    setDetails({ entryId: hitId, anchor, epoch, result: null });
+    const current = () => mounted.current && detailRequest.current === request
+      && stateRef.current.epoch === epoch;
+    void drivePort.getEntry({ entryId: hitId, expectedSessionId: sessionId }).then((detail) => {
+      if (!current()) return;
+      if (!detail || detail.id !== hitId) {
+        setDetails({ entryId: hitId, anchor, epoch, result: { error: {
+          code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none",
+        } } });
+        return;
+      }
+      setDetails({ entryId: hitId, anchor, epoch, result: { data: detail } });
+    }, (raw: unknown) => {
+      if (!current()) return;
+      const error = parseDrivePortError(raw);
+      setDetails({ entryId: hitId, anchor, epoch, result: { error } });
+      if (error.code === "session_changed") onSessionChanged(error, sessionId);
+    });
+  };
+
+  const handleOpen = (entry: CollectionEntry) => {
+    const hit = state.items.find((item) => item.id === entry.id);
+    if (!hit) return;
+    if (hit.kind === "folder") {
+      onOpenFolder(hit);
+      return;
+    }
+    const anchor = page.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(hit.id)}"]`);
+    if (anchor && drivePort.getEntry) openDetails(hit.id, anchor);
+  };
+
+  const coverage = state.coverage;
+  const coverageLabel = coverage.source === "local"
+    ? coverage.completeness === "partial"
+      ? zhCN.search.coverageLocalPartial
+      : zhCN.search.coverageLocal
+    : coverage.source === "server"
+      ? zhCN.search.coverageServer
+      : null;
+  const indexUnusable = indexStatus !== null
+    && (indexStatus.phase === "not_built" || indexStatus.phase === "failed")
+    && coverage.source === "none";
+  const building = indexStatus?.phase === "building";
+
+  const chips = CHIP_ORDER.filter((chip) => (indexStatus?.supportedFilters ?? CHIP_ORDER).includes(chip));
+
+  return (
+    <div ref={page} className="mp-search-results">
+      <ContentHeader
+        breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
+        viewMode={viewMode}
+        selectedCount={state.selectedIds.length}
+        allSelected={false}
+        totalLoadedCount={items.length}
+        labels={{
+          title: zhCN.search.resultsTitle(state.keyword),
+          breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
+          collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel,
+          collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
+          gridViewLabel: zhCN.files.gridViewLabel,
+          listViewLabel: zhCN.files.listViewLabel,
+          selectionCountText: zhCN.files.selectionCountText,
+          toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
+        }}
+        onNavigateCrumb={() => undefined}
+        onChangeViewMode={(mode) => onChannelViewMode?.(mode)}
+        onToggleSelectAll={() => undefined}
+      />
+      <div className="mp-search-results-meta">
+        {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={coverage.completeness}>{coverageLabel}</span> : null}
+        {building ? (
+          <span className="mp-search-index-building">
+            {zhCN.search.indexBuilding(indexStatus?.scannedDirectories ?? 0, indexStatus?.indexedEntries ?? 0)}
+            <Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>
+          </span>
+        ) : null}
+      </div>
+      <FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
+        <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
+          onClick={() => onFilterChange(null)}>
+          {zhCN.search.filterAll}
+        </button>
+        {chips.map((chip) => (
+          <button type="button" key={chip} className="mp-filter-chip mp-press" aria-pressed={state.filter === chip}
+            onClick={() => onFilterChange(state.filter === chip ? null : chip)}>
+            {zhCN.search.filters[chip]}
+          </button>
+        ))}
+      </FilterChips>
+
+      {indexUnusable ? (
+        <EmptyState
+          icon="clock"
+          title={zhCN.search.indexNotBuiltTitle}
+          description={zhCN.search.indexNotBuiltDesc}
+          action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.rebuild}</span></Button>}
+        />
+      ) : state.loadStatus === "loading" ? (
+        <EmptyState icon="clock" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />
+      ) : state.loadStatus === "error" ? (
+        <EmptyState
+          icon="alert"
+          title={zhCN.search.resultsErrorTitle}
+          description={zhCN.search.resultsErrorDesc}
+          action={state.error?.retry === "manual" ? (
+            <Button variant="primary" onClick={() => setState((prev) => beginRetryInitial(prev))}>
+              <Icon name="retry" size={16} />
+              <span>{zhCN.files.retryLoad}</span>
+            </Button>
+          ) : undefined}
+        />
+      ) : state.loadStatus === "empty" ? (
+        <EmptyState icon="folder" title={zhCN.search.resultsEmptyTitle} description={zhCN.search.resultsEmptyDesc} />
+      ) : (
+        <>
+          <FileList
+            items={items}
+            selectedIds={state.selectedIds}
+            viewMode={viewMode}
+            labels={{
+              collectionAriaLabel: zhCN.files.collectionAriaLabel,
+              colName: zhCN.files.colName,
+              colSize: zhCN.files.colSize,
+              colModified: zhCN.files.colModified,
+              folderKindLabel: zhCN.folderKindLabel,
+              starredLabel: zhCN.files.starredLabel,
+            }}
+            onSelect={(entryId, additive) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
+              ? prev
+              : {
+                ...prev,
+                selectedIds: additive
+                  ? (prev.selectedIds.includes(entryId)
+                    ? prev.selectedIds.filter((id) => id !== entryId)
+                    : [...prev.selectedIds, entryId])
+                  : [entryId],
+              })}
+            onOpen={handleOpen}
+            onTailFocus={handleLoadMore}
+          />
+          <div ref={tail} data-pagination-status={state.paginationStatus}>
+            {state.paginationStatus === "loading_more" ? <p className="mp-loading-tail">{zhCN.files.loadingMore}</p> : null}
+            {state.error && ["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus) ? (
+              <InlineNotice
+                tone={state.paginationStatus === "stopped_duplicate_cursor" ? "warning" : "error"}
+                message={zhCN.search.appendFailed}
+                action={state.paginationStatus === "reload_required" ? (
+                  <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginRetryInitial(prev))}>
+                    {zhCN.files.reloadInitial}
+                  </Button>
+                ) : state.paginationStatus === "append_error" && state.error.retry === "manual" ? (
+                  <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginLoadMore(prev, true))}>
+                    {zhCN.files.retryAppend}
+                  </Button>
+                ) : undefined}
+              />
+            ) : null}
+          </div>
+        </>
+      )}
+
+      {/* Selection actions: results reuse existing details/download capability only. */}
+      {singleHit ? (
+        <div className="mp-search-result-actions" role="toolbar" aria-label={zhCN.search.resultActionsAriaLabel}>
+          {singleHit.kind === "file" && drivePort.getEntry ? (
+            <Button variant="secondary" size="sm" onClick={(event) => openDetails(singleHit.id, event.currentTarget)}>
+              <Icon name="doc" size={16} />
+              <span>{zhCN.files.details}</span>
+            </Button>
+          ) : null}
+          {onDownload ? (
+            <Button variant="secondary" size="sm" onClick={() => onDownload([
+              {
+                id: singleHit.id, name: singleHit.name, kind: singleHit.kind, category: singleHit.category,
+                sizeBytes: singleHit.sizeBytes, modifiedAt: singleHit.modifiedAt, starred: singleHit.starred,
+              },
+            ])}>
+              <Icon name="download" size={16} />
+              <span>{zhCN.files.download}</span>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {details ? (
+        <DriveDetails
+          result={details.result}
+          now={now}
+          close={() => { detailRequest.current += 1; setDetails(null); }}
+          retry={() => openDetails(details.entryId, details.anchor)}
+          navigate={() => {
+            const hit = state.items.find((item) => item.id === details.entryId);
+            setDetails(null);
+            if (hit) onOpenFolder(hit);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

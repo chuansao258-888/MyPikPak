@@ -61,6 +61,14 @@ fn main() {
             "archive_issue_operation_id",
             "archive_start_extract",
             "archive_get_status",
+            "drive_list_facet",
+            "search_query",
+            "search_history_list",
+            "search_history_remove",
+            "search_history_clear",
+            "search_index_status",
+            "search_rebuild",
+            "search_cancel_rebuild",
         ]),
     ))
     .expect("build desktop resources and command permissions");

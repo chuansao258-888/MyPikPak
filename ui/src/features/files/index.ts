@@ -1,5 +1,6 @@
 export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
 export { NameDialog, type NameDialogProps } from "./NameDialog";
+export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { validateEntryName } from "./names";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export {
@@ -8,6 +9,7 @@ export {
   beginLoadMore,
   beginRetryInitial,
   createInitialFilesState,
+  facetTitle,
   isMatchingRequestScope,
   parseDriveListOutput,
   parseDrivePortError,
@@ -21,6 +23,8 @@ export {
 } from "./reducer";
 export type {
   BatchItemResult,
+  DriveFacet,
+  DriveListFacetInput,
   DriveBatchInput,
   DriveBatchResult,
   DriveCategory,

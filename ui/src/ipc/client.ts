@@ -17,7 +17,7 @@ export function normalizeIpcError(value: unknown): IpcError_Serialize {
     return { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
   }
   if (typeof value === "string" &&
-      /^(?:invalid args `input` for command `(?:(?:drive|trash|transfer|share|cloud|archive)_[\w.-]+)`:|command (?:(?:drive|trash|transfer|share|cloud|archive)_[\w.-]+) missing required key input$)/.test(value)) {
+      /^(?:invalid args `input` for command `(?:(?:drive|trash|transfer|share|cloud|archive|search)_[\w.-]+)`:|command (?:(?:drive|trash|transfer|share|cloud|archive|search)_[\w.-]+) missing required key input$)/.test(value)) {
     return { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
   }
   return { code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" };

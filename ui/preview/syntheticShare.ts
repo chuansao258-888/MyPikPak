@@ -24,8 +24,8 @@ export function createSyntheticShare(mode: string) {
   let saveAttempts = 0;
   let appendAttempts = 0;
   let revokeAttempts = 0;
-  const calls: { create: string[]; copy: number; save: { requestId: string; itemIds: string[] }[]; reconcile: number; list: number } =
-    { create: [], copy: 0, save: [], reconcile: 0, list: 0 };
+  const calls: { create: string[]; copy: number; save: { requestId: string; itemIds: string[] }[]; reconcile: number; list: number; resolve: number } =
+    { create: [], copy: 0, save: [], reconcile: 0, list: 0, resolve: 0 };
   let reconciliation: ReconcileResult = { status: "unresolved", results: [] };
   const failUnknown = () => ({ code: "outcome_unknown", messageKey: "share.mutation_unknown", retry: "reconcile", operationId: "share-preview:1" });
   const invalidConfirmation = () => ({ code: "confirmation_invalidated", messageKey: "share.confirmation_invalidated", retry: "none" });
@@ -93,6 +93,7 @@ export function createSyntheticShare(mode: string) {
     },
     async reconcile() { calls.reconcile += 1; return reconciliation; },
     async resolve({ passcode }) {
+      calls.resolve += 1;
       if (mode === "expired" || mode === "revoked" || mode === "not_found") return { status: "unavailable", reason: mode };
       if (mode === "passcode") {
         if (!passcode) return { status: "passcode_required" };

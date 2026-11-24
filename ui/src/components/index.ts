@@ -16,6 +16,7 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { FileCard, type CollectionEntry, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
 export { FileRow, type FileRowProps } from "./FileRow";
+export { FilterChips } from "./FilterChips";
 export {
   FolderPickerDialog,
   type FolderPickerDialogProps,

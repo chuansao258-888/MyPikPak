@@ -3,6 +3,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { DEFAULT_QUERY } from "./types";
 import type {
   DriveCategory,
+  DriveFacet,
   DriveEntryDetail,
   DriveQueryOptions,
   DriveEntry,
@@ -153,10 +154,11 @@ function dedupeEntries(existing: readonly DriveEntry[], incoming: readonly Drive
   return result;
 }
 
-export function createInitialFilesState(sessionId: string): FilesState {
+export function createInitialFilesState(sessionId: string, facet: DriveFacet | null = null): FilesState {
   const scope: RequestScope = {
     sessionId,
     parentId: null,
+    facet,
     epoch: 1,
     cursor: undefined,
     kind: "initial",
@@ -165,7 +167,8 @@ export function createInitialFilesState(sessionId: string): FilesState {
   return {
     sessionId,
     parentId: null,
-    breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+    facet,
+    breadcrumbs: facet ? [{ id: null, name: facetTitle(facet) }] : [{ id: null, name: zhCN.files.rootAncestor }],
     viewMode: "grid",
     query: DEFAULT_QUERY,
     collectionEpoch: 1,
@@ -181,11 +184,16 @@ export function createInitialFilesState(sessionId: string): FilesState {
   };
 }
 
+export function facetTitle(facet: DriveFacet): string {
+  return facet === "recent" ? zhCN.shell.navRecent : zhCN.shell.navStarred;
+}
+
 export function isMatchingRequestScope(state: FilesState, scope: RequestScope): boolean {
   return (
     state.inFlight !== null &&
     state.sessionId === scope.sessionId &&
     state.parentId === scope.parentId &&
+    (state.facet ?? null) === (scope.facet ?? null) &&
     state.requestEpoch === scope.epoch &&
     state.inFlight.cursor === scope.cursor &&
     state.inFlight.kind === scope.kind
@@ -215,6 +223,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
   const scope: RequestScope = {
     sessionId: state.sessionId,
     parentId: state.parentId,
+    facet: state.facet,
     epoch: nextEpoch,
     cursor: undefined,
     kind: "initial",
@@ -262,6 +271,7 @@ export function beginLoadMore(state: FilesState, retry = false): FilesState {
   const scope: RequestScope = {
     sessionId: state.sessionId,
     parentId: state.parentId,
+    facet: state.facet,
     epoch: nextEpoch,
     cursor,
     kind: "append",

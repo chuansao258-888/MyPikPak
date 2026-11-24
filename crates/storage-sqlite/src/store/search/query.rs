@@ -1,0 +1,324 @@
+use rusqlite::params;
+
+use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow};
+use mypikpak_domain::{error::DomainError, search::SearchFilter};
+
+use crate::store::{SqliteTransferStore, category_from};
+
+use super::{
+    labels::resolve_location_labels,
+    rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
+};
+
+pub const FTS_CANDIDATE_LIMIT: usize = 5_000;
+
+struct RawEntryRow {
+    entry_id: String,
+    parent_id: Option<String>,
+    display_name: String,
+    folded_name: String,
+    entry_kind: String,
+    category: String,
+    size_bytes: Option<i64>,
+    modified_at_ms: Option<i64>,
+    starred: i64,
+}
+
+fn fts_phrase(folded_keyword: &str) -> String {
+    format!("\"{}\"", folded_keyword.replace('"', "\"\""))
+}
+
+fn fetch_fts_candidates(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    folded_keyword: &str,
+) -> Result<Vec<i64>, DomainError> {
+    let phrase = fts_phrase(folded_keyword);
+    let mut statement = conn
+        .prepare(
+            "SELECT e.rowid
+             FROM search_index_fts f
+             JOIN search_index_entries e ON e.rowid = f.rowid
+             WHERE f.search_index_fts MATCH ?1
+               AND e.account_scope = ?2
+               AND e.generation = ?3
+             LIMIT ?4",
+        )
+        .map_err(|_| storage_error())?;
+    let rows = statement
+        .query_map(
+            params![
+                phrase,
+                account,
+                generation,
+                (FTS_CANDIDATE_LIMIT + 1) as i64
+            ],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|_| storage_error())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|_| storage_error())
+}
+
+fn build_query_sql(
+    candidate_rowids: Option<&[i64]>,
+    filter: Option<SearchFilter>,
+    has_after: bool,
+) -> String {
+    let rowid_clause = match candidate_rowids {
+        Some(rowids) => {
+            let joined = rowids
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("AND rowid IN ({joined})")
+        }
+        None => String::new(),
+    };
+    let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
+    let (after_clause, limit_param) = if has_after {
+        (
+            "AND COALESCE(modified_at, -1) <= ?4 AND (COALESCE(modified_at, -1) < ?4 OR (COALESCE(modified_at, -1) = ?4 AND entry_id > ?5))",
+            "?6",
+        )
+    } else {
+        ("", "?4")
+    };
+    format!(
+        "SELECT {ROW_COLUMNS} FROM search_index_entries
+         WHERE account_scope = ?1 AND generation = ?2
+           {rowid_clause}
+           AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
+           {filter_sql}
+           {after_clause}
+         ORDER BY COALESCE(modified_at, -1) DESC, entry_id ASC
+         LIMIT {limit_param}"
+    )
+}
+
+fn execute_page_query(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    account: &str,
+    generation: i64,
+    escaped_pattern: &str,
+    after: Option<(i64, &str)>,
+    limit: i64,
+) -> Result<Vec<RawEntryRow>, DomainError> {
+    let mut statement = conn.prepare(sql).map_err(|_| storage_error())?;
+    let map_row = |row: &rusqlite::Row<'_>| {
+        Ok(RawEntryRow {
+            entry_id: row.get(0)?,
+            parent_id: row.get(1)?,
+            display_name: row.get(2)?,
+            folded_name: row.get(3)?,
+            entry_kind: row.get(4)?,
+            category: row.get(5)?,
+            size_bytes: row.get(6)?,
+            modified_at_ms: row.get(7)?,
+            starred: row.get(8)?,
+        })
+    };
+    let rows = match after {
+        Some((after_time, after_id)) => statement.query_map(
+            params![
+                account,
+                generation,
+                escaped_pattern,
+                after_time,
+                after_id,
+                limit
+            ],
+            map_row,
+        ),
+        None => statement.query_map(
+            params![account, generation, escaped_pattern, limit],
+            map_row,
+        ),
+    }
+    .map_err(|_| storage_error())?;
+
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|_| storage_error())
+}
+
+impl SqliteTransferStore {
+    fn search_query_page(
+        conn: &rusqlite::Connection,
+        account: &str,
+        generation: i64,
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let limit = i64::try_from(limit).map_err(|_| storage_error())?;
+        let escaped_pattern = escape_like_pattern(folded_keyword);
+
+        let candidate_rowids = if folded_keyword.chars().count() >= 3 {
+            let candidates = fetch_fts_candidates(conn, account, generation, folded_keyword)?;
+            if candidates.is_empty() {
+                return Ok(Vec::new());
+            }
+            if candidates.len() <= FTS_CANDIDATE_LIMIT {
+                Some(candidates)
+            } else {
+                // Dense keyword (> 5000 candidates): fall back to ordered scan.
+                None
+            }
+        } else {
+            None
+        };
+
+        let sql = build_query_sql(candidate_rowids.as_deref(), filter, after.is_some());
+        let raw_rows = execute_page_query(
+            conn,
+            &sql,
+            account,
+            generation,
+            &escaped_pattern,
+            after,
+            limit,
+        )?;
+
+        let parent_ids: Vec<Option<String>> =
+            raw_rows.iter().map(|row| row.parent_id.clone()).collect();
+        let labels = resolve_location_labels(conn, account, generation, &parent_ids)?;
+
+        let mut out = Vec::with_capacity(raw_rows.len());
+        for (raw, location_label) in raw_rows.into_iter().zip(labels) {
+            out.push(IndexedRow {
+                entry_id: raw.entry_id,
+                parent_id: raw.parent_id,
+                display_name: raw.display_name,
+                folded_name: raw.folded_name,
+                entry_kind: kind_from(&raw.entry_kind)?,
+                category: category_from(&raw.category).map_err(|_| storage_error())?,
+                size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
+                modified_at_ms: raw.modified_at_ms,
+                starred: raw.starred != 0,
+                location_label,
+            });
+        }
+        Ok(out)
+    }
+
+    pub(super) fn store_query_page(
+        &self,
+        account: &str,
+        generation: i64,
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let account = account.to_owned();
+        let folded = folded_keyword.to_owned();
+        let after = after.map(|(time, id)| (time, id.to_owned()));
+        self.call_search(move |conn| {
+            Self::search_query_page(
+                conn,
+                &account,
+                generation,
+                &folded,
+                filter,
+                after.as_ref().map(|(time, id)| (*time, id.as_str())),
+                limit,
+            )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, params};
+
+    use crate::migrations;
+
+    use super::build_query_sql;
+
+    #[test]
+    fn explain_real_build_query_sql_uses_sort_index_range_for_cursor() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope, generation, state, coverage, started_at)
+             VALUES ('acc', 1, 'active', 'complete', 1)",
+            [],
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO search_index_entries(account_scope, generation, entry_id,
+                       parent_id, display_name, folded_name, entry_kind, category, modified_at)
+                     VALUES ('acc', 1, ?1, NULL, ?2, ?2, 'file', 'doc', ?3)",
+                )
+                .unwrap();
+            for i in 0..50_000i64 {
+                stmt.execute(params![format!("id-{i:05}"), format!("ab-item-{i:05}"), i])
+                    .unwrap();
+            }
+            drop(stmt);
+            tx.commit().unwrap();
+        }
+        conn.execute_batch("ANALYZE;").unwrap();
+
+        let first_page_sql = format!("EXPLAIN QUERY PLAN {}", build_query_sql(None, None, false));
+        let first_details: Vec<String> = conn
+            .prepare(&first_page_sql)
+            .unwrap()
+            .query_map(params!["acc", 1i64, "ab", 50i64], |row| {
+                row.get::<_, String>(3)
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let first_joined = first_details.join(" | ");
+        assert!(
+            first_joined.contains("idx_search_entries_sort"),
+            "expected idx_search_entries_sort in first page plan, got: {first_joined}"
+        );
+        assert!(
+            !first_joined
+                .to_ascii_uppercase()
+                .contains("TEMP B-TREE FOR ORDER BY"),
+            "unexpected temp B-tree for ORDER BY: {first_joined}"
+        );
+
+        let cursor_sql = format!("EXPLAIN QUERY PLAN {}", build_query_sql(None, None, true));
+        let cursor_details: Vec<String> = conn
+            .prepare(&cursor_sql)
+            .unwrap()
+            .query_map(
+                params!["acc", 1i64, "ab", 25_000i64, "id-25000", 50i64],
+                |row| row.get::<_, String>(3),
+            )
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let cursor_joined = cursor_details.join(" | ");
+        assert!(
+            cursor_joined.contains("idx_search_entries_sort"),
+            "expected idx_search_entries_sort in cursor plan, got: {cursor_joined}"
+        );
+        assert!(
+            !cursor_joined
+                .to_ascii_uppercase()
+                .contains("TEMP B-TREE FOR ORDER BY"),
+            "unexpected temp B-tree for ORDER BY in cursor plan: {cursor_joined}"
+        );
+        // M7A-IR-06: the redundant `COALESCE(modified_at, -1) <= ?4` bound gives
+        // SQLite a range constraint on the sort index (`>?` in DESC index order).
+        assert!(
+            cursor_joined
+                .contains("idx_search_entries_sort (account_scope=? AND generation=? AND <expr>")
+                || cursor_joined.contains("<?")
+                || cursor_joined.contains(">?"),
+            "expected range constraint on idx_search_entries_sort, got: {cursor_joined}"
+        );
+    }
+}

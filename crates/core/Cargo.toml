@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 mypikpak-domain.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "time", "macros"] }

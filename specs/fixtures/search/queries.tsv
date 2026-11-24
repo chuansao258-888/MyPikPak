@@ -1,0 +1,10 @@
+# keyword<TAB>expected-entry-ids(comma, newest-first)<TAB>note
+%	s-file-percent,s-deep-percent	s-percent-literal
+100%	s-file-percent	s-percent-full
+a_b	s-file-underscore	s-underscore-literal
+c\d	s-file-backslash	s-backslash-literal
+coastal	s-file-latin	s-folded-latin
+COASTAL	s-file-latin	s-folded-upper
+海边	s-sea-video	s-cjk
+海	s-sea-photo,s-sea-video,s-audio-track	s-cjk-multi
+不存在内容		s-no-match

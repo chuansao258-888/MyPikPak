@@ -1,6 +1,8 @@
 {
   "identifier": "workspace",
-  "windows": ["workspace"],
+  "windows": [
+    "workspace"
+  ],
   "permissions": [
     "allow-capability-get",
     "allow-drive-list",
@@ -59,6 +61,14 @@
     "allow-archive-list-entries",
     "allow-archive-issue-operation-id",
     "allow-archive-start-extract",
-    "allow-archive-get-status"
+    "allow-archive-get-status",
+    "allow-drive-list-facet",
+    "allow-search-query",
+    "allow-search-history-list",
+    "allow-search-history-remove",
+    "allow-search-history-clear",
+    "allow-search-index-status",
+    "allow-search-rebuild",
+    "allow-search-cancel-rebuild"
   ]
 }

@@ -1,0 +1,66 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, searchState?: string) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const state = searchState ? `&searchState=${searchState}` : "";
+  await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+}
+
+const nav = (page: Page) => page.getByRole("navigation", { name: "主导航" });
+
+test("sidebar facets load through listFacet, paginate and share the browse surfaces", async ({ page }) => {
+  await signIn(page);
+  await nav(page).getByRole("button", { name: "最近添加" }).click();
+  await expect(page.getByRole("heading", { name: "最近添加" })).toBeVisible();
+  const firstPage = page.getByRole("listbox", { name: "文件与文件夹列表" });
+  // FE-D10 continuation: the tail sentinel keeps loading until the facet is exhausted.
+  await expect(page.locator("[data-pagination-status]")).toHaveAttribute("data-pagination-status", "exhausted");
+  await expect(firstPage.getByRole("option")).toHaveCount(32);
+  // Detail overlay works inside facets (shared browse surface).
+  await firstPage.getByRole("option", { name: /海边日记/ }).click();
+  await page.getByRole("button", { name: "详细信息" }).click();
+  await expect(page.getByRole("dialog", { name: "详细信息" })).toBeVisible();
+});
+
+test("un-starring inside 已加星标 removes the row immediately", async ({ page }) => {
+  await signIn(page);
+  await nav(page).getByRole("button", { name: "已加星标" }).click();
+  const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
+  await expect(list.getByRole("option", { name: /拍摄清单/ })).toBeVisible();
+  await list.getByRole("option", { name: /拍摄清单/ }).click();
+  await page.getByRole("button", { name: "取消星标" }).click();
+  await expect(list.getByRole("option", { name: /拍摄清单/ })).toHaveCount(0);
+});
+
+test("a folder inside a facet routes into the all-files directory with breadcrumbs", async ({ page }) => {
+  await signIn(page);
+  await nav(page).getByRole("button", { name: "最近添加" }).click();
+  const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
+  const folder = list.getByRole("option", { name: /旅行照片/ });
+  await expect(folder).toBeVisible();
+  await folder.dblclick();
+  // M7-D02: folder browsing always lands in the all-files directory view.
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "全部文件" })).toHaveAttribute("aria-current", "page");
+  const crumbs = page.getByRole("navigation", { name: "目录路径" });
+  await expect(crumbs.getByRole("button", { name: "全部文件" })).toBeVisible();
+  await crumbs.getByRole("button", { name: "全部文件" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+});
+
+test("the shared M-04 indicator serves facet navigation (single plate, no duplicate)", async ({ page }) => {
+  await signIn(page);
+  const indicator = nav(page).locator(".mp-nav-indicator");
+  await expect(indicator).toHaveCount(1);
+  const before = await indicator.evaluate((element) => element.style.transform);
+  await nav(page).getByRole("button", { name: "已加星标" }).click();
+  await expect(page.getByRole("heading", { name: "已加星标" })).toBeVisible();
+  await expect(async () => {
+    const after = await indicator.evaluate((element) => element.style.transform);
+    expect(after).not.toBe(before);
+  }).toPass();
+  await expect(indicator).toHaveCount(1);
+});

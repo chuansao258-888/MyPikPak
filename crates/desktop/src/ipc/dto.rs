@@ -10,11 +10,15 @@ use mypikpak_domain::capability::{
     CapabilityFamily, CatalogOperation, EvidenceLevel, Module, OperationId, Status, Surface,
 };
 use mypikpak_domain::drive::{
-    BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage,
-    EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
-    MutationOutcome, RenameOutcome, SortDirection, SortField,
+    BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery,
+    DriveListQuery, DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
+    FolderCreateOutcome, FolderStats, MutationOutcome, RenameOutcome, SortDirection, SortField,
 };
 use mypikpak_domain::error::DomainError;
+use mypikpak_domain::search::{
+    CoverageCompleteness, CoverageReason, CoverageSource, SearchFilter, SearchHit,
+    SearchIndexPhase, SearchIndexState,
+};
 use mypikpak_domain::session::{AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot};
 use mypikpak_domain::share::{
     CreatedShare, ExternalUnavailableReason, ResolveOutcome, ShareExpiration, ShareListPage,
@@ -1108,24 +1112,7 @@ impl TryFrom<EmptyResult> for TrashEmptyResultDto {
 
 fn rfc3339_utc(ms: u64) -> Result<String, DomainError> {
     let ms = safe_integer(ms)?;
-    let secs = ms / 1000;
-    let days = (secs / 86_400) as i64;
-    let rem = secs % 86_400;
-    let (hour, minute, second) = (rem / 3600, (rem % 3600) / 60, rem % 60);
-    // Civil-from-days (Howard Hinnant): proleptic Gregorian, epoch 1970-01-01.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    Ok(format!(
-        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z",
-        ms % 1000
-    ))
+    Ok(mypikpak_domain::time::format_rfc3339_utc_ms(ms as i64))
 }
 
 #[derive(Deserialize, Type)]
@@ -2247,4 +2234,189 @@ pub struct ArchiveExtractStatusDto {
     pub completed_count: u32,
     pub total_count: u32,
     pub extract_id: Option<String>,
+}
+
+// ===== M7a: facets, search index, queries and history =====
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveListFacetInputDto {
+    pub facet: DriveFacet,
+    #[serde(default)]
+    filter_category: Option<FilterCategory>,
+    #[serde(default)]
+    sort_field: Option<SortField>,
+    #[serde(default)]
+    sort_direction: Option<SortDirection>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub expected_session_id: String,
+}
+
+impl From<DriveListFacetInputDto> for DriveFacetQuery {
+    fn from(value: DriveListFacetInputDto) -> Self {
+        Self {
+            facet: value.facet,
+            filter_category: value.filter_category.unwrap_or_default(),
+            sort_field: value.sort_field.unwrap_or_default(),
+            sort_direction: value.sort_direction.unwrap_or_default(),
+            cursor: value.cursor,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchQueryInputDto {
+    pub keyword: String,
+    #[serde(default)]
+    pub filter: Option<SearchFilter>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchHistoryRemoveInputDto {
+    pub keyword: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchSessionInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCoverageDto {
+    pub source: CoverageSource,
+    pub completeness: CoverageCompleteness,
+    pub reason: Option<CoverageReason>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+struct TextRangeDto {
+    #[specta(type = Number)]
+    start: u32,
+    #[specta(type = Number)]
+    end: u32,
+}
+
+impl From<mypikpak_domain::search::TextRange> for TextRangeDto {
+    fn from(value: mypikpak_domain::search::TextRange) -> Self {
+        Self {
+            start: value.start,
+            end: value.end,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHitDto {
+    id: String,
+    name: String,
+    kind: EntryKind,
+    category: EntryCategory,
+    #[specta(type = Option<Number>)]
+    size_bytes: Option<u64>,
+    modified_at: Option<String>,
+    starred: bool,
+    parent_id: Option<String>,
+    location_label: String,
+    matched_ranges: Vec<TextRangeDto>,
+}
+
+impl TryFrom<SearchHit> for SearchHitDto {
+    type Error = DomainError;
+
+    fn try_from(hit: SearchHit) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: hit.entry.id,
+            name: hit.entry.name,
+            kind: hit.entry.kind,
+            category: hit.entry.category,
+            size_bytes: hit.entry.size_bytes.map(safe_integer).transpose()?,
+            modified_at: hit.entry.modified_at,
+            starred: hit.entry.starred,
+            parent_id: hit.parent_id,
+            location_label: hit.location_label,
+            matched_ranges: hit
+                .matched_ranges
+                .into_iter()
+                .map(TextRangeDto::from)
+                .collect(),
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPageDto {
+    items: Vec<SearchHitDto>,
+    next_cursor: Option<String>,
+    coverage: SearchCoverageDto,
+}
+
+impl TryFrom<mypikpak_domain::search::SearchPage> for SearchPageDto {
+    type Error = DomainError;
+
+    fn try_from(page: mypikpak_domain::search::SearchPage) -> Result<Self, Self::Error> {
+        Ok(Self {
+            items: page
+                .hits
+                .into_iter()
+                .map(SearchHitDto::try_from)
+                .collect::<Result<_, _>>()?,
+            next_cursor: page.next_cursor,
+            coverage: SearchCoverageDto {
+                source: page.coverage.source,
+                completeness: page.coverage.completeness,
+                reason: page.coverage.reason,
+            },
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchIndexStatusDto {
+    phase: SearchIndexPhase,
+    #[specta(type = Option<Number>)]
+    generation: Option<i64>,
+    coverage: SearchCoverageDto,
+    #[specta(type = Number)]
+    scanned_directories: u64,
+    #[specta(type = Number)]
+    indexed_entries: u64,
+    supported_filters: Vec<SearchFilter>,
+    last_error: Option<String>,
+}
+
+impl From<SearchIndexState> for SearchIndexStatusDto {
+    fn from(state: SearchIndexState) -> Self {
+        Self {
+            phase: state.phase,
+            generation: state.generation,
+            coverage: SearchCoverageDto {
+                source: state.coverage.source,
+                completeness: state.coverage.completeness,
+                reason: state.coverage.reason,
+            },
+            scanned_directories: state.scanned_directories,
+            indexed_entries: state.indexed_entries,
+            supported_filters: state.supported_filters,
+            last_error: state.last_error,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchKeywordsDto {
+    pub keywords: Vec<String>,
 }

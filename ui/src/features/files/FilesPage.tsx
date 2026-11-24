@@ -24,6 +24,7 @@ import {
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
+import { useFacetScope } from "./hooks/useFacetScope";
 import {
   applyFilesFinalNames,
   beginDirectoryNavigation,
@@ -31,6 +32,7 @@ import {
   beginRetryInitial,
   changeDriveQuery,
   createInitialFilesState,
+  facetTitle,
   parseDriveDetail,
   parseDrivePortError,
   patchFilesEntry,
@@ -43,6 +45,7 @@ import {
 import type {
   BatchItemResult,
   DriveEntry,
+  DriveFacet,
   DriveFilter,
   DrivePort,
   DrivePortError,
@@ -93,6 +96,10 @@ export interface FilesPageProps {
   getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
   onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
   onRemoveTarTask?: (operationId: string) => void;
+  /** M7-D02: read-only recent/starred facet; the page loads through listFacet. */
+  facet?: DriveFacet | null;
+  /** Folders inside a facet always open through the all-files directory view. */
+  onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
 }
 
 type BatchKind = "move" | "copy" | "trash" | "star" | "name";
@@ -141,12 +148,14 @@ export function FilesPage({
   navigateRequest,
   onNavigateConsumed,
   tarTasks = [], createTarPack, getTarStatus, onTarStatusResolved, onRemoveTarTask,
+  facet = null,
+  onOpenFolderOutsideFacet,
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
     sessionChangedError: { error: DrivePortError; epoch: number } | null;
   }>(() => ({
-    files: createInitialFilesState(sessionId),
+    files: createInitialFilesState(sessionId, facet),
     sessionChangedError: null,
   }));
   const state = viewState.files;
@@ -193,6 +202,7 @@ export function FilesPage({
   const lastRootResetRef = useRef<number>(rootResetSignal);
   const lastContentRevisionRef = useRef<number>(contentRevision);
   const lastSessionPropRef = useRef<string>(sessionId);
+  const lastFacetPropRef = useRef<DriveFacet | null>(facet);
 
   const updateFiles = useCallback((updater: (prev: FilesState) => FilesState) => {
     setViewState((prev) => {
@@ -277,18 +287,14 @@ export function FilesPage({
     updateFiles((prev) => beginRetryInitial(prev));
   }, [contentRevision]);
 
-  // Reset if sessionId prop changes cleanly
-  useEffect(() => {
-    if (lastSessionPropRef.current === sessionId) {
-      return;
-    }
-    lastSessionPropRef.current = sessionId;
-    lastExecutedScopeRef.current = null;
-    setViewState({
-      files: createInitialFilesState(sessionId),
-      sessionChangedError: null,
-    });
-  }, [sessionId]);
+  useFacetScope({
+    sessionId,
+    facet,
+    lastExecutedScopeRef,
+    lastFacetPropRef,
+    lastSessionPropRef,
+    setViewState,
+  });
 
   // Execute the active inFlight request exactly once per scope key
   useEffect(() => {
@@ -324,17 +330,29 @@ export function FilesPage({
       });
     };
 
-    drivePortRef.current
-      .listDirectory({
+    const list = scope.facet && drivePortRef.current.listFacet
+      ? drivePortRef.current.listFacet({
+        facet: scope.facet,
         ...scope.query,
-        parentId: scope.parentId,
         cursor: scope.cursor,
         expectedSessionId: scope.sessionId,
       })
-      .then(
-        (data) => applyOutcome({ ok: true, data }),
-        (error) => applyOutcome({ ok: false, error }),
-      );
+      : scope.facet
+        ? Promise.reject({
+            code: "unsupported_capability",
+            messageKey: "ipc.unsupported_capability",
+            retry: "none",
+          })
+        : drivePortRef.current.listDirectory({
+            ...scope.query,
+            parentId: scope.parentId,
+            cursor: scope.cursor,
+            expectedSessionId: scope.sessionId,
+          });
+    list.then(
+      (data) => applyOutcome({ ok: true, data }),
+      (error) => applyOutcome({ ok: false, error }),
+    );
   }, [state.inFlight, canList, sessionId]);
 
   // ===== M4 write actions =====
@@ -356,6 +374,10 @@ export function FilesPage({
         case "trash":
           return removeFilesEntries(prev, succeededIds);
         case "star": {
+          if (prev.facet === "starred" && !starred) {
+            // M7-D02: un-starring removes the item from the starred facet at once.
+            return removeFilesEntries(prev, succeededIds);
+          }
           let next = prev;
           for (const id of succeededIds) {
             next = patchFilesEntry(next, id, { starred });
@@ -699,6 +721,13 @@ export function FilesPage({
   }, [navigateRequest]);
 
   const handleOpenEntry = (entry: CollectionEntry) => {
+    if (state.facet && entry.kind === "folder") {
+      onOpenFolderOutsideFacet?.(state.items.find((item) => item.id === entry.id) ?? {
+        id: entry.id, name: entry.name, kind: "folder", category: entry.category,
+        sizeBytes: null, modifiedAt: null, starred: Boolean(entry.starred),
+      });
+      return;
+    }
     if (entry.kind === "folder") {
       updateFiles((prev) =>
         beginDirectoryNavigation(prev, {
@@ -803,10 +832,14 @@ export function FilesPage({
   const filters: DriveFilter[] = ["all", "folder", state.parentId === null ? "video" : "file"];
 
   const isRoot = state.parentId === null;
-  const title = isRoot ? zhCN.files.title : state.breadcrumbs.at(-1)?.name ?? zhCN.files.title;
-  const rootSummary = isRoot
-    ? `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`
-    : undefined;
+  const title = state.facet
+    ? facetTitle(state.facet)
+    : isRoot ? zhCN.files.title : state.breadcrumbs.at(-1)?.name ?? zhCN.files.title;
+  const rootSummary = state.facet
+    ? undefined
+    : isRoot
+      ? `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`
+      : undefined;
 
   const hasWritePort = Boolean(
     drivePort.createFolder || drivePort.renameEntry || drivePort.setStarred
@@ -848,7 +881,7 @@ export function FilesPage({
           onUpload={onUpload} />,
         compact,
       ) : null}
-      {!compact && toolbarActionsHost && drivePort.createFolder ? createPortal(
+      {!compact && toolbarActionsHost && drivePort.createFolder && !state.facet ? createPortal(
         <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => openNameDialog("create", undefined, event.currentTarget)}>
           <Icon name="plus" size={16} />
           <span>{zhCN.files.newFolder}</span>
@@ -940,33 +973,41 @@ export function FilesPage({
         />
       ) : (
         <>
-          <FileList
-            items={collectionItems}
-            selectedIds={state.selectedIds}
-            viewMode={state.viewMode}
-            labels={{
+          {(() => {
+            const listLabels = {
               collectionAriaLabel: zhCN.files.collectionAriaLabel,
               colName: zhCN.files.colName,
               colSize: zhCN.files.colSize,
               colModified: zhCN.files.colModified,
               folderKindLabel: zhCN.folderKindLabel,
               starredLabel: zhCN.files.starredLabel,
-            }}
-            onSelect={handleSelectEntry}
-            onOpen={handleOpenEntry}
-            onTailFocus={handleLoadMore}
-            onContext={(entry, anchor, x, y) => {
-              if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder"))) return;
-              if (hasWritePort && !state.selectedIds.includes(entry.id)) {
-                updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
-              }
-              setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
-            }}
-            onBlankContext={(anchor, x, y) => {
-              if (!drivePort.createFolder && !canList) return;
-              setBlankContext({ sessionId, anchor, x, y });
-            }}
-          />
+            };
+            const contextHandlers = {
+              onContext: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
+                if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder"))) return;
+                if (hasWritePort && !state.selectedIds.includes(entry.id)) {
+                  updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
+                }
+                setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
+              },
+              onBlankContext: (anchor: HTMLElement, x: number, y: number) => {
+                if (!drivePort.createFolder && !canList) return;
+                setBlankContext({ sessionId, anchor, x, y });
+              },
+            };
+            return (
+              <FileList
+                items={collectionItems}
+                selectedIds={state.selectedIds}
+                viewMode={state.viewMode}
+                labels={listLabels}
+                onSelect={handleSelectEntry}
+                onOpen={handleOpenEntry}
+                onTailFocus={handleLoadMore}
+                {...contextHandlers}
+              />
+            );
+          })()}
 
           <div ref={tail} data-pagination-status={state.paginationStatus}>
             {state.paginationStatus === "loading_more" ? <p className="mp-loading-tail">{zhCN.files.loadingMore}</p> : null}

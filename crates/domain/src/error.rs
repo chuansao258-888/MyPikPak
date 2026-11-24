@@ -58,4 +58,5 @@ pub enum DomainError {
     TarNameInvalid,
     TarOperationNotFound,
     TarOperationNamespaceMismatch,
+    SearchCursorExpired,
 }

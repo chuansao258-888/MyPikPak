@@ -18,6 +18,17 @@ export const DEFAULT_QUERY: DriveQueryOptions = {
   filterCategory: "all", sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true,
 };
 
+export type DriveFacet = "recent" | "starred";
+
+export interface DriveListFacetInput {
+  facet: DriveFacet;
+  filterCategory?: DriveFilter | null;
+  sortField?: DriveSortField | null;
+  sortDirection?: DriveSortDirection | null;
+  cursor?: string | null;
+  expectedSessionId: string;
+}
+
 export interface DriveListInput {
   parentId: string | null;
   cursor?: string | null;
@@ -99,6 +110,7 @@ export interface DriveReconcileInput {
 export interface DrivePort {
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
+  listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;
   createFolder?(input: DriveCreateFolderInput): Promise<FolderCreateOutcome>;
   renameEntry?(input: DriveRenameInput): Promise<RenameOutcome>;
   setStarred?(input: DriveSetStarredInput): Promise<BatchItemResult[]>;
@@ -122,6 +134,7 @@ export type PaginationStatus =
 export interface RequestScope {
   sessionId: string;
   parentId: string | null;
+  facet?: DriveFacet | null;
   epoch: number;
   cursor: string | undefined;
   kind: "initial" | "append";
@@ -131,6 +144,7 @@ export interface RequestScope {
 export interface FilesState {
   sessionId: string;
   parentId: string | null;
+  facet: DriveFacet | null;
   breadcrumbs: BreadcrumbItem[];
   viewMode: CollectionViewMode;
   query: DriveQueryOptions;

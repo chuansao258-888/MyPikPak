@@ -1,0 +1,111 @@
+import type { DrivePortError } from "../files";
+
+/** Locally mirrored resolve outcome (feature isolation rule 3). */
+export type ShareResolveOutcome =
+  | { status: "ok" }
+  | { status: "passcode_required" }
+  | { status: "unavailable"; reason: "expired" | "revoked" | "not_found" };
+
+export type SearchFilter = "starred" | "audio" | "image" | "video" | "folder" | "shared" | "uploaded";
+
+export type CoverageSource = "none" | "local" | "server";
+export type CoverageCompleteness = "none" | "complete" | "partial";
+export type CoverageReason = "limit";
+export type SearchIndexPhase = "not_built" | "building" | "active" | "failed";
+
+export interface SearchCoverage {
+  source: CoverageSource;
+  completeness: CoverageCompleteness;
+  reason: CoverageReason | null;
+}
+
+export interface SearchTextRange {
+  start: number;
+  end: number;
+}
+
+export interface SearchHit {
+  id: string;
+  name: string;
+  kind: "folder" | "file";
+  category: "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
+  sizeBytes: number | null;
+  modifiedAt: string | null;
+  starred: boolean;
+  parentId: string | null;
+  locationLabel: string;
+  matchedRanges: SearchTextRange[];
+}
+
+export interface SearchQueryResult {
+  items: SearchHit[];
+  nextCursor: string | null;
+  coverage: SearchCoverage;
+}
+
+export interface SearchIndexStatus {
+  phase: SearchIndexPhase;
+  generation: number | null;
+  coverage: SearchCoverage;
+  scannedDirectories: number;
+  indexedEntries: number;
+  supportedFilters: SearchFilter[];
+  lastError: string | null;
+}
+
+export interface SearchQueryInput {
+  keyword: string;
+  filter?: SearchFilter | null;
+  cursor?: string | null;
+  expectedSessionId: string;
+}
+
+export interface SearchSessionInput {
+  expectedSessionId: string;
+}
+
+export interface SearchHistoryRemoveInput {
+  keyword: string;
+  expectedSessionId: string;
+}
+
+export interface SearchPort {
+  query(input: SearchQueryInput): Promise<SearchQueryResult>;
+  historyList(input: SearchSessionInput): Promise<string[]>;
+  historyRemove(input: SearchHistoryRemoveInput): Promise<string[]>;
+  historyClear(input: SearchSessionInput): Promise<string[]>;
+  indexStatus(input: SearchSessionInput): Promise<SearchIndexStatus>;
+  rebuild?(input: SearchSessionInput): Promise<SearchIndexStatus>;
+  cancelRebuild(input: SearchSessionInput): Promise<SearchIndexStatus>;
+}
+
+export interface SearchRequest {
+  keyword: string;
+  filter: SearchFilter | null;
+  epoch: number;
+  cursor: string | undefined;
+  kind: "initial" | "append";
+}
+
+export interface SearchPageState {
+  sessionId: string;
+  keyword: string;
+  filter: SearchFilter | null;
+  epoch: number;
+  request: SearchRequest | null;
+  items: SearchHit[];
+  selectedIds: string[];
+  seenCursors: string[];
+  nextCursor: string | null;
+  loadStatus: "idle" | "loading" | "ready" | "empty" | "error";
+  paginationStatus:
+    | "idle"
+    | "loading_more"
+    | "has_more"
+    | "exhausted"
+    | "append_error"
+    | "reload_required"
+    | "stopped_duplicate_cursor";
+  coverage: SearchCoverage;
+  error: DrivePortError | null;
+}

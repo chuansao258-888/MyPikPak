@@ -1,6 +1,6 @@
 import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import type { CollectionEntry } from "./FileCard";
+import { renderEntryName, type CollectionEntry } from "./FileCard";
 
 export interface FileRowProps {
   entry: CollectionEntry;
@@ -77,7 +77,7 @@ export const FileRow = memo(function FileRow({
           ) : null}
         </span>
         <div className="mp-file-row-name-text">
-          <span className="mp-file-row-name" title={entry.name}>{entry.name}</span>
+          <span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
           {entry.starred ? (
             <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span>
           ) : null}

@@ -1,6 +1,6 @@
 use mypikpak_core::drive::{
-    COPY_OPERATION, CREATE_FOLDER_OPERATION, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION,
-    RENAME_OPERATION, STAR_OPERATION,
+    COPY_OPERATION, CREATE_FOLDER_OPERATION, FACET_OPERATION, GET_OPERATION, LIST_OPERATION,
+    MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
 };
 use mypikpak_domain::drive::{EntryId, MutationReceiptId};
 use tauri::{Runtime, State, WebviewWindow};
@@ -11,8 +11,9 @@ use crate::{
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
             DriveCreateFolderInputDto, DriveEntryDetailDto, DriveFoldersDto, DriveGetInputDto,
-            DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
-            DriveSetStarredInputDto, ReconcileInputDto, ReconcileResultDto, RenameResultDto,
+            DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
+            DriveRenameInputDto, DriveSetStarredInputDto, ReconcileInputDto, ReconcileResultDto,
+            RenameResultDto,
         },
         error::{DriveContext, IpcError},
     },
@@ -78,6 +79,28 @@ pub async fn drive_list<R: Runtime>(
         .await
         .and_then(DrivePageDto::try_from)
         .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_list_facet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveListFacetInputDto,
+) -> Result<DrivePageDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let context = if input.cursor.is_some() {
+        DriveContext::Append
+    } else {
+        DriveContext::Initial
+    };
+    let expected = input.expected_session_id.clone();
+    state
+        .drive
+        .list_facet(&expected, input.into())
+        .await
+        .and_then(DrivePageDto::try_from)
+        .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))
 }
 
 #[tauri::command]
