@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { createInitialFilesState } from "../reducer";
-import type { DriveFacet, DrivePortError, FilesState } from "../types";
+import { createInitialFilesState } from "../state/reducer";
+import type { DriveFacet, DrivePortError, FilesState } from "../state/types";
 
 interface ViewState {
   files: FilesState;

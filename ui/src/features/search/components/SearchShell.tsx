@@ -1,12 +1,12 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { DrivePort, DrivePortError } from "../../files";
-import { SearchOverlay } from "../SearchOverlay";
-import { SearchResultsPage } from "../SearchResultsPage";
-import { SearchToolbarField } from "../SearchToolbarField";
-import { ShareCodeDialog } from "../ShareCodeDialog";
+import { SearchOverlay } from "./SearchOverlay";
+import { SearchResultsPage } from "./SearchResultsPage";
+import { SearchToolbarField } from "./SearchToolbarField";
+import { ShareCodeDialog } from "../dialogs/ShareCodeDialog";
 import { useSearchWorkspace } from "../hooks/useSearchWorkspace";
-import type { SearchPort, ShareResolveOutcome } from "../types";
+import type { SearchPort, ShareResolveOutcome } from "../state/types";
 
 interface SearchShellProps {
   activePage: string;

@@ -18,7 +18,19 @@ test("sidebar facets load through listFacet, paginate and share the browse surfa
   const firstPage = page.getByRole("listbox", { name: "文件与文件夹列表" });
   // FE-D10 continuation: the tail sentinel keeps loading until the facet is exhausted.
   await expect(page.locator("[data-pagination-status]")).toHaveAttribute("data-pagination-status", "exhausted");
-  await expect(firstPage.getByRole("option")).toHaveCount(32);
+  const options = firstPage.getByRole("option");
+  await expect.poll(() => options.evaluateAll((elements) =>
+    elements.length > 0 && elements.every((element) => element.getAttribute("aria-setsize") === "32"),
+  )).toBe(true);
+  await options.first().focus();
+  await page.keyboard.press("End");
+  const lastOption = firstPage.locator('[role="option"][aria-posinset="32"]');
+  await expect(lastOption).toBeVisible();
+  await page.getByTestId("content-scroll").evaluate((node) => {
+    node.scrollTop = 0;
+    node.dispatchEvent(new Event("scroll"));
+  });
+  await expect(firstPage.getByRole("option", { name: /海边日记/ })).toBeVisible();
   // Detail overlay works inside facets (shared browse surface).
   await firstPage.getByRole("option", { name: /海边日记/ }).click();
   await page.getByRole("button", { name: "详细信息" }).click();

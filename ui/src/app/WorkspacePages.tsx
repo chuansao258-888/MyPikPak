@@ -1,0 +1,247 @@
+import type { IconName } from "../components";
+import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
+import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
+import { CloudTasksPage, type CloudPort } from "../features/cloud-downloads";
+import { FilesPage, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
+import { SharesPage, type SharePort } from "../features/shares";
+import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
+import { TrashPage, type TrashPort } from "../features/trash";
+import { UploadAdmissionNotice, type UploadMode, type UploadPort } from "../features/uploads";
+import type { useCloudFeed } from "./hooks/useCloudFeed";
+import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
+import type { useTransferHub } from "./hooks/useTransferHub";
+import type { useUploadFlow } from "./hooks/useUploadFlow";
+import type { AppRoute } from "./routes";
+
+export interface WorkspacePagesProps {
+  activePage: AppRoute;
+  sessionId: string;
+  now?: () => Date;
+  drivePort: DrivePort;
+  canListDrive: boolean;
+  transferPort?: TransferPort;
+  canDownload: boolean;
+  canUpload: boolean;
+  uploadPort?: UploadPort;
+  trashPort?: TrashPort;
+  canListTrash: boolean;
+  sharePort?: SharePort;
+  cloudPort?: CloudPort;
+  canCreateCloud: boolean;
+  canListCloud: boolean;
+  canReconcileCloud: boolean;
+  canRemoveCloud: boolean;
+  archivePort?: ArchivePort;
+  canExtractArchive: boolean;
+  compactToolbar: HTMLDivElement | null;
+  toolbarActionsHost: HTMLDivElement | null;
+  contentRevision: number;
+  trashRevision: number;
+  canUndoTrash: boolean;
+  archiveRequest: { fileId: string; name: string } | null;
+  transfers: ReturnType<typeof useTransferHub>;
+  cloud: ReturnType<typeof useCloudFeed>;
+  upload: ReturnType<typeof useUploadFlow>;
+  filesNav: ReturnType<typeof useFilesNavigationRequest>;
+  onActivePageChange: (page: AppRoute) => void;
+  onDirectoryKeyChange: (key: string) => void;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  onContentRevision: () => void;
+  onPublishFeedback: (
+    message: string,
+    icon?: IconName,
+    action?: { label: string; onClick: () => void },
+    onDone?: () => void,
+  ) => void;
+  onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
+  onTrashSucceeded: (entryIds: string[], options: { toast: boolean }) => void;
+  onUndoTrash: () => Promise<TrashUndoResult>;
+  onOpenArchive: (entry: { id: string; name: string }) => void;
+  onCloseArchive: () => void;
+}
+
+export function WorkspacePages({
+  activePage,
+  sessionId,
+  now,
+  drivePort,
+  canListDrive,
+  transferPort,
+  canDownload,
+  canUpload,
+  uploadPort,
+  trashPort,
+  canListTrash,
+  sharePort,
+  cloudPort,
+  canCreateCloud,
+  canListCloud,
+  canReconcileCloud,
+  canRemoveCloud,
+  archivePort,
+  canExtractArchive,
+  compactToolbar,
+  toolbarActionsHost,
+  contentRevision,
+  trashRevision,
+  canUndoTrash,
+  archiveRequest,
+  transfers,
+  cloud,
+  upload,
+  filesNav,
+  onActivePageChange,
+  onDirectoryKeyChange,
+  onSessionChanged,
+  onContentRevision,
+  onPublishFeedback,
+  onShare,
+  onTrashSucceeded,
+  onUndoTrash,
+  onOpenArchive,
+  onCloseArchive,
+}: WorkspacePagesProps) {
+  const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
+  const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
+
+  return (
+    <>
+      {activePage === "transfers" && queue ? (
+        <>
+          {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
+          {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
+          {queueKind === "upload" && upload.uploadAdmission && upload.uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
+            <UploadAdmissionNotice result={upload.uploadAdmission} onClose={() => upload.setUploadAdmission(null)} />
+          ) : null}
+          <TransfersPage
+            key={`${sessionId}:${queueKind}:${transferEpoch}`}
+            sessionId={sessionId}
+            transferPort={queue}
+            canDownload={canDownload}
+            canUpload={canUpload}
+            queueKind={queueKind}
+            initialFilter={transferFilter}
+            onQueueChange={(kind) => {
+              transfers.setTransferFilter(undefined);
+              transfers.setQueueKind(kind);
+            }}
+            onReselectUpload={canUpload ? (task: TransferTask) => void upload.pickUpload("files", task) : undefined}
+            onReconcileUpload={uploadPort?.reconcileUpload
+              ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: sessionId })
+              : undefined}
+            now={now}
+            onSessionChanged={onSessionChanged}
+            onBackToFiles={() => {
+              transfers.setTransferNotice(null);
+              onActivePageChange("files");
+            }}
+          />
+        </>
+      ) : (
+        <div style={{ display: inFilesGroup ? undefined : "none" }}>
+          <FilesPage
+            key={sessionId}
+            facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
+            onOpenFolderOutsideFacet={filesNav.openFolderFromFacet}
+            sessionId={sessionId}
+            drivePort={drivePort}
+            canList={canListDrive}
+            compactToolbar={inFilesGroup ? compactToolbar : null}
+            now={now}
+            rootResetSignal={filesNav.rootResetSignal}
+            onUpload={canUpload ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
+            onSessionChanged={onSessionChanged}
+            onDirectoryKeyChange={onDirectoryKeyChange}
+            onDownload={transferPort && canDownload ? transfers.handleDownload : undefined}
+            onShare={sharePort?.create ? onShare : undefined}
+            toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}
+            contentRevision={contentRevision}
+            moveToTrash={trashPort?.moveToTrash}
+            onTrashSucceeded={trashPort?.restore ? onTrashSucceeded : undefined}
+            onUndoTrash={trashPort?.restore ? onUndoTrash : undefined}
+            canUndoTrash={canUndoTrash}
+            onPublishFeedback={onPublishFeedback}
+            reconcileTrashMutation={trashPort?.reconcileMutation}
+            onOpenArchive={archivePort ? onOpenArchive : undefined}
+            navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[] } | null}
+            onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
+            tarTasks={cloud.visibleTarTasks}
+            createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud ? cloudPort.createTarPack : undefined}
+            getTarStatus={cloudPort?.getTarStatus}
+            onTarStatusResolved={(operationId, snapshot) => {
+              if (snapshot.operationId !== operationId) return;
+              cloud.setTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
+            }}
+            onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
+          />
+          {activePage === "files" && downloadRequest && transferPort ? (
+            <DownloadConfirmDialog
+              entries={downloadRequest.entries}
+              sessionId={sessionId}
+              transferPort={transferPort}
+              onClose={() => transfers.setDownloadRequest(null)}
+              onEnqueued={transfers.handleEnqueued}
+              onSessionChanged={onSessionChanged}
+            />
+          ) : null}
+        </div>
+      )}
+      {activePage === "trash" && trashPort && canListTrash ? (
+        <TrashPage
+          key={`${sessionId}:${trashRevision}`}
+          sessionId={sessionId}
+          trashPort={trashPort}
+          canList={canListTrash}
+          listFolders={drivePort.listFolders}
+          now={now}
+          onSessionChanged={onSessionChanged}
+          onContentRevision={onContentRevision}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {activePage === "shares" && sharePort?.list ? (
+        <SharesPage
+          key={`${sessionId}:shares`}
+          sessionId={sessionId}
+          port={sharePort}
+          now={now}
+          contentRevision={contentRevision}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {activePage === "cloud" && cloudPort && canListCloud ? (
+        <CloudTasksPage
+          key={`${sessionId}:${cloud.cloudPageEpoch}`}
+          sessionId={sessionId}
+          port={cloudPort}
+          snapshot={cloud.cloudSnapshot.snapshot}
+          snapshotError={cloud.cloudSnapshot.snapshotError}
+          canCreate={canCreateCloud}
+          canRemove={canRemoveCloud}
+          canReconcile={canReconcileCloud}
+          initialFilter={cloud.cloudInitialFilter}
+          refreshToken={cloud.cloudRefreshToken}
+          onNewTask={cloud.openCloudCreate}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {activePage === "archive" && archiveRequest && archivePort ? (
+        <ArchivePreviewPage
+          key={`${sessionId}:${archiveRequest.fileId}`}
+          sessionId={sessionId}
+          archiveFileId={archiveRequest.fileId}
+          archiveName={archiveRequest.name}
+          port={archivePort}
+          canExtract={canExtractArchive}
+          listFolders={drivePort.listFolders}
+          onBack={onCloseArchive}
+          onOpenFolder={filesNav.handleOpenExtractFolder}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+    </>
+  );
+}

@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { DrivePort, DrivePortError } from "../../features/files";
+import { parseTransferPortError, type TransferFilter, type TransferTask } from "../../features/transfers";
+import {
+  mergeUploadCandidates,
+  type UploadAdmission,
+  type UploadCandidate,
+  type UploadError,
+  type UploadMode,
+  type UploadPort,
+  type UploadTarget,
+} from "../../features/uploads";
+import { newRequestId } from "../../domain/id";
+import { zhCN } from "../../locales/zh-CN";
+import type { AppRoute } from "../routes";
+
+const rootTarget: UploadTarget = { id: null, name: zhCN.uploads.root };
+
+export interface UploadDraft {
+  sessionId: string;
+  candidates: UploadCandidate[];
+  target: UploadTarget;
+  requestId?: string;
+}
+
+interface UseUploadFlowOptions {
+  sessionId: string | undefined;
+  activeSessionIdRef: MutableRefObject<string | null>;
+  uploadPort?: UploadPort;
+  drivePort: DrivePort;
+  activePage: AppRoute;
+  transitionKey: string;
+  announceApp: (text: string) => void;
+  handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  setTransferNotice: Dispatch<SetStateAction<string | null>>;
+  setActivePage: Dispatch<SetStateAction<AppRoute>>;
+  setQueueKind: Dispatch<SetStateAction<"upload" | "download">>;
+  setTransferFilter: Dispatch<SetStateAction<TransferFilter | undefined>>;
+  setTransferEpoch: Dispatch<SetStateAction<number>>;
+}
+
+export function useUploadFlow({
+  sessionId,
+  activeSessionIdRef,
+  uploadPort,
+  drivePort,
+  activePage,
+  transitionKey,
+  announceApp,
+  handleSessionChanged,
+  setTransferNotice,
+  setActivePage,
+  setQueueKind,
+  setTransferFilter,
+  setTransferEpoch,
+}: UseUploadFlowOptions) {
+  const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
+  const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
+  const [uploadError, setUploadError] = useState<UploadError | null>(null);
+  const [choosingUploadTarget, setChoosingUploadTarget] = useState(false);
+  const [uploadTargetOrigin, setUploadTargetOrigin] = useState<HTMLElement | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadPending = useRef<symbol | null>(null);
+
+  const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
+
+  useEffect(() => {
+    uploadPending.current = null;
+    setUploadBusy(false);
+    setUploadError(null);
+    setUploadDraft(null);
+    setUploadAdmission(null);
+    setChoosingUploadTarget(false);
+    setUploadTargetOrigin(null);
+  }, [sessionId]);
+
+  const reportUploadError = useCallback((raw: unknown, expected: string) => {
+    if (activeSessionIdRef.current !== expected) return;
+    const error = parseTransferPortError(raw);
+    if (error.code === "session_changed") handleSessionChanged(error, expected);
+    else setUploadError(error);
+  }, [activeSessionIdRef, handleSessionChanged]);
+
+  const startUploadAction = useCallback(() => {
+    if (uploadPending.current) return null;
+    const token = Symbol();
+    uploadPending.current = token;
+    setUploadBusy(true);
+    setUploadError(null);
+    return token;
+  }, []);
+
+  const finishUploadAction = useCallback((token: symbol) => {
+    if (uploadPending.current !== token) return;
+    uploadPending.current = null;
+    setUploadBusy(false);
+  }, []);
+
+  const pickUpload = useCallback(async (mode: UploadMode, reselect?: TransferTask) => {
+    if (!sessionId || !uploadPort) return;
+    const token = startUploadAction();
+    if (!token) return;
+    try {
+      const picked = await uploadPort.pickUploadSources({ mode, expectedSessionId: sessionId });
+      if (activeSessionIdRef.current !== sessionId || picked.cancelled || picked.candidates.length === 0) return;
+      const currentDir = transitionKey.slice(sessionId.length + 1);
+      const folderId = reselect ? reselect.targetFolderId ?? null
+        : activePage === "files" && transitionKey.startsWith(`${sessionId}:`) && currentDir !== "__root__"
+          ? currentDir : null;
+      let target = draft?.target ?? rootTarget;
+      if (!draft && folderId && drivePort.getEntry) {
+        const folder = await drivePort.getEntry({ expectedSessionId: sessionId, entryId: folderId });
+        target = { id: folderId, name: folder.name };
+      }
+      if (activeSessionIdRef.current !== sessionId) return;
+      setUploadDraft({ sessionId, target, candidates: mergeUploadCandidates(draft?.candidates ?? [], picked.candidates) });
+      setUploadAdmission(null);
+    } catch (error) {
+      reportUploadError(error, sessionId);
+    } finally {
+      finishUploadAction(token);
+    }
+  }, [
+    activePage,
+    activeSessionIdRef,
+    draft,
+    drivePort,
+    finishUploadAction,
+    reportUploadError,
+    sessionId,
+    startUploadAction,
+    transitionKey,
+    uploadPort,
+  ]);
+
+  const confirmUpload = useCallback(async () => {
+    if (!draft || !uploadPort || draft.candidates.every((item) => item.fileCount === 0)) return;
+    const token = startUploadAction();
+    if (!token) return;
+    const requestId = draft.requestId ?? newRequestId();
+    setUploadDraft({ ...draft, requestId });
+    try {
+      const result = await uploadPort.enqueueUpload({
+        expectedSessionId: draft.sessionId,
+        requestId,
+        targetFolderId: draft.target.id,
+        sourceGrantIds: draft.candidates.map((item) => item.sourceGrantId),
+      });
+      if (activeSessionIdRef.current !== draft.sessionId) return;
+      setUploadAdmission(result);
+      if (result.acceptedCount > 0) {
+        // §9: all/partial acceptance is T0/T1 with a polite count, never a success capsule.
+        announceApp(zhCN.uploads.acceptedAnnouncement(result.acceptedCount));
+        setUploadDraft(null);
+        setTransferNotice(null);
+        setActivePage("transfers");
+        setQueueKind("upload");
+        setTransferFilter(undefined);
+        setTransferEpoch((n) => n + 1);
+      }
+    } catch (error) {
+      reportUploadError(error, draft.sessionId);
+    } finally {
+      finishUploadAction(token);
+    }
+  }, [
+    activeSessionIdRef,
+    announceApp,
+    draft,
+    finishUploadAction,
+    reportUploadError,
+    setActivePage,
+    setQueueKind,
+    setTransferEpoch,
+    setTransferFilter,
+    setTransferNotice,
+    startUploadAction,
+    uploadPort,
+  ]);
+
+  return {
+    draft,
+    setUploadDraft,
+    uploadAdmission,
+    setUploadAdmission,
+    uploadError,
+    setUploadError,
+    choosingUploadTarget,
+    setChoosingUploadTarget,
+    uploadTargetOrigin,
+    setUploadTargetOrigin,
+    uploadBusy,
+    pickUpload,
+    confirmUpload,
+  };
+}

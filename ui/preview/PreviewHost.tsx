@@ -5,9 +5,8 @@ import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
 import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
-import { createSyntheticShare } from "./syntheticShare";
 import type { DriveListInput } from "../src/features/files";
-import { createSyntheticPorts, type PreviewScenarioId } from "./syntheticPorts";
+import { createSyntheticPorts, createSyntheticShare, type PreviewScenarioId } from "./scenarios";
 import "./PreviewHost.css";
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [

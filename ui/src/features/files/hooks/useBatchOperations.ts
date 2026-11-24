@@ -1,0 +1,201 @@
+import { useCallback, useState, type MutableRefObject } from "react";
+import type { BatchConfirmItem } from "../../../components";
+import { newRequestId } from "../../../domain/id";
+import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import type { BatchKind, BatchPanelState, ConfirmState, PickerState } from "../dialogs/BatchDialogs";
+import { beginRetryInitial, parseDrivePortError } from "../state/reducer";
+import { applyBatchStateChange } from "../state/selectors";
+import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
+
+export type TrashUndoResult = { status: "restored"; count: number } | { status: "failed" | "stale" };
+
+interface UseBatchOperationsOptions {
+  sessionId: string;
+  drivePort: DrivePort;
+  stateRef: MutableRefObject<FilesState>;
+  mountedRef: MutableRefObject<boolean>;
+  onSessionChangedRef: MutableRefObject<(error: DrivePortError, expectedSessionId: string) => void>;
+  updateFiles: (updater: (prev: FilesState) => FilesState) => void;
+  selectedEntries: DriveEntry[];
+  allSelectedStarred: boolean;
+  moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<BatchItemResult[]>;
+  reconcileTrashMutation?: DrivePort["reconcileMutation"];
+  onTrashSucceeded?: (entryIds: string[], options: { toast: boolean }) => void;
+  onUndoTrash?: () => Promise<TrashUndoResult>;
+  announce: (text: string) => void;
+  showToast: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  navigateToFolder: (targetId: string | null) => void;
+}
+
+export function useBatchOperations({
+  sessionId, drivePort, stateRef, mountedRef, onSessionChangedRef, updateFiles,
+  selectedEntries, allSelectedStarred, moveToTrash, reconcileTrashMutation,
+  onTrashSucceeded, onUndoTrash, announce, showToast, navigateToFolder,
+}: UseBatchOperationsOptions) {
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [batch, setBatch] = useState<BatchPanelState | null>(null);
+
+  const finishBatch = useCallback(
+    (kind: BatchKind, results: BatchItemResult[], targetFolderId: string | null, currentParentId: string | null, starred: boolean, receipt: string | null) => {
+      if (!mountedRef.current) return;
+      const failed = results.filter((item) => item.outcome === "failed");
+      const unknown = results.filter((item) => item.outcome === "unknown");
+      const succeededIds = results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId);
+      const succeededCount = succeededIds.length;
+      const current = stateRef.current;
+      if (mountedRef.current && current.parentId === currentParentId && current.sessionId === sessionId) {
+        updateFiles((prev) => applyBatchStateChange(prev, kind, results, targetFolderId, starred));
+      }
+      if (failed.length === 0 && unknown.length === 0) {
+        setBatch(null);
+        if (kind === "move" || kind === "copy") {
+          showToast(kind === "move" ? zhCN.files.movedToast(succeededCount) : zhCN.files.copiedToast(succeededCount),
+            "check", { label: zhCN.files.viewAction, onClick: () => navigateToFolder(targetFolderId) });
+        } else if (kind === "trash") {
+          onTrashSucceeded?.(succeededIds, { toast: true });
+        } else if (kind === "star") {
+          // §9 T0: the ★ appears in place; screen readers get a polite announcement, no toast.
+          announce(zhCN.files.starredAnnouncement(starred, succeededCount));
+        }
+      } else {
+        if (kind === "trash" && succeededIds.length > 0) onTrashSucceeded?.(succeededIds, { toast: false });
+        setBatch({ kind, targetFolderId, currentParentId, starred, results, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
+      }
+    },
+    [announce, mountedRef, navigateToFolder, onTrashSucceeded, sessionId, showToast, stateRef, updateFiles],
+  );
+
+  const handleWriteError = useCallback((error: unknown) => {
+    const parsed = parseDrivePortError(error);
+    if (parsed.code === "session_changed") {
+      onSessionChangedRef.current(parsed, sessionId);
+      return;
+    }
+    showToast(resolveMessage(parsed.messageKey), "alert");
+  }, [onSessionChangedRef, sessionId, showToast]);
+
+  const runBatch = useCallback(
+    (kind: BatchKind, entryIds: string[], targetFolderId: string | null, starred: boolean, previous?: BatchPanelState) => {
+      const currentParentId = stateRef.current.parentId;
+      const input = { entryIds, expectedSessionId: sessionId, requestId: newRequestId() };
+      const items = new Map(stateRef.current.items.map((item) => [item.id, item.name]));
+      const settle = (results: BatchItemResult[]) => {
+        const retained = previous?.results.filter((item) => !entryIds.includes(item.entryId)) ?? [];
+        finishBatch(kind, [...retained, ...results], targetFolderId, currentParentId, starred, null);
+      };
+      const fail = (error: unknown) => {
+        const parsed = parseDrivePortError(error);
+        if (parsed.retry !== "reconcile" || !parsed.operationId) { handleWriteError(error); return; }
+        settle(entryIds.map((entryId) => ({
+          entryId, name: items.get(entryId) ?? entryId, outcome: "unknown", operationId: parsed.operationId,
+        })));
+      };
+      if (kind === "move" && drivePort.moveEntries) {
+        void drivePort.moveEntries({ ...input, targetFolderId }).then((outcome) => settle(outcome.results), fail);
+        return;
+      }
+      if (kind === "copy" && drivePort.copyEntries) {
+        void drivePort.copyEntries({ ...input, targetFolderId }).then((outcome) => settle(outcome.results), fail);
+        return;
+      }
+      if (kind === "star" && drivePort.setStarred) {
+        void drivePort.setStarred({ ...input, starred }).then(settle, fail);
+        return;
+      }
+      if (kind === "trash" && moveToTrash) void moveToTrash(input).then(settle, fail);
+    },
+    [drivePort, finishBatch, handleWriteError, moveToTrash, sessionId, stateRef],
+  );
+
+  const retryFailedBatch = useCallback(() => {
+    if (!batch || batch.kind === "name") return;
+    const failed = batch.results.filter((item) => item.outcome === "failed");
+    if (failed.length === 0) return;
+    runBatch(batch.kind, failed.map((item) => item.entryId), batch.targetFolderId, batch.starred, batch);
+  }, [batch, runBatch]);
+
+  const reconcile = batch?.kind === "trash" ? reconcileTrashMutation : drivePort.reconcileMutation;
+  const reconcileBatch = useCallback(() => {
+    if (!batch?.receipt || !reconcile) return;
+    const receipt = batch.receipt;
+    void reconcile({ mutationReceiptId: receipt, expectedSessionId: sessionId }).then(
+      (outcome) => {
+        const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
+        const results = batch.results.map((item) =>
+          item.operationId === receipt ? observed.get(item.entryId) ?? item : item);
+        if (batch.kind === "name" && outcome.results.length) {
+          finishBatch("name", outcome.results, null, batch.currentParentId, false, null);
+          return;
+        }
+        finishBatch(batch.kind, results, batch.targetFolderId, batch.currentParentId, batch.starred, null);
+      },
+      (error: unknown) => {
+        if (parseDrivePortError(error).code === "operation_not_found") {
+          updateFiles((prev) => beginRetryInitial(prev));
+          setBatch(null);
+        }
+        handleWriteError(error);
+      },
+    );
+  }, [batch, reconcile, finishBatch, handleWriteError, sessionId, updateFiles]);
+
+  const openTrashConfirm = useCallback(() => {
+    if (!moveToTrash) return;
+    const ids = stateRef.current.selectedIds;
+    if (ids.length === 0) return;
+    const items = stateRef.current.items.filter((item) => ids.includes(item.id));
+    if (items.length === 0) return;
+    // OQ-03 (user 2026-11-24): moving to trash is undoable, so it runs at once; the T2 capsule offers 撤销.
+    runBatch("trash", items.map((item) => item.id), null, false);
+  }, [moveToTrash, runBatch, stateRef]);
+
+  const openPicker = useCallback((mode: "move" | "copy", origin: HTMLElement | null = null) => {
+    const ids = stateRef.current.selectedIds;
+    if (ids.length > 0) setPicker({ mode, ids, origin });
+  }, [stateRef]);
+
+  const confirmPicker = useCallback((target: { id: string | null }) => {
+    const current = picker;
+    if (!current) return;
+    const items = stateRef.current.items
+      .filter((item) => current.ids.includes(item.id))
+      .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
+    setPicker(null);
+    setConfirm({ mode: current.mode, targetId: target.id, items, origin: current.origin });
+  }, [picker, stateRef]);
+
+  const submitConfirm = useCallback((remaining: readonly BatchConfirmItem[]) => {
+    const current = confirm;
+    if (!current || remaining.length === 0) return;
+    setConfirm(null);
+    runBatch(current.mode, remaining.map((item) => item.id), current.targetId, false);
+  }, [confirm, runBatch]);
+
+  const runStar = useCallback(() => {
+    if (!drivePort.setStarred || selectedEntries.length === 0) return;
+    runBatch("star", selectedEntries.map((item) => item.id), null, !allSelectedStarred);
+  }, [allSelectedStarred, drivePort, runBatch, selectedEntries]);
+
+  const handleUndoBatchTrash = useCallback(() => {
+    if (!onUndoTrash) return;
+    // Keep failed/unknown rows and their retry/reconcile actions.
+    void onUndoTrash().then((outcome) => {
+      if (outcome.status === "restored" || outcome.status === "stale") {
+        // A new T2 may have atomically consumed App's target while this persistent T3 stayed mounted.
+        // Keep unresolved rows, but never leave a stale restore action behind.
+        setBatch((current) => current ? {
+          ...current,
+          results: current.results.filter((item) => item.outcome !== "succeeded"),
+        } : current);
+      }
+    });
+  }, [onUndoTrash]);
+
+  return {
+    picker, setPicker, confirm, setConfirm, batch, setBatch,
+    canReconcile: Boolean(reconcile),
+    finishBatch, handleWriteError, retryFailedBatch, reconcileBatch,
+    openTrashConfirm, openPicker, confirmPicker, submitConfirm, runStar, handleUndoBatchTrash,
+  };
+}

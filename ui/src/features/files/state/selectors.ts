@@ -1,0 +1,128 @@
+import {
+  applyFilesFinalNames,
+  beginRetryInitial,
+  patchFilesEntry,
+  removeFilesEntries,
+} from "./reducer";
+import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState } from "./types";
+
+export function applyBatchStateChange(
+  prev: FilesState,
+  kind: "move" | "copy" | "trash" | "star" | "name",
+  results: BatchItemResult[],
+  targetFolderId: string | null,
+  starred: boolean,
+): FilesState {
+  const succeededIds = results
+    .filter((item) => item.outcome === "succeeded")
+    .map((item) => item.entryId);
+  switch (kind) {
+    case "name":
+      return succeededIds.length > 0 ? beginRetryInitial(prev) : prev;
+    case "move":
+      return targetFolderId === prev.parentId
+        ? applyFilesFinalNames(prev, results)
+        : removeFilesEntries(prev, succeededIds);
+    case "copy":
+      return targetFolderId === prev.parentId && succeededIds.length > 0 ? beginRetryInitial(prev) : prev;
+    case "trash":
+      return removeFilesEntries(prev, succeededIds);
+    case "star": {
+      if (prev.facet === "starred" && !starred) {
+        // M7-D02: un-starring removes the item from the starred facet at once.
+        return removeFilesEntries(prev, succeededIds);
+      }
+      let next = prev;
+      for (const id of succeededIds) {
+        next = patchFilesEntry(next, id, { starred });
+      }
+      return next;
+    }
+  }
+}
+
+export function getContextItemCount(options: {
+  isFolder: boolean;
+  singleContextEntry: boolean;
+  selectedCount: number;
+  drivePort: DrivePort;
+  onShare?: unknown;
+  moveToTrash?: unknown;
+}): number {
+  const { isFolder, singleContextEntry, selectedCount, drivePort, onShare, moveToTrash } = options;
+  return (
+    (isFolder && singleContextEntry ? 1 : 0)
+    + (drivePort.getEntry && singleContextEntry ? 1 : 0)
+    + (drivePort.setStarred ? 1 : 0)
+    + (drivePort.renameEntry && selectedCount === 1 ? 1 : 0)
+    + (drivePort.moveEntries ? 1 : 0)
+    + (drivePort.copyEntries ? 1 : 0)
+    + (onShare ? 1 : 0)
+    + (moveToTrash ? 1 : 0)
+  );
+}
+
+export function getSelectedEntries(items: DriveEntry[], selectedIds: string[]): DriveEntry[] {
+  return items.filter((item) => selectedIds.includes(item.id));
+}
+
+export function areAllSelected(items: DriveEntry[], selectedIds: string[]): boolean {
+  return (
+    items.length > 0 &&
+    selectedIds.length === items.length &&
+    items.every((item) => selectedIds.includes(item.id))
+  );
+}
+
+export function hasWriteCapabilities(
+  drivePort: DrivePort,
+  moveToTrash?: unknown,
+  onShare?: unknown,
+): boolean {
+  return Boolean(
+    drivePort.createFolder ||
+    drivePort.renameEntry ||
+    drivePort.setStarred ||
+    drivePort.moveEntries ||
+    drivePort.copyEntries ||
+    moveToTrash ||
+    onShare,
+  );
+}
+
+export function isSelectionBarOpen(options: {
+  selectedCount: number;
+  drivePort: DrivePort;
+  onShare?: unknown;
+  onDownload?: unknown;
+  createTarPack?: unknown;
+  moveToTrash?: unknown;
+}): boolean {
+  const { selectedCount, drivePort, onShare, onDownload, createTarPack, moveToTrash } = options;
+  return Boolean(
+    selectedCount > 0 &&
+    (onShare ||
+      onDownload ||
+      createTarPack ||
+      drivePort.setStarred ||
+      moveToTrash ||
+      (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) ||
+      (selectedCount === 1 && (drivePort.getEntry || drivePort.renameEntry))),
+  );
+}
+
+export function getAvailableFilters(parentId: string | null): DriveFilter[] {
+  return ["all", "folder", parentId === null ? "video" : "file"];
+}
+
+export function getFilesPageTitle(options: {
+  facet: DriveFacet | null;
+  facetTitleLabel: string;
+  isRoot: boolean;
+  defaultTitle: string;
+  lastBreadcrumbName?: string;
+}): string {
+  const { facet, facetTitleLabel, isRoot, defaultTitle, lastBreadcrumbName } = options;
+  if (facet) return facetTitleLabel;
+  return isRoot ? defaultTitle : lastBreadcrumbName ?? defaultTitle;
+}

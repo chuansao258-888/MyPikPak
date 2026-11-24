@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DriveMenu } from "./DriveMenu";
-import type { DriveQueryOptions, DriveSortDirection, DriveSortField } from "./types";
+import type { DriveQueryOptions, DriveSortDirection, DriveSortField } from "./state/types";
 
 const SORTS: [DriveSortField, DriveSortDirection, string][] = [
   ["name", "asc", "名称（升序）"],

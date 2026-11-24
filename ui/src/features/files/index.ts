@@ -1,5 +1,5 @@
 export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
-export { NameDialog, type NameDialogProps } from "./NameDialog";
+export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { validateEntryName } from "./names";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
@@ -20,7 +20,7 @@ export {
   settleFilesRequest,
   toggleSelectAllLoaded,
   type FilesOutcome,
-} from "./reducer";
+} from "./state/reducer";
 export type {
   BatchItemResult,
   DriveFacet,
@@ -48,4 +48,4 @@ export type {
   ReconcileResult,
   RenameOutcome,
   RequestScope,
-} from "./types";
+} from "./state/types";

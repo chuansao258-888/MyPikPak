@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SearchFilter, SearchIndexStatus, SearchPort } from "../types";
+import type { SearchFilter, SearchIndexStatus, SearchPort } from "../state/types";
 
 export interface SearchWorkspaceQuery {
   keyword: string;

@@ -1,0 +1,120 @@
+import type { BatchItemResult, ReconcileResult } from "../../src/features/files";
+import type { SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
+
+const externalItems: SharedFile[] = [
+  { id: "item-1", name: "行程计划.pdf", kind: "file", sizeBytes: 1024 },
+  { id: "item-2", name: "旅行照片", kind: "folder", sizeBytes: null },
+];
+
+export function createSyntheticShare(mode: string) {
+  const sample = (id: number): ShareRecord => ({
+    id: `share-${id}`, name: ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档"][id - 1]!,
+    status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
+    expirationDisplayLabel: id % 3 === 1 ? "永久有效" : "7 天",
+    createdAt: "2026-11-22T10:00:00+08:00", modifiedAt: id === 1 ? "2026-11-22T10:00:00+08:00" : null,
+    sizeBytes: id === 1 ? 632291328 : null, viewCount: id === 1 ? 15 : null, saveCount: id === 1 ? 2 : null,
+    followerCount: id === 1 ? 5 : null, fileCount: id === 1 ? 1 : null,
+  });
+  const records = [1, 2, 3, 4, 5].map(sample);
+  const secrets = new Map<string, string>();
+  const revoked = new Set<string>();
+  let nextId = records.length;
+  let ticket: { token: string; session: string; ids: string[] } | null = null;
+  let tokenSequence = 0;
+  let saveAttempts = 0;
+  let appendAttempts = 0;
+  let revokeAttempts = 0;
+  const calls: { create: string[]; copy: number; save: { requestId: string; itemIds: string[] }[]; reconcile: number; list: number; resolve: number } =
+    { create: [], copy: 0, save: [], reconcile: 0, list: 0, resolve: 0 };
+  let reconciliation: ReconcileResult = { status: "unresolved", results: [] };
+  const failUnknown = () => ({ code: "outcome_unknown", messageKey: "share.mutation_unknown", retry: "reconcile", operationId: "share-preview:1" });
+  const invalidConfirmation = () => ({ code: "confirmation_invalidated", messageKey: "share.confirmation_invalidated", retry: "none" });
+  const detail = (record: ShareRecord) => ({ record, shareUrl: `https://mypikpak.com/s/DEMO-${record.id}`, passcode: secrets.get(record.id) ?? null });
+  const requiredRecord = (id: string) => {
+    const record = records.find((record) => record.id === id);
+    if (!record) throw { code: "share_not_found", retry: "none", messageKey: "share.not_found" };
+    return record;
+  };
+  const port: SharePort = {
+    async create(input) {
+      calls.create.push(input.requestId);
+      const record = {
+        ...sample(1), id: `share-${++nextId}`, name: "新建分享", status: "active" as const,
+        expirationDisplayLabel: input.expiration.kind === "forever" ? "永久有效" : `${input.expiration.days} 天`,
+      };
+      if (input.requirePassword) secrets.set(record.id, "2468");
+      records.unshift(record);
+      if (mode === "create-unknown") {
+        reconciliation = { status: "resolved", results: [{ entryId: record.id, name: record.name, outcome: "succeeded" }] };
+        throw failUnknown();
+      }
+      return { ...detail(record), clipboardCopied: mode !== "clipboard-failure" };
+    },
+    async copyLink() { calls.copy += 1; return { copied: true }; },
+    async list({ statusFilter, cursor }) {
+      calls.list += 1;
+      if (cursor && mode === "append-error" && appendAttempts++ === 0) {
+        throw { code: "network_failed", messageKey: "share.append_failed", retry: "manual" };
+      }
+      if (cursor && mode === "cursor-invalid" && appendAttempts++ === 0) {
+        throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
+      }
+      const visible = records.filter((record) => !revoked.has(record.id));
+      const items = statusFilter === "all" ? visible : visible.filter((record) => record.status === statusFilter);
+      const start = cursor === "second" ? 2 : 0;
+      return { items: items.slice(start, cursor ? items.length : 2),
+        nextCursor: mode === "cursor-repeat" && cursor ? cursor : items.length > 2 && !cursor ? "second" : null,
+        counts: mode === "counts-missing" ? null : {
+          all: visible.length,
+          active: visible.filter((record) => record.status === "active").length,
+          expired: visible.filter((record) => record.status === "expired").length,
+        } };
+    },
+    async get({ shareId }) { return detail(requiredRecord(shareId)); },
+    async update({ shareId, expiration }) {
+      const record = requiredRecord(shareId);
+      record.expirationDisplayLabel = expiration.kind === "forever" ? "永久有效" : `${expiration.days} 天`;
+      return { record: { ...record } };
+    },
+    async issueConfirmation({ shareIds, expectedSessionId }) {
+      const ids = [...new Set(shareIds)].sort();
+      ticket = { token: `confirmation-${++tokenSequence}`, session: expectedSessionId, ids };
+      return { confirmationToken: ticket.token, shareIds: ticket.ids };
+    },
+    async revoke({ confirmationToken, expectedSessionId }) {
+      if (!ticket || ticket.token !== confirmationToken || ticket.session !== expectedSessionId) throw invalidConfirmation();
+      const ids = ticket.ids;
+      ticket = null;
+      if (mode === "reconfirm" && revokeAttempts++ === 0) throw invalidConfirmation();
+      return { results: ids.map((id) => {
+        revoked.add(id);
+        return { entryId: id, name: requiredRecord(id).name, outcome: "succeeded" };
+      }) };
+    },
+    async reconcile() { calls.reconcile += 1; return reconciliation; },
+    async resolve({ passcode }) {
+      calls.resolve += 1;
+      if (mode === "expired" || mode === "revoked" || mode === "not_found") return { status: "unavailable", reason: mode };
+      if (mode === "passcode") {
+        if (!passcode) return { status: "passcode_required" };
+        if (passcode !== "2468") throw { code: "passcode_invalid", messageKey: "share.passcode_invalid", retry: "manual" };
+      }
+      return { status: "ok", snapshot: { titleLabel: "分享文件", items: externalItems } };
+    },
+    async save({ itemIds, targetFolderId, requestId }) {
+      calls.save.push({ requestId, itemIds });
+      saveAttempts++;
+      const results: BatchItemResult[] = itemIds.map((id, index) => ({
+        entryId: id, name: externalItems.find((item) => item.id === id)!.name,
+        outcome: saveAttempts === 1 && index === 1 ? "failed" : "succeeded",
+      }));
+      if (mode === "save-timeout" && saveAttempts === 1) {
+        reconciliation = { status: "resolved", results };
+        throw failUnknown();
+      }
+      return { results, savedCount: results.filter((item) => item.outcome === "succeeded").length,
+        targetPathLabel: targetFolderId ? "我的云盘 / 旅行照片" : "我的云盘" };
+    },
+  };
+  return { port, calls };
+}

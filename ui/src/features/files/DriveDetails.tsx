@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Button, InlineNotice, type BreadcrumbItem } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatEntryModified, formatEntrySize } from "./format";
-import type { DriveEntryDetail, DrivePortError } from "./types";
+import type { DriveEntryDetail, DrivePortError } from "./state/types";
 
 export type DetailResult = { data: DriveEntryDetail } | { error: DrivePortError };
 

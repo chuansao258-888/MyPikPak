@@ -1,7 +1,7 @@
 import type { CollectionEntry } from "../../components";
 import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
-import type { DriveEntry } from "./types";
+import type { DriveEntry } from "./state/types";
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 

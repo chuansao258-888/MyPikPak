@@ -1,0 +1,174 @@
+import { Button, Dialog, FolderPickerDialog } from "../components";
+import { CloudCreateDialog, type CloudPort } from "../features/cloud-downloads";
+import type { DriveEntry, DrivePort, DrivePortError } from "../features/files";
+import { ShareCreateDialog, type SharePort } from "../features/shares";
+import { UploadConfirmDialog } from "../features/uploads";
+import { zhCN } from "../locales/zh-CN";
+import type { useCloudFeed } from "./hooks/useCloudFeed";
+import type { useLogoutGuard } from "./hooks/useLogoutGuard";
+import type { useUploadFlow } from "./hooks/useUploadFlow";
+import type { AppRoute } from "./routes";
+
+const uploadLabels = zhCN.uploads;
+const uploadPickerLabels = {
+  title: uploadLabels.chooseTarget,
+  rootLabel: uploadLabels.root,
+  backLabel: zhCN.files.pickerBackLabel,
+  currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
+  loadingLabel: zhCN.files.pickerLoadingLabel,
+  emptyLabel: zhCN.files.pickerEmptyLabel,
+  retryLabel: zhCN.files.pickerRetryLabel,
+  reloadLabel: zhCN.files.pickerReloadLabel,
+  confirmLabel: uploadLabels.useTarget,
+  cancelLabel: uploadLabels.cancel,
+};
+
+export interface WorkspaceDialogsProps {
+  activePage: AppRoute;
+  sessionId: string;
+  now?: () => Date;
+  drivePort: DrivePort;
+  sharePort?: SharePort;
+  shareRequest: { sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null;
+  onCloseShareRequest: () => void;
+  onContentRevision: () => void;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  cloudPort?: CloudPort;
+  canCreateCloud: boolean;
+  canReconcileCloud: boolean;
+  upload: ReturnType<typeof useUploadFlow>;
+  cloud: ReturnType<typeof useCloudFeed>;
+  logoutGuard: ReturnType<typeof useLogoutGuard>;
+}
+
+export function WorkspaceDialogs({
+  activePage,
+  sessionId,
+  now,
+  drivePort,
+  sharePort,
+  shareRequest,
+  onCloseShareRequest,
+  onContentRevision,
+  onSessionChanged,
+  cloudPort,
+  canCreateCloud,
+  canReconcileCloud,
+  upload,
+  cloud,
+  logoutGuard,
+}: WorkspaceDialogsProps) {
+  const { draft } = upload;
+  const { logoutConfirm } = logoutGuard;
+
+  return (
+    <>
+      {activePage === "files" && sharePort?.create && shareRequest?.sessionId === sessionId ? (
+        <ShareCreateDialog
+          key={`${sessionId}:share-create`}
+          entries={shareRequest.entries}
+          sessionId={sessionId}
+          port={sharePort}
+          now={now}
+          originElement={shareRequest.origin}
+          onClose={onCloseShareRequest}
+          onChanged={onContentRevision}
+          onSessionChanged={onSessionChanged}
+        />
+      ) : null}
+      {draft ? (
+        <UploadConfirmDialog
+          candidates={draft.candidates}
+          target={draft.target}
+          busy={upload.uploadBusy}
+          hidden={upload.choosingUploadTarget}
+          error={upload.uploadError}
+          admission={upload.uploadAdmission}
+          chooseTarget={drivePort.listFolders ? (origin) => {
+            upload.setUploadTargetOrigin(origin);
+            upload.setChoosingUploadTarget(true);
+          } : undefined}
+          onPick={(mode) => void upload.pickUpload(mode)}
+          onRemove={(id) => {
+            upload.setUploadDraft({ ...draft, requestId: undefined, candidates: draft.candidates.filter((item) => item.sourceGrantId !== id) });
+            upload.setUploadAdmission(null);
+          }}
+          originElement={null}
+          onClose={() => { upload.setUploadDraft(null); upload.setUploadError(null); upload.setUploadAdmission(null); }}
+          onConfirm={() => void upload.confirmUpload()}
+        />
+      ) : null}
+      {draft && drivePort.listFolders && upload.choosingUploadTarget ? (
+        <FolderPickerDialog
+          open
+          mode="copy"
+          sourceIds={[]}
+          sessionId={sessionId}
+          labels={uploadPickerLabels}
+          listFolders={drivePort.listFolders}
+          originElement={upload.uploadTargetOrigin}
+          onClose={() => upload.setChoosingUploadTarget(false)}
+          onConfirm={(target) => {
+            upload.setUploadDraft({ ...draft, target, requestId: undefined });
+            upload.setUploadAdmission(null);
+            upload.setUploadTargetOrigin(null);
+            upload.setChoosingUploadTarget(false);
+          }}
+        />
+      ) : null}
+      {cloud.cloudCreateOpen && cloudPort && canCreateCloud ? (
+        <CloudCreateDialog
+          key={`${sessionId}:cloud-create`}
+          sessionId={sessionId}
+          port={cloudPort}
+          target={cloud.cloudTarget}
+          listFolders={drivePort.listFolders}
+          canReconcile={canReconcileCloud}
+          originElement={cloud.cloudCreateOrigin}
+          onClose={() => cloud.setCloudCreateOpen(false)}
+          onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
+          onOpenTasks={() => {
+            cloud.setCloudCreateOpen(false);
+            cloud.openCloudTasks();
+          }}
+          onTargetChange={cloud.setCloudTarget}
+          onSessionChanged={onSessionChanged}
+        />
+      ) : null}
+      {logoutConfirm ? (
+        <Dialog
+          open
+          labelledBy="mp-logout-confirm-title"
+          className="mp-logout-confirm"
+          originElement={logoutGuard.logoutOrigin}
+          closeDisabled={logoutGuard.logoutRereading}
+          dismissOnMask={!logoutGuard.logoutRereading}
+          onClose={logoutGuard.cancelLogout}
+        >
+          <header className="mp-dialog-header">
+            <h2 id="mp-logout-confirm-title">
+              {logoutConfirm.kind === "unknown" ? zhCN.logout.unknownTitle : zhCN.logout.title}
+            </h2>
+          </header>
+          <div className="mp-dialog-body">
+            <p className="mp-dialog-desc">
+              {logoutConfirm.kind === "unknown"
+                ? zhCN.logout.unknownBody
+                : (logoutConfirm.count ?? 0) > 0
+                  ? zhCN.logout.confirmBody(logoutConfirm.count ?? 0)
+                  : zhCN.logout.confirmBodyZero}
+            </p>
+          </div>
+          <footer className="mp-dialog-footer">
+            <Button variant="secondary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.cancelLogout}>{zhCN.logout.cancel}</Button>
+            {logoutConfirm.kind === "unknown" ? (
+              <Button variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmUnknownLogout}>{zhCN.logout.exitAnyway}</Button>
+            ) : (
+              <Button variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmLogout}>{zhCN.logout.confirm}</Button>
+            )}
+          </footer>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}

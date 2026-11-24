@@ -1,7 +1,7 @@
-export { SearchToolbarField, type SearchToolbarFieldProps } from "./SearchToolbarField";
-export { SearchOverlay, type SearchOverlayProps } from "./SearchOverlay";
-export { SearchResultsPage, type SearchResultsPageProps } from "./SearchResultsPage";
-export { ShareCodeDialog, type ShareCodeDialogProps } from "./ShareCodeDialog";
+export { SearchToolbarField, type SearchToolbarFieldProps } from "./components/SearchToolbarField";
+export { SearchOverlay, type SearchOverlayProps } from "./components/SearchOverlay";
+export { SearchResultsPage, type SearchResultsPageProps } from "./components/SearchResultsPage";
+export { ShareCodeDialog, type ShareCodeDialogProps } from "./dialogs/ShareCodeDialog";
 export { SearchShell } from "./components/SearchShell";
 export { useSearchWorkspace } from "./hooks/useSearchWorkspace";
 export type {
@@ -13,7 +13,7 @@ export type {
   SearchPageState,
   SearchPort,
   SearchQueryResult,
-} from "./types";
+} from "./state/types";
 export {
   beginLoadMore,
   beginRetryInitial,
@@ -23,4 +23,4 @@ export {
   isMatchingSearchRequest,
   parseSearchResult,
   settleSearch,
-} from "./reducer";
+} from "./state/reducer";

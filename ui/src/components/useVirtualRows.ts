@@ -1,0 +1,227 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
+import type { CollectionViewMode } from "./ContentHeader";
+
+export const GRID_CARD_HEIGHT = 192;
+export const GRID_GAP = 20;
+export const LIST_ROW_HEIGHT_DESKTOP = 56;
+export const LIST_ROW_HEIGHT_COMPACT = 40;
+export const GRID_OVERSCAN_ROWS = 3;
+export const LIST_OVERSCAN_ROWS = 5;
+const DEFAULT_VIEWPORT_HEIGHT = 800;
+
+export interface LayoutMetrics {
+  columns: number;
+  rowHeight: number;
+  rowGap: number;
+}
+
+export interface VirtualWindow {
+  startRow: number;
+  endRow: number;
+  columns: number;
+  rowHeight: number;
+  rowGap: number;
+}
+
+function getFallbackGridColumns(): number {
+  if (typeof window === "undefined") return 4;
+  if (window.innerWidth <= 720) return 2;
+  if (window.innerWidth <= 1120) return 3;
+  return 4;
+}
+
+function getFallbackListRowHeight(): number {
+  if (typeof window === "undefined") return LIST_ROW_HEIGHT_DESKTOP;
+  return window.innerWidth < 900 ? LIST_ROW_HEIGHT_COMPACT : LIST_ROW_HEIGHT_DESKTOP;
+}
+
+export function readLayoutMetrics(
+  viewMode: CollectionViewMode,
+  containerEl: HTMLElement | null,
+  listEl: HTMLElement | null,
+): LayoutMetrics {
+  if (viewMode === "grid") {
+    let columns = getFallbackGridColumns();
+    let rowGap = GRID_GAP;
+    if (listEl && typeof window !== "undefined") {
+      const style = window.getComputedStyle(listEl);
+      const templateCols = style.gridTemplateColumns;
+      if (templateCols && templateCols !== "none") {
+        const count = templateCols.trim().split(/\s+/).length;
+        if (count > 0) columns = count;
+      }
+      const parsedGap = Number.parseFloat(style.rowGap);
+      if (Number.isFinite(parsedGap) && parsedGap >= 0) {
+        rowGap = parsedGap;
+      }
+    }
+    return { columns, rowHeight: GRID_CARD_HEIGHT, rowGap };
+  }
+
+  let rowHeight = getFallbackListRowHeight();
+  if (containerEl && typeof window !== "undefined") {
+    const parsed = Number.parseFloat(
+      window.getComputedStyle(containerEl).getPropertyValue("--list-row-height"),
+    );
+    if (Number.isFinite(parsed) && parsed > 0) {
+      rowHeight = parsed;
+    }
+  }
+  return { columns: 1, rowHeight, rowGap: 0 };
+}
+
+export function computeViewportBounds(
+  scrollContainer: HTMLElement | null,
+  listEl: HTMLElement | null,
+): { top: number; bottom: number; height: number } {
+  if (scrollContainer && scrollContainer.clientHeight > 0 && listEl) {
+    const scrollRect = scrollContainer.getBoundingClientRect();
+    const listRect = listEl.getBoundingClientRect();
+    if (scrollRect.height > 0) {
+      const offsetTop = scrollRect.top - listRect.top;
+      return {
+        top: Math.max(0, offsetTop),
+        bottom: Math.max(0, offsetTop + scrollContainer.clientHeight),
+        height: scrollContainer.clientHeight,
+      };
+    }
+    const top = Math.max(0, scrollContainer.scrollTop);
+    return {
+      top,
+      bottom: top + scrollContainer.clientHeight,
+      height: scrollContainer.clientHeight,
+    };
+  }
+  const top = Math.max(0, scrollContainer?.scrollTop ?? 0);
+  return {
+    top,
+    bottom: top + DEFAULT_VIEWPORT_HEIGHT,
+    height: DEFAULT_VIEWPORT_HEIGHT,
+  };
+}
+
+export function computeVirtualWindow(
+  itemCount: number,
+  viewMode: CollectionViewMode,
+  containerEl: HTMLElement | null,
+  listEl: HTMLElement | null,
+  scrollContainer: HTMLElement | null,
+): VirtualWindow {
+  const metrics = readLayoutMetrics(viewMode, containerEl, listEl);
+  const totalRows = Math.ceil(itemCount / metrics.columns);
+  if (totalRows === 0) {
+    return { startRow: 0, endRow: -1, ...metrics };
+  }
+  const stride = metrics.rowHeight + metrics.rowGap;
+  const overscan = viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
+  const bounds = computeViewportBounds(scrollContainer, listEl);
+  const visibleStart = Math.max(0, Math.floor(bounds.top / stride));
+  const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, bounds.bottom - 1) / stride));
+  return {
+    startRow: Math.max(0, visibleStart - overscan),
+    endRow: Math.min(totalRows - 1, visibleEnd + overscan),
+    ...metrics,
+  };
+}
+
+export interface UseVirtualRowsOptions {
+  itemCount: number;
+  viewMode: CollectionViewMode;
+  containerRef: RefObject<HTMLDivElement | null>;
+  listBodyRef: RefObject<HTMLDivElement | null>;
+}
+
+export function useVirtualRows({
+  itemCount,
+  viewMode,
+  containerRef,
+  listBodyRef,
+}: UseVirtualRowsOptions) {
+  const itemCountRef = useRef(itemCount);
+  itemCountRef.current = itemCount;
+
+  const [windowState, setWindowState] = useState<VirtualWindow>(() =>
+    computeVirtualWindow(itemCount, viewMode, null, null, null),
+  );
+
+  const getListElement = useCallback(
+    () => (viewMode === "grid" ? containerRef.current : listBodyRef.current),
+    [containerRef, listBodyRef, viewMode],
+  );
+
+  const getScrollContainer = useCallback(() => {
+    return containerRef.current?.closest<HTMLElement>(".mp-content-scroll") ?? null;
+  }, [containerRef]);
+
+  const syncWindow = useCallback(() => {
+    const listEl = getListElement();
+    const scrollContainer = getScrollContainer();
+    const next = computeVirtualWindow(
+      itemCountRef.current,
+      viewMode,
+      containerRef.current,
+      listEl,
+      scrollContainer,
+    );
+    setWindowState((prev) =>
+      prev.startRow === next.startRow
+      && prev.endRow === next.endRow
+      && prev.columns === next.columns
+      && prev.rowHeight === next.rowHeight
+      && prev.rowGap === next.rowGap
+        ? prev
+        : next,
+    );
+  }, [containerRef, getListElement, getScrollContainer, viewMode]);
+
+  useLayoutEffect(() => {
+    syncWindow();
+  }, [itemCount, viewMode, syncWindow]);
+
+  useEffect(() => {
+    const scrollContainer = getScrollContainer();
+    const listEl = getListElement();
+    const onScrollOrResize = () => syncWindow();
+    scrollContainer?.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScrollOrResize);
+    if (scrollContainer) resizeObserver?.observe(scrollContainer);
+    if (listEl) resizeObserver?.observe(listEl);
+    return () => {
+      scrollContainer?.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      resizeObserver?.disconnect();
+    };
+  }, [getListElement, getScrollContainer, syncWindow]);
+
+  const totalRows = Math.ceil(itemCount / windowState.columns);
+  const stride = windowState.rowHeight + windowState.rowGap;
+  const clampedStartRow = Math.min(windowState.startRow, Math.max(0, totalRows - 1));
+  const clampedEndRow = totalRows === 0 ? -1 : Math.min(windowState.endRow, totalRows - 1);
+  const startIndex = totalRows === 0 ? 0 : clampedStartRow * windowState.columns;
+  const endIndex =
+    totalRows === 0 ? -1 : Math.min(itemCount - 1, (clampedEndRow + 1) * windowState.columns - 1);
+  const paddingTop = totalRows === 0 ? 0 : clampedStartRow * stride;
+  const paddingBottom =
+    totalRows === 0 ? 0 : Math.max(0, (totalRows - 1 - clampedEndRow) * stride);
+  const spacerStyle: CSSProperties | undefined =
+    paddingTop > 0 || paddingBottom > 0 ? { paddingTop, paddingBottom } : undefined;
+
+  return {
+    startIndex,
+    endIndex,
+    spacerStyle,
+    setWindowState,
+    getListElement,
+    getScrollContainer,
+  };
+}

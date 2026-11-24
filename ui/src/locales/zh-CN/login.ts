@@ -1,0 +1,16 @@
+export const login = {
+  title: "登录或注册",
+  subtitle: "登录后即可浏览云盘并下载到此设备。",
+  startAuth: "发起授权登录",
+  launchingTitle: "正在打开授权页面",
+  launchingDesc: "正在请求浏览器授权入口，请稍候。",
+  waitingTitle: "在浏览器中完成登录",
+  waitingDesc: "请在打开的浏览器窗口完成授权，完成后返回本应用核验。",
+  cancelAuth: "取消登录",
+  verifyingTitle: "正在确认登录",
+  verifyingSubtitle: "只有会话保存成功后才会进入云盘。",
+  verifyingCardTitle: "正在核验并保存会话",
+  verifyingCardDesc: "请不要关闭窗口，核验完成后将进入全部文件。",
+  failedTitle: "未能完成登录",
+  retryAuth: "重新发起授权",
+} as const;
