@@ -1,24 +1,18 @@
 use std::{collections::HashMap, time::Instant};
 
 use mypikpak_core::cloud::{
-    ArchiveIssueInput, ArchiveListInput, CloudCreateInput as CoreCloudCreateInput, CloudCreateLine,
-    CloudEvent, ExtractInput, ReconcileOutcome, TarCreateInput,
+    CloudCreateInput as CoreCloudCreateInput, CloudCreateLine, CloudEvent, ReconcileOutcome,
+    TarCreateInput,
     precheck::{LinkInput, MAX_PRECHECK_LINES, TorrentInput, precheck_lines},
     state::MAX_CLOUD_LINES,
 };
-use mypikpak_domain::{
-    cloud::{CloudTaskKind, SecretPassword},
-    error::DomainError,
-    transfers::OperationId,
-};
+use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::OperationId};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
         access,
         dto::{
-            ArchiveExtractStartDto, ArchiveExtractStatusDto, ArchiveIssueDto, ArchiveIssueInputDto,
-            ArchiveListInputDto, ArchiveListingDto, ArchiveStartInputDto, ArchiveStatusInputDto,
             ClipboardMagnetDto, CloudAdmissionDto, CloudClipboardInput, CloudCreateInput,
             CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
             CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
@@ -38,10 +32,6 @@ const RECONCILE_OPERATION: &str = "cloud.task.status";
 const LIST_OPERATION: &str = "cloud.task.list";
 const REMOVE_OPERATION: &str = "cloud.task.remove";
 const CLIPBOARD_OPERATION: &str = "cloud.read_clipboard_magnet";
-const ARCHIVE_LIST_OPERATION: &str = "archive.list";
-const ARCHIVE_ISSUE_OPERATION: &str = "archive.extract";
-const ARCHIVE_START_OPERATION: &str = "archive.extract";
-const ARCHIVE_STATUS_OPERATION: &str = "archive.status";
 const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
 const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
 
@@ -95,7 +85,7 @@ pub async fn cloud_get_tar_status<R: Runtime>(
     result.map_err(|error| IpcError::cloud(error, TAR_STATUS_OPERATION))
 }
 
-async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
+pub(super) async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
     if expected.trim().is_empty() {
         return Err(DomainError::InvalidInput);
     }
@@ -458,132 +448,5 @@ pub async fn cloud_remove_task<R: Runtime>(
     .await
     .map_err(|error| IpcError::cloud(error, REMOVE_OPERATION));
     state.diag_report(REMOVE_OPERATION, started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn archive_list_entries<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: ArchiveListInputDto,
-) -> Result<ArchiveListingDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = async {
-        require_session(&state, &input.expected_session_id).await?;
-        let listing = state
-            .cloud
-            .list_entries(
-                &input.expected_session_id,
-                ArchiveListInput {
-                    archive_file_id: input.archive_file_id,
-                    inner_path: input.inner_path.unwrap_or_default(),
-                    cursor: input.cursor,
-                    password: input.password.map(SecretPassword::new),
-                },
-            )
-            .await?;
-        ArchiveListingDto::try_from(listing)
-    }
-    .await
-    .map_err(|error| IpcError::cloud(error, ARCHIVE_LIST_OPERATION));
-    state.diag_report(ARCHIVE_LIST_OPERATION, started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn archive_issue_operation_id<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: ArchiveIssueInputDto,
-) -> Result<ArchiveIssueDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = async {
-        require_session(&state, &input.expected_session_id).await?;
-        let operation = state
-            .cloud
-            .issue_operation_id(
-                &input.expected_session_id,
-                ArchiveIssueInput {
-                    archive_file_id: input.archive_file_id,
-                    target_folder_id: input.target_folder_id,
-                    selected_paths: input.selected_paths,
-                },
-            )
-            .await?;
-        Ok(ArchiveIssueDto {
-            operation_id: operation.0,
-        })
-    }
-    .await
-    .map_err(|error| IpcError::cloud(error, ARCHIVE_ISSUE_OPERATION));
-    state.diag_report(ARCHIVE_ISSUE_OPERATION, started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn archive_start_extract<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: ArchiveStartInputDto,
-) -> Result<ArchiveExtractStartDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = async {
-        require_session(&state, &input.expected_session_id).await?;
-        let started_extract = state
-            .cloud
-            .start_extract(
-                &input.expected_session_id,
-                ExtractInput {
-                    operation_id: OperationId(input.operation_id),
-                    archive_file_id: input.archive_file_id,
-                    target_folder_id: input.target_folder_id,
-                    selected_paths: input.selected_paths,
-                    password: input.password.map(SecretPassword::new),
-                },
-            )
-            .await?;
-        Ok(ArchiveExtractStartDto {
-            operation_id: started_extract.operation_id.0,
-            extract_id: started_extract.extract_id,
-            state: started_extract.state.into(),
-        })
-    }
-    .await
-    .map_err(|error| IpcError::cloud(error, ARCHIVE_START_OPERATION));
-    state.diag_report(ARCHIVE_START_OPERATION, started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn archive_get_status<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: ArchiveStatusInputDto,
-) -> Result<ArchiveExtractStatusDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = async {
-        require_session(&state, &input.expected_session_id).await?;
-        let status = state
-            .cloud
-            .get_extract_status(&input.expected_session_id, &OperationId(input.operation_id))
-            .await?;
-        Ok(ArchiveExtractStatusDto {
-            state: status.state.into(),
-            completed_count: status.completed_count,
-            total_count: status.total_count,
-            extract_id: status.extract_id,
-        })
-    }
-    .await
-    .map_err(|error| IpcError::cloud(error, ARCHIVE_STATUS_OPERATION));
-    state.diag_report(ARCHIVE_STATUS_OPERATION, started, &result);
     result
 }

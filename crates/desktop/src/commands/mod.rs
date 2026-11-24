@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod capability;
 pub mod cloud;
 pub mod drive;

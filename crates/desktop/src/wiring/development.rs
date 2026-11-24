@@ -1,0 +1,203 @@
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
+
+use mypikpak_core::{
+    capability::CatalogError,
+    search::SearchClock,
+    transfers::ports::{Clock, TransferFileSystem},
+    trash::TokenSource,
+};
+use mypikpak_domain::error::DomainError;
+use mypikpak_provider_fake::{
+    auth::{Account, FakeAuth},
+    cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
+    drive::{DriveScenario, FakeDrive},
+    search::{FakeSearchSource, SearchScenario},
+    share::{FakeShare, ShareScenario},
+    transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
+    trash::{FakeTrash, TrashScenario},
+};
+use tauri::{Manager, Runtime};
+
+use super::{
+    assembly::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
+    setup::{STAGING_DIR, open_transfer_store},
+    state::AppState,
+};
+use crate::platform::{
+    clock::MonotonicClock,
+    credentials::{FakeCredentialStore, StoreStep},
+    pickers::DirectoryPicker,
+};
+
+pub(super) fn development_state<R: Runtime>(
+    instance: String,
+    data_dir: &Path,
+    handle: &tauri::AppHandle<R>,
+) -> Result<AppState, CatalogError> {
+    let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
+    let seed = match scenario.as_str() {
+        "restore" | "restore-logout-double-failure" | "restore-logout-marker" => {
+            Some(Account::A.credential())
+        }
+        _ => None,
+    };
+    let store = Arc::new(FakeCredentialStore::new(seed));
+    if matches!(
+        scenario.as_str(),
+        "restore-logout-double-failure" | "restore-logout-marker"
+    ) {
+        store.fail_next(StoreStep::Clear);
+    }
+    if scenario == "restore-logout-double-failure" {
+        store.fail_next(StoreStep::WriteRevocation);
+    }
+    let auth = Arc::new(FakeAuth::with_browser_return(|| {
+        // Gives the development window a chance to exercise cancel with synthetic authorization.
+        Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
+    }));
+    let drive_scenario = match scenario.as_str() {
+        "drive-append-fail-once" => DriveScenario::AppendFailOnce,
+        "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,
+        "drive-name-conflict" => DriveScenario::WriteNameConflict,
+        "drive-partial-fail" => DriveScenario::WritePartialFail,
+        "drive-timeout-unknown" => DriveScenario::WriteTimeoutUnknown,
+        "facet-empty" => DriveScenario::FacetEmpty,
+        "facet-duplicate-cursor" => DriveScenario::FacetDuplicateCursor,
+        _ => DriveScenario::Normal,
+    };
+    let transfer_scenario = match scenario.as_str() {
+        "transfer-slow" => TransferScenario::Slow,
+        "transfer-link-expire" => TransferScenario::LinkExpiredOnce,
+        "transfer-midstream-fail" => TransferScenario::MidStreamFailOnce,
+        "transfer-429" => TransferScenario::RateLimitedOnce,
+        "transfer-partial" => TransferScenario::FolderPartial,
+        _ => TransferScenario::Normal,
+    };
+    let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+    let fake = Arc::new(FakeTransfer::new(transfer_scenario, clock.clone()));
+    // Debug-only default destination override for isolated smoke runs.
+    let default_directory = std::env::var("MYPIKPAK_FAKE_DOWNLOAD_DIR")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            let path = PathBuf::from(value);
+            let label = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "下载".into());
+            (path, label)
+        });
+    #[cfg(windows)]
+    let (fs, picker): (Arc<dyn TransferFileSystem>, Arc<dyn DirectoryPicker>) = {
+        use crate::platform::{
+            pickers::WindowsDirectoryPicker,
+            transfer_fs::{ShellRevealer, WindowsTransferFs},
+        };
+        (
+            Arc::new(WindowsTransferFs::new(
+                data_dir.join(STAGING_DIR),
+                Arc::new(ShellRevealer),
+            )),
+            Arc::new(WindowsDirectoryPicker::new(handle.clone())),
+        )
+    };
+    #[cfg(not(windows))]
+    let (fs, picker): (Arc<dyn TransferFileSystem>, Arc<dyn DirectoryPicker>) = {
+        use crate::platform::{
+            pickers::{FakeDirectoryPicker, FakePick},
+            transfer_fs::DisabledFs,
+        };
+        let _ = handle;
+        (
+            Arc::new(DisabledFs),
+            Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+        )
+    };
+    let trash_scenario = match scenario.as_str() {
+        "trash-two-pages" => TrashScenario::TrashTwoPagesSeven,
+        "trash-parent-missing" => TrashScenario::TrashRestoreParentMissing,
+        "trash-scope-change" => TrashScenario::TrashScopeMutatesDuringConfirm,
+        _ => TrashScenario::Normal,
+    };
+    let tree = FakeDrive::new_shared_tree();
+    let share_scenario = match scenario.as_str() {
+        "share-password-required" => ShareScenario::CreateWithPasscode,
+        "share-expired" => ShareScenario::UpdateRejectedOnExpired,
+        "share-revoked" => ShareScenario::RevokeOk,
+        "share-timeout-unknown" => ShareScenario::CreateTimeoutUnknown,
+        "share-create-ok" => ShareScenario::CreateOk,
+        _ => ShareScenario::ListMixedStatuses,
+    };
+    let upload_scenario =
+        UploadScenario::parse(scenario.strip_prefix("upload-").unwrap_or_default());
+    #[cfg(windows)]
+    let uploads = {
+        let handle = handle.clone();
+        Some(DesktopUploads {
+            remote: Arc::new(FakeUpload::new(tree.clone(), upload_scenario)),
+            picker: Arc::new(move |folder| {
+                let handle = handle.clone();
+                Box::pin(async move {
+                    let window = handle
+                        .get_webview_window("workspace")
+                        .ok_or(DomainError::SourceUnreadable)?;
+                    crate::platform::pickers::pick_upload_paths(&window, folder).await
+                })
+            }),
+            source_change: upload_scenario == UploadScenario::SourceChangedBeforePart,
+        })
+    };
+    #[cfg(not(windows))]
+    let uploads = {
+        let _ = (upload_scenario, FakeUpload::new);
+        None
+    };
+    let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
+    let cloud_scenario = CloudScenario::parse(scenario.strip_prefix("cloud-").unwrap_or_default());
+    let archive_scenario =
+        ArchiveScenario::parse(scenario.strip_prefix("archive-").unwrap_or_default());
+    let search_scenario = SearchScenario::parse(&scenario);
+    let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
+    let stored = open_transfer_store(data_dir);
+    let state = AppState::with_full_services(
+        instance,
+        Some(auth),
+        store,
+        true,
+        Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
+        TransferAssembly {
+            remote: Some(fake),
+            store: stored.as_ref().map(|(store, _, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger, _)| ledger.clone()),
+            fs,
+            clock,
+            picker,
+            default_directory,
+        },
+        Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
+        Some(token_source),
+        Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
+        uploads,
+        Some(Arc::new(FakeCloud::new(cloud_scenario))),
+        Some(Arc::new(FakeArchive::new(archive_scenario))),
+        SearchAssembly {
+            source: Some(Arc::new(FakeSearchSource::new(
+                search_scenario,
+                Some(search_clock.clone()),
+            ))),
+            store: stored.map(|(_, _, search)| search),
+            // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
+            // 装配也不注入 remote，普通搜索始终走本地已激活代。
+            remote: None,
+            clock: search_clock,
+        },
+    )?;
+    state
+        .clipboard_fail_once
+        .store(scenario == "share-password-required", Ordering::Relaxed);
+    Ok(state)
+}

@@ -1,7 +1,7 @@
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
-    ipc::{access, error::IpcError, window_dto::WindowCloseRequestInput},
+    ipc::{access, dto::WindowCloseRequestInput, error::IpcError},
     wiring::AppState,
 };
 

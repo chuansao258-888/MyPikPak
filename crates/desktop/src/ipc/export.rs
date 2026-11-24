@@ -66,10 +66,10 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::cloud_subscribe::<tauri::Wry>,
             crate::commands::cloud::cloud_set_polling::<tauri::Wry>,
             crate::commands::cloud::cloud_remove_task::<tauri::Wry>,
-            crate::commands::cloud::archive_list_entries::<tauri::Wry>,
-            crate::commands::cloud::archive_issue_operation_id::<tauri::Wry>,
-            crate::commands::cloud::archive_start_extract::<tauri::Wry>,
-            crate::commands::cloud::archive_get_status::<tauri::Wry>,
+            crate::commands::archive::archive_list_entries::<tauri::Wry>,
+            crate::commands::archive::archive_issue_operation_id::<tauri::Wry>,
+            crate::commands::archive::archive_start_extract::<tauri::Wry>,
+            crate::commands::archive::archive_get_status::<tauri::Wry>,
             crate::commands::search::search_query::<tauri::Wry>,
             crate::commands::search::search_history_list::<tauri::Wry>,
             crate::commands::search::search_history_remove::<tauri::Wry>,
@@ -82,7 +82,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::window::window_cancel_close::<tauri::Wry>,
         ])
         .typ::<IpcError>()
-        .typ::<crate::ipc::window_dto::CloseRequestedEventDto>()
+        .typ::<crate::ipc::dto::CloseRequestedEventDto>()
         .error_handling(ErrorHandlingMode::Throw)
 }
 

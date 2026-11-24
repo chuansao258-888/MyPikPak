@@ -1,0 +1,164 @@
+use super::common::{required_nullable, safe_integer};
+use mypikpak_domain::error::DomainError;
+use mypikpak_domain::transfers::{
+    TransferState, UploadAdmission, UploadCandidate, UploadCandidateKind,
+};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use specta_typescript::Number;
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadPickMode {
+    Files,
+    Folder,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadPickInput {
+    pub expected_session_id: String,
+    pub mode: UploadPickMode,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadEnqueueInput {
+    pub expected_session_id: String,
+    pub request_id: String,
+    pub source_grant_ids: Vec<String>,
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub target_folder_id: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadReconcileInput {
+    pub expected_session_id: String,
+    pub upload_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadCandidateKindDto {
+    File,
+    Directory,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadCandidateDto {
+    source_grant_id: String,
+    kind: UploadCandidateKindDto,
+    display_name: String,
+    relative_dir: String,
+    file_count: u32,
+    empty_directory_count: u32,
+    #[specta(type = Number)]
+    total_bytes: u64,
+}
+
+impl UploadCandidateDto {
+    pub fn new(
+        candidate: UploadCandidate,
+        empty_directory_count: u32,
+    ) -> Result<Self, DomainError> {
+        Ok(Self {
+            source_grant_id: candidate.source_grant_id.0,
+            kind: match candidate.kind {
+                UploadCandidateKind::File => UploadCandidateKindDto::File,
+                UploadCandidateKind::Directory => UploadCandidateKindDto::Directory,
+            },
+            display_name: candidate.display_name,
+            relative_dir: candidate.relative_dir,
+            file_count: candidate.file_count,
+            empty_directory_count,
+            total_bytes: safe_integer(candidate.total_bytes)?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadPickResultDto {
+    pub cancelled: bool,
+    pub candidates: Vec<UploadCandidateDto>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadAdmissionItemDto {
+    candidate: UploadCandidateDto,
+    upload_id: Option<String>,
+    error_code: Option<String>,
+    empty_directory: bool,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadAdmissionDto {
+    request_id: String,
+    items: Vec<UploadAdmissionItemDto>,
+    accepted_count: u32,
+    rejected_count: u32,
+    expanded_file_count: u32,
+    empty_directory_count: u32,
+}
+
+impl TryFrom<UploadAdmission> for UploadAdmissionDto {
+    type Error = DomainError;
+
+    fn try_from(value: UploadAdmission) -> Result<Self, Self::Error> {
+        let accepted_count = value
+            .items
+            .iter()
+            .filter(|item| item.upload_id.is_some())
+            .count() as u32;
+        let rejected_count = value
+            .items
+            .iter()
+            .filter(|item| item.error_code.is_some())
+            .count() as u32;
+        let items = value
+            .items
+            .into_iter()
+            .map(|item| {
+                Ok(UploadAdmissionItemDto {
+                    candidate: UploadCandidateDto::new(
+                        item.candidate,
+                        u32::from(item.empty_directory),
+                    )?,
+                    upload_id: item.upload_id.map(|id| id.0),
+                    error_code: item.error_code,
+                    empty_directory: item.empty_directory,
+                })
+            })
+            .collect::<Result<_, DomainError>>()?;
+        Ok(Self {
+            request_id: value.request_id,
+            items,
+            accepted_count,
+            rejected_count,
+            expanded_file_count: value.expanded_file_count,
+            empty_directory_count: value.empty_directory_count,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadReconcileOutcomeDto {
+    Confirmed,
+    Unknown,
+    Failed,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadReconcileResultDto {
+    pub upload_id: String,
+    pub state: TransferState,
+    pub remote_entry_id: Option<String>,
+    pub outcome: UploadReconcileOutcomeDto,
+}

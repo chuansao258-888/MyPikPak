@@ -1,0 +1,106 @@
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum StreamKind {
+    Login(String),
+    Session,
+    Transfer,
+    Cloud,
+}
+
+type StreamKey = (String, StreamKind);
+type StreamEntry = (u64, tauri::async_runtime::JoinHandle<()>);
+
+#[derive(Default)]
+pub struct WindowStreams {
+    slots: Arc<Mutex<HashMap<StreamKey, StreamEntry>>>,
+    generation: AtomicU64,
+}
+
+impl WindowStreams {
+    pub fn next_generation(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub fn replace(
+        &self,
+        label: &str,
+        kind: StreamKind,
+        generation: u64,
+        forward: impl Future<Output = ()> + Send + 'static,
+    ) {
+        let key = (label.to_owned(), kind);
+        let finished_key = key.clone();
+        let slots = self.slots.clone();
+        let mut registered = self.slots.lock().unwrap();
+        if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
+            return;
+        }
+        let handle = tauri::async_runtime::spawn(async move {
+            forward.await;
+            let mut slots = slots.lock().unwrap();
+            if slots
+                .get(&finished_key)
+                .is_some_and(|(id, _)| *id == generation)
+            {
+                slots.remove(&finished_key);
+            }
+        });
+        if let Some((_, old)) = registered.insert(key, (generation, handle)) {
+            old.abort();
+        }
+    }
+
+    pub fn remove_window(&self, label: &str) {
+        self.slots
+            .lock()
+            .unwrap()
+            .retain(|(owner, _), (_, handle)| {
+                if owner == label {
+                    handle.abort();
+                    false
+                } else {
+                    true
+                }
+            });
+    }
+
+    pub fn replace_ready<F, Fut>(
+        &self,
+        label: &str,
+        kind: StreamKind,
+        generation: u64,
+        forward: F,
+    ) -> tokio::sync::oneshot::Receiver<()>
+    where
+        F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let key = (label.to_owned(), kind);
+        let finished_key = key.clone();
+        let slots = self.slots.clone();
+        let (ready, wait) = tokio::sync::oneshot::channel();
+        let mut registered = self.slots.lock().unwrap();
+        let handle = tauri::async_runtime::spawn(async move {
+            forward(ready).await;
+            let mut slots = slots.lock().unwrap();
+            if slots
+                .get(&finished_key)
+                .is_some_and(|(id, _)| *id == generation)
+            {
+                slots.remove(&finished_key);
+            }
+        });
+        if let Some((_, old)) = registered.insert(key, (generation, handle)) {
+            old.abort();
+        }
+        wait
+    }
+}

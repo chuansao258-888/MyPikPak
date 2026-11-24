@@ -3,7 +3,7 @@ pub mod ipc;
 pub mod platform;
 pub mod windows;
 pub mod wiring;
-pub mod wiring_power;
+pub use wiring::power as wiring_power;
 
 use tauri::Manager;
 

@@ -194,7 +194,7 @@ fn violations(
                 .any(has)
             };
             match layer {
-                "desktop" if relative != Path::new("wiring.rs") => {
+                "desktop" if own != "wiring" => {
                     [
                         "mypikpak_provider_fake",
                         "mypikpak_provider_pikpak",
@@ -317,7 +317,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         ),
         (
             "desktop",
-            "ipc/dto.rs",
+            "ipc/dto/mod.rs",
             "use mypikpak_provider_pikpak::Protocol;",
         ),
         (

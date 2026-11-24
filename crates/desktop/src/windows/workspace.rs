@@ -3,7 +3,7 @@ use std::time::Duration;
 use mypikpak_core::desktop_policy::CloseDecision;
 use tauri::{Emitter, Manager, Runtime};
 
-use crate::{ipc::window_dto::CloseRequestedEventDto, wiring::AppState};
+use crate::{ipc::dto::CloseRequestedEventDto, wiring::AppState};
 
 pub fn activation_target<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let labels: Vec<_> = labels.into_iter().collect();
