@@ -1,0 +1,117 @@
+use mypikpak_domain::{
+    error::DomainError,
+    transfers::{OperationId, TransferId, TransferState, UploadTaskRecord},
+};
+
+use super::ports::UPLOAD_RESULT_OPERATION;
+use super::ports::UploadResult;
+use super::runner::validate_receipt;
+use crate::transfers::engine::core::Engine;
+use crate::transfers::{engine::core::EngineCommand, state::valid_key, views::TransferUpdate};
+
+impl super::super::service::facade::TransferService {
+    pub async fn reconcile_upload(
+        &self,
+        expected: &str,
+        id: TransferId,
+    ) -> Result<(UploadTaskRecord, UploadResult), DomainError> {
+        if !valid_key(&id.0) {
+            return Err(DomainError::InvalidInput);
+        }
+        let epoch = self.require_upload(expected, UPLOAD_RESULT_OPERATION)?;
+        self.store()?;
+        let record = self
+            .request(|reply| EngineCommand::ReconcileUpload {
+                expected: expected.into(),
+                id: id.clone(),
+                outcome: None,
+                reply,
+            })
+            .await?;
+        if let Some(receipt) = record.receipt.clone() {
+            return Ok((record, UploadResult::Confirmed(receipt)));
+        }
+        let remote = &self
+            .upload
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?
+            .remote;
+        self.session
+            .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
+        let outcome = remote
+            .get_upload_result(&record.account, &record.operation)
+            .await;
+        self.session
+            .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
+        let outcome = match outcome? {
+            UploadResult::Absent => UploadResult::Failed { retryable: true },
+            UploadResult::Confirmed(receipt) => UploadResult::Confirmed(validate_receipt(receipt)?),
+            result => result,
+        };
+        let record = self
+            .request(|reply| EngineCommand::ReconcileUpload {
+                expected: expected.into(),
+                id,
+                outcome: Some((record.attempt, record.operation, outcome.clone())),
+                reply,
+            })
+            .await?;
+        Ok((record, outcome))
+    }
+}
+
+impl Engine {
+    pub(in crate::transfers) async fn reconcile_upload(
+        &mut self,
+        expected: &str,
+        id: TransferId,
+        outcome: Option<(u64, OperationId, UploadResult)>,
+    ) -> Result<UploadTaskRecord, DomainError> {
+        self.ensure_session(expected).await?;
+        let mut current = self
+            .tasks
+            .get(&id)
+            .and_then(|runtime| runtime.upload.clone())
+            .ok_or(DomainError::TransferNotFound)?;
+        if current.state == TransferState::Completed {
+            return Ok(current);
+        }
+        if current.error.as_deref() != Some("outcome_unknown") {
+            return Err(DomainError::InvalidInput);
+        }
+        if let Some((attempt, operation, outcome)) = outcome {
+            if current.attempt != attempt || current.operation != operation {
+                return Err(DomainError::RequestConflict);
+            }
+            match outcome {
+                UploadResult::Confirmed(receipt) => {
+                    current.state = TransferState::Completed;
+                    current.receipt = Some(receipt);
+                    current.bytes = current.fingerprint.size_bytes;
+                    current.error = None;
+                    current.needs_reprobe = false;
+                }
+                UploadResult::Failed { retryable } => {
+                    current.error = Some(
+                        if retryable {
+                            "network_failed"
+                        } else {
+                            "file_failed"
+                        }
+                        .into(),
+                    );
+                    current.bytes = 0;
+                }
+                UploadResult::Unknown | UploadResult::Absent => return Ok(current),
+            }
+            self.save_upload(current).await?;
+            let runtime = self.tasks.get_mut(&id).unwrap();
+            runtime.upload_checkpoint = None;
+            let result = runtime.upload.clone().unwrap();
+            let view = runtime.view();
+            self.emit(TransferUpdate::Task(view));
+            return Ok(result);
+        }
+        Ok(current)
+    }
+}

@@ -1,0 +1,289 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use mypikpak_domain::{error::DomainError, transfers::TransferId};
+use tokio::{
+    sync::{Mutex as AsyncMutex, mpsc, oneshot},
+    task::JoinHandle,
+};
+
+use crate::{
+    capability::CapabilityService,
+    session::SessionService,
+    transfers::{
+        UPLOAD_ENQUEUE_OPERATION,
+        engine::{
+            actor::spawn_command_loop,
+            core::{Engine, EngineCommand},
+        },
+        ports::{Clock, TransferFileSystem, TransferRemote, TransferStore},
+        rate::RateLimiter,
+        scheduler::Scheduler,
+        state::{MAX_ACTIVE_DOWNLOADS, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, valid_key},
+        store_call::NullStore,
+        upload::UploadAssembly,
+        views::{
+            ControlAction, ControlOutcome, ENQUEUE_OPERATION, RemoveOutcome, RevealResult,
+            RevealStatus, TransferEvent, TransferSnapshot,
+        },
+    },
+};
+
+pub struct TransferService {
+    pub(in crate::transfers) upload: Option<UploadAssembly>,
+    pub(in crate::transfers) capability: Arc<CapabilityService>,
+    pub(in crate::transfers) session: Arc<SessionService>,
+    remote: Option<Arc<dyn TransferRemote>>,
+    store: Option<Arc<dyn TransferStore>>,
+    files: Arc<dyn TransferFileSystem>,
+    pub(in crate::transfers) clock: Arc<dyn Clock>,
+    rate: Arc<RateLimiter>,
+    commands: mpsc::UnboundedSender<EngineCommand>,
+    pub(in crate::transfers) admission: AsyncMutex<()>,
+    engine: JoinHandle<()>,
+    observer: JoinHandle<()>,
+    workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
+    queued_count: Arc<AtomicUsize>,
+    active_count: Arc<AtomicUsize>,
+}
+
+impl Drop for TransferService {
+    fn drop(&mut self) {
+        self.engine.abort();
+        self.observer.abort();
+        for handle in self.workers.lock().unwrap().values() {
+            handle.abort();
+        }
+    }
+}
+
+impl TransferService {
+    pub fn new(
+        capability: Arc<CapabilityService>,
+        session: Arc<SessionService>,
+        remote: Option<Arc<dyn TransferRemote>>,
+        store: Option<Arc<dyn TransferStore>>,
+        files: Arc<dyn TransferFileSystem>,
+        clock: Arc<dyn Clock>,
+        rate_bytes_per_sec: u64,
+    ) -> Arc<Self> {
+        Self::with_uploads(
+            capability,
+            session,
+            remote,
+            store,
+            files,
+            clock,
+            rate_bytes_per_sec,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_uploads(
+        capability: Arc<CapabilityService>,
+        session: Arc<SessionService>,
+        remote: Option<Arc<dyn TransferRemote>>,
+        store: Option<Arc<dyn TransferStore>>,
+        files: Arc<dyn TransferFileSystem>,
+        clock: Arc<dyn Clock>,
+        rate_bytes_per_sec: u64,
+        upload: Option<UploadAssembly>,
+    ) -> Arc<Self> {
+        let rate = Arc::new(RateLimiter::new(Arc::clone(&clock), rate_bytes_per_sec));
+        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        let (report_tx, report_rx) = mpsc::unbounded_channel();
+        let workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>> = Arc::default();
+        let queued_count = Arc::new(AtomicUsize::new(0));
+        let active_count = Arc::new(AtomicUsize::new(0));
+        let engine = Engine {
+            upload: upload.clone(),
+            capability: capability.clone(),
+            session: Arc::clone(&session),
+            remote: remote.clone(),
+            store: store.clone().unwrap_or_else(|| Arc::new(NullStore)),
+            files: Arc::clone(&files),
+            clock: Arc::clone(&clock),
+            rate: Arc::clone(&rate),
+            current: None,
+            tasks: HashMap::new(),
+            revision: 0,
+            scheduler: Scheduler::new(MAX_ACTIVE_DOWNLOADS),
+            subscribers: Vec::new(),
+            attempts: std::sync::atomic::AtomicU64::new(0),
+            workers: Arc::clone(&workers),
+            reports: report_tx,
+            connections: Arc::new(tokio::sync::Semaphore::new(MAX_GLOBAL_DOWNLOAD_CONNECTIONS)),
+            queued_count: Arc::clone(&queued_count),
+            active_count: Arc::clone(&active_count),
+        };
+        let mut session_events = session.observe_commits();
+        let observer_tx = command_tx.clone();
+        let observer = tokio::spawn(async move {
+            while session_events.recv().await.is_some() {
+                if observer_tx.send(EngineCommand::SessionObserved).is_err() {
+                    break;
+                }
+            }
+        });
+        let engine_handle = spawn_command_loop(engine, command_rx, report_rx);
+        Arc::new(Self {
+            upload,
+            capability,
+            session,
+            remote,
+            store,
+            files,
+            clock,
+            rate,
+            commands: command_tx,
+            admission: AsyncMutex::new(()),
+            engine: engine_handle,
+            observer,
+            workers,
+            queued_count,
+            active_count,
+        })
+    }
+
+    pub(in crate::transfers) fn store(&self) -> Result<Arc<dyn TransferStore>, DomainError> {
+        self.store.clone().ok_or(DomainError::StorageFailed)
+    }
+
+    pub(in crate::transfers) fn remote(&self) -> Result<Arc<dyn TransferRemote>, DomainError> {
+        self.capability.require_enabled(ENQUEUE_OPERATION)?;
+        self.remote
+            .clone()
+            .ok_or(DomainError::UnsupportedCapability)
+    }
+
+    pub(in crate::transfers) async fn request<T>(
+        &self,
+        make: impl FnOnce(oneshot::Sender<Result<T, DomainError>>) -> EngineCommand,
+    ) -> Result<T, DomainError> {
+        let (tx, rx) = oneshot::channel();
+        self.commands
+            .send(make(tx))
+            .map_err(|_| DomainError::StorageFailed)?;
+        rx.await.map_err(|_| DomainError::StorageFailed)?
+    }
+
+    pub fn set_download_rate(&self, rate_bytes_per_sec: u64) {
+        self.rate.set_rate(rate_bytes_per_sec);
+    }
+
+    pub fn queue_counts(&self) -> (usize, usize) {
+        (
+            self.queued_count.load(Ordering::Relaxed),
+            self.active_count.load(Ordering::Relaxed),
+        )
+    }
+
+    pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let expected = expected.to_string();
+        self.request(|reply| EngineCommand::Snapshot { expected, reply })
+            .await
+    }
+
+    pub async fn subscribe(
+        &self,
+        expected: &str,
+    ) -> Result<mpsc::Receiver<TransferEvent>, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let expected = expected.to_string();
+        self.request(|reply| EngineCommand::Subscribe { expected, reply })
+            .await
+    }
+
+    pub async fn control(
+        &self,
+        expected: &str,
+        action: ControlAction,
+        ids: Vec<TransferId>,
+    ) -> Result<ControlOutcome, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() || ids.is_empty() || ids.iter().any(|id| !valid_key(&id.0)) {
+            return Err(DomainError::InvalidInput);
+        }
+        if matches!(action, ControlAction::Resume | ControlAction::Retry)
+            && ids.iter().any(|id| !id.0.starts_with("u-"))
+        {
+            self.remote()?;
+        }
+        if matches!(action, ControlAction::Resume | ControlAction::Retry)
+            && ids.iter().any(|id| id.0.starts_with("u-"))
+        {
+            self.require_upload(expected, UPLOAD_ENQUEUE_OPERATION)?;
+        }
+        let expected = expected.to_string();
+        self.request(|reply| EngineCommand::Control {
+            expected,
+            action,
+            ids,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn remove(
+        &self,
+        expected: &str,
+        ids: Vec<TransferId>,
+        delete_local_files: bool,
+    ) -> Result<RemoveOutcome, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() || ids.is_empty() || ids.iter().any(|id| !valid_key(&id.0)) {
+            return Err(DomainError::InvalidInput);
+        }
+        let expected = expected.to_string();
+        self.request(|reply| EngineCommand::Remove {
+            expected,
+            ids,
+            delete_local: delete_local_files,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn reveal(
+        &self,
+        expected: &str,
+        id: &TransferId,
+    ) -> Result<RevealResult, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() || !valid_key(&id.0) {
+            return Err(DomainError::InvalidInput);
+        }
+        let expected = expected.to_string();
+        let id = id.clone();
+        let (final_file, name) = self
+            .request(|reply| EngineCommand::RevealTarget {
+                expected,
+                id,
+                reply,
+            })
+            .await?;
+        let status = match self.files.reveal(&final_file).await? {
+            crate::transfers::ports::RevealOutcome::Revealed => RevealStatus::Revealed,
+            crate::transfers::ports::RevealOutcome::MissingOrReplaced => {
+                RevealStatus::MissingOrReplaced
+            }
+        };
+        Ok(RevealResult {
+            status,
+            target_name: name,
+        })
+    }
+}

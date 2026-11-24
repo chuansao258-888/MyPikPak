@@ -1,0 +1,97 @@
+use mypikpak_domain::transfers::{StagingState, TransferState, TransferTask, UploadTaskRecord};
+use tokio::sync::mpsc;
+
+use crate::transfers::{
+    state::sanitize_segment,
+    upload::UploadCheckpoint,
+    views::{TransferEvent, TransferTaskView, UploadTaskView},
+};
+
+pub(in crate::transfers) struct Runtime {
+    pub(in crate::transfers) task: TransferTask,
+    pub(in crate::transfers) upload: Option<UploadTaskRecord>,
+    pub(in crate::transfers) upload_checkpoint: Option<UploadCheckpoint>,
+    pub(in crate::transfers) attempt: u64,
+    pub(in crate::transfers) disk_name: String,
+    pub(in crate::transfers) candidate_attempt: u32,
+    pub(in crate::transfers) committing: bool,
+    pub(in crate::transfers) cancel_pending: bool,
+    pub(in crate::transfers) restarted_from_scratch: bool,
+    pub(in crate::transfers) stop: Option<mpsc::Sender<()>>,
+    pub(in crate::transfers) last_tick_ms: u64,
+    pub(in crate::transfers) last_checkpoint_ms: u64,
+    pub(in crate::transfers) last_checkpoint_bytes: u64,
+    pub(in crate::transfers) speed: Option<u64>,
+    pub(in crate::transfers) speed_window: (u64, u64),
+}
+
+impl Runtime {
+    pub(in crate::transfers) fn has_commit_permit(&self) -> bool {
+        self.committing && self.task.staging_state == StagingState::Committing
+    }
+
+    pub(in crate::transfers) fn new(task: TransferTask, now_ms: u64) -> Self {
+        let disk_name =
+            sanitize_segment(&task.display_name).unwrap_or_else(|| task.transfer_id.0.clone());
+        Self {
+            task,
+            upload: None,
+            upload_checkpoint: None,
+            attempt: 0,
+            disk_name,
+            candidate_attempt: 0,
+            committing: false,
+            cancel_pending: false,
+            restarted_from_scratch: false,
+            stop: None,
+            last_tick_ms: now_ms,
+            last_checkpoint_ms: now_ms,
+            last_checkpoint_bytes: 0,
+            speed: None,
+            speed_window: (now_ms, 0),
+        }
+    }
+
+    pub(in crate::transfers) fn view(&self) -> TransferTaskView {
+        TransferTaskView {
+            transfer_id: self.task.transfer_id.clone(),
+            upload: self.upload.as_ref().map(|record| {
+                Box::new(UploadTaskView {
+                    operation_id: record.operation.clone(),
+                    target_folder_id: record.target.clone(),
+                    source_reverify_required: record.needs_reprobe,
+                })
+            }),
+            source_entry_id: self.task.source_entry_id.clone(),
+            name: self.task.display_name.clone(),
+            category: self.task.category,
+            transferred_bytes: self.task.transferred_bytes,
+            total_bytes: self.task.total_bytes,
+            speed_bytes_per_sec: if self.task.state == TransferState::Running {
+                self.speed
+            } else {
+                None
+            },
+            state: self.task.state,
+            destination_label: self.task.destination_label.clone(),
+            completed_at_ms: self.task.completed_at_ms,
+            can_delete_local_file: self.task.state == TransferState::Completed
+                && self
+                    .task
+                    .final_file
+                    .as_ref()
+                    .is_some_and(|file| file.identity.is_some()),
+            error_code: self.task.error_code.clone(),
+        }
+    }
+}
+
+pub(in crate::transfers) struct Subscriber {
+    pub(in crate::transfers) sender: mpsc::Sender<TransferEvent>,
+    pub(in crate::transfers) resync_pending: bool,
+}
+
+pub(in crate::transfers) struct CurrentSession {
+    pub(in crate::transfers) session_id: String,
+    pub(in crate::transfers) epoch: u64,
+}

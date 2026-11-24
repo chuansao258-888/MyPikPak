@@ -1,4 +1,11 @@
-use mypikpak_domain::transfers::TransferState;
+use std::{
+    collections::hash_map::RandomState,
+    hash::{BuildHasher, Hasher},
+};
+
+use mypikpak_domain::{error::DomainError, transfers::TransferState};
+
+use crate::transfers::ports::StorageError;
 
 pub const MAX_ACTIVE_DOWNLOADS: usize = 3;
 pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
@@ -101,4 +108,51 @@ pub fn candidate_name(disk_name: &str, attempt: u32) -> String {
 
 pub fn item_key(source_entry_id: &str, relative_dir: &str) -> String {
     format!("{source_entry_id}\u{1f}{relative_dir}")
+}
+
+pub fn stable_code(error: DomainError) -> &'static str {
+    match error {
+        DomainError::UnsupportedCapability => "unsupported_capability",
+        DomainError::PermissionDenied => "permission_denied",
+        DomainError::InvalidInput => "invalid_input",
+        DomainError::SessionChanged => "session_changed",
+        DomainError::RequestConflict => "request_conflict",
+        DomainError::NetworkFailed => "network_failed",
+        DomainError::StorageFailed => "storage_failed",
+        DomainError::Cancelled => "cancelled",
+        DomainError::DriveNotFound => "drive_not_found",
+        DomainError::DriveInvalidResponse => "drive_invalid_response",
+        DomainError::DestinationUnavailable => "destination_unavailable",
+        DomainError::FileFailed => "file_failed",
+        DomainError::RateLimited => "rate_limited",
+        DomainError::TransferNotFound => "transfer_not_found",
+        DomainError::TransferSourceExpired => "transfer_source_expired",
+        DomainError::TransferSourceMismatch => "transfer_source_mismatch",
+        DomainError::TransferFolderLimit => "transfer_folder_limit",
+        DomainError::SourceChanged => "source_changed",
+        DomainError::SourceUnreadable => "source_unreadable",
+        DomainError::CheckpointRejected => "checkpoint_rejected",
+        DomainError::OutcomeUnknown => "outcome_unknown",
+        DomainError::UploadLimitExceeded => "upload_limit_exceeded",
+        _ => "ipc_failed",
+    }
+}
+
+pub(in crate::transfers) fn storage_error(error: StorageError) -> DomainError {
+    match error {
+        StorageError::Failed | StorageError::MigrationFailed => DomainError::StorageFailed,
+    }
+}
+
+pub(in crate::transfers) fn valid_key(value: &str) -> bool {
+    !value.trim().is_empty() && !value.chars().any(char::is_control)
+}
+
+pub(in crate::transfers) fn random_tag(parts: &[&str]) -> String {
+    let mut hasher = RandomState::new().build_hasher();
+    for part in parts {
+        hasher.write(part.as_bytes());
+        hasher.write_u8(0x1f);
+    }
+    format!("{:016x}", hasher.finish())
 }

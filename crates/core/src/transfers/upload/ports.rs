@@ -1,0 +1,140 @@
+use std::sync::{Arc, atomic::AtomicBool};
+
+use mypikpak_domain::{
+    drive::EntryId,
+    error::DomainError,
+    session::AccountScope,
+    transfers::{
+        OperationId, PrivatePath, SourceFingerprint, SourceGrantId, UploadCandidate, UploadReceipt,
+    },
+};
+
+use crate::{drive::DriveService, transfers::ports::TransferFuture};
+
+pub const UPLOAD_ENQUEUE_OPERATION: &str = "transfer.upload.enqueue";
+pub const UPLOAD_RESULT_OPERATION: &str = "transfer.upload.result";
+pub(super) const MAX_SOURCE_BYTES: u64 = 1 << 40;
+
+pub struct UploadInput {
+    pub request_id: String,
+    pub grants: Vec<SourceGrantId>,
+    pub target: Option<EntryId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedUpload {
+    pub path: PrivatePath,
+    pub fingerprint: SourceFingerprint,
+    pub name: String,
+    pub relative_dir: String,
+}
+
+pub trait SourceGrants: Send + Sync {
+    fn resolve(
+        &self,
+        session: &str,
+        grant: &SourceGrantId,
+    ) -> Result<(UploadCandidate, Vec<ResolvedUpload>, u32), DomainError>;
+    fn consume(&self, session: &str, grants: &[SourceGrantId]);
+    fn fingerprint<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint>;
+    fn hash<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, String>;
+    fn hash_with_control<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        cancel: Arc<AtomicBool>,
+        on_progress: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> TransferFuture<'a, String> {
+        let _ = (cancel, on_progress);
+        self.hash(path)
+    }
+    fn read<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        offset: u64,
+        len: usize,
+    ) -> TransferFuture<'a, Vec<u8>>;
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadTarget {
+    pub folder: Option<EntryId>,
+    pub folder_group: String,
+    pub relative_dir: String,
+    pub name: String,
+}
+
+#[derive(Clone, Copy)]
+pub enum UploadPlan {
+    InstantHit,
+    Whole,
+    Parts { part_bytes: usize },
+}
+
+#[derive(Clone)]
+pub struct UploadCheckpoint {
+    pub next_offset: u64,
+    pub part_bytes: usize,
+    pub session: String,
+}
+
+pub struct UploadWrite<'a> {
+    pub operation: &'a OperationId,
+    pub target: &'a UploadTarget,
+    pub size: u64,
+    pub hash: &'a str,
+}
+
+pub struct UploadPart<'a> {
+    pub offset: u64,
+    pub bytes: Vec<u8>,
+    pub session: Option<&'a str>,
+    pub last: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UploadResult {
+    Confirmed(UploadReceipt),
+    Unknown,
+    Failed {
+        retryable: bool,
+    },
+    /// The adapter can prove the original operation did not complete.
+    Absent,
+}
+
+pub trait UploadRemote: Send + Sync {
+    fn probe_instant<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadPlan>;
+    fn commit_instant<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, UploadReceipt>;
+    fn upload_whole<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        bytes: Vec<u8>,
+    ) -> TransferFuture<'a, UploadReceipt>;
+    fn upload_part<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        part: UploadPart<'a>,
+    ) -> TransferFuture<'a, (String, u64, Option<UploadReceipt>)>;
+    fn get_upload_result<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, UploadResult>;
+}
+
+#[derive(Clone)]
+pub struct UploadAssembly {
+    pub source: Arc<dyn SourceGrants>,
+    pub remote: Arc<dyn UploadRemote>,
+    pub drive: Arc<DriveService>,
+}

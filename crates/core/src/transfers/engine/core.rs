@@ -1,0 +1,322 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, AtomicUsize},
+    },
+};
+
+use mypikpak_domain::{
+    error::DomainError,
+    session::AccountScope,
+    transfers::{
+        FileIdentity, FinalFile, OperationId, TransferId, TransferState, TransferTask,
+        UploadTaskRecord,
+    },
+};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+};
+
+use crate::{
+    capability::CapabilityService,
+    session::SessionService,
+    transfers::{
+        ports::{
+            Clock, PreparedCommit, SegmentCheckpoint, TransferFileSystem, TransferRemote,
+            TransferStore,
+        },
+        rate::RateLimiter,
+        runtime::{CurrentSession, Runtime, Subscriber},
+        scheduler::Scheduler,
+        state::MAX_ACTIVE_DOWNLOADS,
+        store_call::store_call,
+        upload::{UploadAssembly, UploadCheckpoint, UploadResult, WorkerOutcome},
+        views::{
+            ControlAction, ControlOutcome, RemoveOutcome, TransferEvent, TransferSnapshot,
+            TransferUpdate,
+        },
+    },
+};
+
+pub(in crate::transfers) enum WorkerReport {
+    UploadCheckpoint {
+        id: TransferId,
+        attempt: u64,
+        checkpoint: UploadCheckpoint,
+        reply: oneshot::Sender<bool>,
+    },
+    UploadSettled {
+        id: TransferId,
+        attempt: u64,
+        status: WorkerOutcome,
+    },
+    Progress {
+        id: TransferId,
+        attempt: u64,
+        bytes: u64,
+    },
+    SegmentsInitialized {
+        id: TransferId,
+        attempt: u64,
+        segments: Vec<SegmentCheckpoint>,
+        reply: oneshot::Sender<bool>,
+    },
+    SegmentCheckpoint {
+        id: TransferId,
+        attempt: u64,
+        segment_index: u32,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    IdentityAdopted {
+        id: TransferId,
+        attempt: u64,
+        identity: String,
+        total: u64,
+        reply: oneshot::Sender<bool>,
+    },
+    Stopped {
+        id: TransferId,
+        attempt: u64,
+        bytes: u64,
+    },
+    Failed {
+        id: TransferId,
+        attempt: u64,
+        error: DomainError,
+    },
+    SourceMismatch {
+        id: TransferId,
+        attempt: u64,
+    },
+    RangeMismatch {
+        id: TransferId,
+        attempt: u64,
+    },
+    BytesComplete {
+        id: TransferId,
+        attempt: u64,
+        bytes: u64,
+        identity: Option<FileIdentity>,
+        reply: oneshot::Sender<bool>,
+    },
+    Permit {
+        id: TransferId,
+        attempt: u64,
+        prepared: PreparedCommit,
+        reply: oneshot::Sender<bool>,
+    },
+    NextCandidate {
+        id: TransferId,
+        attempt: u64,
+        reply: oneshot::Sender<String>,
+    },
+    Committed {
+        id: TransferId,
+        attempt: u64,
+        final_file: FinalFile,
+    },
+}
+
+pub(in crate::transfers) enum EngineCommand {
+    RegisterUploads {
+        expected: String,
+        epoch: u64,
+        tasks: Vec<UploadTaskRecord>,
+        reply: oneshot::Sender<Result<(), DomainError>>,
+    },
+    ReconcileUpload {
+        expected: String,
+        id: TransferId,
+        outcome: Option<(u64, OperationId, UploadResult)>,
+        reply: oneshot::Sender<Result<UploadTaskRecord, DomainError>>,
+    },
+    Snapshot {
+        expected: String,
+        reply: oneshot::Sender<Result<TransferSnapshot, DomainError>>,
+    },
+    Subscribe {
+        expected: String,
+        reply: oneshot::Sender<Result<mpsc::Receiver<TransferEvent>, DomainError>>,
+    },
+    Register {
+        expected: String,
+        epoch: u64,
+        tasks: Vec<TransferTask>,
+        reply: oneshot::Sender<Result<TransferSnapshot, DomainError>>,
+    },
+    Control {
+        expected: String,
+        action: ControlAction,
+        ids: Vec<TransferId>,
+        reply: oneshot::Sender<Result<ControlOutcome, DomainError>>,
+    },
+    Remove {
+        expected: String,
+        ids: Vec<TransferId>,
+        delete_local: bool,
+        reply: oneshot::Sender<Result<RemoveOutcome, DomainError>>,
+    },
+    RevealTarget {
+        expected: String,
+        id: TransferId,
+        reply: oneshot::Sender<Result<(FinalFile, String), DomainError>>,
+    },
+    SessionObserved,
+}
+
+pub(in crate::transfers) struct Engine {
+    pub(in crate::transfers) upload: Option<UploadAssembly>,
+    pub(in crate::transfers) capability: Arc<CapabilityService>,
+    pub(in crate::transfers) session: Arc<SessionService>,
+    pub(in crate::transfers) remote: Option<Arc<dyn TransferRemote>>,
+    pub(in crate::transfers) store: Arc<dyn TransferStore>,
+    pub(in crate::transfers) files: Arc<dyn TransferFileSystem>,
+    pub(in crate::transfers) clock: Arc<dyn Clock>,
+    pub(in crate::transfers) rate: Arc<RateLimiter>,
+    pub(in crate::transfers) current: Option<CurrentSession>,
+    pub(in crate::transfers) tasks: HashMap<TransferId, Runtime>,
+    pub(in crate::transfers) revision: u64,
+    pub(in crate::transfers) scheduler: Scheduler,
+    pub(in crate::transfers) subscribers: Vec<Subscriber>,
+    pub(in crate::transfers) attempts: AtomicU64,
+    pub(in crate::transfers) workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
+    pub(in crate::transfers) reports: mpsc::UnboundedSender<WorkerReport>,
+    pub(in crate::transfers) connections: Arc<tokio::sync::Semaphore>,
+    pub(in crate::transfers) queued_count: Arc<AtomicUsize>,
+    pub(in crate::transfers) active_count: Arc<AtomicUsize>,
+}
+
+impl Engine {
+    pub(in crate::transfers) fn fence(
+        &self,
+        expected: &str,
+        epoch: Option<u64>,
+    ) -> Result<(u64, AccountScope), DomainError> {
+        self.session
+            .with_committed_account(expected, epoch, |epoch, account| {
+                Ok((epoch, account.clone()))
+            })
+    }
+
+    pub(in crate::transfers) fn session_stale(&self) -> bool {
+        self.current.as_ref().is_some_and(|current| {
+            self.fence(&current.session_id, Some(current.epoch))
+                .is_err()
+        })
+    }
+
+    pub(in crate::transfers) async fn teardown(&mut self) {
+        let workers = std::mem::take(&mut *self.workers.lock().unwrap());
+        for handle in workers.values() {
+            handle.abort();
+        }
+        for handle in workers.into_values() {
+            let _ = handle.await;
+        }
+        for runtime in self.tasks.values() {
+            if let Some(mut record) = runtime.upload.clone() {
+                let _ = self.recover_upload(&mut record).await;
+                continue;
+            }
+            if matches!(
+                runtime.task.state,
+                TransferState::Queued | TransferState::Running | TransferState::Pausing
+            ) {
+                let id = runtime.task.transfer_id.clone();
+                let bytes = runtime.task.transferred_bytes;
+                let _ = store_call(&self.store, move |store| {
+                    store.save_task_state(&id, TransferState::Paused, None, Some(bytes))
+                })
+                .await;
+            }
+        }
+        self.tasks.clear();
+        self.subscribers.clear();
+        self.scheduler = Scheduler::new(MAX_ACTIVE_DOWNLOADS);
+        self.current = None;
+        self.revision = 0;
+        self.update_counts();
+    }
+
+    pub(in crate::transfers) async fn ensure_session(
+        &mut self,
+        expected: &str,
+    ) -> Result<(), DomainError> {
+        let (epoch, account) = self.fence(expected, None)?;
+        if let Some(current) = self.current.as_ref()
+            && current.session_id == expected
+            && current.epoch == epoch
+        {
+            return Ok(());
+        }
+        if self.current.is_some() {
+            if self.tasks.values().any(Runtime::has_commit_permit) {
+                return Err(DomainError::SessionChanged);
+            }
+            self.teardown().await;
+        }
+        let (loaded, uploads) = store_call(&self.store, move |store| {
+            Ok((store.load_account(&account)?, store.load_uploads(&account)?))
+        })
+        .await?;
+        let now = self.clock.now_ms();
+        let mut recovered = HashMap::new();
+        for mut task in loaded {
+            self.fence(expected, Some(epoch))?;
+            if task.state == TransferState::Removed {
+                continue;
+            }
+            self.recover_task(&mut task).await?;
+            if task.state == TransferState::Removed {
+                continue;
+            }
+            recovered.insert(task.transfer_id.clone(), Runtime::new(task, now));
+        }
+        for mut record in uploads {
+            self.fence(expected, Some(epoch))?;
+            if record.state != TransferState::Removed {
+                self.recover_upload(&mut record).await?;
+                recovered.insert(
+                    record.transfer_id.clone(),
+                    Runtime::from_upload(record, now),
+                );
+            }
+        }
+        self.fence(expected, Some(epoch))?;
+        self.tasks = recovered;
+        self.current = Some(CurrentSession {
+            session_id: expected.to_string(),
+            epoch,
+        });
+        self.revision = 0;
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn register(
+        &mut self,
+        expected: &str,
+        epoch: u64,
+        tasks: Vec<TransferTask>,
+    ) -> Result<TransferSnapshot, DomainError> {
+        self.ensure_session(expected).await?;
+        let current = self.current.as_ref().ok_or(DomainError::SessionChanged)?;
+        if current.epoch != epoch {
+            return Err(DomainError::SessionChanged);
+        }
+        let now = self.clock.now_ms();
+        for task in tasks {
+            let id = task.transfer_id.clone();
+            self.scheduler.enqueue(id.clone());
+            let runtime = Runtime::new(task, now);
+            let view = runtime.view();
+            self.tasks.insert(id, runtime);
+            self.emit(TransferUpdate::Task(view));
+        }
+        let snapshot = self.snapshot();
+        self.pump().await;
+        Ok(snapshot)
+    }
+}

@@ -1,0 +1,252 @@
+use std::sync::{Arc, atomic::Ordering};
+use tokio::sync::mpsc;
+
+use mypikpak_domain::{
+    error::DomainError,
+    transfers::{StagingState, TransferId, TransferState, TransferTask},
+};
+
+use crate::transfers::{
+    download::worker::{WorkerContext, run_worker},
+    state::{candidate_name, random_tag, stable_code},
+    store_call::store_call,
+    views::TransferUpdate,
+};
+
+impl super::core::Engine {
+    async fn start_task(&mut self, id: &TransferId) {
+        let Some(runtime) = self.tasks.get(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        if runtime.task.state != TransferState::Queued {
+            self.scheduler.release_slot();
+            return;
+        }
+        if runtime.upload.is_some() {
+            self.start_upload(id).await;
+            return;
+        }
+        if runtime.task.staging_state == StagingState::Committing {
+            let mut task = runtime.task.clone();
+            if self.recover_commit(&mut task).await.is_err() {
+                self.tasks.get_mut(id).unwrap().task = task;
+                self.scheduler.release_slot();
+                return;
+            }
+            let paused = {
+                let runtime = self.tasks.get_mut(id).unwrap();
+                runtime.task = task;
+                runtime.task.state == TransferState::Paused
+            };
+            if paused {
+                let queued = store_call(&self.store, {
+                    let id = id.clone();
+                    move |store| store.save_task_state(&id, TransferState::Queued, None, None)
+                })
+                .await;
+                if let Err(error) = queued {
+                    self.fail_runtime(id, error).await;
+                    return;
+                }
+                self.tasks.get_mut(id).unwrap().task.state = TransferState::Queued;
+            }
+            let runtime = self.tasks.get_mut(id).unwrap();
+            if runtime.task.state != TransferState::Queued {
+                let view = runtime.view();
+                let completed = runtime.task.state == TransferState::Completed;
+                if completed {
+                    self.emit(TransferUpdate::Task(view));
+                }
+                self.scheduler.release_slot();
+                self.update_counts();
+                return;
+            }
+        }
+        let now = self.clock.now_ms();
+        let mut task = self.tasks.get(id).unwrap().task.clone();
+        if let Err(error) = self.ensure_staging(&mut task).await {
+            self.tasks.get_mut(id).unwrap().task = task;
+            self.fail_runtime(id, error).await;
+            return;
+        }
+        self.tasks.get_mut(id).unwrap().task = task;
+        let persisted = store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.save_task_state(&id, TransferState::Running, None, None)
+        })
+        .await;
+        if let Err(error) = persisted {
+            self.fail_runtime(id, error).await;
+            return;
+        }
+        let segments = match store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.load_segments(&id)
+        })
+        .await
+        {
+            Ok(segments) => segments,
+            Err(error) => {
+                self.fail_runtime(id, error).await;
+                return;
+            }
+        };
+        let attempt = self.attempts.fetch_add(1, Ordering::Relaxed) + 1;
+        let (stop_tx, stop_rx) = mpsc::channel(1);
+        let context = {
+            let runtime = self.tasks.get_mut(id).unwrap();
+            runtime.task.state = TransferState::Running;
+            runtime.task.error_code = None;
+            runtime.attempt = attempt;
+            runtime.last_tick_ms = now;
+            runtime.last_checkpoint_ms = now;
+            runtime.last_checkpoint_bytes = runtime.task.transferred_bytes;
+            runtime.speed_window = (now, runtime.task.transferred_bytes);
+            runtime.speed = None;
+            runtime.stop = Some(stop_tx);
+            WorkerContext {
+                task: runtime.task.clone(),
+                attempt,
+                initial_candidate: candidate_name(&runtime.disk_name, runtime.candidate_attempt),
+                remote: self.remote.clone(),
+                files: Arc::clone(&self.files),
+                rate: Arc::clone(&self.rate),
+                clock: Arc::clone(&self.clock),
+                reports: self.reports.clone(),
+                stop: stop_rx,
+                connections: Arc::clone(&self.connections),
+                segments,
+            }
+        };
+        let view = self.tasks.get(id).unwrap().view();
+        self.emit(TransferUpdate::Task(view));
+        let handle = tokio::spawn(run_worker(context));
+        self.workers.lock().unwrap().insert(attempt, handle);
+        self.update_counts();
+    }
+
+    async fn ensure_staging(&mut self, task: &mut TransferTask) -> Result<(), DomainError> {
+        if let Some(staging) = task.staging.as_ref() {
+            let len = self.files.staging_size(&staging.path).await?;
+            let identity_ok = match (len, staging.identity.as_ref()) {
+                (Some(_), Some(expected)) => {
+                    self.files.file_identity(&staging.path).await?.as_ref() == Some(expected)
+                }
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if identity_ok {
+                let len = len.unwrap();
+                let segments = store_call(&self.store, {
+                    let id = task.transfer_id.clone();
+                    move |store| store.load_segments(&id)
+                })
+                .await?;
+                if segments.is_empty() {
+                    // Resume continues from the actual staging length: a worker may
+                    // have appended past the last checkpoint before it stopped.
+                    if task.transferred_bytes != len {
+                        task.transferred_bytes = len;
+                        store_call(&self.store, {
+                            let id = task.transfer_id.clone();
+                            let bytes = len;
+                            move |store| store.checkpoint_progress(&id, bytes)
+                        })
+                        .await?;
+                    }
+                    return Ok(());
+                }
+                let seg_sum: u64 = segments.iter().map(|seg| seg.downloaded_bytes).sum();
+                let size_ok = task.total_bytes.is_none_or(|total| len >= total) || seg_sum == 0;
+                if size_ok {
+                    if task.transferred_bytes != seg_sum {
+                        task.transferred_bytes = seg_sum;
+                        store_call(&self.store, {
+                            let id = task.transfer_id.clone();
+                            let bytes = seg_sum;
+                            move |store| store.checkpoint_progress(&id, bytes)
+                        })
+                        .await?;
+                    }
+                    return Ok(());
+                }
+            }
+            let _ = self.files.delete_owned_staging(staging).await;
+            task.staging = None;
+            task.staging_state = StagingState::None;
+            task.transferred_bytes = 0;
+            store_call(&self.store, {
+                let id = task.transfer_id.clone();
+                move |store| store.reset_progress(&id)
+            })
+            .await?;
+        }
+        let owner = format!("o-{}", random_tag(&[&task.transfer_id.0]));
+        let staging = self.files.create_staging(&task.transfer_id, &owner).await?;
+        store_call(&self.store, {
+            let id = task.transfer_id.clone();
+            let staging = staging.clone();
+            move |store| store.record_staging(&id, &staging)
+        })
+        .await?;
+        task.staging = Some(staging);
+        task.staging_state = StagingState::Owned;
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn fail_runtime(&mut self, id: &TransferId, error: DomainError) {
+        let code = stable_code(error);
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let attempt = runtime.attempt;
+        let worker = self.workers.lock().unwrap().remove(&attempt);
+        if let Some(worker) = worker {
+            worker.abort();
+            let _ = worker.await;
+        }
+        let persisted = if let Some(mut next) = runtime.upload.clone() {
+            next.state = TransferState::Failed;
+            next.error = Some(code.into());
+            self.save_upload(next).await
+        } else {
+            let bytes = runtime.task.transferred_bytes;
+            store_call(&self.store, {
+                let id = id.clone();
+                move |store| {
+                    store.save_task_state(&id, TransferState::Failed, Some(code), Some(bytes))
+                }
+            })
+            .await
+        };
+        let runtime = self.tasks.get_mut(id).unwrap();
+        let code = if persisted.is_ok() {
+            code
+        } else {
+            "storage_failed"
+        };
+        runtime.task.state = TransferState::Failed;
+        runtime.task.error_code = Some(code.to_string());
+        runtime.committing = false;
+        runtime.stop = None;
+        runtime.speed = None;
+        // Late reports from the stopped worker must not overwrite the failure.
+        runtime.attempt = 0;
+        let view = runtime.view();
+        self.emit(TransferUpdate::Task(view));
+        self.scheduler.release_slot();
+        self.update_counts();
+    }
+
+    pub(in crate::transfers) async fn pump(&mut self) {
+        while !self.session_stale() {
+            let Some(id) = self.scheduler.take_next() else {
+                break;
+            };
+            self.start_task(&id).await;
+        }
+        self.update_counts();
+    }
+}

@@ -1,0 +1,360 @@
+use mypikpak_domain::{
+    drive::{EntryCategory, EntryId},
+    error::DomainError,
+    transfers::{
+        PrivatePath, StagingState, TransferId, TransferState, TransferTask, UploadTaskRecord,
+    },
+};
+use tokio::sync::mpsc;
+
+use super::ports::UploadCheckpoint;
+use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
+use crate::transfers::{
+    engine::core::Engine,
+    runtime::Runtime,
+    state::{PROGRESS_TICK_MS, stable_code},
+    store_call::store_call,
+    views::{ControlAction, TransferUpdate},
+};
+
+impl Runtime {
+    pub(in crate::transfers) fn from_upload(record: UploadTaskRecord, now: u64) -> Self {
+        let task = TransferTask {
+            transfer_id: record.transfer_id.clone(),
+            account_scope: record.account.clone(),
+            request_id: String::new(),
+            source_entry_id: EntryId(String::new()),
+            source_identity: String::new(),
+            display_name: record
+                .receipt
+                .as_ref()
+                .map_or_else(|| record.name.clone(), |receipt| receipt.final_name.clone()),
+            category: EntryCategory::Other,
+            relative_dir: record.relative_dir.clone(),
+            total_bytes: Some(record.fingerprint.size_bytes),
+            transferred_bytes: record.bytes,
+            state: record.state,
+            staging_state: StagingState::None,
+            staging: None,
+            destination_path: PrivatePath(String::new()),
+            destination_label: record.target_label.clone(),
+            commit: None,
+            final_file: None,
+            removal_intent: false,
+            error_code: record.error.clone(),
+            created_at_ms: record.created_at,
+            updated_at_ms: record.created_at,
+            completed_at_ms: record.completed_at,
+        };
+        let mut runtime = Self::new(task, now);
+        runtime.upload = Some(record);
+        runtime
+    }
+
+    fn apply_upload(&mut self, record: UploadTaskRecord) {
+        self.task.state = record.state;
+        self.task.transferred_bytes = record.bytes;
+        self.task.completed_at_ms = record.completed_at;
+        self.task.error_code.clone_from(&record.error);
+        if let Some(receipt) = &record.receipt {
+            self.task.display_name.clone_from(&receipt.final_name);
+        }
+        self.upload = Some(record);
+    }
+}
+
+impl Engine {
+    pub(in crate::transfers) async fn register_uploads(
+        &mut self,
+        expected: &str,
+        epoch: u64,
+        tasks: Vec<UploadTaskRecord>,
+    ) -> Result<(), DomainError> {
+        self.ensure_session(expected).await?;
+        self.fence(expected, Some(epoch))?;
+        for record in tasks {
+            let id = record.transfer_id.clone();
+            let runtime = Runtime::from_upload(record, self.clock.now_ms());
+            let view = runtime.view();
+            self.scheduler.enqueue(id.clone());
+            self.tasks.insert(id, runtime);
+            self.emit(TransferUpdate::Task(view));
+        }
+        self.pump().await;
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn save_upload(
+        &mut self,
+        mut next: UploadTaskRecord,
+    ) -> Result<(), DomainError> {
+        let runtime = self
+            .tasks
+            .get_mut(&next.transfer_id)
+            .ok_or(DomainError::TransferNotFound)?;
+        let previous = runtime
+            .upload
+            .as_ref()
+            .ok_or(DomainError::TransferNotFound)?;
+        if matches!(next.state, TransferState::Completed) {
+            next.completed_at = Some(self.clock.unix_ms());
+        }
+        let (state, attempt) = (previous.state, previous.attempt);
+        store_call(&self.store, {
+            let next = next.clone();
+            move |store| store.save_upload(&next, state, attempt)
+        })
+        .await?;
+        runtime.apply_upload(next);
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn recover_upload(
+        &self,
+        record: &mut UploadTaskRecord,
+    ) -> Result<(), DomainError> {
+        if record.state.is_active() || record.state == TransferState::Paused {
+            let (previous, attempt) = (record.state, record.attempt);
+            record.state = TransferState::Paused;
+            record.needs_reprobe = true;
+            record.error = Some("restarted".into());
+            store_call(&self.store, {
+                let record = record.clone();
+                move |store| store.save_upload(&record, previous, attempt)
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn start_upload(&mut self, id: &TransferId) {
+        let Some(mut record) = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+        else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let Some((assembly, current)) = self.upload.clone().zip(self.current.as_ref()) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let attempt = self
+            .attempts
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1;
+        record.attempt = attempt;
+        record.state = TransferState::Running;
+        record.error = None;
+        let fence = UploadFence {
+            session: self.session.clone(),
+            capability: self.capability.clone(),
+            expected: current.session_id.clone(),
+            epoch: current.epoch,
+        };
+        if let Err(error) = self.save_upload(record.clone()).await {
+            self.fail_runtime(id, error).await;
+            return;
+        }
+        let (tx, stop) = mpsc::channel(1);
+        let runtime = self.tasks.get_mut(id).unwrap();
+        runtime.attempt = attempt;
+        runtime.stop = Some(tx);
+        runtime.speed = None;
+        runtime.speed_window = (self.clock.now_ms(), record.bytes);
+        let checkpoint = runtime.upload_checkpoint.clone();
+        let view = runtime.view();
+        self.emit(TransferUpdate::Task(view));
+        let worker = UploadWorker {
+            record,
+            assembly,
+            fence,
+            reports: self.reports.clone(),
+            stop,
+            checkpoint,
+        };
+        let handle = tokio::spawn(worker.run());
+        self.workers.lock().unwrap().insert(attempt, handle);
+    }
+
+    pub(in crate::transfers) async fn control_upload(
+        &mut self,
+        action: ControlAction,
+        id: &TransferId,
+    ) -> Result<bool, DomainError> {
+        use ControlAction::{Cancel, Pause, Resume, Retry};
+        use TransferState::{Failed, Paused, Pausing, Queued, Removed, Running};
+        let runtime = &self.tasks[id];
+        let mut next = runtime.upload.clone().unwrap();
+        let mut reset_checkpoint = false;
+        match (action, next.state) {
+            (Pause, Queued) => next.state = Paused,
+            (Cancel, Queued) => next.state = Removed,
+            (Pause | Cancel, Running) => next.state = Pausing,
+            (Cancel, Pausing) => {
+                self.tasks.get_mut(id).unwrap().cancel_pending = true;
+                return Ok(true);
+            }
+            (Resume, Paused)
+                if next.error.as_deref() != Some("source_unreadable") || next.needs_reprobe =>
+            {
+                next.state = Queued;
+                next.error = None;
+            }
+            (Retry, Failed)
+                if matches!(
+                    next.error.as_deref(),
+                    Some(
+                        "checkpoint_rejected"
+                            | "network_failed"
+                            | "source_unreadable"
+                            | "storage_failed"
+                            | "rate_limited"
+                    )
+                ) =>
+            {
+                next.state = Queued;
+                next.error = None;
+                if self.tasks[id].upload_checkpoint.is_none()
+                    || self.tasks[id].task.error_code.as_deref() == Some("checkpoint_rejected")
+                {
+                    next.bytes = 0;
+                    reset_checkpoint = true;
+                }
+            }
+            _ => return Ok(false),
+        }
+        let state = next.state;
+        self.save_upload(next).await?;
+        let runtime = self.tasks.get_mut(id).unwrap();
+        if reset_checkpoint {
+            runtime.upload_checkpoint = None;
+        }
+        if state == Pausing {
+            runtime.cancel_pending = action == Cancel;
+            if let Some(stop) = &runtime.stop {
+                let _ = stop.try_send(());
+            }
+        }
+        if state == Queued {
+            self.scheduler.enqueue(id.clone());
+        } else {
+            self.scheduler.remove_queued(id);
+        }
+        if state == Removed {
+            self.tasks.remove(id);
+            self.emit(TransferUpdate::Removed(id.clone()));
+        } else {
+            let view = runtime.view();
+            self.emit(TransferUpdate::Task(view));
+        }
+        Ok(true)
+    }
+
+    pub(in crate::transfers) async fn remove_upload(
+        &mut self,
+        id: &TransferId,
+    ) -> Result<(), DomainError> {
+        let mut next = self.tasks[id].upload.clone().unwrap();
+        next.state = TransferState::Removed;
+        self.save_upload(next).await?;
+        self.tasks.remove(id);
+        self.emit(TransferUpdate::Removed(id.clone()));
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn checkpoint_upload(
+        &mut self,
+        id: &TransferId,
+        checkpoint: UploadCheckpoint,
+    ) -> Result<(), DomainError> {
+        let mut next = self.tasks[id].upload.clone().unwrap();
+        next.bytes = checkpoint.next_offset;
+        next.needs_reprobe = false;
+        self.save_upload(next).await?;
+        let runtime = self.tasks.get_mut(id).unwrap();
+        runtime.upload_checkpoint = Some(checkpoint);
+        let now = self.clock.now_ms();
+        let (from, bytes) = runtime.speed_window;
+        if now.saturating_sub(from) >= 1000 {
+            runtime.speed = Some(
+                runtime
+                    .task
+                    .transferred_bytes
+                    .saturating_sub(bytes)
+                    .saturating_mul(1000)
+                    / (now - from),
+            );
+            runtime.speed_window = (now, runtime.task.transferred_bytes);
+        }
+        if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
+            runtime.last_tick_ms = now;
+            let view = runtime.view();
+            self.emit(TransferUpdate::Task(view));
+        }
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn settle_upload(
+        &mut self,
+        id: &TransferId,
+        outcome: WorkerOutcome,
+    ) {
+        let runtime = &self.tasks[id];
+        let mut next = runtime.upload.clone().unwrap();
+        match outcome {
+            WorkerOutcome::Completed(receipt) => {
+                next.state = if runtime.cancel_pending {
+                    TransferState::Removed
+                } else {
+                    TransferState::Completed
+                };
+                next.bytes = next.fingerprint.size_bytes;
+                next.receipt = Some(receipt);
+                next.needs_reprobe = false;
+            }
+            WorkerOutcome::Stopped => {
+                next.state = if runtime.cancel_pending {
+                    TransferState::Removed
+                } else {
+                    TransferState::Paused
+                };
+            }
+            WorkerOutcome::Failed(error) => {
+                next.state = if runtime.cancel_pending {
+                    TransferState::Removed
+                } else {
+                    TransferState::Failed
+                };
+                next.error = Some(stable_code(error).into());
+            }
+            WorkerOutcome::SourceUnavailable => {
+                next.state = if runtime.cancel_pending {
+                    TransferState::Removed
+                } else {
+                    TransferState::Paused
+                };
+                next.error = Some("source_unreadable".into());
+            }
+        }
+        if let Err(error) = self.save_upload(next).await {
+            self.fail_runtime(id, error).await;
+            self.pump().await;
+            return;
+        }
+        let runtime = self.tasks.get_mut(id).unwrap();
+        runtime.attempt = 0;
+        runtime.stop = None;
+        runtime.speed = None;
+        let update = if runtime.task.state == TransferState::Removed {
+            self.tasks.remove(id);
+            TransferUpdate::Removed(id.clone())
+        } else {
+            TransferUpdate::Task(runtime.view())
+        };
+        self.emit(update);
+        self.scheduler.release_slot();
+        self.pump().await;
+    }
+}
