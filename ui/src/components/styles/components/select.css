@@ -1,0 +1,109 @@
+/* Form controls: toggle switch, checkbox, custom select (REF-1c). */
+
+.mp-toggle {
+  display: block;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--color-ink-secondary);
+}
+
+.mp-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 18px;
+  border-radius: 50%;
+  background: white;
+}
+
+[aria-checked="true"] > .mp-toggle { background: var(--color-accent); }
+[aria-checked="true"] > .mp-toggle::after { transform: translateX(16px); }
+
+.mp-checkbox { position: relative; display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.mp-checkbox input { position: absolute; width: 28px; height: 28px; margin: 0; opacity: 0; }
+.mp-checkbox-box {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin-inline: 4px 5px;
+  border: 1px solid #718a9c;
+  border-radius: 5px;
+  background: #ddeaf2;
+}
+.mp-checkbox input:checked + .mp-checkbox-box { background: #007aff; color: white; }
+.mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid #0066cc; outline-offset: 3px; }
+.mp-checkbox--disabled { opacity: .55; }
+.mp-checkbox-text { display: grid; gap: 4px; font-size: 14px; }
+.mp-checkbox-hint { font-size: 12px; }
+
+/* Custom Select (AD-06): trigger matches the field style; listbox is elevated glass like menus */
+.mp-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-select-trigger svg { color: var(--color-ink-secondary); flex: none; }
+.mp-select-trigger svg { transition: transform 140ms cubic-bezier(0.2, 0, 0, 1); }
+.mp-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mp-select-trigger:focus-visible,
+.mp-select-trigger[aria-expanded="true"] {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+}
+
+.mp-select-list {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  outline: none;
+}
+
+.mp-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.mp-select-option[data-active="true"] { background: rgba(15, 23, 42, 0.06); }
+.mp-select-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 500; }
+.mp-select-option svg { color: var(--color-accent-text); }
+
+:root[data-reduced-transparency="true"] .mp-select-list {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: #c9d1db;
+}

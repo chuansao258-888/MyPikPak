@@ -1,0 +1,332 @@
+/* Transfers page-only rules: task rows, download and delete dialogs, upload menu, queue tabs (REF-1c).
+   TD-UI-01: .mp-task-row border-top-color and .mp-task-tile border-radius merged into their base rules. */
+
+.mp-transfers-actions,
+.mp-selection-header,
+.mp-task-actions,
+.mp-task-status-text,
+.mp-download-field,
+.mp-download-footer,
+.mp-delete-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-transfers-actions { flex-wrap: wrap; }
+.mp-transfers-page .mp-content-title-group { flex: 1 1 auto; justify-content: space-between; }
+.mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
+.mp-task-list { overflow: hidden; border-radius: 14px; }
+.mp-task-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px;
+  border-top: 1px solid var(--mp-line, #526a8133);
+  border-top-color: var(--surface-row-separator);
+}
+.mp-task-row[aria-selected="true"] { background: #007aff1f; }
+.mp-task-row:focus-visible { outline-offset: -3px; }
+.mp-task-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+}
+.mp-task-info, .mp-download-summary-text {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-task-name, .mp-delete-item-name { font-size: 14px; font-weight: 500; }
+.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }
+.mp-task-meta, .mp-download-meta { opacity: .75; }
+.mp-task-status { display: grid; gap: 8px; }
+.mp-task-status--error, .mp-task-status-text--error { color: #b52d29; }
+.mp-task-check { color: #278448; animation: mp-transfer-check 260ms ease-out both; }
+@keyframes mp-transfer-check {
+  from { opacity: 0; transform: scale(.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+.mp-task-actions { justify-content: flex-end; }
+.mp-task-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 16px;
+  background: #0066cc1f;
+  color: #0066cc;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mp-task-btn:disabled { opacity: .5; }
+.mp-task-btn--reveal { min-width: 163px; }
+
+/* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations; this member must stay after .mp-task-btn. */
+.mp-task-btn--danger {
+  background: #cc33301f;
+  color: #b52d29;
+}
+
+.mp-download-dialog, .mp-delete-dialog {
+  height: auto;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border-radius: 20px;
+  max-width: calc(100vw - 32px);
+}
+.mp-download-dialog { width: 520px; }
+.mp-delete-dialog { width: 620px; }
+.mp-download-header, .mp-delete-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.mp-download-header { padding: 22px 20px 2px 28px; }
+.mp-download-header .mp-detail-close { width: 40px; height: 40px; border-radius: 10px; }
+.mp-download-header h2, .mp-delete-header h2 { margin: 0; font-size: 20px; }
+.mp-download-summary {
+  display: flex;
+  padding: 12px 40px 0;
+  align-items: center;
+  gap: 16px;
+}
+.mp-download-thumb {
+  flex: 0 0 128px;
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border-radius: 16px;
+  background: #007aff1f;
+}
+.mp-download-name { font-size: 15px; font-weight: 500; }
+.mp-download-form { display: grid; gap: 10px; padding: 20px 40px 24px; }
+.mp-download-caption, .mp-download-change { font-size: 14px; }
+.mp-download-dest {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #516a81;
+  border-radius: 10px;
+  background: #ffffffb8;
+  overflow-wrap: anywhere;
+}
+.mp-download-change {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #0066cc;
+}
+.mp-download-footer {
+  justify-content: flex-end;
+  padding: 16px 24px 20px 28px;
+  border-top: 1px solid #516a8133;
+}
+.mp-delete-content { display: grid; gap: 16px; padding: 31px 33px 24px; }
+.mp-delete-header h2 { font-size: 22px; }
+.mp-delete-desc { margin: 0; font-size: 14px; }
+.mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
+.mp-delete-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.mp-delete-divider { border-top: 1px solid #516a8133; }
+.mp-delete-footer {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #516a8133;
+}
+
+@media (max-width: 1100px) {
+  .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
+  .mp-task-btn--reveal { min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-task-check {
+    animation: none;
+    transition: none;
+  }
+}
+
+.mp-upload-menu {
+  width: 240px;
+  padding: 10px 14px;
+}
+
+.mp-upload-menu-heading,
+.mp-upload-menu small,
+.mp-upload-source-name small,
+.mp-upload-target small,
+.mp-upload-hint {
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+}
+
+.mp-upload-menu [role="menuitem"] {
+  height: 46px;
+  gap: 12px;
+}
+
+.mp-upload-menu [role="menuitem"] + [role="menuitem"] {
+  border-top: 1px solid rgba(81, 106, 129, 0.14);
+}
+
+.mp-upload-menu small,
+.mp-upload-source-name small,
+.mp-upload-target small {
+  display: block;
+}
+
+.mp-queue-tabs {
+  margin-bottom: 4px;
+}
+
+/* Inset blocks inside dialogs (.dest / .flist) */
+.mp-upload-target,
+.mp-upload-draft-list {
+  background: var(--surface-inset-bg);
+  box-shadow: var(--surface-inset-ring);
+  border: 0;
+  border-radius: 14px;
+}
+
+/* Upload draft row: tile | name+size | remove (prototype .fl-row) */
+.mp-upload-draft-list .mp-batch-item {
+  grid-template-columns: 28px minmax(0, 1fr) 32px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 0;
+}
+
+.mp-upload-draft-list .mp-batch-item + .mp-batch-item {
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.mp-upload-draft-list .mp-task-tile {
+  width: 28px;
+  height: 28px;
+}
+
+.mp-upload-source-name {
+  justify-self: start;
+  text-align: left;
+}
+
+/* Native transfer-delete <dialog>: centred, content-height (fixes full-height top-stuck panel) */
+.mp-dialog.mp-delete-dialog[open],
+.mp-dialog.mp-download-dialog[open] {
+  margin: auto;
+  inset: 0;
+  height: fit-content;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-dialog.mp-delete-dialog::backdrop,
+.mp-dialog.mp-download-dialog::backdrop {
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.mp-task-actions .mp-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-actions .mp-btn:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-actions .mp-btn--danger-tint {
+  color: var(--color-danger);
+}
+
+.mp-task-actions .mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+/* Transfer row actions are quiet text buttons. */
+.mp-task-actions .mp-btn.mp-btn--secondary {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-actions .mp-btn.mp-btn--danger-tint {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-actions .mp-btn.mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+.mp-task-actions .mp-btn.mp-btn--secondary:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-row .mp-task-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn--danger {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
+  background: rgba(204, 51, 48, 0.08);
+}

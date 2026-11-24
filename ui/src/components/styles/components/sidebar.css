@@ -1,0 +1,180 @@
+/* Sidebar: brand lockup, nav list and items, count badge, selection plate (REF-1c). */
+
+.mp-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+  border-radius: 28px;
+  padding: calc(16px - var(--surface-border-width));
+  overflow: hidden;
+}
+
+.mp-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+}
+
+.mp-sidebar-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.mp-sidebar-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  /* The Figma mark sits 4 px below the adopted logo slot. */
+  transform: translateY(4px);
+}
+
+.mp-brand-name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  transform: translateY(4px);
+  color: #000;
+  white-space: nowrap;
+}
+
+.mp-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.mp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-nav-item:hover {
+  background: rgba(15, 23, 42, 0.045);
+}
+
+.mp-nav-item[aria-current="page"] svg {
+  color: var(--color-ink-primary);
+}
+
+.mp-nav-item[aria-current="page"] {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
+}
+
+@media (max-width: 1120px) {
+  .mp-sidebar {
+    padding: 14px 12px;
+    border-radius: 20px;
+    align-items: center;
+  }
+
+  .mp-brand-lockup {
+    padding: 0;
+    justify-content: center;
+  }
+
+  .mp-brand-name {
+    display: none;
+  }
+
+  .mp-sidebar-logo {
+    width: 40px;
+    height: 40px;
+  }
+
+  .mp-sidebar-logo img {
+    transform: none;
+  }
+
+  .mp-nav-item {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .mp-nav-label {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .mp-nav-item[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* ---------- sidebar & top bar ---------- */
+.mp-sidebar {
+  border-radius: 24px;
+}
+
+/* TD-UI-01: .mp-nav-item border-radius merged into the base rule; the [aria-current]/hover restyles below stay overrides (equal-specificity @media competitors keep their original order). */
+.mp-nav-item[aria-current="page"] {
+  background: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: var(--color-accent-text);
+  font-weight: 500;
+}
+
+.mp-nav-item:hover:not([aria-current="page"]) {
+  background: rgba(15, 23, 42, 0.045);
+}
+
+/* §9 T1 sidebar count badge (prototype .badge; #0066CC on white text 5.57:1) */
+.mp-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* M-04 shared selection plate (prototype .nav-ind); the active item itself becomes transparent */
+.mp-nav-list { position: relative; }
+.mp-nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 12px;
+  background: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.mp-nav-list .mp-nav-item { position: relative; }
+.mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }

@@ -1,0 +1,126 @@
+/* Toasts and notices: capsule toast, elevated restyle, icon chips, close button (REF-1c). */
+
+/* M4: toast (DESIGN-PREF-33 ✓ capsule) */
+.mp-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  translate: -50% 0;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--color-ink-primary);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.mp-toast svg {
+  color: var(--color-accent);
+}
+
+.mp-toast--error svg {
+  color: var(--color-danger);
+}
+
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
+  left: calc((100% + var(--shell-pad) + var(--sidebar-width) + var(--content-gap) - var(--shell-right)) / 2);
+  bottom: 118px;
+}
+
+/* Toasts sit on elevated glass */
+.mp-toast {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  border-radius: 14px;
+}
+
+/* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
+.mp-toast,
+.mp-login-toast {
+  height: 44px;
+  padding: 0 10px 0 14px;
+  gap: 10px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  font-size: 14px;
+  color: var(--color-ink-primary);
+}
+
+.mp-login-toast {
+  width: auto;
+  padding: 0 18px 0 14px;
+}
+
+.mp-toast svg,
+.mp-login-toast svg {
+  color: #1f8a5b;
+}
+
+.mp-toast--error svg {
+  color: var(--color-danger);
+}
+
+.mp-notice-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.mp-notice-icon--ok {
+  background: rgba(31, 138, 91, 0.12);
+  color: #1f8a5b;
+}
+
+.mp-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.mp-notice-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+/* §9 T2 toast parts: icon chip, text, single action */
+.mp-toast .mp-notice-icon--ok { background: rgba(31, 138, 91, 0.12); color: #1f8a5b; }
+.mp-toast .mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+.mp-toast .mp-toast-text { white-space: nowrap; }
+.mp-toast-action {
+  height: 30px;
+  margin-left: 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.mp-toast-action:hover,
+.mp-toast-action:focus-visible { background: rgba(0, 122, 255, 0.1); }
+.mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }

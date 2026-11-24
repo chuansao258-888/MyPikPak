@@ -1,0 +1,102 @@
+/* Trash page-only rules: header tools, inline row action capsules, row-level action restyle (REF-1c). */
+
+.mp-trash-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-accent-deep);
+  background: var(--color-accent-tint);
+}
+
+.mp-trash-inline-btn:hover {
+  background: var(--color-accent-tint-strong);
+}
+
+.mp-trash-inline-btn--danger {
+  color: #b02b28;
+  background: rgb(204 51 48 / 12%);
+}
+
+.mp-trash-inline-btn--danger:hover {
+  background: rgb(204 51 48 / 18%);
+}
+
+/* M4: trash header tools (Figma 348:8086) */
+.mp-trash-tools-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mp-trash-header-tools {
+  width: min(100%, 388px);
+  min-height: 40px;
+  justify-content: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.mp-trash-count {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-ink-secondary);
+  margin-right: 2px;
+}
+
+.mp-trash-refresh {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.mp-trash-refresh:hover {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
+}
+
+@media (width < 900px) {
+  .mp-trash-inline-btn {
+    padding: 2px 8px;
+  }
+}
+
+/* Row-level actions (trash, transfers, shares): quiet text buttons; only destructive ones turn red.
+   Single-member copies of the shared group rules; identical declarations. */
+.mp-trash-inline-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-trash-inline-btn:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-trash-inline-btn--danger {
+  color: var(--color-danger);
+}
+
+.mp-trash-inline-btn--danger:hover {
+  background: rgba(204, 51, 48, 0.08);
+}

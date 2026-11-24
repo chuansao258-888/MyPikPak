@@ -1,0 +1,162 @@
+/* Files page-only rules: batch confirm dialog, batch result notice (REF-1c). */
+
+/* M4: batch confirm dialog (Figma 1136:111614) */
+.mp-batch-confirm {
+  width: min(620px, calc(100vw - 32px));
+  height: min(441px, calc(100vh - 32px));
+}
+
+.mp-batch-confirm--single-trash {
+  height: min(264px, calc(100vh - 32px));
+}
+
+.mp-batch-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-ink-secondary);
+}
+
+.mp-batch-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 21px 4px;
+}
+
+.mp-batch-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 0 0 12px;
+  border-radius: 10px;
+}
+
+.mp-batch-item:hover {
+  background: rgba(15, 23, 42, 0.045);
+}
+
+.mp-batch-item-name {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-batch-item-size {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-ink-muted);
+}
+
+.mp-batch-item-remove {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.mp-batch-item-remove:hover {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+/* M4: per-item batch result notice (Figma 167) */
+.mp-batch-result {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 25;
+  width: min(400px, calc(100vw - 48px));
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.mp-batch-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-batch-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-ink-strong);
+}
+
+.mp-batch-group ul {
+  margin: 2px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-ink-secondary);
+}
+
+.mp-batch-group li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-batch-group--ok svg {
+  color: var(--color-accent);
+}
+
+.mp-batch-group--error h3,
+.mp-batch-group--error svg {
+  color: var(--color-danger);
+}
+
+.mp-batch-group--unknown h3,
+.mp-batch-group--unknown svg {
+  color: var(--color-warning);
+}
+
+.mp-batch-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mp-batch-result-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Multi-outcome notice keeps its card, on elevated glass, with the same icon chips */
+.mp-batch-result.mp-glass {
+  border-radius: 18px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-batch-group--ok svg {
+  color: #1f8a5b;
+}

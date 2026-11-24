@@ -1,0 +1,33 @@
+/* Progress bars: determinate fill, indeterminate sweep, exit fade (REF-1c). */
+
+.mp-progress {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #3c3c435c;
+}
+.mp-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #0066cc;
+  transform-origin: left;
+  transition: transform 400ms ease;
+}
+.mp-progress--indeterminate .mp-progress-fill {
+  width: 35%;
+  animation: mp-transfer-sweep 1.6s ease-in-out infinite alternate;
+}
+.mp-progress--exit { animation: mp-transfer-exit 200ms ease forwards; }
+@keyframes mp-transfer-sweep { to { transform: translateX(185%); } }
+@keyframes mp-transfer-exit { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-progress-fill, .mp-progress--indeterminate .mp-progress-fill, .mp-progress--exit, .mp-task-check {
+    animation: none;
+    transition: none;
+  }
+}

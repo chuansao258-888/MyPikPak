@@ -1,0 +1,22 @@
+/* REF-1c: component and feature styles split from surfaces.css.
+   Import order preserves the original cascade; rules that override
+   earlier rules stay after them. */
+@import "./components/shell.css";
+@import "./components/sidebar.css";
+@import "./components/toolbar.css";
+@import "./components/content.css";
+@import "./components/file-grid.css";
+@import "./components/file-list.css";
+@import "./components/chips.css";
+@import "./components/selection-bar.css";
+@import "./components/dialog.css";
+@import "./features/login.css";
+@import "./components/toast.css";
+@import "./features/files.css";
+@import "./features/trash.css";
+@import "./features/transfers.css";
+@import "./components/progress.css";
+@import "./components/select.css";
+@import "./components/menu.css";
+@import "./components/bubble.css";
+@import "./features/shares.css";

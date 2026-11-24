@@ -1,0 +1,418 @@
+/* Shell: global reset, shared glass/FX surfaces, buttons, inputs, app shell layout, restyle token layers (split from surfaces.css, REF-1c). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ink-primary);
+  background: var(--color-wall-solid);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+/* Shared glass & solid fallback surfaces */
+.mp-glass {
+  background: var(--surface-glass-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: var(--surface-border-width) solid var(--surface-border-color);
+  box-shadow:
+    0 0 0 1px var(--surface-hair-color),
+    var(--surface-panel-shadow),
+    var(--surface-highlight-shadow);
+}
+
+.mp-glass-menu {
+  background: var(--surface-menu-bg);
+}
+
+.mp-glass-panel {
+  background: var(--surface-panel-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: var(--surface-border-width) solid var(--surface-border-color);
+  box-shadow:
+    0 0 0 1px var(--surface-hair-color),
+    var(--surface-panel-shadow),
+    var(--surface-highlight-shadow);
+}
+
+/* FX-02 pointer specular (ONLY on designated glass controls, NEVER file rows) */
+.mp-lit {
+  position: relative;
+  isolation: isolate;
+}
+
+.mp-lit::after {
+  content: "";
+  display: var(--fx-specular-display);
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    120px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.52),
+    rgba(255, 255, 255, 0) 70%
+  );
+  opacity: 0;
+  transition: opacity 180ms var(--motion-ease-standard);
+  mix-blend-mode: soft-light;
+  z-index: 1;
+}
+
+.mp-lit:hover::after {
+  opacity: 1;
+}
+
+/* FX-03 press feedback */
+.mp-press {
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-press:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+  transition-duration: 90ms;
+}
+
+/* Buttons (DESIGN-UI-07 / DEC-097 / DEC-101) */
+.mp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.mp-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.mp-btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.mp-btn--md {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Primary button: solid accessible blue, white text >= 4.5:1 (FE-AC-10 / DEC-093), color shift only on press */
+.mp-btn--primary {
+  background: var(--color-primary-bg);
+  color: var(--color-primary-fg);
+  font-weight: 500;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.mp-btn--primary:active:not(:disabled) {
+  background: var(--color-primary-press);
+}
+
+.mp-btn--secondary {
+  background: var(--surface-secondary-btn-bg);
+  color: var(--color-ink-strong);
+  border-color: rgba(15, 23, 41, 0.14);
+  box-shadow: 0 1px 2px rgba(15, 23, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.mp-btn--secondary:hover:not(:disabled) {
+  background: var(--surface-secondary-btn-hover);
+}
+
+.mp-btn--secondary:active:not(:disabled) {
+  background: var(--surface-secondary-btn-press);
+}
+
+.mp-btn--glass {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  color: var(--color-ink-strong);
+  border-color: var(--surface-border-color);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.mp-btn--glass:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.mp-btn--ghost {
+  background: transparent;
+  color: var(--color-accent-link);
+}
+
+.mp-btn--ghost:hover:not(:disabled) {
+  background: var(--color-accent-tint);
+}
+
+/* Input */
+.mp-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-hair-color);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--color-ink-primary);
+}
+
+/* AppShell */
+.mp-shell {
+  --shell-right: 46px;
+  --content-top: 13px;
+  --content-scrollbar: 10px;
+  --content-scrollbar-gap: 10px;
+  /* Room for card selection rings/shadows at the column's left and right edges. */
+  --content-bleed: 12px;
+  --toolbar-inset: 20px;
+
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--color-wall-solid);
+}
+
+.mp-wallpaper {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mp-wallpaper-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: var(--surface-wall-image-opacity);
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
+}
+
+.mp-shell-layout {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--content-gap);
+  height: 100%;
+  padding: var(--shell-pad) var(--shell-right) var(--shell-pad) var(--shell-pad);
+}
+
+.mp-main-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.mp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mp-btn-danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger-border);
+}
+
+.mp-btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-tint);
+}
+
+/* Red primary confirm (Figma 105 / 174) */
+.mp-btn-danger-solid {
+  background: var(--color-danger);
+  color: #ffffff;
+}
+
+.mp-btn-danger-solid:hover:not(:disabled) {
+  background: #b02b28;
+}
+
+.mp-btn-danger-solid:active:not(:disabled) {
+  background: #932522;
+}
+
+/* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations. The .mp-btn--danger-tint member lives here because it must precede the .mp-btn--secondary restyle below; the .mp-task-btn--danger member lives in features/transfers.css after .mp-task-btn. */
+.mp-btn--danger-tint {
+  background: #cc33301f;
+  color: #b52d29;
+}
+
+/* Narrow / Compact AppShell (980x700 baseline aligned with Figma Compact 373:1932) */
+@media (max-width: 1120px) {
+  .mp-shell {
+    --shell-right: 16px;
+    --content-top: 20px;
+    --toolbar-inset: 16px;
+  }
+  :root {
+    --shell-pad: 16px;
+    --sidebar-width: 64px;
+    --content-gap: 12px;
+  }
+}
+
+/* Stage I restyle owner section (UI-R49 / TD-UI-01: merge into the owning rules during M7b, one component per step, gate 91/91). */
+
+:root {
+  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
+     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
+  --color-ink-primary: #202124;
+  --color-ink-strong: #1d2430;
+  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
+  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
+  --color-primary-bg: #0066cc;
+  --color-primary-hover: #0058b8;
+  --color-primary-press: #004c9e;
+  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
+  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
+  --color-ok-text: #1a7a50;
+
+  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
+  --glass-opacity: 1;
+  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
+  --surface-border-color: rgba(255, 255, 255, 0.72);
+  --surface-hair-color: rgba(15, 23, 42, 0.07);
+  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
+  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
+  --surface-inset-bg: rgba(255, 255, 255, 0.62);
+  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
+
+  /* Cards: soft drop, no gradient stroke */
+  --surface-card-hover-bg: rgba(255, 255, 255, 0.92);
+  --surface-card-selected-bg: #eaf4fb;
+  --surface-card-stroke: none;
+  --surface-card-border-color: transparent;
+  --surface-row-separator: rgba(15, 23, 42, 0.07);
+
+  --surface-secondary-btn-bg: #ffffff;
+  --surface-secondary-btn-hover: #f6f8fa;
+  --surface-secondary-btn-press: #edf0f4;
+
+  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
+  --tint-folder: #e3f0fa;   --hue-folder: #007aff;
+  --tint-video: #eceafb;    --hue-video: #6b5bd6;
+  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
+  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
+  --tint-audio: #fbede8;    --hue-audio: #c2523b;
+  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
+  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
+}
+
+/* ---------- shared glass ---------- */
+.mp-glass,
+.mp-glass-panel {
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+}
+
+/* TD-UI-01: the .mp-btn--primary font-weight restyle merged into the base rule above. The .mp-btn border-radius restyle stays an override (it must follow .mp-btn--sm/--md which re-declare radius at equal specificity); the .mp-btn--secondary restyle stays an override (it must follow .mp-btn--danger-tint above, whose elements it shares at equal specificity); the shared .mp-glass/.mp-glass-panel shadow restatement above stays an override too (it must follow .mp-list-panel which sets its own box-shadow). */
+/* ---------- buttons ---------- */
+.mp-btn {
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.mp-btn--secondary {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+
+/* Content and shared-component refinements. */
+
+/* AD-08: folder hue distinct from the accent (selection/primary) blue */
+:root {
+  --tint-folder: #e3f1f6;
+  --hue-folder: #1f7fa3;
+  --color-ok-icon: #1f8a5b;
+  --surface-content-bg: rgba(255, 255, 255, 0.86);
+  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+/* §8 transparency floor: the user multiplier is clamped to 0.5..2; thinner-than-default glass switches glass text
+   to the primary ink via [data-glass-thin] (set by the M7b setting together with --glass-opacity). */
+:root {
+  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
+  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
+  --glass-alpha: min(0.96, calc(0.42 * var(--glass-opacity-eff)));
+  --glass-el-alpha: min(0.97, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff))));
+}
+/* UI-R45 (§8, §13.2): thin glass ink switch applies to the `glass` tier only.
+   glass-el consumers keep their ink; floor-0.5 contrast is asserted via e2e. */
+:root[data-glass-thin="true"] .mp-sidebar,
+:root[data-glass-thin="true"] .mp-toolbar,
+:root[data-glass-thin="true"] .mp-selection-bar,
+:root[data-glass-thin="true"] .mp-bubble-ball,
+:root[data-glass-thin="true"] .mp-bubble-panel {
+  --color-ink-secondary: var(--color-ink-primary);
+  --color-ink-muted: var(--color-ink-primary);
+  --color-ink-subtle: var(--color-ink-primary);
+  --color-ink-location: var(--color-ink-primary);
+}

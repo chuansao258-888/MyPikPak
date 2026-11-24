@@ -1,0 +1,107 @@
+/* Menus and popovers: drive menu, backdrop cutout, sort popover, more/context menus (REF-1c). */
+
+.mp-backdrop-cutout {
+  position: fixed;
+  z-index: 19;
+  background: rgb(25 42 65 / 10%);
+  backdrop-filter: blur(8px);
+}
+
+.mp-drive-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+}
+
+.mp-drive-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-ink-primary);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mp-drive-menu button:hover,
+.mp-drive-menu button:focus-visible,
+.mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
+  background: var(--color-accent-tint);
+}
+
+.mp-sort-popover {
+  width: 248px;
+  height: 316px;
+  padding: 16px 17px 10px;
+}
+
+.mp-sort-heading {
+  line-height: 28px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mp-sort-popover .mp-folders-first {
+  margin-top: auto;
+  margin-bottom: 2px;
+  padding: 0;
+}
+
+.mp-more-popover { width: 160px; padding: 6px; }
+
+.mp-context-menu {
+  width: 222.4px;
+  gap: 2px;
+  padding: calc(7.2px - var(--surface-border-width));
+}
+
+.mp-loading-tail { padding: 8px 0; color: var(--color-ink-secondary); }
+
+.mp-drive-menu.mp-context-menu {
+  backdrop-filter: none;
+  transform-origin: top left;
+}
+
+.mp-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Context menu: icon + label left aligned (fixes the split icon/label bug) — prototype .ctx */
+.mp-drive-menu {
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.mp-context-menu button {
+  justify-content: flex-start;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+.mp-context-menu button svg {
+  color: var(--color-ink-secondary);
+}
+
+.mp-drive-menu button:hover,
+.mp-drive-menu button:focus-visible {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--color-accent-text);
+}

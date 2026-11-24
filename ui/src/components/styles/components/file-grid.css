@@ -1,0 +1,186 @@
+/* File grid: cards, thumbs, check badges, category tints, star marker (REF-1c). */
+
+/* File Grid (Figma 306 — 20px gap, DEC-103) */
+.mp-file-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gap);
+}
+
+.mp-file-card {
+  --card-shadows: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%), 0 10px 24px rgb(50 79 104 / 8.188%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 192px;
+  padding: 12px 12px 14px;
+  border-radius: 16px;
+  background: var(--surface-card-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: var(--surface-card-border-width) solid var(--surface-card-border-color);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+/* Paint the card's single Figma gradient stroke without filling the glass interior. */
+.mp-file-card::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--surface-card-border-width));
+  border-radius: inherit;
+  padding: var(--surface-card-border-width);
+  background: var(--surface-card-stroke);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.mp-file-card:hover {
+  background: var(--surface-card-hover-bg);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+
+.mp-file-card[aria-selected="true"] {
+  --surface-card-stroke: none;
+  background: var(--surface-card-selected-bg);
+  border-color: transparent;
+  box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
+}
+
+.mp-file-card-thumb {
+  position: relative;
+  flex: 0 0 118px;
+  width: calc(100% + 2 * var(--surface-card-border-width));
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.mp-file-card-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid rgba(15, 23, 42, 0.35);
+  background: rgba(255, 255, 255, 0.85);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-file-card:hover .mp-file-card-check,
+.mp-file-card:focus-visible .mp-file-card-check,
+.mp-file-card[aria-selected="true"] .mp-file-card-check {
+  opacity: 1;
+}
+
+.mp-file-card[aria-selected="true"] .mp-file-card-check {
+  background: var(--color-accent);
+  border-color: #ffffff;
+}
+
+.mp-file-card-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--color-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-file-card-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--color-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .mp-file-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .mp-file-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* At compact height the collection crosses the darker coastline. */
+  .mp-file-card-meta {
+    color: var(--color-ink-location);
+  }
+}
+
+/* High contrast explicit outline guarantees */
+@media (forced-colors: active) {
+  .mp-file-card[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* TD-UI-01: card/hover/selected/thumb/check restyles merged into the base rules above; the selected-check restyle below stays an override (equal-specificity .mp-file-card[aria-selected="true"] .mp-file-card-check precedes it). */
+.mp-file-card[aria-selected="true"] .mp-file-card-check {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+/* Category: tinted ground + coloured glyph for every thumb/tile surface */
+.mp-cat-folder, .mp-tile-folder { --cat-tint: var(--tint-folder); --cat-hue: var(--hue-folder); }
+.mp-cat-video, .mp-tile-video { --cat-tint: var(--tint-video); --cat-hue: var(--hue-video); }
+.mp-cat-image, .mp-tile-image { --cat-tint: var(--tint-image); --cat-hue: var(--hue-image); }
+.mp-cat-doc, .mp-tile-doc { --cat-tint: var(--tint-doc); --cat-hue: var(--hue-doc); }
+.mp-cat-audio, .mp-tile-audio { --cat-tint: var(--tint-audio); --cat-hue: var(--hue-audio); }
+.mp-cat-archive, .mp-tile-archive { --cat-tint: var(--tint-archive); --cat-hue: var(--hue-archive); }
+.mp-cat-other, .mp-tile-other { --cat-tint: var(--tint-other); --cat-hue: var(--hue-other); }
+
+[class*="mp-cat-"][class*="mp-cat-"],
+[class*="mp-tile-"][class*="mp-tile-"] {
+  background: var(--cat-tint);
+  color: var(--cat-hue);
+}
+
+
+/* §9 T0 in-place star marker (warn amber; icon on tint ≥3:1) */
+.mp-star-mark {
+  display: inline-grid;
+  place-items: center;
+  color: #c27a00;
+}
+
+.mp-star-mark svg {
+  fill: currentColor;
+}
+
+.mp-file-card-thumb .mp-star-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mp-star-mark--inline {
+  margin-left: 6px;
+  vertical-align: -1px;
+}

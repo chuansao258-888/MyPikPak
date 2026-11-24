@@ -81,8 +81,13 @@ it("UI-R51 DriveMenu exits before unmounting and Select exposes expanded chevron
 
 it("STI-05 keeps restyle rules with their CSS owners", () => {
   const source = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
-  const surfaces = source("src/components/styles/surfaces.css");
-  const tokens = source("src/components/styles/tokens.css");
+  const stylesDir = "src/components/styles";
+  const surfaces = source(`${stylesDir}/index.css`)
+    .split(/\r?\n/)
+    .flatMap((line) => line.trim().match(/^@import "\.\/(.+)";$/)?.slice(1) ?? [])
+    .map((file) => source(`${stylesDir}/${file}`))
+    .join("\n");
+  const tokens = source(`${stylesDir}/tokens.css`);
 
   expect(surfaces).not.toContain("Liquid-glass visual overrides");
   expect(surfaces).not.toContain("Stage D · demo v2 design pass");

@@ -1,0 +1,167 @@
+/* File list: panel, header, rows, type tiles, with-actions layout (REF-1c). */
+
+/* File List Panel (Figma 229 — DESIGN-PREF-11 / DEC-068 / DEC-097) */
+.mp-list-panel {
+  --list-columns: minmax(0, 1fr) 159px 276px 32px;
+  --list-row-height: 56px;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%);
+}
+
+.mp-list-header,
+.mp-file-row {
+  display: grid;
+  grid-template-columns: var(--list-columns);
+  align-items: center;
+  /* Figma starts full-width rows at the inner stroke and clips the trailing edge. */
+  width: calc(100% + 2 * var(--surface-border-width));
+  padding: 0 16px;
+}
+
+.mp-list-header {
+  height: 36px;
+  background: rgb(255 255 255 / 9.41%);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-ink-subtle);
+}
+
+.mp-file-row {
+  position: relative;
+  height: var(--list-row-height);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-file-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--surface-row-separator);
+}
+
+.mp-file-row:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.mp-file-row[aria-selected="true"] {
+  background: var(--color-accent-tint-row);
+}
+
+.mp-file-row-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mp-type-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+}
+
+.mp-type-check-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.mp-file-row-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-ink-primary);
+}
+
+.mp-file-row-cell {
+  font-size: 14px;
+  color: var(--color-ink-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Trash rows (DEC-125): trailing inline action capsules, no row-tail ⋯ menu. */
+.mp-list-header--with-actions,
+.mp-file-row--with-actions {
+  grid-template-columns: minmax(0, 1fr) 140px 180px minmax(200px, auto);
+}
+
+.mp-list-header-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mp-file-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-file-row-name-text {
+  display: grid;
+  min-width: 0;
+}
+
+.mp-file-row-secondary {
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+@media (width < 900px) {
+  .mp-list-panel {
+    --list-columns: minmax(0, 1fr) min(36%, 250px) 32px;
+    --list-row-height: 40px;
+  }
+
+  .mp-list-size {
+    display: none;
+  }
+
+  .mp-list-header--with-actions,
+  .mp-file-row--with-actions {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .mp-file-row--with-actions .mp-file-row-cell {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .mp-file-row-cell {
+    color: var(--color-ink-location);
+  }
+}
+
+@media (forced-colors: active) {
+  .mp-file-row[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* TD-UI-01: .mp-type-tile border-radius merged into the base rule above; the .mp-task-tile member was merged in features/transfers.css. */

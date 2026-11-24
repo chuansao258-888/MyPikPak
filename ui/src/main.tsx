@@ -10,7 +10,7 @@ import { createUploadAdapter } from "./ipc/uploadAdapter";
 import { createCloudAdapter } from "./ipc/cloudAdapter";
 import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import "./components/styles/tokens.css";
-import "./components/styles/surfaces.css";
+import "./components/styles/index.css";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");

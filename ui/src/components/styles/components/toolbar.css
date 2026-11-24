@@ -1,0 +1,87 @@
+/* Toolbar: top bar, account label, action and more button (REF-1c). */
+
+.mp-toolbar {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  height: var(--topbar-height);
+  border-radius: 22px;
+  background: var(--surface-toolbar-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 calc(var(--toolbar-inset) - var(--surface-border-width));
+}
+
+.mp-toolbar-leading {
+  min-width: 0;
+}
+
+.mp-toolbar-account {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--color-ink-primary);
+}
+
+.mp-toolbar .mp-toolbar-action {
+  flex: none;
+  width: 136px;
+  height: 36px;
+  border-radius: 10px;
+  border-color: var(--surface-toolbar-action-border);
+  background: #ffffff;
+  color: var(--color-ink-primary);
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mp-toolbar-leading { flex: 1; }
+.mp-toolbar-account { width: fit-content; max-width: 100%; }
+
+.mp-toolbar-more {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+@media (max-width: 1120px) {
+  .mp-toolbar .mp-upload-trigger { display: none; }
+}
+
+/* Top bar: exactly one prominent action (the primary variant, e.g. 上传); every other action is a
+   quiet white button — buttons.md › "Keep the number of prominent buttons to one or two per view" (AD-04) */
+.mp-toolbar .mp-toolbar-action {
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--color-ink-primary);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  font-weight: 500;
+}
+
+.mp-toolbar .mp-toolbar-action:hover:not(:disabled) {
+  background: #f6f8fa;
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary {
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary:active:not(:disabled) {
+  background: var(--color-primary-press);
+}
+
+/* TD-UI-01: .mp-toolbar border-radius merged into the base rule above. */
