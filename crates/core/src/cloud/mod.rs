@@ -19,7 +19,8 @@ use mypikpak_domain::{
     session::AccountScope,
     transfers::OperationId,
 };
-use tokio::sync::{Mutex as AsyncMutex, mpsc};
+use tokio::sync::{Mutex as AsyncMutex, Semaphore, mpsc};
+use tokio::task::JoinSet;
 
 use crate::{
     capability::CapabilityService,
@@ -36,8 +37,8 @@ use ports::{
 pub use precheck::{LineCheck, LineStatus, LinkInput, TorrentInput, precheck_lines};
 use state::{
     MAX_ARCHIVE_PATHS, MAX_CLOUD_LINES, MAX_LIST_PAGES, MAX_TAR_ENTRIES, POLL_INTERVAL_MS,
-    SUBSCRIPTION_BUFFER, digest, display_label, random_tag, safe_entry_path, tar_file_name,
-    valid_request_id, valid_token,
+    SUBSCRIPTION_BUFFER, TAR_STATUS_CONCURRENCY, digest, display_label, random_tag,
+    safe_entry_path, tar_file_name, valid_request_id, valid_token,
 };
 
 pub const CLOUD_CREATE_OPERATION: &str = "cloud.task.create";
@@ -239,6 +240,16 @@ impl Runtime {
             tar_tasks: self.tar_tasks.clone(),
         }
     }
+
+    fn has_non_terminal(&self) -> bool {
+        !self.active.is_empty()
+            || !self.unresolved.is_empty()
+            || self.unavailable
+            || self
+                .tar_tasks
+                .iter()
+                .any(|task| !matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed))
+    }
 }
 
 #[derive(Default)]
@@ -350,7 +361,7 @@ impl CloudService {
     }
 
     pub async fn create_tasks(
-        &self,
+        self: &Arc<Self>,
         expected: &str,
         input: CloudCreateInput,
     ) -> Result<Vec<CloudAdmission>, DomainError> {
@@ -438,6 +449,14 @@ impl CloudService {
                 }
             }
         }
+        let has_submitted = admissions.iter().any(|admission| {
+            admission.task_id.is_some()
+                || matches!(admission.error, Some(DomainError::OutcomeUnknown))
+        });
+        if has_submitted && self.has_subscribers(expected) {
+            let _ = self.refresh(expected).await;
+            self.maybe_start_loop(expected);
+        }
         Ok(admissions)
     }
 
@@ -445,7 +464,7 @@ impl CloudService {
     /// This private gate owns the PR-28 commit boundary: it covers the ledger call and the
     /// subsequent session fence rather than reusing the session read lock.
     pub async fn create_tar_pack(
-        &self,
+        self: &Arc<Self>,
         expected: &str,
         input: TarCreateInput,
     ) -> Result<TarCreateResult, DomainError> {
@@ -533,7 +552,7 @@ impl CloudService {
             origin_folder_id: input.request.origin_folder_id,
             file_name,
         };
-        match remote
+        let result = match remote
             .create_tar_pack(&account, &request, &operation_id)
             .await
         {
@@ -580,14 +599,19 @@ impl CloudService {
                     }
                     emit_snapshot(runtime);
                 }
-                Ok(TarCreateResult {
+                return Ok(TarCreateResult {
                     operation_id,
                     state: TarTaskState::Failed,
                     replayed: false,
                     error_code: Some("tar_pack_failed".into()),
-                })
+                });
             }
+        };
+        if result.is_ok() && self.has_subscribers(expected) {
+            let _ = self.refresh(expected).await;
+            self.maybe_start_loop(expected);
         }
+        result
     }
 
     pub async fn get_tar_status(
@@ -748,7 +772,7 @@ impl CloudService {
     }
 
     pub async fn list_tasks(
-        &self,
+        self: &Arc<Self>,
         expected: &str,
         cursor: Option<&str>,
     ) -> Result<CloudListing, DomainError> {
@@ -770,6 +794,10 @@ impl CloudService {
             .await?;
         self.fence(expected, epoch)?;
         let pending = self.pending_submissions(&account).await?;
+        if cursor.is_none() && self.has_subscribers(expected) {
+            let _ = self.refresh(expected).await;
+            self.maybe_start_loop(expected);
+        }
         Ok(CloudListing {
             tasks: page.tasks.into_iter().map(view_of).collect(),
             next_cursor: page.next_cursor,
@@ -860,7 +888,7 @@ impl CloudService {
             Vec::new()
         };
         let (sender, receiver) = mpsc::channel(SUBSCRIPTION_BUFFER);
-        let start_loop = {
+        {
             let mut inner = self.inner.lock().unwrap();
             let runtime = runtime_locked(&mut inner, expected, epoch);
             let has_recovered = !recovered.is_empty();
@@ -876,14 +904,7 @@ impl CloudService {
                 return Err(DomainError::OutcomeUnknown);
             }
             runtime.subscribers.push(sender);
-            if !runtime.loop_running && !has_recovered {
-                runtime.loop_running = true;
-                runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
-                true
-            } else {
-                false
-            }
-        };
+        }
         if !self
             .inner
             .lock()
@@ -894,32 +915,44 @@ impl CloudService {
         {
             let _ = self.refresh(expected).await;
         }
-        if start_loop {
-            self.spawn_loop(expected.to_string());
-        }
+        self.maybe_start_loop(expected);
         Ok(receiver)
     }
 
-    pub fn start_recovery(self: &Arc<Self>, expected: &str) {
-        let should_start =
-            {
-                let mut inner = self.inner.lock().unwrap();
-                let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
-                    runtime.session_id == expected && !runtime.tar_tasks.is_empty()
-                }) else {
-                    return;
-                };
-                if runtime.loop_running {
-                    false
-                } else {
-                    runtime.loop_running = true;
-                    runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
-                    true
-                }
+    fn has_subscribers(&self, expected: &str) -> bool {
+        self.inner
+            .lock()
+            .unwrap()
+            .runtime
+            .as_ref()
+            .is_some_and(|runtime| {
+                runtime.session_id == expected && !runtime.subscribers.is_empty()
+            })
+    }
+
+    fn maybe_start_loop(self: &Arc<Self>, expected: &str) {
+        let should_start = {
+            let mut inner = self.inner.lock().unwrap();
+            let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
+                runtime.session_id == expected
+                    && runtime.polling
+                    && !runtime.subscribers.is_empty()
+                    && runtime.has_non_terminal()
+                    && !runtime.loop_running
+            }) else {
+                return;
             };
+            runtime.loop_running = true;
+            runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
+            true
+        };
         if should_start {
             self.spawn_loop(expected.to_owned());
         }
+    }
+
+    pub fn start_recovery(self: &Arc<Self>, expected: &str) {
+        self.maybe_start_loop(expected);
     }
 
     pub async fn set_polling(
@@ -928,7 +961,7 @@ impl CloudService {
         enabled: bool,
     ) -> Result<bool, DomainError> {
         let epoch = self.require_cloud(expected, CLOUD_LIST_OPERATION)?;
-        let start_loop = {
+        {
             let mut inner = self.inner.lock().unwrap();
             let runtime = runtime_locked(&mut inner, expected, epoch);
             runtime.polling = enabled;
@@ -938,19 +971,9 @@ impl CloudService {
             runtime.revision += 1;
             let snapshot = runtime.snapshot();
             send_snapshot(runtime, snapshot);
-            enabled && !runtime.loop_running && !runtime.subscribers.is_empty()
-        };
-        if start_loop {
-            let mut inner = self.inner.lock().unwrap();
-            if let Some(runtime) = inner
-                .runtime
-                .as_mut()
-                .filter(|runtime| runtime.session_id == expected && !runtime.loop_running)
-            {
-                runtime.loop_running = true;
-            }
-            drop(inner);
-            self.spawn_loop(expected.to_string());
+        }
+        if enabled {
+            self.maybe_start_loop(expected);
         }
         Ok(enabled)
     }
@@ -1082,31 +1105,48 @@ impl CloudService {
                 }
             }
         }
-        let mut active: Vec<CloudTaskView> = fresh.values().cloned().map(view_of).collect();
+        let mut active: Vec<CloudTaskView> = fresh
+            .values()
+            .filter(|record| record.state.is_active())
+            .cloned()
+            .map(view_of)
+            .collect();
         active.sort_by(|a, b| a.task_id.0.cmp(&b.task_id.0));
         unresolved.retain(|task| !fresh.contains_key(&task.task_id));
         unresolved.sort_by(|a, b| a.task_id.0.cmp(&b.task_id.0));
-        let mut tar_tasks = Vec::with_capacity(previous_tar.len());
-        for task in previous_tar {
-            if matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed) {
-                tar_tasks.push(task);
-                continue;
-            }
-            if self
-                .capability
-                .require_enabled(TAR_STATUS_OPERATION)
-                .is_err()
+        let tar_allowed = self
+            .capability
+            .require_enabled(TAR_STATUS_OPERATION)
+            .is_ok();
+        let mut tar_slots = vec![None; previous_tar.len()];
+        let mut join_set = JoinSet::new();
+        let semaphore = Arc::new(Semaphore::new(TAR_STATUS_CONCURRENCY));
+        for (index, task) in previous_tar.into_iter().enumerate() {
+            if matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed) || !tar_allowed
             {
-                tar_tasks.push(task);
+                tar_slots[index] = Some(task);
                 continue;
             }
-            match remote.get_tar_status(&account, &task.operation_id).await {
+            let semaphore = Arc::clone(&semaphore);
+            let remote = Arc::clone(&remote);
+            let account = account.clone();
+            join_set.spawn(async move {
+                let _permit = semaphore.acquire_owned().await.ok();
+                let res = remote.get_tar_status(&account, &task.operation_id).await;
+                (index, task, res)
+            });
+        }
+        while let Some(joined) = join_set.join_next().await {
+            let Ok((index, task, res)) = joined else {
+                continue;
+            };
+            let next = match res {
                 Ok(raw) if raw.operation_id == task.operation_id => {
                     if matches!(raw.state, TarTaskState::Confirmed | TarTaskState::Failed) {
                         self.persist_tar_terminal(&account, &task.operation_id, raw.state)
                             .await?;
                     }
-                    tar_tasks.push(TarTaskSnapshot {
+                    TarTaskSnapshot {
                         operation_id: task.operation_id,
                         state: raw.state,
                         file_name: raw
@@ -1121,16 +1161,18 @@ impl CloudService {
                             .filter(|code| matches!(*code, "tar_rejected" | "tar_pack_failed"))
                             .map(str::to_owned)
                             .or_else(|| raw.error_code.map(|_| "tar_pack_failed".into())),
-                    })
+                    }
                 }
-                Ok(_) => tar_tasks.push(TarTaskSnapshot {
+                Ok(_) => TarTaskSnapshot {
                     state: TarTaskState::OutcomeUnknown,
                     error_code: Some("tar_pack_failed".into()),
                     ..task
-                }),
-                Err(_) => tar_tasks.push(task),
-            }
+                },
+                Err(_) => task,
+            };
+            tar_slots[index] = Some(next);
         }
+        let tar_tasks: Vec<TarTaskSnapshot> = tar_slots.into_iter().flatten().collect();
         Ok(Collected {
             active,
             unresolved,
@@ -1295,7 +1337,10 @@ impl CloudService {
                     else {
                         return;
                     };
-                    if !runtime.polling || runtime.subscribers.is_empty() {
+                    if !runtime.polling
+                        || runtime.subscribers.is_empty()
+                        || !runtime.has_non_terminal()
+                    {
                         runtime.loop_running = false;
                         return;
                     }
@@ -1317,7 +1362,10 @@ impl CloudService {
                     }) else {
                         return;
                     };
-                    if !runtime.polling || runtime.subscribers.is_empty() {
+                    if !runtime.polling
+                        || runtime.subscribers.is_empty()
+                        || !runtime.has_non_terminal()
+                    {
                         runtime.loop_running = false;
                         return;
                     }

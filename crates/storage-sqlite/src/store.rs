@@ -6,7 +6,9 @@ use std::{
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
 
-use mypikpak_core::transfers::ports::{InsertOutcome, StorageError, TransferStore};
+use mypikpak_core::transfers::ports::{
+    InsertOutcome, SegmentCheckpoint, StorageError, TransferStore,
+};
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     transfers::{
@@ -638,12 +640,122 @@ impl TransferStore for SqliteTransferStore {
         })
     }
 
+    fn load_segments(&self, id: &TransferId) -> Result<Vec<SegmentCheckpoint>, StorageError> {
+        let id = id.0.clone();
+        self.call(move |conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT segment_index, start_offset, end_offset, downloaded_bytes
+                     FROM transfer_segments
+                     WHERE transfer_id = ?1
+                     ORDER BY segment_index",
+                )
+                .map_err(|_| StorageError::Failed)?;
+            let rows = statement
+                .query_map(params![id], |row| {
+                    Ok(SegmentCheckpoint {
+                        segment_index: row.get::<_, i64>(0)? as u32,
+                        start_offset: row.get::<_, i64>(1)? as u64,
+                        end_offset: row.get::<_, i64>(2)? as u64,
+                        downloaded_bytes: row.get::<_, i64>(3)? as u64,
+                    })
+                })
+                .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+                .map_err(|_| StorageError::Failed)?;
+            Ok(rows)
+        })
+    }
+
+    fn save_segments(
+        &self,
+        id: &TransferId,
+        segments: &[SegmentCheckpoint],
+    ) -> Result<(), StorageError> {
+        let id = id.0.clone();
+        let segments = segments.to_vec();
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            tx.execute("DELETE FROM transfer_segments WHERE transfer_id = ?1", params![id])
+                .map_err(|_| StorageError::Failed)?;
+            let now = now_ms() as i64;
+            for seg in &segments {
+                tx.execute(
+                    "INSERT INTO transfer_segments(
+                       transfer_id, segment_index, start_offset, end_offset, downloaded_bytes, updated_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        id,
+                        seg.segment_index as i64,
+                        seg.start_offset as i64,
+                        seg.end_offset as i64,
+                        seg.downloaded_bytes as i64,
+                        now
+                    ],
+                )
+                .map_err(|_| StorageError::Failed)?;
+            }
+            tx.commit().map_err(|_| StorageError::Failed)?;
+            Ok(())
+        })
+    }
+
+    fn checkpoint_segment(
+        &self,
+        id: &TransferId,
+        segment_index: u32,
+        downloaded_bytes: u64,
+        total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        let id = id.0.clone();
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            let now = now_ms() as i64;
+            affected(
+                tx.execute(
+                    "UPDATE transfer_segments SET downloaded_bytes = ?3, updated_at = ?4
+                     WHERE transfer_id = ?1 AND segment_index = ?2",
+                    params![id, segment_index as i64, downloaded_bytes as i64, now],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
+            affected(
+                tx.execute(
+                    "UPDATE transfers SET transferred_bytes = ?2, updated_at = ?3
+                     WHERE transfer_id = ?1",
+                    params![id, total_transferred_bytes as i64, now],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
+            tx.commit().map_err(|_| StorageError::Failed)?;
+            Ok(())
+        })
+    }
+
+    fn clear_segments(&self, id: &TransferId) -> Result<(), StorageError> {
+        let id = id.0.clone();
+        self.call(move |conn| {
+            conn.execute(
+                "DELETE FROM transfer_segments WHERE transfer_id = ?1",
+                params![id],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            Ok(())
+        })
+    }
+
     fn mark_completed(&self, id: &TransferId, final_file: &FinalFile) -> Result<(), StorageError> {
         let id = id.0.clone();
         let final_file = final_file.clone();
         self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
             affected(
-                conn.execute(
+                tx.execute(
                     "UPDATE transfers SET state = 'completed', final_path = ?2,
                        final_volume_serial = ?3, final_file_index = ?4, completed_at = ?5,
                        error_code = NULL, updated_at = ?5
@@ -663,7 +775,14 @@ impl TransferStore for SqliteTransferStore {
                     ],
                 )
                 .map_err(|_| StorageError::Failed)?,
+            )?;
+            tx.execute(
+                "DELETE FROM transfer_segments WHERE transfer_id = ?1",
+                params![id],
             )
+            .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)?;
+            Ok(())
         })
     }
 
@@ -705,8 +824,11 @@ impl TransferStore for SqliteTransferStore {
     fn reset_progress(&self, id: &TransferId) -> Result<(), StorageError> {
         let id = id.0.clone();
         self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
             affected(
-                conn.execute(
+                tx.execute(
                     "UPDATE transfers SET transferred_bytes = 0, staging_state = 'none',
                        staging_path = NULL, staging_owner = NULL, staging_volume_serial = NULL,
                        staging_file_index = NULL, commit_candidate = NULL, commit_expected_size = NULL,
@@ -716,7 +838,11 @@ impl TransferStore for SqliteTransferStore {
                     params![id, now_ms() as i64],
                 )
                 .map_err(|_| StorageError::Failed)?,
-            )
+            )?;
+            tx.execute("DELETE FROM transfer_segments WHERE transfer_id = ?1", params![id])
+                .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)?;
+            Ok(())
         })
     }
 

@@ -1,6 +1,6 @@
 use mypikpak_core::transfers::ports::{
-    CandidateState, CommitOutcome, DeleteOutcome, PreparedCommit, RevealOutcome, StagingWriter,
-    TransferFileSystem, TransferFuture,
+    CandidateState, CommitOutcome, DeleteOutcome, PreparedCommit, RevealOutcome, SegmentedWriter,
+    StagingWriter, TransferFileSystem, TransferFuture,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -347,6 +347,49 @@ mod windows_fs {
         }
     }
 
+    struct HandleSegmentedWriter {
+        file: Arc<File>,
+    }
+
+    impl SegmentedWriter for HandleSegmentedWriter {
+        fn write_at<'a>(&'a self, offset: u64, bytes: &'a [u8]) -> TransferFuture<'a, ()> {
+            use std::os::windows::fs::FileExt;
+            let file = Arc::clone(&self.file);
+            let bytes = bytes.to_vec();
+            Box::pin(async move {
+                fs_io(move || {
+                    let mut written = 0usize;
+                    while written < bytes.len() {
+                        let count = file
+                            .seek_write(&bytes[written..], offset + written as u64)
+                            .map_err(|_| DomainError::FileFailed)?;
+                        if count == 0 {
+                            return Err(DomainError::FileFailed);
+                        }
+                        written += count;
+                    }
+                    Ok(())
+                })
+                .await
+            })
+        }
+
+        fn sync_data<'a>(&'a self) -> TransferFuture<'a, Option<FileIdentity>> {
+            let file = Arc::clone(&self.file);
+            fs_io(move || {
+                file.sync_data().map_err(|_| DomainError::FileFailed)?;
+                Ok(handle_identity(file.as_raw_handle()))
+            })
+        }
+
+        fn close(self: Arc<Self>) -> TransferFuture<'static, ()> {
+            Box::pin(async move {
+                drop(self);
+                Ok(())
+            })
+        }
+    }
+
     impl TransferFileSystem for WindowsTransferFs {
         fn create_staging<'a>(
             &'a self,
@@ -420,6 +463,35 @@ mod windows_fs {
                 Ok(Box::new(HandleWriter {
                     handle: Arc::new(unsafe { OwnedHandle::from_raw_handle(handle) }),
                 }) as Box<dyn StagingWriter>)
+            })
+        }
+
+        fn open_segmented<'a>(
+            &'a self,
+            path: &'a PrivatePath,
+            total_size: u64,
+        ) -> TransferFuture<'a, Arc<dyn SegmentedWriter>> {
+            let path = PathBuf::from(&path.0);
+            fs_io(move || {
+                let handle = open(
+                    &path,
+                    FILE_GENERIC_WRITE,
+                    FILE_SHARE_READ,
+                    OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL,
+                )?;
+                let positioned = unsafe {
+                    SetFilePointerEx(handle, total_size as i64, std::ptr::null_mut(), FILE_BEGIN)
+                } != 0;
+                let sized = unsafe { SetEndOfFile(handle) } != 0;
+                if !positioned || !sized {
+                    unsafe { CloseHandle(handle) };
+                    return Err(DomainError::FileFailed);
+                }
+                let file = unsafe { File::from_raw_handle(handle) };
+                Ok(Arc::new(HandleSegmentedWriter {
+                    file: Arc::new(file),
+                }) as Arc<dyn SegmentedWriter>)
             })
         }
 

@@ -26,21 +26,23 @@ use mypikpak_domain::{
     },
 };
 use tokio::{
-    sync::{Mutex as AsyncMutex, mpsc, oneshot},
-    task::JoinHandle,
+    sync::{Mutex as AsyncMutex, Semaphore, mpsc, oneshot, watch},
+    task::{JoinHandle, JoinSet},
 };
 
 use crate::{capability::CapabilityService, session::SessionService};
 use ports::{
     CandidateState, Clock, CommitOutcome, DeleteOutcome, InsertOutcome, PreparedCommit,
-    StagingWriter, StorageError, TransferFileSystem, TransferRemote, TransferStore,
+    SegmentCheckpoint, SegmentedWriter, StagingWriter, StorageError, TransferFileSystem,
+    TransferRemote, TransferStore,
 };
 use rate::RateLimiter;
 use scheduler::Scheduler;
 use state::{
     CHECKPOINT_BYTES, CHECKPOINT_INTERVAL_MS, MAX_ACTIVE_DOWNLOADS, MAX_CANDIDATE_ATTEMPTS,
-    MAX_CHUNK_BYTES, MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, PROGRESS_TICK_MS, SUBSCRIPTION_BUFFER,
-    candidate_name, item_key, sanitize_segment,
+    MAX_CHUNK_BYTES, MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, MAX_GLOBAL_DOWNLOAD_CONNECTIONS,
+    MAX_SEGMENT_RETRIES, PROGRESS_TICK_MS, SEGMENT_THRESHOLD_BYTES, SEGMENTS_PER_FILE,
+    SUBSCRIPTION_BUFFER, WRITE_BUFFER_BYTES, candidate_name, item_key, sanitize_segment,
 };
 
 pub const ENQUEUE_OPERATION: &str = "transfer.download.enqueue";
@@ -231,6 +233,19 @@ enum WorkerReport {
         id: TransferId,
         attempt: u64,
         bytes: u64,
+    },
+    SegmentsInitialized {
+        id: TransferId,
+        attempt: u64,
+        segments: Vec<SegmentCheckpoint>,
+        reply: oneshot::Sender<bool>,
+    },
+    SegmentCheckpoint {
+        id: TransferId,
+        attempt: u64,
+        segment_index: u32,
+        downloaded_bytes: u64,
+        total_bytes: u64,
     },
     IdentityAdopted {
         id: TransferId,
@@ -435,6 +450,7 @@ struct Engine {
     attempts: AtomicU64,
     workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     reports: mpsc::UnboundedSender<WorkerReport>,
+    connections: Arc<Semaphore>,
     queued_count: Arc<AtomicUsize>,
     active_count: Arc<AtomicUsize>,
 }
@@ -919,6 +935,18 @@ impl Engine {
             self.fail_runtime(id, error).await;
             return;
         }
+        let segments = match store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.load_segments(&id)
+        })
+        .await
+        {
+            Ok(segments) => segments,
+            Err(error) => {
+                self.fail_runtime(id, error).await;
+                return;
+            }
+        };
         let attempt = self.attempts.fetch_add(1, Ordering::Relaxed) + 1;
         let (stop_tx, stop_rx) = mpsc::channel(1);
         let context = {
@@ -942,6 +970,8 @@ impl Engine {
                 clock: Arc::clone(&self.clock),
                 reports: self.reports.clone(),
                 stop: stop_rx,
+                connections: Arc::clone(&self.connections),
+                segments,
             }
         };
         let view = self.tasks.get(id).unwrap().view();
@@ -963,18 +993,39 @@ impl Engine {
             };
             if identity_ok {
                 let len = len.unwrap();
-                // Resume continues from the actual staging length: a worker may
-                // have appended past the last checkpoint before it stopped.
-                if task.transferred_bytes != len {
-                    task.transferred_bytes = len;
-                    store_call(&self.store, {
-                        let id = task.transfer_id.clone();
-                        let bytes = len;
-                        move |store| store.checkpoint_progress(&id, bytes)
-                    })
-                    .await?;
+                let segments = store_call(&self.store, {
+                    let id = task.transfer_id.clone();
+                    move |store| store.load_segments(&id)
+                })
+                .await?;
+                if segments.is_empty() {
+                    // Resume continues from the actual staging length: a worker may
+                    // have appended past the last checkpoint before it stopped.
+                    if task.transferred_bytes != len {
+                        task.transferred_bytes = len;
+                        store_call(&self.store, {
+                            let id = task.transfer_id.clone();
+                            let bytes = len;
+                            move |store| store.checkpoint_progress(&id, bytes)
+                        })
+                        .await?;
+                    }
+                    return Ok(());
                 }
-                return Ok(());
+                let seg_sum: u64 = segments.iter().map(|seg| seg.downloaded_bytes).sum();
+                let size_ok = task.total_bytes.is_none_or(|total| len >= total) || seg_sum == 0;
+                if size_ok {
+                    if task.transferred_bytes != seg_sum {
+                        task.transferred_bytes = seg_sum;
+                        store_call(&self.store, {
+                            let id = task.transfer_id.clone();
+                            let bytes = seg_sum;
+                            move |store| store.checkpoint_progress(&id, bytes)
+                        })
+                        .await?;
+                    }
+                    return Ok(());
+                }
             }
             let _ = self.files.delete_owned_staging(staging).await;
             task.staging = None;
@@ -1338,6 +1389,8 @@ impl Engine {
             WorkerReport::UploadCheckpoint { id, attempt, .. }
             | WorkerReport::UploadSettled { id, attempt, .. }
             | WorkerReport::Progress { id, attempt, .. }
+            | WorkerReport::SegmentsInitialized { id, attempt, .. }
+            | WorkerReport::SegmentCheckpoint { id, attempt, .. }
             | WorkerReport::IdentityAdopted { id, attempt, .. }
             | WorkerReport::Stopped { id, attempt, .. }
             | WorkerReport::Failed { id, attempt, .. }
@@ -1379,7 +1432,12 @@ impl Engine {
             }
             WorkerReport::UploadSettled { status, .. } => self.settle_upload(&id, status).await,
             WorkerReport::Progress { bytes, .. } => {
-                runtime.task.transferred_bytes = bytes;
+                let is_upload = runtime.upload.is_some();
+                runtime.task.transferred_bytes = if is_upload {
+                    runtime.task.transferred_bytes.max(bytes)
+                } else {
+                    bytes
+                };
                 let (window_start, window_bytes) = runtime.speed_window;
                 if now.saturating_sub(window_start) >= 1000 {
                     runtime.speed = Some(
@@ -1388,8 +1446,9 @@ impl Engine {
                     );
                     runtime.speed_window = (now, bytes);
                 }
-                if bytes.saturating_sub(runtime.last_checkpoint_bytes) >= CHECKPOINT_BYTES
-                    || now.saturating_sub(runtime.last_checkpoint_ms) >= CHECKPOINT_INTERVAL_MS
+                if !is_upload
+                    && (bytes.saturating_sub(runtime.last_checkpoint_bytes) >= CHECKPOINT_BYTES
+                        || now.saturating_sub(runtime.last_checkpoint_ms) >= CHECKPOINT_INTERVAL_MS)
                 {
                     let checkpoint = store_call(&self.store, {
                         let id = id.clone();
@@ -1407,6 +1466,62 @@ impl Engine {
                     runtime.last_checkpoint_bytes = bytes;
                     runtime.last_checkpoint_ms = now;
                 }
+                if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
+                    runtime.last_tick_ms = now;
+                    let view = runtime.view();
+                    self.emit(TransferUpdate::Task(view));
+                }
+            }
+            WorkerReport::SegmentsInitialized {
+                segments, reply, ..
+            } => {
+                let persisted = store_call(&self.store, {
+                    let id = id.clone();
+                    move |store| store.save_segments(&id, &segments)
+                })
+                .await;
+                if let Err(error) = persisted {
+                    let _ = reply.send(false);
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                    return;
+                }
+                let _ = reply.send(true);
+            }
+            WorkerReport::SegmentCheckpoint {
+                segment_index,
+                downloaded_bytes,
+                total_bytes,
+                ..
+            } => {
+                runtime.task.transferred_bytes = total_bytes;
+                let (window_start, window_bytes) = runtime.speed_window;
+                if now.saturating_sub(window_start) >= 1000 {
+                    runtime.speed = Some(
+                        total_bytes
+                            .saturating_sub(window_bytes)
+                            .saturating_mul(1000)
+                            / now.saturating_sub(window_start).max(1),
+                    );
+                    runtime.speed_window = (now, total_bytes);
+                }
+                let checkpoint = store_call(&self.store, {
+                    let id = id.clone();
+                    move |store| {
+                        store.checkpoint_segment(&id, segment_index, downloaded_bytes, total_bytes)
+                    }
+                })
+                .await;
+                if let Err(error) = checkpoint {
+                    if let Some(stop) = runtime.stop.as_ref() {
+                        let _ = stop.try_send(());
+                    }
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                    return;
+                }
+                runtime.last_checkpoint_bytes = total_bytes;
+                runtime.last_checkpoint_ms = now;
                 if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
                     runtime.last_tick_ms = now;
                     let view = runtime.view();
@@ -1649,6 +1764,131 @@ struct WorkerContext {
     clock: Arc<dyn Clock>,
     reports: mpsc::UnboundedSender<WorkerReport>,
     stop: mpsc::Receiver<()>,
+    connections: Arc<Semaphore>,
+    segments: Vec<SegmentCheckpoint>,
+}
+
+fn partition_segments(total: u64, count: usize) -> Vec<SegmentCheckpoint> {
+    let count = count.max(1) as u64;
+    let base = total / count;
+    let rem = total % count;
+    let mut offset = 0_u64;
+    let mut out = Vec::new();
+    for index in 0..count {
+        let len = base + u64::from(index < rem);
+        if len == 0 {
+            continue;
+        }
+        out.push(SegmentCheckpoint {
+            segment_index: out.len() as u32,
+            start_offset: offset,
+            end_offset: offset + len,
+            downloaded_bytes: 0,
+        });
+        offset += len;
+    }
+    out
+}
+
+async fn flush_append_buffer(
+    writer: &mut Box<dyn StagingWriter>,
+    buffer: &mut Vec<u8>,
+) -> Result<(), DomainError> {
+    if !buffer.is_empty() {
+        writer.append(buffer).await?;
+        buffer.clear();
+    }
+    Ok(())
+}
+
+async fn resolve_valid_source(
+    context: &WorkerContext,
+    remote: &Arc<dyn TransferRemote>,
+    identity: &mut String,
+    total: &mut u64,
+    has_progress: bool,
+) -> Result<mypikpak_domain::transfers::DownloadSource, WorkerReport> {
+    let id = &context.task.transfer_id;
+    let attempt = context.attempt;
+    let account = &context.task.account_scope;
+    let mut refreshed = false;
+    loop {
+        let source = match remote
+            .resolve_source(account, &context.task.source_entry_id)
+            .await
+        {
+            Ok(source) => source,
+            Err(DomainError::TransferSourceExpired) if !refreshed => {
+                refreshed = true;
+                continue;
+            }
+            Err(error) => {
+                return Err(WorkerReport::Failed {
+                    id: id.clone(),
+                    attempt,
+                    error,
+                });
+            }
+        };
+        if source.kind != DownloadSourceKind::File {
+            return Err(WorkerReport::Failed {
+                id: id.clone(),
+                attempt,
+                error: DomainError::InvalidInput,
+            });
+        }
+        let Some(source_size) = source.size_bytes else {
+            return Err(WorkerReport::Failed {
+                id: id.clone(),
+                attempt,
+                error: DomainError::DriveInvalidResponse,
+            });
+        };
+        if source.identity != *identity || source_size != *total {
+            if has_progress {
+                return Err(WorkerReport::SourceMismatch {
+                    id: id.clone(),
+                    attempt,
+                });
+            }
+            *identity = source.identity.clone();
+            *total = source_size;
+            let (reply, persisted) = oneshot::channel();
+            let _ = context.reports.send(WorkerReport::IdentityAdopted {
+                id: id.clone(),
+                attempt,
+                identity: identity.clone(),
+                total: *total,
+                reply,
+            });
+            if !persisted.await.unwrap_or(false) {
+                return Err(WorkerReport::Failed {
+                    id: id.clone(),
+                    attempt,
+                    error: DomainError::StorageFailed,
+                });
+            }
+        }
+        if source.expires_at_ms <= context.clock.now_ms() {
+            if refreshed {
+                return Err(WorkerReport::Failed {
+                    id: id.clone(),
+                    attempt,
+                    error: DomainError::TransferSourceExpired,
+                });
+            }
+            refreshed = true;
+            continue;
+        }
+        if source.token.is_none() {
+            return Err(WorkerReport::Failed {
+                id: id.clone(),
+                attempt,
+                error: DomainError::DriveInvalidResponse,
+            });
+        }
+        return Ok(source);
+    }
 }
 
 async fn stopped_report(
@@ -1663,6 +1903,269 @@ async fn stopped_report(
         Ok(()) => WorkerReport::Stopped { id, attempt, bytes },
         Err(error) => WorkerReport::Failed { id, attempt, error },
     }
+}
+
+async fn run_single_stream(
+    context: &mut WorkerContext,
+    staging: &StagingFile,
+    offset: u64,
+    total: u64,
+    mut stream: mypikpak_domain::transfers::DownloadStream,
+) -> Result<(u64, Option<FileIdentity>), Option<WorkerReport>> {
+    let id = context.task.transfer_id.clone();
+    let attempt = context.attempt;
+    let mut writer = match context.files.open_append(&staging.path, offset).await {
+        Ok(writer) => writer,
+        Err(error) => {
+            return Err(Some(WorkerReport::Failed { id, attempt, error }));
+        }
+    };
+    let mut buffer = Vec::with_capacity(WRITE_BUFFER_BYTES.min((total - offset) as usize + 1));
+    let mut transferred = offset;
+    while transferred < total {
+        let want = MAX_CHUNK_BYTES.min(total - transferred);
+        let grant = tokio::select! {
+            grant = context.rate.acquire(want) => grant,
+            _ = context.stop.recv() => {
+                if let Err(error) = flush_append_buffer(&mut writer, &mut buffer).await {
+                    let _ = writer.close().await;
+                    return Err(Some(WorkerReport::Failed { id, attempt, error }));
+                }
+                let report = stopped_report(writer, id, attempt, transferred).await;
+                return Err(Some(report));
+            }
+        };
+        let chunk = tokio::select! {
+            chunk = stream.chunks.next_chunk(grant) => chunk,
+            _ = context.stop.recv() => {
+                if let Err(error) = flush_append_buffer(&mut writer, &mut buffer).await {
+                    let _ = writer.close().await;
+                    return Err(Some(WorkerReport::Failed { id, attempt, error }));
+                }
+                let report = stopped_report(writer, id, attempt, transferred).await;
+                return Err(Some(report));
+            }
+        };
+        let bytes = match chunk {
+            Ok(Some(bytes)) if !bytes.is_empty() && bytes.len() as u64 <= grant => bytes,
+            Ok(_) => {
+                let _ = flush_append_buffer(&mut writer, &mut buffer).await;
+                let _ = writer.close().await;
+                return Err(Some(WorkerReport::Failed {
+                    id,
+                    attempt,
+                    error: DomainError::NetworkFailed,
+                }));
+            }
+            Err(error) => {
+                let _ = flush_append_buffer(&mut writer, &mut buffer).await;
+                let _ = writer.close().await;
+                return Err(Some(WorkerReport::Failed { id, attempt, error }));
+            }
+        };
+        buffer.extend_from_slice(&bytes);
+        if buffer.len() >= WRITE_BUFFER_BYTES
+            && let Err(error) = flush_append_buffer(&mut writer, &mut buffer).await
+        {
+            let _ = writer.close().await;
+            return Err(Some(WorkerReport::Failed { id, attempt, error }));
+        }
+        transferred += bytes.len() as u64;
+        let _ = context.reports.send(WorkerReport::Progress {
+            id: id.clone(),
+            attempt,
+            bytes: transferred,
+        });
+        if context.stop.try_recv().is_ok() {
+            if let Err(error) = flush_append_buffer(&mut writer, &mut buffer).await {
+                let _ = writer.close().await;
+                return Err(Some(WorkerReport::Failed { id, attempt, error }));
+            }
+            let report = stopped_report(writer, id, attempt, transferred).await;
+            return Err(Some(report));
+        }
+    }
+    if let Err(error) = flush_append_buffer(&mut writer, &mut buffer).await {
+        let _ = writer.close().await;
+        return Err(Some(WorkerReport::Failed { id, attempt, error }));
+    }
+    let staging_identity = match writer.sync_data().await {
+        Ok(identity) => identity,
+        Err(error) => {
+            let _ = writer.close().await;
+            return Err(Some(WorkerReport::Failed { id, attempt, error }));
+        }
+    };
+    if let Err(error) = writer.close().await {
+        return Err(Some(WorkerReport::Failed { id, attempt, error }));
+    }
+    Ok((transferred, staging_identity))
+}
+
+struct SegmentTaskParams {
+    id: TransferId,
+    attempt: u64,
+    account: AccountScope,
+    entry_id: EntryId,
+    identity: String,
+    total: u64,
+    token: mypikpak_domain::transfers::DownloadSourceToken,
+    remote: Arc<dyn TransferRemote>,
+    writer: Arc<dyn SegmentedWriter>,
+    rate: Arc<RateLimiter>,
+    clock: Arc<dyn Clock>,
+    connections: Arc<Semaphore>,
+    reports: mpsc::UnboundedSender<WorkerReport>,
+    total_transferred: Arc<AtomicU64>,
+    stop: watch::Receiver<bool>,
+    segment: SegmentCheckpoint,
+    preopened: Option<mypikpak_domain::transfers::DownloadStream>,
+}
+
+async fn run_segment(mut params: SegmentTaskParams) -> Result<(), DomainError> {
+    let seg_len = params.segment.end_offset - params.segment.start_offset;
+    let mut downloaded = params.segment.downloaded_bytes;
+    let mut retries = 0_u32;
+    while downloaded < seg_len {
+        if *params.stop.borrow() {
+            return Err(DomainError::Cancelled);
+        }
+        let seg_offset = params.segment.start_offset + downloaded;
+        let remaining = seg_len - downloaded;
+        let _permit = if params.preopened.is_some() {
+            None
+        } else {
+            let permit = tokio::select! {
+                res = Arc::clone(&params.connections).acquire_owned() => res.map_err(|_| DomainError::Cancelled)?,
+                _ = params.stop.changed() => return Err(DomainError::Cancelled),
+            };
+            Some(permit)
+        };
+        let mut stream = if let Some(stream) = params.preopened.take() {
+            stream
+        } else {
+            match params
+                .remote
+                .open_stream(&params.account, &params.token, seg_offset, remaining)
+                .await
+            {
+                Ok(stream)
+                    if stream.start == seg_offset
+                        && stream.end == params.segment.end_offset
+                        && stream.total == params.total
+                        && stream.identity == params.identity =>
+                {
+                    stream
+                }
+                Ok(_) => return Err(DomainError::TransferSourceMismatch),
+                Err(DomainError::TransferSourceExpired) if retries < MAX_SEGMENT_RETRIES => {
+                    retries += 1;
+                    let source = params
+                        .remote
+                        .resolve_source(&params.account, &params.entry_id)
+                        .await?;
+                    if source.identity != params.identity || source.size_bytes != Some(params.total)
+                    {
+                        return Err(DomainError::TransferSourceMismatch);
+                    }
+                    params.token = source.token.ok_or(DomainError::DriveInvalidResponse)?;
+                    continue;
+                }
+                Err(error)
+                    if retries < MAX_SEGMENT_RETRIES
+                        && matches!(
+                            error,
+                            DomainError::NetworkFailed | DomainError::RateLimited
+                        ) =>
+                {
+                    retries += 1;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            }
+        };
+
+        let mut write_offset = seg_offset;
+        let mut buffer = Vec::with_capacity(WRITE_BUFFER_BYTES.min(remaining as usize + 1));
+        let mut last_cp_ms = params.clock.now_ms();
+        let mut stream_err: Option<DomainError> = None;
+
+        while downloaded < seg_len {
+            if *params.stop.borrow() {
+                break;
+            }
+            let want = MAX_CHUNK_BYTES.min(seg_len - downloaded);
+            let grant = tokio::select! {
+                grant = params.rate.acquire(want) => grant,
+                _ = params.stop.changed() => break,
+            };
+            let chunk = tokio::select! {
+                chunk = stream.chunks.next_chunk(grant) => chunk,
+                _ = params.stop.changed() => break,
+            };
+            match chunk {
+                Ok(Some(bytes)) if !bytes.is_empty() && bytes.len() as u64 <= grant => {
+                    let len = bytes.len() as u64;
+                    buffer.extend_from_slice(&bytes);
+                    downloaded += len;
+                    let total_now = params.total_transferred.fetch_add(len, Ordering::AcqRel) + len;
+                    let now = params.clock.now_ms();
+                    let should_flush = buffer.len() >= WRITE_BUFFER_BYTES || downloaded == seg_len;
+                    if should_flush || now.saturating_sub(last_cp_ms) >= CHECKPOINT_INTERVAL_MS {
+                        params.writer.write_at(write_offset, &buffer).await?;
+                        write_offset += buffer.len() as u64;
+                        buffer.clear();
+                        let _ = params.reports.send(WorkerReport::SegmentCheckpoint {
+                            id: params.id.clone(),
+                            attempt: params.attempt,
+                            segment_index: params.segment.segment_index,
+                            downloaded_bytes: downloaded,
+                            total_bytes: total_now,
+                        });
+                        last_cp_ms = now;
+                    }
+                }
+                Ok(_) => {
+                    stream_err = Some(DomainError::NetworkFailed);
+                    break;
+                }
+                Err(error) => {
+                    stream_err = Some(error);
+                    break;
+                }
+            }
+        }
+        if !buffer.is_empty() {
+            params.writer.write_at(write_offset, &buffer).await?;
+            buffer.clear();
+            let total_now = params.total_transferred.load(Ordering::Acquire);
+            let _ = params.reports.send(WorkerReport::SegmentCheckpoint {
+                id: params.id.clone(),
+                attempt: params.attempt,
+                segment_index: params.segment.segment_index,
+                downloaded_bytes: downloaded,
+                total_bytes: total_now,
+            });
+        }
+        if *params.stop.borrow() {
+            return Err(DomainError::Cancelled);
+        }
+        if let Some(error) = stream_err {
+            if retries < MAX_SEGMENT_RETRIES
+                && matches!(
+                    error,
+                    DomainError::NetworkFailed
+                        | DomainError::RateLimited
+                        | DomainError::TransferSourceExpired
+                )
+            {
+                retries += 1;
+                continue;
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 async fn run_worker(mut context: WorkerContext) {
@@ -1680,111 +2183,6 @@ async fn run_worker(mut context: WorkerContext) {
         });
         return;
     };
-    let mut refreshed = false;
-    let mut stream = loop {
-        let source = match remote
-            .resolve_source(&account, &context.task.source_entry_id)
-            .await
-        {
-            Ok(source) => source,
-            Err(DomainError::TransferSourceExpired) if !refreshed => {
-                refreshed = true;
-                continue;
-            }
-            Err(error) => {
-                let _ = context
-                    .reports
-                    .send(WorkerReport::Failed { id, attempt, error });
-                return;
-            }
-        };
-        if source.kind != DownloadSourceKind::File {
-            let _ = context.reports.send(WorkerReport::Failed {
-                id,
-                attempt,
-                error: DomainError::InvalidInput,
-            });
-            return;
-        }
-        let Some(source_size) = source.size_bytes else {
-            let _ = context.reports.send(WorkerReport::Failed {
-                id,
-                attempt,
-                error: DomainError::DriveInvalidResponse,
-            });
-            return;
-        };
-        if source.identity != identity || source_size != total {
-            if offset > 0 {
-                let _ = context
-                    .reports
-                    .send(WorkerReport::SourceMismatch { id, attempt });
-                return;
-            }
-            identity = source.identity.clone();
-            total = source_size;
-            let (reply, persisted) = oneshot::channel();
-            let _ = context.reports.send(WorkerReport::IdentityAdopted {
-                id: id.clone(),
-                attempt,
-                identity: identity.clone(),
-                total,
-                reply,
-            });
-            if !persisted.await.unwrap_or(false) {
-                return;
-            }
-        }
-        if source.expires_at_ms <= context.clock.now_ms() {
-            if refreshed {
-                let _ = context.reports.send(WorkerReport::Failed {
-                    id,
-                    attempt,
-                    error: DomainError::TransferSourceExpired,
-                });
-                return;
-            }
-            refreshed = true;
-            continue;
-        }
-        let Some(token) = source.token.as_ref() else {
-            let _ = context.reports.send(WorkerReport::Failed {
-                id,
-                attempt,
-                error: DomainError::DriveInvalidResponse,
-            });
-            return;
-        };
-        match remote
-            .open_stream(&account, token, offset, total - offset)
-            .await
-        {
-            Ok(stream)
-                if stream.start == offset
-                    && stream.end == total
-                    && stream.total == total
-                    && stream.identity == identity =>
-            {
-                break stream;
-            }
-            Ok(_) => {
-                let _ = context
-                    .reports
-                    .send(WorkerReport::RangeMismatch { id, attempt });
-                return;
-            }
-            Err(DomainError::TransferSourceExpired) if !refreshed => {
-                refreshed = true;
-                continue;
-            }
-            Err(error) => {
-                let _ = context
-                    .reports
-                    .send(WorkerReport::Failed { id, attempt, error });
-                return;
-            }
-        }
-    };
     let Some(staging) = context.task.staging.clone() else {
         let _ = context.reports.send(WorkerReport::Failed {
             id,
@@ -1793,88 +2191,294 @@ async fn run_worker(mut context: WorkerContext) {
         });
         return;
     };
-    let mut writer = match context.files.open_append(&staging.path, offset).await {
-        Ok(writer) => writer,
-        Err(error) => {
-            let _ = context
-                .reports
-                .send(WorkerReport::Failed { id, attempt, error });
+    let source = match resolve_valid_source(
+        &context,
+        &remote,
+        &mut identity,
+        &mut total,
+        offset > 0 || !context.segments.is_empty(),
+    )
+    .await
+    {
+        Ok(source) => source,
+        Err(report) => {
+            let _ = context.reports.send(report);
             return;
         }
     };
-    let mut transferred = offset;
-    while transferred < total {
-        let want = MAX_CHUNK_BYTES.min(total - transferred);
-        let grant = tokio::select! {
-            grant = context.rate.acquire(want) => grant,
-            _ = context.stop.recv() => {
-                let report = stopped_report(writer, id, attempt, transferred).await;
+    let token = source.token.clone().unwrap();
+
+    let (transferred, staging_identity) = if total >= SEGMENT_THRESHOLD_BYTES {
+        let mut segments = context.segments.clone();
+        let mut preopened_seg0 = None;
+        let mut fallback_stream = None;
+
+        if segments.is_empty() {
+            let planned = partition_segments(total, SEGMENTS_PER_FILE);
+            let seg0_end = planned[0].end_offset;
+            let _permit = Arc::clone(&context.connections).acquire_owned().await;
+            let mut refreshed = false;
+            let mut cur_token = token.clone();
+            loop {
+                match remote.open_stream(&account, &cur_token, 0, seg0_end).await {
+                    Ok(stream)
+                        if stream.start == 0
+                            && stream.end == total
+                            && stream.total == total
+                            && stream.identity == identity
+                            && seg0_end < total =>
+                    {
+                        fallback_stream = Some(stream);
+                        break;
+                    }
+                    Ok(stream)
+                        if stream.start == 0
+                            && stream.end == seg0_end
+                            && stream.total == total
+                            && stream.identity == identity =>
+                    {
+                        preopened_seg0 = Some(stream);
+                        segments = planned;
+                        break;
+                    }
+                    Ok(_) => {
+                        let _ = context
+                            .reports
+                            .send(WorkerReport::RangeMismatch { id, attempt });
+                        return;
+                    }
+                    Err(DomainError::TransferSourceExpired) if !refreshed => {
+                        refreshed = true;
+                        match resolve_valid_source(
+                            &context,
+                            &remote,
+                            &mut identity,
+                            &mut total,
+                            false,
+                        )
+                        .await
+                        {
+                            Ok(src) => cur_token = src.token.unwrap(),
+                            Err(report) => {
+                                let _ = context.reports.send(report);
+                                return;
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        let _ = context
+                            .reports
+                            .send(WorkerReport::Failed { id, attempt, error });
+                        return;
+                    }
+                }
+            }
+            if fallback_stream.is_none() {
+                let (reply, ack) = oneshot::channel();
+                let _ = context.reports.send(WorkerReport::SegmentsInitialized {
+                    id: id.clone(),
+                    attempt,
+                    segments: segments.clone(),
+                    reply,
+                });
+                if !ack.await.unwrap_or(false) {
+                    return;
+                }
+            }
+        }
+
+        if let Some(stream) = fallback_stream {
+            match run_single_stream(&mut context, &staging, 0, total, stream).await {
+                Ok(done) => done,
+                Err(Some(report)) => {
+                    let _ = context.reports.send(report);
+                    return;
+                }
+                Err(None) => return,
+            }
+        } else {
+            let writer = match context.files.open_segmented(&staging.path, total).await {
+                Ok(writer) => writer,
+                Err(error) => {
+                    let _ = context
+                        .reports
+                        .send(WorkerReport::Failed { id, attempt, error });
+                    return;
+                }
+            };
+            let initial_sum: u64 = segments.iter().map(|s| s.downloaded_bytes).sum();
+            let total_transferred = Arc::new(AtomicU64::new(initial_sum));
+            let (stop_tx, stop_rx) = watch::channel(false);
+            let mut join_set = JoinSet::new();
+            for seg in segments {
+                if seg.downloaded_bytes >= seg.end_offset - seg.start_offset {
+                    continue;
+                }
+                let preopened = if seg.segment_index == 0 {
+                    preopened_seg0.take()
+                } else {
+                    None
+                };
+                join_set.spawn(run_segment(SegmentTaskParams {
+                    id: id.clone(),
+                    attempt,
+                    account: account.clone(),
+                    entry_id: context.task.source_entry_id.clone(),
+                    identity: identity.clone(),
+                    total,
+                    token: token.clone(),
+                    remote: Arc::clone(&remote),
+                    writer: Arc::clone(&writer),
+                    rate: Arc::clone(&context.rate),
+                    clock: Arc::clone(&context.clock),
+                    connections: Arc::clone(&context.connections),
+                    reports: context.reports.clone(),
+                    total_transferred: Arc::clone(&total_transferred),
+                    stop: stop_rx.clone(),
+                    segment: seg,
+                    preopened,
+                }));
+            }
+            let mut fatal_error: Option<DomainError> = None;
+            let mut stopped = false;
+            loop {
+                tokio::select! {
+                    joined = join_set.join_next() => {
+                        match joined {
+                            None => break,
+                            Some(Ok(Ok(()))) => {}
+                            Some(Ok(Err(DomainError::Cancelled))) => {
+                                stopped = true;
+                            }
+                            Some(Ok(Err(error))) => {
+                                if fatal_error.is_none() {
+                                    fatal_error = Some(error);
+                                    let _ = stop_tx.send(true);
+                                }
+                            }
+                            Some(Err(_)) => {
+                                if fatal_error.is_none() {
+                                    fatal_error = Some(DomainError::NetworkFailed);
+                                    let _ = stop_tx.send(true);
+                                }
+                            }
+                        }
+                    }
+                    _ = context.stop.recv(), if !stopped => {
+                        stopped = true;
+                        let _ = stop_tx.send(true);
+                    }
+                }
+            }
+            if let Some(error) = fatal_error {
+                let _ = writer.close().await;
+                let report = if error == DomainError::TransferSourceMismatch {
+                    WorkerReport::RangeMismatch { id, attempt }
+                } else {
+                    WorkerReport::Failed { id, attempt, error }
+                };
                 let _ = context.reports.send(report);
                 return;
             }
-        };
-        let chunk = tokio::select! {
-            chunk = stream.chunks.next_chunk(grant) => chunk,
-            _ = context.stop.recv() => {
-                let report = stopped_report(writer, id, attempt, transferred).await;
+            if stopped {
+                let synced = writer.sync_data().await;
+                let closed = writer.close().await;
+                let report = match synced.and(closed) {
+                    Ok(_) => WorkerReport::Stopped {
+                        id,
+                        attempt,
+                        bytes: total_transferred.load(Ordering::Acquire),
+                    },
+                    Err(error) => WorkerReport::Failed { id, attempt, error },
+                };
                 let _ = context.reports.send(report);
                 return;
             }
-        };
-        let bytes = match chunk {
-            Ok(Some(bytes)) if !bytes.is_empty() && bytes.len() as u64 <= grant => bytes,
-            Ok(_) => {
+            let final_bytes = total_transferred.load(Ordering::Acquire);
+            if final_bytes != total {
                 let _ = writer.close().await;
                 let _ = context.reports.send(WorkerReport::Failed {
                     id,
                     attempt,
-                    error: DomainError::NetworkFailed,
+                    error: DomainError::FileFailed,
                 });
                 return;
             }
-            Err(error) => {
-                let _ = writer.close().await;
+            let staging_identity = match writer.sync_data().await {
+                Ok(identity) => identity,
+                Err(error) => {
+                    let _ = writer.close().await;
+                    let _ = context
+                        .reports
+                        .send(WorkerReport::Failed { id, attempt, error });
+                    return;
+                }
+            };
+            if let Err(error) = writer.close().await {
                 let _ = context
                     .reports
                     .send(WorkerReport::Failed { id, attempt, error });
                 return;
             }
+            (final_bytes, staging_identity)
+        }
+    } else {
+        let mut refreshed = false;
+        let mut cur_token = token;
+        let stream = loop {
+            match remote
+                .open_stream(&account, &cur_token, offset, total - offset)
+                .await
+            {
+                Ok(stream)
+                    if stream.start == offset
+                        && stream.end == total
+                        && stream.total == total
+                        && stream.identity == identity =>
+                {
+                    break stream;
+                }
+                Ok(_) => {
+                    let _ = context
+                        .reports
+                        .send(WorkerReport::RangeMismatch { id, attempt });
+                    return;
+                }
+                Err(DomainError::TransferSourceExpired) if !refreshed => {
+                    refreshed = true;
+                    match resolve_valid_source(
+                        &context,
+                        &remote,
+                        &mut identity,
+                        &mut total,
+                        offset > 0,
+                    )
+                    .await
+                    {
+                        Ok(src) => cur_token = src.token.unwrap(),
+                        Err(report) => {
+                            let _ = context.reports.send(report);
+                            return;
+                        }
+                    }
+                }
+                Err(error) => {
+                    let _ = context
+                        .reports
+                        .send(WorkerReport::Failed { id, attempt, error });
+                    return;
+                }
+            }
         };
-        if let Err(error) = writer.append(&bytes).await {
-            let _ = writer.close().await;
-            let _ = context
-                .reports
-                .send(WorkerReport::Failed { id, attempt, error });
-            return;
-        }
-        transferred += bytes.len() as u64;
-        let _ = context.reports.send(WorkerReport::Progress {
-            id: id.clone(),
-            attempt,
-            bytes: transferred,
-        });
-        if context.stop.try_recv().is_ok() {
-            let report = stopped_report(writer, id, attempt, transferred).await;
-            let _ = context.reports.send(report);
-            return;
-        }
-    }
-    let staging_identity = match writer.sync_data().await {
-        Ok(identity) => identity,
-        Err(error) => {
-            let _ = writer.close().await;
-            let _ = context
-                .reports
-                .send(WorkerReport::Failed { id, attempt, error });
-            return;
+        match run_single_stream(&mut context, &staging, offset, total, stream).await {
+            Ok(done) => done,
+            Err(Some(report)) => {
+                let _ = context.reports.send(report);
+                return;
+            }
+            Err(None) => return,
         }
     };
-    if let Err(error) = writer.close().await {
-        let _ = context
-            .reports
-            .send(WorkerReport::Failed { id, attempt, error });
-        return;
-    }
     let (proceed_tx, proceed_rx) = oneshot::channel();
     let _ = context.reports.send(WorkerReport::BytesComplete {
         id: id.clone(),
@@ -2049,6 +2653,7 @@ impl TransferService {
             attempts: AtomicU64::new(0),
             workers: Arc::clone(&workers),
             reports: report_tx,
+            connections: Arc::new(Semaphore::new(MAX_GLOBAL_DOWNLOAD_CONNECTIONS)),
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
         };

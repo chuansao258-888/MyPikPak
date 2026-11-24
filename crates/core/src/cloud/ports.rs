@@ -41,6 +41,16 @@ pub enum CloudListScope {
     All,
 }
 
+impl CloudListScope {
+    pub fn phase_filter(self) -> Option<&'static str> {
+        match self {
+            Self::Active => Some("PHASE_TYPE_PENDING,PHASE_TYPE_RUNNING,PHASE_TYPE_ERROR"),
+            Self::Completed => Some("PHASE_TYPE_COMPLETE"),
+            Self::All => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct CloudListRequest {
     pub scope: CloudListScope,

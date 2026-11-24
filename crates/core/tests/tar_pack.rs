@@ -95,7 +95,9 @@ async fn tar_recovery_webview_first_frame_arrives_while_provider_read_is_blocked
     assert_eq!(first.tar_tasks.len(), 1);
 
     fixture.service.start_recovery(&fixture.sid);
-    fixture.clock.advance(2_500);
+    fixture
+        .clock
+        .advance(mypikpak_core::cloud::state::POLL_INTERVAL_MS);
     tokio::time::timeout(
         std::time::Duration::from_secs(1),
         fixture.peer.tar_status_entered.notified(),

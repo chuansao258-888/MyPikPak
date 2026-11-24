@@ -4,7 +4,7 @@ use std::{
     io::{BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::UNIX_EPOCH,
@@ -355,13 +355,26 @@ impl SourceGrants for NativeSources {
     }
 
     fn hash<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, String> {
+        self.hash_with_control(path, Arc::new(AtomicBool::new(false)), Arc::new(|_| {}))
+    }
+
+    fn hash_with_control<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        cancel: Arc<AtomicBool>,
+        on_progress: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> TransferFuture<'a, String> {
         let path = path.clone();
         blocking(move || {
             // Synthetic hash contract. A real protocol hash requires P01 evidence.
             let mut reader = BufReader::new(open_checked(Path::new(&path.0))?);
             let mut hash = 0xcbf29ce484222325_u64;
             let mut buffer = [0_u8; 64 * 1024];
+            let mut hashed_bytes = 0_u64;
             loop {
+                if cancel.load(Ordering::Acquire) {
+                    return Err(DomainError::Cancelled);
+                }
                 let n = reader
                     .read(&mut buffer)
                     .map_err(|_| DomainError::SourceUnreadable)?;
@@ -371,6 +384,8 @@ impl SourceGrants for NativeSources {
                 for byte in &buffer[..n] {
                     hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
                 }
+                hashed_bytes += n as u64;
+                on_progress(hashed_bytes);
             }
             Ok(format!("{hash:016x}"))
         })
@@ -396,5 +411,64 @@ impl SourceGrants for NativeSources {
                 Err(_) => Err(DomainError::SourceUnreadable),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::sync::Mutex;
+
+    #[tokio::test]
+    async fn native_hash_with_control_cancels_mid_hash_and_reports_monotonic_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.bin");
+        {
+            let mut file = File::create(&path).unwrap();
+            file.write_all(&vec![0x42_u8; 512 * 1024]).unwrap();
+            file.sync_all().unwrap();
+        }
+        let sources = NativeSources::default();
+        let private = PrivatePath(path.to_string_lossy().into_owned());
+
+        let reported = Arc::new(Mutex::new(Vec::new()));
+        let full_hash = sources
+            .hash_with_control(
+                &private,
+                Arc::new(AtomicBool::new(false)),
+                Arc::new({
+                    let reported = Arc::clone(&reported);
+                    move |bytes| reported.lock().unwrap().push(bytes)
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(full_hash, sources.hash(&private).await.unwrap());
+        let progress = reported.lock().unwrap().clone();
+        assert_eq!(progress.len(), 8);
+        assert_eq!(*progress.last().unwrap(), 512 * 1024);
+        assert!(progress.windows(2).all(|w| w[0] < w[1]));
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let partial = Arc::new(Mutex::new(Vec::new()));
+        let cancelled = sources
+            .hash_with_control(
+                &private,
+                Arc::clone(&cancel),
+                Arc::new({
+                    let cancel = Arc::clone(&cancel);
+                    let partial = Arc::clone(&partial);
+                    move |bytes| {
+                        partial.lock().unwrap().push(bytes);
+                        if bytes >= 128 * 1024 {
+                            cancel.store(true, Ordering::Release);
+                        }
+                    }
+                }),
+            )
+            .await;
+        assert_eq!(cancelled, Err(DomainError::Cancelled));
+        assert!(partial.lock().unwrap().len() <= 2);
     }
 }

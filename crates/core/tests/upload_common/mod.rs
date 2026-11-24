@@ -20,8 +20,9 @@ use mypikpak_core::{
         TransferUpdate, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
         UploadInput,
         ports::{
-            InsertOutcome, ResolvedUpload, SourceGrants, StorageError, TransferFuture,
-            TransferStore, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadWrite,
+            InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants, StorageError,
+            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote, UploadResult,
+            UploadWrite,
         },
     },
 };
@@ -36,7 +37,8 @@ use mypikpak_domain::{
     },
 };
 use tokio::sync::{mpsc, oneshot};
-use transfer_common::{Fixture, MemStore, TestClock};
+pub use transfer_common::TestClock;
+use transfer_common::{Fixture, MemStore};
 
 #[derive(Default)]
 struct MemoryRows {
@@ -60,6 +62,10 @@ macro_rules! downloads {
 
 impl TransferStore for UploadStore {
     downloads! {
+        fn load_segments(&self, id: &TransferId) -> Vec<SegmentCheckpoint>;
+        fn save_segments(&self, id: &TransferId, segments: &[SegmentCheckpoint]) -> ();
+        fn checkpoint_segment(&self, id: &TransferId, segment_index: u32, downloaded_bytes: u64, total_transferred_bytes: u64) -> ();
+        fn clear_segments(&self, id: &TransferId) -> ();
         fn load_account(&self, account: &str) -> Vec<TransferTask>;
         fn save_task_state(&self, id: &TransferId, state: TransferState, error: Option<&str>, bytes: Option<u64>) -> ();
         fn checkpoint_progress(&self, id: &TransferId, bytes: u64) -> ();
@@ -420,11 +426,41 @@ impl UploadFixture {
         }
     }
 
+    pub async fn with_sources(
+        plan: UploadPlan,
+        source: Arc<dyn SourceGrants>,
+        clock: Arc<TestClock>,
+    ) -> Self {
+        let fixture = Fixture::build(true, true, clock, 0);
+        let sid = fixture.login("synthetic-a").await;
+        let store = Arc::new(UploadStore::default());
+        let provider = Arc::new(UploadPeer::new(plan));
+        let service =
+            Self::service_with_dyn_source(&fixture, store.clone(), provider.clone(), source);
+        Self {
+            fixture,
+            sid,
+            store,
+            provider,
+            source: Arc::new(UploadSource::default()),
+            service,
+        }
+    }
+
     fn service(
         fixture: &Fixture,
         store: Arc<UploadStore>,
         remote: Arc<UploadPeer>,
         source: Arc<UploadSource>,
+    ) -> Arc<TransferService> {
+        Self::service_with_dyn_source(fixture, store, remote, source)
+    }
+
+    fn service_with_dyn_source(
+        fixture: &Fixture,
+        store: Arc<UploadStore>,
+        remote: Arc<UploadPeer>,
+        source: Arc<dyn SourceGrants>,
     ) -> Arc<TransferService> {
         let capability = Arc::new(
             CapabilityService::new(

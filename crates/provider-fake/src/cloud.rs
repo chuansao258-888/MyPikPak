@@ -196,6 +196,7 @@ pub struct FakeCloud {
     gets: AtomicUsize,
     reconciles: AtomicUsize,
     removes: AtomicUsize,
+    list_filters: Mutex<Vec<Option<String>>>,
 }
 
 impl Default for FakeCloud {
@@ -219,7 +220,12 @@ impl FakeCloud {
             gets: AtomicUsize::new(0),
             reconciles: AtomicUsize::new(0),
             removes: AtomicUsize::new(0),
+            list_filters: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn list_filters(&self) -> Vec<Option<String>> {
+        self.list_filters.lock().unwrap().clone()
     }
 
     pub fn counters(&self) -> (usize, usize, usize, usize, usize) {
@@ -288,6 +294,10 @@ impl FakeCloud {
 
     fn list(&self, account: &str, request: CloudListRequest) -> Result<CloudPage, DomainError> {
         self.lists.fetch_add(1, Relaxed);
+        self.list_filters
+            .lock()
+            .unwrap()
+            .push(request.scope.phase_filter().map(str::to_owned));
         if matches!(
             self.scenario,
             CloudScenario::ListDuplicateToken | CloudScenario::ListCircularToken
@@ -893,6 +903,16 @@ mod tests {
             .unwrap();
         assert_eq!(other.tasks.len(), 1);
         assert_eq!(api.counters(), (0, 5, 0, 0, 0));
+        assert_eq!(
+            api.list_filters(),
+            vec![
+                Some("PHASE_TYPE_PENDING,PHASE_TYPE_RUNNING,PHASE_TYPE_ERROR".to_string()),
+                Some("PHASE_TYPE_COMPLETE".to_string()),
+                None,
+                None,
+                Some("PHASE_TYPE_PENDING,PHASE_TYPE_RUNNING,PHASE_TYPE_ERROR".to_string()),
+            ]
+        );
     }
 
     #[test]

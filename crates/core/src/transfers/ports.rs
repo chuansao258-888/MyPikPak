@@ -1,4 +1,4 @@
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use mypikpak_domain::{
     drive::EntryId,
@@ -47,9 +47,39 @@ pub enum InsertOutcome {
     Conflict,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SegmentCheckpoint {
+    pub segment_index: u32,
+    pub start_offset: u64,
+    pub end_offset: u64,
+    pub downloaded_bytes: u64,
+}
+
 /// Synchronous store port; implementations serialize writes internally and are
 /// called through `tokio::task::spawn_blocking` by the service.
 pub trait TransferStore: Send + Sync {
+    fn load_segments(&self, _id: &TransferId) -> Result<Vec<SegmentCheckpoint>, StorageError> {
+        Ok(Vec::new())
+    }
+    fn save_segments(
+        &self,
+        _id: &TransferId,
+        _segments: &[SegmentCheckpoint],
+    ) -> Result<(), StorageError> {
+        Ok(())
+    }
+    fn checkpoint_segment(
+        &self,
+        _id: &TransferId,
+        _segment_index: u32,
+        _downloaded_bytes: u64,
+        _total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        Ok(())
+    }
+    fn clear_segments(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Ok(())
+    }
     fn load_uploads(&self, _account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
         Ok(Vec::new())
     }
@@ -167,6 +197,12 @@ pub trait StagingWriter: Send {
     fn close(self: Box<Self>) -> TransferFuture<'static, ()>;
 }
 
+pub trait SegmentedWriter: Send + Sync {
+    fn write_at<'a>(&'a self, offset: u64, bytes: &'a [u8]) -> TransferFuture<'a, ()>;
+    fn sync_data<'a>(&'a self) -> TransferFuture<'a, Option<FileIdentity>>;
+    fn close(self: Arc<Self>) -> TransferFuture<'static, ()>;
+}
+
 pub trait TransferFileSystem: Send + Sync {
     fn create_staging<'a>(
         &'a self,
@@ -183,6 +219,13 @@ pub trait TransferFileSystem: Send + Sync {
         path: &'a PrivatePath,
         offset: u64,
     ) -> TransferFuture<'a, Box<dyn StagingWriter>>;
+    fn open_segmented<'a>(
+        &'a self,
+        _path: &'a PrivatePath,
+        _total_size: u64,
+    ) -> TransferFuture<'a, Arc<dyn SegmentedWriter>> {
+        Box::pin(async { Err(DomainError::FileFailed) })
+    }
     fn prepare_commit<'a>(
         &'a self,
         staging: &'a StagingFile,

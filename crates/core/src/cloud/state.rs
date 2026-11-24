@@ -7,7 +7,8 @@ pub const MAX_CLOUD_LINES: usize = 64;
 pub const MAX_LIST_PAGES: usize = 8;
 pub const MAX_ARCHIVE_PATHS: usize = 4096;
 pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
-pub const POLL_INTERVAL_MS: u64 = 2_500;
+pub const POLL_INTERVAL_MS: u64 = 15_000;
+pub const TAR_STATUS_CONCURRENCY: usize = 4;
 pub const SUBSCRIPTION_BUFFER: usize = 4;
 pub const MAX_TAR_ENTRIES: usize = 1000;
 

@@ -19,8 +19,8 @@ use mypikpak_core::{
         TransferService, TransferSnapshot, TransferTaskView,
         ports::{
             CandidateState, Clock, CommitOutcome, DeleteOutcome, InsertOutcome, PreparedCommit,
-            RevealOutcome, StagingWriter, StorageError, TransferFileSystem, TransferFuture,
-            TransferRemote, TransferStore,
+            RevealOutcome, SegmentCheckpoint, SegmentedWriter, StagingWriter, StorageError,
+            TransferFileSystem, TransferFuture, TransferRemote, TransferStore,
         },
     },
 };
@@ -176,6 +176,7 @@ impl Clock for TestClock {
 struct MemInner {
     requests: HashMap<(String, String), TransferRequestRecord>,
     tasks: HashMap<TransferId, TransferTask>,
+    segments: HashMap<TransferId, Vec<SegmentCheckpoint>>,
 }
 
 #[derive(Default)]
@@ -353,6 +354,7 @@ impl TransferStore for MemStore {
 
     fn mark_completed(&self, id: &TransferId, final_file: &FinalFile) -> Result<(), StorageError> {
         self.logged("mark_completed", |inner| {
+            inner.segments.remove(id);
             let task = Self::task_mut(inner, id)?;
             task.state = TransferState::Completed;
             task.final_file = Some(final_file.clone());
@@ -388,8 +390,55 @@ impl TransferStore for MemStore {
         })
     }
 
+    fn load_segments(&self, id: &TransferId) -> Result<Vec<SegmentCheckpoint>, StorageError> {
+        self.logged("load_segments", |inner| {
+            Ok(inner.segments.get(id).cloned().unwrap_or_default())
+        })
+    }
+
+    fn save_segments(
+        &self,
+        id: &TransferId,
+        segments: &[SegmentCheckpoint],
+    ) -> Result<(), StorageError> {
+        self.logged("save_segments", |inner| {
+            inner.segments.insert(id.clone(), segments.to_vec());
+            Ok(())
+        })
+    }
+
+    fn checkpoint_segment(
+        &self,
+        id: &TransferId,
+        segment_index: u32,
+        downloaded_bytes: u64,
+        total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        self.logged("checkpoint_segment", |inner| {
+            if let Some(list) = inner.segments.get_mut(id)
+                && let Some(seg) = list
+                    .iter_mut()
+                    .find(|seg| seg.segment_index == segment_index)
+            {
+                seg.downloaded_bytes = downloaded_bytes;
+            }
+            let task = Self::task_mut(inner, id)?;
+            task.transferred_bytes = total_transferred_bytes;
+            task.updated_at_ms += 1;
+            Ok(())
+        })
+    }
+
+    fn clear_segments(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.logged("clear_segments", |inner| {
+            inner.segments.remove(id);
+            Ok(())
+        })
+    }
+
     fn reset_progress(&self, id: &TransferId) -> Result<(), StorageError> {
         self.logged("reset_progress", |inner| {
+            inner.segments.remove(id);
             let task = Self::task_mut(inner, id)?;
             task.transferred_bytes = 0;
             task.staging = None;
@@ -969,6 +1018,27 @@ impl TransferFileSystem for FakeFs {
         })
     }
 
+    fn open_segmented<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        total_size: u64,
+    ) -> TransferFuture<'a, Arc<dyn SegmentedWriter>> {
+        Box::pin(async move {
+            let mut inner = self.inner.lock().unwrap();
+            Self::check_fail(&mut inner, "open_segmented")?;
+            let entry = inner
+                .staging
+                .get_mut(&path.0)
+                .ok_or(DomainError::FileFailed)?;
+            entry.bytes = total_size;
+            Ok(Arc::new(MemSegmentedWriter {
+                fs: self.clone(),
+                path: path.0.clone(),
+                total_size,
+            }) as Arc<dyn SegmentedWriter>)
+        })
+    }
+
     fn prepare_commit<'a>(
         &'a self,
         staging: &'a StagingFile,
@@ -1166,6 +1236,53 @@ impl TransferFileSystem for FakeFs {
                 _ => RevealOutcome::MissingOrReplaced,
             })
         })
+    }
+}
+
+struct MemSegmentedWriter {
+    fs: FakeFs,
+    path: String,
+    total_size: u64,
+}
+
+impl SegmentedWriter for MemSegmentedWriter {
+    fn write_at<'a>(&'a self, offset: u64, bytes: &'a [u8]) -> TransferFuture<'a, ()> {
+        let len = bytes.len() as u64;
+        Box::pin(async move {
+            let mut inner = self.fs.inner.lock().unwrap();
+            let entry = inner
+                .staging
+                .get_mut(&self.path)
+                .ok_or(DomainError::FileFailed)?;
+            if offset + len > self.total_size {
+                return Err(DomainError::FileFailed);
+            }
+            entry.bytes = entry.bytes.max(self.total_size);
+            Ok(())
+        })
+    }
+
+    fn sync_data<'a>(&'a self) -> TransferFuture<'a, Option<FileIdentity>> {
+        Box::pin(async move {
+            let mut inner = self.fs.inner.lock().unwrap();
+            if inner.identity_unavailable {
+                return Ok(None);
+            }
+            let entry = inner
+                .staging
+                .get_mut(&self.path)
+                .ok_or(DomainError::FileFailed)?;
+            let identity = FileIdentity {
+                volume_serial: "vol-synthetic".into(),
+                file_index: format!("index:{}:{}", self.path, entry.bytes),
+            };
+            entry.identity = Some(identity.clone());
+            Ok(Some(identity))
+        })
+    }
+
+    fn close(self: Arc<Self>) -> TransferFuture<'static, ()> {
+        Box::pin(async move { Ok(()) })
     }
 }
 

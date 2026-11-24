@@ -453,6 +453,8 @@ pub enum TransferScenario {
     Slow,
     RateLimitedOnce,
     RangeMismatch,
+    RangeUnsupported,
+    SegmentFailOnce,
     FolderPartial,
     Empty,
 }
@@ -463,6 +465,7 @@ pub struct FakeTransfer {
     expired: AtomicBool,
     rate_limited: AtomicBool,
     midstream_failed: Arc<AtomicBool>,
+    segment_failed: AtomicBool,
     resolve_calls: AtomicUsize,
     open_calls: AtomicUsize,
     folder_calls: AtomicUsize,
@@ -476,6 +479,7 @@ impl FakeTransfer {
             expired: AtomicBool::new(false),
             rate_limited: AtomicBool::new(false),
             midstream_failed: Arc::new(AtomicBool::new(false)),
+            segment_failed: AtomicBool::new(false),
             resolve_calls: AtomicUsize::new(0),
             open_calls: AtomicUsize::new(0),
             folder_calls: AtomicUsize::new(0),
@@ -554,27 +558,50 @@ impl FakeTransfer {
         {
             return Err(DomainError::RateLimited);
         }
+        if self.scenario == TransferScenario::SegmentFailOnce
+            && offset > 0
+            && !self.segment_failed.swap(true, Relaxed)
+        {
+            return Err(DomainError::NetworkFailed);
+        }
         let record = downloads()
             .find(|record| record.account == account && record.entry == entry)
             .ok_or(DomainError::DriveNotFound)?;
         if offset > record.total {
             return Err(DomainError::InvalidInput);
         }
+        if self.scenario == TransferScenario::RangeUnsupported {
+            return Ok(DownloadStream {
+                start: 0,
+                end: record.total,
+                total: record.total,
+                identity: record.identity.into(),
+                chunks: Box::new(FakeChunks {
+                    position: 0,
+                    total: record.total,
+                    seed: record.seed,
+                    slow: false,
+                    midstream: None,
+                    clock: Arc::clone(&self.clock),
+                }),
+            });
+        }
         let start = if self.scenario == TransferScenario::RangeMismatch {
             offset + 1
         } else {
             offset
         };
+        let end = (offset + max_len).min(record.total);
         let midstream = (self.scenario == TransferScenario::MidStreamFailOnce)
             .then(|| Arc::clone(&self.midstream_failed));
         Ok(DownloadStream {
             start,
-            end: (offset + max_len).min(record.total),
+            end,
             total: record.total,
             identity: record.identity.into(),
             chunks: Box::new(FakeChunks {
                 position: offset,
-                total: record.total,
+                total: end,
                 seed: record.seed,
                 slow: self.scenario == TransferScenario::Slow,
                 midstream,
@@ -1148,6 +1175,42 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(api.folder_calls(), 4);
+    }
+
+    #[tokio::test]
+    async fn range_unsupported_returns_full_200_and_segment_fail_once_recovers() {
+        let account = "synthetic-a".to_string();
+        let entry = EntryId("fixture-video-1".into());
+
+        let unsupported = FakeTransfer::new(TransferScenario::RangeUnsupported, TestClock::new());
+        let source = unsupported.resolve_source(&account, &entry).await.unwrap();
+        let total = source.size_bytes.unwrap();
+        let mut stream = unsupported
+            .open_stream(&account, source.token.as_ref().unwrap(), 4096, 1024)
+            .await
+            .unwrap();
+        assert_eq!(stream.start, 0);
+        assert_eq!(stream.end, total);
+        let bytes = drain(&mut stream, 65_536).await.unwrap();
+        assert_eq!(bytes.len() as u64, total);
+
+        let seg_fail = FakeTransfer::new(TransferScenario::SegmentFailOnce, TestClock::new());
+        let source2 = seg_fail.resolve_source(&account, &entry).await.unwrap();
+        let tok = source2.token.as_ref().unwrap();
+        assert_eq!(
+            seg_fail.open_stream(&account, tok, 4096, 1024).await.err(),
+            Some(DomainError::NetworkFailed)
+        );
+        let mut retried = seg_fail
+            .open_stream(&account, tok, 4096, 1024)
+            .await
+            .unwrap();
+        assert_eq!(retried.start, 4096);
+        assert_eq!(retried.end, 5120);
+        assert_eq!(
+            drain(&mut retried, 1024).await.unwrap(),
+            pattern(4096, 1024)
+        );
     }
 
     impl FakeTransfer {

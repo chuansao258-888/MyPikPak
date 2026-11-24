@@ -38,6 +38,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
         vec![
             (1, MIGRATION_0001_CHECKSUM.to_string()),
             (2, MIGRATION_0002_CHECKSUM.to_string()),
+            (3, migrations::checksum(migrations::MIGRATIONS[2].sql)),
         ]
     );
 }
@@ -67,7 +68,7 @@ fn database_newer_than_program_is_rejected() {
     drop(SqliteTransferStore::open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (3, 'x', 0)",
+        "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (99, 'x', 0)",
         [],
     )
     .unwrap();
@@ -201,4 +202,98 @@ fn schema_has_no_credential_columns() {
             }
         }
     }
+}
+
+#[test]
+fn segment_checkpoints_persist_across_reopen_and_clear_on_completion() {
+    use mypikpak_core::transfers::ports::{SegmentCheckpoint, TransferStore};
+    use mypikpak_domain::{
+        drive::EntryCategory,
+        transfers::{
+            FinalFile, PrivatePath, RequestItem, RequestItemOutcome, StagingState, TransferId,
+            TransferRequestRecord, TransferState, TransferTask,
+        },
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("segments.sqlite3");
+    let tid = TransferId("t-seg".into());
+    {
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let req = TransferRequestRecord {
+            account_scope: "acc".into(),
+            request_id: "req-1".into(),
+            request_digest: "d".into(),
+            created_at_ms: 1,
+            items: vec![RequestItem {
+                item_key: "k".into(),
+                source_entry_id: mypikpak_domain::drive::EntryId("e1".into()),
+                outcome: RequestItemOutcome::Accepted,
+                transfer_id: Some(tid.clone()),
+                error_code: None,
+            }],
+        };
+        let task = TransferTask {
+            transfer_id: tid.clone(),
+            account_scope: "acc".into(),
+            request_id: "req-1".into(),
+            source_entry_id: mypikpak_domain::drive::EntryId("e1".into()),
+            source_identity: "id".into(),
+            display_name: "big.bin".into(),
+            category: EntryCategory::Other,
+            relative_dir: String::new(),
+            total_bytes: Some(1000),
+            transferred_bytes: 0,
+            state: TransferState::Running,
+            staging_state: StagingState::None,
+            staging: None,
+            destination_path: PrivatePath("dest".into()),
+            destination_label: "下载".into(),
+            commit: None,
+            final_file: None,
+            removal_intent: false,
+            error_code: None,
+            created_at_ms: 1,
+            updated_at_ms: 1,
+            completed_at_ms: None,
+        };
+        store.insert_request_and_tasks(&req, &[task]).unwrap();
+        store
+            .save_segments(
+                &tid,
+                &[
+                    SegmentCheckpoint {
+                        segment_index: 0,
+                        start_offset: 0,
+                        end_offset: 500,
+                        downloaded_bytes: 0,
+                    },
+                    SegmentCheckpoint {
+                        segment_index: 1,
+                        start_offset: 500,
+                        end_offset: 1000,
+                        downloaded_bytes: 0,
+                    },
+                ],
+            )
+            .unwrap();
+        store.checkpoint_segment(&tid, 0, 250, 250).unwrap();
+        store.checkpoint_segment(&tid, 1, 100, 350).unwrap();
+    }
+
+    let reopened = SqliteTransferStore::open(&path).unwrap();
+    let loaded = reopened.load_segments(&tid).unwrap();
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded[0].downloaded_bytes, 250);
+    assert_eq!(loaded[1].downloaded_bytes, 100);
+    reopened
+        .mark_completed(
+            &tid,
+            &FinalFile {
+                path: PrivatePath("dest/big.bin".into()),
+                identity: None,
+            },
+        )
+        .unwrap();
+    assert!(reopened.load_segments(&tid).unwrap().is_empty());
 }

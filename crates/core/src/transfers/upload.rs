@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId, EntryKind},
@@ -48,6 +51,15 @@ pub trait SourceGrants: Send + Sync {
     fn consume(&self, session: &str, grants: &[SourceGrantId]);
     fn fingerprint<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint>;
     fn hash<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, String>;
+    fn hash_with_control<'a>(
+        &'a self,
+        path: &'a PrivatePath,
+        cancel: Arc<AtomicBool>,
+        on_progress: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> TransferFuture<'a, String> {
+        let _ = (cancel, on_progress);
+        self.hash(path)
+    }
     fn read<'a>(
         &'a self,
         path: &'a PrivatePath,
@@ -905,7 +917,27 @@ impl UploadWorker {
         )
         .await?;
         self.check_stop()?;
-        let hash = source.hash(&record.source).await?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let reports = self.reports.clone();
+        let id = record.transfer_id.clone();
+        let attempt = record.attempt;
+        let on_progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |bytes| {
+            let _ = reports.send(WorkerReport::Progress {
+                id: id.clone(),
+                attempt,
+                bytes,
+            });
+        });
+        let mut hash_fut =
+            source.hash_with_control(&record.source, Arc::clone(&cancel), on_progress);
+        let hash = tokio::select! {
+            res = &mut hash_fut => res?,
+            _ = self.stop.recv() => {
+                cancel.store(true, Ordering::Release);
+                let _ = hash_fut.await;
+                return Err(DomainError::Cancelled);
+            }
+        };
         self.verify().await?;
         let target = UploadTarget {
             folder: record.target,

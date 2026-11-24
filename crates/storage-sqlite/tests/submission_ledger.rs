@@ -243,7 +243,11 @@ fn ledger_schema_holds_no_secret_columns_and_appends_after_0001() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(versions.len(), 2);
+    assert_eq!(
+        versions.len(),
+        mypikpak_storage_sqlite::migrations::MIGRATIONS.len()
+    );
     assert_eq!(versions[0].0, 1);
     assert_eq!(versions[1].0, 2);
+    assert_eq!(versions[2].0, 3);
 }

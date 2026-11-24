@@ -1,6 +1,11 @@
 use mypikpak_domain::transfers::TransferState;
 
 pub const MAX_ACTIVE_DOWNLOADS: usize = 3;
+pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
+pub const SEGMENTS_PER_FILE: usize = 4;
+pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12;
+pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_SEGMENT_RETRIES: u32 = 3;
 pub const MAX_FOLDER_FILES: usize = 5_000;
 pub const MAX_FOLDER_DEPTH: usize = 32;
 pub const MAX_CHUNK_BYTES: u64 = 64 * 1024;

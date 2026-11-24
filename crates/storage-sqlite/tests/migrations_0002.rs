@@ -24,7 +24,7 @@ fn appends_0002_to_a_populated_0001_database() {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, MIGRATIONS.last().unwrap().version as u32);
         for name in expected_names {
             let count: u32 = db
                 .query_row(
