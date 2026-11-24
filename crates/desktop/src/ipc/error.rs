@@ -125,6 +125,24 @@ impl IpcError {
         mapped
     }
 
+    pub fn stale_request() -> Self {
+        Self {
+            code: "stale_request",
+            message_key: "window.stale_request",
+            retry: RetryPolicy::None,
+            operation_id: Option::None,
+        }
+    }
+
+    pub fn close_failed() -> Self {
+        Self {
+            code: "close_failed",
+            message_key: "window.close_failed",
+            retry: RetryPolicy::Manual,
+            operation_id: Option::None,
+        }
+    }
+
     pub fn unknown(
         operation: &'static str,
         receipt: Option<String>,

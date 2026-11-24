@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use mypikpak_core::session::CredentialStore;
 use mypikpak_desktop::{
@@ -19,7 +19,18 @@ use tauri::{
 use tokio::sync::{mpsc, oneshot};
 
 type Window = tauri::WebviewWindow<MockRuntime>;
-type Frames = mpsc::UnboundedReceiver<(String, u32, usize, Value)>;
+struct Frames {
+    receiver: mpsc::UnboundedReceiver<(String, u32, usize, Value)>,
+    buffered: VecDeque<(String, u32, usize, Value)>,
+}
+
+impl Frames {
+    fn try_recv(&mut self) -> Result<(String, u32, usize, Value), mpsc::error::TryRecvError> {
+        self.buffered
+            .pop_front()
+            .map_or_else(|| self.receiver.try_recv(), Ok)
+    }
+}
 
 #[cfg(windows)]
 #[test]
@@ -644,7 +655,13 @@ fn assemble(
         })
         .build(tauri::generate_context!())
         .unwrap();
-    (app, frames)
+    (
+        app,
+        Frames {
+            receiver: frames,
+            buffered: VecDeque::new(),
+        },
+    )
 }
 
 fn window(app: &tauri::App<MockRuntime>, label: &str) -> Window {
@@ -663,10 +680,19 @@ fn scenario(test: impl Future<Output = ()>) {
 
 async fn frame(frames: &mut Frames, callback: u32) -> (String, usize, Value) {
     loop {
-        let (label, id, index, value) = frames.recv().await.unwrap();
+        let next = frames
+            .buffered
+            .iter()
+            .position(|(_, id, _, _)| *id == callback);
+        let (label, id, index, value) = if let Some(position) = next {
+            frames.buffered.remove(position).unwrap()
+        } else {
+            frames.receiver.recv().await.unwrap()
+        };
         if id == callback {
             return (label, index, value);
         }
+        frames.buffered.push_back((label, id, index, value));
     }
 }
 
@@ -2255,7 +2281,14 @@ mod transfers {
             })
             .build(tauri::generate_context!())
             .unwrap();
-        (app, frames, fake)
+        (
+            app,
+            Frames {
+                receiver: frames,
+                buffered: VecDeque::new(),
+            },
+            fake,
+        )
     }
 
     async fn session_id(window: &Window) -> Value {
@@ -3188,7 +3221,15 @@ mod cloud_archive {
             })
             .build(tauri::generate_context!())
             .unwrap();
-        (app, frames, fake_cloud, fake_archive)
+        (
+            app,
+            Frames {
+                receiver: frames,
+                buffered: VecDeque::new(),
+            },
+            fake_cloud,
+            fake_archive,
+        )
     }
 
     fn restarted_desktop_app(data_dir: &Path, cloud: Arc<FakeCloud>) -> tauri::App<MockRuntime> {

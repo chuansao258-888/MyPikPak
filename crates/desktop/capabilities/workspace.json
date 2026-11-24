@@ -69,6 +69,11 @@
     "allow-search-history-clear",
     "allow-search-index-status",
     "allow-search-rebuild",
-    "allow-search-cancel-rebuild"
+    "allow-search-cancel-rebuild",
+    "allow-window-ack-close-request",
+    "allow-window-confirm-close",
+    "allow-window-cancel-close",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

@@ -8,7 +8,7 @@ use std::{
 
 use mypikpak_domain::{error::DomainError, transfers::TransferId};
 use tokio::{
-    sync::{Mutex as AsyncMutex, mpsc, oneshot},
+    sync::{Mutex as AsyncMutex, mpsc, oneshot, watch},
     task::JoinHandle,
 };
 
@@ -22,6 +22,7 @@ use crate::{
             core::{Engine, EngineCommand},
         },
         ports::{Clock, TransferFileSystem, TransferRemote, TransferStore},
+        power::PowerSignal,
         rate::RateLimiter,
         scheduler::Scheduler,
         state::{MAX_ACTIVE_DOWNLOADS, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, valid_key},
@@ -50,10 +51,12 @@ pub struct TransferService {
     workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     queued_count: Arc<AtomicUsize>,
     active_count: Arc<AtomicUsize>,
+    power: PowerSignal,
 }
 
 impl Drop for TransferService {
     fn drop(&mut self) {
+        self.power.set_active(false);
         self.engine.abort();
         self.observer.abort();
         for handle in self.workers.lock().unwrap().values() {
@@ -101,6 +104,7 @@ impl TransferService {
         let workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>> = Arc::default();
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
+        let (power, _) = PowerSignal::new();
         let engine = Engine {
             upload: upload.clone(),
             capability: capability.clone(),
@@ -121,6 +125,7 @@ impl TransferService {
             connections: Arc::new(tokio::sync::Semaphore::new(MAX_GLOBAL_DOWNLOAD_CONNECTIONS)),
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
+            power: power.clone(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();
@@ -148,6 +153,7 @@ impl TransferService {
             workers,
             queued_count,
             active_count,
+            power,
         })
     }
 
@@ -182,6 +188,10 @@ impl TransferService {
             self.queued_count.load(Ordering::Relaxed),
             self.active_count.load(Ordering::Relaxed),
         )
+    }
+
+    pub fn observe_power(&self) -> watch::Receiver<bool> {
+        self.power.subscribe()
     }
 
     pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError> {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, FormField, Icon } from "../../../components";
+import { Button, Dialog, FormField } from "../../../components";
 import { parseDrivePortError, type DrivePortError } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ShareResolveOutcome } from "../state/types";
@@ -139,7 +139,6 @@ export function ShareCodeDialog({
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" disabled={busy} onClick={onClose}>
-          <Icon name="x" size={16} />
           <span>{zhCN.search.cancel}</span>
         </Button>
         <Button variant="primary" disabled={busy} onClick={() => { void submit(); }}>

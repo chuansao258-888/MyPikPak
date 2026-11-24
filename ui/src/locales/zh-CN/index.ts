@@ -17,6 +17,7 @@ import { shell } from "./shell";
 import { transfers } from "./transfers";
 import { trash } from "./trash";
 import { uploads } from "./uploads";
+import { window } from "./window";
 
 export const zhCN = {
   uploads,
@@ -35,6 +36,7 @@ export const zhCN = {
   trash,
   transfers,
   errors,
+  window,
 } as const;
 
 export { resolveMessage };

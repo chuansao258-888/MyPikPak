@@ -42,7 +42,7 @@ export function SearchOverlay({
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
     setPosition({
-      top: rect.bottom + 8,
+      top: (anchor.closest(".mp-toolbar") ?? anchor).getBoundingClientRect().bottom + 8,
       left: Math.min(rect.left, Math.max(16, window.innerWidth - 520 - 16)),
     });
   }, [anchor]);

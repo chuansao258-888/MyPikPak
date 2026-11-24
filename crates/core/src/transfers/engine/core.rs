@@ -187,6 +187,7 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) connections: Arc<tokio::sync::Semaphore>,
     pub(in crate::transfers) queued_count: Arc<AtomicUsize>,
     pub(in crate::transfers) active_count: Arc<AtomicUsize>,
+    pub(in crate::transfers) power: crate::transfers::power::PowerSignal,
 }
 
 impl Engine {

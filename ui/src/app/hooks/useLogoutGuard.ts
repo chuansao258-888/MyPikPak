@@ -34,10 +34,12 @@ export function useLogoutGuard({
   const [logoutRereading, setLogoutRereading] = useState(false);
   const [logoutOrigin, setLogoutOrigin] = useState<HTMLElement | null>(null);
   const logoutBusy = useRef(false);
+  const logoutRequestToken = useRef(0);
   const handleLogoutRef = useRef<() => void>(onPerformLogout);
   handleLogoutRef.current = onPerformLogout;
 
   useEffect(() => {
+    logoutRequestToken.current += 1;
     setLogoutConfirm(null);
     logoutBusy.current = false;
     setLogoutPending(false);
@@ -45,6 +47,7 @@ export function useLogoutGuard({
   }, [sessionId]);
 
   const resetLogoutGuard = useCallback(() => {
+    logoutRequestToken.current += 1;
     setLogoutConfirm(null);
     setLogoutPending(false);
     setLogoutRereading(false);
@@ -53,6 +56,15 @@ export function useLogoutGuard({
   const cancelLogout = useCallback(() => {
     if (logoutBusy.current) return;
     setLogoutConfirm(null);
+    setLogoutOrigin(null);
+  }, []);
+
+  const abandonLogout = useCallback(() => {
+    logoutRequestToken.current += 1;
+    logoutBusy.current = false;
+    setLogoutConfirm(null);
+    setLogoutPending(false);
+    setLogoutRereading(false);
     setLogoutOrigin(null);
   }, []);
 
@@ -73,8 +85,9 @@ export function useLogoutGuard({
     logoutBusy.current = true;
     setLogoutPending(true);
     const expected = activeSessionIdRef.current;
+    const requestToken = ++logoutRequestToken.current;
     void readLocalTransferCount().then((result) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (requestToken !== logoutRequestToken.current || activeSessionIdRef.current !== expected) return;
       logoutBusy.current = false;
       setLogoutPending(false);
       if (result.kind === "late") return;
@@ -93,8 +106,9 @@ export function useLogoutGuard({
     const expected = activeSessionIdRef.current;
     logoutBusy.current = true;
     setLogoutRereading(true);
+    const requestToken = ++logoutRequestToken.current;
     void readLocalTransferCount().then((result) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (requestToken !== logoutRequestToken.current || activeSessionIdRef.current !== expected) return;
       logoutBusy.current = false;
       setLogoutRereading(false);
       if (result.kind === "late") return;
@@ -117,8 +131,9 @@ export function useLogoutGuard({
     const expected = activeSessionIdRef.current;
     logoutBusy.current = true;
     setLogoutRereading(true);
+    const requestToken = ++logoutRequestToken.current;
     void readLocalTransferCount().then((result) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (requestToken !== logoutRequestToken.current || activeSessionIdRef.current !== expected) return;
       logoutBusy.current = false;
       setLogoutRereading(false);
       if (result.kind === "late") return;
@@ -140,6 +155,7 @@ export function useLogoutGuard({
     confirmLogout,
     confirmUnknownLogout,
     cancelLogout,
+    abandonLogout,
     resetLogoutGuard,
   };
 }

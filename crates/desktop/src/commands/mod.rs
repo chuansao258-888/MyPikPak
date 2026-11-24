@@ -6,3 +6,4 @@ pub mod session;
 pub mod share;
 pub mod transfers;
 pub mod trash;
+pub mod window;

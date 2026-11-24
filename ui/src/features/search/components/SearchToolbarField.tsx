@@ -14,8 +14,8 @@ export interface SearchToolbarFieldProps {
 }
 
 /**
- * 283:2060 · 搜索栏 (顶栏左侧热区): transparent surface directly on the glass
- * toolbar — icon + placeholder, no separate box. Enter submits outside IME
+ * 283:2060 · 搜索栏 (顶栏左侧热区): liquid-glass capsule in the toolbar —
+ * icon + placeholder. Enter submits outside IME
  * composition; the whole area opens the in-place overlay.
  */
 export function SearchToolbarField({

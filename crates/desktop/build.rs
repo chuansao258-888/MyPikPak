@@ -69,6 +69,9 @@ fn main() {
             "search_index_status",
             "search_rebuild",
             "search_cancel_rebuild",
+            "window_ack_close_request",
+            "window_confirm_close",
+            "window_cancel_close",
         ]),
     ))
     .expect("build desktop resources and command permissions");

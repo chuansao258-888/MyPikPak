@@ -1,4 +1,5 @@
 pub mod ports;
+pub mod power;
 pub mod rate;
 pub mod scheduler;
 pub mod state;
@@ -15,6 +16,7 @@ mod upload;
 pub use state::stable_code;
 pub use upload::{UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadInput};
 
+pub use power::PowerSignal;
 pub use service::facade::TransferService;
 pub use views::{
     ControlAction, ControlOutcome, Destination, ENQUEUE_OPERATION, EnqueueOutcome,

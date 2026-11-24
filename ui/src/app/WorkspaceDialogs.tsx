@@ -6,6 +6,7 @@ import { UploadConfirmDialog } from "../features/uploads";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useLogoutGuard } from "./hooks/useLogoutGuard";
+import type { useCloseGuard } from "./hooks/useCloseGuard";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 
@@ -39,6 +40,7 @@ export interface WorkspaceDialogsProps {
   upload: ReturnType<typeof useUploadFlow>;
   cloud: ReturnType<typeof useCloudFeed>;
   logoutGuard: ReturnType<typeof useLogoutGuard>;
+  closeGuard: ReturnType<typeof useCloseGuard>;
 }
 
 export function WorkspaceDialogs({
@@ -57,9 +59,11 @@ export function WorkspaceDialogs({
   upload,
   cloud,
   logoutGuard,
+  closeGuard,
 }: WorkspaceDialogsProps) {
   const { draft } = upload;
   const { logoutConfirm } = logoutGuard;
+  const { closeConfirm } = closeGuard;
 
   return (
     <>
@@ -166,6 +170,26 @@ export function WorkspaceDialogs({
             ) : (
               <Button variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmLogout}>{zhCN.logout.confirm}</Button>
             )}
+          </footer>
+        </Dialog>
+      ) : null}
+      {closeConfirm ? (
+        <Dialog
+          open
+          labelledBy="mp-window-close-title"
+          className="mp-logout-confirm"
+          originElement={null}
+          closeDisabled={closeGuard.rereading}
+          dismissOnMask={!closeGuard.rereading}
+          onClose={closeGuard.cancelClose}
+        >
+          <header className="mp-dialog-header"><h2 id="mp-window-close-title">{zhCN.window.title}</h2></header>
+          <div className="mp-dialog-body"><p className="mp-dialog-desc">
+            {closeConfirm.kind === "unknown" ? zhCN.window.unknownBody : zhCN.window.body(closeConfirm.activeCount)}
+          </p></div>
+          <footer className="mp-dialog-footer">
+            <Button variant="secondary" disabled={closeGuard.rereading} onClick={closeGuard.cancelClose}>{zhCN.window.cancel}</Button>
+            <Button variant="primary" className="mp-btn-danger-solid" disabled={closeGuard.rereading} onClick={closeGuard.confirmClose}>{zhCN.window.confirm}</Button>
           </footer>
         </Dialog>
       ) : null}

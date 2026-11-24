@@ -1,0 +1,85 @@
+use std::time::Duration;
+
+use mypikpak_core::desktop_policy::CloseDecision;
+use tauri::{Emitter, Manager, Runtime};
+
+use crate::{ipc::window_dto::CloseRequestedEventDto, wiring::AppState};
+
+pub fn activation_target<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let labels: Vec<_> = labels.into_iter().collect();
+    ["workspace", "login"]
+        .into_iter()
+        .find(|wanted| labels.contains(wanted))
+}
+
+pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
+    let labels = app.webview_windows();
+    if let Some(label) = activation_target(labels.keys().map(String::as_str))
+        && let Some(window) = app.get_webview_window(label)
+    {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+pub fn evaluate_close_request<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    label: &str,
+) -> Option<CloseDecision> {
+    if label != "workspace" {
+        return None;
+    }
+    let state = app.state::<AppState>();
+    let (queued, active) = state.transfer.queue_counts();
+    let active_local = queued + active;
+    let decision = state.evaluate_close_guard(active_local);
+    if let CloseDecision::Request {
+        generation,
+        attempt,
+    }
+    | CloseDecision::Pending {
+        generation,
+        attempt,
+    } = decision
+    {
+        let _ = app.emit_to(
+            label,
+            "close_requested",
+            CloseRequestedEventDto {
+                generation,
+                active_count: active_local as u64,
+            },
+        );
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            handle
+                .state::<AppState>()
+                .mark_close_ui_unavailable(generation, attempt);
+        });
+    }
+    Some(decision)
+}
+
+pub fn on_close_requested<R: Runtime>(window: &tauri::Window<R>, api: &tauri::CloseRequestApi) {
+    if matches!(
+        evaluate_close_request(window.app_handle(), window.label()),
+        Some(CloseDecision::Request { .. } | CloseDecision::Pending { .. })
+    ) {
+        api.prevent_close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::activation_target;
+
+    #[test]
+    fn workspace_wins_and_login_is_fallback() {
+        assert_eq!(activation_target(["login", "workspace"]), Some("workspace"));
+        assert_eq!(activation_target(["login"]), Some("login"));
+        assert_eq!(activation_target(["viewer"]), None);
+        assert_eq!(activation_target([]), None);
+    }
+}

@@ -19,6 +19,8 @@ import { useTrashUndo } from "./hooks/useTrashUndo";
 import { useSessionLifecycle, type SessionControl } from "./hooks/useSessionLifecycle";
 import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
+import { useCloseGuard } from "./hooks/useCloseGuard";
+import type { WindowClosePort } from "../domain/windowClose";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
 import { useUploadFlow } from "./hooks/useUploadFlow";
@@ -48,6 +50,7 @@ export interface AppProps {
   canListDrive?: boolean;
   canListTrash?: boolean;
   sessionControl?: SessionControl;
+  windowClosePort?: WindowClosePort;
 }
 
 export function App({
@@ -55,6 +58,7 @@ export function App({
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
+  windowClosePort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -107,6 +111,7 @@ export function App({
     transferSnapshotReady: transfers.transferSnapshotReady, queueSummary: transfers.queueSummary,
     readLocalTransferCount, logoutInFlightRef: sessionLife.logoutInFlight, onPerformLogout: sessionLife.handleLogout,
   });
+  const closeGuard = useCloseGuard({ sessionId, activeSessionIdRef, windowClosePort, readLocalTransferCount, abandonLogout: logoutGuard.abandonLogout });
   onBeforeLogoutRef.current = () => { logoutGuard.resetLogoutGuard(); trash.clearTrashState(); };
 
   const upload = useUploadFlow({
@@ -299,6 +304,7 @@ export function App({
           onSessionChanged={sessionLife.handleSessionChanged}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canReconcileCloud={canReconcileCloud}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
+          closeGuard={closeGuard}
         />
         {trash.trashUndo?.toast ? (
           <Toast key={trash.trashUndo.key} message={zhCN.files.trashedToast(trash.trashUndo.ids.length)}

@@ -289,6 +289,7 @@ pub struct AppState {
     default_directory: Option<(PathBuf, String)>,
     upload_sources: Arc<NativeSources>,
     upload_picker: Option<UploadPicker>,
+    close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
 }
 
 impl AppState {
@@ -651,6 +652,7 @@ impl AppState {
             default_directory: transfers.default_directory,
             upload_sources,
             upload_picker: uploads.map(|upload| upload.picker),
+            close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),
         })
     }
 
@@ -666,6 +668,36 @@ impl AppState {
             search.clock,
         ));
         self
+    }
+
+    pub fn evaluate_close_guard(
+        &self,
+        active_local: usize,
+    ) -> mypikpak_core::desktop_policy::CloseDecision {
+        self.close_guard.lock().unwrap().request(active_local)
+    }
+
+    pub fn ack_close_request(&self, generation: u64) -> bool {
+        self.close_guard.lock().unwrap().acknowledge(generation)
+    }
+
+    pub fn confirm_close_request(&self, generation: u64) -> bool {
+        self.close_guard.lock().unwrap().confirm(generation)
+    }
+
+    pub fn revoke_close_permit(&self) {
+        self.close_guard.lock().unwrap().revoke_permit();
+    }
+
+    pub fn cancel_close_request(&self, generation: u64) -> bool {
+        self.close_guard.lock().unwrap().cancel(generation)
+    }
+
+    pub fn mark_close_ui_unavailable(&self, generation: u64, attempt: u64) -> bool {
+        self.close_guard
+            .lock()
+            .unwrap()
+            .mark_ui_unavailable(generation, attempt)
     }
 
     pub fn capability_snapshot(&self) -> CapabilitySnapshotDto {
@@ -861,6 +893,11 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
         state
     };
     let mut commits = state.session.observe_commits();
+    let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
+    crate::wiring_power::wire_power(state.transfer.observe_power(), move |active| {
+        use crate::platform::power::PowerPort;
+        power_port.set_active(active);
+    });
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     app.manage(state);

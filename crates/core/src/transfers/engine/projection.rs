@@ -1,3 +1,4 @@
+use mypikpak_domain::transfers::TransferState;
 use std::sync::atomic::Ordering;
 
 use tokio::sync::mpsc;
@@ -79,5 +80,10 @@ impl super::core::Engine {
             .store(self.scheduler.queued_count(), Ordering::Relaxed);
         self.active_count
             .store(self.scheduler.active_count(), Ordering::Relaxed);
+        let has_running = self
+            .tasks
+            .values()
+            .any(|runtime| runtime.task.state == TransferState::Running);
+        self.power.set_active(has_running);
     }
 }

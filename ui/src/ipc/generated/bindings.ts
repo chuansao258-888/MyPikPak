@@ -73,6 +73,9 @@ export const commands = {
 	searchIndexStatus: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_index_status", { input }, options),
 	searchRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_rebuild", { input }, options),
 	searchCancelRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_cancel_rebuild", { input }, options),
+	windowAckCloseRequest: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_ack_close_request", { input }, options),
+	windowConfirmClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_confirm_close", { input }, options),
+	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
 };
 
 /* Types */
@@ -254,6 +257,11 @@ export type ClipboardMagnetDto_Serialize = {
 	found: boolean,
 	grantId: string | null,
 	displayHint: string | null,
+};
+
+export type CloseRequestedEventDto = {
+	generation: number,
+	activeCount: number,
 };
 
 export type CloudAdmissionDto = CloudAdmissionDto_Serialize | CloudAdmissionDto_Deserialize;
@@ -1668,4 +1676,8 @@ export type UploadReconcileResultDto_Serialize = {
 	state: TransferState,
 	remoteEntryId: string | null,
 	outcome: UploadReconcileOutcomeDto,
+};
+
+export type WindowCloseRequestInput = {
+	generation: number,
 };

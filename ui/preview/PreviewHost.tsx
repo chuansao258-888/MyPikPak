@@ -6,7 +6,7 @@ import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
 import type { DriveListInput } from "../src/features/files";
-import { createSyntheticPorts, createSyntheticShare, type PreviewScenarioId } from "./scenarios";
+import { createSyntheticPorts, createSyntheticShare, createSyntheticWindowClosePort, type PreviewScenarioId } from "./scenarios";
 import "./PreviewHost.css";
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [
@@ -81,6 +81,7 @@ declare global {
   interface Window {
     previewDriveTest?: ReturnType<typeof createDriveTest>;
     previewShareCalls?: ReturnType<typeof createSyntheticShare>["calls"];
+    previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
   }
 }
 
@@ -139,6 +140,12 @@ export function PreviewHost() {
     }),
     [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase],
   );
+  const windowClose = useMemo(() => scenario === "ui-active-transfers" ? createSyntheticWindowClosePort() : undefined, [scenario, resetTick]);
+  useEffect(() => {
+    if (!windowClose) return;
+    window.previewWindowCloseTest = windowClose;
+    return () => { delete window.previewWindowCloseTest; };
+  }, [windowClose]);
 
   if (external && !externalClosed) {
     const back = () => setExternalClosed(true);
@@ -180,6 +187,7 @@ export function PreviewHost() {
         sharePort={shareLifecycle || m7a ? share.port : undefined}
         searchPort={ports.searchPort}
         now={geometry || shareLifecycle ? geometryClock : undefined}
+        windowClosePort={windowClose?.port}
       />
     );
   }
@@ -268,7 +276,8 @@ export function PreviewHost() {
         </button>
       )}
       <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
-        sharePort={shareLifecycle ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined} />
+        sharePort={shareLifecycle ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined}
+        windowClosePort={windowClose?.port} />
     </>
   );
 }

@@ -10,6 +10,7 @@ import { createUploadAdapter } from "./ipc/uploadAdapter";
 import { createCloudAdapter } from "./ipc/cloudAdapter";
 import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import { createSearchAdapter } from "./ipc/searchAdapter";
+import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
 
@@ -24,6 +25,7 @@ void getCapabilities().then((capabilities) => {
     <App
       sessionPort={sessionPort}
       sessionControl={sessionControl}
+      {...createWindowCloseAdapter()}
       {...createDriveAdapter(capabilities)}
       {...createTransferAdapter(capabilities)}
       {...createTrashAdapter(capabilities)}

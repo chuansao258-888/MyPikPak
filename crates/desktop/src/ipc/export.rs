@@ -77,8 +77,12 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::search::search_index_status::<tauri::Wry>,
             crate::commands::search::search_rebuild::<tauri::Wry>,
             crate::commands::search::search_cancel_rebuild::<tauri::Wry>,
+            crate::commands::window::window_ack_close_request::<tauri::Wry>,
+            crate::commands::window::window_confirm_close::<tauri::Wry>,
+            crate::commands::window::window_cancel_close::<tauri::Wry>,
         ])
         .typ::<IpcError>()
+        .typ::<crate::ipc::window_dto::CloseRequestedEventDto>()
         .error_handling(ErrorHandlingMode::Throw)
 }
 
