@@ -1,0 +1,124 @@
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
+};
+
+use mypikpak_domain::cloud::{CloudTaskRecord, TarTaskSnapshot};
+
+use super::scenarios::{ArchiveScenario, CloudScenario};
+
+pub(super) struct CloudState {
+    pub(super) created: BTreeMap<String, CloudTaskRecord>,
+    pub(super) next: u64,
+    pub(super) active_seen: bool,
+    pub(super) tar: BTreeMap<String, TarTaskSnapshot>,
+}
+
+pub struct FakeCloud {
+    pub(super) scenario: CloudScenario,
+    pub(super) state: Mutex<CloudState>,
+    pub(super) creates: AtomicUsize,
+    pub(super) lists: AtomicUsize,
+    pub(super) gets: AtomicUsize,
+    pub(super) reconciles: AtomicUsize,
+    pub(super) removes: AtomicUsize,
+    pub(super) list_filters: Mutex<Vec<Option<String>>>,
+}
+
+impl Default for FakeCloud {
+    fn default() -> Self {
+        Self::new(CloudScenario::Normal)
+    }
+}
+
+impl FakeCloud {
+    pub fn new(scenario: CloudScenario) -> Self {
+        Self {
+            scenario,
+            state: Mutex::new(CloudState {
+                created: BTreeMap::new(),
+                next: 0,
+                active_seen: false,
+                tar: BTreeMap::new(),
+            }),
+            creates: AtomicUsize::new(0),
+            lists: AtomicUsize::new(0),
+            gets: AtomicUsize::new(0),
+            reconciles: AtomicUsize::new(0),
+            removes: AtomicUsize::new(0),
+            list_filters: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn list_filters(&self) -> Vec<Option<String>> {
+        self.list_filters.lock().unwrap().clone()
+    }
+
+    pub fn counters(&self) -> (usize, usize, usize, usize, usize) {
+        (
+            self.creates.load(Relaxed),
+            self.lists.load(Relaxed),
+            self.gets.load(Relaxed),
+            self.reconciles.load(Relaxed),
+            self.removes.load(Relaxed),
+        )
+    }
+
+    /// Seeds a status record for a restart harness.  The fake runtime keeps
+    /// this fixture state in memory; production persistence remains owned by
+    /// the desktop ledger.
+    pub fn seed_tar_status(&self, snapshot: TarTaskSnapshot) {
+        self.state
+            .lock()
+            .unwrap()
+            .tar
+            .insert(snapshot.operation_id.0.clone(), snapshot);
+    }
+}
+
+pub(super) struct ExtractProgress {
+    pub(super) total: u32,
+    pub(super) polls: u32,
+}
+
+#[derive(Default)]
+pub(super) struct ArchiveState {
+    pub(super) extracts: BTreeMap<String, ExtractProgress>,
+}
+
+pub struct FakeArchive {
+    pub(super) scenario: ArchiveScenario,
+    pub(super) state: Mutex<ArchiveState>,
+    pub(super) lists: AtomicUsize,
+    pub(super) extracts: AtomicUsize,
+    pub(super) statuses: AtomicUsize,
+}
+
+impl Default for FakeArchive {
+    fn default() -> Self {
+        Self::new(ArchiveScenario::ZipPlain)
+    }
+}
+
+impl FakeArchive {
+    pub fn new(scenario: ArchiveScenario) -> Self {
+        Self {
+            scenario,
+            state: Mutex::new(ArchiveState::default()),
+            lists: AtomicUsize::new(0),
+            extracts: AtomicUsize::new(0),
+            statuses: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn counters(&self) -> (usize, usize, usize) {
+        (
+            self.lists.load(Relaxed),
+            self.extracts.load(Relaxed),
+            self.statuses.load(Relaxed),
+        )
+    }
+}

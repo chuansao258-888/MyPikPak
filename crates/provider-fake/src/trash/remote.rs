@@ -1,11 +1,4 @@
-use std::{
-    cmp::Ordering,
-    collections::HashMap,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
-    },
-};
+use std::{cmp::Ordering, collections::HashMap, sync::atomic::Ordering::Relaxed};
 
 use mypikpak_core::trash::{TrashFuture, TrashRemote};
 use mypikpak_domain::{
@@ -17,136 +10,14 @@ use mypikpak_domain::{
     session::AccountScope,
     trash::{EmptyOutcome, RestoreOutcome, TrashEntry, TrashListQuery, TrashPage},
 };
-use tokio::sync::oneshot;
 
-use crate::drive::{FakeDrive, Node, Tree, WriteGate, load_tree, subtree_ids};
+use crate::drive::{FakeDrive, Node, subtree_ids};
 
-const FIXTURE: &str = include_str!("../../../specs/fixtures/trash/items.tsv");
-const ROOT_LABEL: &str = "全部文件";
-const DELETED_TIME: &str = "2026-11-23T09:30:00+08:00";
-const CREATED_TIME: &str = "2026-11-23T10:00:00+08:00";
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum TrashScenario {
-    #[default]
-    Normal,
-    TrashTwoPagesSeven,
-    TrashRestoreParentMissing,
-    TrashScopeMutatesDuringConfirm,
-    TrashDeletePartialFail,
-    TrashEmptyTimeout,
-    TrashLateResponse,
-}
-
-fn load_items() -> HashMap<String, Vec<TrashEntry>> {
-    let mut items: HashMap<String, Vec<TrashEntry>> = HashMap::new();
-    for line in FIXTURE.lines() {
-        let columns: Vec<_> = line.split('\t').collect();
-        let [
-            account,
-            id,
-            name,
-            kind,
-            category,
-            size,
-            deleted_at,
-            original_parent,
-            path_label,
-        ] = columns[..]
-        else {
-            panic!("invalid synthetic trash record");
-        };
-        let kind = match kind {
-            "folder" => EntryKind::Folder,
-            "file" => EntryKind::File,
-            _ => panic!("invalid synthetic trash kind"),
-        };
-        let category = match category {
-            "folder" => EntryCategory::Folder,
-            "video" => EntryCategory::Video,
-            "image" => EntryCategory::Image,
-            "audio" => EntryCategory::Audio,
-            "doc" => EntryCategory::Doc,
-            "archive" => EntryCategory::Archive,
-            "other" => EntryCategory::Other,
-            _ => panic!("invalid synthetic trash category"),
-        };
-        items.entry(account.into()).or_default().push(TrashEntry {
-            id: EntryId(id.into()),
-            name: name.into(),
-            kind,
-            category,
-            size_bytes: (!size.is_empty()).then(|| size.parse().expect("synthetic trash size")),
-            deleted_at: (!deleted_at.is_empty()).then(|| deleted_at.into()),
-            original_parent_id: (original_parent != "__root__")
-                .then(|| EntryId(original_parent.into())),
-            original_path_label: path_label.into(),
-            retention_label: None,
-        });
-    }
-    items
-}
-
-type RemovedSubtrees = HashMap<(String, EntryId), Vec<Node>>;
-
-pub struct FakeTrash {
-    scenario: TrashScenario,
-    items: std::sync::Arc<Mutex<HashMap<String, Vec<TrashEntry>>>>,
-    tree: std::sync::Arc<Mutex<Tree>>,
-    removed: Mutex<RemovedSubtrees>,
-    calls: AtomicUsize,
-    timeout_once: AtomicBool,
-    scope_mutated_once: AtomicBool,
-    parent_missing_once: AtomicBool,
-    late_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
-}
-
-impl Default for FakeTrash {
-    fn default() -> Self {
-        Self {
-            scenario: TrashScenario::Normal,
-            items: std::sync::Arc::new(Mutex::new(load_items())),
-            tree: std::sync::Arc::new(Mutex::new(load_tree())),
-            removed: Mutex::default(),
-            calls: AtomicUsize::new(0),
-            timeout_once: AtomicBool::new(false),
-            scope_mutated_once: AtomicBool::new(false),
-            parent_missing_once: AtomicBool::new(false),
-            late_gate: Mutex::new(None),
-        }
-    }
-}
+use super::fixtures::{CREATED_TIME, DELETED_TIME, ROOT_LABEL};
+use super::scenarios::TrashScenario;
+use super::state::FakeTrash;
 
 impl FakeTrash {
-    pub fn new(scenario: TrashScenario) -> Self {
-        Self {
-            scenario,
-            ..Self::default()
-        }
-    }
-
-    pub fn with_tree(tree: std::sync::Arc<Mutex<Tree>>, scenario: TrashScenario) -> Self {
-        Self {
-            scenario,
-            tree,
-            ..Self::default()
-        }
-    }
-
-    pub fn calls(&self) -> usize {
-        self.calls.load(Relaxed)
-    }
-
-    pub fn arm_write_gate(&self) -> WriteGate {
-        let (entered, observed) = oneshot::channel();
-        let (release, resumed) = oneshot::channel();
-        *self.late_gate.lock().unwrap() = Some((entered, resumed));
-        WriteGate {
-            entered: observed,
-            release,
-        }
-    }
-
     fn partial_fail(&self, index: usize) -> bool {
         self.scenario == TrashScenario::TrashDeletePartialFail && index % 2 == 1
     }
@@ -164,7 +35,11 @@ impl FakeTrash {
         Ok(())
     }
 
-    fn list(&self, account: &str, query: &TrashListQuery) -> Result<TrashPage, DomainError> {
+    pub(super) fn list(
+        &self,
+        account: &str,
+        query: &TrashListQuery,
+    ) -> Result<TrashPage, DomainError> {
         let width = if self.scenario == TrashScenario::TrashTwoPagesSeven {
             4
         } else {
@@ -204,7 +79,7 @@ impl FakeTrash {
         })
     }
 
-    fn move_to_trash(
+    pub(super) fn move_to_trash(
         &self,
         account: &str,
         ids: &[EntryId],
@@ -254,7 +129,7 @@ impl FakeTrash {
         Ok(results)
     }
 
-    fn restore_entries(
+    pub(super) fn restore_entries(
         &self,
         account: &str,
         ids: &[EntryId],
@@ -381,7 +256,7 @@ impl FakeTrash {
         Ok(RestoreOutcome::Restored(results))
     }
 
-    fn delete_permanently(
+    pub(super) fn delete_permanently(
         &self,
         account: &str,
         ids: &[EntryId],
@@ -409,7 +284,7 @@ impl FakeTrash {
         Ok(results)
     }
 
-    fn empty_trash(&self, account: &str) -> Result<EmptyOutcome, DomainError> {
+    pub(super) fn empty_trash(&self, account: &str) -> Result<EmptyOutcome, DomainError> {
         if self.scenario == TrashScenario::TrashScopeMutatesDuringConfirm
             && !self.scope_mutated_once.swap(true, Relaxed)
         {
@@ -549,185 +424,5 @@ impl TrashRemote for FakeTrash {
             self.late_prologue().await?;
             self.empty_trash(account)
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trashed_subtree_is_hidden_and_restore_preserves_original_children() {
-        let account = "synthetic-a";
-        let api = FakeTrash::default();
-        let source = EntryId("fixture-folder-travel".into());
-        let selection = std::slice::from_ref(&source);
-        api.move_to_trash(account, selection).unwrap();
-        assert!(!api.tree.lock().unwrap()[account].contains_key("sub-img-1"));
-        assert!(matches!(
-            api.restore_entries(account, selection, None).unwrap(),
-            RestoreOutcome::Restored(_)
-        ));
-        let tree = api.tree.lock().unwrap();
-        assert_eq!(
-            tree[account]["sub-img-1"].parent.as_deref(),
-            Some("travel-folder-sub")
-        );
-        assert!(tree[account]["travel-img-1"].entry.starred);
-        drop(tree);
-        api.move_to_trash(account, selection).unwrap();
-        api.delete_permanently(account, selection).unwrap();
-        assert!(api.removed.lock().unwrap().is_empty());
-    }
-
-    fn pages(api: &FakeTrash, account: &str) -> Vec<TrashEntry> {
-        let mut all = Vec::new();
-        let mut query = TrashListQuery::default();
-        loop {
-            let page = api.list(account, &query).unwrap();
-            all.extend(page.items);
-            match page.next_cursor {
-                Some(cursor) => query.cursor = Some(cursor),
-                None => return all,
-            }
-        }
-    }
-
-    #[test]
-    fn two_pages_seven_scenario_splits_four_plus_three() {
-        let api = FakeTrash::new(TrashScenario::TrashTwoPagesSeven);
-        let query = TrashListQuery::default();
-        let first = api.list("synthetic-a", &query).unwrap();
-        assert_eq!(first.items.len(), 4);
-        let second = api
-            .list(
-                "synthetic-a",
-                &TrashListQuery {
-                    cursor: first.next_cursor,
-                    ..TrashListQuery::default()
-                },
-            )
-            .unwrap();
-        assert_eq!(second.items.len(), 3);
-        assert_eq!(second.next_cursor, None);
-        assert_eq!(pages(&api, "synthetic-a").len(), 7);
-    }
-
-    #[test]
-    fn fixture_lists_filter_sorts_and_isolates_accounts() {
-        let api = FakeTrash::default();
-        let all = pages(&api, "synthetic-a");
-        assert_eq!(all.len(), 7);
-        assert!(
-            all.windows(2)
-                .all(|pair| pair[0].deleted_at >= pair[1].deleted_at)
-        );
-        let folders = api
-            .list(
-                "synthetic-a",
-                &TrashListQuery {
-                    filter_category: FilterCategory::Folder,
-                    ..TrashListQuery::default()
-                },
-            )
-            .unwrap();
-        assert_eq!(folders.items.len(), 1);
-        assert_eq!(folders.items[0].id.0, "trash-folder-1");
-        assert_eq!(pages(&api, "synthetic-b").len(), 1);
-        let null = all
-            .iter()
-            .find(|item| item.id.0 == "trash-other-null")
-            .unwrap();
-        assert!(null.size_bytes.is_none() && null.deleted_at.is_none());
-    }
-
-    #[test]
-    fn move_to_trash_removes_from_drive_and_appears_in_trash() {
-        let api = FakeTrash::default();
-        let id = EntryId("fixture-doc-1".into());
-        let results = api
-            .move_to_trash("synthetic-a", std::slice::from_ref(&id))
-            .unwrap();
-        assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
-        assert!(
-            api.list("synthetic-a", &TrashListQuery::default())
-                .unwrap()
-                .items
-                .len()
-                == 8
-        );
-        let tree = api.tree.lock().unwrap();
-        assert!(!tree["synthetic-a"].contains_key("fixture-doc-1"));
-        drop(tree);
-        let missing = api.move_to_trash("synthetic-a", &[id]).unwrap();
-        assert_eq!(missing[0].code.as_deref(), Some("drive_not_found"));
-    }
-
-    #[test]
-    fn restore_parent_missing_scenario_reports_missing_without_partial_writes() {
-        let api = FakeTrash::new(TrashScenario::TrashRestoreParentMissing);
-        let outcome = api
-            .restore_entries(
-                "synthetic-a",
-                &[
-                    EntryId("trash-video-1".into()),
-                    EntryId("trash-doc-1".into()),
-                ],
-                None,
-            )
-            .unwrap();
-        let RestoreOutcome::OriginalParentMissing {
-            missing_ids,
-            original_path_label,
-        } = outcome
-        else {
-            panic!("expected original parent missing");
-        };
-        assert_eq!(missing_ids.len(), 2);
-        assert_eq!(original_path_label, "全部文件/旅行照片");
-        assert_eq!(pages(&api, "synthetic-a").len(), 7);
-        let second = api
-            .restore_entries("synthetic-a", &[EntryId("trash-doc-1".into())], None)
-            .unwrap();
-        assert!(matches!(second, RestoreOutcome::Restored(_)));
-    }
-
-    #[test]
-    fn delete_partial_fail_and_empty_timeout_apply_deterministically() {
-        let partial = FakeTrash::new(TrashScenario::TrashDeletePartialFail);
-        let results = partial
-            .delete_permanently(
-                "synthetic-a",
-                &[
-                    EntryId("trash-doc-1".into()),
-                    EntryId("trash-image-1".into()),
-                ],
-            )
-            .unwrap();
-        assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
-        assert_eq!(results[1].outcome, MutationOutcome::Failed);
-        assert_eq!(results[1].code.as_deref(), Some("network_failed"));
-        assert_eq!(pages(&partial, "synthetic-a").len(), 6);
-
-        let timeout = FakeTrash::new(TrashScenario::TrashEmptyTimeout);
-        assert_eq!(
-            timeout.empty_trash("synthetic-a"),
-            Err(DomainError::MutationUnknown)
-        );
-        assert!(pages(&timeout, "synthetic-a").is_empty());
-    }
-
-    #[test]
-    fn scope_change_scenario_rejects_first_empty_without_applying() {
-        let api = FakeTrash::new(TrashScenario::TrashScopeMutatesDuringConfirm);
-        assert_eq!(
-            api.empty_trash("synthetic-a"),
-            Err(DomainError::ConfirmationInvalidated)
-        );
-        assert_eq!(pages(&api, "synthetic-a").len(), 8);
-        assert_eq!(
-            api.empty_trash("synthetic-a").unwrap().deleted_total_count,
-            8
-        );
     }
 }
