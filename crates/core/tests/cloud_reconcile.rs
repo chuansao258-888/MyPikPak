@@ -227,6 +227,8 @@ async fn subscription_refreshes_share_one_polling_loop_and_revision() {
     let fixture = CloudFixture::new().await;
     fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 250, 4096)];
     let mut first = fixture.subscribe().await;
+    let boot = next_snapshot(&mut first).await;
+    assert_eq!(boot.revision, 0);
     let initial = next_snapshot(&mut first).await;
     assert_eq!(initial.revision, 1);
     assert!(initial.polling);
@@ -236,6 +238,8 @@ async fn subscription_refreshes_share_one_polling_loop_and_revision() {
     assert_eq!(initial.transferred_bytes, 1024);
 
     let mut second = fixture.subscribe().await;
+    let second_boot = next_snapshot(&mut second).await;
+    assert_eq!(second_boot.revision, 1);
     let shared_a = next_snapshot(&mut first).await;
     let shared_b = next_snapshot(&mut second).await;
     assert_eq!(shared_a.revision, shared_b.revision);
@@ -258,6 +262,7 @@ async fn vanished_active_tasks_resolve_to_completed_or_outcome_unknown() {
         task("t2", CloudTaskState::Running, 10, 1000),
     ];
     let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
     let initial = next_snapshot(&mut events).await;
     assert_eq!(initial.active.len(), 2);
 
@@ -293,6 +298,7 @@ async fn duplicate_cursors_mark_polling_unavailable_then_recover() {
     fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Queued, 0, 1024)];
     fixture.peer.state.lock().unwrap().duplicate_cursor = true;
     let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
     let failed = next_snapshot(&mut events).await;
     assert!(failed.unavailable);
     assert!(failed.active.is_empty());
@@ -315,6 +321,7 @@ async fn set_polling_pauses_and_resumes_the_loop() {
     let fixture = CloudFixture::new().await;
     fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Queued, 0, 1024)];
     let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
     let _initial = next_snapshot(&mut events).await;
     assert!(
         !fixture
@@ -349,6 +356,7 @@ async fn logout_stops_polling_and_rejects_cloud_calls() {
     let fixture = CloudFixture::new().await;
     fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Queued, 0, 1024)];
     let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
     let _initial = next_snapshot(&mut events).await;
     fixture.logout().await;
     assert_eq!(

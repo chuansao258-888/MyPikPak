@@ -54,6 +54,8 @@ export const commands = {
 	cloudReadClipboardMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetDto_Serialize>("cloud_read_clipboard_magnet", { input }, options),
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
+	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
+	cloudGetTarStatus: (input: TarStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TarTaskSnapshotDto_Serialize>("cloud_get_tar_status", { input }, options),
 	cloudReconcileSubmission: (input: CloudReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudReconcileResultDto_Serialize>("cloud_reconcile_submission", { input }, options),
 	cloudListTasks: (input: CloudListInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize>("cloud_list_tasks", { input }, options),
 	cloudSubscribe: (input: CloudSubscribeInput, onEvent: Channel<CloudSnapshotDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("cloud_subscribe", { input, onEvent }, options),
@@ -226,7 +228,7 @@ export type CapabilityDescriptorDto = {
 	enabled: boolean,
 };
 
-export type CapabilityFamily = "PK-AUTH" | "PK-ACCOUNT" | "PK-DRIVE" | "PK-TRASH" | "PK-SEARCH" | "PK-DOWN" | "PK-UP" | "PK-SHARE" | "PK-CLOUD" | "PK-ARCHIVE" | "PK-MEDIA" | "PK-DESKTOP";
+export type CapabilityFamily = "PK-AUTH" | "PK-ACCOUNT" | "PK-DRIVE" | "PK-TRASH" | "PK-SEARCH" | "PK-DOWN" | "PK-UP" | "PK-SHARE" | "PK-CLOUD" | "PK-ARCHIVE" | "PK-TAR" | "PK-MEDIA" | "PK-DESKTOP";
 
 export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
@@ -405,6 +407,7 @@ export type CloudSnapshotDto_Deserialize = {
 	failedCount: number,
 	transferredBytes: number,
 	totalBytes: number,
+	tarTasks: TarTaskSnapshotDto_Deserialize[],
 };
 
 export type CloudSnapshotDto_Serialize = {
@@ -418,6 +421,7 @@ export type CloudSnapshotDto_Serialize = {
 	failedCount: number,
 	transferredBytes: number,
 	totalBytes: number,
+	tarTasks: TarTaskSnapshotDto_Serialize[],
 };
 
 export type CloudSubscribeInput = {
@@ -763,7 +767,7 @@ export type LogoutFailureDto_Serialize = {
 	revision: number,
 };
 
-export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8";
+export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M8";
 
 export type MutationOutcome = "succeeded" | "failed" | "unknown";
 
@@ -1121,6 +1125,65 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
+
+export type TarCreateInputDto = TarCreateInputDto_Serialize | TarCreateInputDto_Deserialize;
+
+export type TarCreateInputDto_Deserialize = {
+	entryIds: string[],
+	originFolderId?: string | null,
+	fileName: string,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TarCreateInputDto_Serialize = {
+	entryIds: string[],
+	originFolderId: string | null,
+	fileName: string,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TarCreateResultDto = TarCreateResultDto_Serialize | TarCreateResultDto_Deserialize;
+
+export type TarCreateResultDto_Deserialize = {
+	operationId: string,
+	state: TarTaskStateDto,
+	replayed: boolean,
+	errorCode?: string | null,
+};
+
+export type TarCreateResultDto_Serialize = {
+	operationId: string,
+	state: TarTaskStateDto,
+	replayed: boolean,
+	errorCode: string | null,
+};
+
+export type TarStatusInputDto = {
+	operationId: string,
+	expectedSessionId: string,
+};
+
+export type TarTaskSnapshotDto = TarTaskSnapshotDto_Serialize | TarTaskSnapshotDto_Deserialize;
+
+export type TarTaskSnapshotDto_Deserialize = {
+	operationId: string,
+	state: TarTaskStateDto,
+	fileName?: string | null,
+	originLabel?: string | null,
+	errorCode?: string | null,
+};
+
+export type TarTaskSnapshotDto_Serialize = {
+	operationId: string,
+	state: TarTaskStateDto,
+	fileName: string | null,
+	originLabel: string | null,
+	errorCode: string | null,
+};
+
+export type TarTaskStateDto = "pending" | "running" | "confirmed" | "failed" | "outcome_unknown";
 
 export type TorrentPickDto = TorrentPickDto_Serialize | TorrentPickDto_Deserialize;
 

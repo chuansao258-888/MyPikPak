@@ -14,7 +14,7 @@ use mypikpak_core::cloud::ports::{
 use mypikpak_domain::{
     cloud::{
         ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        CloudTaskState,
+        CloudTaskState, TarPackReceipt, TarPackRequest, TarTaskSnapshot, TarTaskState,
     },
     error::DomainError,
     session::AccountScope,
@@ -185,6 +185,7 @@ struct CloudState {
     created: BTreeMap<String, CloudTaskRecord>,
     next: u64,
     active_seen: bool,
+    tar: BTreeMap<String, TarTaskSnapshot>,
 }
 
 pub struct FakeCloud {
@@ -211,6 +212,7 @@ impl FakeCloud {
                 created: BTreeMap::new(),
                 next: 0,
                 active_seen: false,
+                tar: BTreeMap::new(),
             }),
             creates: AtomicUsize::new(0),
             lists: AtomicUsize::new(0),
@@ -228,6 +230,17 @@ impl FakeCloud {
             self.reconciles.load(Relaxed),
             self.removes.load(Relaxed),
         )
+    }
+
+    /// Seeds a status record for a restart harness.  The fake runtime keeps
+    /// this fixture state in memory; production persistence remains owned by
+    /// the desktop ledger.
+    pub fn seed_tar_status(&self, snapshot: TarTaskSnapshot) {
+        self.state
+            .lock()
+            .unwrap()
+            .tar
+            .insert(snapshot.operation_id.0.clone(), snapshot);
     }
 
     fn page(tasks: &[CloudTaskRecord], cursor: Option<&str>) -> Result<CloudPage, DomainError> {
@@ -454,6 +467,50 @@ impl FakeCloud {
 }
 
 impl CloudRemote for FakeCloud {
+    fn create_tar_pack<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        request: &'a TarPackRequest,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarPackReceipt> {
+        Box::pin(async move {
+            self.creates.fetch_add(1, Relaxed);
+            let mut state = self.state.lock().unwrap();
+            state
+                .tar
+                .entry(operation.0.clone())
+                .or_insert(TarTaskSnapshot {
+                    operation_id: operation.clone(),
+                    state: TarTaskState::Pending,
+                    file_name: Some(request.file_name.clone()),
+                    origin_label: request.origin_folder_id.clone(),
+                    error_code: None,
+                });
+            Ok(TarPackReceipt {
+                remote_task_id: None,
+            })
+        })
+    }
+    fn get_tar_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarTaskSnapshot> {
+        Box::pin(async move {
+            self.gets.fetch_add(1, Relaxed);
+            let mut state = self.state.lock().unwrap();
+            let task = state
+                .tar
+                .get_mut(&operation.0)
+                .ok_or(DomainError::TaskNotFound)?;
+            task.state = match task.state {
+                TarTaskState::Pending => TarTaskState::Running,
+                TarTaskState::Running => TarTaskState::Confirmed,
+                value => value,
+            };
+            Ok(task.clone())
+        })
+    }
     fn create_task<'a>(
         &'a self,
         _account: &'a AccountScope,

@@ -12,7 +12,8 @@ use std::{
 use mypikpak_domain::{
     cloud::{
         ArchiveExtractState, CloudAdmission, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        CloudTaskState, SecretPassword,
+        CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
+        TarTaskState,
     },
     error::DomainError,
     session::AccountScope,
@@ -34,8 +35,9 @@ use ports::{
 };
 pub use precheck::{LineCheck, LineStatus, LinkInput, TorrentInput, precheck_lines};
 use state::{
-    MAX_ARCHIVE_PATHS, MAX_CLOUD_LINES, MAX_LIST_PAGES, POLL_INTERVAL_MS, SUBSCRIPTION_BUFFER,
-    digest, random_tag, safe_entry_path, valid_token,
+    MAX_ARCHIVE_PATHS, MAX_CLOUD_LINES, MAX_LIST_PAGES, MAX_TAR_ENTRIES, POLL_INTERVAL_MS,
+    SUBSCRIPTION_BUFFER, digest, display_label, random_tag, safe_entry_path, tar_file_name,
+    valid_request_id, valid_token,
 };
 
 pub const CLOUD_CREATE_OPERATION: &str = "cloud.task.create";
@@ -45,6 +47,21 @@ pub const CLOUD_REMOVE_OPERATION: &str = "cloud.task.remove";
 pub const ARCHIVE_LIST_OPERATION: &str = "archive.list";
 pub const ARCHIVE_EXTRACT_OPERATION: &str = "archive.extract";
 pub const ARCHIVE_STATUS_OPERATION: &str = "archive.status";
+pub const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
+pub const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
+
+#[derive(Clone, Debug)]
+pub struct TarCreateInput {
+    pub request_id: String,
+    pub request: TarPackRequest,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TarCreateResult {
+    pub operation_id: OperationId,
+    pub state: TarTaskState,
+    pub replayed: bool,
+    pub error_code: Option<String>,
+}
 
 #[derive(Clone, Debug)]
 pub struct CloudCreateLine {
@@ -91,6 +108,7 @@ pub struct CloudSnapshot {
     pub failed_count: u32,
     pub transferred_bytes: u64,
     pub total_bytes: u64,
+    pub tar_tasks: Vec<TarTaskSnapshot>,
 }
 
 #[derive(Clone, Debug)]
@@ -178,6 +196,7 @@ struct Runtime {
     failed_count: u32,
     transferred_bytes: u64,
     total_bytes: u64,
+    tar_tasks: Vec<TarTaskSnapshot>,
     subscribers: Vec<mpsc::Sender<CloudEvent>>,
     loop_running: bool,
     next_tick_ms: u64,
@@ -198,6 +217,7 @@ impl Runtime {
             failed_count: 0,
             transferred_bytes: 0,
             total_bytes: 0,
+            tar_tasks: Vec::new(),
             subscribers: Vec::new(),
             loop_running: false,
             next_tick_ms: 0,
@@ -216,6 +236,7 @@ impl Runtime {
             failed_count: self.failed_count,
             transferred_bytes: self.transferred_bytes,
             total_bytes: self.total_bytes,
+            tar_tasks: self.tar_tasks.clone(),
         }
     }
 }
@@ -231,6 +252,7 @@ struct Collected {
     unresolved: Vec<CloudTaskView>,
     resolved_completed: u32,
     resolved_failed: u32,
+    tar_tasks: Vec<TarTaskSnapshot>,
 }
 
 pub struct CloudService {
@@ -242,6 +264,7 @@ pub struct CloudService {
     clock: Arc<dyn CloudClock>,
     inner: Mutex<Inner>,
     refresh_lock: AsyncMutex<()>,
+    tar_commit_lock: AsyncMutex<()>,
     extract_lock: AsyncMutex<()>,
 }
 
@@ -263,6 +286,7 @@ impl CloudService {
             clock,
             inner: Mutex::new(Inner::default()),
             refresh_lock: AsyncMutex::new(()),
+            tar_commit_lock: AsyncMutex::new(()),
             extract_lock: AsyncMutex::new(()),
         })
     }
@@ -417,6 +441,220 @@ impl CloudService {
         Ok(admissions)
     }
 
+    /// Tar is deliberately kept in the cloud ledger namespace but out of cloud-task counters.
+    /// This private gate owns the PR-28 commit boundary: it covers the ledger call and the
+    /// subsequent session fence rather than reusing the session read lock.
+    pub async fn create_tar_pack(
+        &self,
+        expected: &str,
+        input: TarCreateInput,
+    ) -> Result<TarCreateResult, DomainError> {
+        let mut ids = input.request.entry_ids;
+        ids.sort();
+        ids.dedup();
+        if !valid_request_id(&input.request_id)
+            || ids.is_empty()
+            || ids.len() > MAX_TAR_ENTRIES
+            || ids.iter().any(|id| !valid_token(id))
+            || input
+                .request
+                .origin_folder_id
+                .as_ref()
+                .is_some_and(|id| !valid_token(id))
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        let file_name =
+            tar_file_name(&input.request.file_name).ok_or(DomainError::TarNameInvalid)?;
+        let epoch = self.require_cloud(expected, TAR_CREATE_OPERATION)?;
+        self.capability.require_enabled(TAR_STATUS_OPERATION)?;
+        self.capability.require_enabled(CLOUD_LIST_OPERATION)?;
+        let ledger = self.ledger()?;
+        let remote = self.cloud_remote()?;
+        let account = self.account(expected, epoch)?;
+        let operation_id = OperationId(random_tag(&[expected, &input.request_id, &file_name]));
+        let now = self.clock.now_ms();
+        let row = Submission {
+            account: account.clone(),
+            operation_id: operation_id.clone(),
+            kind: OperationKind::Cloud,
+            request_id: input.request_id,
+            key: "tar:pack".into(),
+            digest: digest(&[
+                "tar:1",
+                input.request.origin_folder_id.as_deref().unwrap_or(""),
+                &ids.join("\u{1f}"),
+                &file_name,
+            ]),
+            status: SubmissionStatus::Pending,
+            attempts: 0,
+            remote_ids: vec![],
+            extract_id: None,
+            created_at: now,
+            updated_at: now,
+        };
+        let _gate = self.tar_commit_lock.lock().await;
+        // The gate serializes the durable issue/commit boundary.  Re-checking after
+        // acquiring it prevents a writer queued behind an account change from
+        // creating an old-account ledger row.
+        self.fence(expected, epoch)?;
+        let issued = Self::ledger_call(&ledger, {
+            let row = row.clone();
+            move |store| store.issue_operation(&row)
+        })
+        .await?;
+        let row = match issued {
+            IssueOutcome::Conflict => return Err(DomainError::RequestConflict),
+            IssueOutcome::Replayed(existing) => {
+                return Ok(TarCreateResult {
+                    operation_id: existing.operation_id,
+                    state: tar_state(existing.status),
+                    replayed: true,
+                    error_code: None,
+                });
+            }
+            IssueOutcome::Inserted => row,
+        };
+        self.fence(expected, epoch)?;
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let runtime = runtime_locked(&mut inner, expected, epoch);
+            runtime.tar_tasks.push(TarTaskSnapshot {
+                operation_id: operation_id.clone(),
+                state: TarTaskState::Pending,
+                file_name: Some(file_name.clone()),
+                origin_label: None,
+                error_code: None,
+            });
+            emit_snapshot(runtime);
+        }
+        let request = TarPackRequest {
+            entry_ids: ids,
+            origin_folder_id: input.request.origin_folder_id,
+            file_name,
+        };
+        match remote
+            .create_tar_pack(&account, &request, &operation_id)
+            .await
+        {
+            Ok(TarPackReceipt { .. }) => Ok(TarCreateResult {
+                operation_id,
+                state: TarTaskState::Pending,
+                replayed: false,
+                error_code: None,
+            }),
+            Err(DomainError::OutcomeUnknown) => {
+                self.fence(expected, epoch)?;
+                let mut next = row;
+                next.status = SubmissionStatus::OutcomeUnknown;
+                next.updated_at = self.clock.now_ms();
+                self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
+                    .await?;
+                Ok(TarCreateResult {
+                    operation_id,
+                    state: TarTaskState::OutcomeUnknown,
+                    replayed: false,
+                    error_code: None,
+                })
+            }
+            Err(_) => {
+                self.fence(expected, epoch)?;
+                let mut next = row;
+                next.status = SubmissionStatus::Failed;
+                next.updated_at = self.clock.now_ms();
+                self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
+                    .await?;
+                let mut inner = self.inner.lock().unwrap();
+                if let Some(runtime) = inner
+                    .runtime
+                    .as_mut()
+                    .filter(|runtime| runtime.session_id == expected && runtime.epoch == epoch)
+                {
+                    if let Some(task) = runtime
+                        .tar_tasks
+                        .iter_mut()
+                        .find(|task| task.operation_id == operation_id)
+                    {
+                        task.state = TarTaskState::Failed;
+                        task.error_code = Some("tar_pack_failed".into());
+                    }
+                    emit_snapshot(runtime);
+                }
+                Ok(TarCreateResult {
+                    operation_id,
+                    state: TarTaskState::Failed,
+                    replayed: false,
+                    error_code: Some("tar_pack_failed".into()),
+                })
+            }
+        }
+    }
+
+    pub async fn get_tar_status(
+        &self,
+        expected: &str,
+        operation_id: &OperationId,
+    ) -> Result<TarTaskSnapshot, DomainError> {
+        let epoch = self.require_cloud(expected, TAR_STATUS_OPERATION)?;
+        let ledger = self.ledger()?;
+        let remote = self.cloud_remote()?;
+        let account = self.account(expected, epoch)?;
+        let mut row = Self::ledger_call(&ledger, {
+            let account = account.clone();
+            let operation_id = operation_id.clone();
+            move |store| store.get_operation(&account, &operation_id)
+        })
+        .await?
+        .ok_or(DomainError::TarOperationNotFound)?;
+        if row.kind != OperationKind::Cloud || row.key != "tar:pack" {
+            return Err(DomainError::TarOperationNamespaceMismatch);
+        }
+        // An explicit read must never overtake a create while its receipt is
+        // being classified and durably recorded. The ledger row's own recorded
+        // state is the authoritative answer and, importantly, performs no
+        // provider read.
+        let Ok(_gate) = self.tar_commit_lock.try_lock() else {
+            return Ok(TarTaskSnapshot {
+                operation_id: operation_id.clone(),
+                state: tar_state(row.status),
+                file_name: None,
+                origin_label: None,
+                error_code: None,
+            });
+        };
+        let raw = remote.get_tar_status(&account, operation_id).await?;
+        if raw.operation_id != *operation_id {
+            return Err(DomainError::TarOperationNamespaceMismatch);
+        }
+        let previous = row.status;
+        if matches!(raw.state, TarTaskState::Confirmed | TarTaskState::Failed)
+            && matches!(
+                previous,
+                SubmissionStatus::Pending | SubmissionStatus::OutcomeUnknown
+            )
+        {
+            row.status = if raw.state == TarTaskState::Confirmed {
+                SubmissionStatus::Confirmed
+            } else {
+                SubmissionStatus::Failed
+            };
+            row.updated_at = self.clock.now_ms();
+            self.commit_row(&ledger, row, previous, 0).await?;
+        }
+        Ok(TarTaskSnapshot {
+            operation_id: operation_id.clone(),
+            state: raw.state,
+            file_name: raw.file_name.as_deref().and_then(display_label),
+            origin_label: raw.origin_label.as_deref().and_then(display_label),
+            error_code: raw
+                .error_code
+                .as_deref()
+                .filter(|code| matches!(*code, "tar_rejected" | "tar_pack_failed"))
+                .map(str::to_owned)
+                .or_else(|| raw.error_code.as_ref().map(|_| "tar_pack_failed".into())),
+        })
+    }
+
     async fn commit_row(
         &self,
         ledger: &Arc<dyn SubmissionLedgerStore>,
@@ -553,6 +791,7 @@ impl CloudService {
         .await?;
         Ok(rows
             .into_iter()
+            .filter(|row| !row.key.starts_with("tar:"))
             .map(|row| PendingSubmission {
                 line_index: row.key.parse().unwrap_or(0),
                 operation_id: row.operation_id,
@@ -593,12 +832,51 @@ impl CloudService {
         expected: &str,
     ) -> Result<mpsc::Receiver<CloudEvent>, DomainError> {
         let epoch = self.require_cloud(expected, CLOUD_LIST_OPERATION)?;
+        let account = self.account(expected, epoch)?;
+        let recovered = if self
+            .capability
+            .require_enabled(TAR_STATUS_OPERATION)
+            .is_ok()
+        {
+            if let Some(ledger) = self.ledger.clone() {
+                Self::ledger_call(&ledger, move |store| {
+                    store.list_unresolved(&account, OperationKind::Cloud)
+                })
+                .await?
+                .into_iter()
+                .filter(|row| row.key == "tar:pack")
+                .map(|row| TarTaskSnapshot {
+                    operation_id: row.operation_id,
+                    state: tar_state(row.status),
+                    file_name: None,
+                    origin_label: None,
+                    error_code: None,
+                })
+                .collect()
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
         let (sender, receiver) = mpsc::channel(SUBSCRIPTION_BUFFER);
         let start_loop = {
             let mut inner = self.inner.lock().unwrap();
             let runtime = runtime_locked(&mut inner, expected, epoch);
+            let has_recovered = !recovered.is_empty();
+            if has_recovered {
+                runtime.tar_tasks = recovered;
+                runtime.revision += 1;
+            }
+            // Every new subscriber owns the current runtime snapshot before
+            // registration and before any provider read, so subscribe callers
+            // always receive a first frame even if refresh fails or changes session.
+            let snapshot = runtime.snapshot();
+            if sender.try_send(CloudEvent::Snapshot(snapshot)).is_err() {
+                return Err(DomainError::OutcomeUnknown);
+            }
             runtime.subscribers.push(sender);
-            if !runtime.loop_running {
+            if !runtime.loop_running && !has_recovered {
                 runtime.loop_running = true;
                 runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
                 true
@@ -606,11 +884,42 @@ impl CloudService {
                 false
             }
         };
-        let _ = self.refresh(expected).await;
+        if !self
+            .inner
+            .lock()
+            .unwrap()
+            .runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.session_id == expected && !runtime.tar_tasks.is_empty())
+        {
+            let _ = self.refresh(expected).await;
+        }
         if start_loop {
             self.spawn_loop(expected.to_string());
         }
         Ok(receiver)
+    }
+
+    pub fn start_recovery(self: &Arc<Self>, expected: &str) {
+        let should_start =
+            {
+                let mut inner = self.inner.lock().unwrap();
+                let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
+                    runtime.session_id == expected && !runtime.tar_tasks.is_empty()
+                }) else {
+                    return;
+                };
+                if runtime.loop_running {
+                    false
+                } else {
+                    runtime.loop_running = true;
+                    runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
+                    true
+                }
+            };
+        if should_start {
+            self.spawn_loop(expected.to_owned());
+        }
     }
 
     pub async fn set_polling(
@@ -699,15 +1008,19 @@ impl CloudService {
         if !finished {
             return Err(DomainError::PaginationLimit);
         }
-        let (previous_active, previous_unresolved) = {
+        let (previous_active, previous_unresolved, previous_tar) = {
             let inner = self.inner.lock().unwrap();
             match inner
                 .runtime
                 .as_ref()
                 .filter(|runtime| runtime.session_id == expected)
             {
-                Some(runtime) => (runtime.active.clone(), runtime.unresolved.clone()),
-                None => (Vec::new(), Vec::new()),
+                Some(runtime) => (
+                    runtime.active.clone(),
+                    runtime.unresolved.clone(),
+                    runtime.tar_tasks.clone(),
+                ),
+                None => (Vec::new(), Vec::new(), Vec::new()),
             }
         };
         let fresh: HashMap<CloudTaskId, CloudTaskRecord> = active_records
@@ -773,12 +1086,93 @@ impl CloudService {
         active.sort_by(|a, b| a.task_id.0.cmp(&b.task_id.0));
         unresolved.retain(|task| !fresh.contains_key(&task.task_id));
         unresolved.sort_by(|a, b| a.task_id.0.cmp(&b.task_id.0));
+        let mut tar_tasks = Vec::with_capacity(previous_tar.len());
+        for task in previous_tar {
+            if matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed) {
+                tar_tasks.push(task);
+                continue;
+            }
+            if self
+                .capability
+                .require_enabled(TAR_STATUS_OPERATION)
+                .is_err()
+            {
+                tar_tasks.push(task);
+                continue;
+            }
+            match remote.get_tar_status(&account, &task.operation_id).await {
+                Ok(raw) if raw.operation_id == task.operation_id => {
+                    if matches!(raw.state, TarTaskState::Confirmed | TarTaskState::Failed) {
+                        self.persist_tar_terminal(&account, &task.operation_id, raw.state)
+                            .await?;
+                    }
+                    tar_tasks.push(TarTaskSnapshot {
+                        operation_id: task.operation_id,
+                        state: raw.state,
+                        file_name: raw
+                            .file_name
+                            .as_deref()
+                            .and_then(display_label)
+                            .or(task.file_name),
+                        origin_label: raw.origin_label.as_deref().and_then(display_label),
+                        error_code: raw
+                            .error_code
+                            .as_deref()
+                            .filter(|code| matches!(*code, "tar_rejected" | "tar_pack_failed"))
+                            .map(str::to_owned)
+                            .or_else(|| raw.error_code.map(|_| "tar_pack_failed".into())),
+                    })
+                }
+                Ok(_) => tar_tasks.push(TarTaskSnapshot {
+                    state: TarTaskState::OutcomeUnknown,
+                    error_code: Some("tar_pack_failed".into()),
+                    ..task
+                }),
+                Err(_) => tar_tasks.push(task),
+            }
+        }
         Ok(Collected {
             active,
             unresolved,
             resolved_completed,
             resolved_failed,
+            tar_tasks,
         })
+    }
+
+    async fn persist_tar_terminal(
+        &self,
+        account: &AccountScope,
+        operation_id: &OperationId,
+        state: TarTaskState,
+    ) -> Result<(), DomainError> {
+        let ledger = self.ledger()?;
+        let account = account.clone();
+        let operation_id = operation_id.clone();
+        let Some(mut row) = Self::ledger_call(&ledger, move |store| {
+            store.get_operation(&account, &operation_id)
+        })
+        .await?
+        else {
+            return Err(DomainError::TarOperationNotFound);
+        };
+        if row.kind != OperationKind::Cloud || row.key != "tar:pack" {
+            return Err(DomainError::TarOperationNamespaceMismatch);
+        }
+        let previous = row.status;
+        if matches!(
+            previous,
+            SubmissionStatus::Pending | SubmissionStatus::OutcomeUnknown
+        ) {
+            row.status = if state == TarTaskState::Confirmed {
+                SubmissionStatus::Confirmed
+            } else {
+                SubmissionStatus::Failed
+            };
+            row.updated_at = self.clock.now_ms();
+            self.commit_row(&ledger, row, previous, 0).await?;
+        }
+        Ok(())
     }
 
     async fn completed_lookup(
@@ -852,6 +1246,7 @@ impl CloudService {
                 runtime.unavailable = false;
                 runtime.active.clone_from(&collected.active);
                 runtime.unresolved.clone_from(&collected.unresolved);
+                runtime.tar_tasks.clone_from(&collected.tar_tasks);
                 runtime.completed_count = runtime
                     .completed_count
                     .saturating_add(collected.resolved_completed);
@@ -1280,6 +1675,15 @@ fn replayed_admission(existing: Submission) -> CloudAdmission {
         operation_id: existing.operation_id,
         task_id,
         error,
+    }
+}
+
+fn tar_state(status: SubmissionStatus) -> TarTaskState {
+    match status {
+        SubmissionStatus::Pending => TarTaskState::Pending,
+        SubmissionStatus::Confirmed => TarTaskState::Confirmed,
+        SubmissionStatus::Failed => TarTaskState::Failed,
+        SubmissionStatus::OutcomeUnknown => TarTaskState::OutcomeUnknown,
     }
 }
 

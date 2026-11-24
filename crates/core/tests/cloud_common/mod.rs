@@ -18,7 +18,7 @@ use mypikpak_core::{
         ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
         CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
         CLOUD_STATUS_OPERATION, CloudCreateInput, CloudCreateLine, CloudEvent, CloudService,
-        CloudSnapshot,
+        CloudSnapshot, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
         ports::{
             ArchiveListRequest, ArchivePage, ArchiveRemote, CloudClock, CloudCreateRequest,
             CloudFuture, CloudListRequest, CloudListScope, CloudPage, CloudReceipt, CloudRemote,
@@ -34,7 +34,8 @@ use mypikpak_core::{
 use mypikpak_domain::{
     cloud::{
         ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        CloudTaskState, SecretPassword,
+        CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
+        TarTaskState,
     },
     error::DomainError,
     session::AccountScope,
@@ -191,6 +192,9 @@ pub struct PeerState {
     pub extract_initial: Option<ArchiveExtractState>,
     pub extract_final: Option<ArchiveExtractState>,
     pub extract_polls: HashMap<String, (u32, u32)>,
+    pub tar: HashMap<String, TarTaskSnapshot>,
+    pub tar_create_error: Option<DomainError>,
+    pub tar_status_error: Option<DomainError>,
 }
 
 #[derive(Default)]
@@ -204,6 +208,12 @@ pub struct CloudPeer {
     pub archive_lists: AtomicUsize,
     pub archive_extracts: AtomicUsize,
     pub archive_statuses: AtomicUsize,
+    pub tar_creates: AtomicUsize,
+    pub tar_statuses: AtomicUsize,
+    tar_create_release: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub tar_create_entered: tokio::sync::Notify,
+    tar_status_release: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub tar_status_entered: tokio::sync::Notify,
 }
 
 impl CloudPeer {
@@ -223,6 +233,66 @@ impl CloudPeer {
             self.archive_extracts.load(Relaxed),
             self.archive_statuses.load(Relaxed),
         )
+    }
+
+    pub fn pause_tar_create(&self) -> Arc<tokio::sync::Notify> {
+        let release = Arc::new(tokio::sync::Notify::new());
+        *self.tar_create_release.lock().unwrap() = Some(release.clone());
+        release
+    }
+
+    pub fn pause_tar_status(&self) -> Arc<tokio::sync::Notify> {
+        let release = Arc::new(tokio::sync::Notify::new());
+        *self.tar_status_release.lock().unwrap() = Some(release.clone());
+        release
+    }
+
+    async fn tar_create(
+        &self,
+        request: &TarPackRequest,
+        operation: &OperationId,
+    ) -> Result<TarPackReceipt, DomainError> {
+        self.tar_creates.fetch_add(1, Relaxed);
+        self.tar_create_entered.notify_waiters();
+        let release = self.tar_create_release.lock().unwrap().take();
+        if let Some(release) = release {
+            release.notified().await;
+        }
+        let mut state = self.state.lock().unwrap();
+        if let Some(error) = state.tar_create_error {
+            return Err(error);
+        }
+        state
+            .tar
+            .entry(operation.0.clone())
+            .or_insert(TarTaskSnapshot {
+                operation_id: operation.clone(),
+                state: TarTaskState::Pending,
+                file_name: Some(request.file_name.clone()),
+                origin_label: request.origin_folder_id.clone(),
+                error_code: None,
+            });
+        Ok(TarPackReceipt {
+            remote_task_id: None,
+        })
+    }
+
+    async fn tar_status(&self, operation: &OperationId) -> Result<TarTaskSnapshot, DomainError> {
+        self.tar_statuses.fetch_add(1, Relaxed);
+        self.tar_status_entered.notify_waiters();
+        let release = self.tar_status_release.lock().unwrap().take();
+        if let Some(release) = release {
+            release.notified().await;
+        }
+        let state = self.state.lock().unwrap();
+        if let Some(error) = state.tar_status_error {
+            return Err(error);
+        }
+        state
+            .tar
+            .get(&operation.0)
+            .cloned()
+            .ok_or(DomainError::TaskNotFound)
     }
 
     fn create(&self, request: CloudCreateRequest) -> Result<CloudReceipt, DomainError> {
@@ -460,6 +530,23 @@ impl CloudPeer {
 }
 
 impl CloudRemote for CloudPeer {
+    fn create_tar_pack<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        request: &'a TarPackRequest,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarPackReceipt> {
+        Box::pin(async move { self.tar_create(request, operation).await })
+    }
+
+    fn get_tar_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarTaskSnapshot> {
+        Box::pin(async move { self.tar_status(operation).await })
+    }
+
     fn create_task<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -553,6 +640,8 @@ impl CloudFixture {
                 (CLOUD_LIST_OPERATION, AdapterKind::Fake),
                 (CLOUD_STATUS_OPERATION, AdapterKind::Fake),
                 (CLOUD_REMOVE_OPERATION, AdapterKind::Fake),
+                (TAR_CREATE_OPERATION, AdapterKind::Fake),
+                (TAR_STATUS_OPERATION, AdapterKind::Fake),
             ]);
         }
         if archive {
@@ -598,6 +687,10 @@ impl CloudFixture {
 
     pub async fn logout(&self) {
         self.fixture.logout(&self.sid).await;
+    }
+
+    pub async fn login_as(&self, account: &str) -> String {
+        self.fixture.login(account).await
     }
 
     pub fn row(&self, operation: &str) -> Option<Submission> {

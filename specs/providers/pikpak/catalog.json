@@ -258,6 +258,22 @@
       "implementedInModule": "M5"
     },
     {
+      "operationId": "cloud.tar.create",
+      "capabilityFamily": "PK-TAR",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5c"
+    },
+    {
+      "operationId": "cloud.tar.status",
+      "capabilityFamily": "PK-TAR",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M5c"
+    },
+    {
       "operationId": "archive.list",
       "capabilityFamily": "PK-ARCHIVE",
       "surface": "UNDECIDED",

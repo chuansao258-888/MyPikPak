@@ -9,6 +9,60 @@ pub const MAX_ARCHIVE_PATHS: usize = 4096;
 pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
 pub const POLL_INTERVAL_MS: u64 = 2_500;
 pub const SUBSCRIPTION_BUFFER: usize = 4;
+pub const MAX_TAR_ENTRIES: usize = 1000;
+
+pub fn valid_request_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes[8] == b'-'
+        && bytes[13] == b'-'
+        && bytes[18] == b'-'
+        && bytes[23] == b'-'
+        && bytes[14] == b'4'
+        && matches!(bytes[19], b'8' | b'9' | b'a' | b'b')
+        && bytes.iter().enumerate().all(|(i, b)| {
+            matches!(i, 8 | 13 | 18 | 23) || b.is_ascii_digit() || (b'a'..=b'f').contains(b)
+        })
+}
+
+pub fn tar_file_name(value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty()
+        || value == "."
+        || value == ".."
+        || value.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | '<' | '>' | ':' | '"' | '|' | '?' | '*')
+        })
+        || value.ends_with(['.', ' '])
+    {
+        return None;
+    }
+    let name = if value.to_ascii_lowercase().ends_with(".tar") {
+        value.to_owned()
+    } else {
+        format!("{value}.tar")
+    };
+    (name.encode_utf16().count() <= 200).then_some(name)
+}
+
+pub fn display_label(value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.encode_utf16().count() > 200
+        || value.chars().any(char::is_control)
+        || value.contains(['/', '\\', '?', '&', '='])
+        || value.get(1..2) == Some(":")
+    {
+        return None;
+    }
+    let scheme = value.find(':').is_some_and(|at| {
+        at > 0
+            && value.as_bytes()[..at]
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    });
+    (!scheme).then(|| value.to_owned())
+}
 
 pub fn valid_token(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control)
@@ -62,4 +116,29 @@ pub fn safe_entry_path(path: &str) -> Option<String> {
         out.push_str(segment);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tar_tests {
+    use super::{display_label, tar_file_name, valid_request_id};
+
+    #[test]
+    fn tar_file_name_enforces_final_utf16_limit_and_tar_extension() {
+        assert_eq!(tar_file_name("包.TAR").as_deref(), Some("包.TAR"));
+        assert!(tar_file_name(&"a".repeat(196)).is_some());
+        assert!(tar_file_name(&"a".repeat(197)).is_none());
+    }
+
+    #[test]
+    fn tar_display_label_rejects_full_scheme_length_not_regex_prefix() {
+        assert!(display_label("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:private").is_none());
+        assert!(display_label("mailto:private@example.test").is_none());
+        assert_eq!(display_label("安全包.tar").as_deref(), Some("安全包.tar"));
+    }
+
+    #[test]
+    fn tar_request_id_requires_canonical_lowercase_v4() {
+        assert!(valid_request_id("123e4567-e89b-42d3-a456-426614174000"));
+        assert!(!valid_request_id("123E4567-e89b-42d3-a456-426614174000"));
+    }
 }

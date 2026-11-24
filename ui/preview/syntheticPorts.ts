@@ -35,7 +35,8 @@ export type PreviewScenarioId =
   | "m4-create-load-fail"
   | "m5a-uploads"
   | "m5a-upload-recovery"
-  | "m5b";
+  | "m5b"
+  | "m5c-tar";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -244,7 +245,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   });
 
   const uploadPreview = options.scenario.startsWith("m5a-");
-  const m5bPreview = options.scenario === "m5b";
+  const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
   const uploadsPreview = uploadPreview || m5bPreview;
   const writes = options.scenario.startsWith("m4-") || uploadsPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")

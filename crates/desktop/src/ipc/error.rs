@@ -190,6 +190,17 @@ impl From<DomainError> for IpcError {
                 Manual,
             ),
             DomainError::PaginationLimit => ("pagination_limit", "cloud.pagination_limit", None),
+            DomainError::TarNameInvalid => ("tar_name_invalid", "cloud.tar_name_invalid", None),
+            DomainError::TarOperationNotFound => (
+                "tar_operation_not_found",
+                "cloud.tar_operation_not_found",
+                None,
+            ),
+            DomainError::TarOperationNamespaceMismatch => (
+                "tar_operation_namespace_mismatch",
+                "cloud.tar_operation_namespace_mismatch",
+                None,
+            ),
         };
         Self {
             code,

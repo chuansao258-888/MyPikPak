@@ -49,6 +49,8 @@
     "allow-cloud-read-clipboard-magnet",
     "allow-cloud-precheck-links",
     "allow-cloud-create-tasks",
+    "allow-cloud-create-tar-pack",
+    "allow-cloud-get-tar-status",
     "allow-cloud-reconcile-submission",
     "allow-cloud-list-tasks",
     "allow-cloud-subscribe",

@@ -1958,6 +1958,7 @@ pub struct CloudSnapshotDto {
     pub transferred_bytes: u64,
     #[specta(type = Number)]
     pub total_bytes: u64,
+    pub tar_tasks: Vec<TarTaskSnapshotDto>,
 }
 
 impl TryFrom<mypikpak_core::cloud::CloudSnapshot> for CloudSnapshotDto {
@@ -1983,6 +1984,91 @@ impl TryFrom<mypikpak_core::cloud::CloudSnapshot> for CloudSnapshotDto {
             failed_count: snapshot.failed_count,
             transferred_bytes: safe_integer(snapshot.transferred_bytes)?,
             total_bytes: safe_integer(snapshot.total_bytes)?,
+            tar_tasks: snapshot
+                .tar_tasks
+                .into_iter()
+                .map(TarTaskSnapshotDto::try_from)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TarCreateInputDto {
+    pub entry_ids: Vec<String>,
+    pub origin_folder_id: Option<String>,
+    pub file_name: String,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TarStatusInputDto {
+    pub operation_id: String,
+    pub expected_session_id: String,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TarTaskStateDto {
+    Pending,
+    Running,
+    Confirmed,
+    Failed,
+    OutcomeUnknown,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TarTaskSnapshotDto {
+    pub operation_id: String,
+    pub state: TarTaskStateDto,
+    pub file_name: Option<String>,
+    pub origin_label: Option<String>,
+    pub error_code: Option<String>,
+}
+impl TryFrom<mypikpak_domain::cloud::TarTaskSnapshot> for TarTaskSnapshotDto {
+    type Error = DomainError;
+    fn try_from(value: mypikpak_domain::cloud::TarTaskSnapshot) -> Result<Self, Self::Error> {
+        Ok(Self {
+            operation_id: value.operation_id.0,
+            state: match value.state {
+                mypikpak_domain::cloud::TarTaskState::Pending => TarTaskStateDto::Pending,
+                mypikpak_domain::cloud::TarTaskState::Running => TarTaskStateDto::Running,
+                mypikpak_domain::cloud::TarTaskState::Confirmed => TarTaskStateDto::Confirmed,
+                mypikpak_domain::cloud::TarTaskState::Failed => TarTaskStateDto::Failed,
+                mypikpak_domain::cloud::TarTaskState::OutcomeUnknown => {
+                    TarTaskStateDto::OutcomeUnknown
+                }
+            },
+            file_name: value.file_name,
+            origin_label: value.origin_label,
+            error_code: value.error_code,
+        })
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TarCreateResultDto {
+    pub operation_id: String,
+    pub state: TarTaskStateDto,
+    pub replayed: bool,
+    pub error_code: Option<String>,
+}
+impl TryFrom<mypikpak_core::cloud::TarCreateResult> for TarCreateResultDto {
+    type Error = DomainError;
+    fn try_from(value: mypikpak_core::cloud::TarCreateResult) -> Result<Self, Self::Error> {
+        let snapshot = TarTaskSnapshotDto::try_from(mypikpak_domain::cloud::TarTaskSnapshot {
+            operation_id: value.operation_id,
+            state: value.state,
+            file_name: None,
+            origin_label: None,
+            error_code: value.error_code,
+        })?;
+        Ok(Self {
+            operation_id: snapshot.operation_id,
+            state: snapshot.state,
+            replayed: value.replayed,
+            error_code: snapshot.error_code,
         })
     }
 }

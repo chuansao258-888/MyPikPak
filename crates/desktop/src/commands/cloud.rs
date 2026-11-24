@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Instant};
 
 use mypikpak_core::cloud::{
     ArchiveIssueInput, ArchiveListInput, CloudCreateInput as CoreCloudCreateInput, CloudCreateLine,
-    CloudEvent, ExtractInput, ReconcileOutcome,
+    CloudEvent, ExtractInput, ReconcileOutcome, TarCreateInput,
     precheck::{LinkInput, MAX_PRECHECK_LINES, TorrentInput, precheck_lines},
     state::MAX_CLOUD_LINES,
 };
@@ -23,7 +23,8 @@ use crate::{
             CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
             CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
             CloudReconcileResultDto, CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto,
-            CloudSubscribeInput, LineCheckDto, TorrentPickDto,
+            CloudSubscribeInput, LineCheckDto, TarCreateInputDto, TarCreateResultDto,
+            TarStatusInputDto, TarTaskSnapshotDto, TorrentPickDto,
         },
         error::IpcError,
     },
@@ -41,6 +42,58 @@ const ARCHIVE_LIST_OPERATION: &str = "archive.list";
 const ARCHIVE_ISSUE_OPERATION: &str = "archive.extract";
 const ARCHIVE_START_OPERATION: &str = "archive.extract";
 const ARCHIVE_STATUS_OPERATION: &str = "archive.status";
+const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
+const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_create_tar_pack<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TarCreateInputDto,
+) -> Result<TarCreateResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let result = state
+            .cloud
+            .create_tar_pack(
+                &input.expected_session_id,
+                TarCreateInput {
+                    request_id: input.request_id,
+                    request: mypikpak_domain::cloud::TarPackRequest {
+                        entry_ids: input.entry_ids,
+                        origin_folder_id: input.origin_folder_id,
+                        file_name: input.file_name,
+                    },
+                },
+            )
+            .await?;
+        TarCreateResultDto::try_from(result)
+    }
+    .await;
+    result.map_err(|error| IpcError::cloud(error, TAR_CREATE_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_get_tar_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TarStatusInputDto,
+) -> Result<TarTaskSnapshotDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let result = state
+            .cloud
+            .get_tar_status(&input.expected_session_id, &OperationId(input.operation_id))
+            .await?;
+        TarTaskSnapshotDto::try_from(result)
+    }
+    .await;
+    result.map_err(|error| IpcError::cloud(error, TAR_STATUS_OPERATION))
+}
 
 async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
     if expected.trim().is_empty() {
@@ -319,27 +372,42 @@ pub async fn cloud_subscribe<R: Runtime>(
 ) -> Result<(), IpcError> {
     access::require_window(window.label(), &["workspace"])?;
     let started = Instant::now();
-    let result = state
-        .cloud
-        .subscribe(&input.expected_session_id)
-        .await
-        .map(|mut events| {
-            let generation = state.streams.next_generation();
-            state
-                .streams
-                .replace(window.label(), StreamKind::Cloud, generation, async move {
-                    while let Some(event) = events.recv().await {
-                        let CloudEvent::Snapshot(snapshot) = event;
-                        let Ok(dto) = CloudSnapshotDto::try_from(snapshot) else {
-                            break;
-                        };
-                        if on_event.send(dto).is_err() {
-                            break;
-                        }
+    let result = async {
+        let mut events = state.cloud.subscribe(&input.expected_session_id).await?;
+        let generation = state.streams.next_generation();
+        let ready = state.streams.replace_ready(
+            window.label(),
+            StreamKind::Cloud,
+            generation,
+            move |ready| async move {
+                let Some(event) = events.recv().await else {
+                    return;
+                };
+                let CloudEvent::Snapshot(snapshot) = event;
+                let Ok(dto) = CloudSnapshotDto::try_from(snapshot) else {
+                    return;
+                };
+                if on_event.send(dto).is_err() {
+                    return;
+                }
+                let _ = ready.send(());
+                while let Some(event) = events.recv().await {
+                    let CloudEvent::Snapshot(snapshot) = event;
+                    let Ok(dto) = CloudSnapshotDto::try_from(snapshot) else {
+                        break;
+                    };
+                    if on_event.send(dto).is_err() {
+                        break;
                     }
-                });
-        })
-        .map_err(|error| IpcError::cloud(error, LIST_OPERATION));
+                }
+            },
+        );
+        ready.await.map_err(|_| DomainError::OutcomeUnknown)?;
+        state.cloud.start_recovery(&input.expected_session_id);
+        Ok(())
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, LIST_OPERATION));
     state.diag_report(LIST_OPERATION, started, &result);
     result
 }

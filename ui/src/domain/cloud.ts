@@ -115,7 +115,14 @@ export interface CloudSnapshot {
   failedCount: number;
   transferredBytes: number;
   totalBytes: number;
+  tarTasks?: TarTaskSnapshot[];
 }
+
+export interface TarPackInput { entryIds: string[]; originFolderId: string | null; fileName: string; expectedSessionId: string; requestId: string; }
+export interface TarPackResult { operationId: string; state: TarTaskState; replayed: boolean; errorCode: string | null; }
+
+export type TarTaskState = "pending" | "running" | "confirmed" | "failed" | "outcome_unknown";
+export interface TarTaskSnapshot { operationId: string; state: TarTaskState; fileName: string | null; originLabel: string | null; errorCode: string | null; }
 
 export interface CloudTarget {
   id: string | null;

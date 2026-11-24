@@ -3,7 +3,7 @@ use std::{future::Future, pin::Pin};
 use mypikpak_domain::{
     cloud::{
         ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        SecretPassword,
+        SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
     },
     error::DomainError,
     session::AccountScope,
@@ -65,6 +65,21 @@ pub enum CloudTaskResult {
 }
 
 pub trait CloudRemote: Send + Sync {
+    fn create_tar_pack<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a TarPackRequest,
+        _operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarPackReceipt> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn get_tar_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarTaskSnapshot> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     fn create_task<'a>(
         &'a self,
         account: &'a AccountScope,

@@ -10,6 +10,8 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_read_clipboard_magnet` | `expectedSessionId` | `{found, grantId, displayHint}`; `found:false` has null fields | `cloud.task.create` |
 | `cloud_precheck_links` | `lines:[{index,text}]`, `torrents:[{index,grantId}]` | `LineCheck[]` | `cloud.task.create` |
 | `cloud_create_tasks` | `requestId`, required nullable `targetFolderId`, `lines` | `CloudAdmission[]` | `cloud.task.create` |
+| `cloud_create_tar_pack` | `requestId`, `entryIds`, nullable `originFolderId`, `fileName` | `{operationId, state, replayed, errorCode}` | `cloud.tar.create` |
+| `cloud_get_tar_status` | `operationId` | `{operationId, state, fileName, originLabel, errorCode}` | `cloud.tar.status` |
 | `cloud_reconcile_submission` | `operationId` | `{operationId, outcome, taskId}` | `cloud.task.status` |
 | `cloud_list_tasks` | optional `cursor` | `{tasks, nextCursor, pending}` | `cloud.task.list` |
 | `cloud_subscribe` | `expectedSessionId` + `Channel<CloudSnapshot>` | `()`; first frame is a snapshot | `cloud.task.list` |
@@ -45,6 +47,12 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 Line outcomes are reported in input order and never share a transaction; one failed line does not roll back its siblings. Reusing an operation ID with the same digest replays without any provider call (a confirmed receipt returns its task ID; failed or unresolved rows replay as `outcome_unknown`). A different digest returns `request_conflict`. A provider receipt loss always yields `outcome_unknown`; it is never retried automatically.
 
 `CloudAdmission` is `{index, operationId, taskId:string|null, errorCode:string|null, outcome}` with outcome `confirmed`, `failed`, or `outcome_unknown`.
+
+## Tar packing
+
+`cloud_create_tar_pack` creates a single ledger-backed tar operation. `requestId` is a UUID v4; the same request and intent replays its original `operationId` without a second provider submission. `fileName` is normalized by the host (including a missing `.tar` suffix) before it is persisted. The operation is initially `pending`; a successful submission does not mean the archive is complete.
+
+`cloud_get_tar_status` accepts only the original operation ID for the active account. It reads status without resubmitting and returns one of `pending`, `running`, `confirmed`, `failed`, or `outcome_unknown`. Provider names and labels are sanitized before crossing IPC; error codes are limited to `tar_rejected` and `tar_pack_failed`.
 
 ## Reconciliation
 

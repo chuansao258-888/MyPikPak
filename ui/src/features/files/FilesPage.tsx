@@ -5,6 +5,7 @@ import { DriveDetails, type DetailResult } from "./DriveDetails";
 import { DriveMenu } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
 import { NameDialog } from "./NameDialog";
+import { TarPackDialog } from "./TarPackDialog";
 import {
   BatchConfirmDialog,
   type BatchConfirmItem,
@@ -49,6 +50,7 @@ import type {
   FilesState,
   RequestScope,
 } from "./types";
+import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
 
 const systemNow = () => new Date();
 
@@ -86,6 +88,11 @@ export interface FilesPageProps {
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
+  tarTasks?: TarTaskSnapshot[];
+  createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
+  getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
+  onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
+  onRemoveTarTask?: (operationId: string) => void;
 }
 
 type BatchKind = "move" | "copy" | "trash" | "star" | "name";
@@ -133,6 +140,7 @@ export function FilesPage({
   onOpenArchive,
   navigateRequest,
   onNavigateConsumed,
+  tarTasks = [], createTarPack, getTarStatus, onTarStatusResolved, onRemoveTarTask,
 }: FilesPageProps) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
@@ -162,6 +170,8 @@ export function FilesPage({
   const nameInFlight = useRef(false);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameSuggestion, setNameSuggestion] = useState<string | null>(null);
+  const [tarDialog, setTarDialog] = useState<{ entryIds: string[]; originFolderId: string | null; origin: HTMLElement | null } | null>(null);
+  const [tarBusy, setTarBusy] = useState(false);
   const [picker, setPicker] = useState<{ mode: "move" | "copy"; ids: string[]; origin: HTMLElement | null } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
@@ -200,6 +210,19 @@ export function FilesPage({
   const showToast = useCallback((message: string, icon: "check" | "alert" = "check", action?: { label: string; onClick: () => void }) => {
     onPublishFeedback?.(message, icon, action);
   }, [onPublishFeedback]);
+  const [reconcilingTarIds, setReconcilingTarIds] = useState<Set<string>>(() => new Set());
+  const [localTarOverrides, setLocalTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
+  useEffect(() => {
+    setReconcilingTarIds(new Set());
+    setLocalTarOverrides({});
+  }, [sessionId]);
+  const visibleTarTasks = useMemo(
+    () => tarTasks.map((task) => {
+      const override = localTarOverrides[task.operationId];
+      return override && override.operationId === task.operationId ? override : task;
+    }),
+    [tarTasks, localTarOverrides],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -411,6 +434,35 @@ export function FilesPage({
     [sessionId, showToast],
   );
 
+  const reconcileTarTask = useCallback(
+    async (operationId: string) => {
+      if (!getTarStatus || reconcilingTarIds.has(operationId)) return;
+      setReconcilingTarIds((previous) => new Set(previous).add(operationId));
+      try {
+        const snapshot = await getTarStatus({ operationId, expectedSessionId: sessionId });
+        if (!mountedRef.current || snapshot.operationId !== operationId) return;
+        if (onTarStatusResolved) {
+          onTarStatusResolved(operationId, snapshot);
+        } else {
+          setLocalTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
+        }
+      } catch (error) {
+        if (!mountedRef.current) return;
+        handleWriteError(error);
+      } finally {
+        if (mountedRef.current) {
+          setReconcilingTarIds((previous) => {
+            if (!previous.has(operationId)) return previous;
+            const next = new Set(previous);
+            next.delete(operationId);
+            return next;
+          });
+        }
+      }
+    },
+    [getTarStatus, handleWriteError, onTarStatusResolved, reconcilingTarIds, sessionId],
+  );
+
   const runBatch = useCallback(
     (kind: BatchKind, entryIds: string[], targetFolderId: string | null, starred: boolean, previous?: BatchPanelState) => {
       const currentParentId = stateRef.current.parentId;
@@ -524,6 +576,25 @@ export function FilesPage({
         : { mode, origin },
     );
   }, []);
+
+  const openTarDialog = useCallback((origin: HTMLElement | null) => {
+    if (!createTarPack) return;
+    const current = stateRef.current;
+    const entryIds = [...current.selectedIds];
+    if (entryIds.length) setTarDialog({ entryIds, originFolderId: current.parentId, origin });
+  }, [createTarPack]);
+  const submitTar = useCallback(async (fileName: string) => {
+    const request = tarDialog;
+    if (!request || !createTarPack || tarBusy) return;
+    setTarBusy(true);
+    try {
+      await createTarPack({ ...request, fileName, expectedSessionId: sessionId, requestId: newRequestId() });
+      if (mountedRef.current) setTarDialog(null);
+    } catch (error) {
+      handleWriteError(error);
+      if (mountedRef.current) setTarDialog(null);
+    } finally { if (mountedRef.current) setTarBusy(false); }
+  }, [createTarPack, handleWriteError, sessionId, tarBusy, tarDialog]);
 
   const submitName = useCallback(async (name: string) => {
     if (!nameDialog || nameInFlight.current) return;
@@ -741,7 +812,7 @@ export function FilesPage({
     drivePort.createFolder || drivePort.renameEntry || drivePort.setStarred
     || drivePort.moveEntries || drivePort.copyEntries || moveToTrash || onShare,
   );
-  const selectionBarOpen = Boolean(state.selectedIds.length > 0 && (onShare || onDownload || drivePort.setStarred || moveToTrash
+  const selectionBarOpen = Boolean(state.selectedIds.length > 0 && (onShare || onDownload || createTarPack || drivePort.setStarred || moveToTrash
         || (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries))
         || (state.selectedIds.length === 1 && (drivePort.getEntry || drivePort.renameEntry))));
   const confirmTitle =
@@ -954,6 +1025,8 @@ export function FilesPage({
               <Icon name="download" />
             </Button>
           ) : null}
+          {createTarPack ? <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.tarPack}
+            title={zhCN.files.tarPack} onClick={(event) => openTarDialog(event.currentTarget)}><Icon name="archive" /></Button> : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
             <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.moveTo}
               title={zhCN.files.moveTo} onClick={(event) => openPicker("move", event.currentTarget)}>
@@ -980,6 +1053,17 @@ export function FilesPage({
             </Button>
           ) : null}
       </div>
+      {visibleTarTasks.length > 0 ? <section className="mp-cloud-pending mp-glass-panel mp-tar-tasks" aria-label={zhCN.files.tarTaskTitle}>
+        <header><h2>{zhCN.files.tarTaskTitle}</h2></header><ul>
+          {visibleTarTasks.map((task) => <li key={task.operationId} className="mp-cloud-pending-row" data-state={task.state}>
+            <span className="mp-cloud-pending-name">{task.fileName ?? zhCN.files.tarTaskFallback}</span>
+            <small>{task.state === "confirmed" ? zhCN.files.tarCompleted : task.state === "failed" ? zhCN.files.tarFailed : task.state === "outcome_unknown" ? zhCN.files.tarUnknown : zhCN.files.tarRunning}</small>
+            {(task.state === "pending" || task.state === "running") ? <span className="mp-progress mp-progress--indeterminate" role="progressbar" aria-label={zhCN.files.tarRunning}><span className="mp-progress-fill" /></span> : null}
+            {task.state === "outcome_unknown" && getTarStatus ? <Button size="sm" variant="secondary" disabled={reconcilingTarIds.has(task.operationId)} onClick={() => { void reconcileTarTask(task.operationId); }}>{zhCN.files.reconcileLabel}</Button> : null}
+            {(task.state === "failed" || task.state === "outcome_unknown") && onRemoveTarTask ? <Button size="sm" variant="secondary" onClick={() => onRemoveTarTask(task.operationId)}>{zhCN.files.removeItemLabel}</Button> : null}
+          </li>)}
+        </ul>
+      </section> : null}
       {openContext ? (
         <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor}
           position={{
@@ -1096,6 +1180,8 @@ export function FilesPage({
         onClose={() => setNameDialog(null)}
         onSubmit={submitName}
       />
+      <TarPackDialog open={tarDialog !== null} busy={tarBusy} originElement={tarDialog?.origin ?? null}
+        onClose={() => setTarDialog(null)} onSubmit={submitTar} />
 
       {drivePort.listFolders ? (
         <FolderPickerDialog

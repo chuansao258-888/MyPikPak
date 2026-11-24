@@ -7,6 +7,7 @@ import {
   type SessionSnapshot,
 } from "../features/login";
 import { FilesPage, type BatchItemResult, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
+import type { TarTaskSnapshot } from "../domain/cloud";
 import {
   DownloadConfirmDialog,
   TransfersPage,
@@ -141,7 +142,7 @@ export function App({
   const [retryingLogout, setRetryingLogout] = useState(false);
   const [toastSession, setToastSession] = useState<string | null>(null);
   const [appAnnouncement, setAppAnnouncement] = useState<{ key: number; text: string } | null>(null);
-  const [appToast, setAppToast] = useState<{ key: number; message: string; icon: IconName; action?: { label: string; onClick: () => void } } | null>(null);
+  const [appToast, setAppToast] = useState<{ key: number; message: string; icon: IconName; action?: { label: string; onClick: () => void }; onDone?: () => void } | null>(null);
   const appToastSeq = useRef(0);
   const appAnnounceSeq = useRef(0);
   const announceApp = useCallback((text: string) => {
@@ -208,6 +209,10 @@ export function App({
     ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId]);
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
   const cloudSnapshot = useCloudSnapshot(canListCloud ? cloudPort : undefined, sessionId ?? null);
+  const [dismissedTarIds, setDismissedTarIds] = useState<Set<string>>(() => new Set());
+  const [tarOverrides, setTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
+  const completedTarIds = useRef<Set<string>>(new Set());
+
 
   useEffect(() => {
     uploadPending.current = null;
@@ -624,11 +629,31 @@ export function App({
     trashUndoRef.current = null;
     setTrashUndo(null);
   }, []);
-  const publishFeedback = useCallback((message: string, icon: IconName = "check", action?: { label: string; onClick: () => void }) => {
+  const publishFeedback = useCallback((message: string, icon: IconName = "check", action?: { label: string; onClick: () => void }, onDone?: () => void) => {
     trashUndoRef.current = null;
     setTrashUndo(null);
-    setAppToast({ key: ++appToastSeq.current, message, icon, action });
+    setAppToast({ key: ++appToastSeq.current, message, icon, action, onDone });
   }, []);
+  const mergedTarTasks = useMemo(
+    () => (cloudSnapshot.snapshot?.tarTasks ?? []).map((task) => {
+      const override = tarOverrides[task.operationId];
+      return override && override.operationId === task.operationId ? override : task;
+    }),
+    [cloudSnapshot.snapshot?.tarTasks, tarOverrides],
+  );
+  useEffect(() => {
+    if (!sessionId) return;
+    for (const task of mergedTarTasks) {
+      if (task.state !== "confirmed" || completedTarIds.current.has(task.operationId)) continue;
+      completedTarIds.current.add(task.operationId);
+      const dismiss = () => setDismissedTarIds((previous) => new Set(previous).add(task.operationId));
+      publishFeedback(zhCN.files.tarCompleted, "check", { label: zhCN.files.viewAction, onClick: () => {
+        dismiss();
+        setContentRevision((value) => value + 1);
+      } }, dismiss);
+    }
+  }, [mergedTarTasks, publishFeedback, sessionId]);
+  useEffect(() => { completedTarIds.current = new Set(); setDismissedTarIds(new Set()); setTarOverrides({}); }, [sessionId]);
   const handleTrashSucceeded = useCallback((entryIds: string[], options: { toast: boolean }) => {
     const expected = activeSessionIdRef.current;
     if (!expected || entryIds.length === 0) return;
@@ -983,6 +1008,14 @@ export function App({
             onOpenArchive={archivePort ? handleOpenArchive : undefined}
             navigateRequest={filesNavigate}
             onNavigateConsumed={() => setFilesNavigate(null)}
+            tarTasks={mergedTarTasks.filter((task) => !dismissedTarIds.has(task.operationId))}
+            createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud ? cloudPort.createTarPack : undefined}
+            getTarStatus={cloudPort?.getTarStatus}
+            onTarStatusResolved={(operationId, snapshot) => {
+              if (snapshot.operationId !== operationId) return;
+              setTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
+            }}
+            onRemoveTarTask={(operationId) => setDismissedTarIds((previous) => new Set(previous).add(operationId))}
           />
           {activePage === "files" && downloadRequest && transferPort ? (
             <DownloadConfirmDialog
@@ -1137,7 +1170,7 @@ export function App({
           action={{ label: zhCN.files.undoAction, onClick: () => { void handleUndoTrash(); } }}
           onDone={clearTrashUndo} />
       ) : null}
-      {appToast ? <Toast key={appToast.key} message={appToast.message} icon={appToast.icon} action={appToast.action} onDone={() => setAppToast(null)} /> : null}
+      {appToast ? <Toast key={appToast.key} message={appToast.message} icon={appToast.icon} action={appToast.action} onDone={() => { appToast.onDone?.(); setAppToast(null); }} /> : null}
       {showBubble ? (
         <FloatingBubble
           key={`${session.sessionId}:bubble`}

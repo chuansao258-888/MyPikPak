@@ -56,6 +56,36 @@ pub struct CloudTaskRecord {
     pub error_code: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TarPackRequest {
+    pub entry_ids: Vec<String>,
+    pub origin_folder_id: Option<String>,
+    pub file_name: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TarTaskState {
+    Pending,
+    Running,
+    Confirmed,
+    Failed,
+    OutcomeUnknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TarTaskSnapshot {
+    pub operation_id: OperationId,
+    pub state: TarTaskState,
+    pub file_name: Option<String>,
+    pub origin_label: Option<String>,
+    pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TarPackReceipt {
+    pub remote_task_id: Option<String>,
+}
+
 /// An entry inside an archive; `path` is always relative and normalized.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArchiveEntry {

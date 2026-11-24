@@ -14,7 +14,7 @@ use mypikpak_core::{
     cloud::{
         ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
         CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
-        CLOUD_STATUS_OPERATION, CloudService,
+        CLOUD_STATUS_OPERATION, CloudService, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
         ports::{ArchiveRemote, CloudClock, CloudFuture, CloudRemote},
     },
     drive::{
@@ -130,6 +130,38 @@ impl WindowStreams {
                     true
                 }
             });
+    }
+
+    pub fn replace_ready<F, Fut>(
+        &self,
+        label: &str,
+        kind: StreamKind,
+        generation: u64,
+        forward: F,
+    ) -> tokio::sync::oneshot::Receiver<()>
+    where
+        F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let key = (label.to_owned(), kind);
+        let finished_key = key.clone();
+        let slots = self.slots.clone();
+        let (ready, wait) = tokio::sync::oneshot::channel();
+        let mut registered = self.slots.lock().unwrap();
+        let handle = tauri::async_runtime::spawn(async move {
+            forward(ready).await;
+            let mut slots = slots.lock().unwrap();
+            if slots
+                .get(&finished_key)
+                .is_some_and(|(id, _)| *id == generation)
+            {
+                slots.remove(&finished_key);
+            }
+        });
+        if let Some((_, old)) = registered.insert(key, (generation, handle)) {
+            old.abort();
+        }
+        wait
     }
 }
 
@@ -426,6 +458,12 @@ impl AppState {
                 (CLOUD_LIST_OPERATION, AdapterKind::Fake),
                 (CLOUD_STATUS_OPERATION, AdapterKind::Fake),
                 (CLOUD_REMOVE_OPERATION, AdapterKind::Fake),
+            ]);
+        }
+        if cloud.is_some() && transfers.ledger.is_some() {
+            wired.extend([
+                (TAR_CREATE_OPERATION, AdapterKind::Fake),
+                (TAR_STATUS_OPERATION, AdapterKind::Fake),
             ]);
         }
         if archive.is_some() {

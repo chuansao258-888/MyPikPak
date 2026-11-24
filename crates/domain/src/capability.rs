@@ -18,7 +18,7 @@ catalog_enum!(CapabilityFamily {
     Auth => "PK-AUTH", Account => "PK-ACCOUNT", Drive => "PK-DRIVE",
     Trash => "PK-TRASH", Search => "PK-SEARCH", Download => "PK-DOWN",
     Upload => "PK-UP", Share => "PK-SHARE", Cloud => "PK-CLOUD",
-    Archive => "PK-ARCHIVE", Media => "PK-MEDIA", Desktop => "PK-DESKTOP",
+    Archive => "PK-ARCHIVE", Tar => "PK-TAR", Media => "PK-MEDIA", Desktop => "PK-DESKTOP",
 });
 catalog_enum!(Surface {
     Http => "HTTP", Cli => "CLI", Webdav => "WEBDAV", Local => "LOCAL", Undecided => "UNDECIDED",
@@ -34,7 +34,7 @@ catalog_enum!(Status {
 });
 catalog_enum!(Module {
     M1 => "M1", M2 => "M2", M3 => "M3", M4 => "M4", M5 => "M5", M6 => "M6",
-    M7 => "M7", M8 => "M8",
+    M5c => "M5c", M7 => "M7", M8 => "M8",
 });
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]

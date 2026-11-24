@@ -7,6 +7,7 @@ import type {
   LineCheck,
   LineStatus,
 } from "../src/features/cloud-downloads";
+import type { TarTaskSnapshot } from "../src/domain/cloud";
 import tasksFixture from "../../specs/fixtures/cloud/tasks.tsv?raw";
 
 interface FixtureTask {
@@ -50,6 +51,7 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
   let tasks: CloudTask[] = [];
   let pending: { operationId: string; lineIndex: number }[] = [];
   let clipboardReads = 0;
+  let tarTasks: TarTaskSnapshot[] = [];
   const subscribers = new Set<(snapshot: CloudSnapshot) => void>();
 
   const activate = (expectedSessionId: string) => {
@@ -60,6 +62,7 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
     sequence = 0;
     polling = true;
     pending = [];
+    tarTasks = [];
     tasks = fixtureTasks.filter((task) => task.account === account).map((task) => ({
       taskId: task.taskId,
       kind: task.kind,
@@ -92,6 +95,7 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
       failedCount: tasks.filter((task) => task.state === "failed").length,
       transferredBytes,
       totalBytes,
+      tarTasks,
     };
   };
 
@@ -111,6 +115,21 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
   };
 
   return {
+    async createTarPack({ expectedSessionId, fileName }) {
+      activate(expectedSessionId);
+      const operationId = `preview-tar-${++sequence}`;
+      const failed = fileName.includes("失败");
+      tarTasks = [{ operationId, state: failed ? "failed" : "running", fileName, originLabel: null,
+        errorCode: failed ? "tar_pack_failed" : null }, ...tarTasks];
+      emit();
+      if (!failed) window.setTimeout(() => { tarTasks = tarTasks.map((task) => task.operationId === operationId
+        ? { ...task, state: "confirmed" } : task); emit(); }, 250);
+      return { operationId, state: failed ? "failed" : "pending", replayed: false, errorCode: failed ? "tar_pack_failed" : null };
+    },
+    async getTarStatus({ expectedSessionId, operationId }) {
+      activate(expectedSessionId);
+      return tarTasks.find((task) => task.operationId === operationId) ?? { operationId, state: "outcome_unknown", fileName: null, originLabel: null, errorCode: null };
+    },
     async pickTorrent() {
       return { cancelled: false, grantId: "preview-torrent-grant", displayName: "示例种子.torrent" };
     },

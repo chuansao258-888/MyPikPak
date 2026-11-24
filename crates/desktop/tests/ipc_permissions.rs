@@ -3118,7 +3118,12 @@ mod transfers {
 mod cloud_archive {
     use std::path::Path;
 
-    use mypikpak_core::cloud::ports::{ArchiveRemote, CloudRemote};
+    use mypikpak_core::{
+        cloud::ports::{ArchiveRemote, CloudRemote},
+        ledger::{
+            IssueOutcome, OperationKind, Submission, SubmissionStatus, ports::SubmissionLedgerStore,
+        },
+    };
     use mypikpak_desktop::{
         platform::{
             clock::MonotonicClock,
@@ -3126,6 +3131,10 @@ mod cloud_archive {
             transfer_fs::DisabledFs,
         },
         wiring::TransferAssembly,
+    };
+    use mypikpak_domain::{
+        cloud::{TarTaskSnapshot, TarTaskState},
+        transfers::OperationId,
     };
     use mypikpak_provider_fake::{
         cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
@@ -3180,6 +3189,34 @@ mod cloud_archive {
             .build(tauri::generate_context!())
             .unwrap();
         (app, frames, fake_cloud, fake_archive)
+    }
+
+    fn restarted_desktop_app(data_dir: &Path, cloud: Arc<FakeCloud>) -> tauri::App<MockRuntime> {
+        let store =
+            Arc::new(SqliteTransferStore::open(&data_dir.join("mypikpak.sqlite3")).unwrap());
+        let state = AppState::with_cloud_services(
+            "cold-start-desktop".into(),
+            Arc::new(FakeAuth::default()),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            Arc::new(FakeDrive::new(DriveScenario::Normal)),
+            TransferAssembly {
+                remote: None,
+                store: Some(store.clone()),
+                ledger: Some(store),
+                fs: Arc::new(DisabledFs),
+                clock: Arc::new(MonotonicClock::new()),
+                picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+                default_directory: None,
+            },
+            Some(cloud),
+            None,
+        )
+        .unwrap();
+        mock_builder()
+            .manage(state)
+            .invoke_handler(export::builder().invoke_handler())
+            .build(tauri::generate_context!())
+            .unwrap()
     }
 
     async fn session(workspace: &Window) -> Value {
@@ -3695,6 +3732,9 @@ mod cloud_archive {
             )
             .await
             .unwrap();
+            let (label, _, boot) = frame(&mut frames, 90).await;
+            assert_eq!(label, "workspace");
+            assert_eq!(boot["sessionId"], sid);
             let (label, _, first) = frame(&mut frames, 90).await;
             assert_eq!(label, "workspace");
             assert_eq!(first["sessionId"], sid);
@@ -3736,6 +3776,121 @@ mod cloud_archive {
                 "session_changed"
             );
             assert_eq!(cloud.counters().1, 1);
+        });
+    }
+
+    #[test]
+    fn cloud_subscribe_returns_with_first_frame_when_refresh_fails() {
+        scenario(async {
+            let sandbox = tempfile::tempdir().unwrap();
+            let (app, mut frames, _cloud, _archive) = app_in(
+                sandbox.path(),
+                Some(CloudScenario::ListDuplicateToken),
+                None,
+            );
+            let workspace = window(&app, "workspace");
+            let sid = session(&workspace).await;
+            tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                invoke(
+                    &workspace,
+                    "cloud_subscribe",
+                    json!({"input": {"expectedSessionId": sid}, "onEvent": channel(92)}),
+                ),
+            )
+            .await
+            .expect("cloud_subscribe must return without hanging when refresh fails")
+            .unwrap();
+            let (label, _, first) = frame(&mut frames, 92).await;
+            assert_eq!(label, "workspace");
+            assert_eq!(first["sessionId"], sid);
+        });
+    }
+
+    #[test]
+    fn tar_cold_start_uses_runtime_database_and_original_operation_without_resubmission() {
+        scenario(async {
+            let sandbox = tempfile::tempdir().unwrap();
+            let data_dir = sandbox.path().canonicalize().unwrap();
+            // This is the debug runtime override consumed by wiring::setup.
+            // The headless desktop harness uses the same absolute directory
+            // and runtime filename, while app_in above deliberately retains
+            // its own store.sqlite fixture filename.
+            unsafe { std::env::set_var("MYPIKPAK_FAKE_DATA_DIR", &data_dir) };
+            let runtime_database = data_dir.join("mypikpak.sqlite3");
+            let operation_id = OperationId("tar-cold-start-operation".into());
+            let seeded = SqliteTransferStore::open(&runtime_database).unwrap();
+            assert_eq!(
+                seeded
+                    .issue_operation(&Submission {
+                        account: "synthetic-a".into(),
+                        operation_id: operation_id.clone(),
+                        kind: OperationKind::Cloud,
+                        request_id: "tar-cold-start-request".into(),
+                        key: "tar:pack".into(),
+                        digest: "tar:fixed-cold-start".into(),
+                        status: SubmissionStatus::Pending,
+                        attempts: 0,
+                        remote_ids: vec![],
+                        extract_id: None,
+                        created_at: 1,
+                        updated_at: 1,
+                    })
+                    .unwrap(),
+                IssueOutcome::Inserted
+            );
+            drop(seeded);
+
+            let cloud = Arc::new(FakeCloud::new(CloudScenario::Normal));
+            cloud.seed_tar_status(TarTaskSnapshot {
+                operation_id: operation_id.clone(),
+                state: TarTaskState::Pending,
+                file_name: Some("cold-start.tar".into()),
+                origin_label: Some("恢复目录".into()),
+                error_code: None,
+            });
+
+            // Construct, drop, and construct a second desktop host against
+            // the same debug runtime directory to model an executable restart.
+            let first = restarted_desktop_app(&data_dir, cloud.clone());
+            drop(first);
+            let restarted = restarted_desktop_app(&data_dir, cloud.clone());
+            let workspace = window(&restarted, "workspace");
+            let sid = session(&workspace).await;
+            let status = invoke(
+                &workspace,
+                "cloud_get_tar_status",
+                json!({"input": {"expectedSessionId": sid, "operationId": operation_id.0}}),
+            )
+            .await
+            .unwrap();
+            assert_eq!(status["operationId"], "tar-cold-start-operation");
+            assert_eq!(status["state"], "running");
+            let (creates, _lists, status_reads, _reconciles, _removes) = cloud.counters();
+            assert_eq!(
+                status_reads, 1,
+                "the first post-restart read is one status call"
+            );
+            assert_eq!(creates, 0, "cold start must not submit a tar again");
+
+            let reopened = SqliteTransferStore::open(&runtime_database).unwrap();
+            assert!(
+                reopened
+                    .get_operation("synthetic-a", &operation_id)
+                    .unwrap()
+                    .is_some()
+            );
+            assert_eq!(
+                reopened
+                    .list_unresolved("synthetic-a", OperationKind::Cloud)
+                    .unwrap()
+                    .into_iter()
+                    .filter(|row| row.key == "tar:pack")
+                    .count(),
+                1,
+                "the restart must not add ledger rows"
+            );
+            unsafe { std::env::remove_var("MYPIKPAK_FAKE_DATA_DIR") };
         });
     }
 }

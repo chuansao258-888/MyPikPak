@@ -99,6 +99,15 @@ fn issue_ledger(conn: &Connection, value: &Submission) -> Result<IssueOutcome, S
             IssueOutcome::Conflict
         });
     }
+    // Cloud tar uses a fixed key.  A request id must never cross the tar/non-tar
+    // namespace, while existing multi-line cloud submissions retain their keys.
+    if value.kind == OperationKind::Cloud {
+        let wants_tar = value.key.starts_with("tar:");
+        let mixed: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM cloud_operation_ledger WHERE account_scope=?1 AND kind='cloud' AND request_id=?2 AND ((operation_key LIKE 'tar:%') <> ?3))", params![value.account, value.request_id, wants_tar], |row| row.get(0)).map_err(|_| StorageError::Failed)?;
+        if mixed {
+            return Ok(IssueOutcome::Conflict);
+        }
+    }
     let existing = conn
         .query_row(
             &format!(

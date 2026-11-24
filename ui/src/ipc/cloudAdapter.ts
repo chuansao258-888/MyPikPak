@@ -46,6 +46,7 @@ function toSnapshot(dto: CloudSnapshotDto): CloudSnapshot {
     failedCount: dto.failedCount,
     transferredBytes: dto.transferredBytes,
     totalBytes: dto.totalBytes,
+    tarTasks: (dto as CloudSnapshotDto & { tarTasks?: { operationId: string; state: "pending" | "running" | "confirmed" | "failed" | "outcome_unknown"; fileName?: string | null; originLabel?: string | null; errorCode?: string | null }[] }).tarTasks?.map((task) => ({ operationId: task.operationId, state: task.state, fileName: task.fileName ?? null, originLabel: task.originLabel ?? null, errorCode: task.errorCode ?? null })) ?? [],
   };
 }
 
@@ -77,6 +78,8 @@ export interface CloudAdapter {
   canListCloud: boolean;
   canReconcileCloud: boolean;
   canRemoveCloud: boolean;
+  canCreateTar: boolean;
+  canReadTar: boolean;
 }
 
 export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAdapter {
@@ -86,8 +89,10 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
   const canListCloud = enabled("cloud.task.list");
   const canReconcileCloud = enabled("cloud.task.status");
   const canRemoveCloud = enabled("cloud.task.remove");
+  const canCreateTar = enabled("cloud.tar.create");
+  const canReadTar = enabled("cloud.tar.status");
   if (!canCreateCloud && !canListCloud) {
-    return { canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud };
+    return { canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar };
   }
 
   const cloudPort: CloudPort = {
@@ -118,6 +123,8 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         outcome: item.outcome,
       })),
     ),
+    createTarPack: canCreateTar ? (input) => callIpc(() => commands.cloudCreateTarPack(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, replayed: dto.replayed, errorCode: dto.errorCode ?? null })) : undefined,
+    getTarStatus: canReadTar ? (input) => callIpc(() => commands.cloudGetTarStatus(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, fileName: dto.fileName ?? null, originLabel: dto.originLabel ?? null, errorCode: dto.errorCode ?? null })) : undefined,
 
     reconcileSubmission: (input) => callIpc(() => commands.cloudReconcileSubmission(input)).then(
       (dto) => ({
@@ -155,5 +162,5 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
     ),
   };
 
-  return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud };
+  return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar };
 }

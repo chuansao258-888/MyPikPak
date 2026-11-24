@@ -34,6 +34,8 @@ export interface CloudTorrentInput {
 }
 
 export interface CloudPort {
+  createTarPack?(input: import("../../domain/cloud").TarPackInput): Promise<import("../../domain/cloud").TarPackResult>;
+  getTarStatus?(input: { operationId: string; expectedSessionId: string }): Promise<import("../../domain/cloud").TarTaskSnapshot>;
   pickTorrent(input: { expectedSessionId: string }): Promise<TorrentPick>;
   precheck(input: {
     expectedSessionId: string;

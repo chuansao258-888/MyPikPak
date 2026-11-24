@@ -50,6 +50,8 @@ fn main() {
             "cloud_read_clipboard_magnet",
             "cloud_precheck_links",
             "cloud_create_tasks",
+            "cloud_create_tar_pack",
+            "cloud_get_tar_status",
             "cloud_reconcile_submission",
             "cloud_list_tasks",
             "cloud_subscribe",
