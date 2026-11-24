@@ -36,13 +36,19 @@ test("UI-R50-R52 animate filter and sort surfaces without moving the content col
     return {
       gutter: getComputedStyle(scroller, "::-webkit-scrollbar").width,
       thumb: getComputedStyle(scroller, "::-webkit-scrollbar-thumb").borderLeftWidth,
-      contentLeft: scrollBox.left,
+      gap: parseFloat(getComputedStyle(scroller).paddingRight)
+        + parseFloat(getComputedStyle(scroller, "::-webkit-scrollbar-thumb").borderLeftWidth),
+      bleed: optionBox.left - scrollBox.left,
+      contentLeft: scrollBox.left + parseFloat(getComputedStyle(scroller).paddingLeft),
       chipLeft: chipBox.left,
       optionLeft: optionBox.left,
     };
   });
-  expect(metrics.gutter).toBe("20px");
-  expect(metrics.thumb).toBe("10px");
+  // UI-R52/R53: 10px track (6px thumb) after a 10px gap; the scroller bleeds 12px past the column so
+  // selected-card rings and shadows are not clipped.
+  expect(metrics.gutter).toBe("10px");
+  expect(metrics.gap).toBe(10);
+  expect(metrics.bleed).toBeGreaterThanOrEqual(12);
   expect(Math.abs(metrics.contentLeft - metrics.chipLeft)).toBeLessThanOrEqual(1);
   expect(Math.abs(metrics.chipLeft - metrics.optionLeft)).toBeLessThanOrEqual(1);
 });

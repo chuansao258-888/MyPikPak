@@ -204,7 +204,10 @@ a:focus-visible,
 .mp-shell {
   --shell-right: 46px;
   --content-top: 13px;
-  --content-scrollbar: 20px;
+  --content-scrollbar: 10px;
+  --content-scrollbar-gap: 10px;
+  /* Room for card selection rings/shadows at the column's left and right edges. */
+  --content-bleed: 12px;
   --toolbar-inset: 20px;
 
   position: relative;
@@ -416,8 +419,12 @@ a:focus-visible,
   overflow-y: auto;
   overflow-x: hidden;
   padding-top: var(--content-top);
-  /* Reserve the scrollbar outside the shared toolbar and content column. */
-  margin-right: calc(-1 * var(--content-scrollbar));
+  /* Reserve the scrollbar (and its gap) outside the shared toolbar and content column, and let the
+     scroller bleed past the column so selected-card rings and shadows are not clipped (UI-R53). */
+  padding-left: var(--content-bleed);
+  padding-right: var(--content-scrollbar-gap);
+  margin-left: calc(-1 * var(--content-bleed));
+  margin-right: calc(-1 * (var(--content-scrollbar) + var(--content-scrollbar-gap)));
   scrollbar-gutter: stable;
 }
 
@@ -427,7 +434,6 @@ a:focus-visible,
 
 .mp-content-scroll::-webkit-scrollbar-thumb {
   background: rgb(26 26 26 / 30%);
-  border-left: 10px solid transparent;
   border-right: 4px solid transparent;
   border-radius: 3px;
   background-clip: padding-box;
