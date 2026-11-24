@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
@@ -20,17 +20,21 @@ export interface FileCardProps {
   selected: boolean;
   metaText: string;
   starredLabel: string;
+  ariaPosInSet?: number;
+  ariaSetSize?: number;
   onSelect: (entryId: string, additive: boolean) => void;
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
   itemRef?: (el: HTMLElement | null) => void;
 }
 
-export function FileCard({
+export const FileCard = memo(function FileCard({
   entry,
   selected,
   metaText,
   starredLabel,
+  ariaPosInSet,
+  ariaSetSize,
   onSelect,
   onOpen,
   onArrowNav,
@@ -64,6 +68,8 @@ export function FileCard({
       role="option"
       tabIndex={0}
       aria-selected={selected}
+      aria-posinset={ariaPosInSet}
+      aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className="mp-file-card"
       onClick={handleClick}
@@ -85,4 +91,4 @@ export function FileCard({
       <p className="mp-file-card-meta">{metaText}</p>
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import type { DriveListInput, DriveListOutput, DrivePort } from "../src/features/files";
+import type { DriveEntry, DriveListInput, DriveListOutput, DrivePort } from "../src/features/files";
 import type { SessionPort, SessionStartCallbacks } from "../src/features/login";
 import type { TransferEvent, TransferPort, TransferTask } from "../src/features/transfers";
 import type { UploadAdmission, UploadCandidate, UploadPort } from "../src/features/uploads";
@@ -36,7 +36,8 @@ export type PreviewScenarioId =
   | "m5a-uploads"
   | "m5a-upload-recovery"
   | "m5b"
-  | "m5c-tar";
+  | "m5c-tar"
+  | "large-folder";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -213,6 +214,26 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       if (options.scenario === "m4-create-load-fail" && input.parentId?.startsWith("preview-new-") && !newDirectoryFailed) {
         newDirectoryFailed = true;
         throw { code: "network_failed", messageKey: "drive.load_failed", retry: "manual" };
+      }
+      if (options.scenario === "large-folder" && input.parentId === null) {
+        const categories = ["folder", "video", "image", "doc", "audio", "archive", "other"] as const;
+        const syntheticItems: DriveEntry[] = Array.from({ length: 1000 }, (_, index) => {
+          const category = categories[index % categories.length]!;
+          const isFolder = category === "folder";
+          return {
+            id: `large-item-${index}`,
+            name: `${isFolder ? "合成目录" : "合成文件"}-${String(index + 1).padStart(4, "0")}${isFolder ? "" : ".mp4"}`,
+            kind: isFolder ? "folder" : "file",
+            category,
+            sizeBytes: isFolder ? null : 1024 * 1024 * ((index % 50) + 1),
+            modifiedAt: "2026-11-22T18:12:00+08:00",
+            starred: index % 17 === 0,
+          };
+        });
+        return {
+          items: syntheticItems,
+          nextCursor: null,
+        };
       }
       const entries = directoryEntries(account, input, Boolean(options.geometry), records);
       if (!entries) throw notFound;

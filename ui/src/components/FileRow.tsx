@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import type { CollectionEntry } from "./FileCard";
 
@@ -6,6 +6,8 @@ export interface FileRowProps {
   entry: CollectionEntry;
   selected: boolean;
   starredLabel: string;
+  ariaPosInSet?: number;
+  ariaSetSize?: number;
   onSelect: (entryId: string, additive: boolean) => void;
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
@@ -18,10 +20,12 @@ export interface FileRowProps {
  * Shared FileRow (DESIGN-UI-07 rule 5 & DEC-050: Name / Size / Modified, top inset separator,
  * no FX-02 pointer specular on frequent list items).
  */
-export function FileRow({
+export const FileRow = memo(function FileRow({
   entry,
   selected,
   starredLabel,
+  ariaPosInSet,
+  ariaSetSize,
   onSelect,
   onOpen,
   onArrowNav,
@@ -55,6 +59,8 @@ export function FileRow({
       role="option"
       tabIndex={0}
       aria-selected={selected}
+      aria-posinset={ariaPosInSet}
+      aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className={actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}
       onClick={handleClick}
@@ -91,4 +97,4 @@ export function FileRow({
       ) : null}
     </div>
   );
-}
+});

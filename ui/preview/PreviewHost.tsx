@@ -36,6 +36,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m5a-upload-recovery",
   "m5b",
   "m5c-tar",
+  "large-folder",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -216,6 +217,7 @@ export function PreviewHost() {
               <option value="m5a-upload-recovery">上传失败恢复与核对</option>
               <option value="m5b">云下载 / 解压预览 / 悬浮球</option>
               <option value="m5c-tar">打包为 tar</option>
+              <option value="large-folder">大目录（1000 项）</option>
             </select>
           </label>
           <label className="mp-preview-toggle">
