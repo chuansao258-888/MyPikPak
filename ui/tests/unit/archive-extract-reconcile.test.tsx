@@ -85,3 +85,24 @@ it("shows remote wrong-password failures without re-submitting", async () => {
   await user.click(within(panel).getByRole("button", { name: "核对状态" }));
   expect(startExtract).toHaveBeenCalledTimes(1);
 });
+
+it("publishes archive success feedback to the App coordinator when observation stops", async () => {
+  const startExtract = vi.fn().mockResolvedValue({ operationId: "op-7", extractId: "job-7", state: "extracting" });
+  const publishFeedback = vi.fn();
+  const port = basePort({ startExtract, getStatus: vi.fn() });
+  render(
+    <ArchivePreviewPage sessionId={sessionId} archiveFileId="fixture-archive-1" archiveName="配乐参考.zip"
+      port={port} canExtract listFolders={listFolders} onBack={vi.fn()} onOpenFolder={vi.fn()}
+      onSessionChanged={vi.fn()} onPublishFeedback={publishFeedback} />,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  const picker = await screen.findByRole("dialog", { name: "选择解压位置" });
+  await user.click(await within(picker).findByRole("option", { name: "解压输出" }));
+  await user.click(within(picker).getByRole("button", { name: "解压到此处" }));
+  await user.click(await screen.findByRole("button", { name: "确认解压" }));
+  const progress = await screen.findByRole("region", { name: "解压进度" });
+  await user.click(within(progress).getByRole("button", { name: "停止观察" }));
+  expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已停止观察，解压仍在云端继续。", "pause");
+  expect(screen.queryByText("已停止观察，解压仍在云端继续。")).toBeNull();
+});

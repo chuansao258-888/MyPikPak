@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ExternalSharePage } from "../../src/features/shares";
 import type { ResolveShare } from "../../src/features/shares/types";
@@ -37,3 +37,19 @@ for (const [reason, title] of [["expired", "分享已过期"], ["revoked", "分�
     expect(save).not.toHaveBeenCalled();
   });
 }
+
+it("publishes external-save success with a 查看 action instead of owning a page-local toast", async () => {
+  const save = vi.fn(async () => ({
+    results: [{ entryId: "a", name: "文件 A", outcome: "succeeded" as const }], savedCount: 1, targetPathLabel: "我的云盘",
+  }));
+  const publish = vi.fn();
+  render(<ExternalSharePage shareCode="DEMO-external" sessionId="session" port={sharePort({ resolve: vi.fn(async () => snapshot), save })}
+    listFolders={vi.fn(async () => ({ items: [], nextCursor: null }))} onBack={vi.fn()} onContentRevision={vi.fn()} onPublishFeedback={publish} />);
+  fireEvent.click(await screen.findByRole("button", { name: /文件 A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存到网盘" }));
+  const picker = within(await screen.findByRole("dialog", { name: "保存到网盘" }));
+  fireEvent.click(picker.getByRole("option", { name: "我的云盘" }));
+  fireEvent.click(picker.getByRole("button", { name: "保存到此处" }));
+  await waitFor(() => expect(publish).toHaveBeenCalledExactlyOnceWith("已保存到网盘", expect.objectContaining({ label: "查看" })));
+  expect(document.querySelector(".mp-toast")).toBeNull();
+});

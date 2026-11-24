@@ -9,8 +9,9 @@ import { ShareFeedback, shareError } from "./ShareFeedback";
 import { copyShare, ShareLinkFields } from "./ShareLinkFields";
 import type { SessionChanged, ShareDetail, SharePort, ShareRecord } from "./types";
 
-export function ShareDetailDialog({ id, sessionId, port, now, onClose, onChanged, onRevoke, onSessionChanged }: {
+export function ShareDetailDialog({ id, sessionId, port, now, originElement, onClose, onChanged, onRevoke, onSessionChanged }: {
   id: string; sessionId: string; port: SharePort; now?: () => Date;
+  originElement?: HTMLElement | null;
   onClose: () => void; onChanged: () => void; onRevoke?: (record: ShareRecord) => void;
   onSessionChanged: SessionChanged;
 }) {
@@ -92,7 +93,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, onClose, onChanged
     } catch (failure) { setError(shareError(failure, sessionId, onSessionChanged)); }
   };
   const active = detail?.record.status === "active";
-  return <Dialog open className="mp-share-dialog mp-share-details" labelledBy="mp-share-details-title" closeDisabled={pending} onClose={onClose}>
+  return <Dialog open className="mp-share-dialog mp-share-details" labelledBy="mp-share-details-title" originElement={originElement} closeDisabled={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="mp-share-details-title">分享详情</h2></header>
     <div className="mp-dialog-body mp-share-body">
       {!detail && !error ? <p role="status">正在读取分享详情…</p> : null}

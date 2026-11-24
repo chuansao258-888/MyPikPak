@@ -54,4 +54,16 @@ describe("M2 formal App", () => {
     expect(listDirectory.mock.calls[1]?.[0].cursor).toBeUndefined();
     expect(sessionPort.logout).not.toHaveBeenCalled();
   });
+
+  it("uses a distinct AppShell transition key when Files changes to Trash", async () => {
+    const animate = vi.fn(() => ({ cancel: vi.fn(), finished: new Promise<Animation>(() => undefined) }));
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, writable: true, value: animate });
+    const app = control();
+    render(<App sessionPort={sessionPort} drivePort={{ listDirectory: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }}
+      trashPort={{ list: vi.fn().mockResolvedValue({ items: [], nextCursor: null, discoveredTotalCount: 0, scopeEpoch: 0 }) }}
+      canListTrash windowLabel="workspace" sessionControl={app.sessionControl} />);
+    app.post({ phase: "authenticated", session });
+    await userEvent.click(await screen.findByRole("button", { name: "回收站" }));
+    expect(animate).toHaveBeenCalled();
+  });
 });

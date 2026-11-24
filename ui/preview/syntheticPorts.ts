@@ -29,6 +29,7 @@ export type PreviewScenarioId =
   | "transfer-missing-file"
   | "transfer-delete-fail"
   | "transfer-mixed"
+  | "ui-active-transfers"
   | "m4-writes"
   | "m4-scope-change"
   | "m4-create-load-fail"

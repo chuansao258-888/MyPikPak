@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
-import { AppShell } from "../src/components";
+import { AppShell, Toast } from "../src/components";
 import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
 import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
@@ -28,6 +28,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "transfer-missing-file",
   "transfer-delete-fail",
   "transfer-mixed",
+  "ui-active-transfers",
   "m4-writes",
   "m4-scope-change",
   "m4-create-load-fail",
@@ -90,6 +91,7 @@ export function PreviewHost() {
   const [reducedMotion, setReducedMotion] = useState(initial.rm);
   const [externalClosed, setExternalClosed] = useState(false);
   const [externalRevision, setExternalRevision] = useState(0);
+  const [externalFeedback, setExternalFeedback] = useState<{ key: number; message: string; action: { label: string; onClick: () => void } } | null>(null);
   const share = useMemo(() => createSyntheticShare(initial.shareMode), [initial.shareMode]);
   const shareLifecycle = initial.shareScenario === "share-lifecycle";
   const external = initial.shareScenario === "share-external";
@@ -139,8 +141,11 @@ export function PreviewHost() {
       <div data-content-revision={externalRevision}>
         <ExternalSharePage sessionId="share-preview" shareCode="DEMO-external" port={share.port}
           listFolders={async ({ parentId }) => ({ items: parentId === null ? [{ id: "travel", name: "旅行照片" }] : [], nextCursor: null })}
-          onBack={back} onContentRevision={() => setExternalRevision((n) => n + 1)} />
+          onBack={back} onContentRevision={() => setExternalRevision((n) => n + 1)}
+          onPublishFeedback={(message, action) => setExternalFeedback((previous) => ({ key: (previous?.key ?? 0) + 1, message, action }))} />
       </div>
+      {externalFeedback ? <Toast key={externalFeedback.key} message={externalFeedback.message}
+        action={externalFeedback.action} onDone={() => setExternalFeedback(null)} /> : null}
     </AppShell>;
   }
 
@@ -202,6 +207,7 @@ export function PreviewHost() {
               <option value="transfer-missing-file">本地文件缺失</option>
               <option value="transfer-delete-fail">删除本地文件失败</option>
               <option value="transfer-mixed">混合任务列表</option>
+              <option value="ui-active-transfers">进行中的本地传输</option>
               <option value="m4-writes">文件操作与回收站</option>
               <option value="m4-scope-change">回收站确认期间范围变化</option>
               <option value="m4-create-load-fail">新目录首次读取失败</option>

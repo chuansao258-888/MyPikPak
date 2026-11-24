@@ -5,6 +5,7 @@ import type { CollectionEntry } from "./FileCard";
 export interface FileRowProps {
   entry: CollectionEntry;
   selected: boolean;
+  starredLabel: string;
   onSelect: (entryId: string, additive: boolean) => void;
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
@@ -20,6 +21,7 @@ export interface FileRowProps {
 export function FileRow({
   entry,
   selected,
+  starredLabel,
   onSelect,
   onOpen,
   onArrowNav,
@@ -70,6 +72,9 @@ export function FileRow({
         </span>
         <div className="mp-file-row-name-text">
           <span className="mp-file-row-name" title={entry.name}>{entry.name}</span>
+          {entry.starred ? (
+            <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span>
+          ) : null}
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>
       </div>

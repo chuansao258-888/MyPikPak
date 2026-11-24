@@ -103,6 +103,23 @@
 .mp-external-items { list-style: none; padding: 0; }
 .mp-external-items button { width: 100%; min-height: 56px; }
 .mp-external-items button .mp-external-item-status { margin-inline-start: auto; }
+
+/* Stage I surface ownership: share revoke action. */
+.mp-shares-page .mp-share-destructive {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-danger);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-shares-page .mp-share-destructive:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: 14px; }
   .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }

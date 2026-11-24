@@ -15,7 +15,6 @@ import {
   FolderPickerDialog,
   Icon,
   InlineNotice,
-  Toast,
   type BreadcrumbItem,
   type CollectionEntry,
   type CollectionViewMode,
@@ -63,6 +62,16 @@ export interface FilesPageProps {
   onUpload?: (mode: "files" | "folder") => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
+  /**
+   * OQ-03/§2.7: App owns `{sessionId, confirmedIds}`. FilesPage reports the succeeded subset;
+   * `toast` is true only for an all-success batch (partial batches show one persistent T3).
+   */
+  onTrashSucceeded?: (entryIds: string[], options: { toast: boolean }) => void;
+  /** App-owned one-shot undo used by the partial T3; App validates the stored target. */
+  onUndoTrash?: () => Promise<TrashUndoResult>;
+  /** Mirrors App's authoritative target so a persistent partial T3 cannot expose a stale action. */
+  canUndoTrash?: boolean;
+  onPublishFeedback?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
   moveToTrash?: (input: {
     entryIds: string[];
     expectedSessionId: string;
@@ -72,13 +81,17 @@ export interface FilesPageProps {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDirectoryKeyChange?: (transitionKey: string) => void;
   onDownload?: (entries: DriveEntry[]) => void;
-  onShare?: (entries: DriveEntry[]) => void;
+  onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
 }
 
 type BatchKind = "move" | "copy" | "trash" | "star" | "name";
+
+export type TrashUndoResult =
+  | { status: "restored"; count: number }
+  | { status: "failed" | "stale" };
 
 interface BatchPanelState {
   kind: BatchKind;
@@ -93,6 +106,7 @@ interface ConfirmState {
   mode: "move" | "copy" | "trash";
   targetId: string | null;
   items: BatchConfirmItem[];
+  origin: HTMLElement | null;
 }
 
 export function FilesPage({
@@ -105,6 +119,10 @@ export function FilesPage({
   rootResetSignal,
   onUpload,
   contentRevision = 0,
+  onTrashSucceeded,
+  onUndoTrash,
+  canUndoTrash = false,
+  onPublishFeedback,
   moveToTrash,
   reconcileTrashMutation,
   onSessionChanged,
@@ -137,21 +155,19 @@ export function FilesPage({
     sessionId: string; anchor: HTMLElement; x: number; y: number;
   } | null>(null);
   const [nameDialog, setNameDialog] = useState<{
-    mode: "create" | "rename"; entryId?: string; initialValue?: string;
+    mode: "create" | "rename"; entryId?: string; initialValue?: string; origin: HTMLElement | null;
   } | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameInFlight = useRef(false);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameSuggestion, setNameSuggestion] = useState<string | null>(null);
-  const [picker, setPicker] = useState<{ mode: "move" | "copy"; ids: string[] } | null>(null);
+  const [picker, setPicker] = useState<{ mode: "move" | "copy"; ids: string[]; origin: HTMLElement | null } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
-  const [toast, setToast] = useState<{ key: number; message: string; icon: "check" | "alert" } | null>(null);
   const collectionScope = useRef({ sessionId, epoch: state.collectionEpoch });
   collectionScope.current = { sessionId, epoch: state.collectionEpoch };
   const stateRef = useRef(state);
   stateRef.current = state;
-  const toastSeq = useRef(0);
 
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
@@ -174,9 +190,15 @@ export function FilesPage({
     });
   }, []);
 
-  const showToast = useCallback((message: string, icon: "check" | "alert" = "check") => {
-    setToast({ key: ++toastSeq.current, message, icon });
+  const [announcement, setAnnouncement] = useState<{ key: number; text: string } | null>(null);
+  const announceSeq = useRef(0);
+  // STI-14: keyed payload so identical consecutive messages still re-announce.
+  const announce = useCallback((text: string) => {
+    setAnnouncement({ key: ++announceSeq.current, text });
   }, []);
+  const showToast = useCallback((message: string, icon: "check" | "alert" = "check", action?: { label: string; onClick: () => void }) => {
+    onPublishFeedback?.(message, icon, action);
+  }, [onPublishFeedback]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -321,27 +343,59 @@ export function FilesPage({
     [],
   );
 
+  const navigateToFolder = useCallback((targetId: string | null) => {
+    if (targetId === null) {
+      focusAfterNavigation.current = true;
+      updateFiles((prev) => beginDirectoryNavigation(prev, {
+        parentId: null,
+        breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+      }));
+      return;
+    }
+    const port = drivePortRef.current;
+    if (!port.getEntry) return;
+    const expected = sessionId;
+    void port.getEntry({ entryId: targetId, expectedSessionId: expected }).then((detail) => {
+      if (stateRef.current.sessionId !== expected) return;
+      focusAfterNavigation.current = true;
+      updateFiles((prev) => beginDirectoryNavigation(prev, {
+        parentId: targetId,
+        breadcrumbs: [...detail.locationPath, { id: targetId, name: detail.name }],
+      }));
+    }, () => undefined);
+  }, [sessionId, updateFiles]);
+
   const finishBatch = useCallback(
     (kind: BatchKind, results: BatchItemResult[], targetFolderId: string | null, currentParentId: string | null, starred: boolean, receipt: string | null) => {
       if (!mountedRef.current) return;
       const failed = results.filter((item) => item.outcome === "failed");
       const unknown = results.filter((item) => item.outcome === "unknown");
-      const succeededCount = results.length - failed.length - unknown.length;
+      const succeededIds = results
+        .filter((item) => item.outcome === "succeeded")
+        .map((item) => item.entryId);
+      const succeededCount = succeededIds.length;
       const current = stateRef.current;
       if (mountedRef.current && current.parentId === currentParentId && current.sessionId === sessionId) {
         updateFiles((prev) => applyBatchStateChange(prev, kind, results, targetFolderId, starred));
       }
       if (failed.length === 0 && unknown.length === 0) {
         setBatch(null);
-        if (kind === "move") showToast(zhCN.files.movedToast(succeededCount));
-        else if (kind === "copy") showToast(zhCN.files.copiedToast(succeededCount));
-        else if (kind === "trash") showToast(zhCN.files.trashedToast(succeededCount));
-        else if (kind === "star") showToast(starred ? zhCN.files.starredToast : zhCN.files.unstarredToast);
+        if (kind === "move" || kind === "copy") {
+          showToast(kind === "move" ? zhCN.files.movedToast(succeededCount) : zhCN.files.copiedToast(succeededCount),
+            "check", { label: zhCN.files.viewAction, onClick: () => navigateToFolder(targetFolderId) });
+        } else if (kind === "trash") {
+          onTrashSucceeded?.(succeededIds, { toast: true });
+        }
+        // §9 T0: the ★ appears in place; screen readers get a polite announcement, no toast.
+        else if (kind === "star") announce(zhCN.files.starredAnnouncement(starred, succeededCount));
       } else {
+        if (kind === "trash") {
+          if (succeededIds.length > 0) onTrashSucceeded?.(succeededIds, { toast: false });
+        }
         setBatch({ kind, targetFolderId, currentParentId, starred, results, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
       }
     },
-    [applyBatchStateChange, sessionId, showToast, updateFiles],
+    [announce, applyBatchStateChange, navigateToFolder, onTrashSucceeded, sessionId, showToast, updateFiles],
   );
 
   const handleWriteError = useCallback(
@@ -447,25 +501,26 @@ export function FilesPage({
       .filter((item) => ids.includes(item.id))
       .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
     if (items.length === 0) return;
-    setConfirm({ mode: "trash", targetId: null, items });
-  }, [moveToTrash]);
+    // OQ-03 (user 2026-11-24): moving to trash is undoable, so it runs at once; the T2 capsule offers 撤销.
+    runBatch("trash", items.map((item) => item.id), null, false);
+  }, [moveToTrash, runBatch]);
 
   const openPicker = useCallback(
-    (mode: "move" | "copy") => {
+    (mode: "move" | "copy", origin: HTMLElement | null = null) => {
       const ids = stateRef.current.selectedIds;
       if (ids.length === 0) return;
-      setPicker({ mode, ids });
+      setPicker({ mode, ids, origin });
     },
     [],
   );
 
-  const openNameDialog = useCallback((mode: "create" | "rename", entry?: DriveEntry) => {
+  const openNameDialog = useCallback((mode: "create" | "rename", entry?: DriveEntry, origin: HTMLElement | null = null) => {
     setNameError(null);
     setNameSuggestion(null);
     setNameDialog(
       mode === "rename" && entry
-        ? { mode, entryId: entry.id, initialValue: entry.name }
-        : { mode },
+        ? { mode, entryId: entry.id, initialValue: entry.name, origin }
+        : { mode, origin },
     );
   }, []);
 
@@ -492,10 +547,11 @@ export function FilesPage({
           parentId: outcome.entry.id,
           breadcrumbs: [...prev.breadcrumbs, { id: outcome.entry.id, name: outcome.entry.name }],
         }));
-        showToast(zhCN.files.folderCreatedToast);
+        // §9 T0: the new folder appears in place; announce politely instead of a toast.
+        announce(zhCN.files.folderCreatedToast);
       } else {
         updateFiles((prev) => patchFilesEntry(prev, outcome.entry.id, { name: outcome.entry.name }));
-        showToast(zhCN.files.renamedToast);
+        announce(zhCN.files.renamedToast);
       }
     } catch (error) {
       const parsed = parseDrivePortError(error);
@@ -510,7 +566,7 @@ export function FilesPage({
       nameInFlight.current = false;
       if (mountedRef.current) setNameBusy(false);
     }
-  }, [drivePort, finishBatch, handleWriteError, nameDialog, sessionId, showToast, updateFiles]);
+  }, [announce, drivePort, finishBatch, handleWriteError, nameDialog, sessionId, updateFiles]);
 
   const submitConfirm = useCallback(
     (remaining: readonly BatchConfirmItem[]) => {
@@ -716,12 +772,12 @@ export function FilesPage({
     >
       {compact && canList ? createPortal(
         <DriveSort compact query={state.query} onChange={changeQuery}
-          onCreate={drivePort.createFolder ? () => openNameDialog("create") : undefined}
+          onCreate={drivePort.createFolder ? (origin) => openNameDialog("create", undefined, origin) : undefined}
           onUpload={onUpload} />,
         compact,
       ) : null}
       {!compact && toolbarActionsHost && drivePort.createFolder ? createPortal(
-        <Button variant="secondary" className="mp-toolbar-action" onClick={() => openNameDialog("create")}>
+        <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => openNameDialog("create", undefined, event.currentTarget)}>
           <Icon name="plus" size={16} />
           <span>{zhCN.files.newFolder}</span>
         </Button>,
@@ -822,6 +878,7 @@ export function FilesPage({
               colSize: zhCN.files.colSize,
               colModified: zhCN.files.colModified,
               folderKindLabel: zhCN.folderKindLabel,
+              starredLabel: zhCN.files.starredLabel,
             }}
             onSelect={handleSelectEntry}
             onOpen={handleOpenEntry}
@@ -860,28 +917,20 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}
       </div>
+      <div className="mp-sr-only" aria-live="polite">
+        {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
+      </div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <div className="mp-selection-bar mp-glass" data-open={selectionBarOpen}
         aria-hidden={!selectionBarOpen} inert={!selectionBarOpen}>
-          {drivePort.getEntry && state.selectedIds.length === 1 ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
-              title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
-              <Icon name="doc" />
-            </Button>
-          ) : null}
-          {onDownload ? (
-            <Button className="mp-detail-action mp-download-action" variant="secondary" aria-label={zhCN.files.download}
-              title={zhCN.files.download}
-              onClick={() => onDownload(state.items.filter((item) => state.selectedIds.includes(item.id)))}>
-              <Icon name="download" />
-            </Button>
-          ) : null}
+          {/* Demo: DEC-047 groups — share | star, details | download, move, copy, rename | trash */}
           {onShare ? (
             <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.share}
-              title={zhCN.files.share} onClick={() => onShare(selectedEntries)}>
+              title={zhCN.files.share} onClick={(event) => onShare(selectedEntries, event.currentTarget)}>
               <Icon name="share" />
             </Button>
           ) : null}
+          {Boolean(onShare) && ((Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && state.selectedIds.length === 1)) || (Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) || Boolean(moveToTrash)) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
           {drivePort.setStarred ? (
             <Button className="mp-detail-action" variant="secondary"
               aria-label={allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
@@ -890,26 +939,41 @@ export function FilesPage({
               <Icon name="star" />
             </Button>
           ) : null}
-          {drivePort.renameEntry && state.selectedIds.length === 1 ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.rename}
-              title={zhCN.files.rename} onClick={() => openNameDialog("rename", selectedEntries[0])}>
-              <Icon name="pencil" />
+          {drivePort.getEntry && state.selectedIds.length === 1 ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
+              title={zhCN.files.details} onClick={(event) => requestDetails(state.selectedIds[0]!, event.currentTarget)}>
+              <Icon name="doc" />
+            </Button>
+          ) : null}
+          {(Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && state.selectedIds.length === 1)) && ((Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) || Boolean(moveToTrash)) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
+          {onDownload ? (
+            <Button className="mp-detail-action mp-download-action" variant="secondary" aria-label={zhCN.files.download}
+              title={zhCN.files.download}
+              onClick={() => onDownload(state.items.filter((item) => state.selectedIds.includes(item.id)))}>
+              <Icon name="download" />
             </Button>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
             <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.moveTo}
-              title={zhCN.files.moveTo} onClick={() => openPicker("move")}>
+              title={zhCN.files.moveTo} onClick={(event) => openPicker("move", event.currentTarget)}>
               <Icon name="move" />
             </Button>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
             <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.copyTo}
-              title={zhCN.files.copyTo} onClick={() => openPicker("copy")}>
+              title={zhCN.files.copyTo} onClick={(event) => openPicker("copy", event.currentTarget)}>
               <Icon name="copy" />
             </Button>
           ) : null}
+          {drivePort.renameEntry && state.selectedIds.length === 1 ? (
+            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.rename}
+              title={zhCN.files.rename} onClick={(event) => openNameDialog("rename", selectedEntries[0], event.currentTarget)}>
+              <Icon name="pencil" />
+            </Button>
+          ) : null}
+          {(Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && state.selectedIds.length === 1)) && Boolean(moveToTrash) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
           {moveToTrash ? (
-            <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.moveToTrash}
+            <Button className="mp-detail-action mp-detail-action--danger" variant="secondary" aria-label={zhCN.files.moveToTrash}
               title={zhCN.files.moveToTrash} onClick={openTrashConfirm}>
               <Icon name="trash" />
             </Button>
@@ -942,7 +1006,7 @@ export function FilesPage({
             <button type="button" role="menuitem" onClick={() => {
               setContext(null);
               const target = state.items.find((entry) => entry.id === openContext.entry.id);
-              if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target]);
+              if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target], openContext.anchor);
             }}><Icon name="share" size={16} />{zhCN.files.share}</button>
           ) : null}
           {drivePort.setStarred ? (
@@ -954,19 +1018,19 @@ export function FilesPage({
           {drivePort.renameEntry && state.selectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
               setContext(null);
-              openNameDialog("rename", selectedEntries[0]);
+              openNameDialog("rename", selectedEntries[0], openContext.anchor);
             }}><Icon name="pencil" size={16} />{zhCN.files.rename}</button>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
             <button type="button" role="menuitem" onClick={() => {
               setContext(null);
-              openPicker("move");
+              openPicker("move", openContext.anchor);
             }}><Icon name="move" size={16} />{zhCN.files.moveTo}</button>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
             <button type="button" role="menuitem" onClick={() => {
               setContext(null);
-              openPicker("copy");
+              openPicker("copy", openContext.anchor);
             }}><Icon name="copy" size={16} />{zhCN.files.copyTo}</button>
           ) : null}
           {moveToTrash ? (
@@ -999,7 +1063,7 @@ export function FilesPage({
           {drivePort.createFolder ? (
             <button type="button" role="menuitem" onClick={() => {
               setBlankContext(null);
-              openNameDialog("create");
+              openNameDialog("create", undefined, openBlankContext.anchor);
             }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</button>
           ) : null}
           <button type="button" role="menuitem" onClick={() => {
@@ -1027,6 +1091,7 @@ export function FilesPage({
         errorText={nameError}
         suggestion={nameSuggestion}
         busy={nameBusy}
+        originElement={nameDialog?.origin ?? null}
         onClose={() => setNameDialog(null)}
         onSubmit={submitName}
       />
@@ -1037,6 +1102,7 @@ export function FilesPage({
           mode={picker?.mode ?? "move"}
           sourceIds={picker?.ids ?? []}
           sessionId={sessionId}
+          originElement={picker?.origin ?? null}
           labels={{
             title: (picker?.mode ?? "move") === "move" ? zhCN.files.moveTo : zhCN.files.copyTo,
             rootLabel: zhCN.files.rootAncestor,
@@ -1070,7 +1136,7 @@ export function FilesPage({
               .filter((item) => ids.includes(item.id))
               .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
             setPicker(null);
-            setConfirm({ mode: current.mode, targetId: target.id, items });
+            setConfirm({ mode: current.mode, targetId: target.id, items, origin: current.origin });
           }}
         />
       ) : null}
@@ -1085,6 +1151,7 @@ export function FilesPage({
         sizeUnknownText={zhCN.files.sizeUnknownText}
         items={confirm?.items ?? []}
         danger={confirm?.mode === "trash"}
+        originElement={confirm?.origin ?? null}
         onClose={() => setConfirm(null)}
         onConfirm={submitConfirm}
       />
@@ -1103,15 +1170,28 @@ export function FilesPage({
           retryFailedLabel={zhCN.files.retryFailedLabel}
           reconcileLabel={zhCN.files.reconcileLabel}
           closeLabel={zhCN.files.closeLabel}
+          action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && onUndoTrash && canUndoTrash ? {
+            label: zhCN.files.undoTrashedAction,
+            onClick: () => {
+              // Keep failed/unknown rows and their retry/reconcile actions.
+              void onUndoTrash().then((outcome) => {
+                if (outcome.status === "restored" || outcome.status === "stale") {
+                  // A new T2 may have atomically consumed App's target while this persistent T3 stayed mounted.
+                  // Keep unresolved rows, but never leave a stale restore action behind.
+                  setBatch((current) => current ? {
+                    ...current,
+                    results: current.results.filter((item) => item.outcome !== "succeeded"),
+                  } : current);
+                }
+              });
+            },
+          } : null}
           onRetryFailed={batch.kind === "name" ? undefined : retryFailedBatch}
           onReconcile={batch.receipt && reconcile ? reconcileBatch : undefined}
           onClose={() => setBatch(null)}
         />
       ) : null}
 
-      {toast ? (
-        <Toast key={toast.key} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />
-      ) : null}
     </div>
   );
 }

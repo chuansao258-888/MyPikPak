@@ -29,6 +29,7 @@ export { Input, type InputProps } from "./Input";
 export { ListItem, type ListItemProps } from "./ListItem";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
+export { Select } from "./Select";
 export { Sidebar, type SidebarNavEntry, type SidebarProps } from "./Sidebar";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";

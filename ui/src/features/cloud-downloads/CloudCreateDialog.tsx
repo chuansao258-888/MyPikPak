@@ -47,6 +47,8 @@ export interface CloudCreateDialogProps {
     expectedSessionId: string;
   }) => Promise<{ items: PickerFolder[]; nextCursor: string | null }>;
   canReconcile: boolean;
+  /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   onCreated: (items: CloudAdmissionItem[]) => void;
   onOpenTasks: () => void;
@@ -60,6 +62,7 @@ export function CloudCreateDialog({
   target,
   listFolders,
   canReconcile,
+  originElement,
   onClose,
   onCreated,
   onOpenTasks,
@@ -294,7 +297,7 @@ export function CloudCreateDialog({
 
   return (
     <>
-      <Dialog open closeDisabled={busy} labelledBy="cloud-create-title" className="mp-cloud-dialog" onClose={onClose}>
+      <Dialog open closeDisabled={busy} labelledBy="cloud-create-title" className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
         <header className="mp-dialog-header">
           <h2 id="cloud-create-title">{labels.createDialogTitle}</h2>
           <button type="button" className="mp-detail-close" aria-label={labels.close} disabled={busy}
@@ -413,6 +416,7 @@ export function CloudCreateDialog({
       {choosingTarget && listFolders ? (
         <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={sessionId}
           labels={pickerLabels} listFolders={listFolders}
+          originElement={null}
           onClose={() => setChoosingTarget(false)}
           onConfirm={(picked) => {
             setChoosingTarget(false);

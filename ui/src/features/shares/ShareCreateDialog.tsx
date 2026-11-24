@@ -15,12 +15,14 @@ interface CreateProps {
   sessionId: string;
   port: SharePort;
   now?: () => Date;
+  /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   onChanged: () => void;
   onSessionChanged: SessionChanged;
 }
 
-export function ShareCreateDialog({ entries, sessionId, port, now, onClose, onChanged, onSessionChanged }: CreateProps) {
+export function ShareCreateDialog({ entries, sessionId, port, now, originElement, onClose, onChanged, onSessionChanged }: CreateProps) {
   const [draft, setDraft] = useState(permanentDraft);
   const [password, setPassword] = useState(false);
   const [created, setCreated] = useState<(ShareDetail & { clipboardCopied: boolean }) | null>(null);
@@ -100,7 +102,7 @@ export function ShareCreateDialog({ entries, sessionId, port, now, onClose, onCh
     ? "mp-share-success mp-share-success-compact" : "mp-share-success";
   const title = created ? "分享链接创建成功" : "分享详情";
   const category = entries[0]?.category ?? "other";
-  return <Dialog open labelledBy="mp-share-create-title" onClose={() => {
+  return <Dialog open labelledBy="mp-share-create-title" originElement={originElement} onClose={() => {
     if (created || (reconciled && receipt.current)) onChanged();
     onClose();
   }} closeDisabled={pending}

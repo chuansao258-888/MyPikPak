@@ -25,7 +25,7 @@ interface Insets {
 export interface FloatingBubbleProps {
   sessionId: string;
   summary: QueueSummary | null;
-  onOpenCreate: () => void;
+  onOpenCreate: (origin: HTMLElement | null) => void;
   onOpenFull: (tab: Tab) => void;
   onOpenFailed: (kind: FailedKind) => void;
 }
@@ -39,9 +39,15 @@ function clampInsets(next: Insets, width: number, height: number, box: number): 
   };
 }
 
-function selectionBarTop(): number | null {
-  const bar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]');
-  return bar ? bar.getBoundingClientRect().top : null;
+export function selectionBarTop(): number | null {
+  // Only a visible, laid-out bar can push the ball up. A bar left in a hidden page (display:none)
+  // reports top 0, which used to fling the ball onto the top bar (bug B-1, archive preview).
+  // Hidden bars can precede the visible one in DOM order, so inspect every open bar.
+  for (const bar of document.querySelectorAll<HTMLElement>('.mp-selection-bar[data-open="true"]')) {
+    const rect = bar.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return rect.top;
+  }
+  return null;
 }
 
 export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, onOpenFailed }: FloatingBubbleProps) {
@@ -188,7 +194,7 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
       setDragging(false);
     } else {
       setDismissed(false);
-      onOpenCreate();
+      onOpenCreate(ballRef.current);
     }
   };
 
@@ -202,7 +208,7 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
   const handleBallKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onOpenCreate();
+      onOpenCreate(ballRef.current);
       return;
     }
     if (event.key === "Escape" && open) {
@@ -399,6 +405,15 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
           data-badge={activeTotal > 0 ? "true" : "false"}
           data-ball-x={Math.round(ballX)}
         >
+          {/* Prototype .ball .ring: real cloud progress; track only when nothing is measurable */}
+          <svg className="mp-bubble-ring" viewBox="0 0 50 50" aria-hidden="true">
+            <circle className="mp-bubble-ring-track" cx="25" cy="25" r="22" />
+            {cloud && (cloud.totalBytes ?? 0) > 0 ? (
+              <circle className="mp-bubble-ring-fill" cx="25" cy="25" r="22" pathLength={100}
+                strokeDasharray="100" transform="rotate(-90 25 25)"
+                strokeDashoffset={100 - Math.round(100 * Math.min(1, (cloud.transferredBytes ?? 0) / (cloud.totalBytes ?? 1)))} />
+            ) : null}
+          </svg>
           <Icon name="download" size={22} />
           {activeTotal > 0 ? (
             <span className="mp-bubble-badge" aria-hidden="true">{activeTotal > 99 ? "99+" : activeTotal}</span>

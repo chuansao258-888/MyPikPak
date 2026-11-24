@@ -1,4 +1,4 @@
-export { FilesPage, type FilesPageProps } from "./FilesPage";
+export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
 export { NameDialog, type NameDialogProps } from "./NameDialog";
 export { validateEntryName } from "./names";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";

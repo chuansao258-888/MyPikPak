@@ -60,3 +60,4 @@ desktop.ini
 /.env
 /.env.local
 /.local/
+/test-results/

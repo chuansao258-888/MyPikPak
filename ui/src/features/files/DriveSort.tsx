@@ -15,7 +15,7 @@ const SORTS: [DriveSortField, DriveSortDirection, string][] = [
 
 export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
   compact: boolean;
-  onCreate?: () => void;
+  onCreate?: (origin: HTMLElement | null) => void;
   onUpload?: (mode: "files" | "folder") => void;
   query: DriveQueryOptions;
   onChange: (query: Partial<DriveQueryOptions>) => void;
@@ -51,7 +51,7 @@ export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
         }} cutout={cutout} onClose={close}>
         {menu.level === "more" ? <>
           {onCreate ? (
-            <button type="button" role="menuitem" onClick={() => { close(true); onCreate(); }}>
+            <button type="button" role="menuitem" onClick={() => { close(true); onCreate(menu.anchor); }}>
               <Icon name="plus" size={16} />
               {zhCN.files.newFolder}
             </button>

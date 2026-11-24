@@ -20,6 +20,8 @@ export interface BatchConfirmDialogProps {
   items: readonly BatchConfirmItem[];
   /** Red primary confirm (Figma 105 移到回收站 / 174 永久删除). */
   danger?: boolean;
+  /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   onConfirm: (remaining: readonly BatchConfirmItem[]) => void;
 }
@@ -47,6 +49,7 @@ export function BatchConfirmDialog({
   sizeUnknownText,
   items,
   danger = false,
+  originElement,
   onClose,
   onConfirm,
 }: BatchConfirmDialogProps) {
@@ -84,6 +87,7 @@ export function BatchConfirmDialog({
       labelledBy="batch-confirm-title"
       className={danger && items.length === 1 ? "mp-batch-confirm mp-batch-confirm--single-trash" : "mp-batch-confirm"}
       dismissOnMask
+      originElement={originElement}
       onClose={onClose}
     >
       <header className="mp-dialog-header">

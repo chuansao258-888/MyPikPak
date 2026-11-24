@@ -86,19 +86,76 @@ async function wallpaper(page: Page) {
   return result.src;
 }
 
-const glassFilter = "blur(22px) saturate(1.35)";
+type SurfaceStyle = {
+  backgroundColor: string;
+  backdropFilter: string;
+  borderTopColor?: string;
+  borderTopWidth?: string;
+  boxShadowContains?: string;
+};
 
-async function glass(locator: Locator) {
-  const filters = await locator.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).backdropFilter));
-  expect(filters.length).toBeGreaterThan(0);
-  expect(filters).toEqual(filters.map(() => glassFilter));
+const glass = {
+  backgroundColor: "rgba(255, 255, 255, 0.42)",
+  backdropFilter: "blur(28px) saturate(1.4)",
+  borderTopColor: "rgba(255, 255, 255, 0.72)",
+} as const;
+
+const elevatedGlass = {
+  backgroundColor: "rgba(246, 248, 251, 0.8)",
+  backdropFilter: "blur(44px) saturate(1.5)",
+  borderTopColor: "rgba(255, 255, 255, 0.85)",
+} as const;
+
+const contentSolid = {
+  backgroundColor: "rgba(255, 255, 255, 0.86)",
+  backdropFilter: "none",
+  borderTopColor: "rgba(0, 0, 0, 0)",
+} as const;
+
+// §2.4 content panel: solid fill, no blur, the 1px dark ring is a box-shadow (border is 0).
+const contentPanel = {
+  backgroundColor: "rgba(255, 255, 255, 0.86)",
+  backdropFilter: "none",
+  borderTopWidth: "0px",
+  boxShadowContains: "rgba(15, 23, 42, 0.05)",
+} as const;
+
+// The empty icon keeps the content fill / no blur while it still carries the light-glass outline.
+const emptyIcon = {
+  backgroundColor: "rgba(255, 255, 255, 0.86)",
+  backdropFilter: "none",
+  borderTopColor: "rgba(255, 255, 255, 0.72)",
+  borderTopWidth: "1px",
+} as const;
+
+async function expectSurface(locator: Locator, expected: SurfaceStyle) {
+  const styles = await locator.evaluateAll((elements) => elements.map((element) => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundColor: style.backgroundColor,
+      backdropFilter: style.backdropFilter,
+      borderTopColor: style.borderTopColor,
+      borderTopWidth: style.borderTopWidth,
+      boxShadow: style.boxShadow,
+    };
+  }));
+  expect(styles.length).toBeGreaterThan(0);
+  for (const style of styles) {
+    expect(style.backgroundColor).toBe(expected.backgroundColor);
+    expect(style.backdropFilter).toBe(expected.backdropFilter);
+    if (expected.borderTopColor !== undefined) expect(style.borderTopColor).toBe(expected.borderTopColor);
+    if (expected.borderTopWidth !== undefined) expect(style.borderTopWidth).toBe(expected.borderTopWidth);
+    if (expected.boxShadowContains !== undefined) {
+      expect(style.boxShadow).toContain(expected.boxShadowContains);
+    }
+  }
 }
 
 test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
   await open(page);
   await settle(page);
   const src = await wallpaper(page);
-  await glass(page.locator(".mp-login-card"));
+  await expectSurface(page.locator(".mp-login-card"), elevatedGlass);
   await record(page, "45-login", await Promise.all([
     measure(page.locator(".mp-login-brand-mini img"), "顶栏 Logo", [20, 14, 32, 32]),
     measure(page.locator(".mp-login-brand-mini-title").first(), "顶栏字标", [62, 18, 82, 24]),
@@ -125,10 +182,10 @@ async function shellBoxes(page: Page, compact: boolean) {
   });
   const logout = page.getByRole("button", { name: "退出登录" });
   await expect(logout).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(logout).toHaveCSS("border-radius", "10px");
+  await expect(logout).toHaveCSS("border-radius", "12px");
   await expect(account).toHaveCSS("font-size", "14px");
   await expect(account).toHaveCSS("font-weight", "400");
-  await glass(page.locator(".mp-sidebar, .mp-toolbar"));
+  await expectSurface(page.locator(".mp-sidebar, .mp-toolbar"), glass);
   const boxes = [
     measure(page.locator(".mp-sidebar"), "侧栏", compact ? [16, 16, 64, 668] : [20, 20, 248, 860], "隐藏延期导航和配额"),
     measure(page.locator(".mp-toolbar"), "顶栏", compact ? [92, 16, 872, 64] : [298, 20, 1096, 64], "裁剪延期操作"),
@@ -164,7 +221,7 @@ async function shellBoxes(page: Page, compact: boolean) {
 
 async function gridBoxes(page: Page, compact: boolean) {
   const cards = page.locator(".mp-file-card");
-  await glass(cards);
+  await expectSurface(cards, contentSolid);
   const count = compact ? 3 : 4;
   const x0 = compact ? 92 : 298;
   const width = compact ? (872 - 40) / 3 : 259;
@@ -187,26 +244,26 @@ async function listBoxes(page: Page, compact: boolean) {
   const panel = page.locator(".mp-list-panel");
   const header = page.locator(".mp-list-header");
   const rows = page.locator(".mp-file-row");
-  await glass(panel);
-  const panelBox = await measure(panel, "列表面板", [x, 215, width, 262.4], "主组件行高 51→56");
+  await expectSurface(panel, contentPanel);
+  const panelBox = await measure(panel, "列表面板", [x, 215, width, 260], "主组件行高 51→56");
   const bottom = panelBox.measured[1] + panelBox.measured[3];
-  expect(Math.abs(bottom - 477.4)).toBeLessThanOrEqual(tolerance);
+  expect(Math.abs(bottom - 475)).toBeLessThanOrEqual(tolerance);
   const boxes = [
     panelBox,
     { name: "面板底边", measured: [panelBox.measured[0], bottom, panelBox.measured[2], 0] as Box,
-      adopted: [x, 477.4, width, 0] as Box, crop: "随四行累计增高 20" },
-    await measure(header, "表头", [x + 1.2, 216.2, width, 36]),
+      adopted: [x, 475, width, 0] as Box, crop: "随四行累计增高 20" },
+    await measure(header, "表头", [x, 215, width + 2, 36]),
   ];
   await expect(header).toHaveCSS("color", "rgb(89, 89, 89)");
   await expect(header).toHaveCSS("font-size", "13px");
   await expect(header).toHaveCSS("font-weight", "400");
-  await expect(header).toHaveCSS("grid-template-columns", `${width - 499}px 159px 276px 32px`);
+  await expect(header).toHaveCSS("grid-template-columns", `${width - 497}px 159px 276px 32px`);
   for (const label of ["名称", "大小", "修改时间"]) {
     await expect(header.getByText(label)).toBeVisible();
   }
   for (let i = 0; i < 4; i++) {
     const row = rows.nth(i);
-    boxes.push(await measure(row, `文件行 ${i + 1}`, [x + 1.2, 252.2 + 56 * i, width, 56], "主组件行高 51→56"));
+    boxes.push(await measure(row, `文件行 ${i + 1}`, [x, 251 + 56 * i, width + 2, 56], "主组件行高 51→56"));
     await expect(row.locator(".mp-file-row-name")).toBeVisible();
     await expect(row.locator(".mp-list-size")).toBeVisible();
     await expect(row.locator(".mp-file-row-cell").last()).toBeVisible();
@@ -320,11 +377,11 @@ test("the path menu and empty directory use the same light-glass filter", async 
     await page.getByRole("option", { name }).dblclick();
   }
   await page.getByRole("button", { name: "展开上级目录" }).click();
-  await glass(page.getByRole("menu"));
+  await expectSurface(page.getByRole("menu"), elevatedGlass);
   await page.getByRole("menuitem", { name: "全部文件" }).click();
   await page.getByRole("option", { name: /空归档夹/ }).dblclick();
   await expect(page.getByRole("heading", { name: "此文件夹为空" })).toBeVisible();
-  await glass(page.locator(".mp-empty-icon"));
+  await expectSurface(page.locator(".mp-empty-icon"), emptyIcon);
 });
 
 const testWallpaper = `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900">
@@ -415,3 +472,145 @@ for (const [width, height] of [[1440, 900], [980, 700]]) {
     await fs.writeFile(path.join(screenshotDir, `contrast-${width}.json`), JSON.stringify(results, null, 2));
   });
 }
+
+type InkContrast = { color: string; backgroundColor: string; ratio: number };
+
+async function computedInkContrast(surface: Locator, text: Locator): Promise<InkContrast> {
+  return text.evaluate((textElement, surfaceElement) => {
+    const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const luminance = ([red, green, blue]: number[]) => {
+      const linear = (channel: number) => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * linear(red!) + 0.7152 * linear(green!) + 0.0722 * linear(blue!);
+    };
+    const color = getComputedStyle(textElement).color;
+    const backgroundColor = getComputedStyle(surfaceElement as Element).backgroundColor;
+    const foreground = luminance(rgb(color));
+    const background = luminance(rgb(backgroundColor));
+    return { color, backgroundColor, ratio: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05) };
+  }, await surface.elementHandle());
+}
+
+async function setTransparencyFloor(page: Page, enabled: boolean) {
+  await page.evaluate((floor) => {
+    document.documentElement.style.setProperty("--glass-opacity", floor ? "0.5" : "1");
+    // The M7b contract (and the golden capture) sets data-glass-thin="true"; a bare attribute does not match.
+    if (floor) document.documentElement.setAttribute("data-glass-thin", "true");
+    else document.documentElement.removeAttribute("data-glass-thin");
+  }, enabled);
+}
+
+async function expectGlassElInk(page: Page, name: string, surface: Locator, text: Locator) {
+  await expect(surface, `${name} surface`).toBeVisible();
+  await expect(text, `${name} text`).toBeVisible();
+  await setTransparencyFloor(page, false);
+  const defaultInk = await computedInkContrast(surface, text);
+  await setTransparencyFloor(page, true);
+  const floorInk = await computedInkContrast(surface, text);
+  expect(floorInk.color, `${name} preserves its computed ink at the floor`).toBe(defaultInk.color);
+  expect(floorInk.backgroundColor, `${name} uses a computed surface fill`).toMatch(/^rgba?\(/);
+  expect(floorInk.ratio, `${name} computed color/background contrast at floor 0.5`).toBeGreaterThanOrEqual(4.5);
+}
+
+// STI-04 (UI-R45): thin ink is scoped to five glass consumers; glass-el retains its own computed ink.
+test("floor 0.5 switches only glass-tier ink and keeps each glass-el consumer readable", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, 1440, 900, "m5b");
+  const loginCard = page.locator(".mp-login-card");
+  await expectGlassElInk(page, "login card", loginCard, loginCard.locator(".mp-login-subtitle"));
+
+  await signIn(page, 16);
+  await page.getByRole("option").first().click();
+  const bubble = page.locator(".mp-bubble-ball");
+  await bubble.hover();
+  const bubblePanel = page.locator(".mp-bubble-panel");
+  await expect(bubblePanel).toBeVisible();
+
+  await setTransparencyFloor(page, true);
+  const primaryInk = await page.locator("html").evaluate((element) => getComputedStyle(element).getPropertyValue("--color-ink-primary").trim());
+  for (const [name, surface] of [
+    ["sidebar", page.locator(".mp-sidebar")],
+    ["toolbar", page.locator(".mp-toolbar")],
+    ["selection bar", page.locator('.mp-selection-bar[data-open="true"]')],
+    ["floating ball", bubble],
+    ["expanded bubble", bubblePanel],
+  ] as const) {
+    await expect(surface, name).toBeVisible();
+    const ink = await surface.evaluate((element) => getComputedStyle(element).getPropertyValue("--color-ink-secondary").trim());
+    expect(ink, `${name} switches its secondary ink at floor 0.5`).toBe(primaryInk);
+  }
+
+  // UI-R45 puts the expanded bubble card in the glass tier (its ink switches above); only its floor contrast is checked here.
+  const bubbleInk = await computedInkContrast(bubblePanel, bubblePanel.locator(".mp-bubble-metrics small"));
+  expect(bubbleInk.color, "expanded bubble uses the switched primary ink").toBe("rgb(32, 33, 36)");
+  expect(bubbleInk.ratio, "expanded bubble contrast at floor 0.5").toBeGreaterThanOrEqual(4.5);
+  await page.getByRole("option").first().click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expectGlassElInk(page, "drive menu", menu, menu.getByRole("menuitem").first());
+  await page.keyboard.press("Escape");
+
+  // Logout has no dialog without active local transfers (§2.8), so use the shared new-folder dialog.
+  await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
+  const sharedDialog = page.locator(".mp-dialog-panel.mp-glass");
+  await expectGlassElInk(page, "shared dialog", sharedDialog, sharedDialog.locator("label").first());
+  await sharedDialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(sharedDialog).toBeHidden();
+
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "下载到 PC" }).click();
+  const nativeDialog = page.locator("dialog[data-dialog='download-confirm']");
+  await expectGlassElInk(page, "native dialog", nativeDialog, nativeDialog.locator(".mp-download-caption"));
+});
+
+// STI-11 (§2.4): per-instance native dialog computed triplet (fill, backdrop-filter, border)
+test("native dialog surfaces match their §2.4 tier triplet", async ({ page }) => {
+  await open(page, 1440, 900, "normal");
+  await signIn(page);
+  await settle(page);
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "详细信息" }).click();
+  const detail = page.locator("dialog[data-dialog='file-detail']");
+  await expect(detail).toBeVisible({ timeout: 5000 });
+  const detailStyle = await detail.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, bf: s.backdropFilter, border: s.borderTopColor, bw: s.borderTopWidth };
+  });
+  expect(detailStyle.bg).toBe(glass.backgroundColor);
+  expect(detailStyle.bf).toBe(glass.backdropFilter);
+  expect(detailStyle.border).toBe(glass.borderTopColor);
+  expect(detailStyle.bw).toBe("1px");
+  await page.keyboard.press("Escape");
+  await settle(page);
+
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "下载到 PC" }).click();
+  const dlDialog = page.locator("dialog[data-dialog='download-confirm']");
+  await expect(dlDialog).toBeVisible({ timeout: 5000 });
+  const dlStyle = await dlDialog.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, bf: s.backdropFilter, border: s.borderTopColor, bw: s.borderTopWidth };
+  });
+  expect(dlStyle.bg).toBe(elevatedGlass.backgroundColor);
+  expect(dlStyle.bf).toBe(elevatedGlass.backdropFilter);
+  expect(dlStyle.border).toBe(elevatedGlass.borderTopColor);
+  expect(dlStyle.bw).toBe("1px");
+  await page.keyboard.press("Escape");
+
+  // TransferDeleteDialog has a separate native <dialog> implementation from the download confirmation.
+  await open(page, 1440, 900, "transfer-mixed");
+  await signIn(page, 16);
+  await page.getByRole("button", { name: "传输", exact: true }).click();
+  await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
+  const transferDelete = page.locator("dialog[data-dialog='transfer-delete']");
+  await expect(transferDelete).toBeVisible({ timeout: 5000 });
+  const transferDeleteStyle = await transferDelete.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, bf: s.backdropFilter, border: s.borderTopColor, bw: s.borderTopWidth };
+  });
+  expect(transferDeleteStyle.bg).toBe(elevatedGlass.backgroundColor);
+  expect(transferDeleteStyle.bf).toBe(elevatedGlass.backdropFilter);
+  expect(transferDeleteStyle.border).toBe(elevatedGlass.borderTopColor);
+  expect(transferDeleteStyle.bw).toBe("1px");
+});

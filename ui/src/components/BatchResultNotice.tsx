@@ -16,6 +16,8 @@ export interface BatchResultNoticeProps {
   retryFailedLabel: string;
   reconcileLabel: string;
   closeLabel: string;
+  /** §2.7: one-shot undo action bound to the App trash target (partial batches only). */
+  action?: { label: string; onClick: () => void } | null;
   onRetryFailed?: (failed: readonly BatchNoticeItem[]) => void;
   onReconcile?: () => void;
   onClose: () => void;
@@ -34,6 +36,7 @@ export function BatchResultNotice({
   retryFailedLabel,
   reconcileLabel,
   closeLabel,
+  action,
   onRetryFailed,
   onReconcile,
   onClose,
@@ -70,6 +73,12 @@ export function BatchResultNotice({
         {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
       </div>
       <div className="mp-batch-result-actions">
+        {action ? (
+          <Button variant="secondary" size="sm" onClick={action.onClick}>
+            <Icon name="retry" size={14} />
+            <span>{action.label}</span>
+          </Button>
+        ) : null}
         {failed.length > 0 && onRetryFailed ? (
           <Button variant="secondary" size="sm" onClick={() => onRetryFailed(failed)}>
             <Icon name="retry" size={14} />

@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
 import { NavigationItem } from "./NavigationItem";
+import { INDICATOR_DURATION_MS, isReducedMotionActive, SPRING_INDICATOR_EASING } from "./motion";
 import type { IconName } from "./Icon";
 
 export interface SidebarNavEntry {
@@ -8,6 +10,8 @@ export interface SidebarNavEntry {
   icon: IconName;
   active: boolean;
   onSelect: () => void;
+  /** §9 T1 in-place count (e.g. active local transfers); hidden when 0/undefined. */
+  badge?: number;
 }
 
 export interface SidebarProps {
@@ -15,9 +19,39 @@ export interface SidebarProps {
   brandLogoSrc: string;
   navAriaLabel: string;
   items: SidebarNavEntry[];
+  badgeDescription?: (count: number) => string;
 }
 
-export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items }: SidebarProps) {
+export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items, badgeDescription }: SidebarProps) {
+  const listRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const lastTop = useRef<number | null>(null);
+  const activeId = items.find((item) => item.active)?.id ?? null;
+
+  // M-04: one shared selection plate slides between items (decorative; aria-current stays on the item).
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const plate = indicatorRef.current;
+    if (!list || !plate) return;
+    const active = list.querySelector<HTMLElement>('.mp-nav-item[aria-current="page"]');
+    if (!active) {
+      plate.style.opacity = "0";
+      lastTop.current = null;
+      return;
+    }
+    const top = active.offsetTop;
+    plate.style.opacity = "1";
+    plate.style.height = `${active.offsetHeight}px`;
+    plate.style.transform = `translateY(${top}px)`;
+    const from = lastTop.current;
+    lastTop.current = top;
+    if (from === null || from === top || isReducedMotionActive()) return;
+    plate.animate?.(
+      [{ transform: `translateY(${from}px)` }, { transform: `translateY(${top}px)` }],
+      { duration: INDICATOR_DURATION_MS, easing: SPRING_INDICATOR_EASING },
+    );
+  }, [activeId, items.length]);
+
   return (
     <aside className="mp-sidebar mp-glass" aria-label={navAriaLabel}>
       <div className="mp-brand-lockup">
@@ -26,7 +60,8 @@ export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items }: Sideba
         </span>
         <p className="mp-brand-name">{brandName}</p>
       </div>
-      <nav className="mp-nav-list" aria-label={navAriaLabel}>
+      <nav ref={listRef} className="mp-nav-list" aria-label={navAriaLabel}>
+        <span ref={indicatorRef} className="mp-nav-indicator" aria-hidden="true" />
         {items.map((item) => (
           <NavigationItem
             key={item.id}
@@ -34,6 +69,8 @@ export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items }: Sideba
             subtitle={item.subtitle}
             icon={item.icon}
             active={item.active}
+            badge={item.badge}
+            badgeDescription={badgeDescription}
             onClick={item.onSelect}
           />
         ))}

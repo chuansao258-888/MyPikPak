@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { CloudTasksPage } from "../../src/features/cloud-downloads";
+import type { IconName } from "../../src/components";
 import type {
   CloudPage,
   CloudPort,
@@ -55,6 +56,7 @@ function fakeCloud(pages: CloudPage | (() => CloudPage), overrides: Partial<Clou
 
 function renderPage(port: CloudPort, snap: CloudSnapshot | null, options: {
   canCreate?: boolean; canRemove?: boolean; canReconcile?: boolean; initialFilter?: "active" | "completed" | "failed";
+  onPublishFeedback?: (message: string, icon?: IconName) => void;
 } = {}) {
   const onNewTask = vi.fn();
   const view = render(
@@ -70,6 +72,7 @@ function renderPage(port: CloudPort, snap: CloudSnapshot | null, options: {
       refreshToken={0}
       onNewTask={onNewTask}
       onSessionChanged={vi.fn()}
+      onPublishFeedback={options.onPublishFeedback}
     />,
   );
   return { view, onNewTask };
@@ -95,6 +98,7 @@ it("appends cursor pages and keeps stop watching separate from removal", async (
     nextCursor: null,
     pending: [],
   });
+  const publishFeedback = vi.fn();
   const { view } = renderPage(port, snapshot(1, {
     polling: true,
     active: [page.tasks[0]!, page.tasks[1]!],
@@ -102,7 +106,7 @@ it("appends cursor pages and keeps stop watching separate from removal", async (
     failedCount: 1,
     transferredBytes: 409,
     totalBytes: 1024,
-  }));
+  }), { onPublishFeedback: publishFeedback });
   const user = userEvent.setup();
   expect(await screen.findByText("已加载 3 项")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "加载更多" }));
@@ -112,7 +116,8 @@ it("appends cursor pages and keeps stop watching separate from removal", async (
   expect(port.setPolling).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "停止观察" }));
   expect(port.setPolling).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: sessionId, enabled: false });
-  expect(await screen.findByText("已停止自动刷新，任务仍在云端运行。")).toBeVisible();
+  expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已停止自动刷新，任务仍在云端运行。", "pause");
+  expect(screen.queryByText("已停止自动刷新，任务仍在云端运行。")).toBeNull();
   view.rerender(
     <CloudTasksPage sessionId={sessionId} port={port} snapshot={snapshot(2, { polling: false })}
       snapshotError={null} canCreate canRemove canReconcile refreshToken={0}

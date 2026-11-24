@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, Button, FolderPickerDialog, Icon, InlineNotice, type BreadcrumbItem } from "../components";
+import { AppShell, BatchResultNotice, Button, Dialog, FolderPickerDialog, Icon, InlineNotice, Toast, type BreadcrumbItem, type IconName } from "../components";
 import {
   LoginPage,
   type AuthPortError,
   type SessionPort,
   type SessionSnapshot,
 } from "../features/login";
-import { FilesPage, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
+import { FilesPage, type BatchItemResult, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
 import {
   DownloadConfirmDialog,
   TransfersPage,
@@ -130,7 +130,7 @@ export function App({
 }: AppProps) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
   const [activePage, setActivePage] = useState<AppRoute>("files");
-  const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[] } | null>(null);
+  const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<AuthPortError | null>(null);
@@ -140,6 +140,26 @@ export function App({
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [retryingLogout, setRetryingLogout] = useState(false);
   const [toastSession, setToastSession] = useState<string | null>(null);
+  const [appAnnouncement, setAppAnnouncement] = useState<{ key: number; text: string } | null>(null);
+  const [appToast, setAppToast] = useState<{ key: number; message: string; icon: IconName; action?: { label: string; onClick: () => void } } | null>(null);
+  const appToastSeq = useRef(0);
+  const appAnnounceSeq = useRef(0);
+  const announceApp = useCallback((text: string) => {
+    setAppAnnouncement({ key: ++appAnnounceSeq.current, text });
+  }, []);
+  const [trashUndo, setTrashUndo] = useState<{
+    sessionId: string; ids: string[]; toast: boolean; key: number;
+  } | null>(null);
+  const trashUndoRef = useRef(trashUndo);
+  trashUndoRef.current = trashUndo;
+  const trashUndoSeq = useRef(0);
+  const [trashRestoreNotice, setTrashRestoreNotice] = useState<
+    | { kind: "missing" | "failed"; key: number }
+    | { kind: "unknown"; key: number; results: BatchItemResult[]; receipt: string }
+    | null
+  >(null);
+  const trashRestoreSeq = useRef(0);
+  const [transferSnapshotReady, setTransferSnapshotReady] = useState(false);
   const [compactToolbar, setCompactToolbar] = useState<HTMLDivElement | null>(null);
   const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
   const [trashRevision, setTrashRevision] = useState<number>(0);
@@ -149,6 +169,7 @@ export function App({
   const [transferEpoch, setTransferEpoch] = useState(0);
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
   const [cloudCreateOpen, setCloudCreateOpen] = useState(false);
+  const [cloudCreateOrigin, setCloudCreateOrigin] = useState<HTMLElement | null>(null);
   const [cloudTarget, setCloudTarget] = useState<CloudTarget>({ id: null, name: cloudLabels.root });
   const [cloudRefreshToken, setCloudRefreshToken] = useState(0);
   const [cloudInitialFilter, setCloudInitialFilter] = useState<"active" | "completed" | "failed">("active");
@@ -160,6 +181,7 @@ export function App({
   const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
   const [uploadError, setUploadError] = useState<UploadError | null>(null);
   const [choosingUploadTarget, setChoosingUploadTarget] = useState(false);
+  const [uploadTargetOrigin, setUploadTargetOrigin] = useState<HTMLElement | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const uploadPending = useRef<symbol | null>(null);
   const toasted = useRef<string | null>(null);
@@ -173,7 +195,8 @@ export function App({
 
   useEffect(() => {
     if (!toastSession) return;
-    const timer = setTimeout(() => setToastSession(null), 2500);
+    // OQ-01: the login confirmation stays 4 s (the CSS life animation matches).
+    const timer = setTimeout(() => setToastSession(null), 4000);
     return () => clearTimeout(timer);
   }, [toastSession]);
 
@@ -193,6 +216,7 @@ export function App({
     setUploadDraft(null);
     setUploadAdmission(null);
     setChoosingUploadTarget(false);
+    setUploadTargetOrigin(null);
     setQueueKind("download");
     setTransferFilter(undefined);
     setTransferEpoch(0);
@@ -202,11 +226,20 @@ export function App({
     setCloudPageEpoch(0);
     setArchiveRequest(null);
     setFilesNavigate(null);
+    setTrashUndo(null);
+    setTrashRestoreNotice(null);
+    setTransferSnapshotReady(false);
+    setLogoutConfirm(null);
+    logoutReadEpoch.current += 1;
+    logoutBusy.current = false;
+    setLogoutPending(false);
+    setLogoutRereading(false);
   }, [sessionId]);
 
   useEffect(() => {
     if (!queue || !sessionId) {
       setTransferTasks([]);
+      setTransferSnapshotReady(false);
       return;
     }
     let tasks = new Map<string, TransferTask>();
@@ -218,6 +251,8 @@ export function App({
         if (activeSessionIdRef.current !== event.sessionId) return;
         if (event.kind === "snapshot") {
           tasks = new Map(event.tasks.map((task) => [task.transferId, task]));
+          // §2.8: the hub's revision -1 placeholder is not an authoritative snapshot.
+          setTransferSnapshotReady(event.revision >= 0);
         } else if (event.kind === "delta") {
           if (event.update.type === "task") {
             tasks.set(event.update.task.transferId, event.update.task);
@@ -301,18 +336,158 @@ export function App({
     }, () => setRestoreFailed(true));
   }, [sessionControl, showLoginToast, workspace]);
 
+  // OQ-04/§2.8: confirm only while local transfers are active; cloud tasks keep running.
+  type LogoutState = { kind: "confirm" | "unknown"; count: number | null; baseline: number | null };
+  const [logoutConfirm, setLogoutConfirm] = useState<LogoutState | null>(null);
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutRereading, setLogoutRereading] = useState(false);
+  const [logoutOrigin, setLogoutOrigin] = useState<HTMLElement | null>(null);
+  const logoutReadEpoch = useRef(0);
+  const logoutBusy = useRef(false);
+  const handleLogoutRef = useRef<() => void>(() => undefined);
+  // §2.8 once guard: a repeated click must not start a second logout for the same session.
+  const logoutInFlight = useRef(false);
+  useEffect(() => {
+    logoutInFlight.current = false;
+  }, [sessionId]);
   const handleLogout = useCallback(() => {
     const prevId = activeSessionIdRef.current;
+    if (!prevId || logoutInFlight.current) return;
+    logoutInFlight.current = true;
+    setLogoutConfirm(null);
+    setLogoutPending(false);
+    setLogoutRereading(false);
+    setTrashUndo(null);
+    setTrashRestoreNotice(null);
     if (sessionControl) {
-      if (prevId) void sessionPort.logout(prevId).catch(() => undefined);
+      void sessionPort.logout(prevId).catch(() => undefined);
       return;
     }
     setSession(null);
     setLoginNotice(null);
-    if (prevId) {
-      void sessionPort.logout(prevId).catch(() => undefined);
-    }
+    void sessionPort.logout(prevId).catch(() => undefined);
   }, [sessionPort, sessionControl]);
+  handleLogoutRef.current = handleLogout;
+
+  const readLocalTransferCount = useCallback((): Promise<
+    { kind: "ok"; count: number } | { kind: "timeout" | "error" | "late" }
+  > => {
+    const expected = activeSessionIdRef.current;
+    const getSnapshot = queue?.getSnapshot;
+    if (!expected || !getSnapshot) return Promise.resolve({ kind: "ok", count: 0 });
+    const epoch = ++logoutReadEpoch.current;
+    return new Promise((resolve) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        // An expired older request must not invalidate a newer session/read.
+        if (logoutReadEpoch.current === epoch) logoutReadEpoch.current += 1;
+        resolve({ kind: "timeout" });
+      }, 1000);
+      getSnapshot({ expectedSessionId: expected }).then((snapshot) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        if (epoch !== logoutReadEpoch.current || activeSessionIdRef.current !== expected
+          || snapshot.sessionId !== expected) {
+          resolve({ kind: "late" });
+          return;
+        }
+        resolve({
+          kind: "ok",
+          count: snapshot.tasks.filter((task) =>
+            task.state === "queued" || task.state === "running" || task.state === "pausing").length,
+        });
+      }, () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(epoch === logoutReadEpoch.current ? { kind: "error" } : { kind: "late" });
+      });
+    });
+  }, [queue]);
+
+  const cancelLogout = useCallback(() => {
+    if (logoutBusy.current) return;
+    setLogoutConfirm(null);
+    setLogoutOrigin(null);
+  }, []);
+
+  const requestLogout = useCallback((origin?: HTMLElement | null) => {
+    if (logoutInFlight.current || logoutBusy.current) return;
+    setLogoutOrigin(origin ?? null);
+    if (!transferPort || !queue) {
+      handleLogoutRef.current();
+      return;
+    }
+    if (transferSnapshotReady) {
+      const active = (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0);
+      if (active > 0) setLogoutConfirm({ kind: "confirm", count: active, baseline: active });
+      else handleLogoutRef.current();
+      return;
+    }
+    // Port present without a snapshot: wait ≤1 s for getSnapshot before deciding.
+    logoutBusy.current = true;
+    setLogoutPending(true);
+    const expected = activeSessionIdRef.current;
+    void readLocalTransferCount().then((result) => {
+      if (activeSessionIdRef.current !== expected) return;
+      logoutBusy.current = false;
+      setLogoutPending(false);
+      if (result.kind === "late") return;
+      if (result.kind !== "ok") {
+        setLogoutConfirm({ kind: "unknown", count: null, baseline: null });
+        return;
+      }
+      if (result.count > 0) setLogoutConfirm({ kind: "confirm", count: result.count, baseline: result.count });
+      else handleLogoutRef.current();
+    });
+  }, [queue, queueSummary, readLocalTransferCount, transferPort, transferSnapshotReady]);
+
+  const confirmLogout = useCallback(() => {
+    const state = logoutConfirm;
+    if (!state || state.kind !== "confirm" || logoutBusy.current) return;
+    const expected = activeSessionIdRef.current;
+    logoutBusy.current = true;
+    setLogoutRereading(true);
+    void readLocalTransferCount().then((result) => {
+      if (activeSessionIdRef.current !== expected) return;
+      logoutBusy.current = false;
+      setLogoutRereading(false);
+      if (result.kind === "late") return;
+      if (result.kind !== "ok") {
+        setLogoutConfirm({ kind: "unknown", count: null, baseline: null });
+        return;
+      }
+      if (result.count === state.baseline) {
+        setLogoutConfirm(null);
+        handleLogoutRef.current();
+        return;
+      }
+      // N changed (including 0): update copy and require a fresh explicit confirmation.
+      setLogoutConfirm({ kind: "confirm", count: result.count, baseline: result.count });
+    });
+  }, [logoutConfirm, readLocalTransferCount]);
+
+  const confirmUnknownLogout = useCallback(() => {
+    if (logoutBusy.current) return;
+    const expected = activeSessionIdRef.current;
+    logoutBusy.current = true;
+    setLogoutRereading(true);
+    void readLocalTransferCount().then((result) => {
+      if (activeSessionIdRef.current !== expected) return;
+      logoutBusy.current = false;
+      setLogoutRereading(false);
+      if (result.kind === "late") return;
+      if (result.kind === "ok") {
+        setLogoutConfirm({ kind: "confirm", count: result.count, baseline: result.count });
+        return;
+      }
+      setLogoutConfirm(null);
+      handleLogoutRef.current();
+    });
+  }, [readLocalTransferCount]);
 
   const handleSessionChanged = useCallback((error: DrivePortError, expectedSessionId: string) => {
     if (activeSessionIdRef.current !== expectedSessionId) return;
@@ -412,6 +587,8 @@ export function App({
       if (activeSessionIdRef.current !== draft.sessionId) return;
       setUploadAdmission(result);
       if (result.acceptedCount > 0) {
+        // §9: all/partial acceptance is T0/T1 with a polite count, never a success capsule.
+        announceApp(zhCN.uploads.acceptedAnnouncement(result.acceptedCount));
         setUploadDraft(null);
         setTransferNotice(null);
         setActivePage("transfers");
@@ -435,9 +612,101 @@ export function App({
   }, [activePage]);
 
   const handleTrashNav = useCallback(() => {
+    setTrashRestoreNotice(null);
     setActivePage("trash");
     setTrashRevision((n) => n + 1);
   }, []);
+
+  // §2.7: App is the only owner of the undo target; every new T2/session switch/logout clears it.
+  const clearTrashUndo = useCallback(() => {
+    // Pages can publish a T2 while FilesPage's persistent T3 remains mounted.
+    // Consume the ref in the same turn so that stale actions cannot read the old target.
+    trashUndoRef.current = null;
+    setTrashUndo(null);
+  }, []);
+  const publishFeedback = useCallback((message: string, icon: IconName = "check", action?: { label: string; onClick: () => void }) => {
+    trashUndoRef.current = null;
+    setTrashUndo(null);
+    setAppToast({ key: ++appToastSeq.current, message, icon, action });
+  }, []);
+  const handleTrashSucceeded = useCallback((entryIds: string[], options: { toast: boolean }) => {
+    const expected = activeSessionIdRef.current;
+    if (!expected || entryIds.length === 0) return;
+    setTrashRestoreNotice(null);
+    // A trash success is itself a T2. Replace any existing App capsule before
+    // exposing the undo capsule so there is never more than one transient owner.
+    setAppToast(null);
+    setTrashUndo({ sessionId: expected, ids: [...entryIds], toast: options.toast, key: ++trashUndoSeq.current });
+  }, []);
+
+  const handleUndoTrash = useCallback(async (): Promise<TrashUndoResult> => {
+    const target = trashUndoRef.current;
+    const expected = activeSessionIdRef.current;
+    const restore = trashPort?.restore;
+    if (!target || !restore || !expected || target.sessionId !== expected) return { status: "stale" };
+    // Consume synchronously so a second click cannot restore the same subset.
+    trashUndoRef.current = null;
+    setTrashUndo(null);
+    try {
+      const result = await restore({
+        entryIds: target.ids,
+        expectedSessionId: expected,
+        requestId: newRequestId(),
+      });
+      if (activeSessionIdRef.current !== expected) return { status: "stale" };
+      if (result.status === "original_parent_missing") {
+        setTrashRestoreNotice({ kind: "missing", key: ++trashRestoreSeq.current });
+        return { status: "failed" };
+      }
+      const restored = result.results.filter((item) => item.outcome === "succeeded").length;
+      setContentRevision((value) => value + 1);
+      if (result.results.every((item) => item.outcome === "succeeded")) {
+        announceApp(zhCN.files.restoredAnnouncement(restored));
+        return { status: "restored", count: restored };
+      }
+      const receipt = result.results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId;
+      if (receipt) {
+        // Unknown restore is retained with its mutation receipt: reconcile, never resend.
+        setTrashRestoreNotice({ kind: "unknown", key: ++trashRestoreSeq.current, results: result.results, receipt });
+        return { status: "failed" };
+      }
+      setTrashRestoreNotice({ kind: "failed", key: ++trashRestoreSeq.current });
+      return { status: "failed" };
+    } catch {
+      if (activeSessionIdRef.current !== expected) return { status: "stale" };
+      setTrashRestoreNotice({ kind: "failed", key: ++trashRestoreSeq.current });
+      return { status: "failed" };
+    }
+  }, [announceApp, trashPort]);
+
+  const reconcileTrashRestore = useCallback(async () => {
+    const notice = trashRestoreNotice;
+    const expected = activeSessionIdRef.current;
+    if (!notice || notice.kind !== "unknown" || !expected || !trashPort?.reconcileMutation) return;
+    try {
+      const outcome = await trashPort.reconcileMutation({ mutationReceiptId: notice.receipt, expectedSessionId: expected });
+      if (activeSessionIdRef.current !== expected) return;
+      const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
+      const results = notice.results.map((item) => observed.get(item.entryId) ?? item);
+      const receipt = results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId ?? notice.receipt;
+      if (results.some((item) => item.outcome === "unknown")) {
+        setTrashRestoreNotice({ kind: "unknown", key: ++trashRestoreSeq.current, results, receipt });
+        return;
+      }
+      if (results.some((item) => item.outcome === "failed")) {
+        setTrashRestoreNotice({ kind: "failed", key: ++trashRestoreSeq.current });
+        return;
+      }
+      const restored = results.filter((item) => item.outcome === "succeeded").length;
+      setContentRevision((value) => value + 1);
+      announceApp(zhCN.files.restoredAnnouncement(restored));
+      setTrashRestoreNotice(null);
+    } catch {
+      if (activeSessionIdRef.current === expected) {
+        setTrashRestoreNotice({ kind: "unknown", key: ++trashRestoreSeq.current, results: notice.results, receipt: notice.receipt });
+      }
+    }
+  }, [announceApp, trashPort, trashRestoreNotice]);
 
   const handleTransfersNav = () => {
     setQueueKind("download");
@@ -454,8 +723,9 @@ export function App({
     return true;
   };
 
-  const handleBubbleOpenCreate = () => {
+  const handleBubbleOpenCreate = (origin: HTMLElement | null) => {
     if (cloudPort && canCreateCloud) {
+      setCloudCreateOrigin(origin);
       setCloudCreateOpen(true);
       return;
     }
@@ -551,13 +821,13 @@ export function App({
           <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 2 }}>
             <InlineNotice
               tone="error"
-              message={logoutFailure ? "退出未完成，请重试" : "无法恢复上次会话，请重新登录。"}
+              message={logoutFailure ? zhCN.logout.failure : zhCN.files.restoreSessionFailed}
               action={logoutFailure ? (
                 <Button variant="secondary" disabled={retryingLogout} onClick={() => {
                   setRetryingLogout(true);
                   void sessionControl.retryLogout(logoutFailure.revision)
                     .catch(() => undefined).finally(() => setRetryingLogout(false));
-                }}>重试退出</Button>
+                }}>{zhCN.logout.retryAction}</Button>
               ) : undefined}
             />
           </div>
@@ -575,6 +845,7 @@ export function App({
       brandLogoSrc={brandMarkImg}
       navAriaLabel={zhCN.shell.navAriaLabel}
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
+      badgeDescription={zhCN.shell.activeCount}
       navItems={[
         {
           id: "all-files",
@@ -588,6 +859,7 @@ export function App({
           label: zhCN.shell.navTransfers,
           subtitle: zhCN.shell.navTransfersSubtitle,
           icon: "download" as const,
+          badge: (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0),
           active: activePage === "transfers",
           onSelect: handleTransfersNav,
         }] : []),
@@ -617,27 +889,48 @@ export function App({
           <div className="mp-compact-sort-host" ref={setCompactToolbar} />
         </div>
         {cloudPort && canCreateCloud ? (
-          <Button variant="secondary" className="mp-toolbar-action" onClick={() => setCloudCreateOpen(true)}>
+          <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => {
+            setCloudCreateOrigin(event.currentTarget);
+            setCloudCreateOpen(true);
+          }}>
             <Icon name="download" size={20} />
             <span>{cloudLabels.entry}</span>
           </Button>
         ) : null}
         {canUpload ? <UploadMenu disabled={uploadBusy} onPick={(mode) => void pickUpload(mode)} /> : null}
-        <Button variant="secondary" className="mp-toolbar-action" onClick={handleLogout}>
+        <Button variant="secondary" className="mp-toolbar-action" disabled={logoutPending}
+          onClick={(event) => requestLogout(event.currentTarget)}>
           <Icon name="logout" size={20} />
           <span>{zhCN.shell.logout}</span>
         </Button>
       </>}
-      transitionKey={["transfers", "shares", "cloud", "archive"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
     >
       {toastSession === session.sessionId ? <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div> : null}
+      <div className="mp-sr-only" aria-live="polite">
+        {appAnnouncement ? <span key={appAnnouncement.key}>{appAnnouncement.text}</span> : null}
+      </div>
       {restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
+      {trashRestoreNotice?.kind === "unknown" ? (
+        <BatchResultNotice key={trashRestoreNotice.key}
+          results={trashRestoreNotice.results}
+          groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
+          groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
+          reconcileLabel={zhCN.files.reconcileLabel} closeLabel={zhCN.files.openTrashAction}
+          onReconcile={trashPort?.reconcileMutation ? () => { void reconcileTrashRestore(); } : undefined}
+          onClose={handleTrashNav} />
+      ) : trashRestoreNotice ? (
+        <InlineNotice tone="error"
+          message={trashRestoreNotice.kind === "missing" ? zhCN.files.trashUndoMissingParent : zhCN.files.trashUndoFailed}
+          action={<Button variant="secondary" size="sm" onClick={handleTrashNav}>{zhCN.files.openTrashAction}</Button>} />
+      ) : null}
       {uploadError && !draft ? <InlineNotice tone="error" message={resolveMessage(uploadError.messageKey)} /> : null}
       {activePage === "transfers" && queue ? (
         <>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
-          {queueKind === "upload" && uploadAdmission ? (
+          {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
+          {queueKind === "upload" && uploadAdmission && uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
             <UploadAdmissionNotice result={uploadAdmission} onClose={() => setUploadAdmission(null)} />
           ) : null}
           <TransfersPage
@@ -678,10 +971,14 @@ export function App({
             onSessionChanged={handleSessionChanged}
             onDirectoryKeyChange={setTransitionKey}
             onDownload={transferPort && canDownload ? handleDownload : undefined}
-            onShare={sharePort?.create ? (entries) => setShareRequest({ sessionId: session.sessionId, entries }) : undefined}
+            onShare={sharePort?.create ? (entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin }) : undefined}
             toolbarActionsHost={activePage === "files" ? toolbarActionsHost : null}
             contentRevision={contentRevision}
             moveToTrash={trashPort?.moveToTrash}
+            onTrashSucceeded={trashPort?.restore ? handleTrashSucceeded : undefined}
+            onUndoTrash={trashPort?.restore ? handleUndoTrash : undefined}
+            canUndoTrash={Boolean(trashUndo)}
+            onPublishFeedback={publishFeedback}
             reconcileTrashMutation={trashPort?.reconcileMutation}
             onOpenArchive={archivePort ? handleOpenArchive : undefined}
             navigateRequest={filesNavigate}
@@ -709,11 +1006,13 @@ export function App({
           now={now}
           onSessionChanged={handleSessionChanged}
           onContentRevision={() => setContentRevision((n) => n + 1)}
+          onPublishFeedback={publishFeedback}
         />
       ) : null}
       {activePage === "shares" && sharePort?.list ? (
         <SharesPage key={`${session.sessionId}:shares`} sessionId={session.sessionId}
-          port={sharePort} now={now} contentRevision={contentRevision} onSessionChanged={handleSessionChanged} />
+          port={sharePort} now={now} contentRevision={contentRevision} onSessionChanged={handleSessionChanged}
+          onPublishFeedback={publishFeedback} />
       ) : null}
       {activePage === "cloud" && cloudPort && canListCloud ? (
         <CloudTasksPage
@@ -727,8 +1026,12 @@ export function App({
           canReconcile={canReconcileCloud}
           initialFilter={cloudInitialFilter}
           refreshToken={cloudRefreshToken}
-          onNewTask={() => setCloudCreateOpen(true)}
+          onNewTask={(origin) => {
+            setCloudCreateOrigin(origin);
+            setCloudCreateOpen(true);
+          }}
           onSessionChanged={handleSessionChanged}
+          onPublishFeedback={publishFeedback}
         />
       ) : null}
       {activePage === "archive" && archiveRequest && archivePort ? (
@@ -746,32 +1049,39 @@ export function App({
           }}
           onOpenFolder={handleOpenExtractFolder}
           onSessionChanged={handleSessionChanged}
+          onPublishFeedback={publishFeedback}
         />
       ) : null}
       {activePage === "files" && sharePort?.create && shareRequest?.sessionId === session.sessionId ? (
         <ShareCreateDialog key={`${session.sessionId}:share-create`} entries={shareRequest.entries} sessionId={session.sessionId}
-          port={sharePort} now={now} onClose={() => setShareRequest(null)}
+          port={sharePort} now={now} originElement={shareRequest.origin} onClose={() => setShareRequest(null)}
           onChanged={() => setContentRevision((n) => n + 1)} onSessionChanged={handleSessionChanged} />
       ) : null}
       {draft ? (
         <UploadConfirmDialog candidates={draft.candidates} target={draft.target}
           busy={uploadBusy} hidden={choosingUploadTarget} error={uploadError} admission={uploadAdmission}
-          chooseTarget={drivePort.listFolders ? () => setChoosingUploadTarget(true) : undefined}
+          chooseTarget={drivePort.listFolders ? (origin) => {
+            setUploadTargetOrigin(origin);
+            setChoosingUploadTarget(true);
+          } : undefined}
           onPick={(mode) => void pickUpload(mode)}
           onRemove={(id) => {
             setUploadDraft({ ...draft, requestId: undefined, candidates: draft.candidates.filter((item) => item.sourceGrantId !== id) });
             setUploadAdmission(null);
           }}
+          originElement={null}
           onClose={() => { setUploadDraft(null); setUploadError(null); setUploadAdmission(null); }}
           onConfirm={() => void confirmUpload()} />
       ) : null}
       {draft && drivePort.listFolders && choosingUploadTarget ? (
         <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={session.sessionId}
           labels={uploadPickerLabels} listFolders={drivePort.listFolders}
+          originElement={uploadTargetOrigin}
           onClose={() => setChoosingUploadTarget(false)}
           onConfirm={(target) => {
             setUploadDraft({ ...draft, target, requestId: undefined });
             setUploadAdmission(null);
+            setUploadTargetOrigin(null);
             setChoosingUploadTarget(false);
           }} />
       ) : null}
@@ -783,6 +1093,7 @@ export function App({
           target={cloudTarget}
           listFolders={drivePort.listFolders}
           canReconcile={canReconcileCloud}
+          originElement={cloudCreateOrigin}
           onClose={() => setCloudCreateOpen(false)}
           onCreated={() => setCloudRefreshToken((n) => n + 1)}
           onOpenTasks={() => {
@@ -793,6 +1104,40 @@ export function App({
           onSessionChanged={handleSessionChanged}
         />
       ) : null}
+      {logoutConfirm ? (
+          <Dialog open labelledBy="mp-logout-confirm-title" className="mp-logout-confirm"
+            originElement={logoutOrigin} closeDisabled={logoutRereading} dismissOnMask={!logoutRereading}
+            onClose={cancelLogout}>
+            <header className="mp-dialog-header">
+              <h2 id="mp-logout-confirm-title">
+                {logoutConfirm.kind === "unknown" ? zhCN.logout.unknownTitle : zhCN.logout.title}
+              </h2>
+            </header>
+            <div className="mp-dialog-body">
+              <p className="mp-dialog-desc">
+                {logoutConfirm.kind === "unknown"
+                  ? zhCN.logout.unknownBody
+                  : (logoutConfirm.count ?? 0) > 0
+                    ? zhCN.logout.confirmBody(logoutConfirm.count ?? 0)
+                    : zhCN.logout.confirmBodyZero}
+              </p>
+            </div>
+            <footer className="mp-dialog-footer">
+              <Button variant="secondary" disabled={logoutRereading} onClick={cancelLogout}>{zhCN.logout.cancel}</Button>
+              {logoutConfirm.kind === "unknown" ? (
+                <Button variant="primary" disabled={logoutRereading} onClick={confirmUnknownLogout}>{zhCN.logout.exitAnyway}</Button>
+              ) : (
+                <Button variant="primary" disabled={logoutRereading} onClick={confirmLogout}>{zhCN.logout.confirm}</Button>
+              )}
+            </footer>
+          </Dialog>
+        ) : null}
+      {trashUndo?.toast ? (
+        <Toast key={trashUndo.key} message={zhCN.files.trashedToast(trashUndo.ids.length)}
+          action={{ label: zhCN.files.undoAction, onClick: () => { void handleUndoTrash(); } }}
+          onDone={clearTrashUndo} />
+      ) : null}
+      {appToast ? <Toast key={appToast.key} message={appToast.message} icon={appToast.icon} action={appToast.action} onDone={() => setAppToast(null)} /> : null}
       {showBubble ? (
         <FloatingBubble
           key={`${session.sessionId}:bubble`}

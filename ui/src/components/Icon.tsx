@@ -10,6 +10,7 @@ export type IconName =
   | "other"
   | "clock"
   | "chevron-right"
+  | "chevron-down"
   | "chevron-left"
   | "ellipsis"
   | "check"
@@ -138,6 +139,8 @@ function renderIconPaths(name: IconName) {
           <path d="M12 8v4.5l3 1.8" />
         </>
       );
+    case "chevron-down":
+      return <path d="M6.5 9.5 12 15l5.5-5.5" />;
     case "chevron-right":
       return <path d="M9.5 6.5L15 12l-5.5 5.5" />;
     case "ellipsis":

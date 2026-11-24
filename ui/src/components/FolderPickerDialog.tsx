@@ -35,6 +35,8 @@ export interface FolderPickerDialogProps {
     expectedSessionId: string;
   }): Promise<{ items: PickerFolder[]; nextCursor: string | null }>;
   resolveError?: (error: unknown) => { retry: "none" | "manual" | "reconcile" } | null;
+  /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   onConfirm: (target: { id: string | null; name: string }) => void;
 }
@@ -55,6 +57,7 @@ export function FolderPickerDialog({
   labels,
   listFolders,
   resolveError,
+  originElement,
   onClose,
   onConfirm,
 }: FolderPickerDialogProps) {
@@ -230,6 +233,7 @@ export function FolderPickerDialog({
       open={open}
       labelledBy="folder-picker-title"
       className="mp-folder-picker"
+      originElement={originElement}
       onClose={onClose}
     >
       <header className="mp-dialog-header">

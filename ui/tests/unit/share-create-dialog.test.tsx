@@ -9,9 +9,11 @@ it("exposes four presets and forwards an inclusive custom date with explicit pas
   render(<ShareCreateDialog entries={[file]} sessionId="session" port={sharePort({ create })} now={now}
     onClose={vi.fn()} onChanged={vi.fn()} onSessionChanged={vi.fn()} />);
   const select = screen.getByLabelText("有效期");
+  expect(select).toHaveAttribute("role", "combobox");
+  expect(select).toHaveTextContent("永久有效");
+  fireEvent.click(select);
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["永久有效", "7天", "14天", "30天", "自定义日期"]);
-  expect(select).toHaveValue("forever");
-  fireEvent.change(select, { target: { value: "custom" } });
+  fireEvent.click(screen.getByRole("option", { name: "自定义日期" }));
   expect(screen.getByRole("button", { name: "2026年11月22日" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "创建分享" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "2026年11月24日" }));

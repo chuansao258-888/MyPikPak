@@ -127,7 +127,7 @@ export function TransfersPage({
     ...(initialFilter ? { filter: initialFilter } : {}),
   }));
   const [notice, setNotice] = useState<PageNotice | null>(null);
-  const [deleteSelection, setDeleteSelection] = useState<TransferTask[] | null>(null);
+  const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
   const [busyIds, setBusyIds] = useState<string[]>([]);
   const controlInFlight = useRef(new Set<string>());
   const [syncEpoch, setSyncEpoch] = useState(0);
@@ -374,7 +374,7 @@ export function TransfersPage({
         ) : null}
         <button type="button" className="mp-task-btn mp-task-btn--danger" disabled={busy}
           aria-label={`${upload ? uploadLabels.remove : zhCN.transfers.remove} ${task.name}`}
-          onClick={() => setDeleteSelection([task])}>
+          onClick={(event) => setDeleteSelection({ tasks: [task], origin: event.currentTarget })}>
           <Icon name="trash" size={14} />
           <span>{upload ? uploadLabels.remove : zhCN.transfers.remove}</span>
         </button>
@@ -407,7 +407,7 @@ export function TransfersPage({
               ) : null}
               {selectedTasks.length > 0 ? (
                 <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
-                  onClick={() => setDeleteSelection(selectedTasks)}>
+                  onClick={(event) => setDeleteSelection({ tasks: selectedTasks, origin: event.currentTarget })}>
                   <Icon name="trash" size={14} />
                   <span>{upload ? uploadLabels.remove : zhCN.transfers.deleteSelected}</span>
                 </Button>
@@ -522,9 +522,10 @@ export function TransfersPage({
 
       {deleteSelection ? (
         <TransferDeleteDialog
-          tasks={deleteSelection}
+          tasks={deleteSelection.tasks}
           sessionId={sessionId}
           transferPort={transferPort}
+          originElement={deleteSelection.origin}
           onClose={() => setDeleteSelection(null)}
           onSnapshot={(snapshot) => applySnapshot(snapshot)}
           onNotice={(tone, message) => setNotice({ tone, message })}

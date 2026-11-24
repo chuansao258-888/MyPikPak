@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
-import { runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
+import { runInterruptibleAnimation } from "./motion";
+
+function isHiddenInTree(element: HTMLElement): boolean {
+  let node: HTMLElement | null = element;
+  while (node) {
+    if (node.hidden) return true;
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return true;
+    node = node.parentElement;
+  }
+  return false;
+}
 
 export interface AppShellProps {
   wallpaperSrc: string;
@@ -10,6 +21,7 @@ export interface AppShellProps {
   navAriaLabel: string;
   toolbarAriaLabel: string;
   navItems: SidebarNavEntry[];
+  badgeDescription?: (count: number) => string;
   toolbarLeading?: ReactNode;
   toolbarTrailing?: ReactNode;
   /** Key identifying active directory/route for M-05 content-slot transition */
@@ -28,6 +40,7 @@ export function AppShell({
   navAriaLabel,
   toolbarAriaLabel,
   navItems,
+  badgeDescription,
   toolbarLeading,
   toolbarTrailing,
   transitionKey,
@@ -48,16 +61,27 @@ export function AppShell({
       scrollRef.current.scrollTop = 0;
     }
     setScrolled(false);
+    // M-05: focus in a hidden or unmounted subtree hands over to the new page heading/primary region.
+    const active = document.activeElement;
+    const lost = !(active instanceof HTMLElement) || active === document.body
+      || (slotRef.current?.contains(active) === true && isHiddenInTree(active));
+    if (lost) {
+      const page = slotRef.current;
+      const target = Array.from(page?.querySelectorAll<HTMLElement>("h1, [data-page-heading], [data-page-region]") ?? [])
+        .find((candidate) => !isHiddenInTree(candidate)) ?? page;
+      if (target) {
+        if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+        target.focus({ preventScroll: true });
+      }
+    }
 
     runInterruptibleAnimation(
       slotRef.current,
       animRef,
-      [
-        { opacity: 0.65, transform: "translateY(16px) scale(0.985)" },
-        { opacity: 1, transform: "translateY(0) scale(1)" },
-      ],
-      [{ opacity: 0.72 }, { opacity: 1 }],
-      { duration: 360, easing: SPRING_BOUNCY_EASING },
+      // M-05 (AD-07): page switches are frequent, so only a 140 ms opacity crossfade — no slide or scale.
+      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
   }, [transitionKey]);
 
@@ -84,6 +108,7 @@ export function AppShell({
           brandLogoSrc={brandLogoSrc}
           navAriaLabel={navAriaLabel}
           items={navItems}
+          badgeDescription={badgeDescription}
         />
 
         <div className="mp-main-col">
@@ -105,7 +130,7 @@ export function AppShell({
               data-testid="content-scroll"
               onScroll={handleScroll}
             >
-              <main ref={slotRef} className="mp-page-slot">
+              <main ref={slotRef} className="mp-page-slot" tabIndex={-1}>
                 {children}
               </main>
             </div>

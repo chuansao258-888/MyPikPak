@@ -7,7 +7,7 @@ export interface TrashHeaderToolsProps {
   emptyLabel: string;
   emptyDisabled?: boolean;
   onRefresh: () => void;
-  onEmpty?: () => void;
+  onEmpty?: (origin: HTMLElement) => void;
 }
 
 /**
@@ -37,7 +37,7 @@ export function TrashHeaderTools({
         variant="secondary"
         className="mp-btn-danger"
         disabled={emptyDisabled}
-        onClick={onEmpty}
+        onClick={(event) => onEmpty(event.currentTarget)}
       >
         {emptyLabel}
       </Button> : null}

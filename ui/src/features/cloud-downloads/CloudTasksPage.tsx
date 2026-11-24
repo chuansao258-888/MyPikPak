@@ -37,8 +37,9 @@ export interface CloudTasksPageProps {
   canReconcile: boolean;
   initialFilter?: Filter;
   refreshToken: number;
-  onNewTask: () => void;
+  onNewTask: (origin: HTMLElement | null) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
+  onPublishFeedback?: (message: string, icon?: IconName) => void;
 }
 
 const kindIcon = (kind: CloudTaskKind): IconName => (kind === "torrent" ? "archive" : "other");
@@ -55,6 +56,7 @@ export function CloudTasksPage({
   refreshToken,
   onNewTask,
   onSessionChanged,
+  onPublishFeedback,
 }: CloudTasksPageProps) {
   const [tasks, setTasks] = useState<CloudTask[]>([]);
   const [pending, setPending] = useState<PendingSubmission[]>([]);
@@ -64,6 +66,7 @@ export function CloudTasksPage({
   const [append, setAppend] = useState<AppendStatus>("idle");
   const [error, setError] = useState<CloudPortError | null>(null);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
+  const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
   const [busyRemove, setBusyRemove] = useState(false);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "warning" | "error"; message: string } | null>(null);
@@ -177,8 +180,11 @@ export function CloudTasksPage({
   }, [snapshotError]);
 
   const showToast = (message: string, icon: IconName = "check") => {
-    toastSeq.current += 1;
-    setToast({ id: toastSeq.current, message, icon });
+    if (onPublishFeedback) onPublishFeedback(message, icon);
+    else {
+      toastSeq.current += 1;
+      setToast({ id: toastSeq.current, message, icon });
+    }
   };
 
   const liveTasks = useMemo(() => tasks.map((task) => {
@@ -270,7 +276,7 @@ export function CloudTasksPage({
             <h1 className="mp-page-title" tabIndex={-1}>{labels.tasksTitle}</h1>
             <div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
               {canCreate ? (
-                <Button variant="primary" size="sm" onClick={onNewTask}>
+                <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
@@ -362,7 +368,7 @@ export function CloudTasksPage({
         <EmptyState icon={emptyFor(filter).icon} title={emptyFor(filter).title}
           description={emptyFor(filter).description}
           action={filter === "active" && canCreate
-            ? <Button variant="secondary" onClick={onNewTask}>{labels.newTask}</Button>
+            ? <Button variant="secondary" onClick={(event) => onNewTask(event.currentTarget)}>{labels.newTask}</Button>
             : undefined} />
       ) : (
         <div className="mp-cloud-task-list mp-glass-panel" role="list" aria-label={labels.collectionAriaLabel}>
@@ -387,11 +393,14 @@ export function CloudTasksPage({
               <span className="mp-cloud-task-actions">
                 {task.state === "failed" ? (
                   <Button variant="secondary" size="sm" title={labels.resubmitHint}
-                    onClick={onNewTask}>{labels.resubmit}</Button>
+                    onClick={(event) => onNewTask(event.currentTarget)}>{labels.resubmit}</Button>
                 ) : null}
                 {canRemove && !isCloudTaskActive(task.state) ? (
                   <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
-                    onClick={() => setRemoveTarget(task)}>{labels.removeRecord}</Button>
+                    onClick={(event) => {
+                      setRemoveOrigin(event.currentTarget);
+                      setRemoveTarget(task);
+                    }}>{labels.removeRecord}</Button>
                 ) : null}
               </span>
             </div>
@@ -420,7 +429,7 @@ export function CloudTasksPage({
       ) : null}
 
       <Dialog open={removeTarget !== null} closeDisabled={busyRemove} labelledBy="cloud-remove-title"
-        className="mp-cloud-confirm" onClose={() => setRemoveTarget(null)}>
+        className="mp-cloud-confirm" originElement={removeOrigin} onClose={() => setRemoveTarget(null)}>
         <header className="mp-dialog-header">
           <h2 id="cloud-remove-title">{labels.removeTitle}</h2>
         </header>
@@ -434,7 +443,7 @@ export function CloudTasksPage({
         </footer>
       </Dialog>
 
-      {toast ? (
+      {!onPublishFeedback && toast ? (
         <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />
       ) : null}
     </div>

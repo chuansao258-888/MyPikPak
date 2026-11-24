@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openM6, sharesNav } from "./m6-helpers";
+import { chooseExpiration, openM6, sharesNav } from "./m6-helpers";
 
 test("list uses provider counts, FE-D10, details edit and renewed revoke confirmation", async ({ page }) => {
   await openM6(page, "reconfirm");
@@ -15,9 +15,9 @@ test("list uses provider counts, FE-D10, details edit and renewed revoke confirm
   await expect(name).toHaveAttribute("aria-pressed", "true");
   await name.click();
   const detail = page.getByRole("dialog", { name: "分享详情" });
-  await detail.getByLabel("有效期").selectOption("14");
+  await chooseExpiration(page, detail, "14天");
   await detail.getByRole("button", { name: "保存有效期" }).click();
-  await expect(detail.getByLabel("有效期")).toHaveValue("current");
+  await expect(detail.getByRole("combobox", { name: "有效期" })).toHaveText("14 天");
   await expect(detail.getByText("已更新有效期")).toBeVisible();
   await detail.getByRole("button", { name: "取消分享" }).click();
   const confirm = page.getByRole("dialog", { name: "撤销这个分享？" });

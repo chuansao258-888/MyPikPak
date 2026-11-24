@@ -8,6 +8,11 @@ export interface DialogProps {
   labelledBy?: string;
   className?: string;
   dismissOnMask?: boolean;
+  /**
+   * §2.5 M-02 origin: a real element wins, explicit `null` centres without reading the
+   * active element, and only `undefined` allows the validated active-element fallback.
+   */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   children: ReactNode;
 }
@@ -17,6 +22,43 @@ const EXIT_EASING = "cubic-bezier(0.3, 0, 1, 1)";
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isHiddenSubtree(element: HTMLElement): boolean {
+  let node: HTMLElement | null = element;
+  while (node) {
+    if (node.hidden) return true;
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+function viewportSize() {
+  return {
+    width: window.innerWidth || document.documentElement.clientWidth,
+    height: window.innerHeight || document.documentElement.clientHeight,
+  };
+}
+
+/** Valid origin: connected, painted, non-zero and at least partially inside the viewport. */
+function isValidOrigin(element: HTMLElement | null): element is HTMLElement {
+  if (!element || !element.isConnected) return false;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  if (isHiddenSubtree(element)) return false;
+  const { width, height } = viewportSize();
+  return rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
+}
+
+function focusFallback(): void {
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>("[data-dialog-focus-fallback], main, [role='main']"));
+  const target = candidates.find((candidate) => !candidate.hasAttribute("disabled")
+    && candidate.getAttribute("aria-disabled") !== "true" && !isHiddenSubtree(candidate));
+  if (!target) return;
+  if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
 
 /**
  * Shared modal shell (M-02): 220 ms mask fade, panel scale 0.94→1 + translateY 10→0
@@ -28,6 +70,7 @@ export function Dialog({
   labelledBy,
   className = "",
   dismissOnMask = false,
+  originElement,
   onClose,
   children,
 }: DialogProps) {
@@ -41,6 +84,8 @@ export function Dialog({
   const closeDisabledRef = useRef(closeDisabled);
   closeDisabledRef.current = closeDisabled;
   const closedRef = useRef(false);
+  const originElementRef = useRef(originElement);
+  originElementRef.current = originElement;
 
   const requestClose = useCallback(() => {
     if (closeDisabledRef.current || closedRef.current) {
@@ -75,10 +120,27 @@ export function Dialog({
     if (!open) {
       return;
     }
-    const origin = document.activeElement;
+    const previousActive = document.activeElement;
+    const previousActiveElement = previousActive instanceof HTMLElement && previousActive !== document.body
+      ? previousActive : null;
+    const explicitElement = originElementRef.current instanceof HTMLElement ? originElementRef.current : null;
+    const inferredOrigin = originElementRef.current === undefined ? previousActiveElement : null;
+    // Explicit null means "centre and do not infer focus": restore goes to the caller's safe owner.
+    const restoreTarget = explicitElement ?? inferredOrigin;
     closedRef.current = false;
     outAnim.current?.cancel();
     const reduced = isReducedMotionActive();
+    const panelEl = panelRef.current;
+    if (panelEl) {
+      // Animation and return-focus share the same three-level origin contract:
+      // explicit element, explicit null (centre), then active-element fallback.
+      const animationOrigin = explicitElement ?? inferredOrigin;
+      const box = isValidOrigin(animationOrigin) ? animationOrigin.getBoundingClientRect() : null;
+      const own = panelEl.getBoundingClientRect();
+      panelEl.style.transformOrigin = box
+        ? `${Math.round(box.left + box.width / 2 - own.left)}px ${Math.round(box.top + box.height / 2 - own.top)}px`
+        : "50% 50%";
+    }
     runInterruptibleAnimation(
       maskRef.current,
       maskAnim,
@@ -102,7 +164,8 @@ export function Dialog({
       maskAnim.current?.cancel();
       inAnim.current?.cancel();
       outAnim.current?.cancel();
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+      if (isValidOrigin(restoreTarget)) restoreTarget.focus({ preventScroll: true });
+      else focusFallback();
     };
   }, [open, requestClose]);
 

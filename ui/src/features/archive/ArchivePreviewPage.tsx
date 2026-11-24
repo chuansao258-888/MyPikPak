@@ -56,6 +56,7 @@ export interface ArchivePreviewPageProps {
   onBack: () => void;
   onOpenFolder: (folderId: string) => void;
   onSessionChanged: (error: ArchivePortError, expectedSessionId: string) => void;
+  onPublishFeedback?: (message: string, icon?: IconName) => void;
 }
 
 export function ArchivePreviewPage({
@@ -68,6 +69,7 @@ export function ArchivePreviewPage({
   onBack,
   onOpenFolder,
   onSessionChanged,
+  onPublishFeedback,
 }: ArchivePreviewPageProps) {
   const [innerPath, setInnerPath] = useState<string | null>(null);
   const [entries, setEntries] = useState<ArchiveEntry[]>([]);
@@ -102,8 +104,11 @@ export function ArchivePreviewPage({
   const extractOperation = useRef<string | null>(null);
 
   const showToast = (message: string, icon: IconName = "check") => {
-    toastSeq.current += 1;
-    setToast({ id: toastSeq.current, message, icon });
+    if (onPublishFeedback) onPublishFeedback(message, icon);
+    else {
+      toastSeq.current += 1;
+      setToast({ id: toastSeq.current, message, icon });
+    }
   };
 
   const handleFailure = useCallback((raw: unknown): ArchivePortError => {
@@ -635,7 +640,7 @@ export function ArchivePreviewPage({
       {status === "ready" ? <p className="mp-archive-loaded-count">{labels.loadedCount(entries.length)}</p> : null}
 
       <Dialog open={passwordOpen} labelledBy="archive-password-title" className="mp-archive-password"
-        closeDisabled={unlocking} onClose={() => {
+        originElement={null} closeDisabled={unlocking} onClose={() => {
           setPasswordOpen(false);
           setPasswordInput("");
           setPasswordError(null);
@@ -663,6 +668,7 @@ export function ArchivePreviewPage({
       {choosing && listFolders ? (
         <FolderPickerDialog open mode="copy" sourceIds={[]} allowRoot={false} sessionId={sessionId}
           labels={pickerLabels} listFolders={listFolders}
+          originElement={null}
           onClose={() => setChoosing(false)}
           onConfirm={(picked) => {
             setChoosing(false);
@@ -677,7 +683,7 @@ export function ArchivePreviewPage({
           }} />
       ) : null}
 
-      {toast ? <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} /> : null}
+      {!onPublishFeedback && toast ? <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} /> : null}
     </div>
   );
 }

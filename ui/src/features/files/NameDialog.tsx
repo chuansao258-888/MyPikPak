@@ -12,6 +12,8 @@ export interface NameDialogProps {
   errorText?: string | null;
   /** Suggested name to fill on demand; filling never auto-submits (UI-NAME-CONFLICT). */
   suggestion?: string | null;
+  /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
+  originElement?: HTMLElement | null;
   onClose: () => void;
   onSubmit: (name: string) => void;
 }
@@ -28,14 +30,18 @@ export function NameDialog({
   initialValue = "",
   errorText = null,
   suggestion = null,
+  originElement,
   onClose,
   onSubmit,
 }: NameDialogProps) {
   const [draft, setDraft] = useState(initialValue);
+  // U-1 (HIG entering-data): validate as people type, not before they have typed anything.
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDraft(initialValue);
+      setTouched(false);
     }
   }, [open, initialValue]);
 
@@ -45,7 +51,7 @@ export function NameDialog({
   const submitDisabled = busy || validationError !== null || unchanged;
 
   return (
-    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} dismissOnMask={!busy} onClose={onClose} closeDisabled={busy}>
+    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} dismissOnMask={!busy} onClose={onClose} closeDisabled={busy} originElement={originElement}>
       <header className="mp-dialog-header">
         <h2 id="name-dialog-title">{isCreate ? zhCN.files.newFolderDialogTitle : zhCN.files.renameDialogTitle}</h2>
       </header>
@@ -53,12 +59,12 @@ export function NameDialog({
         <FormField
           label={isCreate ? zhCN.files.folderNameLabel : zhCN.files.newNameLabel}
           value={draft}
-          onChange={setDraft}
+          onChange={(value) => { setDraft(value); setTouched(true); }}
           autoFocus
-          error={errorText ?? validationError}
+          error={errorText ?? (touched ? validationError : null)}
           suggestion={
             suggestion
-              ? { label: zhCN.files.useSuggestedName, onClick: () => setDraft(suggestion) }
+              ? { label: zhCN.files.useSuggestedName, onClick: () => { setDraft(suggestion); setTouched(true); } }
               : null
           }
         />

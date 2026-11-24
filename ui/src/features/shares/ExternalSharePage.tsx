@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, Toast } from "../../components";
+import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon } from "../../components";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -23,6 +23,8 @@ interface ExternalShareProps {
   onBack: () => void;
   onContentRevision: () => void;
   onSessionChanged?: SessionChanged;
+  /** §2.2/§9: the shell owns transient T2 feedback; this page never owns a toast timer. */
+  onPublishFeedback?: (message: string, action: { label: string; onClick: () => void }) => void;
 }
 
 interface Batch {
@@ -31,17 +33,16 @@ interface Batch {
   receipt: string | null;
 }
 
-export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onBack, onContentRevision, onSessionChanged }: ExternalShareProps) {
+export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onBack, onContentRevision, onSessionChanged, onPublishFeedback }: ExternalShareProps) {
   const [resolved, setResolved] = useState<ResolveShare | null>(null);
   const [passcode, setPasscode] = useState("");
   const [acceptedPasscode, setAcceptedPasscode] = useState<string | null>(null);
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<{ origin: HTMLElement | null } | null>(null);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<DrivePortError | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [resolveVersion, setResolveVersion] = useState(0);
   const running = useRef(false);
   const scope = useRef(0);
@@ -54,7 +55,7 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
     setSelected([]);
     setError(null);
     setBatch(null);
-    setPicker(false);
+    setPicker(null);
     setPending(false);
     running.current = false;
     void port.resolve?.({ shareCode, expectedSessionId: sessionId }).then((value) => {
@@ -93,7 +94,7 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
     const expected = scope.current;
     running.current = true;
     setPending(true);
-    setPicker(false);
+    setPicker(null);
     setError(null);
     try {
       const result = await port.save({ expectedSessionId: sessionId, requestId: newRequestId(),
@@ -104,7 +105,7 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
       setBatch(results.some((item) => item.outcome !== "succeeded") ? { target, results, receipt } : null);
       if (result.savedCount > 0) onContentRevision();
       if (results.every((item) => item.outcome === "succeeded")) {
-        setNotice("已保存到网盘");
+        onPublishFeedback?.("已保存到网盘", { label: zhCN.files.viewAction, onClick: onBack });
         setSelected([]);
       }
     } catch (failure) {
@@ -140,7 +141,7 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
       setBatch(unresolved || hasFailures ? { ...batch, results, receipt: unresolved ? batch.receipt : null } : null);
       if (outcome.results.some((item) => item.outcome === "succeeded")) onContentRevision();
       if (!unresolved && !hasFailures) {
-        setNotice("已核对转存结果");
+        onPublishFeedback?.("已核对转存结果", { label: zhCN.files.viewAction, onClick: onBack });
         setSelected([]);
       }
     } catch (failure) {
@@ -157,7 +158,7 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
         <h1>来自分享的文件</h1><p>分享链接 · 预览，不会自动转存</p>
       </div>
       {resolved?.status === "ok" && listFolders && port.save ? <Button variant="primary" className="mp-external-save"
-        disabled={!selected.length || pending || Boolean(batch)} onClick={() => setPicker(true)}>保存到网盘</Button> : null}
+        disabled={!selected.length || pending || Boolean(batch)} onClick={(event) => setPicker({ origin: event.currentTarget })}>保存到网盘</Button> : null}
     </header>
     {!resolved && !error ? <p role="status">正在读取分享…</p> : null}
     {resolved?.status === "passcode_required" ? <form className="mp-external-passcode" onSubmit={(event) => {
@@ -180,7 +181,8 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
     <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} />
     {!resolved && error?.retry === "manual" ? <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>重试读取</Button> : null}
     {picker && listFolders ? <FolderPickerDialog open mode="copy" sourceIds={selected} sessionId={sessionId}
-      labels={pickerLabels} listFolders={listFolders} onClose={() => setPicker(false)}
+      labels={pickerLabels} listFolders={listFolders} originElement={picker.origin}
+      onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
     {batch ? <BatchResultNotice results={batch.results}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
@@ -190,6 +192,5 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
         ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results) : undefined}
       onReconcile={batch.receipt && !pending ? () => void reconcile() : undefined}
       onClose={() => { if (!batch.results.some((item) => item.outcome === "unknown")) setBatch(null); else onBack(); }} /> : null}
-    {notice ? <Toast message={notice} onDone={() => setNotice(null)} /> : null}
   </div>;
 }

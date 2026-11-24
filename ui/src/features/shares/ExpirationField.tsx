@@ -25,7 +25,7 @@ export function ExpirationField({ draft, today, onChange, current }: {
   const [open, setOpen] = useState(false);
   const closeCalendar = () => {
     setOpen(false);
-    trigger.current?.querySelector("select")?.focus();
+    trigger.current?.querySelector<HTMLElement>("[role=\"combobox\"]")?.focus();
   };
   return <div className="mp-share-field">
     <label htmlFor={id}>有效期</label>

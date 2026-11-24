@@ -38,6 +38,9 @@ export function createSpringEasing(stiffness: number, damping: number, steps = 3
 }
 
 export const SPRING_GLASS_EASING = createSpringEasing(320, 28);
+/** M-04 sidebar indicator (AD-07): ζ≈0.84 → ~0.7% overshoot, played over 300 ms (≤3%, ≤320 ms). */
+export const SPRING_INDICATOR_EASING = createSpringEasing(360, 32);
+export const INDICATOR_DURATION_MS = 300;
 export const SPRING_BOUNCY_EASING = createSpringEasing(158, 17.6);
 export const SPRING_SNAPPY_EASING = createSpringEasing(420, 38);
 

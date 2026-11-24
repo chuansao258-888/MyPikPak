@@ -7,10 +7,10 @@ const labels = zhCN.uploads;
 const formatBytes = (bytes: number) => formatByteSize(bytes, "file", "");
 
 export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, onRemove, onClose,
-  onConfirm, busy, hidden, error, admission }: {
+  onConfirm, busy, hidden, error, admission, originElement }: {
   candidates: UploadCandidate[];
   target: UploadTarget;
-  chooseTarget?: () => void;
+  chooseTarget?: (origin: HTMLElement) => void;
   onPick: (mode: UploadMode) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
@@ -19,13 +19,15 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   hidden: boolean;
   error: UploadError | null;
   admission: UploadAdmission | null;
+  /** §2.5: file-picker admission is programmatic, so the caller explicitly centres it. */
+  originElement?: HTMLElement | null;
 }) {
   const files = candidates.reduce((sum, item) => sum + item.fileCount, 0);
   const bytes = candidates.reduce((sum, item) => sum + item.totalBytes, 0);
   const hasEmpty = candidates.some((item) => item.emptyDirectoryCount > 0);
   return (
     <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title"
-      className="mp-upload-confirm" onClose={onClose} dismissOnMask>
+      className="mp-upload-confirm" originElement={originElement} onClose={onClose} dismissOnMask>
       <header className="mp-dialog-header">
         <h2 id="upload-confirm-title">{labels.confirmTitle}</h2>
         <button type="button" className="mp-detail-close" aria-label={labels.close}
@@ -34,7 +36,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
       <div className="mp-upload-target">
         <Icon name="folder" size={20} />
         <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
-        {chooseTarget ? <Button variant="secondary" disabled={busy} onClick={chooseTarget}>{labels.change}</Button> : null}
+        {chooseTarget ? <Button variant="secondary" disabled={busy} onClick={(event) => chooseTarget(event.currentTarget)}>{labels.change}</Button> : null}
       </div>
       <div className="mp-upload-draft-tools">
         <p aria-live="polite">{labels.selection(candidates.length, files, formatBytes(bytes))}</p>

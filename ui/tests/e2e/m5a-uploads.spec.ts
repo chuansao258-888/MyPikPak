@@ -80,3 +80,13 @@ test("compact toolbar exposes upload through the existing more menu", async ({ p
   await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "确认上传" })).toBeVisible();
 });
+
+test("§9 upload accepted: transfers page shows, no success capsule or batch result", async ({ page }) => {
+  await signIn(page);
+  const dialog = await chooseFiles(page);
+  await dialog.getByRole("button", { name: "开始上传 3 个文件" }).click();
+  await expect(page.getByRole("heading", { name: "传输 · 本地上传" })).toBeVisible();
+  await expect(page.locator(".mp-toast")).toHaveCount(0);
+  await expect(page.locator(".mp-batch-result")).toHaveCount(0);
+});
+

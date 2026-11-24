@@ -13,6 +13,8 @@ export interface TransferDeleteDialogProps {
   onSnapshot: (snapshot: TransferSnapshot) => void;
   onNotice: (tone: "info" | "error", message: string) => void;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
+  /** §2.5: upload-branch shared Dialog origin; the download branch keeps its native restore target. */
+  originElement?: HTMLElement | null;
 }
 
 export function TransferDeleteDialog({
@@ -23,6 +25,7 @@ export function TransferDeleteDialog({
   onSnapshot,
   onNotice,
   onSessionChanged,
+  originElement,
 }: TransferDeleteDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -143,7 +146,7 @@ export function TransferDeleteDialog({
   if (uploadOnly) {
     return (
       <Dialog open closeDisabled={busy} labelledBy="upload-remove-title"
-        className="mp-upload-remove" onClose={onClose} dismissOnMask>
+        className="mp-upload-remove" originElement={originElement} onClose={onClose} dismissOnMask>
         <header className="mp-dialog-header">
           <h2 id="upload-remove-title">{zhCN.uploads.removeTitle}</h2>
           <button type="button" className="mp-detail-close" aria-label={zhCN.uploads.close}

@@ -9,7 +9,6 @@ import {
   Icon,
   InlineNotice,
   SelectionCount,
-  Toast,
   TrashHeaderTools,
 } from "../../components";
 import { newRequestId } from "../../domain/id";
@@ -46,6 +45,7 @@ export interface TrashPageProps {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   /** Bumped after restore/delete so the files page re-reads its current directory. */
   onContentRevision?: () => void;
+  onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
 }
 
 type TrashActionKind = "restore" | "delete" | "empty";
@@ -60,6 +60,7 @@ interface ConfirmState {
   count: number;
   confirmationToken: string;
   selection: string;
+  origin: HTMLElement | null;
 }
 
 interface BatchPanelState {
@@ -76,6 +77,7 @@ export function TrashPage({
   now = systemNow,
   onSessionChanged,
   onContentRevision,
+  onPublishFeedback,
 }: TrashPageProps) {
   const [viewState, setViewState] = useState<{
     trash: TrashState;
@@ -91,8 +93,6 @@ export function TrashPage({
   const [repick, setRepick] = useState<MissingParentNotice | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
-  const [toast, setToast] = useState<{ key: number; message: string; icon: "check" | "alert" } | null>(null);
-  const toastSeq = useRef(0);
   const mountedRef = useRef(true);
   const trashPortRef = useRef(trashPort);
   trashPortRef.current = trashPort;
@@ -102,7 +102,7 @@ export function TrashPage({
   onContentRevisionRef.current = onContentRevision;
   const lastExecutedScopeRef = useRef<string | null>(null);
   const lastSessionPropRef = useRef<string>(sessionId);
-  const lastActionRef = useRef<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null } | null>(null);
+  const lastActionRef = useRef<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>(null);
   const lastRestoreTargetRef = useRef<string | null>(null);
 
   const canRestore = Boolean(trashPort.restore);
@@ -117,8 +117,8 @@ export function TrashPage({
   }, []);
 
   const showToast = useCallback((message: string, icon: "check" | "alert" = "check") => {
-    setToast({ key: ++toastSeq.current, message, icon });
-  }, []);
+    onPublishFeedback?.(message, icon);
+  }, [onPublishFeedback]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -251,7 +251,7 @@ export function TrashPage({
     if (!trashPortRef.current.restore || entryIds.length === 0) {
       return;
     }
-    lastActionRef.current = { kind: "restore", ids: entryIds, targetFolderId };
+    lastActionRef.current = { kind: "restore", ids: entryIds, targetFolderId, origin: null };
     lastRestoreTargetRef.current = targetFolderId;
     setBatch(null);
     trashPortRef.current
@@ -288,14 +288,14 @@ export function TrashPage({
       );
   }, [sessionId, refreshAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
 
-  const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }): Promise<void> => {
+  const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }, origin: HTMLElement | null = null): Promise<void> => {
     if (!trashPortRef.current.issueConfirmation) {
       return Promise.resolve();
     }
     lastActionRef.current =
       scope.kind === "delete_selected"
-        ? { kind: "delete", ids: scope.targetIds, targetFolderId: null }
-        : { kind: "empty", ids: [], targetFolderId: null };
+        ? { kind: "delete", ids: scope.targetIds, targetFolderId: null, origin }
+        : { kind: "empty", ids: [], targetFolderId: null, origin };
     const selection = viewState.trash.selectedIds.join("\u0000");
     return trashPortRef.current
       .issueConfirmation({ scope, expectedSessionId: sessionId })
@@ -308,6 +308,7 @@ export function TrashPage({
               count: ticket.scope.targetIds.length,
               confirmationToken: ticket.confirmationToken,
               selection,
+              origin,
             });
           } else {
             setConfirm({
@@ -315,6 +316,7 @@ export function TrashPage({
               count: ticket.scope.discoveredTotalCount,
               confirmationToken: ticket.confirmationToken,
               selection,
+              origin,
             });
           }
         },
@@ -332,14 +334,14 @@ export function TrashPage({
       );
   }, [sessionId, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, viewState.trash.selectedIds]);
 
-  const startPermanentDelete = useCallback((entryIds: string[]) => {
+  const startPermanentDelete = useCallback((entryIds: string[], origin: HTMLElement | null = null) => {
     if (!canDelete || entryIds.length === 0) return;
-    void issueConfirmation({ kind: "delete_selected", targetIds: entryIds });
+    void issueConfirmation({ kind: "delete_selected", targetIds: entryIds }, origin);
   }, [canDelete, issueConfirmation]);
 
-  const startEmpty = useCallback(() => {
+  const startEmpty = useCallback((origin: HTMLElement | null = null) => {
     if (!canEmpty) return;
-    void issueConfirmation({ kind: "empty_all" });
+    void issueConfirmation({ kind: "empty_all" }, origin);
   }, [canEmpty, issueConfirmation]);
 
   const runPermanentDelete = useCallback((confirmationToken: string) => {
@@ -349,7 +351,6 @@ export function TrashPage({
       .then(
         (outcome) => {
           if (!mountedRef.current) return;
-          const succeeded = outcome.results.filter((item) => item.outcome === "succeeded");
           const failed = outcome.results.filter((item) => item.outcome === "failed");
           const unknown = outcome.results.filter((item) => item.outcome === "unknown");
           updateTrash((prev) =>
@@ -357,7 +358,7 @@ export function TrashPage({
           );
           onContentRevisionRef.current?.();
           if (failed.length === 0 && unknown.length === 0) {
-            showToast(zhCN.trash.deletedToast(succeeded.length));
+            // T0: the rows disappear in place; no success capsule.
             return;
           }
           const receipt = unknown[0]?.operationId ?? null;
@@ -370,8 +371,10 @@ export function TrashPage({
           if (parsed.code === "confirmation_invalidated") {
             showToast(resolveMessage(parsed.messageKey), "alert");
             refreshAfterMutation();
-            const ids = lastActionRef.current?.ids;
-            if (ids?.length) void issueConfirmation({ kind: "delete_selected", targetIds: ids });
+            const previous = lastActionRef.current;
+            if (previous && previous.ids.length) {
+              void issueConfirmation({ kind: "delete_selected", targetIds: previous.ids }, previous.origin);
+            }
             return;
           }
           handleUnknownOutcome(parsed);
@@ -387,7 +390,7 @@ export function TrashPage({
         (outcome) => {
           if (!mountedRef.current) return;
           updateTrash((prev) => applyTrashEmptyResult(prev, outcome.newScopeEpoch));
-          showToast(zhCN.trash.emptiedToast(outcome.deletedTotalCount));
+          // T0: the empty state is the completion feedback.
         },
         (error: unknown) => {
           if (!mountedRef.current) return;
@@ -396,7 +399,7 @@ export function TrashPage({
           if (parsed.code === "confirmation_invalidated") {
             showToast(resolveMessage(parsed.messageKey), "alert");
             refreshAfterMutation();
-            void issueConfirmation({ kind: "empty_all" });
+            void issueConfirmation({ kind: "empty_all" }, lastActionRef.current?.origin ?? null);
             return;
           }
           handleUnknownOutcome(parsed);
@@ -502,7 +505,7 @@ export function TrashPage({
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       if (event.key === "Delete") {
         event.preventDefault();
-        startPermanentDelete(state.selectedIds);
+        startPermanentDelete(state.selectedIds, null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -606,7 +609,7 @@ export function TrashPage({
             emptyLabel={zhCN.trash.emptyTrashLabel}
             emptyDisabled={!canEmptyNow}
             onRefresh={handleRetryInitial}
-            onEmpty={canEmpty ? startEmpty : undefined}
+            onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
           />
         </div>
       ) : null}
@@ -663,6 +666,7 @@ export function TrashPage({
                   colSize: zhCN.trash.colSize,
                   colModified: zhCN.trash.colDeletedAt,
                   folderKindLabel: zhCN.folderKindLabel,
+                  starredLabel: zhCN.files.starredLabel,
                 }}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
@@ -685,7 +689,7 @@ export function TrashPage({
                         <button
                           type="button"
                           className="mp-trash-inline-btn mp-trash-inline-btn--danger"
-                          onClick={() => startPermanentDelete([item.id])}
+                          onClick={(event) => startPermanentDelete([item.id], event.currentTarget)}
                         >
                           {zhCN.trash.deleteThisItemLabel}
                         </button>
@@ -743,7 +747,7 @@ export function TrashPage({
             <Button
               className="mp-detail-action"
               variant="secondary"
-              onClick={() => startPermanentDelete(state.selectedIds)}
+              onClick={(event) => startPermanentDelete(state.selectedIds, event.currentTarget)}
             >
               <Icon name="trash" size={18} />
               <span>{zhCN.trash.deletePermanentlyLabel}</span>
@@ -758,6 +762,7 @@ export function TrashPage({
           allowRoot={false}
           sourceIds={[]}
           sessionId={sessionId}
+          originElement={null}
           labels={{
             title: zhCN.trash.pickerTitle,
             rootLabel: zhCN.files.rootAncestor,
@@ -791,6 +796,7 @@ export function TrashPage({
           open
           labelledBy="trash-confirm-title"
           className={`mp-confirm-dialog mp-confirm-dialog--${confirm.mode}`}
+          originElement={confirm.origin}
           onClose={() => setConfirm(null)}
         >
           <header className="mp-dialog-header">
@@ -835,14 +841,6 @@ export function TrashPage({
         />
       ) : null}
 
-      {toast ? (
-        <Toast
-          key={toast.key}
-          message={toast.message}
-          icon={toast.icon}
-          onDone={() => setToast(null)}
-        />
-      ) : null}
     </div>
   );
 }

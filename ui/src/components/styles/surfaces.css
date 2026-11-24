@@ -1198,51 +1198,6 @@ a:focus-visible,
 .mp-detail-content dd { margin: 0; overflow-wrap: anywhere; }
 .mp-detail-path { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 
-/* Category gradient & tile utility classes */
-.mp-cat-folder {
-  background: var(--grad-folder);
-}
-.mp-cat-video {
-  background: var(--grad-video);
-}
-.mp-cat-image {
-  background: var(--grad-image);
-}
-.mp-cat-audio {
-  background: var(--grad-audio);
-}
-.mp-cat-doc {
-  background: var(--grad-doc);
-}
-.mp-cat-archive {
-  background: var(--grad-archive);
-}
-.mp-cat-other {
-  background: var(--grad-other);
-}
-
-.mp-tile-folder {
-  background: var(--tile-folder);
-}
-.mp-tile-video {
-  background: var(--tile-video);
-}
-.mp-tile-image {
-  background: var(--tile-image);
-}
-.mp-tile-audio {
-  background: var(--tile-audio);
-}
-.mp-tile-doc {
-  background: var(--tile-doc);
-}
-.mp-tile-archive {
-  background: var(--tile-archive);
-}
-.mp-tile-other {
-  background: var(--tile-other);
-}
-
 /* Narrow / Compact AppShell (980x700 baseline aligned with Figma Compact 373:1932) */
 @media (max-width: 1120px) {
   .mp-shell {
@@ -2270,3 +2225,931 @@ a:focus-visible,
 .mp-queue-tabs {
   margin-bottom: 4px;
 }
+
+/* Stage I restyle owner section (UI-R49 / TD-UI-01: merge into the owning rules during M7b, one component per step, gate 91/91). */
+
+:root {
+  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
+     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
+  --color-ink-primary: #202124;
+  --color-ink-strong: #1d2430;
+  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
+  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
+  --color-primary-bg: #0066cc;
+  --color-primary-hover: #0058b8;
+  --color-primary-press: #004c9e;
+  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
+  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
+  --color-ok-text: #1a7a50;
+
+  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
+  --glass-opacity: 1;
+  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
+  --surface-border-color: rgba(255, 255, 255, 0.72);
+  --surface-hair-color: rgba(15, 23, 42, 0.07);
+  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
+  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
+  --surface-inset-bg: rgba(255, 255, 255, 0.62);
+  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
+
+  /* Cards: soft drop, no gradient stroke */
+  --surface-card-hover-bg: rgba(255, 255, 255, 0.92);
+  --surface-card-selected-bg: #eaf4fb;
+  --surface-card-stroke: none;
+  --surface-card-border-color: transparent;
+  --surface-row-separator: rgba(15, 23, 42, 0.07);
+
+  --surface-secondary-btn-bg: #ffffff;
+  --surface-secondary-btn-hover: #f6f8fa;
+  --surface-secondary-btn-press: #edf0f4;
+
+  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
+  --tint-folder: #e3f0fa;   --hue-folder: #007aff;
+  --tint-video: #eceafb;    --hue-video: #6b5bd6;
+  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
+  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
+  --tint-audio: #fbede8;    --hue-audio: #c2523b;
+  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
+  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
+}
+
+/* ---------- shared glass ---------- */
+.mp-glass,
+.mp-glass-panel {
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+}
+
+/* Elevated glass for floating layers: dialogs, menus, toasts (.glass-el) */
+.mp-dialog-panel.mp-glass,
+.mp-glass-menu,
+.mp-upload-menu {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+/* Prototype backdrop: a very light veil with blur, not a dark tint */
+.mp-dialog-mask {
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* ---------- dialogs (prototype .dialog) ---------- */
+.mp-dialog-panel {
+  border-radius: 24px;
+}
+
+/* Header with a close button: title left, ghost X right (fixes the X wrapping below the title).
+   Spacing stays with each dialog's own padding; only the axis changes. */
+.mp-dialog-header:has(> .mp-detail-close) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mp-dialog-header h2 {
+  font-size: 18px;
+}
+
+.mp-detail-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -6px;
+  border-radius: 10px;
+  color: var(--color-ink-secondary);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-detail-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-dialog-footer {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+/* Inset blocks inside dialogs (.dest / .flist) */
+.mp-upload-target,
+.mp-upload-draft-list {
+  background: var(--surface-inset-bg);
+  box-shadow: var(--surface-inset-ring);
+  border: 0;
+  border-radius: 14px;
+}
+
+/* Upload draft row: tile | name+size | remove (prototype .fl-row) */
+.mp-upload-draft-list .mp-batch-item {
+  grid-template-columns: 28px minmax(0, 1fr) 32px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 0;
+}
+
+.mp-upload-draft-list .mp-batch-item + .mp-batch-item {
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.mp-upload-draft-list .mp-task-tile {
+  width: 28px;
+  height: 28px;
+}
+
+.mp-upload-source-name {
+  justify-self: start;
+  text-align: left;
+}
+
+/* ---------- buttons ---------- */
+.mp-btn {
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.mp-btn--primary {
+  font-weight: 500;
+}
+
+.mp-btn--secondary {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+
+/* Top bar: exactly one prominent action (the primary variant, e.g. 上传); every other action is a
+   quiet white button — buttons.md › "Keep the number of prominent buttons to one or two per view" (AD-04) */
+.mp-toolbar .mp-toolbar-action {
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--color-ink-primary);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  font-weight: 500;
+}
+
+.mp-toolbar .mp-toolbar-action:hover:not(:disabled) {
+  background: #f6f8fa;
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary {
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.mp-toolbar .mp-toolbar-action.mp-btn--primary:active:not(:disabled) {
+  background: var(--color-primary-press);
+}
+
+/* Filter chips / sort / view toggles: quiet white pills instead of grey outlines */
+.mp-filter-chip,
+.mp-sort-trigger,
+.mp-toolbar-more {
+  border: 0;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+/* ---------- sidebar & top bar ---------- */
+.mp-sidebar {
+  border-radius: 24px;
+}
+
+.mp-toolbar {
+  border-radius: 22px;
+}
+
+.mp-nav-item {
+  border-radius: 12px;
+}
+
+.mp-nav-item[aria-current="page"] {
+  background: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: var(--color-accent-text);
+  font-weight: 500;
+}
+
+.mp-nav-item:hover:not([aria-current="page"]) {
+  background: rgba(15, 23, 42, 0.045);
+}
+
+/* ---------- file cards (prototype .card / .thumb) ---------- */
+.mp-file-card {
+  border-radius: 16px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.mp-file-card:hover {
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+
+.mp-file-card[aria-selected="true"] {
+  border-color: transparent;
+  box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
+}
+
+.mp-file-card-thumb {
+  border-radius: 11px;
+}
+
+.mp-file-card-check {
+  border: 1.5px solid rgba(15, 23, 42, 0.35);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.mp-file-card[aria-selected="true"] .mp-file-card-check {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+/* Category: tinted ground + coloured glyph for every thumb/tile surface */
+.mp-cat-folder, .mp-tile-folder { --cat-tint: var(--tint-folder); --cat-hue: var(--hue-folder); }
+.mp-cat-video, .mp-tile-video { --cat-tint: var(--tint-video); --cat-hue: var(--hue-video); }
+.mp-cat-image, .mp-tile-image { --cat-tint: var(--tint-image); --cat-hue: var(--hue-image); }
+.mp-cat-doc, .mp-tile-doc { --cat-tint: var(--tint-doc); --cat-hue: var(--hue-doc); }
+.mp-cat-audio, .mp-tile-audio { --cat-tint: var(--tint-audio); --cat-hue: var(--hue-audio); }
+.mp-cat-archive, .mp-tile-archive { --cat-tint: var(--tint-archive); --cat-hue: var(--hue-archive); }
+.mp-cat-other, .mp-tile-other { --cat-tint: var(--tint-other); --cat-hue: var(--hue-other); }
+
+[class*="mp-cat-"][class*="mp-cat-"],
+[class*="mp-tile-"][class*="mp-tile-"] {
+  background: var(--cat-tint);
+  color: var(--cat-hue);
+}
+
+.mp-type-tile,
+.mp-task-tile {
+  border-radius: 10px;
+}
+
+/* ---------- list panels & rows ---------- */
+.mp-task-row {
+  border-top-color: var(--surface-row-separator);
+}
+
+/* Toasts sit on elevated glass */
+.mp-toast {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  border-radius: 14px;
+}
+
+/* ---------- accessibility: keep solid fallbacks winning ---------- */
+:root[data-reduced-transparency="true"] .mp-dialog-panel.mp-glass,
+:root[data-reduced-transparency="true"] .mp-glass-menu,
+:root[data-reduced-transparency="true"] .mp-upload-menu,
+:root[data-reduced-transparency="true"] .mp-toast {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: #c9d1db;
+}
+
+:root[data-reduced-transparency="true"] .mp-dialog-mask {
+  background: rgba(15, 23, 42, 0.24);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- selection bar (prototype .selbar / .ib / .sep) ---------- */
+.mp-selection-bar {
+  height: 56px;
+  min-width: 60px;
+  max-width: min(92vw, 640px);
+  padding: 0 10px;
+  gap: 2px;
+  border-radius: 28px;
+}
+
+.mp-selection-bar:has(> .mp-detail-action + .mp-download-action:last-child) {
+  width: auto;
+  gap: 2px;
+}
+
+.mp-selection-bar .mp-detail-action {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-primary);
+}
+
+.mp-selection-bar .mp-detail-action:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-selection-bar .mp-detail-action--danger {
+  color: var(--color-danger);
+}
+
+.mp-sel-sep {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: rgba(15, 23, 42, 0.12);
+}
+
+/* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
+.mp-toast,
+.mp-login-toast {
+  height: 44px;
+  padding: 0 10px 0 14px;
+  gap: 10px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  font-size: 14px;
+  color: var(--color-ink-primary);
+}
+
+.mp-login-toast {
+  width: auto;
+  padding: 0 18px 0 14px;
+}
+
+.mp-toast svg,
+.mp-login-toast svg {
+  color: #1f8a5b;
+}
+
+.mp-toast--error svg {
+  color: var(--color-danger);
+}
+
+.mp-notice-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.mp-notice-icon--ok {
+  background: rgba(31, 138, 91, 0.12);
+  color: #1f8a5b;
+}
+
+.mp-batch-result-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.mp-notice-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+/* Multi-outcome notice keeps its card, on elevated glass, with the same icon chips */
+.mp-batch-result.mp-glass {
+  border-radius: 18px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-batch-group--ok svg {
+  color: #1f8a5b;
+}
+
+/* AD-03: accent as text uses the darker accent so 13-14px labels reach 4.5:1 on tinted fills */
+.mp-filter-chip[aria-pressed="true"] {
+  color: var(--color-accent-text);
+}
+
+/* Content and shared-component refinements. */
+
+/* AD-08: folder hue distinct from the accent (selection/primary) blue */
+:root {
+  --tint-folder: #e3f1f6;
+  --hue-folder: #1f7fa3;
+  --color-ok-icon: #1f8a5b;
+  --surface-content-bg: rgba(255, 255, 255, 0.86);
+  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+/* AD-05: content-layer containers are solid near-white, never glass */
+.mp-glass-panel,
+.mp-share-table-wrap,
+.mp-external-items {
+  background: var(--surface-content-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--surface-content-ring);
+}
+
+.mp-share-table-wrap,
+.mp-external-items {
+  padding: 6px 8px;
+}
+
+/* Content surfaces stay opaque under high contrast, retaining its 2 px boundary. */
+@media (prefers-contrast: more) {
+  .mp-glass-panel,
+  .mp-share-table-wrap,
+  .mp-external-items {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: var(--surface-border-width) solid var(--surface-border-color);
+  }
+}
+
+:root[data-high-contrast="true"] .mp-glass-panel,
+:root[data-high-contrast="true"] .mp-share-table-wrap,
+:root[data-high-contrast="true"] .mp-external-items {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: var(--surface-border-width) solid var(--surface-border-color);
+}
+
+/* Context menu: icon + label left aligned (fixes the split icon/label bug) — prototype .ctx */
+.mp-drive-menu {
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.mp-context-menu button {
+  justify-content: flex-start;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+
+.mp-context-menu button svg {
+  color: var(--color-ink-secondary);
+}
+
+.mp-drive-menu button:hover,
+.mp-drive-menu button:focus-visible {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--color-accent-text);
+}
+
+/* Selection bars whose actions carry text labels (trash: 恢复 / 永久删除) — fixes overlapping labels */
+.mp-selection-bar .mp-detail-action:has(> span) {
+  width: auto;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.mp-selection-bar .mp-detail-action:has(> span):last-child:not(:first-child) {
+  color: var(--color-danger);
+}
+
+/* Native transfer-delete <dialog>: centred, content-height (fixes full-height top-stuck panel) */
+.mp-dialog.mp-delete-dialog[open],
+.mp-dialog.mp-download-dialog[open] {
+  margin: auto;
+  inset: 0;
+  height: fit-content;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-dialog.mp-delete-dialog::backdrop,
+.mp-dialog.mp-download-dialog::backdrop {
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* Row-level actions (trash, transfers, shares): quiet text buttons; only destructive ones turn red */
+.mp-trash-inline-btn,
+.mp-task-actions .mp-btn,
+.mp-share-danger {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-trash-inline-btn:hover,
+.mp-task-actions .mp-btn:hover,
+.mp-share-danger:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-trash-inline-btn--danger,
+.mp-share-danger,
+.mp-task-actions .mp-btn--danger-tint {
+  color: var(--color-danger);
+}
+
+.mp-trash-inline-btn--danger:hover,
+.mp-share-danger:hover,
+.mp-task-actions .mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+/* Fields: white, 12px radius, hairline; focus = soft accent ring (replaces the 2px black outline) */
+.mp-form-field input,
+.mp-form-field textarea,
+.mp-form-field select,
+.mp-dialog-panel input[type="text"],
+.mp-dialog-panel textarea {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-form-field textarea,
+.mp-dialog-panel textarea {
+  padding: 10px 12px;
+}
+
+.mp-form-field input:focus-visible,
+.mp-form-field textarea:focus-visible,
+.mp-form-field select:focus-visible,
+.mp-dialog-panel input[type="text"]:focus-visible,
+.mp-dialog-panel textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+}
+
+.mp-form-field[aria-invalid="true"] input,
+.mp-form-field input[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px rgba(204, 51, 48, 0.14);
+}
+
+/* Login: elevated glass card, primary CTA */
+.mp-login-card.mp-glass {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+.mp-login-cta {
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.mp-login-cta:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+/* Floating ball (prototype .ball / .ring): glass disc, accent glyph, real progress ring */
+.mp-bubble-ball {
+  background: var(--surface-glass-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: 1px solid var(--surface-border-color);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+}
+
+.mp-bubble-ring {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  pointer-events: none;
+}
+
+.mp-bubble-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.mp-bubble-ring-track {
+  stroke: rgba(0, 122, 255, 0.15);
+}
+
+.mp-bubble-ring-fill {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 400ms var(--motion-ease-standard);
+}
+
+.mp-bubble-badge {
+  background: var(--color-danger);
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+/* Bubble summary card = elevated glass (prototype .ballcard) */
+.mp-bubble-panel.mp-glass {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: var(--surface-elevated-shadow);
+}
+
+/* Empty-state icon: content layer → solid (AD-05 named, no glass) */
+.mp-empty-icon,
+.mp-empty-state-icon {
+  background: var(--surface-content-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--surface-content-ring);
+}
+
+/* Transfer row actions are quiet text buttons. */
+.mp-task-actions .mp-btn.mp-btn--secondary {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-actions .mp-btn.mp-btn--danger-tint {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-actions .mp-btn.mp-btn--danger-tint:hover {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+.mp-task-actions .mp-btn.mp-btn--secondary:hover {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-row .mp-task-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn--danger {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
+  background: rgba(204, 51, 48, 0.08);
+}
+
+/* §9 T0 in-place star marker (warn amber; icon on tint ≥3:1) */
+.mp-star-mark {
+  display: inline-grid;
+  place-items: center;
+  color: #c27a00;
+}
+
+.mp-star-mark svg {
+  fill: currentColor;
+}
+
+.mp-file-card-thumb .mp-star-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mp-star-mark--inline {
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+
+/* §9 T1 sidebar count badge (prototype .badge; #0066CC on white text 5.57:1) */
+.mp-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--color-primary-bg);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* §9 T2 toast parts: icon chip, text, single action */
+.mp-toast .mp-notice-icon--ok { background: rgba(31, 138, 91, 0.12); color: #1f8a5b; }
+.mp-toast .mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+.mp-toast .mp-toast-text { white-space: nowrap; }
+.mp-toast-action {
+  height: 30px;
+  margin-left: 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.mp-toast-action:hover,
+.mp-toast-action:focus-visible { background: rgba(0, 122, 255, 0.1); }
+.mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+
+/* Custom Select (AD-06): trigger matches the field style; listbox is elevated glass like menus */
+.mp-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-select-trigger svg { color: var(--color-ink-secondary); flex: none; }
+.mp-select-trigger:focus-visible,
+.mp-select-trigger[aria-expanded="true"] {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+}
+
+.mp-select-list {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  outline: none;
+}
+
+.mp-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.mp-select-option[data-active="true"] { background: rgba(15, 23, 42, 0.06); }
+.mp-select-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 500; }
+.mp-select-option svg { color: var(--color-accent-text); }
+
+:root[data-reduced-transparency="true"] .mp-select-list {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: #c9d1db;
+}
+
+/* OQ-04 logout confirmation: alert-sized dialog */
+.mp-dialog-panel.mp-logout-confirm {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 24px 18px;
+}
+.mp-logout-confirm .mp-dialog-header,
+.mp-logout-confirm .mp-dialog-body { padding: 0 0 10px; }
+.mp-logout-confirm .mp-dialog-footer { padding: 14px 0 0; display: flex; justify-content: flex-end; gap: 10px; }
+
+/* M-04 shared selection plate (prototype .nav-ind); the active item itself becomes transparent */
+.mp-nav-list { position: relative; }
+.mp-nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 12px;
+  background: rgba(0, 122, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.mp-nav-list .mp-nav-item { position: relative; }
+.mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }
+
+/* §8 transparency floor: the user multiplier is clamped to 0.5..2; thinner-than-default glass switches glass text
+   to the primary ink via [data-glass-thin] (set by the M7b setting together with --glass-opacity). */
+:root {
+  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
+  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
+  --glass-alpha: min(0.96, calc(0.42 * var(--glass-opacity-eff)));
+  --glass-el-alpha: min(0.97, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff))));
+}
+/* UI-R45 (§8, §13.2): thin glass ink switch applies to the `glass` tier only.
+   glass-el consumers keep their ink; floor-0.5 contrast is asserted via e2e. */
+:root[data-glass-thin="true"] .mp-sidebar,
+:root[data-glass-thin="true"] .mp-toolbar,
+:root[data-glass-thin="true"] .mp-selection-bar,
+:root[data-glass-thin="true"] .mp-bubble-ball,
+:root[data-glass-thin="true"] .mp-bubble-panel {
+  --color-ink-secondary: var(--color-ink-primary);
+  --color-ink-muted: var(--color-ink-primary);
+  --color-ink-subtle: var(--color-ink-primary);
+  --color-ink-location: var(--color-ink-primary);
+}
+

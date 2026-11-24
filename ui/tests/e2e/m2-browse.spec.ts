@@ -121,10 +121,13 @@ async function selectionBox(page: Page, expected: [number, number, number, numbe
 
 test("Wide sorting and detail overlays and trimmed actions follow the adopted bounds", async ({ page }) => {
   await browse(page, "normal", 1440, 900);
-  await box(page.locator(".mp-login-toast"), [727, 812, 238.4, 40.4]);
+  const loginToast = page.locator(".mp-login-toast");
+  await expect(loginToast).toHaveCSS("height", "44px");
+  await expect(loginToast).toHaveCSS("pointer-events", "none");
+  await box(loginToast, [794, 808.4, 104, 44]);
   await page.getByRole("button", { name: "排序", exact: true }).click();
   await box(page.locator(".mp-sort-popover"), [378, 140, 248, 316]);
-  await box(page.locator(".mp-toggle"), [568, 414, 40, 24]);
+  await box(page.locator(".mp-toggle"), [579, 418, 40, 24]);
   await box(page.locator(".mp-backdrop-cutout").nth(0), [0, 0, 298, 900]);
   await box(page.locator(".mp-backdrop-cutout").nth(1), [1394, 0, 46, 900]);
   await box(page.locator(".mp-backdrop-cutout").nth(2), [298, 0, 1096, 97]);
@@ -139,7 +142,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.getByRole("menuitem")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await folder.click();
-  await selectionBox(page, [792.8, 801.6, 106.4, 58.4]);
+  await selectionBox(page, [786.5, 804, 119, 56]);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
   await page.keyboard.press("Escape");
@@ -153,7 +156,9 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
 
 test("Compact exposes only sorting under More and uses the shared detail and selection sizes", async ({ page }) => {
   await browse(page, "normal", 980, 700);
-  await box(page.locator(".mp-login-toast"), [408.8, 612, 238.4, 40.4]);
+  const loginToast = page.locator(".mp-login-toast");
+  await expect(loginToast).toHaveCSS("height", "44px");
+  await box(loginToast, [476, 608.4, 104, 44]);
   const more = page.getByRole("button", { name: "更多操作" });
   await more.click();
   await box(page.locator(".mp-more-popover"), [640, 75, 160, 48.4]);
@@ -170,7 +175,7 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   expect(Math.abs(menu!.height - 84.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await file.click();
-  await selectionBox(page, [474.8, 601.6, 106.4, 58.4]);
+  await selectionBox(page, [468.5, 604, 119, 56]);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [230, 178.2, 520, 343.6]);
 });

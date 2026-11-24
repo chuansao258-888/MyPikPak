@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, Toast } from "../../components";
+import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, Toast, type IconName } from "../../components";
 import { ShareTable } from "../../components/ShareTable";
 import { formatByteSize } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -22,14 +22,16 @@ interface Confirmation {
   record: ShareRecord;
   token: string | null;
   reconfirm: boolean;
+  origin: HTMLElement | null;
 }
 
-export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now }: {
+export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now, onPublishFeedback }: {
   port: SharePort; sessionId: string; contentRevision: number; onSessionChanged: SessionChanged; now?: () => Date;
+  onPublishFeedback?: (message: string, icon?: IconName) => void;
 }) {
   const [filter, setFilter] = useState<ShareFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ id: string; origin: HTMLElement | null } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,24 +48,25 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     if (!succeeded.length) return;
     setSelected(null);
     setRemoved((previous) => new Set([...previous, ...succeeded.map((item) => item.entryId)]));
-    setNotice("已撤销分享");
+    if (onPublishFeedback) onPublishFeedback("已撤销分享");
+    else setNotice("已撤销分享");
   };
 
-  const selectRow = (record: ShareRecord) => {
-    if (selected === record.id && port.get) setDetail(record.id);
+  const selectRow = (record: ShareRecord, origin: HTMLElement | null = null) => {
+    if (selected === record.id && port.get) setDetail({ id: record.id, origin });
     else setSelected(record.id);
   };
 
-  const issue = async (record: ShareRecord, reconfirm = false) => {
+  const issue = async (record: ShareRecord, reconfirm = false, origin: HTMLElement | null = null) => {
     if (!port.issueConfirmation || busy.current) return;
     busy.current = true;
     setPending(true);
     setDetail(null);
-    setConfirmation({ record, token: null, reconfirm });
+    setConfirmation({ record, token: null, reconfirm, origin });
     setError(null);
     try {
       const result = await port.issueConfirmation({ expectedSessionId: sessionId, shareIds: [record.id] });
-      setConfirmation({ record, token: result.confirmationToken, reconfirm });
+      setConfirmation({ record, token: result.confirmationToken, reconfirm, origin });
     } catch (failure) {
       setError(shareError(failure, sessionId, onSessionChanged));
     } finally { busy.current = false; setPending(false); }
@@ -86,7 +89,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       const parsed = shareError(failure, sessionId, onSessionChanged);
       const invalidated = parsed.code === "confirmation_invalidated";
       setError(parsed);
-      setConfirmation({ record: confirmation.record, token: null, reconfirm: invalidated });
+      setConfirmation({ record: confirmation.record, token: null, reconfirm: invalidated, origin: confirmation.origin });
       if (invalidated) reload();
     } finally { busy.current = false; setPending(false); }
   };
@@ -111,11 +114,11 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const visible = load.page?.items.filter((record) => !removed.has(record.id)) ?? [];
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
   const rows = visible.map((record) => ({
-    id: record.id, selected: selected === record.id, onSelect: () => selectRow(record),
+    id: record.id, selected: selected === record.id, onSelect: (origin: HTMLElement) => selectRow(record, origin),
     cells: [
       <button type="button" className="mp-share-row-name" title={record.name}
         aria-pressed={selected === record.id}
-        onClick={(event) => { event.stopPropagation(); selectRow(record); }}>
+        onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
         <Icon name="doc" />
         <span><strong>{record.name}</strong><small>{[
           record.createdAt ? `创建于 ${displayTime(record.createdAt)}` : null,
@@ -127,7 +130,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       displayTime(record.createdAt),
       <div className="mp-share-row-status">
         {canRevoke && record.status === "active" ? <Button variant="secondary" size="sm" className="mp-share-destructive"
-          onClick={(event) => { event.stopPropagation(); void issue(record); }}>撤销分享</Button> : null}
+          onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>撤销分享</Button> : null}
         <span data-status={record.status}>{statuses[record.status]}</span>
       </div>,
       formatByteSize(record.sizeBytes, "file", "—"), displayTime(record.modifiedAt),
@@ -160,11 +163,13 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           onClick={() => void fetch(load.page!.nextCursor)}>加载更多分享</button>
       ) : null}
     </div>
-    {detail ? <ShareDetailDialog key={detail} id={detail} sessionId={sessionId} port={port} now={now}
+    {detail ? <ShareDetailDialog key={detail.id} id={detail.id} sessionId={sessionId} port={port} now={now}
+      originElement={detail.origin}
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
       onRevoke={canRevoke ? (record) => void issue(record) : undefined} /> : null}
     {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
-      className="mp-share-dialog mp-share-revoke" labelledBy="mp-share-revoke-title">
+      className="mp-share-dialog mp-share-revoke" labelledBy="mp-share-revoke-title"
+      originElement={confirmation.origin}>
       <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">撤销这个分享？</h2></header>
       <div className="mp-dialog-body">
         <p className="mp-dialog-desc">撤销后原链接失效；源文件不受影响。</p>

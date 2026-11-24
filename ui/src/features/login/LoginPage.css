@@ -124,3 +124,8 @@
 .mp-login-cta {
   width: min(320px, 100%);
 }
+
+/* Login confirmation is the §9 non-interactive four-second exception. */
+.mp-login-toast {
+  animation-duration: 4000ms;
+}

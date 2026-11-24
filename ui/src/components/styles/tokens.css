@@ -35,30 +35,12 @@
   --color-info-tint: rgba(0, 122, 255, 0.1);
   --color-info-border: rgba(0, 122, 255, 0.24);
 
-  /* File category thumbnail gradients & icon tile colors (Figma 306 / 229) */
-  --tile-folder: #b87400;
-  --tile-video: #5b4bb7;
-  --tile-image: #0e7c86;
-  --tile-audio: #b8426e;
-  --tile-doc: #6554d9;
-  --tile-archive: #9a5819;
-  --tile-other: #556270;
-
-  --grad-folder: linear-gradient(90deg, #2b6b80 0%, #73b3ad 100%);
-  --grad-video: linear-gradient(90deg, #383352 0%, #94759e 100%);
-  --grad-image: linear-gradient(125deg, #2b6380 0%, #6cb2c9 100%);
-  --grad-audio: linear-gradient(125deg, #6e3758 0%, #b86c92 100%);
-  --grad-doc: linear-gradient(90deg, #4d6b78 0%, #94adb3 100%);
-  --grad-archive: linear-gradient(90deg, #73574d 0%, #bd8f75 100%);
-  --grad-other: linear-gradient(125deg, #4b5a68 0%, #8696a4 100%);
-
   /* Liquid Glass surface tokens (HTML prototype + Figma baseline) */
   --surface-wall-image-opacity: 1;
   --surface-glass-bg: rgb(255 255 255 / 7%);
   --surface-toolbar-bg: rgb(255 255 255 / 4%);
   --surface-login-bg: rgb(255 255 255 / 37%);
-  --surface-menu-bg: rgba(246, 248, 251, 0.88);
-  --surface-card-bg: rgb(255 255 255 / 27%);
+  --surface-card-bg: rgba(255, 255, 255, 0.86);
   --surface-card-hover-bg: rgb(255 255 255 / 32%);
   --surface-card-selected-bg: rgba(234, 244, 251, 0.92);
   --surface-panel-bg: rgb(255 255 255 / 23%);
@@ -126,6 +108,7 @@
     --surface-card-hover-bg: #f8fafc;
     --surface-card-selected-bg: #e8f3fd;
     --surface-panel-bg: #ffffff;
+    --surface-content-bg: #ffffff;
     --surface-secondary-btn-bg: #edf0f5;
     --surface-secondary-btn-hover: #e2e7ef;
     --surface-secondary-btn-press: #d7dee8;
@@ -150,6 +133,7 @@
   --surface-card-hover-bg: #f8fafc;
   --surface-card-selected-bg: #e8f3fd;
   --surface-panel-bg: #ffffff;
+  --surface-content-bg: #ffffff;
   --surface-secondary-btn-bg: #edf0f5;
   --surface-secondary-btn-hover: #e2e7ef;
   --surface-secondary-btn-press: #d7dee8;
@@ -189,6 +173,7 @@
     --surface-card-hover-bg: #f1f5f9;
     --surface-card-selected-bg: #dbeafe;
     --surface-panel-bg: #ffffff;
+    --surface-content-bg: #ffffff;
     --surface-secondary-btn-bg: #edf0f5;
     --surface-secondary-btn-hover: #dce3ec;
     --surface-secondary-btn-press: #cfd8e4;
@@ -233,6 +218,7 @@
   --surface-card-hover-bg: #f1f5f9;
   --surface-card-selected-bg: #dbeafe;
   --surface-panel-bg: #ffffff;
+  --surface-content-bg: #ffffff;
   --surface-secondary-btn-bg: #edf0f5;
   --surface-secondary-btn-hover: #dce3ec;
   --surface-secondary-btn-press: #cfd8e4;

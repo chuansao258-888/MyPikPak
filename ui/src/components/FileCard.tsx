@@ -11,12 +11,15 @@ export interface CollectionEntry {
   sizeLabel: string;
   modifiedLabel: string;
   secondaryLabel?: string;
+  /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
+  starred?: boolean;
 }
 
 export interface FileCardProps {
   entry: CollectionEntry;
   selected: boolean;
   metaText: string;
+  starredLabel: string;
   onSelect: (entryId: string, additive: boolean) => void;
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
@@ -27,6 +30,7 @@ export function FileCard({
   entry,
   selected,
   metaText,
+  starredLabel,
   onSelect,
   onOpen,
   onArrowNav,
@@ -71,6 +75,9 @@ export function FileCard({
           <Icon name="check" size={14} />
         </span>
         <Icon name={iconName} size={24} />
+        {entry.starred ? (
+          <span className="mp-star-mark" role="img" aria-label={starredLabel}><Icon name="star" size={14} /></span>
+        ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
         {entry.name}

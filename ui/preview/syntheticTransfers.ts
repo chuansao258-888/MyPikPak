@@ -84,7 +84,9 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
   };
 
   const seedMixed = (sessionId: string) => {
-    if (seeded || options.scenario !== "transfer-mixed") return;
+    // "ui-active-transfers" (UI restyle golden): same seed, but the running task stays running so the
+    // in-progress states (sidebar badge, logout confirmation) are reproducible.
+    if (seeded || (options.scenario !== "transfer-mixed" && options.scenario !== "ui-active-transfers")) return;
     seeded = true;
     const seed: TransferTask[] = [
       {
@@ -118,7 +120,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
     ];
     for (const task of seed) tasks.set(task.transferId, task);
     transferSeq = seed.length;
-    scheduleRunning(sessionId, "preview-transfer-1");
+    if (options.scenario !== "ui-active-transfers") scheduleRunning(sessionId, "preview-transfer-1");
   };
 
   const scheduleRunning = (sessionId: string, id: string) => {

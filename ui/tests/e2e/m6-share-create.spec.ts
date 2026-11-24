@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { beginShare, openM6, sharesNav } from "./m6-helpers";
+import { beginShare, chooseExpiration, openM6, sharesNav } from "./m6-helpers";
 import { openM4 } from "./m4-helpers";
 
 test("capability-off preview hides both share entry points", async ({ page }) => {
@@ -13,7 +13,7 @@ test("capability-off preview hides both share entry points", async ({ page }) =>
 test("custom-date password share and clipboard fallback reuse the created result", async ({ page }) => {
   await openM6(page, "clipboard-failure");
   const create = await beginShare(page);
-  await create.getByLabel("有效期").selectOption("custom");
+  await chooseExpiration(page, create, "自定义日期");
   await expect(create.getByRole("button", { name: "2026年11月21日" })).toBeDisabled();
   await create.getByRole("button", { name: "2026年11月23日" }).click();
   await create.getByRole("switch", { name: "密码" }).click();

@@ -10,6 +10,7 @@ export interface FileListLabels {
   colSize: string;
   colModified: string;
   folderKindLabel: string;
+  starredLabel: string;
 }
 
 export interface FileListProps {
@@ -140,6 +141,7 @@ export function FileList({
               entry={entry}
               selected={selectedSet.has(entry.id)}
               metaText={[primaryMeta, entry.modifiedLabel, entry.secondaryLabel].filter(Boolean).join("  ·  ")}
+              starredLabel={labels.starredLabel}
               onSelect={onSelect}
               onOpen={onOpen}
               onArrowNav={handleArrowNav}
@@ -170,6 +172,7 @@ export function FileList({
             key={entry.id}
             entry={entry}
             selected={selectedSet.has(entry.id)}
+            starredLabel={labels.starredLabel}
             onSelect={onSelect}
             onOpen={onOpen}
             onArrowNav={handleArrowNav}

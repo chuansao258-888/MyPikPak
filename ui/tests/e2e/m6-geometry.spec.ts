@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { beginShare, openM6, sharesNav } from "./m6-helpers";
+import { beginShare, chooseExpiration, openM6, sharesNav } from "./m6-helpers";
 
 async function box(target: Locator, width: number, height: number, x?: number, y?: number) {
   await expect.poll(async () => {
@@ -16,8 +16,8 @@ for (const mode of ["", "clipboard-failure"]) {
     await box(create, 560, 419.6, 440, 240);
     await box(create.locator("footer"), 557.4, 77, 441, 581);
     await box(create.getByRole("switch"), 40, 24, 569, 533);
-    await box(create.getByLabel("有效期"), 381.4, 40, 569, 479);
-    await create.getByLabel("有效期").selectOption("custom");
+    await box(create.getByLabel("有效期"), 376, 40, 569, 479);
+    await chooseExpiration(page, create, "自定义日期");
     const calendar = create.getByRole("group", { name: "自定义有效期" });
     await box(calendar, 308, 304, 683, 529);
     await box(calendar.locator(".mp-share-month"), 280, 44, 697, 541);

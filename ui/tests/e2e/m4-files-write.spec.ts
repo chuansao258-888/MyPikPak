@@ -20,7 +20,7 @@ test("create conflict retains draft, suggestion fills, and success enters the em
   await expect(page.getByText("此文件夹为空", { exact: true })).toBeVisible();
 });
 
-test("renames and stars in place, and Escape cancels Delete without a write", async ({ page }) => {
+test("renames and stars in place, and Delete moves to trash with undo", async ({ page }) => {
   await openM4(page);
   const folder = page.getByRole("option", { name: /旅行照片/ });
   await folder.press("Shift+F10");
@@ -32,14 +32,12 @@ test("renames and stars in place, and Escape cancels Delete without a write", as
   await expect(renamed).toBeVisible();
   await renamed.press("Shift+F10");
   await page.getByRole("menuitem", { name: "加星标" }).click();
-  await expect(page.getByText("已加星标", { exact: true })).toBeVisible();
+  await expect(renamed.getByLabel("已加星标")).toBeVisible();
+  await expect(page.getByText("已加星标", { exact: true })).toHaveCount(0);
   await renamed.click();
   await renamed.press("Delete");
-  const confirm = page.getByRole("dialog", { name: "移到回收站" });
-  await expect(confirm).toBeVisible();
-  await confirm.press("Escape");
-  await expect(confirm).toHaveCount(0);
-  await expect(renamed).toBeVisible();
+  await expect(page.getByRole("button", { name: "撤销", exact: true })).toBeVisible();
+  await expect(renamed).toHaveCount(0);
 });
 
 test("creation exposes a new directory load failure and retry", async ({ page }) => {
