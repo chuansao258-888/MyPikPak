@@ -4,8 +4,8 @@ import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
-import { ShareFeedback, shareError } from "./ShareFeedback";
-import type { ResolveShare, SessionChanged, ShareFolderList, SharePort } from "./types";
+import { ShareFeedback, shareError } from "./components/ShareFeedback";
+import type { ResolveShare, SessionChanged, ShareFolderList, SharePort } from "./state/types";
 
 const unavailable = { expired: "分享已过期", revoked: "分享已撤销", not_found: "分享不存在" };
 const pickerLabels = {

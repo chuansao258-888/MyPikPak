@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { DriveEntry } from "../../src/features/files";
-import type { SharePort, ShareRecord } from "../../src/features/shares/types";
+import type { SharePort, ShareRecord } from "../../src/features/shares/state/types";
 
 export const record: ShareRecord = {
   id: "share-a", name: "测试文件.mp4", status: "active", expirationDisplayLabel: "永久有效",

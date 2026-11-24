@@ -3,8 +3,8 @@ import { Button, Icon, InlineNotice } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import brandMarkImg from "../../assets/mypikpak-mark.png";
 import wallpaperImg from "../../assets/wallpaper";
-import { initialLoginState, loginReducer, parseAuthPortError } from "./reducer";
-import type { AuthPortError, SessionPort, SessionSnapshot } from "./types";
+import { initialLoginState, loginReducer, parseAuthPortError } from "./state/reducer";
+import type { AuthPortError, SessionPort, SessionSnapshot } from "./state/types";
 import "./LoginPage.css";
 
 export interface LoginPageProps {

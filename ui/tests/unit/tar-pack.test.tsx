@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { expect, it, vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
-import type { CloudPort, CloudSnapshot } from "../../src/features/cloud-downloads/types";
+import type { CloudPort, CloudSnapshot } from "../../src/features/cloud-downloads/state/types";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
 
 const entry: DriveEntry = { id: "one", name: "报告.pdf", kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false };

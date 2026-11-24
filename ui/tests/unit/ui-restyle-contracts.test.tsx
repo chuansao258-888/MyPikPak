@@ -10,7 +10,7 @@ import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, createSpringEasing } fr
 import { DriveMenu } from "../../src/features/files/DriveMenu";
 import { NameDialog } from "../../src/features/files/NameDialog";
 import { selectionBarTop } from "../../src/features/floating-bubble/FloatingBubble";
-import { UploadConfirmDialog } from "../../src/features/uploads/UploadConfirmDialog";
+import { UploadConfirmDialog } from "../../src/features/uploads/dialogs/UploadConfirmDialog";
 
 afterEach(() => {
   vi.restoreAllMocks();

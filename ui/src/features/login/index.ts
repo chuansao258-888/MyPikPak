@@ -5,7 +5,7 @@ export {
   parseAuthOutcome,
   parseAuthPortError,
   type LoginAction,
-} from "./reducer";
+} from "./state/reducer";
 export type {
   AuthAttemptOutcome,
   AuthPortError,
@@ -15,4 +15,4 @@ export type {
   SessionPort,
   SessionSnapshot,
   SessionStartCallbacks,
-} from "./types";
+} from "./state/types";

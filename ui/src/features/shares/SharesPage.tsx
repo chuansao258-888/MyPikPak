@@ -5,10 +5,10 @@ import { ShareTable } from "../../components/ShareTable";
 import { formatByteSize } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
-import { ShareDetailDialog } from "./ShareDetailDialog";
-import { ShareFeedback, shareError } from "./ShareFeedback";
-import { useSharePages } from "./useSharePages";
-import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./types";
+import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
+import { ShareFeedback, shareError } from "./components/ShareFeedback";
+import { useSharePages } from "./hooks/useSharePages";
+import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
 const headings = ["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"];
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;

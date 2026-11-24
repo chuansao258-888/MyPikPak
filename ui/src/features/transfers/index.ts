@@ -1,7 +1,7 @@
-export { DownloadConfirmDialog, type DownloadConfirmDialogProps } from "./DownloadConfirmDialog";
-export { TransferDeleteDialog, type TransferDeleteDialogProps } from "./TransferDeleteDialog";
+export { DownloadConfirmDialog, type DownloadConfirmDialogProps } from "./dialogs/DownloadConfirmDialog";
+export { TransferDeleteDialog, type TransferDeleteDialogProps } from "./dialogs/TransferDeleteDialog";
 export { TransfersPage, type TransfersPageProps } from "./TransfersPage";
-export { formatBytes, formatCompletedAt } from "./format";
+export { formatBytes, formatCompletedAt } from "./state/format";
 export {
   applyTransferEvent,
   applyTransferSnapshot,
@@ -17,7 +17,7 @@ export {
   toggleSelectAllVisible,
   transferFailureMessageKey,
   visibleTransferTasks,
-} from "./reducer";
+} from "./state/reducer";
 export {
   ACTIVE_STATES,
   TERMINAL_STATES,
@@ -40,4 +40,4 @@ export {
   type TransferUpdate,
   type TransfersLoadStatus,
   type TransfersState,
-} from "./types";
+} from "./state/types";

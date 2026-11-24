@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createInitialTrashState, settleTrashRequest } from "../state/reducer";
+import type {
+  BatchPanelState,
+  ConfirmState,
+  MissingParentNotice,
+  TrashActionKind,
+  TrashPort,
+  TrashState,
+} from "../state/types";
+import type { DrivePortError } from "../../../domain/drive";
+
+export interface TrashViewStateArgs {
+  sessionId: string;
+  trashPort: TrashPort;
+  canList: boolean;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  onContentRevision?: () => void;
+  onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+}
+
+/** Page state, cross-cutting refs and the session/list-fetch side effects (moved verbatim from TrashPage.tsx). */
+export function useTrashViewState({
+  sessionId,
+  trashPort,
+  canList,
+  onSessionChanged,
+  onContentRevision,
+  onPublishFeedback,
+}: TrashViewStateArgs) {
+  const [viewState, setViewState] = useState<{
+    trash: TrashState;
+    sessionChangedError: { error: DrivePortError; epoch: number } | null;
+  }>(() => ({
+    trash: createInitialTrashState(sessionId),
+    sessionChangedError: null,
+  }));
+  const state = viewState.trash;
+  const page = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const [missingParent, setMissingParent] = useState<MissingParentNotice | null>(null);
+  const [repick, setRepick] = useState<MissingParentNotice | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [batch, setBatch] = useState<BatchPanelState | null>(null);
+  const mountedRef = useRef(true);
+  const trashPortRef = useRef(trashPort);
+  trashPortRef.current = trashPort;
+  const onSessionChangedRef = useRef(onSessionChanged);
+  onSessionChangedRef.current = onSessionChanged;
+  const onContentRevisionRef = useRef(onContentRevision);
+  onContentRevisionRef.current = onContentRevision;
+  const lastExecutedScopeRef = useRef<string | null>(null);
+  const lastSessionPropRef = useRef<string>(sessionId);
+  const lastActionRef = useRef<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>(null);
+  const lastRestoreTargetRef = useRef<string | null>(null);
+
+  const canRestore = Boolean(trashPort.restore);
+  const canDelete = Boolean(trashPort.issueConfirmation && trashPort.deletePermanently);
+  const canEmpty = Boolean(trashPort.issueConfirmation && trashPort.empty);
+
+  const updateTrash = useCallback((updater: (prev: TrashState) => TrashState) => {
+    setViewState((prev) => {
+      const next = updater(prev.trash);
+      return next === prev.trash ? prev : { ...prev, trash: next };
+    });
+  }, []);
+
+  const showToast = useCallback((message: string, icon: "check" | "alert" = "check") => {
+    onPublishFeedback?.(message, icon);
+  }, [onPublishFeedback]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Reset if sessionId prop changes cleanly (TrashPage is keyed by sessionId, defensive fallback)
+  useEffect(() => {
+    if (lastSessionPropRef.current === sessionId) {
+      return;
+    }
+    lastSessionPropRef.current = sessionId;
+    lastExecutedScopeRef.current = null;
+    setViewState({
+      trash: createInitialTrashState(sessionId),
+      sessionChangedError: null,
+    });
+    setMissingParent(null);
+    setRepick(null);
+    setConfirm(null);
+    setBatch(null);
+  }, [sessionId]);
+
+  useEffect(() => {
+    const notice = viewState.sessionChangedError;
+    if (notice && notice.epoch === state.requestEpoch && state.sessionId === sessionId) {
+      onSessionChangedRef.current(notice.error, state.sessionId);
+    }
+  }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
+
+  // Execute the active inFlight request exactly once per scope key
+  useEffect(() => {
+    const scope = state.inFlight;
+    if (!scope || !canList || scope.sessionId !== sessionId) {
+      return;
+    }
+    const scopeKey = `${scope.sessionId}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}`;
+    if (lastExecutedScopeRef.current === scopeKey) {
+      return;
+    }
+    lastExecutedScopeRef.current = scopeKey;
+
+    const applyOutcome = (
+      outcome: { ok: true; data: unknown } | { ok: false; error: unknown },
+    ) => {
+      if (!mountedRef.current) {
+        return;
+      }
+      setViewState((prev) => {
+        const settled = settleTrashRequest(prev.trash, scope, outcome);
+        if (settled.state === prev.trash && !settled.notifySessionChanged) {
+          return prev;
+        }
+        return {
+          trash: settled.state,
+          sessionChangedError:
+            settled.notifySessionChanged && settled.state.error
+              ? { error: settled.state.error, epoch: scope.epoch }
+              : null,
+        };
+      });
+    };
+
+    trashPortRef.current
+      .list({ cursor: scope.cursor ?? null, expectedSessionId: sessionId })
+      .then(
+        (output) => applyOutcome({ ok: true, data: output }),
+        (error: unknown) => applyOutcome({ ok: false, error }),
+      );
+  }, [state.inFlight, state.requestEpoch, sessionId, canList]);
+
+  return {
+    viewState,
+    state,
+    page,
+    tail,
+    missingParent,
+    setMissingParent,
+    repick,
+    setRepick,
+    confirm,
+    setConfirm,
+    batch,
+    setBatch,
+    mountedRef,
+    trashPortRef,
+    onSessionChangedRef,
+    onContentRevisionRef,
+    lastActionRef,
+    lastRestoreTargetRef,
+    canRestore,
+    canDelete,
+    canEmpty,
+    updateTrash,
+    showToast,
+  };
+}

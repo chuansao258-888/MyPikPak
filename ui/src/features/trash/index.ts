@@ -14,8 +14,8 @@ export {
   settleTrashRequest,
   toggleSelectAllTrash,
   type TrashOutcome,
-} from "./reducer";
-export { formatTrashDeletedAt, formatTrashSize, toTrashCollectionEntry } from "./format";
+} from "./state/reducer";
+export { formatTrashDeletedAt, formatTrashSize, toTrashCollectionEntry } from "./state/format";
 export type {
   ConfirmationScope,
   ConfirmationScopeInput,
@@ -36,4 +36,4 @@ export type {
   TrashSortDirection,
   TrashState,
   TrashTokenInput,
-} from "./types";
+} from "./state/types";

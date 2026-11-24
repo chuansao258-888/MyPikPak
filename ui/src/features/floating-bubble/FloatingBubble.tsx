@@ -1,26 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Button, Icon, ProgressBar } from "../../components";
-import { formatByteSize } from "../../domain/format";
-import type { QueueSectionSummary, QueueSummary } from "../../domain/queues";
+import { Icon } from "../../components";
+import type { QueueSummary } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
+import { BubblePanel } from "./components/BubblePanel";
+import {
+  BALL,
+  DRAG_THRESHOLD,
+  LEAVE_DELAY,
+  MARGIN,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  TAB_ORDER,
+  type FailedKind,
+  type Insets,
+  type Tab,
+} from "./state/types";
 
 const labels = zhCN.bubble;
-
-type Tab = "cloud" | "upload" | "completed";
-type FailedKind = "cloud" | "upload" | "download";
-
-const TAB_ORDER: readonly Tab[] = ["cloud", "upload", "completed"];
-const PANEL_WIDTH = 340;
-const PANEL_HEIGHT = 266.4;
-const BALL = 56;
-const MARGIN = 8;
-const DRAG_THRESHOLD = 5;
-const LEAVE_DELAY = 120;
-
-interface Insets {
-  right: number;
-  bottom: number;
-}
 
 export interface FloatingBubbleProps {
   sessionId: string;
@@ -253,39 +249,6 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
   const bridgeHeight = Math.max(0, panelBottom - (effectiveBottom + BALL));
   const ballX = viewport.width - insets.right - BALL;
 
-  const renderRecent = (section: QueueSectionSummary | undefined, empty: string) => {
-    if (!section || section.recent.length === 0) {
-      return <p className="mp-bubble-empty">{empty}</p>;
-    }
-    return (
-      <ul className="mp-bubble-recent">
-        {section.recent.slice(0, 3).map((item) => (
-          <li key={item.taskId} className="mp-bubble-recent-row">
-            <span className="mp-bubble-dot" data-state={item.state} aria-hidden="true" />
-            <span className="mp-bubble-recent-name" title={item.name}>{item.name}</span>
-            <small>{(labels.state as Record<string, string>)[item.state] ?? item.state}</small>
-          </li>
-        ))}
-      </ul>
-    );
-  };
-
-  const completedRow = (kind: FailedKind, section: QueueSectionSummary | undefined, title: string) => {
-    const failed = section?.failedCount ?? 0;
-    return (
-      <div className="mp-bubble-completed-row" key={kind}>
-        <span className="mp-bubble-completed-title">{title}</span>
-        <span>{labels.completedCount(section?.completedCount ?? 0)}</span>
-        {failed > 0 ? (
-          <button type="button" className="mp-bubble-failed mp-press"
-            onClick={() => onOpenFailed(kind)}>{labels.failedCount(failed)}</button>
-        ) : (
-          <span className="mp-bubble-nofail">{labels.failedCount(0)}</span>
-        )}
-      </div>
-    );
-  };
-
   return (
     <div className="mp-bubble-layer" data-dragging={dragging ? "true" : "false"}>
       <div
@@ -319,73 +282,19 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
           <>
             <div className="mp-bubble-bridge" style={{ right: MARGIN, height: bridgeHeight }}
               aria-hidden="true" />
-            <section
-              className="mp-bubble-panel mp-glass"
-              aria-label={labels.panelAria}
+            <BubblePanel
+              tab={tab}
+              cloud={cloud}
+              upload={upload}
+              download={download}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN) }}
-            >
-              <header className="mp-bubble-titlebar">
-                <strong>{labels.panelTitle}</strong>
-                <div className="mp-bubble-title-actions">
-                  <Button variant="ghost" size="sm" onClick={() => onOpenFull(tab)}>{labels.fullTransfers}</Button>
-                  <Button variant="ghost" size="sm" onClick={() => closePanel(true)}>{labels.collapse}</Button>
-                </div>
-              </header>
-              <div className="mp-bubble-tabs" role="tablist" aria-label={labels.tabsAria}
-                onKeyDown={handleTabKeyDown}>
-                {TAB_ORDER.map((item, index) => (
-                  <button
-                    key={item}
-                    ref={(element) => { tabRefs.current[index] = element; }}
-                    type="button"
-                    role="tab"
-                    id={`mp-bubble-tab-${item}`}
-                    aria-selected={tab === item}
-                    aria-controls={`mp-bubble-panel-${item}`}
-                    tabIndex={tab === item ? 0 : -1}
-                    className="mp-bubble-tab mp-press"
-                    onClick={() => setTab(item)}>
-                    {labels.tabs[item]}
-                  </button>
-                ))}
-              </div>
-              <div className="mp-bubble-body" role="tabpanel" id={`mp-bubble-panel-${tab}`}
-                aria-labelledby={`mp-bubble-tab-${tab}`}>
-                {tab === "cloud" ? (
-                  <div className="mp-bubble-section">
-                    <div className="mp-bubble-metrics">
-                      <span>{labels.activeCount(cloud?.activeCount ?? 0)}</span>
-                      {cloud && (cloud.totalBytes ?? 0) > 0 ? (
-                        <small>{formatByteSize(cloud.transferredBytes ?? 0, "file", "—")} / {formatByteSize(cloud.totalBytes ?? null, "file", "—")}</small>
-                      ) : null}
-                    </div>
-                    {cloud && (cloud.totalBytes ?? 0) > 0 ? (
-                      <ProgressBar value={(cloud.transferredBytes ?? 0) / (cloud.totalBytes ?? 1)} label={labels.tabs.cloud} />
-                    ) : null}
-                    {(cloud?.unresolvedCount ?? 0) > 0 ? (
-                      <p className="mp-bubble-unresolved">{labels.unresolvedCount(cloud?.unresolvedCount ?? 0)}</p>
-                    ) : null}
-                    {renderRecent(cloud, labels.emptyCloud)}
-                  </div>
-                ) : tab === "upload" ? (
-                  <div className="mp-bubble-section">
-                    <div className="mp-bubble-metrics">
-                      <span>{labels.activeCount(upload?.activeCount ?? 0)}</span>
-                    </div>
-                    {renderRecent(upload, labels.emptyUpload)}
-                  </div>
-                ) : (
-                  <div className="mp-bubble-section mp-bubble-completed">
-                    {completedRow("cloud", cloud, labels.tabs.cloud)}
-                    {completedRow("upload", upload, labels.tabs.upload)}
-                    {completedRow("download", download, labels.downloadHistory)}
-                    {(cloud?.failedCount ?? 0) + (upload?.failedCount ?? 0) + (download?.failedCount ?? 0) === 0 ? (
-                      <p className="mp-bubble-empty">{labels.emptyCompleted}</p>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            </section>
+              onTabKeyDown={handleTabKeyDown}
+              onTabChange={setTab}
+              tabRefs={tabRefs}
+              onOpenFull={onOpenFull}
+              onClose={() => closePanel(true)}
+              onOpenFailed={onOpenFailed}
+            />
           </>
         ) : null}
         <button

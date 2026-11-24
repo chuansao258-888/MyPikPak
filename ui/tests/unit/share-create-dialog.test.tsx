@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ShareCreateDialog } from "../../src/features/shares";
-import { asExpiration, todayDay } from "../../src/features/shares/ExpirationField";
+import { asExpiration, todayDay } from "../../src/features/shares/components/ExpirationField";
 import { detail, file, now, sharePort } from "./share-fixture";
 
 it("exposes four presets and forwards an inclusive custom date with explicit password", async () => {

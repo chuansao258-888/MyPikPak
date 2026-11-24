@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ExternalSharePage } from "../../src/features/shares";
-import type { ResolveShare } from "../../src/features/shares/types";
+import type { ResolveShare } from "../../src/features/shares/state/types";
 import { sharePort } from "./share-fixture";
 
 const snapshot: ResolveShare = { status: "ok", snapshot: { titleLabel: null, items: [

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { TransferDeleteDialog } from "../../src/features/transfers/TransferDeleteDialog";
+import { TransferDeleteDialog } from "../../src/features/transfers/dialogs/TransferDeleteDialog";
 import type { TransferTask } from "../../src/features/transfers";
 import { port, snapshot, task } from "./transfer-fixture";
 

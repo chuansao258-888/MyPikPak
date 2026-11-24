@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { applyTransferEvent, createInitialTransfersState } from "../../src/features/transfers/reducer";
+import { applyTransferEvent, createInitialTransfersState } from "../../src/features/transfers/state/reducer";
 import type { TransferEvent } from "../../src/features/transfers";
 import { snapshot, task } from "./transfer-fixture";
 

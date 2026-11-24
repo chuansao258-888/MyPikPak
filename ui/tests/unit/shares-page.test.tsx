@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SharesPage } from "../../src/features/shares";
-import type { SharePage } from "../../src/features/shares/types";
+import type { SharePage } from "../../src/features/shares/state/types";
 import { detail, record, sharePort } from "./share-fixture";
 
 it("displays exactly eight columns and no invented counts; second select opens details", async () => {
