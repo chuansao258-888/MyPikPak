@@ -3,6 +3,13 @@ use std::{
     hash::{BuildHasher, Hasher},
 };
 
+use mypikpak_domain::{
+    cloud::{CloudTaskRecord, CloudTaskState},
+    error::DomainError,
+};
+
+use crate::cloud::views::CloudTaskView;
+
 pub const MAX_CLOUD_LINES: usize = 64;
 pub const MAX_LIST_PAGES: usize = 8;
 pub const MAX_ARCHIVE_PATHS: usize = 4096;
@@ -117,6 +124,39 @@ pub fn safe_entry_path(path: &str) -> Option<String> {
         out.push_str(segment);
     }
     Some(out)
+}
+
+pub fn view_of(record: CloudTaskRecord) -> CloudTaskView {
+    CloudTaskView {
+        task_id: record.task_id,
+        kind: record.kind,
+        state: record.state,
+        file_name: record.file_name,
+        size_bytes: record.size_bytes,
+        progress_permille: record.progress_permille.min(1000),
+        error_code: record.error_code,
+    }
+}
+
+pub fn count_resolved(state: &CloudTaskState, completed: &mut u32, failed: &mut u32) {
+    match state {
+        CloudTaskState::Completed => *completed = completed.saturating_add(1),
+        CloudTaskState::Failed | CloudTaskState::Removed => {
+            *failed = failed.saturating_add(1);
+        }
+        _ => {}
+    }
+}
+
+pub fn stable_code(error: DomainError) -> &'static str {
+    match error {
+        DomainError::NetworkFailed => "network_failed",
+        DomainError::DriveTimeout => "network_failed",
+        DomainError::UnsupportedCapability => "unsupported_capability",
+        DomainError::TaskNotFound => "task_not_found",
+        DomainError::PaginationLimit => "pagination_limit",
+        _ => "cloud_poll_failed",
+    }
 }
 
 #[cfg(test)]

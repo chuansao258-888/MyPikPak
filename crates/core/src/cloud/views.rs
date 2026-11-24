@@ -1,0 +1,152 @@
+//! Operation names and public inputs/outputs of the cloud module.
+
+use mypikpak_domain::{
+    cloud::{
+        ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskState, SecretPassword,
+        TarPackRequest, TarTaskSnapshot, TarTaskState,
+    },
+    transfers::OperationId,
+};
+
+pub const CLOUD_CREATE_OPERATION: &str = "cloud.task.create";
+pub const CLOUD_LIST_OPERATION: &str = "cloud.task.list";
+pub const CLOUD_STATUS_OPERATION: &str = "cloud.task.status";
+pub const CLOUD_REMOVE_OPERATION: &str = "cloud.task.remove";
+pub const ARCHIVE_LIST_OPERATION: &str = "archive.list";
+pub const ARCHIVE_EXTRACT_OPERATION: &str = "archive.extract";
+pub const ARCHIVE_STATUS_OPERATION: &str = "archive.status";
+pub const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
+pub const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
+
+#[derive(Clone, Debug)]
+pub struct TarCreateInput {
+    pub request_id: String,
+    pub request: TarPackRequest,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TarCreateResult {
+    pub operation_id: OperationId,
+    pub state: TarTaskState,
+    pub replayed: bool,
+    pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudCreateLine {
+    pub index: u32,
+    pub kind: CloudTaskKind,
+    pub text: Option<String>,
+    pub torrent_display_name: Option<String>,
+    pub operation_id: OperationId,
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudCreateInput {
+    pub request_id: String,
+    pub target_folder_id: Option<String>,
+    pub lines: Vec<CloudCreateLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudTaskView {
+    pub task_id: CloudTaskId,
+    pub kind: CloudTaskKind,
+    pub state: CloudTaskState,
+    pub file_name: String,
+    pub size_bytes: Option<u64>,
+    pub progress_permille: u32,
+    pub error_code: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingSubmission {
+    pub operation_id: OperationId,
+    pub line_index: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudSnapshot {
+    pub session_id: String,
+    pub revision: u64,
+    pub polling: bool,
+    pub unavailable: bool,
+    pub active: Vec<CloudTaskView>,
+    pub unresolved: Vec<CloudTaskView>,
+    pub completed_count: u32,
+    pub failed_count: u32,
+    pub transferred_bytes: u64,
+    pub total_bytes: u64,
+    pub tar_tasks: Vec<TarTaskSnapshot>,
+}
+
+#[derive(Clone, Debug)]
+pub enum CloudEvent {
+    Snapshot(CloudSnapshot),
+}
+
+#[derive(Clone, Debug)]
+pub struct CloudListing {
+    pub tasks: Vec<CloudTaskView>,
+    pub next_cursor: Option<String>,
+    pub pending: Vec<PendingSubmission>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReconcileOutcome {
+    Confirmed(CloudTaskId),
+    Failed,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudReconcile {
+    pub operation_id: OperationId,
+    pub outcome: ReconcileOutcome,
+}
+
+#[derive(Debug)]
+pub struct ArchiveListInput {
+    pub archive_file_id: String,
+    pub inner_path: String,
+    pub cursor: Option<String>,
+    pub password: Option<SecretPassword>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveListing {
+    pub archive_name: String,
+    pub encrypted: bool,
+    pub entries: Vec<mypikpak_domain::cloud::ArchiveEntry>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ArchiveIssueInput {
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct ExtractInput {
+    pub operation_id: OperationId,
+    pub archive_file_id: String,
+    pub target_folder_id: String,
+    pub selected_paths: Vec<String>,
+    pub password: Option<SecretPassword>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtractStart {
+    pub operation_id: OperationId,
+    pub extract_id: Option<String>,
+    pub state: ArchiveExtractState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtractStatusView {
+    pub state: ArchiveExtractState,
+    pub completed_count: u32,
+    pub total_count: u32,
+    pub extract_id: Option<String>,
+}

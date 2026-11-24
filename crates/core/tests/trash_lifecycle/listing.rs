@@ -1,0 +1,150 @@
+pub use crate::trash_common::*;
+
+#[tokio::test]
+async fn cursor_chain_matches_drive_semantics() {
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+
+    // First list lazily discovers the scope, then pages through a chain.
+    script_discovery(&f.spy, &[1, 1]);
+    f.spy.queue_page(Ok(page(vec![], Some("up-1".into()))));
+    let head = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(head.scope.discovered_total_count, 2);
+    let k1 = head.page.next_cursor.unwrap();
+
+    // Repeating the same reference is stable and reaches the same upstream.
+    f.spy.queue_page(Ok(page(vec![], Some("up-1".into()))));
+    let repeated = f.trash.list_trash(&id, tail(&k1)).await.unwrap();
+    assert_eq!(repeated.page.next_cursor, Some(k1.clone()));
+
+    // The chain accepts at most 4096 upstream cursors.
+    for n in 2..=4096 {
+        f.spy.queue_page(Ok(page(vec![], Some(format!("up-{n}")))));
+    }
+    let mut k = k1;
+    for _ in 2..=4096 {
+        k = f
+            .trash
+            .list_trash(&id, tail(&k))
+            .await
+            .unwrap()
+            .page
+            .next_cursor
+            .unwrap();
+    }
+    f.spy.queue_page(Ok(page(vec![], Some("up-4097".into()))));
+    assert_eq!(
+        f.trash.list_trash(&id, tail(&k)).await,
+        Err(DrivePaginationLimit)
+    );
+    let calls = f.spy.call_count("list");
+    assert_eq!(
+        f.trash.list_trash(&id, tail(&k)).await,
+        Err(DrivePaginationLimit)
+    );
+    assert_eq!(f.spy.call_count("list"), calls);
+
+    // Switching accounts clears the chain registry.
+    f.logout(&id).await;
+    let b = f.login("B").await;
+    assert_eq!(f.trash.list_trash(&b, tail(&k)).await, Err(InvalidInput));
+    assert_eq!(f.spy.call_count("list"), calls);
+    script_discovery(&f.spy, &[1]);
+    f.spy.queue_page(Ok(page(vec![], None)));
+    let fresh = f
+        .trash
+        .list_trash(&b, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(fresh.scope.discovered_total_count, 1);
+    assert_eq!(fresh.page.next_cursor, None);
+}
+
+#[tokio::test]
+async fn discovery_scope_boundaries_raise_trash_scope_limit() {
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+
+    // More than 64 pages is refused.
+    for n in 0..64 {
+        f.spy.queue_page(Ok(page(vec![], Some(format!("c{n}")))));
+    }
+    assert_eq!(
+        f.trash
+            .issue_confirmation(
+                &id,
+                ConfirmationScope::EmptyAll {
+                    discovered_total_count: 0,
+                    scope_epoch: 0,
+                },
+            )
+            .await,
+        Err(TrashScopeLimit)
+    );
+    assert_eq!(f.spy.call_count("list"), 64);
+
+    // A repeated upstream cursor is refused.
+    f.spy.queue_page(Ok(page(vec![], Some("dup".into()))));
+    f.spy.queue_page(Ok(page(vec![], Some("dup".into()))));
+    assert_eq!(
+        f.trash
+            .issue_confirmation(
+                &id,
+                ConfirmationScope::EmptyAll {
+                    discovered_total_count: 0,
+                    scope_epoch: 0,
+                },
+            )
+            .await,
+        Err(TrashScopeLimit)
+    );
+    assert_eq!(f.spy.call_count("list"), 66);
+
+    // More than 100_000 discovered items is refused.
+    for n in 0..64 {
+        f.spy.queue_page(Ok(page(
+            (0..1563)
+                .map(|i| trash_item(&format!("x{n}-{i}"), "x"))
+                .collect(),
+            Some(format!("c{n}")),
+        )));
+    }
+    assert_eq!(
+        f.trash
+            .issue_confirmation(
+                &id,
+                ConfirmationScope::EmptyAll {
+                    discovered_total_count: 0,
+                    scope_epoch: 0,
+                },
+            )
+            .await,
+        Err(TrashScopeLimit)
+    );
+    assert_eq!(f.spy.call_count("list"), 130);
+
+    // A bounded discovery binds the observed count into the ticket.
+    script_discovery(&f.spy, &[4, 3]);
+    let ticket = f
+        .trash
+        .issue_confirmation(
+            &id,
+            ConfirmationScope::EmptyAll {
+                discovered_total_count: 0,
+                scope_epoch: 0,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ticket.scope_binding,
+        ConfirmationScope::EmptyAll {
+            discovered_total_count: 7,
+            scope_epoch: 0,
+        }
+    );
+}
