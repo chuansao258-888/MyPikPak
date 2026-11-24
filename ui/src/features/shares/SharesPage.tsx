@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, Toast, type IconName } from "../../components";
 import { ShareTable } from "../../components/ShareTable";
 import { formatByteSize } from "../../domain/format";
@@ -139,12 +140,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 
   return <div className="mp-shares-page" ref={page}>
     <header className="mp-share-page-header"><div><h1>我的分享</h1><p>管理已创建的分享链接</p></div></header>
-    <div className="mp-filter-chips" role="group" aria-label="分享状态筛选">
+    <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
         aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); setSelected(null); }}>
         {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
       </button>)}
-    </div>
+    </FilterChips>
     {load.status === "loading" ? <p role="status">正在读取分享…</p> : null}
     {load.page ? <ShareTable headings={headings} rows={rows} /> : null}
     {load.status === "ready" && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}

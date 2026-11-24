@@ -8,25 +8,27 @@ interface DriveMenuProps {
   anchor: HTMLElement;
   position: { left: number; top: number };
   cutout?: DOMRect;
+  transformOrigin?: string;
   onClose: (restoreFocus: boolean) => void;
   children: ReactNode;
 }
 
-export function DriveMenu({ className, label, anchor, position, cutout, onClose, children }: DriveMenuProps) {
+export function DriveMenu({ className, label, anchor, position, cutout, transformOrigin = "top left", onClose, children }: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   const closeMenu = () => {
-    const entryMenu = className === "mp-context-menu";
-    if (!entryMenu || !menu.current?.animate || isReducedMotionActive()) {
+    if (!menu.current?.animate) {
       close.current(true);
       return;
     }
     if (menu.current.dataset.closing === "true") return;
     menu.current.dataset.closing = "true";
-    const exit = menu.current.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 100, fill: "forwards",
+    motion.current?.commitStyles?.();
+    motion.current?.cancel();
+    const exit = menu.current.animate([{ opacity: getComputedStyle(menu.current).opacity }, { opacity: 0 }], {
+      duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards",
     });
     exit.finished.then(() => close.current(true)).catch(() => undefined);
   };
@@ -34,12 +36,10 @@ export function DriveMenu({ className, label, anchor, position, cutout, onClose,
   dismiss.current = closeMenu;
 
   useEffect(() => {
-    if (className === "mp-context-menu") {
-      runInterruptibleAnimation(menu.current, motion,
-        [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
-        [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-    }
+    runInterruptibleAnimation(menu.current, motion,
+      [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     menu.current?.querySelector("button")?.focus({ preventScroll: true });
     const pointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !menu.current?.contains(event.target) && !anchor.contains(event.target)) {
@@ -65,7 +65,7 @@ export function DriveMenu({ className, label, anchor, position, cutout, onClose,
   return createPortal(<>
     {masks.map((style, index) => <div key={index} className="mp-backdrop-cutout" style={style} aria-hidden="true" />)}
     <div ref={menu} role="menu" aria-label={label} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
-      style={position}
+      style={{ ...position, transformOrigin }}
       onKeyDown={(event) => {
         if (event.key === "Escape" || event.key === "Tab") {
           if (event.key === "Escape") event.preventDefault();

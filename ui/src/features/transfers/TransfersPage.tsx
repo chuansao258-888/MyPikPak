@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FilterChips } from "../../components/FilterChips";
 import { Button, EmptyState, Icon, InlineNotice, ProgressBar, TaskRow } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes, formatCompletedAt } from "./format";
@@ -430,16 +431,16 @@ export function TransfersPage({
       </div>
 
       {canUpload && onQueueChange ? (
-        <div className="mp-filter-chips mp-queue-tabs" role="group" aria-label="传输队列">
+        <FilterChips ariaLabel="传输队列" className="mp-queue-tabs">
           {(["download", "upload"] as const).map((kind) => (
             <button type="button" key={kind} className="mp-filter-chip mp-press"
               aria-pressed={queueKind === kind} onClick={() => onQueueChange(kind)}>
               {kind === "upload" ? uploadLabels.title : uploadLabels.downloadTab}
             </button>
           ))}
-        </div>
+        </FilterChips>
       ) : null}
-      <div className="mp-filter-chips" role="group" aria-label={zhCN.transfers.filterGroupLabel}>
+      <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
         {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
           <button type="button" key={filter} className="mp-filter-chip mp-press"
             aria-pressed={state.filter === filter} onClick={() => handleFilter(filter)}>
@@ -447,7 +448,7 @@ export function TransfersPage({
               ? uploadLabels.active : zhCN.transfers.filter[filter]}
           </button>
         ))}
-      </div>
+      </FilterChips>
 
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}

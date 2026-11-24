@@ -204,7 +204,7 @@ a:focus-visible,
 .mp-shell {
   --shell-right: 46px;
   --content-top: 13px;
-  --content-scrollbar: 12px;
+  --content-scrollbar: 20px;
   --toolbar-inset: 20px;
 
   position: relative;
@@ -427,10 +427,13 @@ a:focus-visible,
 
 .mp-content-scroll::-webkit-scrollbar-thumb {
   background: rgb(26 26 26 / 30%);
-  border: 3px solid transparent;
-  border-radius: 8px;
+  border-left: 10px solid transparent;
+  border-right: 4px solid transparent;
+  border-radius: 3px;
   background-clip: padding-box;
 }
+
+.mp-content-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(26 26 26 / 45%); }
 
 .mp-page-slot {
   display: flex;
@@ -963,6 +966,7 @@ a:focus-visible,
 }
 
 .mp-filter-chips {
+  position: relative;
   display: flex;
   gap: 8px;
   height: 30px;
@@ -988,12 +992,25 @@ a:focus-visible,
   font-size: 13px;
 }
 
-.mp-filter-chip:nth-child(2) { width: 65px; }
+.mp-filter-chip:nth-of-type(2) { width: 65px; }
 
 .mp-filter-chip[aria-pressed="true"] {
   color: var(--color-accent-link);
-  background: var(--color-accent-tint);
+  background: transparent;
 }
+
+.mp-filter-chip-indicator {
+  position: absolute;
+  top: 0;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--color-accent-tint);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mp-filter-chip { position: relative; z-index: 1; transition: color 140ms cubic-bezier(0.2, 0, 0, 1); }
 
 .mp-sort-trigger {
   justify-content: space-between;
@@ -1005,7 +1022,8 @@ a:focus-visible,
   flex: none;
 }
 
-.mp-sort-trigger svg { transform: rotate(90deg); }
+.mp-sort-trigger svg { transform: rotate(90deg); transition: transform 140ms cubic-bezier(0.2, 0, 0, 1); }
+.mp-sort-trigger[aria-expanded="true"] svg { transform: rotate(270deg); }
 .mp-compact-sort-host { display: none; }
 .mp-toolbar-leading { flex: 1; }
 .mp-toolbar-account { width: fit-content; max-width: 100%; }
@@ -3061,6 +3079,8 @@ a:focus-visible,
 }
 
 .mp-select-trigger svg { color: var(--color-ink-secondary); flex: none; }
+.mp-select-trigger svg { transition: transform 140ms cubic-bezier(0.2, 0, 0, 1); }
+.mp-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mp-select-trigger:focus-visible,
 .mp-select-trigger[aria-expanded="true"] {
   outline: none;

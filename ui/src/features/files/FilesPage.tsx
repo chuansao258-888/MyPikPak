@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FilterChips } from "../../components/FilterChips";
 import { DriveDetails, type DetailResult } from "./DriveDetails";
 import { DriveMenu } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
@@ -807,12 +808,12 @@ export function FilesPage({
         onToggleSelectAll={handleToggleSelectAll}
       />
 
-      {canList ? <div className="mp-filter-chips" role="group" aria-label="筛选类别">
+      {canList ? <FilterChips ariaLabel="筛选类别">
         {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
           aria-pressed={state.query.filterCategory === filter} onClick={() => changeQuery({ filterCategory: filter })}>
           {zhCN.files.filter[filter]}
         </button>)}
-      </div> : null}
+      </FilterChips> : null}
 
       {!canList ? (
         <EmptyState icon="alert" title={zhCN.files.loadErrorTitle} description={resolveMessage("ipc.unsupported_capability")} />

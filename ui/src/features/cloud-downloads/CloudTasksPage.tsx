@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FilterChips } from "../../components/FilterChips";
 import {
   Button,
   Dialog,
@@ -347,14 +348,14 @@ export function CloudTasksPage({
         </section>
       ) : null}
 
-      <div className="mp-filter-chips" role="group" aria-label={labels.filterGroupLabel}>
+      <FilterChips ariaLabel={labels.filterGroupLabel}>
         {(["active", "completed", "failed"] as const).map((item) => (
           <button type="button" key={item} className="mp-filter-chip mp-press"
             aria-pressed={filter === item} onClick={() => setFilter(item)}>
             {labels.filter[item]}
           </button>
         ))}
-      </div>
+      </FilterChips>
 
       {status === "loading" ? (
         <EmptyState icon="clock" title={labels.loadingTitle} description={labels.loadingDesc} />

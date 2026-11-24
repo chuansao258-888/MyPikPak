@@ -1,6 +1,7 @@
 import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 interface OptionData {
   value: string;
@@ -33,17 +34,20 @@ export function Select({ id, value, onChange, children }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [active, setActive] = useState(-1);
   const [rect, setRect] = useState<{
     left: number; width: number; placement: "below" | "above"; top?: number; bottom?: number; maxHeight: number;
   } | null>(null);
   const typeahead = useRef({ value: "", timer: 0 });
+  const motion = useRef<Animation | null>(null);
+  const refocusOnClose = useRef(false);
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
   const current = options[selectedIndex];
 
   const close = useCallback((refocus: boolean) => {
+    refocusOnClose.current = refocus;
     setOpen(false);
-    if (refocus) trigger.current?.focus();
   }, []);
 
   const nextEnabled = useCallback((from: number, direction: 1 | -1) => {
@@ -57,6 +61,7 @@ export function Select({ id, value, onChange, children }: {
   const openList = () => {
     const first = options.findIndex((option) => !option.disabled);
     setActive(first < 0 ? -1 : (options[selectedIndex]?.disabled ? nextEnabled(selectedIndex, 1) : selectedIndex));
+    setMounted(true);
     setOpen(true);
   };
 
@@ -85,6 +90,34 @@ export function Select({ id, value, onChange, children }: {
     if (!open || !rect) return;
     list.current?.focus();
   }, [open, rect]);
+
+  useEffect(() => {
+    const panel = list.current;
+    if (!panel || !mounted) return;
+    if (open) {
+      runInterruptibleAnimation(panel, motion,
+        [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      return;
+    }
+    if (typeof panel.animate !== "function") {
+      setMounted(false);
+      if (refocusOnClose.current) trigger.current?.focus();
+      return;
+    }
+    motion.current?.commitStyles?.();
+    motion.current?.cancel();
+    const exit = panel.animate([{ opacity: getComputedStyle(panel).opacity }, { opacity: 0 }], {
+      duration: isReducedMotionActive() ? 120 : 100,
+      easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards",
+    });
+    exit.finished.then(() => {
+      setMounted(false);
+      if (refocusOnClose.current) trigger.current?.focus();
+    }).catch(() => undefined);
+    return () => exit.cancel();
+  }, [mounted, open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -122,10 +155,10 @@ export function Select({ id, value, onChange, children }: {
       <span className="mp-select-value">{current?.label ?? ""}</span>
       <Icon name="chevron-down" size={16} />
     </button>
-    {open && rect ? createPortal(
+    {mounted && rect ? createPortal(
       <ul ref={list} id={listId} role="listbox" tabIndex={-1} className="mp-select-list"
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-        style={{ left: rect.left, top: rect.top, bottom: rect.bottom, minWidth: rect.width, maxHeight: rect.maxHeight, overflowY: "auto" }}
+        style={{ left: rect.left, top: rect.top, bottom: rect.bottom, minWidth: rect.width, maxHeight: rect.maxHeight, overflowY: "auto", transformOrigin: rect.placement === "above" ? "bottom left" : "top left" }}
         onKeyDown={(event) => {
           // Owned by the dialog logically: stop keys here so Escape does not also close the dialog.
           event.stopPropagation();

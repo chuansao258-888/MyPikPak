@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppShell, Dialog, Select, Sidebar, Toast } from "../../src/components";
+import { FilterChips } from "../../src/components/FilterChips";
 import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, createSpringEasing } from "../../src/components/motion";
+import { DriveMenu } from "../../src/features/files/DriveMenu";
 import { NameDialog } from "../../src/features/files/NameDialog";
 import { selectionBarTop } from "../../src/features/floating-bubble/FloatingBubble";
 import { UploadConfirmDialog } from "../../src/features/uploads/UploadConfirmDialog";
@@ -15,6 +17,66 @@ afterEach(() => {
   vi.useRealTimers();
   // jsdom starts without Web Animations; remove the per-test stub so later tests keep that invariant.
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).animate;
+});
+
+it("UI-R50 chip plate snaps on first render, slides with width on changes, and skips reduced motion", () => {
+  const animate = vi.fn(() => ({ cancel: vi.fn() } as unknown as Animation));
+  (HTMLElement.prototype as unknown as { animate: typeof animate }).animate = animate;
+  const ChipFixture = () => {
+    const [selected, setSelected] = useState("all");
+    return <FilterChips ariaLabel="筛选类别">
+      {(["all", "folder"] as const).map((value, index) => <button key={value} type="button" className="mp-filter-chip"
+        aria-pressed={selected === value} ref={(node) => {
+          if (!node) return;
+          Object.defineProperties(node, { offsetLeft: { value: index * 60 }, offsetWidth: { value: 52 + index * 13 } });
+        }} onClick={() => setSelected(value)}>{value}</button>)}
+    </FilterChips>;
+  };
+  render(<ChipFixture />);
+  expect(animate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "folder" }));
+  expect(animate).toHaveBeenCalledWith(
+    [{ transform: "translateX(0px)", width: "52px" }, { transform: "translateX(60px)", width: "65px" }],
+    expect.objectContaining({ duration: INDICATOR_DURATION_MS, easing: SPRING_INDICATOR_EASING }),
+  );
+  document.documentElement.dataset.reducedMotion = "true";
+  fireEvent.click(screen.getByRole("button", { name: "all" }));
+  expect(animate).toHaveBeenCalledTimes(1);
+  delete document.documentElement.dataset.reducedMotion;
+});
+
+it("UI-R51 DriveMenu exits before unmounting and Select exposes expanded chevron state", async () => {
+  let finishExit!: () => void;
+  const entry = { playState: "finished", pending: false, cancel: vi.fn(), finished: Promise.resolve() } as unknown as Animation;
+  let exit!: Animation;
+  exit = { playState: "running", cancel: vi.fn(), finished: new Promise<Animation>((resolve) => { finishExit = () => resolve(exit); }) } as unknown as Animation;
+  const animate = vi.fn<HTMLElement["animate"]>().mockReturnValueOnce(entry).mockReturnValueOnce(exit);
+  (HTMLElement.prototype as unknown as { animate: typeof animate }).animate = animate;
+  const anchor = document.createElement("button");
+  document.body.append(anchor);
+  const closed = vi.fn();
+  const MenuFixture = () => {
+    const [shown, setShown] = useState(true);
+    return shown ? <DriveMenu className="mp-sort-popover" label="排序方式" anchor={anchor} position={{ left: 1, top: 1 }} onClose={(restore) => { closed(restore); setShown(false); }}>
+      <button type="button">排序</button>
+    </DriveMenu> : null;
+  };
+  render(<MenuFixture />);
+  const menu = screen.getByRole("menu");
+  fireEvent.keyDown(menu, { key: "Escape" });
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  expect(animate).toHaveBeenLastCalledWith([{ opacity: "1" }, { opacity: 0 }], expect.objectContaining({ duration: 100 }));
+  finishExit();
+  await waitFor(() => expect(closed).toHaveBeenCalledWith(true));
+  expect(screen.queryByRole("menu")).toBeNull();
+  anchor.remove();
+
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).animate;
+  render(<Select id="motion-select" value="a" onChange={() => undefined}><option value="a">A</option></Select>);
+  const trigger = screen.getByRole("combobox");
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
 });
 
 it("STI-05 keeps restyle rules with their CSS owners", () => {

@@ -48,7 +48,7 @@ export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
         position={{
           left: compact ? Math.max(8, anchorBox.right - (menu.level === "sort" ? 248 : 160)) : anchorBox.left,
           top: anchorBox.bottom + 7,
-        }} cutout={cutout} onClose={close}>
+        }} cutout={cutout} transformOrigin={compact ? "top right" : "top left"} onClose={close}>
         {menu.level === "more" ? <>
           {onCreate ? (
             <button type="button" role="menuitem" onClick={() => { close(true); onCreate(menu.anchor); }}>
