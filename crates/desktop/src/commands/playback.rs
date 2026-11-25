@@ -51,14 +51,30 @@ pub async fn playback_open<R: Runtime>(
     let result = match opened {
         Ok(opened) => {
             let current = &opened.film.items[opened.film.index as usize];
-            if let Err(err) = state
-                .viewer_windows
-                .create(&viewer_label, &current.entry_name)
+            let transparent = matches!(
+                current.category,
+                mypikpak_domain::playback::MediaCategory::Video
+                    | mypikpak_domain::playback::MediaCategory::Audio
+            );
+            if let Err(err) =
+                state
+                    .viewer_windows
+                    .create(&viewer_label, &current.entry_name, transparent)
             {
                 state.playback.close_window(&viewer_label).await;
                 state.media_handles.remove_window(&viewer_label);
                 Err(err)
             } else {
+                if let (Some(mpv), Some(wid)) = (
+                    state.mpv_controller.as_ref(),
+                    state.viewer_windows.hwnd(&viewer_label),
+                ) && let Err(err) = mpv.attach_window(&viewer_label, wid).await
+                {
+                    state.playback.close_window(&viewer_label).await;
+                    state.media_handles.remove_window(&viewer_label);
+                    state.viewer_windows.close(&viewer_label);
+                    return Err(IpcError::playback(err, "playback_open"));
+                }
                 Ok(OpenedPlaybackDto::from(opened))
             }
         }

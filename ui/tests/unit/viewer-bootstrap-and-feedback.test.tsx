@@ -390,4 +390,62 @@ describe("useWorkspaceFeedback", () => {
     });
     expect(onSessionChanged).toHaveBeenCalledWith({ code: "session_changed" }, "s-1");
   });
+
+  it("applies transparent root class only for video/audio and keeps image root opaque (M8-R83)", async () => {
+    const port: PlaybackPort = {
+      control: vi.fn(),
+      close: vi.fn(async () => ({ closed: true as const })),
+      requestHostAction: vi.fn(async () => ({ accepted: true, route: "viewer" as const })),
+      subscribeEvents: vi.fn(() => () => undefined),
+      readImage: vi.fn(async () => ({ blobUrl: "http://mypikpak-media.localhost/1", width: 800, height: 600 })),
+      readThumbnail: vi.fn(async () => ({ blobUrl: "http://mypikpak-media.localhost/t1" })),
+      release: vi.fn(),
+    };
+
+    const { unmount } = render(
+      <ViewerBootstrapShell
+        bootstrap={async () => ({
+          expectedSessionId: "sess-1",
+          opened: {
+            playbackId: "pb-img",
+            windowId: "viewer-1",
+            generation: 1,
+            entryId: "e-img",
+            name: "photo.jpg",
+            state: "ready",
+            film: { items: [{ entryId: "e-img", name: "photo.jpg", category: "image" }], currentIndex: 0 },
+          },
+        })}
+        port={port}
+        onCloseWindow={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
+    expect(document.documentElement.classList.contains("mp-player-transparent")).toBe(false);
+    unmount();
+
+    const { unmount: unmountVideo } = render(
+      <ViewerBootstrapShell
+        bootstrap={async () => ({
+          expectedSessionId: "sess-2",
+          opened: {
+            playbackId: "pb-vid",
+            windowId: "viewer-2",
+            generation: 1,
+            entryId: "e-vid",
+            name: "movie.mp4",
+            state: "playing",
+            film: { items: [{ entryId: "e-vid", name: "movie.mp4", category: "video" }], currentIndex: 0 },
+          },
+        })}
+        port={port}
+        onCloseWindow={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(document.documentElement.classList.contains("mp-player-transparent")).toBe(true),
+    );
+    unmountVideo();
+    expect(document.documentElement.classList.contains("mp-player-transparent")).toBe(false);
+  });
 });

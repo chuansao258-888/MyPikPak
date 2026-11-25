@@ -73,6 +73,7 @@ impl PlaybackService {
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let latest = record.current_state();
         let start = MediaStart {
+            account,
             grant,
             variant_id: variant_id.to_owned(),
             position_ms: latest.position_ms,

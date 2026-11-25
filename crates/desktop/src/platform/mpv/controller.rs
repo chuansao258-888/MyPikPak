@@ -1,0 +1,393 @@
+//! `MediaSessionController` v2 implementation backed by libmpv (M8-R79..R90).
+
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use mypikpak_core::playback::PinFuture;
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{PlaybackEvent, SessionKey},
+};
+use tokio::sync::mpsc;
+
+use super::ffi::MpvApi;
+use super::player::Player;
+use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
+pub use super::swap::{GrantResolver, SecretText, WidLookup};
+use super::swap::{
+    LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot, SystemPauseClock,
+    build_player_sync, map_cmd_err, set_audio_silence,
+};
+
+pub(crate) struct TimerHandle {
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+    join: tokio::task::JoinHandle<()>,
+}
+
+impl TimerHandle {
+    pub(crate) fn new(
+        cancel: tokio::sync::oneshot::Sender<()>,
+        join: tokio::task::JoinHandle<()>,
+    ) -> Self {
+        Self {
+            cancel: Some(cancel),
+            join,
+        }
+    }
+}
+
+impl Drop for TimerHandle {
+    fn drop(&mut self) {
+        if let Some(tx) = self.cancel.take() {
+            let _ = tx.send(());
+        }
+        self.join.abort();
+    }
+}
+
+pub(super) const MAX_RELEASED_KEYS: usize = 256;
+pub(super) type ReleasedKeys = Mutex<VecDeque<(String, String, u64)>>;
+pub(super) type SessionMap = Arc<Mutex<HashMap<(String, u64), SessionSlot>>>;
+
+struct TimerDrop(Arc<AtomicUsize>);
+impl Drop for TimerDrop {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+pub struct MpvController {
+    pub(super) api: Arc<dyn MpvApi>,
+    pub(super) resolver: Arc<dyn GrantResolver>,
+    pub(super) wid_lookup: WidLookup,
+    pub(super) allow_file_in_debug: bool,
+    pub(super) ao_null: bool,
+    pub(super) clock: Arc<dyn PauseClock>,
+    pub(super) event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+    pub(super) sessions: SessionMap,
+    pub(super) released_keys: ReleasedKeys,
+    pub(super) active_timers: Arc<AtomicUsize>,
+}
+
+impl MpvController {
+    pub fn new(
+        api: Arc<dyn MpvApi>,
+        resolver: Arc<dyn GrantResolver>,
+        wid_lookup: WidLookup,
+        allow_file_in_debug: bool,
+        event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+    ) -> Self {
+        Self::build(
+            api,
+            resolver,
+            wid_lookup,
+            allow_file_in_debug,
+            false,
+            Arc::new(SystemPauseClock),
+            event_sink,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn with_clock(
+        api: Arc<dyn MpvApi>,
+        resolver: Arc<dyn GrantResolver>,
+        wid_lookup: WidLookup,
+        allow_file_in_debug: bool,
+        clock: Arc<dyn PauseClock>,
+        event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+    ) -> Self {
+        Self::build(
+            api,
+            resolver,
+            wid_lookup,
+            allow_file_in_debug,
+            false,
+            clock,
+            event_sink,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn new_for_smoke_test(
+        api: Arc<dyn MpvApi>,
+        resolver: Arc<dyn GrantResolver>,
+        wid_lookup: WidLookup,
+        allow_file_in_debug: bool,
+        ao_null: bool,
+        event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+    ) -> Self {
+        Self::build(
+            api,
+            resolver,
+            wid_lookup,
+            allow_file_in_debug,
+            ao_null,
+            Arc::new(SystemPauseClock),
+            event_sink,
+        )
+    }
+
+    fn build(
+        api: Arc<dyn MpvApi>,
+        resolver: Arc<dyn GrantResolver>,
+        wid_lookup: WidLookup,
+        allow_file_in_debug: bool,
+        ao_null: bool,
+        clock: Arc<dyn PauseClock>,
+        event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+    ) -> Self {
+        cleanup_stale_subtitle_temp_files();
+        Self {
+            api,
+            resolver,
+            wid_lookup,
+            allow_file_in_debug,
+            ao_null,
+            clock,
+            event_sink,
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            released_keys: Mutex::new(VecDeque::new()),
+            active_timers: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn session_count(&self) -> usize {
+        self.sessions.lock().unwrap().len()
+    }
+
+    #[doc(hidden)]
+    pub fn active_timer_count(&self) -> usize {
+        self.active_timers.load(Ordering::SeqCst)
+    }
+
+    #[doc(hidden)]
+    pub fn released_key_count(&self) -> usize {
+        self.released_keys.lock().unwrap().len()
+    }
+
+    pub(super) fn pause_observer(&self) -> Option<PauseObserver> {
+        let rt = tokio::runtime::Handle::try_current().ok()?;
+        let (sessions, clock, active_timers) = (
+            self.sessions.clone(),
+            self.clock.clone(),
+            self.active_timers.clone(),
+        );
+        Some(Arc::new(move |key, is_paused| {
+            Self::sync_pause_slot(&sessions, &clock, &active_timers, &rt, key, is_paused);
+        }))
+    }
+
+    pub(super) fn sync_pause_slot(
+        sessions: &SessionMap,
+        clock: &Arc<dyn PauseClock>,
+        active_timers: &Arc<AtomicUsize>,
+        rt: &tokio::runtime::Handle,
+        key: &SessionKey,
+        is_paused: bool,
+    ) {
+        let map_key = (key.window_label.0.clone(), key.generation);
+        let mut guard = sessions.lock().unwrap();
+        let Some(slot) = guard.get_mut(&map_key) else {
+            return;
+        };
+        if slot.released || slot.player.is_none() {
+            return;
+        }
+        if is_paused {
+            if !slot.silence_active || slot.timer_handle.is_some() {
+                return;
+            }
+            let (s2, c2, a2, rt2) = (
+                sessions.clone(),
+                clock.clone(),
+                active_timers.clone(),
+                rt.clone(),
+            );
+            let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+            a2.fetch_add(1, Ordering::SeqCst);
+            let drop_guard = TimerDrop(a2);
+            let join = rt.spawn(async move {
+                let _drop_guard = drop_guard;
+                tokio::select! {
+                    _ = cancel_rx => return,
+                    _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
+                }
+                let (player, slock) = {
+                    let mut g = s2.lock().unwrap();
+                    let Some(sl) = g.get_mut(&map_key) else {
+                        return;
+                    };
+                    if sl.timer_handle.take().is_none() || sl.released || !sl.silence_active {
+                        return;
+                    }
+                    sl.silence_active = false;
+                    (sl.player.clone(), sl.silence_lock.clone())
+                };
+                if let Some(p) = player {
+                    let _ = rt2
+                        .spawn_blocking(move || {
+                            let _guard = slock.lock().unwrap();
+                            let still_disabled = s2
+                                .lock()
+                                .unwrap()
+                                .get(&map_key)
+                                .is_some_and(|sl| !sl.released && !sl.silence_active);
+                            if still_disabled {
+                                set_audio_silence(&p, false);
+                            }
+                        })
+                        .await;
+                }
+            });
+            slot.timer_handle = Some(TimerHandle::new(cancel_tx, join));
+        } else {
+            slot.timer_handle = None;
+            if !slot.silence_active {
+                slot.silence_active = true;
+                if let Some(p) = slot.player.clone() {
+                    let slock = slot.silence_lock.clone();
+                    let s2 = sessions.clone();
+                    rt.spawn_blocking(move || {
+                        let _guard = slock.lock().unwrap();
+                        let still_active = s2
+                            .lock()
+                            .unwrap()
+                            .get(&map_key)
+                            .is_some_and(|sl| !sl.released && sl.silence_active);
+                        if still_active {
+                            set_audio_silence(&p, true);
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    /// Attaches the newly created viewer window HWND when `playback_open`
+    /// creates the window after `PlaybackService::open` called `start` (M8-R85).
+    pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError> {
+        let (key, start, resolved_url) = {
+            let mut guard = self.sessions.lock().unwrap();
+            let Some((_, slot)) = guard
+                .iter_mut()
+                .find(|((w, _), s)| w == window_label && !s.released && s.pending.is_some())
+            else {
+                return Ok(());
+            };
+            slot.pending.take().unwrap()
+        };
+        let (api, allow_file, ao_null, sink, k2, obs) = (
+            self.api.clone(),
+            self.allow_file_in_debug,
+            self.ao_null,
+            self.event_sink.clone(),
+            key.clone(),
+            self.pause_observer(),
+        );
+        let start_paused = start.paused;
+        let built = tokio::task::spawn_blocking(move || {
+            build_player_sync(
+                api,
+                allow_file,
+                ao_null,
+                sink,
+                &k2,
+                wid,
+                &start,
+                &resolved_url,
+                false,
+                true,
+                obs,
+            )
+        })
+        .await;
+
+        let (player, fwd, track_state, mut temp_subs, _) = match built {
+            Ok(Ok(b)) => b,
+            Ok(Err(err)) => {
+                self.sessions
+                    .lock()
+                    .unwrap()
+                    .remove(&(key.window_label.0.clone(), key.generation));
+                return Err(err);
+            }
+            Err(_) => {
+                self.sessions
+                    .lock()
+                    .unwrap()
+                    .remove(&(key.window_label.0.clone(), key.generation));
+                return Err(DomainError::DriveNotFound);
+            }
+        };
+
+        let inserted = {
+            let mut guard = self.sessions.lock().unwrap();
+            if let Some(slot) = guard.get_mut(&(window_label.to_owned(), key.generation))
+                && !slot.released
+            {
+                slot.player = Some(player.clone());
+                slot.forward_enabled = fwd;
+                slot.track_state = track_state;
+                slot.temp_subtitles.append(&mut temp_subs);
+                true
+            } else {
+                false
+            }
+        };
+        if !inserted {
+            Self::discard_player(player, temp_subs).await;
+        } else if start_paused && let Ok(rt) = tokio::runtime::Handle::try_current() {
+            Self::sync_pause_slot(
+                &self.sessions,
+                &self.clock,
+                &self.active_timers,
+                &rt,
+                &key,
+                true,
+            );
+        }
+        Ok(())
+    }
+
+    pub(super) async fn discard_player(player: Arc<Player>, mut temp_subs: Vec<PathBuf>) {
+        let _ = tokio::task::spawn_blocking(move || player.close()).await;
+        cleanup_temp_files(&mut temp_subs);
+    }
+
+    pub(super) fn set_prop<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        prop: &'static str,
+        val: String,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            tokio::task::spawn_blocking(move || {
+                player.set_property_string(prop, &val).map_err(map_cmd_err)
+            })
+            .await
+            .map_err(|_| DomainError::DriveNotFound)?
+        })
+    }
+
+    pub(super) fn live_player(&self, key: &SessionKey) -> Result<LiveSlot, DomainError> {
+        let guard = self.sessions.lock().unwrap();
+        let Some(slot) = guard.get(&(key.window_label.0.clone(), key.generation)) else {
+            return Err(DomainError::StaleSession);
+        };
+        if slot.released {
+            return Err(DomainError::StaleSession);
+        }
+        let player = slot.player.clone().ok_or(DomainError::InvalidInput)?;
+        Ok((
+            player,
+            slot.forward_enabled.clone(),
+            slot.track_state.clone(),
+        ))
+    }
+}

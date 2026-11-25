@@ -9,9 +9,32 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc;
 
-use super::{PlaybackService, session::SessionRecord};
+use super::{
+    PlaybackService,
+    session::{SessionCore, SessionRecord},
+};
 
 pub const TICK_THROTTLE_MS: i64 = 250;
+const MAX_PENDING_EVENTS: usize = 64;
+
+pub(super) struct PendingKeyGuard<'a>(&'a SessionRecord);
+
+impl<'a> PendingKeyGuard<'a> {
+    pub(super) fn new(record: &'a SessionRecord, key: SessionKey) -> Self {
+        record.set_pending_key(key);
+        Self(record)
+    }
+
+    pub(super) fn disarm(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for PendingKeyGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.take_pending_events();
+    }
+}
 
 impl PlaybackService {
     /// M8-R69/M8-R70: the single entry point for controller callbacks (§4).
@@ -19,40 +42,112 @@ impl PlaybackService {
     /// record lock and never wait for `command_lock`. Only `Failed(LinkExpired)`
     /// reconnect acquires `command_lock`, then re-verifies generation and phase.
     pub async fn on_media_event(&self, event: PlaybackEvent) {
-        let Some(record) = self.slot(&event.session.window_label.0) else {
-            self.stale_events.fetch_add(1, Ordering::Relaxed);
-            return;
-        };
-        let key = event.session.clone();
-        let outcome = self.apply_media_event(&record, event);
-        match outcome {
-            EventOutcome::Stale => {
-                self.stale_events.fetch_add(1, Ordering::Relaxed);
-            }
-            EventOutcome::None => {}
-            EventOutcome::Flush(reason) => {
-                self.flush_progress(&record, &key, reason);
-            }
-            EventOutcome::Reconnect => {
-                let _command = record.command_lock.lock().await;
-                if !record.holds(&key)
-                    || record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
-                {
-                    return;
-                }
-                let _ = self.reconnect_locked(&record, &key).await;
-            }
+        if let Some(key) = self.apply_media_event_sync(event) {
+            self.run_reconnect(key).await;
         }
     }
 
-    fn apply_media_event(&self, record: &SessionRecord, event: PlaybackEvent) -> EventOutcome {
-        let now_ms = self.history.now_ms();
+    /// Synchronously applies the event state change, subscriber delivery, and
+    /// history flush in FIFO order. Returns `Some(key)` when `Failed(LinkExpired)`
+    /// requires an asynchronous reconnect task (M8-R89).
+    pub fn apply_media_event_sync(&self, event: PlaybackEvent) -> Option<SessionKey> {
+        let Some(record) = self.slot(&event.session.window_label.0) else {
+            self.stale_events.fetch_add(1, Ordering::Relaxed);
+            return None;
+        };
+        let key = event.session.clone();
+        match self.apply_media_event(&record, event) {
+            EventOutcome::Stale => {
+                self.stale_events.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            EventOutcome::None => None,
+            EventOutcome::Flush(reason) => {
+                self.flush_progress(&record, &key, reason);
+                None
+            }
+            EventOutcome::Reconnect => Some(key),
+        }
+    }
+
+    /// Runs the asynchronous `LinkExpired` reconnect for `key` (M8-R89).
+    pub async fn run_reconnect(&self, key: SessionKey) {
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return;
+        };
+        let _command = record.command_lock.lock().await;
+        if !record.holds(&key)
+            || record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
+        {
+            return;
+        }
+        let _ = self.reconnect_locked(&record, &key).await;
+    }
+
+    pub(super) async fn commit_and_drain_pending<F>(
+        &self,
+        record: &SessionRecord,
+        new_key: &SessionKey,
+        allow_reconnect: bool,
+        mutate_core: F,
+    ) where
+        F: FnOnce(&mut SessionCore),
+    {
+        let outcomes: Vec<(SessionKey, EventOutcome)> = {
+            let mut core = record.core.lock().unwrap();
+            mutate_core(&mut core);
+            core.pending_key = None;
+            let pending = std::mem::take(&mut core.pending_events);
+            pending
+                .into_iter()
+                .map(|ev| {
+                    let k = ev.session.clone();
+                    let o = self.apply_media_event_locked(record, &mut core, ev);
+                    (k, o)
+                })
+                .collect()
+        };
+        let mut do_reconnect = false;
+        for (ev_key, outcome) in outcomes {
+            match outcome {
+                EventOutcome::Flush(reason) => self.flush_progress(record, &ev_key, reason),
+                EventOutcome::Reconnect if allow_reconnect => do_reconnect = true,
+                EventOutcome::Stale | EventOutcome::None | EventOutcome::Reconnect => {}
+            }
+        }
+        if do_reconnect
+            && record.holds(new_key)
+            && record.current_phase() == PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
+        {
+            let _ = Box::pin(self.reconnect_locked(record, new_key)).await;
+        }
+    }
+
+    pub(super) fn apply_media_event(
+        &self,
+        record: &SessionRecord,
+        event: PlaybackEvent,
+    ) -> EventOutcome {
         let mut core = record.core.lock().unwrap();
+        self.apply_media_event_locked(record, &mut core, event)
+    }
+
+    fn apply_media_event_locked(
+        &self,
+        record: &SessionRecord,
+        core: &mut SessionCore,
+        event: PlaybackEvent,
+    ) -> EventOutcome {
+        let now_ms = self.history.now_ms();
         let key_matches = !record.is_released()
             && core.generation == event.session.generation
             && record.playback_id == event.session.playback_id
             && record.window_label == event.session.window_label;
         if !key_matches {
+            if !record.is_released() && core.pending_key.as_ref() == Some(&event.session) {
+                push_pending_event(&mut core.pending_events, event);
+                return EventOutcome::None;
+            }
             return EventOutcome::Stale;
         }
         let mut outcome = EventOutcome::None;
@@ -204,9 +299,112 @@ impl PlaybackService {
     }
 }
 
-enum EventOutcome {
+pub(super) enum EventOutcome {
     Stale,
     None,
     Flush(ProgressReason),
     Reconnect,
+}
+
+fn is_critical_pending(event: &PlaybackEvent) -> bool {
+    event.kind == PlaybackEventKind::Failed
+        || (event.kind == PlaybackEventKind::StateChanged
+            && event
+                .state
+                .as_ref()
+                .is_some_and(|s| s.phase == PlaybackPhase::Ended))
+}
+
+fn push_pending_event(pending: &mut Vec<PlaybackEvent>, event: PlaybackEvent) {
+    if event.kind == PlaybackEventKind::PositionTick {
+        pending.retain(|e| e.kind != PlaybackEventKind::PositionTick);
+    } else if pending.len() >= MAX_PENDING_EVENTS {
+        if let Some(idx) = pending.iter().position(|e| !is_critical_pending(e)) {
+            pending.remove(idx);
+        } else if is_critical_pending(&event) {
+            pending.remove(0);
+        } else {
+            return;
+        }
+    }
+    pending.push(event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mypikpak_domain::playback::{PlaybackId, PlaybackState, WindowLabel};
+
+    fn mk_ev(
+        kind: PlaybackEventKind,
+        phase: Option<PlaybackPhase>,
+        pos: Option<u64>,
+    ) -> PlaybackEvent {
+        PlaybackEvent {
+            session: SessionKey {
+                playback_id: PlaybackId("pb-1".into()),
+                window_label: WindowLabel("w-1".into()),
+                generation: 2,
+            },
+            kind,
+            state: phase.map(|p| PlaybackState {
+                phase: p,
+                ..Default::default()
+            }),
+            position_ms: pos,
+            tracks: None,
+        }
+    }
+
+    #[test]
+    fn pending_buffer_collapses_ticks_and_preserves_failed_and_ended() {
+        let mut buf = Vec::new();
+        for i in 1..=200_u64 {
+            push_pending_event(
+                &mut buf,
+                mk_ev(PlaybackEventKind::PositionTick, None, Some(i)),
+            );
+        }
+        assert_eq!(buf.len(), 1);
+        assert_eq!(buf[0].position_ms, Some(200));
+
+        buf.clear();
+        for i in 1..=30_u64 {
+            push_pending_event(
+                &mut buf,
+                mk_ev(
+                    PlaybackEventKind::StateChanged,
+                    Some(PlaybackPhase::Playing),
+                    Some(i),
+                ),
+            );
+        }
+        push_pending_event(&mut buf, mk_ev(PlaybackEventKind::Failed, None, Some(999)));
+        push_pending_event(
+            &mut buf,
+            mk_ev(
+                PlaybackEventKind::StateChanged,
+                Some(PlaybackPhase::Ended),
+                Some(1000),
+            ),
+        );
+        for i in 31..=200_u64 {
+            push_pending_event(
+                &mut buf,
+                mk_ev(
+                    PlaybackEventKind::StateChanged,
+                    Some(PlaybackPhase::Playing),
+                    Some(i),
+                ),
+            );
+        }
+        assert_eq!(buf.len(), MAX_PENDING_EVENTS);
+        assert!(buf.iter().any(|e| e.kind == PlaybackEventKind::Failed));
+        assert!(buf.iter().any(|e| {
+            e.state
+                .as_ref()
+                .is_some_and(|s| s.phase == PlaybackPhase::Ended)
+        }));
+        assert_eq!(buf.last().and_then(|e| e.position_ms), Some(200));
+    }
 }

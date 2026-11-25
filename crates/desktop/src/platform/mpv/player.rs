@@ -1,0 +1,419 @@
+//! Safe wrapper over one libmpv client handle (M8-R46, M8-R77, M8-R81, M8-R87).
+
+use std::ffi::CString;
+use std::os::raw::{c_char, c_int, c_void};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, RwLock, mpsc};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use super::events::{ArgKeep, EventForwarder, Life, RawHandle, Shared, event_loop};
+use super::ffi::{
+    MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_NODE, MPV_FORMAT_NODE_ARRAY,
+    MPV_FORMAT_STRING, MpvApi, MpvHandle, MpvNode, MpvNodeList, MpvNodeUnion, cstr, describe_error,
+};
+
+pub const CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MpvError {
+    Closed,
+    Init(String),
+    Timeout(String),
+    Api(String),
+    InvalidInput(String),
+}
+
+impl std::fmt::Display for MpvError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Closed => f.write_str("mpv player is closed"),
+            Self::Init(msg) => write!(f, "mpv init error: {msg}"),
+            Self::Timeout(op) => write!(f, "mpv timeout: {op}"),
+            Self::Api(msg) => write!(f, "mpv error: {msg}"),
+            Self::InvalidInput(msg) => write!(f, "mpv invalid input: {msg}"),
+        }
+    }
+}
+
+/// Registered fixed options for production and debug-only local playback
+/// (M8-R46, M8-R81, M8-R82). Release builds never allow `file`.
+pub fn fixed_options(allow_file_in_debug: bool) -> Vec<(&'static str, &'static str)> {
+    #[cfg(debug_assertions)]
+    let whitelist = if allow_file_in_debug {
+        "protocol_whitelist=file"
+    } else {
+        "protocol_whitelist=https,tls,tcp,httpproxy"
+    };
+    #[cfg(not(debug_assertions))]
+    let whitelist = {
+        let _ = allow_file_in_debug;
+        "protocol_whitelist=https,tls,tcp,httpproxy"
+    };
+
+    vec![
+        ("config", "no"),
+        ("load-scripts", "no"),
+        ("ytdl", "no"),
+        ("osc", "no"),
+        ("input-default-bindings", "no"),
+        ("input-vo-keyboard", "no"),
+        ("terminal", "no"),
+        ("audio-display", "no"),
+        ("hwdec", "auto-safe"),
+        ("vo", "gpu-next"),
+        ("gpu-api", "d3d11"),
+        ("keep-open", "yes"),
+        ("idle", "yes"),
+        ("demuxer-lavf-o", whitelist),
+        ("network-timeout", "15"),
+        ("audio-stream-silence", "yes"),
+        ("msg-level", "all=no"),
+    ]
+}
+
+struct HandleSlot {
+    handle: *mut MpvHandle,
+    life: Life,
+}
+
+pub struct Player {
+    api: Arc<dyn MpvApi>,
+    slot: RwLock<HandleSlot>,
+    shared: Arc<Shared>,
+    event_thread: std::sync::Mutex<Option<JoinHandle<()>>>,
+}
+
+// SAFETY: libmpv client handles are thread-safe; every API call holds a shared
+// read lock on `slot` while `close()` holds the exclusive write lock for
+// `terminate_destroy` after stopping and joining the event thread (M8-R87).
+unsafe impl Send for Player {}
+// SAFETY: same as above.
+unsafe impl Sync for Player {}
+
+impl std::fmt::Debug for Player {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Player")
+            .field("terminate_calls", &self.terminate_calls())
+            .finish()
+    }
+}
+
+impl Player {
+    pub fn new(
+        api: Arc<dyn MpvApi>,
+        options: &[(&str, &str)],
+        wid: u64,
+        forward: EventForwarder,
+    ) -> Result<Self, MpvError> {
+        if wid == 0 {
+            return Err(MpvError::InvalidInput(
+                "wid=0 rejected to prevent standalone mpv window".into(),
+            ));
+        }
+        // SAFETY: `api` is validated by the loader or test harness.
+        let handle = unsafe { api.create() };
+        if handle.is_null() {
+            return Err(MpvError::Init("mpv_create returned null".into()));
+        }
+        let shared = Arc::new(Shared::new());
+        let player = Self {
+            api,
+            slot: RwLock::new(HandleSlot {
+                handle,
+                life: Life::Open,
+            }),
+            shared,
+            event_thread: std::sync::Mutex::new(None),
+        };
+        player.start_event_thread(handle, forward);
+        if let Err(err) = player.setup(options, wid) {
+            let _ = player.close();
+            return Err(err);
+        }
+        Ok(player)
+    }
+
+    fn start_event_thread(&self, handle: *mut MpvHandle, forward: EventForwarder) {
+        let api = self.api.clone();
+        let shared = self.shared.clone();
+        let raw = RawHandle(handle);
+        let spawned = std::thread::Builder::new()
+            .name("mypikpak-mpv-events".into())
+            .spawn(move || event_loop(api, raw, shared, forward));
+        match spawned {
+            Ok(thread) => *self.event_thread.lock().unwrap() = Some(thread),
+            Err(_) => self.shared.stopped.store(true, Ordering::SeqCst),
+        }
+    }
+
+    fn setup(&self, options: &[(&str, &str)], wid: u64) -> Result<(), MpvError> {
+        for (name, value) in options {
+            self.set_property_string(name, value)
+                .map_err(|e| MpvError::Init(e.to_string()))?;
+        }
+        let wid_val = wid as i64;
+        {
+            let guard = self.slot.read().unwrap();
+            let handle = Self::open_handle(&guard)?;
+            // SAFETY: `guard` holds shared handle lock; `wid_val` outlives call.
+            let code = unsafe {
+                self.api.set_property(
+                    handle,
+                    c"wid".as_ptr(),
+                    MPV_FORMAT_INT64,
+                    &wid_val as *const i64 as *const c_void,
+                )
+            };
+            if code < 0 {
+                return Err(MpvError::Init(format!(
+                    "set wid: {}",
+                    describe_error(self.api.as_ref(), code)
+                )));
+            }
+            // SAFETY: `guard` holds shared handle lock; `handle` is uninitialized.
+            let code = unsafe { self.api.initialize(handle) };
+            if code < 0 {
+                return Err(MpvError::Init(format!(
+                    "mpv_initialize: {}",
+                    describe_error(self.api.as_ref(), code)
+                )));
+            }
+        }
+        for (prop, format) in [
+            ("time-pos", MPV_FORMAT_DOUBLE),
+            ("duration", MPV_FORMAT_DOUBLE),
+            ("pause", MPV_FORMAT_FLAG),
+            ("paused-for-cache", MPV_FORMAT_FLAG),
+            ("eof-reached", MPV_FORMAT_FLAG),
+            ("track-list", MPV_FORMAT_NODE),
+        ] {
+            self.observe_property(prop, format)
+                .map_err(|e| MpvError::Init(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    fn read_open_slot(&self) -> Result<std::sync::RwLockReadGuard<'_, HandleSlot>, MpvError> {
+        if self.shared.closing.load(Ordering::SeqCst) {
+            return Err(MpvError::Closed);
+        }
+        let guard = self.slot.read().unwrap();
+        if guard.life != Life::Open || guard.handle.is_null() {
+            return Err(MpvError::Closed);
+        }
+        Ok(guard)
+    }
+
+    fn open_handle(guard: &HandleSlot) -> Result<*mut MpvHandle, MpvError> {
+        if guard.life != Life::Open || guard.handle.is_null() {
+            return Err(MpvError::Closed);
+        }
+        Ok(guard.handle)
+    }
+
+    fn check(&self, verb: &str, code: c_int) -> Result<(), MpvError> {
+        if code < 0 {
+            return Err(MpvError::Api(format!(
+                "{verb}: {}",
+                describe_error(self.api.as_ref(), code)
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn observe_property(&self, name: &str, format: c_int) -> Result<(), MpvError> {
+        let n = cstr(name);
+        let guard = self.read_open_slot()?;
+        let handle = Self::open_handle(&guard)?;
+        // SAFETY: `guard` keeps `handle` valid until this FFI call returns.
+        let code = unsafe { self.api.observe_property(handle, 0, n.as_ptr(), format) };
+        drop(guard);
+        self.check(&format!("observe {name}"), code)
+    }
+
+    pub fn set_property_string(&self, name: &str, value: &str) -> Result<(), MpvError> {
+        let n = cstr(name);
+        let v = cstr(value);
+        let guard = self.read_open_slot()?;
+        let handle = Self::open_handle(&guard)?;
+        // SAFETY: `guard` keeps `handle` valid until this FFI call returns.
+        let code = unsafe { self.api.set_property_string(handle, n.as_ptr(), v.as_ptr()) };
+        drop(guard);
+        self.check(&format!("set {name}"), code)
+    }
+
+    pub fn command(&self, args: &[&str]) -> Result<(), MpvError> {
+        let strings: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
+        let mut ptrs: Vec<*const c_char> = strings.iter().map(|s| s.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        let guard = self.read_open_slot()?;
+        let handle = Self::open_handle(&guard)?;
+        // SAFETY: `guard` keeps `handle` valid until this FFI call returns.
+        let code = unsafe { self.api.command(handle, ptrs.as_ptr()) };
+        drop(guard);
+        self.check(args.first().copied().unwrap_or("command"), code)
+    }
+
+    fn submit_async(&self, args: &[&str]) -> Result<(u64, mpsc::Receiver<c_int>), MpvError> {
+        let userdata = self.shared.next_userdata.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel();
+        self.shared.waiters.lock().unwrap().insert(userdata, tx);
+        let strings: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
+        let nodes: Vec<MpvNode> = strings
+            .iter()
+            .map(|s| MpvNode {
+                u: MpvNodeUnion {
+                    string: s.as_ptr() as *mut c_char,
+                },
+                format: MPV_FORMAT_STRING,
+            })
+            .collect();
+        let mut list = Box::new(MpvNodeList {
+            num: nodes.len() as c_int,
+            values: nodes.as_ptr() as *mut MpvNode,
+            keys: std::ptr::null_mut(),
+        });
+        let node = MpvNode {
+            u: MpvNodeUnion { list: &mut *list },
+            format: MPV_FORMAT_NODE_ARRAY,
+        };
+        self.shared.keep.lock().unwrap().insert(
+            userdata,
+            ArgKeep {
+                _strings: strings,
+                _nodes: nodes,
+                _list: list,
+            },
+        );
+        let code = {
+            let guard = match self.read_open_slot() {
+                Ok(g) => g,
+                Err(e) => {
+                    self.shared.waiters.lock().unwrap().remove(&userdata);
+                    self.shared.keep.lock().unwrap().remove(&userdata);
+                    return Err(e);
+                }
+            };
+            let handle = Self::open_handle(&guard)?;
+            // SAFETY: `guard` keeps `handle` valid until `command_node_async` returns.
+            unsafe { self.api.command_node_async(handle, userdata, &node) }
+        };
+        if code < 0 {
+            self.shared.waiters.lock().unwrap().remove(&userdata);
+            self.shared.keep.lock().unwrap().remove(&userdata);
+            return Err(self
+                .check(args.first().copied().unwrap_or("async_command"), code)
+                .unwrap_err());
+        }
+        Ok((userdata, rx))
+    }
+
+    pub fn command_async(&self, args: &[&str], timeout: Duration) -> Result<(), MpvError> {
+        let verb = args.first().copied().unwrap_or("async_command");
+        let (userdata, rx) = self.submit_async(args)?;
+        let res = match rx.recv_timeout(timeout) {
+            Ok(code) if code >= 0 => Ok(()),
+            Ok(code) => self.check(verb, code),
+            Err(_) => Err(MpvError::Timeout(verb.to_string())),
+        };
+        if !matches!(res, Err(MpvError::Timeout(_))) {
+            self.shared.keep.lock().unwrap().remove(&userdata);
+        }
+        self.shared.waiters.lock().unwrap().remove(&userdata);
+        res
+    }
+
+    pub fn register_restart_waiter(&self) -> Result<mpsc::Receiver<()>, MpvError> {
+        let _guard = self.read_open_slot()?;
+        let (tx, rx) = mpsc::channel();
+        self.shared.restart_waiters.lock().unwrap().push(tx);
+        Ok(rx)
+    }
+
+    pub fn register_loaded_waiter(&self) -> Result<mpsc::Receiver<Result<(), c_int>>, MpvError> {
+        let _guard = self.read_open_slot()?;
+        let (tx, rx) = mpsc::channel();
+        self.shared.loaded_waiters.lock().unwrap().push(tx);
+        Ok(rx)
+    }
+
+    pub fn seek_exact(&self, position_ms: u64, timeout: Duration) -> Result<(), MpvError> {
+        let restart_rx = self.register_restart_waiter()?;
+        let secs = format!("{:.3}", position_ms as f64 / 1000.0);
+        self.command_async(&["seek", &secs, "absolute+exact"], timeout)?;
+        restart_rx
+            .recv_timeout(timeout)
+            .map_err(|_| MpvError::Timeout("playback-restart".into()))
+    }
+
+    pub fn terminate_calls(&self) -> u32 {
+        self.shared.terminate_calls.load(Ordering::SeqCst)
+    }
+
+    pub fn event_thread_joined(&self) -> bool {
+        self.event_thread.lock().unwrap().is_none()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.slot.read().unwrap().life == Life::Closed
+    }
+
+    pub fn in_wait_event(&self) -> bool {
+        self.shared.in_wait_event.load(Ordering::SeqCst)
+    }
+
+    pub fn async_keep_len(&self) -> usize {
+        self.shared.keep.lock().unwrap().len()
+    }
+
+    /// Stops and joins the event thread, waits for all in-flight API callers
+    /// via the exclusive `slot` write lock, calls `terminate_destroy` once,
+    /// and frees pinned async argument buffers AFTER `terminate_destroy` (M8-R87).
+    pub fn close(&self) -> Result<(), MpvError> {
+        self.shared.closing.store(true, Ordering::SeqCst);
+        for (_, tx) in self.shared.waiters.lock().unwrap().drain() {
+            let _ = tx.send(-1);
+        }
+        for tx in self.shared.loaded_waiters.lock().unwrap().drain(..) {
+            let _ = tx.send(Err(-1));
+        }
+        self.shared.restart_waiters.lock().unwrap().clear();
+
+        self.shared.stopped.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.event_thread.lock().unwrap().take() {
+            let deadline = Instant::now() + CLOSE_JOIN_TIMEOUT;
+            while !thread.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if !thread.is_finished() {
+                return Err(MpvError::Timeout("event thread join".into()));
+            }
+            let _ = thread.join();
+        }
+        {
+            let mut slot = self.slot.write().unwrap();
+            if slot.life == Life::Closed {
+                return Ok(());
+            }
+            let handle = slot.handle;
+            slot.handle = std::ptr::null_mut();
+            slot.life = Life::Closed;
+            if !handle.is_null() {
+                self.shared.terminate_calls.fetch_add(1, Ordering::SeqCst);
+                // SAFETY: exclusive write lock ensures no FFI call is in flight,
+                // event thread is joined, and `slot.life` is `Closed`.
+                unsafe { self.api.terminate_destroy(handle) };
+            }
+        }
+        // M8-R87: async argument buffers are freed AFTER `terminate_destroy` returns.
+        self.shared.keep.lock().unwrap().clear();
+        Ok(())
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}

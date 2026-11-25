@@ -3,10 +3,30 @@ name = "mypikpak-desktop"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# DESIGN-PREF-29: the fake provider path compiles only under
+# cfg(any(debug_assertions, feature = "dev-fake")). Debug builds get it
+# automatically; this feature forces it into a release-profile binary for
+# local QA. Never enabled by default.
+dev-fake = []
+
+[lints.cargo]
+# The dependency below is deliberately unused in a release build without
+# dev-fake (all references are cfg-gated, DESIGN-PREF-29), which cargo's
+# unused_dependencies lint would flag. Cleanliness is instead proven by
+# tests/release_has_no_fake.rs and tools/check-release-fake.ps1.
+unused_dependencies = "allow"
+
 [dependencies]
 getrandom.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
+# Unconditional (not `optional`): cargo cannot tie feature activation to the
+# build profile, so a profile-optional dependency would vanish from debug
+# builds that run without `--features`. The crate is therefore always
+# compiled but only *referenced* under cfg(any(debug_assertions,
+# feature = "dev-fake")), and tools/check-release-fake.ps1 proves the
+# release binary contains no fake code or strings.
 mypikpak-provider-fake.workspace = true
 mypikpak-provider-pikpak.workspace = true
 mypikpak-storage-sqlite.workspace = true
@@ -29,6 +49,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_IO",
+    "Win32_System_LibraryLoader",
     "Win32_System_Performance",
     "Win32_System_Power",
     "Win32_UI_Shell",
@@ -42,3 +63,11 @@ tauri-build = { version = "=2.7.6", features = [] }
 [dev-dependencies]
 syn = { version = "=2.0.119", features = ["full", "visit"] }
 tempfile = "=3.27.0"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

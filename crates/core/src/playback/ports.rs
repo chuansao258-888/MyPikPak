@@ -133,6 +133,7 @@ impl fmt::Debug for SubtitleStart {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaStart {
+    pub account: String,
     pub grant: StreamGrant,
     pub variant_id: String,
     pub position_ms: u64,
@@ -147,6 +148,7 @@ pub struct MediaStart {
 impl fmt::Debug for MediaStart {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MediaStart")
+            .field("account", &"[REDACTED]")
             .field("grant", &self.grant)
             .field("variant_id", &self.variant_id)
             .field("position_ms", &self.position_ms)

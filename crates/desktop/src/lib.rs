@@ -144,6 +144,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
+                windows::viewer::on_window_close_requested(window, api);
                 windows::workspace::on_close_requested(window, api);
             }
             tauri::WindowEvent::Destroyed => {

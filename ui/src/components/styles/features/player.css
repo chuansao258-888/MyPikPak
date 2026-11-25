@@ -1,4 +1,9 @@
 /* M8b Video/Audio Player chrome, full-window transparent video surface, glass-el popovers, 62% dark failure cards, and M-11 fade. */
+html.mp-player-transparent,
+html.mp-player-transparent body,
+html.mp-player-transparent #root {
+  background: transparent;
+}
 .mp-viewer-root.mp-player-root {
   display: block;
   position: relative;

@@ -397,9 +397,14 @@ impl super::state::AppState {
     ) -> Result<Self, mypikpak_core::capability::CatalogError> {
         let mut transfers = super::assemblies::TransferAssembly::disabled();
         transfers.default_directory = default_directory;
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
+        let auth: Option<Arc<dyn mypikpak_core::session::AuthRemote>> =
+            Some(Arc::new(mypikpak_provider_fake::auth::FakeAuth::default()));
+        #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
+        let auth = None;
         Self::with_all_services(
             instance,
-            Some(Arc::new(mypikpak_provider_fake::auth::FakeAuth::default())),
+            auth,
             store,
             true,
             None,

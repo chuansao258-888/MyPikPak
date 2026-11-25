@@ -10,6 +10,7 @@ use mypikpak_domain::{
 
 use super::{
     MediaStart, OpenedPlayback, PlaybackService,
+    events::PendingKeyGuard,
     service::uses_controller,
     session::{DomainErrorKind, SessionRecord},
 };
@@ -71,6 +72,7 @@ impl PlaybackService {
         let new_key = record.key_with(key.generation + 1);
         let subtitle = record.current_subtitle_start();
         let start = MediaStart {
+            account: record.account.clone(),
             grant,
             variant_id,
             position_ms: state.position_ms,
@@ -81,10 +83,12 @@ impl PlaybackService {
             audio_track: state.audio_track,
             subtitle,
         };
+        let guard = PendingKeyGuard::new(record, new_key.clone());
         if let Err(error) = self
             .start_controller(entry.category, &new_key, Some(start))
             .await
         {
+            drop(guard);
             self.still_owned(record)
                 .map_err(DomainErrorKind::into_error)?;
             self.reconnect_failed(record, key);
@@ -104,8 +108,11 @@ impl PlaybackService {
         let _ = self
             .history
             .begin_session(new_key.clone(), &record.account, &entry.entry_id.0);
-        record.set_generation(new_key.generation);
-        record.set_phase(PlaybackPhase::Playing);
+        guard.disarm();
+        self.commit_and_drain_pending(record, &new_key, false, |core| {
+            SessionRecord::apply_reconnect_locked(core, new_key.generation);
+        })
+        .await;
         self.send_state(record, &new_key);
         Ok(new_key)
     }

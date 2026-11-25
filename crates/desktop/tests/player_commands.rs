@@ -347,6 +347,8 @@ fn pick_subtitle_cancel_is_null() {
                 viewer_windows: Some(vw),
                 subtitle_picker: Some(Arc::new(CancelPicker)),
                 external_launcher: None,
+                grant_resolver: None,
+                allow_file_in_debug: false,
             },
         )
         .unwrap();

@@ -34,6 +34,7 @@ async fn m8b_scenarios_are_deterministic() {
         .switch_variant(
             &key(1),
             MediaStart {
+                account: SYNTHETIC_ACCOUNT.into(),
                 grant: StreamGrant::new("g".into()),
                 variant_id: "720p".into(),
                 position_ms: 0,
@@ -76,6 +77,7 @@ async fn m8b_scenarios_are_deterministic() {
             .start(
                 &key(2),
                 MediaStart {
+                    account: SYNTHETIC_ACCOUNT.into(),
                     grant: StreamGrant::new("g".into()),
                     variant_id: "original".into(),
                     position_ms: 0,

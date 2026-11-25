@@ -49,6 +49,25 @@ pub(super) fn development_state<R: Runtime>(
     data_dir: &Path,
     handle: &tauri::AppHandle<R>,
 ) -> Result<AppState, CatalogError> {
+    // P02 debug gate: `MYPIKPAK_REAL_PORTS=1` assembles the real PikPak
+    // provider over the LIVE-verified auth/transport path instead of the fake
+    // assembly. Debug-only (release never reaches here; setup() gates the fake
+    // path by compile-time cfg). Kept inside development.rs so setup() stays a
+    // pure compile-time dispatch (release-has-no-fake scan) and only setup.rs
+    // calls production_state (assembly-has-no-runtime-switch scan); this path
+    // builds the same state via production_host_services + build_pikpak_state.
+    #[cfg(debug_assertions)]
+    if std::env::var("MYPIKPAK_REAL_PORTS").as_deref() == Ok("1") {
+        let real = super::pikpak_real::real_ports(handle, data_dir).map_err(|_| CatalogError)?;
+        let host = super::setup::production_host_services(data_dir, handle);
+        let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
+        let auth = real.auth;
+        state.set_post_logout(Arc::new(move || {
+            let auth = Arc::clone(&auth);
+            Box::pin(async move { auth.revoke_and_clear().await })
+        }));
+        return Ok(state);
+    }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
     let seed = match scenario.as_str() {
         "restore" | "restore-logout-double-failure" | "restore-logout-marker" => {
@@ -211,7 +230,45 @@ pub(super) fn development_state<R: Runtime>(
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
-    let playback_assembly = if scenario.starts_with("playback-") {
+    #[cfg(debug_assertions)]
+    let fake_media_file = std::env::var_os("MYPIKPAK_FAKE_MEDIA_FILE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.to_string_lossy().into_owned());
+    #[cfg(not(debug_assertions))]
+    let fake_media_file: Option<String> = None;
+
+    let playback_assembly = if let Some(media_file) = fake_media_file {
+        struct FakeGrantResolverAdapter(mypikpak_provider_fake::playback::FakeMediaResolver);
+        impl crate::platform::mpv::GrantResolver for FakeGrantResolverAdapter {
+            fn resolve(
+                &self,
+                account: &str,
+                grant: &mypikpak_domain::playback::StreamGrant,
+            ) -> Result<crate::platform::mpv::SecretText, DomainError> {
+                let path = self.0.resolve(account, grant)?;
+                Ok(crate::platform::mpv::SecretText::new(path))
+            }
+        }
+        let fake_playback = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let resolver = Arc::new(FakeGrantResolverAdapter(
+            mypikpak_provider_fake::playback::FakeMediaResolver::new(media_file),
+        ));
+        super::playback::PlaybackAssembly {
+            remote: Some(fake_playback.clone()),
+            film_source: Some(fake_playback.clone()),
+            controller: None,
+            media_content: Some(fake_playback.clone()),
+            history_store,
+            opener: Some(fake_playback.clone()),
+            host_sink: None,
+            viewer_windows: Some(viewer_windows),
+            subtitle_picker: Some(fake_playback.clone()),
+            external_launcher: Some(fake_playback),
+            grant_resolver: Some(resolver),
+            allow_file_in_debug: true,
+        }
+    } else if scenario.starts_with("playback-") {
         let playback_scenario = match scenario.as_str() {
             "playback-image-fail" => PlaybackScenario::ImageLoadFailOnce,
             "playback-single-item" => PlaybackScenario::ImageSingleItem,
@@ -231,6 +288,8 @@ pub(super) fn development_state<R: Runtime>(
             viewer_windows: Some(viewer_windows),
             subtitle_picker: Some(fake_playback.clone()),
             external_launcher: Some(fake_playback),
+            grant_resolver: None,
+            allow_file_in_debug: false,
         }
     } else {
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))

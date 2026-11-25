@@ -1,0 +1,428 @@
+//! Candidate player construction and atomic handoff helpers (M8-R88, M8-R89).
+
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use mypikpak_core::playback::{MediaStart, PinFuture, SubtitleStart};
+use mypikpak_domain::error::DomainError;
+use mypikpak_domain::playback::{
+    MediaTrack, PlaybackEvent, PlaybackEventKind, PlaybackPhase, SessionKey, StreamGrant, TrackKind,
+};
+use tokio::sync::mpsc;
+
+pub(crate) const PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
+/// Test seam for the M8-R90 10-minute pause timer.
+pub trait PauseClock: Send + Sync {
+    fn sleep(&self, dur: Duration) -> PinFuture<'_, ()>;
+}
+
+pub(crate) struct SystemPauseClock;
+
+impl PauseClock for SystemPauseClock {
+    fn sleep(&self, dur: Duration) -> PinFuture<'_, ()> {
+        Box::pin(tokio::time::sleep(dur))
+    }
+}
+
+pub(crate) type LiveSlot = (Arc<Player>, Arc<AtomicBool>, Arc<Mutex<EventTrackState>>);
+pub(crate) type PendingStart = (SessionKey, MediaStart, SecretText);
+
+pub(crate) type PauseObserver = Arc<dyn Fn(&SessionKey, bool) + Send + Sync>;
+
+pub(crate) struct SessionSlot {
+    pub player: Option<Arc<Player>>,
+    pub forward_enabled: Arc<AtomicBool>,
+    pub track_state: Arc<Mutex<EventTrackState>>,
+    pub pending: Option<PendingStart>,
+    pub temp_subtitles: Vec<PathBuf>,
+    pub released: bool,
+    pub timer_handle: Option<TimerHandle>,
+    pub silence_active: bool,
+    pub silence_lock: Arc<Mutex<()>>,
+}
+
+pub(crate) fn set_audio_silence(player: &Player, enabled: bool) {
+    let _ = player.set_property_string("audio-stream-silence", if enabled { "yes" } else { "no" });
+    let _ = player.command(&["ao-reload"]);
+}
+
+use super::controller::TimerHandle;
+use super::events::{EventForwarder, EventTrackState, translate_event};
+use super::ffi::{MpvApi, MpvValue};
+use super::player::{MpvError, Player, fixed_options};
+use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretText(String);
+
+impl SecretText {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretText([REDACTED])")
+    }
+}
+
+/// Desktop-side grant resolver port (M8-R81).
+pub trait GrantResolver: Send + Sync {
+    fn resolve(&self, account: &str, grant: &StreamGrant) -> Result<SecretText, DomainError>;
+}
+
+pub type WidLookup = Arc<dyn Fn(&str) -> Option<u64> + Send + Sync>;
+
+pub(crate) fn map_cmd_err(err: MpvError) -> DomainError {
+    match err {
+        MpvError::Closed => DomainError::StaleSession,
+        MpvError::Init(_) => DomainError::UnsupportedCapability,
+        MpvError::Timeout(_) => DomainError::NetworkFailed,
+        MpvError::InvalidInput(_) => DomainError::InvalidInput,
+        MpvError::Api(_) => DomainError::DriveNotFound,
+    }
+}
+
+pub(crate) fn apply_start_properties(
+    player: &Player,
+    start: &MediaStart,
+    resolved_url: &SecretText,
+    force_muted_paused: bool,
+    temp_subs: &mut Vec<PathBuf>,
+) -> Result<(), DomainError> {
+    if start.position_ms > 0 {
+        let start_arg = format!("+{:.3}", start.position_ms as f64 / 1000.0);
+        player
+            .set_property_string("start", &start_arg)
+            .map_err(map_cmd_err)?;
+    }
+    let speed = format!("{:.2}", start.rate.millis() as f64 / 1000.0);
+    player
+        .set_property_string("speed", &speed)
+        .map_err(map_cmd_err)?;
+    player
+        .set_property_string("volume", &start.volume.min(100).to_string())
+        .map_err(map_cmd_err)?;
+    let mute_val = if force_muted_paused || start.muted {
+        "yes"
+    } else {
+        "no"
+    };
+    let pause_val = if force_muted_paused || start.paused {
+        "yes"
+    } else {
+        "no"
+    };
+    player
+        .set_property_string("mute", mute_val)
+        .map_err(map_cmd_err)?;
+    player
+        .set_property_string("pause", pause_val)
+        .map_err(map_cmd_err)?;
+    if let Some(ref aid) = start.audio_track {
+        let _ = player.set_property_string("aid", aid);
+    }
+    if let Some(SubtitleStart::Embedded(ref sid)) = start.subtitle {
+        let _ = player.set_property_string("sid", sid);
+    }
+    player
+        .command(&["loadfile", resolved_url.expose()])
+        .map_err(map_cmd_err)?;
+    if let Some(SubtitleStart::Local(ref src)) = start.subtitle
+        && let Ok(path) = write_private_subtitle_file(src)
+    {
+        let path_str = path.to_string_lossy().into_owned();
+        if player
+            .command_async(&["sub-add", &path_str, "select"], COMMAND_TIMEOUT)
+            .is_ok()
+        {
+            temp_subs.push(path);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn enable_forwarding_with_snapshot(
+    sink: &mpsc::UnboundedSender<PlaybackEvent>,
+    key: &SessionKey,
+    fwd: &AtomicBool,
+    ts: &Mutex<EventTrackState>,
+) {
+    let mut st = ts.lock().unwrap();
+    fwd.store(true, Ordering::SeqCst);
+    for ev in st.snapshot_if_needed(key) {
+        let _ = sink.send(ev);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn handoff_older_sync(
+    older: Vec<(Arc<Player>, Arc<AtomicBool>)>,
+    sink: &mpsc::UnboundedSender<PlaybackEvent>,
+    key: &SessionKey,
+    new_player: &Player,
+    new_fwd: &AtomicBool,
+    new_ts: &Mutex<EventTrackState>,
+    muted: bool,
+    paused: bool,
+) {
+    for (old_p, old_fwd) in older {
+        old_fwd.store(false, Ordering::SeqCst);
+        let _ = old_p.set_property_string("mute", "yes");
+        let _ = old_p.set_property_string("pause", "yes");
+    }
+    enable_forwarding_with_snapshot(sink, key, new_fwd, new_ts);
+    if !muted {
+        let _ = new_player.set_property_string("mute", "no");
+    }
+    if !paused {
+        let _ = new_player.set_property_string("pause", "no");
+    }
+}
+
+pub(crate) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub(crate) type BuiltPlayer = (
+    Arc<Player>,
+    Arc<AtomicBool>,
+    Arc<Mutex<EventTrackState>>,
+    Vec<PathBuf>,
+    std::sync::mpsc::Receiver<Result<(), std::os::raw::c_int>>,
+);
+
+pub(crate) fn is_local_url(url: &SecretText) -> bool {
+    let raw = url.expose();
+    !(raw.starts_with("http://") || raw.starts_with("https://"))
+}
+
+pub(crate) fn make_forwarder(
+    sink: mpsc::UnboundedSender<PlaybackEvent>,
+    key: SessionKey,
+    forward_enabled: Arc<AtomicBool>,
+    track_state: Arc<Mutex<EventTrackState>>,
+    is_local_file: bool,
+    on_pause: Option<PauseObserver>,
+) -> EventForwarder {
+    Arc::new(move |decoded| {
+        let events = translate_event(&key, &track_state, is_local_file, decoded);
+        if !forward_enabled.load(Ordering::SeqCst) {
+            return;
+        }
+        for ev in events {
+            if !forward_enabled.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Some(ref obs) = on_pause
+                && ev.kind == PlaybackEventKind::StateChanged
+                && let Some(ref st) = ev.state
+            {
+                let paused = matches!(st.phase, PlaybackPhase::Paused | PlaybackPhase::Ended);
+                obs(&key, paused);
+            }
+            let _ = sink.send(ev);
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_player_sync(
+    api: Arc<dyn MpvApi>,
+    allow_file_in_debug: bool,
+    ao_null: bool,
+    sink: mpsc::UnboundedSender<PlaybackEvent>,
+    key: &SessionKey,
+    wid: u64,
+    start: &MediaStart,
+    resolved_url: &SecretText,
+    force_muted_paused: bool,
+    initial_forward: bool,
+    on_pause: Option<PauseObserver>,
+) -> Result<BuiltPlayer, DomainError> {
+    let mut options = fixed_options(allow_file_in_debug);
+    if ao_null {
+        options.push(("ao", "null"));
+    }
+    let forward_enabled = Arc::new(AtomicBool::new(initial_forward));
+    let track_state = Arc::new(Mutex::new(EventTrackState::default()));
+    let forwarder = make_forwarder(
+        sink,
+        key.clone(),
+        forward_enabled.clone(),
+        track_state.clone(),
+        is_local_url(resolved_url),
+        on_pause,
+    );
+    let player = Arc::new(Player::new(api, &options, wid, forwarder).map_err(map_cmd_err)?);
+    let loaded_rx = player.register_loaded_waiter().map_err(map_cmd_err)?;
+    let mut temp_subs = Vec::new();
+    if let Err(err) = apply_start_properties(
+        &player,
+        start,
+        resolved_url,
+        force_muted_paused,
+        &mut temp_subs,
+    ) {
+        let _ = player.close();
+        cleanup_temp_files(&mut temp_subs);
+        return Err(err);
+    }
+    Ok((player, forward_enabled, track_state, temp_subs, loaded_rx))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn start_and_wait_sync(
+    api: Arc<dyn MpvApi>,
+    allow_file_in_debug: bool,
+    ao_null: bool,
+    sink: mpsc::UnboundedSender<PlaybackEvent>,
+    key: &SessionKey,
+    wid: u64,
+    start: &MediaStart,
+    resolved_url: &SecretText,
+    wait_loaded: bool,
+    on_pause: Option<PauseObserver>,
+) -> Result<BuiltPlayer, DomainError> {
+    let (p, fwd, ts, mut subs, rx) = build_player_sync(
+        api,
+        allow_file_in_debug,
+        ao_null,
+        sink,
+        key,
+        wid,
+        start,
+        resolved_url,
+        wait_loaded,
+        !wait_loaded,
+        on_pause,
+    )?;
+    if wait_loaded {
+        let ready = rx
+            .recv_timeout(SWITCH_READY_TIMEOUT)
+            .ok()
+            .is_some_and(|r| r.is_ok());
+        if !ready {
+            let _ = p.close();
+            cleanup_temp_files(&mut subs);
+            return Err(DomainError::NetworkFailed);
+        }
+    }
+    Ok((p, fwd, ts, subs, rx))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn switch_candidate_sync(
+    api: Arc<dyn MpvApi>,
+    allow_file_in_debug: bool,
+    ao_null: bool,
+    sink: mpsc::UnboundedSender<PlaybackEvent>,
+    key: &SessionKey,
+    wid: u64,
+    start: &MediaStart,
+    resolved_url: &SecretText,
+    old_player: &Player,
+    old_fwd: &AtomicBool,
+    old_ts: &Mutex<EventTrackState>,
+    on_pause: Option<PauseObserver>,
+) -> Result<BuiltPlayer, DomainError> {
+    let (cand, cand_fwd, cand_ts, mut subs, loaded_rx) = build_player_sync(
+        api,
+        allow_file_in_debug,
+        ao_null,
+        sink.clone(),
+        key,
+        wid,
+        start,
+        resolved_url,
+        true,
+        false,
+        on_pause,
+    )?;
+    let ready = loaded_rx
+        .recv_timeout(SWITCH_READY_TIMEOUT)
+        .ok()
+        .is_some_and(|r| r.is_ok());
+    if !ready {
+        let _ = cand.close();
+        cleanup_temp_files(&mut subs);
+        return Err(DomainError::NetworkFailed);
+    }
+    let pos_ms = old_ts.lock().unwrap().position_ms();
+    if pos_ms > 0 && cand.seek_exact(pos_ms, COMMAND_TIMEOUT).is_err() {
+        let _ = cand.close();
+        cleanup_temp_files(&mut subs);
+        return Err(DomainError::NetworkFailed);
+    }
+    old_fwd.store(false, Ordering::SeqCst);
+    let _ = old_player.set_property_string("mute", "yes");
+    let _ = old_player.set_property_string("pause", "yes");
+    enable_forwarding_with_snapshot(&sink, key, &cand_fwd, &cand_ts);
+    if !start.muted {
+        let _ = cand.set_property_string("mute", "no");
+    }
+    if !start.paused {
+        let _ = cand.set_property_string("pause", "no");
+    }
+    let dummy_rx = cand.register_loaded_waiter().map_err(map_cmd_err)?;
+    Ok((cand, cand_fwd, cand_ts, subs, dummy_rx))
+}
+
+pub(crate) fn parse_track_list(
+    value: &MpvValue,
+) -> (Vec<MediaTrack>, Option<String>, Option<String>) {
+    let MpvValue::Array(items) = value else {
+        return (Vec::new(), None, None);
+    };
+    let (mut tracks, mut audio_track, mut subtitle_track) = (Vec::new(), None, None);
+    for item in items {
+        let MpvValue::Map(fields) = item else {
+            continue;
+        };
+        let field = |k: &str| fields.iter().find(|(fk, _)| fk == k).map(|(_, fv)| fv);
+        let get_str = |k: &str| match field(k) {
+            Some(MpvValue::String(s)) => Some(s.clone()),
+            Some(MpvValue::Int(i)) => Some(i.to_string()),
+            _ => None,
+        };
+        let get_bool = |k: &str| matches!(field(k), Some(MpvValue::Flag(true)));
+        let kind = match get_str("type").as_deref() {
+            Some("audio") => TrackKind::Audio,
+            Some("sub") => TrackKind::Subtitle,
+            _ => continue,
+        };
+        let Some(track_id) = get_str("id") else {
+            continue;
+        };
+        let selected = get_bool("selected");
+        let embedded = !get_bool("external");
+        let language = get_str("lang");
+        let label = get_str("title")
+            .or_else(|| language.clone())
+            .unwrap_or_else(|| format!("Track {track_id}"));
+        if selected {
+            match kind {
+                TrackKind::Audio => audio_track = Some(track_id.clone()),
+                TrackKind::Subtitle => subtitle_track = Some(track_id.clone()),
+            }
+        }
+        tracks.push(MediaTrack {
+            track_id,
+            kind,
+            label,
+            language,
+            embedded,
+        });
+    }
+    (tracks, audio_track, subtitle_track)
+}

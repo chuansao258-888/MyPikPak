@@ -37,6 +37,19 @@ impl std::fmt::Debug for PikPakPorts {
     }
 }
 
+struct PikPakGrantResolver<T: ApiTransport>(Arc<PikPakPlayback<T>>);
+
+impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolver<T> {
+    fn resolve(
+        &self,
+        account: &str,
+        grant: &mypikpak_domain::playback::StreamGrant,
+    ) -> Result<crate::platform::mpv::SecretText, mypikpak_domain::error::DomainError> {
+        let secret = self.0.resolve_grant(account, grant)?;
+        Ok(crate::platform::mpv::SecretText::new(secret.expose()))
+    }
+}
+
 pub fn build_pikpak_state(
     instance: String,
     host: HostServices,
@@ -106,7 +119,7 @@ pub fn build_pikpak_state_with_catalog(
         account_remote: Some(account),
         playback: PlaybackAssembly {
             remote: Some(playback.clone()),
-            film_source: Some(playback),
+            film_source: Some(playback.clone()),
             controller: None,
             media_content: Some(media_content),
             history_store: host.history_store,
@@ -115,6 +128,8 @@ pub fn build_pikpak_state_with_catalog(
             viewer_windows: host.viewer_windows,
             subtitle_picker: host.subtitle_picker,
             external_launcher: None,
+            grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
+            allow_file_in_debug: false,
         },
     };
 

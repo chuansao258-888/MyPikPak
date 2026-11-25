@@ -36,6 +36,8 @@ pub struct PlaybackAssembly {
     pub viewer_windows: Option<Arc<dyn ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
     pub external_launcher: Option<Arc<dyn ExternalLauncher>>,
+    pub grant_resolver: Option<Arc<dyn crate::platform::mpv::GrantResolver>>,
+    pub allow_file_in_debug: bool,
 }
 
 impl PlaybackAssembly {
@@ -54,6 +56,8 @@ impl PlaybackAssembly {
             viewer_windows,
             subtitle_picker: None,
             external_launcher: None,
+            grant_resolver: None,
+            allow_file_in_debug: false,
         }
     }
 }
@@ -219,15 +223,31 @@ impl HostActionSink for DesktopHostActionSink {
     }
 }
 
+pub async fn run_event_pump(
+    svc: Arc<PlaybackService>,
+    mut rx: mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>,
+) {
+    while let Some(event) = rx.recv().await {
+        if let Some(key) = svc.apply_media_event_sync(event) {
+            let svc = svc.clone();
+            tokio::spawn(async move {
+                svc.run_reconnect(key).await;
+            });
+        }
+    }
+}
+
 pub fn build_playback_services(
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     token_source: TokenSource,
+    viewer_windows: Arc<dyn ViewerWindows>,
     assembly: PlaybackAssembly,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
     Arc<WorkspaceFeedbackHub>,
+    Option<Arc<crate::platform::mpv::MpvController>>,
 ) {
     let feedback_hub = Arc::new(WorkspaceFeedbackHub::default());
     let clock: Arc<dyn PlaybackClock> = Arc::new(WallPlaybackClock);
@@ -247,12 +267,42 @@ pub fn build_playback_services(
             hub: feedback_hub.clone(),
         })
     });
+    let remote = assembly.remote.unwrap_or_else(|| disabled.clone());
+
+    let mut mpv_rx = None;
+    let mut mpv_controller = None;
+    let controller: Arc<dyn MediaSessionController> = match assembly.controller {
+        Some(ctrl) => ctrl,
+        None => match assembly.grant_resolver {
+            Some(resolver) => match crate::platform::mpv::MpvLib::load_from_current_exe() {
+                Ok(lib) => {
+                    let (tx, rx) = mpsc::unbounded_channel();
+                    let vw = viewer_windows;
+                    let wid_lookup: crate::platform::mpv::controller::WidLookup =
+                        Arc::new(move |label| vw.hwnd(label));
+                    let ctrl = Arc::new(crate::platform::mpv::MpvController::new(
+                        lib,
+                        resolver,
+                        wid_lookup,
+                        assembly.allow_file_in_debug,
+                        tx,
+                    ));
+                    mpv_rx = Some(rx);
+                    mpv_controller = Some(ctrl.clone());
+                    ctrl
+                }
+                Err(_) => disabled.clone(),
+            },
+            None => disabled.clone(),
+        },
+    };
+
     let mut service = PlaybackService::new(
         capability,
         session,
-        assembly.remote.unwrap_or_else(|| disabled.clone()),
+        remote,
         assembly.film_source.unwrap_or_else(|| disabled.clone()),
-        assembly.controller.unwrap_or(disabled),
+        controller,
         history.clone(),
         assembly
             .opener
@@ -268,7 +318,13 @@ pub fn build_playback_services(
     if let Some(external_launcher) = assembly.external_launcher {
         service = service.with_external_launcher(external_launcher);
     }
-    (Arc::new(service), history, feedback_hub)
+    let service = Arc::new(service);
+    if let Some(rx) = mpv_rx
+        && let Ok(handle) = tokio::runtime::Handle::try_current()
+    {
+        handle.spawn(run_event_pump(service.clone(), rx));
+    }
+    (service, history, feedback_hub, mpv_controller)
 }
 
 pub fn default_viewer_windows(

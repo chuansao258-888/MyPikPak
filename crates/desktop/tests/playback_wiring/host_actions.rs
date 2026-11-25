@@ -193,6 +193,8 @@ fn host_actions_follow_capabilities() {
                     viewer_windows: Some(viewer_windows),
                     subtitle_picker: None,
                     external_launcher: None,
+                    grant_resolver: None,
+                    allow_file_in_debug: false,
                 },
             )
             .unwrap();
