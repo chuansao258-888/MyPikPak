@@ -164,3 +164,21 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
     portrait,
   };
 }
+
+export function createPreviewPlayback(failOpen = false) {
+  const opens: { entryId: string; expectedSessionId: string }[] = [];
+  return {
+    opens,
+    async openMedia(input: { entryId: string; expectedSessionId: string }) {
+      opens.push(input);
+      if (failOpen) {
+        throw { code: "media_unavailable", retry: "none" };
+      }
+      const setup = createSyntheticPlaybackPort("viewer-image-ok");
+      return setup.port.open!(input);
+    },
+    subscribeFeedback() {
+      return () => undefined;
+    },
+  };
+}

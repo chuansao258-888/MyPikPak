@@ -126,3 +126,12 @@ export function getFilesPageTitle(options: {
   if (facet) return facetTitleLabel;
   return isRoot ? defaultTitle : lastBreadcrumbName ?? defaultTitle;
 }
+
+const PLAYABLE_MEDIA_CATEGORIES = new Set(["image", "video", "audio"]);
+
+export function canOpenMediaEntry(
+  entry: { kind: string; category: string },
+  onOpenMedia?: unknown,
+): boolean {
+  return Boolean(onOpenMedia) && entry.kind === "file" && PLAYABLE_MEDIA_CATEGORIES.has(entry.category);
+}

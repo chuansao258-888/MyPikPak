@@ -10,6 +10,7 @@ import {
   setFilesViewMode,
   toggleSelectAllLoaded,
 } from "../state/reducer";
+import { canOpenMediaEntry } from "../state/selectors";
 import type { DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 interface UseFilesNavigationOptions {
@@ -125,7 +126,7 @@ export function useFilesNavigation({
       );
       return;
     }
-    if (entry.kind === "file" && entry.category === "image" && onOpenMedia) {
+    if (canOpenMediaEntry(entry, onOpenMedia) && onOpenMedia) {
       onOpenMedia({ id: entry.id, name: entry.name, category: entry.category });
       return;
     }

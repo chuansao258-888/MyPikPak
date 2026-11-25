@@ -9,6 +9,7 @@ import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
 import type { DriveListInput } from "../src/features/files";
 import {
+  createPreviewPlayback,
   createSyntheticHistoryPort,
   createSyntheticPlaybackPort,
   createSyntheticPlayerPorts,
@@ -25,18 +26,11 @@ import {
 import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
-  "viewer-image-ok",
-  "viewer-load-fail",
-  "viewer-single",
-  "viewer-portrait",
-  "viewer-boundary",
+  "viewer-image-ok", "viewer-load-fail", "viewer-single", "viewer-portrait", "viewer-boundary",
 ];
 
 const HISTORY_SCENARIOS: PreviewHistoryMode[] = [
-  "history-list",
-  "history-grid",
-  "history-empty",
-  "history-error",
+  "history-list", "history-grid", "history-empty", "history-error",
 ];
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [
@@ -94,6 +88,8 @@ function parseInitialParams() {
     webManagement: params.get("webManagement") !== "0",
     activeTransfers: params.get("activeTransfers") === "1",
     mediaResolve: params.get("mediaResolve") !== "0",
+    mediaPlayback: params.get("mediaPlayback") === "1",
+    mediaFail: params.get("mediaFail") === "1",
   };
 }
 
@@ -224,20 +220,9 @@ export function PreviewHost() {
     [isHistory, initial.mediaResolve, scenario, resetTick],
   );
   const previewPlayback = useMemo(() => {
-    if (!isHistory || !initial.mediaResolve) return undefined;
-    const opens: { entryId: string; expectedSessionId: string }[] = [];
-    return {
-      opens,
-      async openMedia(input: { entryId: string; expectedSessionId: string }) {
-        opens.push(input);
-        const setup = createSyntheticPlaybackPort("viewer-image-ok");
-        return setup.port.open!(input);
-      },
-      subscribeFeedback() {
-        return () => undefined;
-      },
-    };
-  }, [isHistory, initial.mediaResolve, resetTick]);
+    if ((!isHistory && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
+    return createPreviewPlayback(initial.mediaFail);
+  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, resetTick]);
 
   useEffect(() => {
     if (previewPlayback) {
