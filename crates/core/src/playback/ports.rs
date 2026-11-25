@@ -1,9 +1,9 @@
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, FilmQueue, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryWriteVerdict,
-        MediaCategory, MediaEntryRef, MediaVariant, PlaybackState, SessionKey, StreamGrant,
-        ViewerHostAction,
+        EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryEntry, HistoryFilter,
+        HistoryWriteVerdict, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
+        PlaybackState, SessionKey, StreamGrant, SubtitleFormat, TrackKind, ViewerHostAction,
     },
 };
 use std::{fmt, future::Future, pin::Pin};
@@ -113,11 +113,152 @@ pub trait FilmSource: Send + Sync {
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>>;
 }
 
+pub const SUBTITLE_MAX_BYTES: usize = 4 * 1024 * 1024;
+pub const SUBTITLE_GRANT_LIMIT: usize = 16;
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum SubtitleStart {
+    Embedded(String),
+    Local(SubtitleSource),
+}
+
+impl fmt::Debug for SubtitleStart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Embedded(id) => f.debug_tuple("Embedded").field(id).finish(),
+            Self::Local(src) => f.debug_tuple("Local").field(src).finish(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct MediaStart {
+    pub grant: StreamGrant,
+    pub variant_id: String,
+    pub position_ms: u64,
+    pub rate: PlaybackRate,
+    pub volume: u8,
+    pub muted: bool,
+    pub paused: bool,
+    pub audio_track: Option<String>,
+    pub subtitle: Option<SubtitleStart>,
+}
+
+impl fmt::Debug for MediaStart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MediaStart")
+            .field("grant", &self.grant)
+            .field("variant_id", &self.variant_id)
+            .field("position_ms", &self.position_ms)
+            .field("rate", &self.rate)
+            .field("volume", &self.volume)
+            .field("muted", &self.muted)
+            .field("paused", &self.paused)
+            .field("audio_track", &self.audio_track)
+            .field("subtitle", &self.subtitle)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SubtitleSource {
+    pub grant_id: String,
+    pub file_name: String,
+    pub format: SubtitleFormat,
+    pub text: String,
+}
+
+impl fmt::Debug for SubtitleSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SubtitleSource")
+            .field("grant_id", &self.grant_id)
+            .field("file_name", &self.file_name)
+            .field("format", &self.format)
+            .field("text_len", &self.text.len())
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct PickedSubtitle {
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+}
+
+impl fmt::Debug for PickedSubtitle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PickedSubtitle")
+            .field("file_name", &self.file_name)
+            .field("len", &self.bytes.len())
+            .finish()
+    }
+}
+
+pub trait SubtitlePicker: Send + Sync {
+    fn pick<'a>(
+        &'a self,
+        window_label: &'a str,
+    ) -> PinFuture<'a, Result<Option<PickedSubtitle>, DomainError>>;
+}
+
+pub trait ExternalLauncher: Send + Sync {
+    fn list(&self) -> PinFuture<'_, Result<Vec<ExternalPlayer>, DomainError>>;
+    fn launch<'a>(
+        &'a self,
+        app_id: &'a str,
+        entry: &'a MediaEntryRef,
+        grant: StreamGrant,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+}
+
 pub trait MediaSessionController: Send + Sync {
-    fn start<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>;
+    fn start<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        start: MediaStart,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
     fn play<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>;
     fn pause<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>;
+    fn seek<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        position_ms: u64,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn set_rate<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        rate: PlaybackRate,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn set_volume<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        volume: u8,
+        muted: bool,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn select_track<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        kind: TrackKind,
+        track_id: Option<&'a str>,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn load_subtitle<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        source: SubtitleSource,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn switch_variant<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        start: MediaStart,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
     fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwitchVariantResult {
+    pub opened: OpenedPlayback,
+    pub fell_back: bool,
+    pub to_variant_id: String,
 }
 
 pub trait DefaultAppOpener: Send + Sync {

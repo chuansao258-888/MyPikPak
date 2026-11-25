@@ -191,6 +191,8 @@ fn host_actions_follow_capabilities() {
                     opener: Some(fake_pb.clone()),
                     host_sink: None,
                     viewer_windows: Some(viewer_windows),
+                    subtitle_picker: None,
+                    external_launcher: None,
                 },
             )
             .unwrap();

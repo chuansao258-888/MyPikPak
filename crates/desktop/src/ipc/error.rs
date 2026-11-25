@@ -170,6 +170,10 @@ impl IpcError {
             mapped.retry = RetryPolicy::None;
         } else if error == DomainError::ConfirmationInvalidated {
             mapped.message_key = "play_history.confirmation_invalidated";
+        } else if error == DomainError::LaunchFailed {
+            mapped.message_key = "playback.launch_failed";
+        } else if error == DomainError::NetworkFailed {
+            mapped.message_key = "playback.network_failed";
         }
         mapped
     }
@@ -300,6 +304,11 @@ impl From<DomainError> for IpcError {
                 ("search_cursor_expired", "search.cursor_expired", None)
             }
             DomainError::NoDefaultApp => ("no_default_app", "playback.no_default_app", None),
+            DomainError::SubtitleUnavailable => (
+                "subtitle_unavailable",
+                "playback.subtitle_unavailable",
+                None,
+            ),
         };
         Self {
             code,

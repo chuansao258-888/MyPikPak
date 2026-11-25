@@ -226,9 +226,11 @@ pub(super) fn development_state<R: Runtime>(
             controller: Some(fake_playback.clone()),
             media_content: Some(fake_playback.clone()),
             history_store,
-            opener: Some(fake_playback),
+            opener: Some(fake_playback.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows),
+            subtitle_picker: Some(fake_playback.clone()),
+            external_launcher: Some(fake_playback),
         }
     } else {
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))

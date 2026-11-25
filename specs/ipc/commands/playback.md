@@ -15,6 +15,16 @@
 | `media_open_default_app` | `workspace` | `{ entryId, expectedSessionId }` | `{ opened }` |
 | `playback_close` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ closed }` |
 | `playback_close_window` | `viewer` | `{}` (no input) | `{ closed }` |
+| `playback_seek` | `viewer` | `{ playbackId, windowId, generation, targetPositionMs, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
+| `playback_set_rate` | `viewer` | `{ playbackId, windowId, generation, rate, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
+| `playback_set_volume` | `viewer` | `{ playbackId, windowId, generation, volume, muted, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
+| `playback_switch_variant` | `viewer` | `{ playbackId, windowId, generation, variantId, expectedSessionId }` | `{ opened, fellBack: { occurred, toVariantId } }` |
+| `playback_select_track` | `viewer` | `{ playbackId, windowId, generation, kind, trackId?, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
+| `playback_pick_subtitle` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ grantId, fileName, format } \| null` |
+| `playback_refresh_stream` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
+| `playback_list_external_players` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ candidates: [{ appId, displayName }] }` |
+| `playback_launch_external` | `viewer` | `{ playbackId, windowId, generation, appId, expectedSessionId }` | `{ launched }` |
+| `playback_set_fullscreen` | `viewer` | `{ playbackId, windowId, generation, fullscreen, expectedSessionId }` | `{ fullscreen }` |
 | `playback_event` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }`, `onEvent` | `PlaybackEventDto` stream |
 | `workspace_feedback` | `workspace` | `{ expectedSessionId }`, `onEvent` | `WorkspaceFeedbackDto` stream |
 

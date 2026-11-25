@@ -399,7 +399,12 @@ fn video_without_controller_is_unsupported() {
         let h = build_real_state(
             &confirm_operations(&["auth.session.login", "media.stream.resolve"]),
             true,
-            vec![ok(video_entry.clone()), ok(video_entry), ok(siblings_page)],
+            vec![
+                ok(video_entry.clone()),
+                ok(video_entry.clone()),
+                ok(siblings_page),
+                ok(video_entry),
+            ],
         );
         let sid = timed(h.state.session.restore_or_get_session())
             .await

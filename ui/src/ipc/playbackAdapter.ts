@@ -126,6 +126,7 @@ export function mapPlaybackEventKind(
       return { kind: "state", state: "buffering" };
     case "stateChanged":
     case "positionTick":
+    case "tracksChanged":
       return { kind: "state", state: mapPhase(state?.phase) };
   }
 }

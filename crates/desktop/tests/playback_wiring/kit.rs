@@ -27,6 +27,8 @@ pub struct RecordingViewerWindows {
     pub created: Mutex<HashMap<String, String>>,
     pub closed: Mutex<Vec<String>>,
     pub resizes: Mutex<Vec<(String, (f64, f64))>>,
+    pub fullscreen_calls: Mutex<Vec<(String, bool)>>,
+    pub refuse_fullscreen: AtomicBool,
     pub workspace_focuses: AtomicUsize,
     pub fail_next: AtomicBool,
 }
@@ -79,6 +81,17 @@ impl ViewerWindows for RecordingViewerWindows {
         Some(size)
     }
 
+    fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError> {
+        self.fullscreen_calls
+            .lock()
+            .unwrap()
+            .push((label.to_owned(), fullscreen));
+        if self.refuse_fullscreen.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        Ok(fullscreen)
+    }
+
     fn focus_workspace(&self) {
         self.workspace_focuses.fetch_add(1, Ordering::Relaxed);
     }
@@ -127,6 +140,8 @@ pub async fn build_playback_app_with_media(
             opener: Some(fake_pb.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows.clone()),
+            subtitle_picker: Some(fake_pb.clone()),
+            external_launcher: Some(fake_pb.clone()),
         },
     )
     .unwrap();

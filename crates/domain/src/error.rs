@@ -61,4 +61,5 @@ pub enum DomainError {
     TarOperationNamespaceMismatch,
     SearchCursorExpired,
     NoDefaultApp,
+    SubtitleUnavailable,
 }

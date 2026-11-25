@@ -73,8 +73,8 @@ async fn stream_expired() {
     let opened = harness.open("viewer-a", DEMO_VIDEO).await.expect("open");
     let mut events = harness.subscribe(&opened.key).await.expect("subscribe");
     harness.event(link_expired(&opened.key, 20_000)).await;
-    // Frame 194: exactly one refresh attempt; the grant cannot be renewed.
-    assert_eq!(harness.fake.counts().refresh, 1);
+    // Frame 194: 1 grant on open, then 1 failed refresh on reconnect.
+    assert_eq!(harness.fake.counts().refresh, 2);
     let delivered = bounded(events.recv()).await.expect("failed delivered");
     assert_eq!(delivered.kind, PlaybackEventKind::Failed);
     assert_eq!(
@@ -87,7 +87,7 @@ async fn stream_expired() {
         0,
         "no generation change on failure"
     );
-    assert_eq!(harness.fake.counts().refresh, 1, "no retry storm");
+    assert_eq!(harness.fake.counts().refresh, 2, "no retry storm");
 }
 
 #[tokio::test]
@@ -97,7 +97,7 @@ async fn reconnect_ok() {
     let mut events = harness.subscribe(&opened.key).await.expect("subscribe");
     harness.event(link_expired(&opened.key, 20_000)).await;
     // Frames 195 -> 196: Failed -> Reconnecting -> new generation (M8-R25).
-    assert_eq!(harness.fake.counts().refresh, 1);
+    assert_eq!(harness.fake.counts().refresh, 2);
     let failed = bounded(events.recv()).await.expect("failed delivered");
     assert_eq!(failed.kind, PlaybackEventKind::Failed);
     let reconnecting = bounded(events.recv())
@@ -305,17 +305,14 @@ async fn call_counters_are_exact() {
         harness.fake.counts(),
         Counts {
             resolve: 1,
-            refresh: 0,
+            refresh: 1,
             entry: 1,
             siblings: 1,
             play: 0,
             pause: 1,
             start: 1,
             release: 1,
-            host_action: 0,
-            default_app: 0,
-            read_image: 0,
-            read_thumbnail: 0,
+            ..Counts::default()
         }
     );
 }

@@ -1,12 +1,13 @@
 use mypikpak_core::playback::{
-    DefaultAppOpener, FilmSource, HostActionSink, MediaSessionController, PlaybackRemote,
+    DefaultAppOpener, FilmSource, HostActionSink, MediaSessionController, MediaStart,
+    PlaybackRemote, SubtitleSource,
     ports::{MediaDescriptor, SiblingsPage},
 };
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, MediaCategory, MediaEntryRef, MediaVariant, SessionKey, StreamGrant, VariantLabel,
-        ViewerHostAction,
+        EntryId, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate, SessionKey, StreamGrant,
+        TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 use std::sync::{
@@ -94,6 +95,7 @@ pub struct TestPorts {
     pub released_keys: Mutex<Vec<SessionKey>>,
     pub opened: AtomicUsize,
     pub host_requests: Mutex<Vec<(ViewerHostAction, EntryId, SessionKey)>>,
+    pub m8b: Arc<super::M8bRecorder>,
 }
 
 impl TestPorts {
@@ -200,13 +202,22 @@ impl PlaybackRemote for TestPorts {
             if !known {
                 return Err(DomainError::DriveNotFound);
             }
+            let variants = self
+                .m8b
+                .variants_override
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| {
+                    vec![MediaVariant {
+                        variant_id: "original".into(),
+                        label: VariantLabel::Original,
+                        selectable: true,
+                    }]
+                });
             Ok(MediaDescriptor {
                 duration_ms: self.duration_ms.load(Ordering::Relaxed) as u64,
-                variants: vec![MediaVariant {
-                    variant_id: "original".into(),
-                    label: VariantLabel::Original,
-                    selectable: true,
-                }],
+                variants,
             })
         })
     }
@@ -295,8 +306,14 @@ impl MediaSessionController for TestPorts {
     fn start<'a>(
         &'a self,
         key: &'a SessionKey,
+        start: MediaStart,
     ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
         self.start.fetch_add(1, Ordering::Relaxed);
+        self.m8b
+            .started_with
+            .lock()
+            .unwrap()
+            .push((key.clone(), start));
         let gate = self.take_start_gate();
         let scripted = {
             let mut scripted = self.fail_start_for.lock().unwrap();
@@ -339,6 +356,112 @@ impl MediaSessionController for TestPorts {
     ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
         self.pause.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Ok(()) })
+    }
+
+    fn seek<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        position_ms: u64,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.seek_calls.fetch_add(1, Ordering::Relaxed);
+        self.m8b
+            .seeks
+            .lock()
+            .unwrap()
+            .push((key.clone(), position_ms));
+        let gate = self.m8b.seek_gate.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.park().await;
+            }
+            Ok(())
+        })
+    }
+
+    fn set_rate<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        rate: PlaybackRate,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.set_rate_calls.fetch_add(1, Ordering::Relaxed);
+        self.m8b.rates.lock().unwrap().push((key.clone(), rate));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn set_volume<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        volume: u8,
+        muted: bool,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.set_volume_calls.fetch_add(1, Ordering::Relaxed);
+        self.m8b
+            .volumes
+            .lock()
+            .unwrap()
+            .push((key.clone(), volume, muted));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn select_track<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        kind: TrackKind,
+        track_id: Option<&'a str>,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.select_track_calls.fetch_add(1, Ordering::Relaxed);
+        self.m8b.selected_tracks.lock().unwrap().push((
+            key.clone(),
+            kind,
+            track_id.map(str::to_owned),
+        ));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn load_subtitle<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        source: SubtitleSource,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.load_subtitle_calls.fetch_add(1, Ordering::Relaxed);
+        self.m8b
+            .loaded_subtitles
+            .lock()
+            .unwrap()
+            .push((key.clone(), source));
+        let fail = self.m8b.fail_load_subtitle.load(Ordering::Relaxed);
+        Box::pin(async move {
+            if fail {
+                return Err(DomainError::SubtitleUnavailable);
+            }
+            Ok(())
+        })
+    }
+
+    fn switch_variant<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        start: MediaStart,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b
+            .switch_variant_calls
+            .fetch_add(1, Ordering::Relaxed);
+        self.m8b
+            .switched_variants
+            .lock()
+            .unwrap()
+            .push((key.clone(), start));
+        let gate = self.m8b.switch_gate.lock().unwrap().take();
+        let fail = self.m8b.fail_switch_variant.load(Ordering::Relaxed);
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.park().await;
+            }
+            if fail {
+                return Err(DomainError::NetworkFailed);
+            }
+            Ok(())
+        })
     }
 
     fn release_once<'a>(

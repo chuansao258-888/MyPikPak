@@ -1,7 +1,8 @@
 use mypikpak_core::playback::{BootstrappedPlayback, OpenedPlayback};
 use mypikpak_domain::playback::{
-    EntryId, FilmQueue, MediaVariant, PlaybackAction, PlaybackEvent, PlaybackEventKind, PlaybackId,
-    PlaybackPhase, PlaybackState, SessionKey, ViewerHostAction, WindowLabel,
+    EntryId, FilmQueue, MediaTrack, MediaVariant, PlaybackAction, PlaybackEvent, PlaybackEventKind,
+    PlaybackId, PlaybackPhase, PlaybackRate, PlaybackState, SessionKey, ViewerHostAction,
+    WindowLabel,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -209,6 +210,12 @@ pub struct PlaybackStateDto {
     #[specta(type = Number)]
     pub duration_ms: u64,
     pub variant_id: Option<String>,
+    pub rate: PlaybackRate,
+    pub volume: u8,
+    pub muted: bool,
+    pub audio_track: Option<String>,
+    pub subtitle_track: Option<String>,
+    pub tracks: Vec<MediaTrack>,
 }
 
 impl From<PlaybackState> for PlaybackStateDto {
@@ -218,6 +225,12 @@ impl From<PlaybackState> for PlaybackStateDto {
             position_ms: value.position_ms,
             duration_ms: value.duration_ms,
             variant_id: value.variant_id,
+            rate: value.rate,
+            volume: value.volume,
+            muted: value.muted,
+            audio_track: value.audio_track,
+            subtitle_track: value.subtitle_track,
+            tracks: value.tracks,
         }
     }
 }
@@ -264,6 +277,8 @@ pub struct PlaybackEventDto {
     #[specta(type = Option<Number>)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<Vec<MediaTrack>>,
 }
 
 impl From<PlaybackEvent> for PlaybackEventDto {
@@ -275,6 +290,7 @@ impl From<PlaybackEvent> for PlaybackEventDto {
             kind: value.kind,
             state: value.state.map(PlaybackStateDto::from),
             position_ms: value.position_ms,
+            tracks: value.tracks,
         }
     }
 }

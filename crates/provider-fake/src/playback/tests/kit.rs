@@ -222,6 +222,7 @@ pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         kind: PlaybackEventKind::PositionTick,
         state: None,
         position_ms: Some(position_ms),
+        tracks: None,
     }
 }
 
@@ -234,8 +235,10 @@ pub fn link_expired(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
             position_ms,
             duration_ms: 60_000,
             variant_id: Some("original".into()),
+            ..Default::default()
         }),
         position_ms: Some(position_ms),
+        tracks: None,
     }
 }
 

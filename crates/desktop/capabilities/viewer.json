@@ -15,6 +15,16 @@
     "allow-playback-close",
     "allow-playback-close-window",
     "allow-playback-event",
+    "allow-playback-seek",
+    "allow-playback-set-rate",
+    "allow-playback-set-volume",
+    "allow-playback-switch-variant",
+    "allow-playback-select-track",
+    "allow-playback-pick-subtitle",
+    "allow-playback-refresh-stream",
+    "allow-playback-list-external-players",
+    "allow-playback-launch-external",
+    "allow-playback-set-fullscreen",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

@@ -1,26 +1,24 @@
-use std::{
-    sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::{Arc, Mutex};
 
 use mypikpak_core::{
     capability::CapabilityService,
     playback::{
-        DefaultAppOpener, FilmSource, HistoryService, HostActionSink, MediaContent,
-        MediaDescriptor, MediaSessionController, PinFuture, PlayHistoryStore,
-        PlayHistoryStoreError, PlaybackClock, PlaybackRemote, PlaybackService, SiblingsPage,
+        DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink,
+        MediaContent, MediaSessionController, PinFuture, PlayHistoryStore, PlaybackClock,
+        PlaybackRemote, PlaybackService, SubtitlePicker,
     },
     session::SessionService,
     trash::TokenSource,
 };
 use mypikpak_domain::{
     error::DomainError,
-    playback::{
-        EntryId, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryWriteVerdict,
-        MediaCategory, MediaEntryRef, SessionKey, StreamGrant, ViewerHostAction,
-    },
+    playback::{MediaEntryRef, SessionKey, ViewerHostAction},
 };
 use tokio::sync::mpsc;
+
+use super::playback_disabled::{
+    DisabledPlaybackPort, LocalDefaultAppOpener, UnavailablePlayHistoryStore, WallPlaybackClock,
+};
 
 use crate::{
     ipc::dto::{WorkspaceFeedbackDto, WorkspaceFeedbackKindDto},
@@ -36,6 +34,8 @@ pub struct PlaybackAssembly {
     pub opener: Option<Arc<dyn DefaultAppOpener>>,
     pub host_sink: Option<Arc<dyn HostActionSink>>,
     pub viewer_windows: Option<Arc<dyn ViewerWindows>>,
+    pub subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
+    pub external_launcher: Option<Arc<dyn ExternalLauncher>>,
 }
 
 impl PlaybackAssembly {
@@ -52,6 +52,8 @@ impl PlaybackAssembly {
             opener: None,
             host_sink: None,
             viewer_windows,
+            subtitle_picker: None,
+            external_launcher: None,
         }
     }
 }
@@ -217,131 +219,6 @@ impl HostActionSink for DesktopHostActionSink {
     }
 }
 
-#[derive(Default)]
-struct WallPlaybackClock;
-
-impl PlaybackClock for WallPlaybackClock {
-    fn now_ms(&self) -> i64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|d| i64::try_from(d.as_millis()).ok())
-            .unwrap_or(0)
-    }
-}
-
-#[derive(Default)]
-struct DisabledPlaybackPort;
-
-impl PlaybackRemote for DisabledPlaybackPort {
-    fn resolve<'a>(
-        &'a self,
-        _account: &'a str,
-        _entry: &'a EntryId,
-    ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-
-    fn refresh<'a>(
-        &'a self,
-        _account: &'a str,
-        _entry: &'a EntryId,
-        _variant_id: &'a str,
-    ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-}
-
-impl FilmSource for DisabledPlaybackPort {
-    fn entry<'a>(
-        &'a self,
-        _account: &'a str,
-        _entry: &'a EntryId,
-    ) -> PinFuture<'a, Result<mypikpak_domain::playback::MediaEntryRef, DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-
-    fn siblings<'a>(
-        &'a self,
-        _account: &'a str,
-        _parent: Option<&'a EntryId>,
-        _category: MediaCategory,
-        _cursor: Option<&'a str>,
-    ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-}
-
-impl MediaSessionController for DisabledPlaybackPort {
-    fn start<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-    fn play<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-    fn pause<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        Box::pin(async { Err(DomainError::UnsupportedCapability) })
-    }
-    fn release_once<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
-#[derive(Default)]
-struct LocalDefaultAppOpener;
-
-impl DefaultAppOpener for LocalDefaultAppOpener {
-    fn open<'a>(&'a self, _entry: &'a EntryId) -> PinFuture<'a, Result<(), DomainError>> {
-        Box::pin(async { Err(DomainError::NoDefaultApp) })
-    }
-}
-
-#[derive(Default)]
-struct UnavailablePlayHistoryStore;
-
-impl PlayHistoryStore for UnavailablePlayHistoryStore {
-    fn epoch(&self, _account: &str) -> Result<u64, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn upsert(
-        &self,
-        _account: &str,
-        _entry: &HistoryEntry,
-        _session_epoch: u64,
-    ) -> Result<HistoryWriteVerdict, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn list(
-        &self,
-        _account: &str,
-        _filter: HistoryFilter,
-    ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn mark_unavailable(
-        &self,
-        _account: &str,
-        _entry_id: &str,
-    ) -> Result<(), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn mark_available(&self, _account: &str, _entry_id: &str) -> Result<(), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn clear(
-        &self,
-        _account: &str,
-        _scope: &HistoryClearScope,
-    ) -> Result<(u64, u64), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-}
-
 pub fn build_playback_services(
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
@@ -384,6 +261,12 @@ pub fn build_playback_services(
     );
     if let Some(media_content) = assembly.media_content {
         service = service.with_media_content(media_content);
+    }
+    if let Some(subtitle_picker) = assembly.subtitle_picker {
+        service = service.with_subtitle_picker(subtitle_picker);
+    }
+    if let Some(external_launcher) = assembly.external_launcher {
+        service = service.with_external_launcher(external_launcher);
     }
     (Arc::new(service), history, feedback_hub)
 }

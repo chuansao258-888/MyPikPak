@@ -113,6 +113,8 @@ pub fn build_pikpak_state_with_catalog(
             opener: None,
             host_sink: None,
             viewer_windows: host.viewer_windows,
+            subtitle_picker: host.subtitle_picker,
+            external_launcher: None,
         },
     };
 

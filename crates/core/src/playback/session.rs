@@ -1,15 +1,21 @@
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use mypikpak_domain::playback::{
-    FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase,
+    FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase, PlaybackRate,
     PlaybackState, SessionKey, WindowLabel,
 };
 use tokio::{sync::Mutex as AsyncMutex, sync::mpsc};
 
-use super::PlaybackService;
+use super::{
+    PlaybackService,
+    ports::{SUBTITLE_GRANT_LIMIT, SubtitleSource, SubtitleStart},
+};
 
 pub(super) struct SessionCore {
     pub(super) generation: u64,
@@ -17,6 +23,8 @@ pub(super) struct SessionCore {
     pub(super) state: PlaybackState,
     pub(super) variants: Vec<MediaVariant>,
     pub(super) resume_from_ms: Option<u64>,
+    pub(super) last_tick_emit_ms: Option<i64>,
+    pub(super) subtitle_grants: VecDeque<SubtitleSource>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
 }
 
@@ -33,6 +41,7 @@ pub(super) struct SessionRecord {
     /// True while a started controller for `key()` needs exactly one release.
     /// Owned transitions happen under `command_lock`.
     pub(super) controller_live: AtomicBool,
+    pub(super) picker_active: AtomicBool,
     /// Serializes commands of this session; held across awaits (M8-R19).
     pub(super) command_lock: AsyncMutex<()>,
     /// Synchronous field guard; never held across an await.
@@ -72,12 +81,18 @@ impl SessionRecord {
         (core.state.position_ms, core.state.duration_ms)
     }
 
-    pub(super) fn set_state(&self, state: PlaybackState) {
-        self.core.lock().unwrap().state = state;
-    }
-
     pub(super) fn set_phase(&self, phase: PlaybackPhase) {
         self.core.lock().unwrap().state.phase = phase;
+    }
+
+    pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool {
+        let mut core = self.core.lock().unwrap();
+        if core.state.phase == PlaybackPhase::Buffering {
+            core.state.phase = phase;
+            true
+        } else {
+            false
+        }
     }
 
     pub(super) fn current_phase(&self) -> PlaybackPhase {
@@ -97,7 +112,67 @@ impl SessionRecord {
     }
 
     pub(super) fn set_generation(&self, generation: u64) {
-        self.core.lock().unwrap().generation = generation;
+        let mut core = self.core.lock().unwrap();
+        core.generation = generation;
+        core.subtitle_grants.clear();
+        core.last_tick_emit_ms = None;
+    }
+
+    pub(super) fn set_rate(&self, rate: PlaybackRate) {
+        self.core.lock().unwrap().state.rate = rate;
+    }
+
+    pub(super) fn set_volume(&self, volume: u8, muted: bool) {
+        let mut core = self.core.lock().unwrap();
+        core.state.volume = volume;
+        core.state.muted = muted;
+    }
+
+    pub(super) fn set_variant(&self, variant_id: String) {
+        self.core.lock().unwrap().state.variant_id = Some(variant_id);
+    }
+
+    pub(super) fn set_audio_track(&self, track_id: Option<String>) {
+        self.core.lock().unwrap().state.audio_track = track_id;
+    }
+
+    pub(super) fn set_subtitle_track(&self, track_id: Option<String>) {
+        self.core.lock().unwrap().state.subtitle_track = track_id;
+    }
+
+    pub(super) fn register_subtitle_grant(&self, source: SubtitleSource) {
+        let mut core = self.core.lock().unwrap();
+        if core.subtitle_grants.len() >= SUBTITLE_GRANT_LIMIT {
+            core.subtitle_grants.pop_front();
+        }
+        core.subtitle_grants.push_back(source);
+    }
+
+    pub(super) fn has_subtitle_grant(&self, grant_id: &str) -> bool {
+        self.core
+            .lock()
+            .unwrap()
+            .subtitle_grants
+            .iter()
+            .any(|g| g.grant_id == grant_id)
+    }
+
+    pub(super) fn subtitle_grant_count(&self) -> usize {
+        self.core.lock().unwrap().subtitle_grants.len()
+    }
+
+    pub(super) fn current_subtitle_start(&self) -> Option<SubtitleStart> {
+        let core = self.core.lock().unwrap();
+        let id = core.state.subtitle_track.as_ref()?;
+        if let Some(grant) = core.subtitle_grants.iter().find(|g| g.grant_id == *id) {
+            Some(SubtitleStart::Local(grant.clone()))
+        } else {
+            Some(SubtitleStart::Embedded(id.clone()))
+        }
+    }
+
+    pub(super) fn clear_subtitle_grants(&self) {
+        self.core.lock().unwrap().subtitle_grants.clear();
     }
 
     pub(super) fn current_film(&self) -> FilmQueue {
@@ -108,27 +183,37 @@ impl SessionRecord {
         self.core.lock().unwrap().resume_from_ms
     }
 
-    /// M8-R19 step commit: same window, next generation, new entry centered.
+    /// M8-R19/M8-R56 step commit: same window, next generation, new entry centered.
+    /// Preserves rate, volume, and muted; reselects variant and clears old tracks/grants.
     pub(super) fn apply_step(
         &self,
         new_key: &SessionKey,
         film: FilmQueue,
         descriptor: &crate::playback::ports::MediaDescriptor,
+        variant_id: Option<String>,
         resume_from_ms: Option<u64>,
     ) {
         let mut core = self.core.lock().unwrap();
+        let rate = core.state.rate;
+        let volume = core.state.volume;
+        let muted = core.state.muted;
         core.generation = new_key.generation;
         core.film = film;
         core.variants = descriptor.variants.clone();
         core.resume_from_ms = resume_from_ms;
+        core.last_tick_emit_ms = None;
+        core.subtitle_grants.clear();
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,
             position_ms: resume_from_ms.unwrap_or(0),
             duration_ms: descriptor.duration_ms,
-            variant_id: descriptor
-                .variants
-                .first()
-                .map(|variant| variant.variant_id.clone()),
+            variant_id,
+            rate,
+            volume,
+            muted,
+            audio_track: None,
+            subtitle_track: None,
+            tracks: Vec::new(),
         };
     }
 
@@ -160,74 +245,7 @@ pub(super) struct WindowSlot {
     pub(super) generation: u64,
 }
 
-/// Per-window open serialization (M8-R24) with a waiter count so the entry can
-/// be dropped once the window is closed and nobody waits (M8A-45).
-pub(super) struct OpenGate {
-    pub(super) lock: Arc<tokio::sync::Semaphore>,
-    pub(super) waiters: usize,
-}
-
-pub(super) struct OpenGateGuard<'a> {
-    pub(super) service: &'a PlaybackService,
-    pub(super) window: String,
-    // The owned permit keeps the semaphore alive independently of the map.
-    pub(super) _permit: tokio::sync::OwnedSemaphorePermit,
-}
-
-impl Drop for OpenGateGuard<'_> {
-    fn drop(&mut self) {
-        let mut gates = self.service.open_gates.lock().unwrap();
-        let prune = if let Some(gate) = gates.get_mut(&self.window) {
-            gate.waiters -= 1;
-            gate.waiters == 0
-        } else {
-            false
-        };
-        if prune
-            && !self
-                .service
-                .windows
-                .lock()
-                .unwrap()
-                .contains_key(&self.window)
-        {
-            gates.remove(&self.window);
-        }
-    }
-}
-
 impl PlaybackService {
-    /// Serializes opens of one window; the guard prunes the entry when the
-    /// last opener leaves a closed window (M8A-45).
-    pub(super) async fn enter_open_gate(&self, window: &str) -> OpenGateGuard<'_> {
-        let lock = {
-            let mut gates = self.open_gates.lock().unwrap();
-            let gate = gates.entry(window.to_owned()).or_insert_with(|| OpenGate {
-                lock: Arc::new(tokio::sync::Semaphore::new(1)),
-                waiters: 0,
-            });
-            gate.waiters += 1;
-            Arc::clone(&gate.lock)
-        };
-        let _permit = lock.acquire_owned().await.expect("open gate never closed");
-        OpenGateGuard {
-            service: self,
-            window: window.to_owned(),
-            _permit,
-        }
-    }
-
-    pub fn open_gate_count(&self) -> usize {
-        self.open_gates.lock().unwrap().len()
-    }
-
-    pub(super) fn prune_open_gate(&self, window: &str) {
-        let mut gates = self.open_gates.lock().unwrap();
-        if gates.get(window).is_some_and(|gate| gate.waiters == 0) {
-            gates.remove(window);
-        }
-    }
-
     /// Undo a failed open (M8A-43). `restore` is only true for a plain failure
     /// (no close claim, login unchanged) while the displaced record is still
     /// unreleased; otherwise the displaced session is claimed and released so
@@ -327,6 +345,7 @@ impl PlaybackService {
             mypikpak_domain::playback::ProgressReason::Close,
         );
         self.history.end_session(&key);
+        record.clear_subtitle_grants();
         if record.controller_live.swap(false, Ordering::AcqRel) {
             let _ = self.controller.release_once(&key).await;
         }
@@ -397,12 +416,6 @@ impl PlaybackService {
     pub fn active_window_count(&self) -> usize {
         self.windows.lock().unwrap().len()
     }
-
-    fn prune_open_gates(&self) {
-        let mut gates = self.open_gates.lock().unwrap();
-        let windows = self.windows.lock().unwrap();
-        gates.retain(|window, gate| gate.waiters > 0 || windows.contains_key(window));
-    }
 }
 
 pub(super) enum DomainErrorKind {
@@ -410,4 +423,13 @@ pub(super) enum DomainErrorKind {
     Closed,
     /// The login session changed mid-await.
     Changed,
+}
+
+impl DomainErrorKind {
+    pub(super) fn into_error(self) -> mypikpak_domain::error::DomainError {
+        match self {
+            Self::Closed => mypikpak_domain::error::DomainError::StaleSession,
+            Self::Changed => mypikpak_domain::error::DomainError::SessionChanged,
+        }
+    }
 }

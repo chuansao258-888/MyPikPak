@@ -349,6 +349,7 @@ pub fn build_real_state(
         wallpaper_store: None,
         history_store: Some(db.clone()),
         viewer_windows: None,
+        subtitle_picker: None,
     };
     let api = Arc::new(CountingApi::with_responses("SENTINEL", api_responses));
     let (ports, auth, content, objects) = make_ports(api.clone(), "SENTINEL");

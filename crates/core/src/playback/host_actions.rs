@@ -34,6 +34,7 @@ impl PlaybackService {
                 kind: PlaybackEventKind::KeepLongEdge { keep: *keep },
                 state: Some(record.current_state()),
                 position_ms: Some(record.position_and_duration().0),
+                tracks: None,
             });
             return Ok(true);
         }

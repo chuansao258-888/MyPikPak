@@ -95,6 +95,16 @@ export const commands = {
 	playbackClose: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close", { input }, options),
 	playbackCloseWindow: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close_window", undefined, options),
 	playbackEvent: (input: PlaybackSessionKeyInputDto, onEvent: Channel<PlaybackEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_event", { input, onEvent }, options),
+	playbackSeek: (input: PlaybackSeekInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_seek", { input }, options),
+	playbackSetRate: (input: PlaybackSetRateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_set_rate", { input }, options),
+	playbackSetVolume: (input: PlaybackSetVolumeInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_set_volume", { input }, options),
+	playbackSwitchVariant: (input: PlaybackSwitchVariantInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSwitchVariantResultDto_Serialize>("playback_switch_variant", { input }, options),
+	playbackSelectTrack: (input: PlaybackSelectTrackInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_select_track", { input }, options),
+	playbackPickSubtitle: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto | null>("playback_pick_subtitle", { input }, options),
+	playbackRefreshStream: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
+	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
+	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
+	playbackSetFullscreen: (input: PlaybackSetFullscreenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSetFullscreenResultDto>("playback_set_fullscreen", { input }, options),
 	workspaceFeedback: (input: WorkspaceFeedbackSubscribeInputDto, onEvent: Channel<WorkspaceFeedbackDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_feedback", { input, onEvent }, options),
 	playHistoryList: (input: PlayHistoryListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto>("play_history_list", { input }, options),
 	playHistoryIssueClearToken: (input: PlayHistoryIssueClearTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearTokenDto>("play_history_issue_clear_token", { input }, options),
@@ -847,6 +857,11 @@ export type EntryKind = "folder" | "file";
 
 export type EvidenceLevel = "PUBLIC_DOC" | "SOURCE_CANDIDATE" | "FIXTURE_TESTED" | "LIVE_OBSERVED" | "LIVE_REPRODUCED";
 
+export type ExternalPlayerDto = {
+	appId: string,
+	displayName: string,
+};
+
 export type ExternalShareSnapshotDto = ExternalShareSnapshotDto_Serialize | ExternalShareSnapshotDto_Deserialize;
 
 export type ExternalShareSnapshotDto_Deserialize = {
@@ -999,6 +1014,24 @@ export type MediaOpenDefaultAppResultDto = {
 	opened: boolean,
 };
 
+export type MediaTrack = MediaTrack_Serialize | MediaTrack_Deserialize;
+
+export type MediaTrack_Deserialize = {
+	trackId: string,
+	kind: TrackKind,
+	label: string,
+	language?: string | null,
+	embedded: boolean,
+};
+
+export type MediaTrack_Serialize = {
+	trackId: string,
+	kind: TrackKind,
+	label: string,
+	language: string | null,
+	embedded: boolean,
+};
+
 export type MediaVariant = {
 	variantId: string,
 	label: VariantLabel,
@@ -1062,6 +1095,12 @@ export type PickWallpaperResultDto_Serialize = {
 	token?: string,
 	displayName?: string,
 	previewUrl?: string,
+};
+
+export type PickedSubtitleDto = {
+	grantId: string,
+	fileName: string,
+	format: SubtitleFormat,
 };
 
 export type PlayHistoryClearInputDto = {
@@ -1132,6 +1171,7 @@ export type PlaybackEventDto_Deserialize = {
 	kind: PlaybackEventKind,
 	state?: PlaybackStateDto_Deserialize | null,
 	positionMs?: number | null,
+	tracks?: MediaTrack_Deserialize[] | null,
 };
 
 export type PlaybackEventDto_Serialize = {
@@ -1141,15 +1181,20 @@ export type PlaybackEventDto_Serialize = {
 	kind: PlaybackEventKind,
 	state?: PlaybackStateDto_Serialize,
 	positionMs?: number,
+	tracks?: MediaTrack_Serialize[],
 };
 
-export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | 
+export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | "tracksChanged" | 
 /**  M8-R26: the keep-long-edge toggle reaches the viewer with its value. */
 { keepLongEdge: {
 	keep: boolean,
 } };
 
-export type PlaybackFailure = "linkExpired" | "qualityFallback" | "mediaUnavailable";
+export type PlaybackExternalPlayersResultDto = {
+	candidates: ExternalPlayerDto[],
+};
+
+export type PlaybackFailure = "linkExpired" | "qualityFallback" | "subtitleUnavailable" | "mediaUnavailable";
 
 export type PlaybackFitWindowInputDto = {
 	playbackId: string,
@@ -1178,12 +1223,26 @@ export type PlaybackHostActionResultDto = {
 	route: HostActionRouteDto,
 };
 
+export type PlaybackLaunchExternalInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	appId: string,
+	expectedSessionId: string,
+};
+
+export type PlaybackLaunchExternalResultDto = {
+	launched: boolean,
+};
+
 export type PlaybackOpenInputDto = {
 	entryId: string,
 	expectedSessionId: string,
 };
 
 export type PlaybackPhase = "loading" | "playing" | "paused" | "buffering" | "reconnecting" | "ended" | { failed: PlaybackFailure };
+
+export type PlaybackRate = "r0_5" | "r1_0" | "r1_25" | "r1_5" | "r2_0" | "r3_0";
 
 export type PlaybackReadThumbnailInputDto = {
 	playbackId: string,
@@ -1202,10 +1261,67 @@ export type PlaybackReleaseMediaResultDto = {
 	released: boolean,
 };
 
+export type PlaybackSeekInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	targetPositionMs: number,
+	expectedSessionId: string,
+};
+
+export type PlaybackSelectTrackInputDto = PlaybackSelectTrackInputDto_Serialize | PlaybackSelectTrackInputDto_Deserialize;
+
+export type PlaybackSelectTrackInputDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	kind: TrackKind,
+	trackId?: string | null,
+	expectedSessionId: string,
+};
+
+export type PlaybackSelectTrackInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	kind: TrackKind,
+	trackId: string | null,
+	expectedSessionId: string,
+};
+
 export type PlaybackSessionKeyInputDto = {
 	playbackId: string,
 	windowId: string,
 	generation: number,
+	expectedSessionId: string,
+};
+
+export type PlaybackSetFullscreenInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	fullscreen: boolean,
+	expectedSessionId: string,
+};
+
+export type PlaybackSetFullscreenResultDto = {
+	fullscreen: boolean,
+};
+
+export type PlaybackSetRateInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	rate: PlaybackRate,
+	expectedSessionId: string,
+};
+
+export type PlaybackSetVolumeInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	volume: number,
+	muted: boolean,
 	expectedSessionId: string,
 };
 
@@ -1216,6 +1332,12 @@ export type PlaybackStateDto_Deserialize = {
 	positionMs: number,
 	durationMs: number,
 	variantId?: string | null,
+	rate: PlaybackRate,
+	volume: number,
+	muted: boolean,
+	audioTrack?: string | null,
+	subtitleTrack?: string | null,
+	tracks: MediaTrack_Deserialize[],
 };
 
 export type PlaybackStateDto_Serialize = {
@@ -1223,6 +1345,32 @@ export type PlaybackStateDto_Serialize = {
 	positionMs: number,
 	durationMs: number,
 	variantId: string | null,
+	rate: PlaybackRate,
+	volume: number,
+	muted: boolean,
+	audioTrack: string | null,
+	subtitleTrack: string | null,
+	tracks: MediaTrack_Serialize[],
+};
+
+export type PlaybackSwitchVariantInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	variantId: string,
+	expectedSessionId: string,
+};
+
+export type PlaybackSwitchVariantResultDto = PlaybackSwitchVariantResultDto_Serialize | PlaybackSwitchVariantResultDto_Deserialize;
+
+export type PlaybackSwitchVariantResultDto_Deserialize = {
+	opened: OpenedPlaybackDto_Deserialize,
+	fellBack: SwitchVariantFellBackDto,
+};
+
+export type PlaybackSwitchVariantResultDto_Serialize = {
+	opened: OpenedPlaybackDto_Serialize,
+	fellBack: SwitchVariantFellBackDto,
 };
 
 export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
@@ -1827,7 +1975,14 @@ export type StartedLoginDto = {
 
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
+export type SubtitleFormat = "srt" | "vtt";
+
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
+
+export type SwitchVariantFellBackDto = {
+	occurred: boolean,
+	toVariantId: string,
+};
 
 export type TarCreateInputDto = TarCreateInputDto_Serialize | TarCreateInputDto_Deserialize;
 
@@ -1906,6 +2061,8 @@ export type TorrentPickDto_Serialize = {
 	grantId: string | null,
 	displayName: string | null,
 };
+
+export type TrackKind = "audio" | "subtitle";
 
 export type TransferControlInput = {
 	transferIds: string[],

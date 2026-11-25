@@ -1,0 +1,184 @@
+use std::sync::atomic::Ordering;
+
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{
+        ExternalPlayer, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase,
+        SessionKey,
+    },
+};
+
+use super::{
+    MediaStart, OpenedPlayback, PlaybackService,
+    service::uses_controller,
+    session::{DomainErrorKind, SessionRecord},
+};
+
+impl PlaybackService {
+    /// M8-R60: manual stream refresh, allowed only in `Failed(LinkExpired)`.
+    /// Runs the same M8-R25 path as automatic reconnect and returns a new key.
+    pub async fn refresh_stream(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<OpenedPlayback, DomainError> {
+        let (account, _) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        let _command = record.command_lock.lock().await;
+        self.authorize_media_command(&record, key, &account)?;
+        if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
+            return Err(DomainError::InvalidInput);
+        }
+        self.reconnect_locked(&record, key).await?;
+        Ok(Self::snapshot(&record))
+    }
+
+    /// M8-R25/M8-R60/M8-R72 shared reconnect path; caller holds `record.command_lock`.
+    pub(super) async fn reconnect_locked(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+    ) -> Result<SessionKey, DomainError> {
+        let entry = record.current_entry();
+        let state = record.current_state();
+        let variant_id = state
+            .variant_id
+            .clone()
+            .or_else(|| {
+                record
+                    .current_variants()
+                    .first()
+                    .map(|variant| variant.variant_id.clone())
+            })
+            .unwrap_or_default();
+        record.set_phase(PlaybackPhase::Reconnecting);
+        self.send_state(record, key);
+        let grant = match self
+            .remote
+            .refresh(&record.account, &entry.entry_id, &variant_id)
+            .await
+        {
+            Ok(grant) => grant,
+            Err(error) => {
+                self.still_owned(record)
+                    .map_err(DomainErrorKind::into_error)?;
+                self.reconnect_failed(record, key);
+                return Err(error);
+            }
+        };
+        let new_key = record.key_with(key.generation + 1);
+        let subtitle = record.current_subtitle_start();
+        let start = MediaStart {
+            grant,
+            variant_id,
+            position_ms: state.position_ms,
+            rate: state.rate,
+            volume: state.volume,
+            muted: state.muted,
+            paused: false,
+            audio_track: state.audio_track,
+            subtitle,
+        };
+        if let Err(error) = self
+            .start_controller(entry.category, &new_key, Some(start))
+            .await
+        {
+            self.still_owned(record)
+                .map_err(DomainErrorKind::into_error)?;
+            self.reconnect_failed(record, key);
+            return Err(error);
+        }
+        if let Err(kind) = self.still_owned(record) {
+            self.release_if_used(entry.category, &new_key).await;
+            return Err(kind.into_error());
+        }
+        let was_live = record
+            .controller_live
+            .swap(uses_controller(entry.category), Ordering::AcqRel);
+        if was_live {
+            let _ = self.controller.release_once(key).await;
+        }
+        self.history.end_session(key);
+        let _ = self
+            .history
+            .begin_session(new_key.clone(), &record.account, &entry.entry_id.0);
+        record.set_generation(new_key.generation);
+        record.set_phase(PlaybackPhase::Playing);
+        self.send_state(record, &new_key);
+        Ok(new_key)
+    }
+
+    pub(super) fn reconnect_failed(&self, record: &SessionRecord, key: &SessionKey) {
+        record.set_phase(PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
+        self.send_state(record, key);
+    }
+
+    pub(super) fn send_state(&self, record: &SessionRecord, key: &SessionKey) {
+        record.send_event(PlaybackEvent {
+            session: key.clone(),
+            kind: PlaybackEventKind::StateChanged,
+            state: Some(record.current_state()),
+            position_ms: Some(record.position_and_duration().0),
+            tracks: None,
+        });
+    }
+
+    /// M8-R61/M8-R72: checks the ownership triple and returns an empty list when
+    /// no external launcher port is wired.
+    pub async fn list_external_players(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<Vec<ExternalPlayer>, DomainError> {
+        let (account, _) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        if !record.holds(key) || !Self::owns(&record, &account) {
+            return Err(DomainError::StaleSession);
+        }
+        match &self.external_launcher {
+            Some(launcher) => launcher.list().await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// M8-R61: launches an external player for an active media session.
+    pub async fn launch_external_player(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        app_id: &str,
+    ) -> Result<(), DomainError> {
+        if app_id.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (account, epoch) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        let _command = record.command_lock.lock().await;
+        let entry = self.authorize_media_command(&record, key, &account)?;
+        let launcher = self
+            .external_launcher
+            .as_ref()
+            .ok_or(DomainError::InvalidInput)?;
+        let players = launcher.list().await?;
+        if !players.iter().any(|p| p.app_id == app_id) {
+            return Err(DomainError::InvalidInput);
+        }
+        let variant_id = record.current_state().variant_id.unwrap_or_default();
+        let grant = self
+            .remote
+            .refresh(&account, &entry.entry_id, &variant_id)
+            .await?;
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
+        if !record.holds(key) {
+            return Err(DomainError::StaleSession);
+        }
+        launcher.launch(app_id, &entry, grant).await
+    }
+}

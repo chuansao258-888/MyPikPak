@@ -54,6 +54,79 @@ pub enum VariantLabel {
     P480,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PlaybackRate {
+    R0_5,
+    #[default]
+    R1_0,
+    R1_25,
+    R1_5,
+    R2_0,
+    R3_0,
+}
+
+impl PlaybackRate {
+    pub const ALL: [Self; 6] = [
+        Self::R0_5,
+        Self::R1_0,
+        Self::R1_25,
+        Self::R1_5,
+        Self::R2_0,
+        Self::R3_0,
+    ];
+
+    pub const fn millis(self) -> u32 {
+        match self {
+            Self::R0_5 => 500,
+            Self::R1_0 => 1_000,
+            Self::R1_25 => 1_250,
+            Self::R1_5 => 1_500,
+            Self::R2_0 => 2_000,
+            Self::R3_0 => 3_000,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackKind {
+    Audio,
+    Subtitle,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MediaTrack {
+    pub track_id: String,
+    pub kind: TrackKind,
+    pub label: String,
+    pub language: Option<String>,
+    pub embedded: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SubtitleFormat {
+    Srt,
+    Vtt,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PickedSubtitleInfo {
+    pub grant_id: String,
+    pub file_name: String,
+    pub format: SubtitleFormat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExternalPlayer {
+    pub app_id: String,
+    pub display_name: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaybackPhase {
@@ -73,6 +146,29 @@ pub struct PlaybackState {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub variant_id: Option<String>,
+    pub rate: PlaybackRate,
+    pub volume: u8,
+    pub muted: bool,
+    pub audio_track: Option<String>,
+    pub subtitle_track: Option<String>,
+    pub tracks: Vec<MediaTrack>,
+}
+
+impl Default for PlaybackState {
+    fn default() -> Self {
+        Self {
+            phase: PlaybackPhase::Loading,
+            position_ms: 0,
+            duration_ms: 0,
+            variant_id: None,
+            rate: PlaybackRate::R1_0,
+            volume: 100,
+            muted: false,
+            audio_track: None,
+            subtitle_track: None,
+            tracks: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -80,6 +176,7 @@ pub struct PlaybackState {
 pub enum PlaybackFailure {
     LinkExpired,
     QualityFallback,
+    SubtitleUnavailable,
     MediaUnavailable,
 }
 
@@ -90,6 +187,8 @@ pub struct PlaybackEvent {
     pub kind: PlaybackEventKind,
     pub state: Option<PlaybackState>,
     pub position_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<Vec<MediaTrack>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -100,6 +199,7 @@ pub enum PlaybackEventKind {
     Buffering,
     Failed,
     Closed,
+    TracksChanged,
     /// M8-R26: the keep-long-edge toggle reaches the viewer with its value.
     KeepLongEdge {
         keep: bool,
@@ -258,6 +358,7 @@ mod tests {
             kind: PlaybackEventKind::KeepLongEdge { keep: true },
             state: None,
             position_ms: None,
+            tracks: None,
         };
         let json = serde_json::to_string(&event).expect("serializes");
         assert!(json.contains("keepLongEdge") && json.contains("true"));

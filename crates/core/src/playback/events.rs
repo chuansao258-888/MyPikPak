@@ -1,78 +1,184 @@
+use std::sync::atomic::Ordering;
+
 use mypikpak_domain::{
     error::DomainError,
     playback::{
         PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase, ProgressReason,
-        SessionKey,
+        SessionKey, TrackKind,
     },
 };
-use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
-use super::PlaybackService;
+use super::{PlaybackService, session::SessionRecord};
+
+pub const TICK_THROTTLE_MS: i64 = 250;
 
 impl PlaybackService {
-    /// The single entry point for controller callbacks (§4): the event must
-    /// match the current ownership triple, is applied to the session state,
-    /// delivered to the owner and feeds history per M8-R11/M8-R22.
+    /// M8-R69/M8-R70: the single entry point for controller callbacks (§4).
+    /// Non-reconnect events check the ownership triple under the synchronous
+    /// record lock and never wait for `command_lock`. Only `Failed(LinkExpired)`
+    /// reconnect acquires `command_lock`, then re-verifies generation and phase.
     pub async fn on_media_event(&self, event: PlaybackEvent) {
         let Some(record) = self.slot(&event.session.window_label.0) else {
-            self.stale_events
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stale_events.fetch_add(1, Ordering::Relaxed);
             return;
         };
-        let _command = record.command_lock.lock().await;
-        // M8-R14/M8A-17: stale generations and released sessions are dropped and counted.
-        if !record.holds(&event.session) {
-            self.stale_events
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return;
-        }
         let key = event.session.clone();
+        let outcome = self.apply_media_event(&record, event);
+        match outcome {
+            EventOutcome::Stale => {
+                self.stale_events.fetch_add(1, Ordering::Relaxed);
+            }
+            EventOutcome::None => {}
+            EventOutcome::Flush(reason) => {
+                self.flush_progress(&record, &key, reason);
+            }
+            EventOutcome::Reconnect => {
+                let _command = record.command_lock.lock().await;
+                if !record.holds(&key)
+                    || record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
+                {
+                    return;
+                }
+                let _ = self.reconnect_locked(&record, &key).await;
+            }
+        }
+    }
+
+    fn apply_media_event(&self, record: &SessionRecord, event: PlaybackEvent) -> EventOutcome {
+        let now_ms = self.history.now_ms();
+        let mut core = record.core.lock().unwrap();
+        let key_matches = !record.is_released()
+            && core.generation == event.session.generation
+            && record.playback_id == event.session.playback_id
+            && record.window_label == event.session.window_label;
+        if !key_matches {
+            return EventOutcome::Stale;
+        }
+        let mut outcome = EventOutcome::None;
         match event.kind {
             PlaybackEventKind::PositionTick => {
                 if let Some(position_ms) = event.position_ms {
-                    record.set_position(position_ms);
+                    core.state.position_ms = position_ms;
                 }
-                record.send_event(event);
-                self.record_tick(&record, &key);
+                let due = core
+                    .last_tick_emit_ms
+                    .map(|last| now_ms.saturating_sub(last) >= TICK_THROTTLE_MS)
+                    .unwrap_or(true);
+                if due {
+                    core.last_tick_emit_ms = Some(now_ms);
+                    if let Some(ref sender) = core.subscriber {
+                        let _ = sender.send(event);
+                    }
+                }
+                outcome = EventOutcome::Flush(ProgressReason::Tick);
             }
             PlaybackEventKind::StateChanged => {
-                if let Some(state) = event.state.clone() {
-                    record.set_state(state);
+                if let Some(ref incoming) = event.state {
+                    core.state.phase = incoming.phase;
+                    core.state.position_ms = incoming.position_ms;
+                    core.state.duration_ms = incoming.duration_ms;
                 }
-                record.send_event(event);
-                let reason = match record.current_phase() {
-                    PlaybackPhase::Paused => Some(ProgressReason::Pause),
-                    PlaybackPhase::Ended => Some(ProgressReason::Ended),
-                    _ => None,
+                let merged = PlaybackEvent {
+                    session: event.session,
+                    kind: PlaybackEventKind::StateChanged,
+                    state: Some(core.state.clone()),
+                    position_ms: event.position_ms.or(Some(core.state.position_ms)),
+                    tracks: None,
                 };
-                if let Some(reason) = reason {
-                    self.flush_progress(&record, &key, reason);
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(merged);
                 }
+                outcome = match core.state.phase {
+                    PlaybackPhase::Paused => EventOutcome::Flush(ProgressReason::Pause),
+                    PlaybackPhase::Ended => EventOutcome::Flush(ProgressReason::Ended),
+                    _ => EventOutcome::None,
+                };
             }
             PlaybackEventKind::Buffering => {
-                record.set_phase(PlaybackPhase::Buffering);
-                record.send_event(event);
+                core.state.phase = PlaybackPhase::Buffering;
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(event);
+                }
             }
-            // Viewer-facing kind; media callbacks never emit it, but it must
-            // pass the same ownership checks and delivery path.
-            PlaybackEventKind::KeepLongEdge { .. } => record.send_event(event),
+            PlaybackEventKind::TracksChanged => {
+                if let Some(tracks) = event
+                    .tracks
+                    .or_else(|| event.state.as_ref().map(|s| s.tracks.clone()))
+                {
+                    core.state.tracks = tracks;
+                }
+                if let Some(ref s) = event.state {
+                    core.state.audio_track = s.audio_track.clone();
+                    core.state.subtitle_track = s.subtitle_track.clone();
+                } else {
+                    if let Some(ref audio) = core.state.audio_track
+                        && !core
+                            .state
+                            .tracks
+                            .iter()
+                            .any(|t| t.track_id == *audio && t.kind == TrackKind::Audio)
+                    {
+                        core.state.audio_track = None;
+                    }
+                    if let Some(ref sub) = core.state.subtitle_track {
+                        let in_tracks = core
+                            .state
+                            .tracks
+                            .iter()
+                            .any(|t| t.track_id == *sub && t.kind == TrackKind::Subtitle);
+                        let in_grants = core.subtitle_grants.iter().any(|g| g.grant_id == *sub);
+                        if !in_tracks && !in_grants {
+                            core.state.subtitle_track = None;
+                        }
+                    }
+                }
+                let updated = PlaybackEvent {
+                    session: event.session,
+                    kind: PlaybackEventKind::TracksChanged,
+                    state: Some(core.state.clone()),
+                    position_ms: event.position_ms,
+                    tracks: Some(core.state.tracks.clone()),
+                };
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(updated);
+                }
+            }
+            PlaybackEventKind::KeepLongEdge { .. } => {
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(event);
+                }
+            }
             PlaybackEventKind::Closed => {
-                record.send_event(event);
-                self.flush_progress(&record, &key, ProgressReason::Close);
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(event);
+                }
+                outcome = EventOutcome::Flush(ProgressReason::Close);
             }
             PlaybackEventKind::Failed => {
-                if let Some(state) = event.state.clone() {
-                    record.set_state(state);
+                if let Some(ref incoming) = event.state {
+                    core.state.phase = incoming.phase;
+                    core.state.position_ms = incoming.position_ms;
+                    core.state.duration_ms = incoming.duration_ms;
                 } else {
-                    record.set_phase(PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
+                    core.state.phase = PlaybackPhase::Failed(PlaybackFailure::LinkExpired);
                 }
-                record.send_event(event);
-                if record.current_phase() == PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
-                    self.reconnect(&record, &key).await;
+                let merged = PlaybackEvent {
+                    session: event.session,
+                    kind: PlaybackEventKind::Failed,
+                    state: Some(core.state.clone()),
+                    position_ms: event.position_ms,
+                    tracks: None,
+                };
+                if let Some(ref sender) = core.subscriber {
+                    let _ = sender.send(merged);
+                }
+                if core.state.phase == PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
+                    outcome = EventOutcome::Reconnect;
                 }
             }
         }
+        outcome
     }
 
     pub async fn subscribe_events(
@@ -85,7 +191,6 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         };
         let _command = record.command_lock.lock().await;
-        // M8A-17: subscribe checks the account and the full ownership triple.
         if !record.holds(key) || !Self::owns(&record, &account) {
             return Err(DomainError::StaleSession);
         }
@@ -95,91 +200,13 @@ impl PlaybackService {
     }
 
     pub fn stale_event_count(&self) -> u64 {
-        self.stale_events.load(std::sync::atomic::Ordering::Relaxed)
+        self.stale_events.load(Ordering::Relaxed)
     }
+}
 
-    fn record_tick(&self, record: &super::session::SessionRecord, key: &SessionKey) {
-        let entry = record.current_entry();
-        let (position_ms, duration_ms) = record.position_and_duration();
-        // M8-R22: images (duration 0) never reach a resumable write.
-        let _ = self.history.record_progress(
-            key,
-            &entry,
-            position_ms,
-            duration_ms,
-            ProgressReason::Tick,
-        );
-    }
-
-    /// M8-R25: Failed(LinkExpired) goes through Reconnecting to a refreshed
-    /// stream; any failing step returns to Failed(LinkExpired) with the
-    /// position kept. M8-R23: the new generation starts before the old one is
-    /// released; M8-R24: after the start, a close claim or login change makes
-    /// this side release the new generation only.
-    async fn reconnect(&self, record: &super::session::SessionRecord, key: &SessionKey) {
-        let entry = record.current_entry();
-        let variant_id = record
-            .current_state()
-            .variant_id
-            .clone()
-            .or_else(|| {
-                record
-                    .current_variants()
-                    .first()
-                    .map(|variant| variant.variant_id.clone())
-            })
-            .unwrap_or_default();
-        record.set_phase(PlaybackPhase::Reconnecting);
-        self.send_state(record, key);
-        let Ok(_grant) = self
-            .remote
-            .refresh(&record.account, &entry.entry_id, &variant_id)
-            .await
-        else {
-            self.reconnect_failed(record, key);
-            return;
-        };
-        let new_key = record.key_with(key.generation + 1);
-        if self
-            .start_controller(entry.category, &new_key)
-            .await
-            .is_err()
-        {
-            // The old generation is still live and controllable.
-            self.reconnect_failed(record, key);
-            return;
-        }
-        if self.still_owned(record).is_err() {
-            self.release_if_used(entry.category, &new_key).await;
-            return;
-        }
-        let was_live = record.controller_live.swap(
-            super::service::uses_controller(entry.category),
-            Ordering::AcqRel,
-        );
-        if was_live {
-            let _ = self.controller.release_once(key).await;
-        }
-        self.history.end_session(key);
-        let _ = self
-            .history
-            .begin_session(new_key.clone(), &record.account, &entry.entry_id.0);
-        record.set_generation(new_key.generation);
-        record.set_phase(PlaybackPhase::Playing);
-        self.send_state(record, &new_key);
-    }
-
-    fn reconnect_failed(&self, record: &super::session::SessionRecord, key: &SessionKey) {
-        record.set_phase(PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
-        self.send_state(record, key);
-    }
-
-    fn send_state(&self, record: &super::session::SessionRecord, key: &SessionKey) {
-        record.send_event(PlaybackEvent {
-            session: key.clone(),
-            kind: PlaybackEventKind::StateChanged,
-            state: Some(record.current_state()),
-            position_ms: Some(record.position_and_duration().0),
-        });
-    }
+enum EventOutcome {
+    Stale,
+    None,
+    Flush(ProgressReason),
+    Reconnect,
 }

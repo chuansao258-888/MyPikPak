@@ -6,6 +6,7 @@ pub mod common;
 pub mod drive;
 pub mod play_history;
 pub mod playback;
+pub mod player;
 pub mod search;
 pub mod session;
 pub mod settings;
@@ -57,6 +58,13 @@ pub use playback::{
     PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto, PlaybackSessionKeyInputDto,
     PlaybackStateDto, WorkspaceFeedbackDto, WorkspaceFeedbackKindDto,
     WorkspaceFeedbackSubscribeInputDto,
+};
+pub use player::{
+    ExternalPlayerDto, PickedSubtitleDto, PlaybackExternalPlayersResultDto,
+    PlaybackLaunchExternalInputDto, PlaybackLaunchExternalResultDto, PlaybackSeekInputDto,
+    PlaybackSelectTrackInputDto, PlaybackSetFullscreenInputDto, PlaybackSetFullscreenResultDto,
+    PlaybackSetRateInputDto, PlaybackSetVolumeInputDto, PlaybackSwitchVariantInputDto,
+    PlaybackSwitchVariantResultDto, SwitchVariantFellBackDto,
 };
 pub use search::{
     SearchCoverageDto, SearchHistoryRemoveInputDto, SearchHitDto, SearchIndexStatusDto,

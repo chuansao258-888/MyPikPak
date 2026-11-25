@@ -51,6 +51,7 @@ pub struct HostServices {
     pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub history_store: Option<Arc<dyn PlayHistoryStore>>,
     pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
+    pub subtitle_picker: Option<Arc<dyn mypikpak_core::playback::SubtitlePicker>>,
 }
 
 pub(super) type PersistedStores = (
@@ -129,6 +130,8 @@ pub fn production_host_services<R: Runtime>(
                 crate::platform::pickers::pick_upload_paths(&window, folder).await
             })
         });
+        let subtitle_picker: Arc<dyn mypikpak_core::playback::SubtitlePicker> =
+            Arc::new(crate::platform::subtitle_picker::WindowsSubtitlePicker::new(handle.clone()));
         HostServices {
             credentials,
             clock,
@@ -156,6 +159,7 @@ pub fn production_host_services<R: Runtime>(
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
+            subtitle_picker: Some(subtitle_picker),
         }
     }
     #[cfg(not(windows))]
@@ -164,6 +168,8 @@ pub fn production_host_services<R: Runtime>(
             pickers::{FakeDirectoryPicker, FakePick},
             transfer_fs::DisabledFs,
         };
+        let subtitle_picker: Arc<dyn mypikpak_core::playback::SubtitlePicker> =
+            Arc::new(crate::platform::subtitle_picker::WindowsSubtitlePicker::new(handle.clone()));
         HostServices {
             credentials: Arc::new(crate::platform::credentials::FakeCredentialStore::default()),
             clock: Arc::new(MonotonicClock::new()),
@@ -188,6 +194,7 @@ pub fn production_host_services<R: Runtime>(
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
+            subtitle_picker: None,
         }
     }
 }

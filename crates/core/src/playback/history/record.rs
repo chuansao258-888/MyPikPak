@@ -55,6 +55,10 @@ impl HistoryService {
         }
     }
 
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.clock.now_ms()
+    }
+
     /// Resolves the login session to its committed account; the epoch lets the
     /// caller re-fence after the store round trip (M8-R21).
     pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError> {

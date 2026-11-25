@@ -44,6 +44,7 @@ fn playback_event_reaches_only_the_owner() {
                 kind: PlaybackEventKind::PositionTick,
                 state: None,
                 position_ms: Some(1234),
+                tracks: None,
             })
             .await;
 
@@ -90,6 +91,7 @@ fn replaced_subscription_gets_nothing() {
                 kind: PlaybackEventKind::PositionTick,
                 state: None,
                 position_ms: Some(555),
+                tracks: None,
             })
             .await;
 

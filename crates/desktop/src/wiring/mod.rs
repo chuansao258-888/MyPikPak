@@ -7,6 +7,7 @@ mod media_handles;
 pub mod notifications;
 mod pikpak;
 pub mod playback;
+mod playback_disabled;
 pub mod power;
 mod search;
 pub mod settings;

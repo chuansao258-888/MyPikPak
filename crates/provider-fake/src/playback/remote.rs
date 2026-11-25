@@ -4,15 +4,15 @@ use std::sync::{
 };
 
 use mypikpak_core::playback::{
-    DefaultAppOpener, FilmSource, HostActionSink, MediaBytes, MediaContent, MediaSessionController,
-    PlaybackRemote,
+    DefaultAppOpener, FilmSource, HostActionSink, MediaBytes, MediaContent, MediaStart,
+    PlaybackRemote, SubtitleSource,
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, SessionKey,
-        StreamGrant, VariantLabel, ViewerHostAction,
+        EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
+        SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 
@@ -33,6 +33,14 @@ pub struct FakePlayback {
     pub history: Arc<FixtureHistory>,
     pub released_keys: Mutex<Vec<SessionKey>>,
     pub sink_calls: Mutex<Vec<(ViewerHostAction, EntryId, SessionKey)>>,
+    pub started_with: Mutex<Vec<(SessionKey, MediaStart)>>,
+    pub seek_positions: Mutex<Vec<u64>>,
+    pub rates: Mutex<Vec<PlaybackRate>>,
+    pub volumes: Mutex<Vec<(u8, bool)>>,
+    pub selected_tracks: Mutex<Vec<(TrackKind, Option<String>)>>,
+    pub loaded_subtitles: Mutex<Vec<SubtitleSource>>,
+    pub switched_variants: Mutex<Vec<MediaStart>>,
+    pub launched_external: Mutex<Vec<(String, EntryId, StreamGrant)>>,
     image_attempted: AtomicBool,
 }
 
@@ -74,6 +82,14 @@ impl FakePlayback {
             history,
             released_keys: Mutex::new(Vec::new()),
             sink_calls: Mutex::new(Vec::new()),
+            started_with: Mutex::new(Vec::new()),
+            seek_positions: Mutex::new(Vec::new()),
+            rates: Mutex::new(Vec::new()),
+            volumes: Mutex::new(Vec::new()),
+            selected_tracks: Mutex::new(Vec::new()),
+            loaded_subtitles: Mutex::new(Vec::new()),
+            switched_variants: Mutex::new(Vec::new()),
+            launched_external: Mutex::new(Vec::new()),
             image_attempted: AtomicBool::new(false),
         }
     }
@@ -82,7 +98,8 @@ impl FakePlayback {
         self.counters.snapshot()
     }
 
-    fn descriptor_for(entry: &MediaEntryRef) -> MediaDescriptor {
+    fn descriptor_for(&self, entry: &MediaEntryRef) -> MediaDescriptor {
+        let all_unselectable = self.scenario == PlaybackScenario::VariantAllUnselectable;
         MediaDescriptor {
             // M8-R22: images carry no duration, so they never become resumable.
             duration_ms: match entry.category {
@@ -91,11 +108,18 @@ impl FakePlayback {
             },
             variants: match entry.category {
                 MediaCategory::Image => Vec::new(),
-                _ => vec![MediaVariant {
-                    variant_id: "original".into(),
-                    label: VariantLabel::Original,
-                    selectable: true,
-                }],
+                _ => vec![
+                    MediaVariant {
+                        variant_id: "original".into(),
+                        label: VariantLabel::Original,
+                        selectable: !all_unselectable,
+                    },
+                    MediaVariant {
+                        variant_id: "720p".into(),
+                        label: VariantLabel::P720,
+                        selectable: !all_unselectable,
+                    },
+                ],
             },
         }
     }
@@ -117,15 +141,16 @@ impl PlaybackRemote for FakePlayback {
     ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>> {
         self.counters.resolve.fetch_add(1, Ordering::Relaxed);
         let found = self.find_entry(entry);
+        let descriptor = found.as_ref().map(|entry| self.descriptor_for(entry));
         let fail_once = self.scenario == PlaybackScenario::ImageLoadFailOnce
             && !self.image_attempted.swap(true, Ordering::AcqRel);
         Box::pin(async move {
-            let entry = found.ok_or(DomainError::DriveNotFound)?;
+            let descriptor = descriptor.ok_or(DomainError::DriveNotFound)?;
             if fail_once {
                 // Frame 199: the image read fails once, the retry succeeds (200).
                 return Err(DomainError::SourceUnreadable);
             }
-            Ok(Self::descriptor_for(&entry))
+            Ok(descriptor)
         })
     }
 
@@ -135,8 +160,8 @@ impl PlaybackRemote for FakePlayback {
         entry: &'a EntryId,
         _variant_id: &'a str,
     ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
-        self.counters.refresh.fetch_add(1, Ordering::Relaxed);
-        let expired = self.scenario == PlaybackScenario::StreamExpired;
+        let prev = self.counters.refresh.fetch_add(1, Ordering::Relaxed);
+        let expired = self.scenario == PlaybackScenario::StreamExpired && prev >= 1;
         let found = self.find_entry(entry).is_some();
         Box::pin(async move {
             if expired || !found {
@@ -187,27 +212,6 @@ impl FilmSource for FakePlayback {
                 next_cursor: None,
             })
         })
-    }
-}
-
-impl MediaSessionController for FakePlayback {
-    fn start<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        self.counters.start.fetch_add(1, Ordering::Relaxed);
-        Box::pin(async { Ok(()) })
-    }
-    fn play<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        self.counters.play.fetch_add(1, Ordering::Relaxed);
-        Box::pin(async { Ok(()) })
-    }
-    fn pause<'a>(&'a self, _key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        self.counters.pause.fetch_add(1, Ordering::Relaxed);
-        Box::pin(async { Ok(()) })
-    }
-    fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
-        self.counters.release.fetch_add(1, Ordering::Relaxed);
-        // Recording the key makes "released exactly once" assertable per session.
-        self.released_keys.lock().unwrap().push(key.clone());
-        Box::pin(async { Ok(()) })
     }
 }
 

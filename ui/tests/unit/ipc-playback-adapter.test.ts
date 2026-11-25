@@ -51,7 +51,18 @@ describe("playbackAdapter & bindings contract", () => {
       playbackId: "pb-1",
       windowId: "viewer-a",
       generation: 1,
-      state: { phase: "loading" as const, positionMs: 0, durationMs: 0, variantId: null },
+      state: {
+        phase: "loading" as const,
+        positionMs: 0,
+        durationMs: 0,
+        variantId: null,
+        rate: "r1_0" as const,
+        volume: 100,
+        muted: false,
+        audioTrack: null,
+        subtitleTrack: null,
+        tracks: [],
+      },
       film: {
         items: [
           { entryId: "e-1", entryName: "a.jpg", category: "image" as const, parentId: null },
@@ -215,13 +226,25 @@ describe("playbackAdapter & bindings contract", () => {
     expect(mapPlaybackEventKind("buffering")).toEqual({ kind: "state", state: "buffering" });
     expect(mapPlaybackEventKind("failed")).toEqual({ kind: "failed", state: "failed" });
     expect(mapPlaybackEventKind("closed")).toEqual({ kind: "ended", state: "ended" });
+    expect(mapPlaybackEventKind("tracksChanged", { phase: "playing" })).toEqual({ kind: "state", state: "playing" });
     expect(mapPlaybackEventKind({ keepLongEdge: { keep: false } })).toEqual({ kind: "keepLongEdge", keep: false });
     expect(
       mapOpenedPlayback({
         playbackId: "p",
         windowId: "w",
         generation: 1,
-        state: { phase: { failed: "mediaUnavailable" }, positionMs: 0, durationMs: 0, variantId: null },
+        state: {
+          phase: { failed: "mediaUnavailable" },
+          positionMs: 0,
+          durationMs: 0,
+          variantId: null,
+          rate: "r1_0",
+          volume: 100,
+          muted: false,
+          audioTrack: null,
+          subtitleTrack: null,
+          tracks: [],
+        },
         film: { items: [], index: 0, total: 0, truncated: false },
         variants: [],
       }).state,

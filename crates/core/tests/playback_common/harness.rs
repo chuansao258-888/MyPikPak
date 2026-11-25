@@ -71,14 +71,18 @@ pub struct Harness {
 
 impl Harness {
     pub async fn new() -> Self {
-        Self::with_media(true).await
+        Self::with_media(true, false).await
+    }
+
+    pub async fn with_m8b_aux() -> Self {
+        Self::with_media(true, true).await
     }
 
     pub async fn without_media_capability() -> Self {
-        Self::with_media(false).await
+        Self::with_media(false, false).await
     }
 
-    async fn with_media(media_capability: bool) -> Self {
+    async fn with_media(media_capability: bool, attach_m8b_aux: bool) -> Self {
         let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
         if media_capability {
             wiring.push((STREAM_RESOLVE_OPERATION, AdapterKind::Fake));
@@ -106,7 +110,7 @@ impl Harness {
             counting_token_source(),
             Arc::clone(&session),
         ));
-        let service = Arc::new(PlaybackService::new(
+        let mut service = PlaybackService::new(
             capabilities,
             Arc::clone(&session),
             Arc::clone(&ports) as Arc<dyn PlaybackRemote>,
@@ -115,7 +119,16 @@ impl Harness {
             Arc::clone(&history),
             Arc::clone(&ports) as Arc<dyn DefaultAppOpener>,
             Arc::clone(&ports) as Arc<dyn HostActionSink>,
-        ));
+        );
+        if attach_m8b_aux {
+            let aux = Arc::new(super::M8bAuxPorts(Arc::clone(&ports.m8b)));
+            service = service
+                .with_subtitle_picker(
+                    Arc::clone(&aux) as Arc<dyn mypikpak_core::playback::SubtitlePicker>
+                )
+                .with_external_launcher(aux as Arc<dyn mypikpak_core::playback::ExternalLauncher>);
+        }
+        let service = Arc::new(service);
         Self {
             service,
             history,
@@ -208,6 +221,7 @@ pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         kind: mypikpak_domain::playback::PlaybackEventKind::PositionTick,
         state: None,
         position_ms: Some(position_ms),
+        tracks: None,
     }
 }
 

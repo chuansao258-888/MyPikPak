@@ -1,0 +1,183 @@
+use std::sync::atomic::Ordering;
+
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{PickedSubtitleInfo, SessionKey, SubtitleFormat, TrackKind},
+};
+
+use super::{
+    OpenedPlayback, PlaybackService,
+    ports::{PickedSubtitle, SUBTITLE_MAX_BYTES, SubtitleSource},
+    session::{DomainErrorKind, SessionRecord},
+};
+
+struct PickerGuard<'a>(&'a SessionRecord);
+
+impl Drop for PickerGuard<'_> {
+    fn drop(&mut self) {
+        self.0.picker_active.store(false, Ordering::Release);
+    }
+}
+
+impl PlaybackService {
+    /// M8-R59: select an embedded audio/subtitle track, a session-bound local
+    /// subtitle grant, or `None` to disable.
+    pub async fn select_track(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        kind: TrackKind,
+        track_id: Option<String>,
+    ) -> Result<OpenedPlayback, DomainError> {
+        let (account, _) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        let _command = record.command_lock.lock().await;
+        self.authorize_media_command(&record, key, &account)?;
+        if let Some(ref id) = track_id {
+            if id.trim().is_empty() {
+                return Err(DomainError::InvalidInput);
+            }
+            let in_tracks = record
+                .current_state()
+                .tracks
+                .iter()
+                .any(|t| t.track_id == *id && t.kind == kind);
+            let in_grants = kind == TrackKind::Subtitle && record.has_subtitle_grant(id);
+            if !in_tracks && !in_grants {
+                return Err(DomainError::InvalidInput);
+            }
+        }
+        self.controller
+            .select_track(key, kind, track_id.as_deref())
+            .await?;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        match kind {
+            TrackKind::Audio => record.set_audio_track(track_id),
+            TrackKind::Subtitle => record.set_subtitle_track(track_id),
+        }
+        Ok(Self::snapshot(&record))
+    }
+
+    /// M8-R59/M8-R71: opens the native subtitle picker WITHOUT holding the
+    /// session command lock so ticks, seek, pause, and close proceed normally.
+    /// At most one picker may be open per session; cancel returns `Ok(None)`.
+    pub async fn pick_subtitle(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<Option<PickedSubtitleInfo>, DomainError> {
+        let (account, _) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        self.authorize_media_command(&record, key, &account)?;
+        let picker = self
+            .subtitle_picker
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        if record
+            .picker_active
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        let _picker_guard = PickerGuard(&record);
+        let Some(picked) = picker.pick(&key.window_label.0).await? else {
+            return Ok(None);
+        };
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        if !record.holds(key) {
+            return Err(DomainError::StaleSession);
+        }
+        let (format, text) = validate_and_decode_subtitle(&picked)?;
+        let _command = record.command_lock.lock().await;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        if !record.holds(key) {
+            return Err(DomainError::StaleSession);
+        }
+        let grant_id = format!(
+            "sub-{}",
+            self.next_subtitle_grant_id.fetch_add(1, Ordering::Relaxed)
+        );
+        let source = SubtitleSource {
+            grant_id: grant_id.clone(),
+            file_name: picked.file_name.clone(),
+            format,
+            text,
+        };
+        self.controller
+            .load_subtitle(key, source.clone())
+            .await
+            .map_err(|err| match err {
+                DomainError::StaleSession | DomainError::SessionChanged => err,
+                _ => DomainError::SubtitleUnavailable,
+            })?;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        if !record.holds(key) {
+            return Err(DomainError::StaleSession);
+        }
+        record.register_subtitle_grant(source);
+        record.set_subtitle_track(Some(grant_id.clone()));
+        Ok(Some(PickedSubtitleInfo {
+            grant_id,
+            file_name: picked.file_name,
+            format,
+        }))
+    }
+}
+
+pub(crate) fn validate_and_decode_subtitle(
+    picked: &PickedSubtitle,
+) -> Result<(SubtitleFormat, String), DomainError> {
+    let lower = picked.file_name.trim().to_ascii_lowercase();
+    let format = if lower.ends_with(".srt") {
+        SubtitleFormat::Srt
+    } else if lower.ends_with(".vtt") {
+        SubtitleFormat::Vtt
+    } else {
+        return Err(DomainError::SubtitleUnavailable);
+    };
+    if picked.bytes.is_empty() || picked.bytes.len() > SUBTITLE_MAX_BYTES {
+        return Err(DomainError::SubtitleUnavailable);
+    }
+    let text = decode_subtitle_text(&picked.bytes).ok_or(DomainError::SubtitleUnavailable)?;
+    Ok((format, text))
+}
+
+fn decode_subtitle_text(bytes: &[u8]) -> Option<String> {
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        decode_utf16(&bytes[2..], true)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        decode_utf16(&bytes[2..], false)
+    } else if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        std::str::from_utf8(&bytes[3..]).ok().map(str::to_owned)
+    } else {
+        std::str::from_utf8(bytes).ok().map(str::to_owned)
+    }
+}
+
+fn decode_utf16(bytes: &[u8], little_endian: bool) -> Option<String> {
+    if !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|chunk| {
+            if little_endian {
+                u16::from_le_bytes(*chunk)
+            } else {
+                u16::from_be_bytes(*chunk)
+            }
+        })
+        .collect();
+    String::from_utf16(&units).ok()
+}

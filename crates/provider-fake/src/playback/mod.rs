@@ -1,3 +1,4 @@
+mod controller;
 mod fixtures;
 mod remote;
 mod scenarios;

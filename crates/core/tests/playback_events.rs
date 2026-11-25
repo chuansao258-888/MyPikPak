@@ -172,12 +172,14 @@ async fn failed_link_event_refreshes_and_bumps_generation() {
             position_ms: 10_000,
             duration_ms: 60_000,
             variant_id: Some("original".into()),
+            ..Default::default()
         }),
         position_ms: Some(10_000),
+        tracks: None,
     };
     harness.send_event(link_expired).await;
-    // M8A-21: a StreamExpired answer refreshes once and re-keys the session (M8-R13).
-    assert_eq!(harness.ports.refresh.load(Ordering::Relaxed), 1);
+    // M8-R56 + M8A-21: open fetched the initial grant (1), then StreamExpired refreshes once (2).
+    assert_eq!(harness.ports.refresh.load(Ordering::Relaxed), 2);
     assert_eq!(bump(&opened.key, 2), {
         let _failed = with_timeout("failed event", events.recv())
             .await
@@ -239,7 +241,7 @@ async fn reconnect_emits_reconnecting_then_playing() {
         Some(20_000),
         "position kept across the replay"
     );
-    assert_eq!(harness.ports.refresh.load(Ordering::Relaxed), 1);
+    assert_eq!(harness.ports.refresh.load(Ordering::Relaxed), 2);
     // M8-R23: the old generation was released only after the new one started.
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 2);
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
@@ -275,11 +277,20 @@ async fn reconnect_failure_is_failed_link_expired_with_position_kept() {
         0,
         "old generation never released"
     );
-    let alive = harness
-        .control(&opened.key, mypikpak_domain::playback::PlaybackAction::Play)
-        .await
-        .expect("still controllable on the old generation");
-    assert_eq!(alive.state.position_ms, 20_000);
+    assert_eq!(
+        harness
+            .control(&opened.key, mypikpak_domain::playback::PlaybackAction::Play)
+            .await
+            .unwrap_err(),
+        DomainError::InvalidInput,
+        "M8-R72: Play is rejected in Failed(LinkExpired)"
+    );
+    let boot = harness
+        .service
+        .bootstrap("viewer-a")
+        .expect("old generation alive");
+    assert_eq!(boot.opened.key, opened.key);
+    assert_eq!(boot.opened.state.position_ms, 20_000);
 
     // (b) refresh ok but the new start fails: same outcome, position kept.
     let harness = Harness::new().await;
@@ -304,10 +315,20 @@ async fn reconnect_failure_is_failed_link_expired_with_position_kept() {
         "position kept after start failure"
     );
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 0);
-    harness
-        .control(&opened.key, mypikpak_domain::playback::PlaybackAction::Play)
-        .await
+    assert_eq!(
+        harness
+            .control(&opened.key, mypikpak_domain::playback::PlaybackAction::Play)
+            .await
+            .unwrap_err(),
+        DomainError::InvalidInput,
+        "M8-R72: Play is rejected in Failed(LinkExpired)"
+    );
+    let boot = harness
+        .service
+        .bootstrap("viewer-a")
         .expect("old generation alive");
+    assert_eq!(boot.opened.key, opened.key);
+    assert_eq!(boot.opened.state.position_ms, 25_000);
 }
 
 fn link_expired(key: &SessionKey, position_ms: u64) -> mypikpak_domain::playback::PlaybackEvent {
@@ -319,7 +340,9 @@ fn link_expired(key: &SessionKey, position_ms: u64) -> mypikpak_domain::playback
             position_ms,
             duration_ms: 60_000,
             variant_id: Some("original".into()),
+            ..Default::default()
         }),
         position_ms: Some(position_ms),
+        tracks: None,
     }
 }

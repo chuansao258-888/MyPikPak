@@ -77,6 +77,7 @@ pub trait ViewerWindows: Send + Sync {
     fn exists(&self, label: &str) -> bool;
     fn close(&self, label: &str);
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
+    fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError>;
     fn focus_workspace(&self);
 }
 
@@ -152,6 +153,16 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         Some((target_w, target_h))
     }
 
+    fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError> {
+        access::require_viewer_window(label)?;
+        let window = self
+            .app
+            .get_webview_window(label)
+            .ok_or_else(IpcError::window_failed)?;
+        let _ = window.set_fullscreen(fullscreen);
+        Ok(window.is_fullscreen().unwrap_or(false))
+    }
+
     fn focus_workspace(&self) {
         if let Some(workspace) = self.app.get_webview_window("workspace") {
             let _ = workspace.unminimize();
@@ -177,6 +188,10 @@ impl ViewerWindows for DisabledViewerWindows {
 
     fn resize(&self, _label: &str, _media_width: u32, _media_height: u32) -> Option<(f64, f64)> {
         None
+    }
+
+    fn set_fullscreen(&self, _label: &str, _fullscreen: bool) -> Result<bool, IpcError> {
+        Ok(false)
     }
 
     fn focus_workspace(&self) {}
