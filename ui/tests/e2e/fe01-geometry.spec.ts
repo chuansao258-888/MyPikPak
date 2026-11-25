@@ -80,7 +80,7 @@ async function wallpaper(page: Page) {
       position: style.objectPosition,
     };
   });
-  expect(result.dimensions).toEqual([1536, 1024]);
+  expect(result.dimensions).toEqual([1920, 1200]);
   expect(result.fit).toBe("cover");
   expect(result.position).toBe("50% 50%");
   return result.src;

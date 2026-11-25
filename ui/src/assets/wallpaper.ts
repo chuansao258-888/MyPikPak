@@ -1,1 +1,1 @@
-export { default } from "./wallpaper-coastal.png";
+export { default } from "./wallpaper-paper-hills.png";
