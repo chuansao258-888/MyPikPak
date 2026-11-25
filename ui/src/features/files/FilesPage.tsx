@@ -21,13 +21,8 @@ import { useNameDialog } from "./hooks/useNameDialog";
 import { useTarPack } from "./hooks/useTarPack";
 import { beginDirectoryNavigation, facetTitle, selectFilesEntry } from "./state/reducer";
 import {
-  areAllSelected,
-  getAvailableFilters,
-  getContextItemCount,
-  getFilesPageTitle,
-  getSelectedEntries,
-  hasWriteCapabilities,
-  isSelectionBarOpen,
+  areAllSelected, canOpenMediaEntry, getAvailableFilters, getContextItemCount, getFilesPageTitle,
+  getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
@@ -225,7 +220,7 @@ export function FilesPage({
         onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
         onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
         onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
-          if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder"))) return;
+          if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
           if (hasWritePort && !state.selectedIds.includes(entry.id)) {
             updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
           }
@@ -263,9 +258,11 @@ export function FilesPage({
             top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
-          {(openContext.entry.kind === "folder" || (openContext.entry.kind === "file" && openContext.entry.category === "image" && onOpenMedia)) && singleContextEntry ? (
+          {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
-              nav.setContext(null); nav.focusAfterNavigation.current = true; nav.handleOpenEntry(openContext.entry);
+              const { entry, anchor } = openContext; nav.setContext(null);
+              if (entry.kind === "folder") nav.focusAfterNavigation.current = true; else anchor.focus({ preventScroll: true });
+              nav.handleOpenEntry(entry);
             }}>打开</button>
           ) : null}
           {drivePort.getEntry && singleContextEntry ? (

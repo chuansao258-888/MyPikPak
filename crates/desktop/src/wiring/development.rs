@@ -231,7 +231,10 @@ pub(super) fn development_state<R: Runtime>(
                 Ok(crate::platform::mpv::SecretText::new(path))
             }
         }
-        let fake_playback = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let fake_playback = Arc::new(FakePlayback::with_drive_tree(
+            PlaybackScenario::ImageOk,
+            tree.clone(),
+        ));
         let resolver = Arc::new(FakeGrantResolverAdapter(
             mypikpak_provider_fake::playback::FakeMediaResolver::new(media_file),
         ));
@@ -257,7 +260,10 @@ pub(super) fn development_state<R: Runtime>(
             "playback-history-both" => PlaybackScenario::HistorySeededBothStatuses,
             _ => PlaybackScenario::ImageOk,
         };
-        let fake_playback = Arc::new(FakePlayback::new(playback_scenario));
+        let fake_playback = Arc::new(FakePlayback::with_drive_tree(
+            playback_scenario,
+            tree.clone(),
+        ));
         super::playback::PlaybackAssembly {
             remote: Some(fake_playback.clone()),
             film_source: Some(fake_playback.clone()),

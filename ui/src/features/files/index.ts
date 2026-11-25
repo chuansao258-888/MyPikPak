@@ -2,6 +2,7 @@ export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPag
 export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { validateEntryName } from "./names";
+export { canOpenMediaEntry } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export {
   applyFilesFinalNames,

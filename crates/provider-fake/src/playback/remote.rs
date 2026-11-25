@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::HashSet,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use mypikpak_core::playback::{
@@ -9,12 +12,15 @@ use mypikpak_core::playback::{
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
 use mypikpak_domain::{
+    drive::EntryCategory,
     error::DomainError,
     playback::{
         EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
         SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
+
+use crate::drive::{Node, Tree};
 
 use super::{
     Counts, PlaybackCounters, PlaybackFixture, PlaybackScenario, fixtures::FixtureHistory,
@@ -42,6 +48,22 @@ pub struct FakePlayback {
     pub switched_variants: Mutex<Vec<MediaStart>>,
     pub launched_external: Mutex<Vec<(String, EntryId, StreamGrant)>>,
     image_attempted: AtomicBool,
+    drive_tree: Option<Arc<Mutex<Tree>>>,
+}
+
+fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
+    let category = match node.entry.category {
+        EntryCategory::Video => MediaCategory::Video,
+        EntryCategory::Image => MediaCategory::Image,
+        EntryCategory::Audio => MediaCategory::Audio,
+        _ => return None,
+    };
+    Some(MediaEntryRef {
+        entry_id: EntryId(node.entry.id.0.clone()),
+        entry_name: node.entry.name.clone(),
+        category,
+        parent_id: node.parent.as_ref().map(|p| EntryId(p.clone())),
+    })
 }
 
 impl FakePlayback {
@@ -91,6 +113,14 @@ impl FakePlayback {
             switched_variants: Mutex::new(Vec::new()),
             launched_external: Mutex::new(Vec::new()),
             image_attempted: AtomicBool::new(false),
+            drive_tree: None,
+        }
+    }
+
+    pub fn with_drive_tree(scenario: PlaybackScenario, tree: Arc<Mutex<Tree>>) -> Self {
+        Self {
+            drive_tree: Some(tree),
+            ..Self::new(scenario)
         }
     }
 
@@ -124,23 +154,32 @@ impl FakePlayback {
         }
     }
 
-    fn find_entry(&self, entry: &EntryId) -> Option<MediaEntryRef> {
-        self.fixture
+    fn find_entry(&self, account: &str, entry: &EntryId) -> Option<MediaEntryRef> {
+        if let Some(found) = self
+            .fixture
             .entries
             .iter()
             .find(|item| item.entry_id == *entry)
-            .cloned()
+        {
+            return Some(found.clone());
+        }
+        let tree = self.drive_tree.as_ref()?;
+        tree.lock()
+            .unwrap()
+            .get(account)
+            .and_then(|nodes| nodes.get(&entry.0))
+            .and_then(node_to_media_entry)
     }
 }
 
 impl PlaybackRemote for FakePlayback {
     fn resolve<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>> {
         self.counters.resolve.fetch_add(1, Ordering::Relaxed);
-        let found = self.find_entry(entry);
+        let found = self.find_entry(account, entry);
         let descriptor = found.as_ref().map(|entry| self.descriptor_for(entry));
         let fail_once = self.scenario == PlaybackScenario::ImageLoadFailOnce
             && !self.image_attempted.swap(true, Ordering::AcqRel);
@@ -156,13 +195,13 @@ impl PlaybackRemote for FakePlayback {
 
     fn refresh<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         entry: &'a EntryId,
         _variant_id: &'a str,
     ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
         let prev = self.counters.refresh.fetch_add(1, Ordering::Relaxed);
         let expired = self.scenario == PlaybackScenario::StreamExpired && prev >= 1;
-        let found = self.find_entry(entry).is_some();
+        let found = self.find_entry(account, entry).is_some();
         Box::pin(async move {
             if expired || !found {
                 // Frame 194: in this scenario the expired grant cannot be renewed.
@@ -176,17 +215,17 @@ impl PlaybackRemote for FakePlayback {
 impl FilmSource for FakePlayback {
     fn entry<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaEntryRef, DomainError>> {
         self.counters.entry.fetch_add(1, Ordering::Relaxed);
-        let found = self.find_entry(entry);
+        let found = self.find_entry(account, entry);
         Box::pin(async move { found.ok_or(DomainError::DriveNotFound) })
     }
 
     fn siblings<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         parent: Option<&'a EntryId>,
         category: MediaCategory,
         _cursor: Option<&'a str>,
@@ -202,6 +241,24 @@ impl FilmSource for FakePlayback {
             })
             .cloned()
             .collect();
+        if let Some(ref tree) = self.drive_tree {
+            let mut seen: HashSet<String> =
+                items.iter().map(|item| item.entry_id.0.clone()).collect();
+            let guard = tree.lock().unwrap();
+            if let Some(nodes) = guard.get(account) {
+                let mut drive_items: Vec<MediaEntryRef> = nodes
+                    .values()
+                    .filter_map(node_to_media_entry)
+                    .filter(|item| {
+                        item.category == category
+                            && item.parent_id.as_ref().map(|p| &p.0) == parent.map(|p| &p.0)
+                            && seen.insert(item.entry_id.0.clone())
+                    })
+                    .collect();
+                drive_items.sort_by(|a, b| a.entry_id.0.cmp(&b.entry_id.0));
+                items.extend(drive_items);
+            }
+        }
         if self.scenario == PlaybackScenario::ImageSingleItem {
             // Frame 201: the film holds only the current image.
             items.truncate(1);
@@ -244,11 +301,11 @@ const SYNTHETIC_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00
 impl MediaContent for FakePlayback {
     fn image<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
         self.counters.read_image.fetch_add(1, Ordering::Relaxed);
-        let found = self.find_entry(entry);
+        let found = self.find_entry(account, entry);
         Box::pin(async move {
             let _ = found.ok_or(DomainError::DriveNotFound)?;
             Ok(MediaBytes {
@@ -260,11 +317,11 @@ impl MediaContent for FakePlayback {
 
     fn thumbnail<'a>(
         &'a self,
-        _account: &'a str,
+        account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
         self.counters.read_thumbnail.fetch_add(1, Ordering::Relaxed);
-        let found = self.find_entry(entry);
+        let found = self.find_entry(account, entry);
         Box::pin(async move {
             let _ = found.ok_or(DomainError::DriveNotFound)?;
             Ok(MediaBytes {
