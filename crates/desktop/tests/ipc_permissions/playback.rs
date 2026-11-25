@@ -1,0 +1,258 @@
+use std::{collections::BTreeSet, fs, path::Path};
+
+use serde_json::Value;
+
+use crate::ipc_common::*;
+
+async fn setup_playback_app() -> (tauri::App<MockRuntime>, Frames, String) {
+    let (app, frames) = assemble(
+        Arc::new(FakeAuth::default()),
+        Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+        true,
+    );
+    let workspace = window(&app, "workspace");
+    let session = invoke(&workspace, "session_get", json!({})).await.unwrap();
+    let session_id = session["session"]["sessionId"].as_str().unwrap().to_owned();
+    (app, frames, session_id)
+}
+
+#[test]
+fn viewer_label_grammar() {
+    let cases = [
+        ("viewer", true),
+        ("viewer-1", true),
+        ("viewer-a", true),
+        ("viewer-0f9a", true),
+        ("viewer-abc-123-xyz", true),
+        ("viewer-", false),
+        ("viewer-a-", false),
+        ("viewer--x", false),
+        ("viewer_1", false),
+        ("viewer-A", false),
+        ("myviewer-1", false),
+        ("workspace", false),
+        ("login", false),
+        ("", false),
+        ("viewer-1/../../etc", false),
+    ];
+    for (label, allowed) in cases {
+        let res = access::require_viewer_window(label);
+        assert_eq!(res.is_ok(), allowed, "label={label:?}");
+    }
+}
+
+#[test]
+fn viewer_commands_reject_workspace_and_lookalike_labels() {
+    scenario(async {
+        let (app, _frames, session_id) = setup_playback_app().await;
+        let workspace = app.get_webview_window("workspace").unwrap();
+        let lookalike_dash = window(&app, "viewer-");
+        let lookalike_upper = window(&app, "viewer-A");
+        let lookalike_double = window(&app, "viewer--x");
+        let lookalike_under = window(&app, "viewer_1");
+        let lookalike_prefix = window(&app, "myviewer-1");
+
+        let bad_windows = [
+            &workspace,
+            &lookalike_dash,
+            &lookalike_upper,
+            &lookalike_double,
+            &lookalike_under,
+            &lookalike_prefix,
+        ];
+
+        let viewer_cmds: Vec<(&str, Value)> = vec![
+            ("playback_bootstrap", json!({})),
+            (
+                "playback_control",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "action": { "kind": "play" }, "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_read_image",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_read_thumbnail",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "entryId": "e-1", "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_release_media",
+                json!({ "input": { "url": "http://mypikpak-media.localhost/0", "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_fit_window",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "width": 1920, "height": 1080, "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_request_host_action",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "action": "share", "expectedSessionId": session_id } }),
+            ),
+            (
+                "playback_close",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            ("playback_close_window", json!({})),
+            (
+                "playback_event",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:1" }),
+            ),
+        ];
+
+        for win in bad_windows {
+            for (cmd, body) in &viewer_cmds {
+                let err = invoke(win, cmd, body.clone())
+                    .await
+                    .expect_err("must reject");
+                if win.label() == "workspace" {
+                    acl_denied(cmd, err);
+                } else {
+                    // Lookalike windows are not in viewer-* capability or fail require_viewer_window.
+                    let denied = err.as_str().is_some_and(|s| s.contains("not allowed"))
+                        || err.get("code").and_then(|c| c.as_str()) == Some("permission_denied");
+                    assert!(denied, "cmd={cmd} label={} err={err}", win.label());
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn workspace_commands_reject_viewer() {
+    scenario(async {
+        let (app, _frames, session_id) = setup_playback_app().await;
+        let viewer = window(&app, "viewer-1");
+
+        let workspace_cmds: Vec<(&str, Value)> = vec![
+            (
+                "playback_open",
+                json!({ "input": { "entryId": "demo-image", "expectedSessionId": session_id } }),
+            ),
+            (
+                "media_open_default_app",
+                json!({ "input": { "entryId": "demo-doc", "expectedSessionId": session_id } }),
+            ),
+            (
+                "play_history_list",
+                json!({ "input": { "filter": "all", "expectedSessionId": session_id } }),
+            ),
+            (
+                "play_history_issue_clear_token",
+                json!({ "input": { "scope": "all", "expectedSessionId": session_id } }),
+            ),
+            (
+                "play_history_clear",
+                json!({ "input": { "scope": "all", "token": "t", "expectedSessionId": session_id } }),
+            ),
+            (
+                "workspace_feedback",
+                json!({ "input": { "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:1" }),
+            ),
+        ];
+
+        for (cmd, body) in workspace_cmds {
+            let err = invoke(&viewer, cmd, body).await.expect_err("must reject");
+            acl_denied(cmd, err);
+        }
+    });
+}
+
+#[test]
+fn capabilities_files_match_the_command_list() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let viewer_json: Value = serde_json::from_str(
+        &fs::read_to_string(manifest_dir.join("capabilities/viewer.json")).unwrap(),
+    )
+    .unwrap();
+    let workspace_json: Value = serde_json::from_str(
+        &fs::read_to_string(manifest_dir.join("capabilities/workspace.json")).unwrap(),
+    )
+    .unwrap();
+    let tauri_conf: Value =
+        serde_json::from_str(&fs::read_to_string(manifest_dir.join("tauri.conf.json")).unwrap())
+            .unwrap();
+
+    assert_eq!(viewer_json["identifier"], "viewer");
+    assert_eq!(
+        viewer_json["windows"],
+        serde_json::json!(["viewer", "viewer-*"])
+    );
+    let viewer_perms: BTreeSet<String> = viewer_json["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    let expected_viewer: BTreeSet<String> = [
+        "allow-playback-bootstrap",
+        "allow-playback-control",
+        "allow-playback-read-image",
+        "allow-playback-read-thumbnail",
+        "allow-playback-release-media",
+        "allow-playback-fit-window",
+        "allow-playback-request-host-action",
+        "allow-playback-close",
+        "allow-playback-close-window",
+        "allow-playback-event",
+        "core:event:allow-listen",
+        "core:event:allow-unlisten",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    assert_eq!(viewer_perms, expected_viewer);
+
+    // Viewer must never contain drive/share/transfer/settings/play_history/core:window permissions.
+    for perm in &viewer_perms {
+        assert!(
+            !perm.starts_with("allow-drive-")
+                && !perm.starts_with("allow-share-")
+                && !perm.starts_with("allow-transfer-")
+                && !perm.starts_with("allow-settings-")
+                && !perm.starts_with("allow-play-history-")
+                && !perm.starts_with("core:window:"),
+            "forbidden viewer permission: {perm}"
+        );
+    }
+
+    let workspace_perms: BTreeSet<String> = workspace_json["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    for required in [
+        "allow-playback-open",
+        "allow-media-open-default-app",
+        "allow-play-history-list",
+        "allow-play-history-issue-clear-token",
+        "allow-play-history-clear",
+        "allow-workspace-feedback",
+    ] {
+        assert!(workspace_perms.contains(required), "missing {required}");
+    }
+
+    let caps = tauri_conf["app"]["security"]["capabilities"]
+        .as_array()
+        .unwrap();
+    assert!(caps.iter().any(|v| v == "viewer"));
+    let csp = tauri_conf["app"]["security"]["csp"].as_str().unwrap();
+    assert!(csp.contains("http://mypikpak-media.localhost"));
+    assert!(csp.contains("mypikpak-media:"));
+}
+
+#[test]
+fn bindings_are_current() {
+    let dir = std::env::temp_dir().join(format!("mypikpak-bindings-check-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let tmp = dir.join("bindings.ts");
+    export::export(&tmp).unwrap();
+    let generated = fs::read_to_string(&tmp).unwrap().replace("\r\n", "\n");
+    let _ = fs::remove_file(&tmp);
+    let _ = fs::remove_dir(&dir);
+    let checked_out = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/ipc/generated/bindings.ts"),
+    )
+    .unwrap()
+    .replace("\r\n", "\n");
+    assert_eq!(generated, checked_out, "bindings.ts must be up to date");
+}

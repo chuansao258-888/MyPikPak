@@ -1,0 +1,210 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use tauri::{AppHandle, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+
+use crate::{
+    ipc::{access, error::IpcError},
+    wiring::AppState,
+};
+
+pub const LANDSCAPE_SIZE: (f64, f64) = (1320.0, 860.0);
+pub const MIN_VIEWER_DIM: f64 = 480.0;
+pub const VIEWER_MAX_WINDOWS: usize = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowFitInput {
+    pub current_physical_width: u32,
+    pub current_physical_height: u32,
+    pub scale_factor: f64,
+    pub work_area_physical_width: u32,
+    pub work_area_physical_height: u32,
+    pub media_width: u32,
+    pub media_height: u32,
+}
+
+/// Computes the target logical window size preserving the current logical long
+/// edge, matching media aspect ratio, clamped to the monitor work area and
+/// minimum 480x480 (M8-R38).
+pub fn compute_fit_logical_size(input: WindowFitInput) -> Option<(f64, f64)> {
+    if !input.scale_factor.is_finite()
+        || input.scale_factor <= 0.0
+        || input.current_physical_width == 0
+        || input.current_physical_height == 0
+        || input.work_area_physical_width == 0
+        || input.work_area_physical_height == 0
+        || input.media_width == 0
+        || input.media_height == 0
+    {
+        return None;
+    }
+    let cur_w = f64::from(input.current_physical_width) / input.scale_factor;
+    let cur_h = f64::from(input.current_physical_height) / input.scale_factor;
+    let max_w =
+        (f64::from(input.work_area_physical_width) / input.scale_factor).max(MIN_VIEWER_DIM);
+    let max_h =
+        (f64::from(input.work_area_physical_height) / input.scale_factor).max(MIN_VIEWER_DIM);
+    let long = cur_w.max(cur_h).max(MIN_VIEWER_DIM);
+    let mw = f64::from(input.media_width);
+    let mh = f64::from(input.media_height);
+
+    let (mut target_w, mut target_h) = if mw >= mh {
+        let w = long.min(max_w);
+        let h = (w * (mh / mw)).round();
+        if h > max_h {
+            let clamped_h = max_h;
+            ((clamped_h * (mw / mh)).round().min(max_w), clamped_h)
+        } else {
+            (w, h)
+        }
+    } else {
+        let h = long.min(max_h);
+        let w = (h * (mw / mh)).round();
+        if w > max_w {
+            let clamped_w = max_w;
+            (clamped_w, (clamped_w * (mh / mw)).round().min(max_h))
+        } else {
+            (w, h)
+        }
+    };
+
+    target_w = target_w.round().max(MIN_VIEWER_DIM).min(max_w);
+    target_h = target_h.round().max(MIN_VIEWER_DIM).min(max_h);
+    Some((target_w, target_h))
+}
+
+pub trait ViewerWindows: Send + Sync {
+    fn create(&self, label: &str, title: &str) -> Result<(), IpcError>;
+    fn exists(&self, label: &str) -> bool;
+    fn close(&self, label: &str);
+    fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
+    fn focus_workspace(&self);
+}
+
+pub struct TauriViewerWindows<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> TauriViewerWindows<R> {
+    pub fn new(app: AppHandle<R>) -> Self {
+        Self { app }
+    }
+}
+
+impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
+    fn create(&self, label: &str, title: &str) -> Result<(), IpcError> {
+        access::require_viewer_window(label)?;
+        if let Some(existing) = self.app.get_webview_window(label) {
+            let _ = existing.set_title(title);
+            let _ = existing.unminimize();
+            let _ = existing.show();
+            let _ = existing.set_focus();
+            return Ok(());
+        }
+        WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
+            .title(title)
+            .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
+            .build()
+            .map(|_| ())
+            .map_err(|_| IpcError::window_failed())
+    }
+
+    fn exists(&self, label: &str) -> bool {
+        self.app.get_webview_window(label).is_some()
+    }
+
+    fn close(&self, label: &str) {
+        if let Some(window) = self.app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+
+    fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)> {
+        if !access::is_valid_viewer_label(label) {
+            return None;
+        }
+        let window = self.app.get_webview_window(label)?;
+        let scale_factor = window.scale_factor().ok().unwrap_or(1.0);
+        let current = window.inner_size().ok()?;
+        let monitor = window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| window.primary_monitor().ok().flatten());
+        let (work_w, work_h) = monitor
+            .map(|m| {
+                let wa = m.work_area().size;
+                (wa.width, wa.height)
+            })
+            .unwrap_or((
+                (1920.0 * scale_factor) as u32,
+                (1080.0 * scale_factor) as u32,
+            ));
+        let (target_w, target_h) = compute_fit_logical_size(WindowFitInput {
+            current_physical_width: current.width,
+            current_physical_height: current.height,
+            scale_factor,
+            work_area_physical_width: work_w,
+            work_area_physical_height: work_h,
+            media_width,
+            media_height,
+        })?;
+        let _ = window.set_size(LogicalSize::new(target_w, target_h));
+        Some((target_w, target_h))
+    }
+
+    fn focus_workspace(&self) {
+        if let Some(workspace) = self.app.get_webview_window("workspace") {
+            let _ = workspace.unminimize();
+            let _ = workspace.show();
+            let _ = workspace.set_focus();
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct DisabledViewerWindows;
+
+impl ViewerWindows for DisabledViewerWindows {
+    fn create(&self, _label: &str, _title: &str) -> Result<(), IpcError> {
+        Err(IpcError::window_failed())
+    }
+
+    fn exists(&self, _label: &str) -> bool {
+        false
+    }
+
+    fn close(&self, _label: &str) {}
+
+    fn resize(&self, _label: &str, _media_width: u32, _media_height: u32) -> Option<(f64, f64)> {
+        None
+    }
+
+    fn focus_workspace(&self) {}
+}
+
+pub fn allocate_viewer_label(counter: &AtomicU64) -> String {
+    let id = counter.fetch_add(1, Ordering::Relaxed) + 1;
+    format!("viewer-{id:x}")
+}
+
+pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let state = app.state::<AppState>();
+    state.streams.remove_window(label);
+    state.media_handles.remove_window(label);
+    if access::is_valid_viewer_label(label) {
+        let playback = state.playback.clone();
+        let owned_label = label.to_owned();
+        tauri::async_runtime::spawn(async move {
+            playback.close_window(&owned_label).await;
+        });
+    }
+}
+
+pub async fn on_window_destroyed_async<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let state = app.state::<AppState>();
+    state.streams.remove_window(label);
+    state.media_handles.remove_window(label);
+    if access::is_valid_viewer_label(label) {
+        state.playback.close_window(label).await;
+    }
+}

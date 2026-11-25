@@ -78,10 +78,14 @@ pub enum PreferenceKey {
     NotificationsTaskFailed,
     #[serde(rename = "network.proxy")]
     NetworkProxy,
+    #[serde(rename = "history.view_mode")]
+    HistoryViewMode,
+    #[serde(rename = "history.filter")]
+    HistoryFilter,
 }
 
 impl PreferenceKey {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
@@ -97,6 +101,8 @@ impl PreferenceKey {
         Self::NotificationsTaskCompleted,
         Self::NotificationsTaskFailed,
         Self::NetworkProxy,
+        Self::HistoryViewMode,
+        Self::HistoryFilter,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -116,6 +122,8 @@ impl PreferenceKey {
             Self::NotificationsTaskCompleted => "notifications.task_completed",
             Self::NotificationsTaskFailed => "notifications.task_failed",
             Self::NetworkProxy => "network.proxy",
+            Self::HistoryViewMode => "history.view_mode",
+            Self::HistoryFilter => "history.filter",
         }
     }
 

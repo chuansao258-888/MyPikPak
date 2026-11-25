@@ -90,6 +90,7 @@ function parseInitialParams() {
     accountMode: (params.get("accountMode") ?? "default") as PreviewAccountMode,
     webManagement: params.get("webManagement") !== "0",
     activeTransfers: params.get("activeTransfers") === "1",
+    mediaResolve: params.get("mediaResolve") !== "0",
   };
 }
 
@@ -116,6 +117,7 @@ declare global {
     previewDriveTest?: ReturnType<typeof createDriveTest>;
     previewShareCalls?: ReturnType<typeof createSyntheticShare>["calls"];
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
+    previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
   }
 }
 
@@ -210,9 +212,32 @@ export function PreviewHost() {
     [isViewer, scenario, resetTick],
   );
   const historyPort = useMemo(
-    () => (isHistory ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
-    [isHistory, scenario, resetTick],
+    () => (isHistory && initial.mediaResolve ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
+    [isHistory, initial.mediaResolve, scenario, resetTick],
   );
+  const previewPlayback = useMemo(() => {
+    if (!isHistory || !initial.mediaResolve) return undefined;
+    const opens: { entryId: string; expectedSessionId: string }[] = [];
+    return {
+      opens,
+      async openMedia(input: { entryId: string; expectedSessionId: string }) {
+        opens.push(input);
+        const setup = createSyntheticPlaybackPort("viewer-image-ok");
+        return setup.port.open!(input);
+      },
+      subscribeFeedback() {
+        return () => undefined;
+      },
+    };
+  }, [isHistory, initial.mediaResolve, resetTick]);
+
+  useEffect(() => {
+    if (previewPlayback) {
+      window.previewPlaybackOpens = previewPlayback.opens;
+    } else {
+      delete window.previewPlaybackOpens;
+    }
+  }, [previewPlayback]);
 
   // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
   if (isViewer && viewerSetup) {
@@ -251,6 +276,7 @@ export function PreviewHost() {
         settingsPort={ports.settingsPort}
         accountPort={ports.accountPort}
         historyPort={historyPort}
+        workspacePlayback={previewPlayback}
         now={geometry || shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port}
       />

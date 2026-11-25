@@ -52,6 +52,10 @@ impl SessionService {
     }
 
     /// Runs a short, synchronous read against an authenticated commit.
+    pub fn committed_account(&self, expected_id: &str) -> Result<String, DomainError> {
+        self.with_committed_account(expected_id, None, |_, account| Ok(account.clone()))
+    }
+
     pub(crate) fn with_committed_account<T>(
         &self,
         expected_id: &str,

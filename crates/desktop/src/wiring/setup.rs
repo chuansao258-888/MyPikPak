@@ -6,6 +6,7 @@ use std::{
 
 use mypikpak_core::{
     ledger::ports::SubmissionLedgerStore,
+    playback::PlayHistoryStore,
     search::SearchIndexStore,
     settings::PreferenceStore,
     transfers::ports::{Clock, StorageError, TransferStore},
@@ -38,6 +39,7 @@ pub(super) type PersistedStores = (
     Arc<dyn SubmissionLedgerStore>,
     Arc<dyn SearchIndexStore>,
     Arc<dyn PreferenceStore>,
+    Arc<dyn PlayHistoryStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -107,8 +109,9 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
             ));
             let pref_store = stored
                 .as_ref()
-                .map(|(_, _, _, prefs)| prefs.clone())
+                .map(|(_, _, _, prefs, _)| prefs.clone())
                 .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+            let history_store = stored.as_ref().map(|(_, _, _, _, history)| history.clone());
             AppState::with_all_services(
                 instance,
                 None,
@@ -117,8 +120,8 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 None,
                 TransferAssembly {
                     remote: None,
-                    store: stored.as_ref().map(|(store, _, _, _)| store.clone()),
-                    ledger: stored.as_ref().map(|(_, ledger, _, _)| ledger.clone()),
+                    store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
+                    ledger: stored.as_ref().map(|(_, ledger, _, _, _)| ledger.clone()),
                     fs: Arc::new(WindowsTransferFs::new(
                         data_dir.join(STAGING_DIR),
                         Arc::new(ShellRevealer),
@@ -127,30 +130,40 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                     picker: Arc::new(WindowsDirectoryPicker::new(app.handle().clone())),
                     default_directory: None,
                 },
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                SearchAssembly {
-                    source: None,
-                    store: stored.map(|(_, _, search, _)| search),
-                    remote: None,
-                    clock: Arc::new(SearchClockAdapter(clock)),
+                super::assembly::ServiceAssemblies {
+                    trash: None,
+                    token_source: None,
+                    share: None,
+                    uploads: None,
+                    cloud: None,
+                    archive: None,
+                    search: SearchAssembly {
+                        source: None,
+                        store: stored.map(|(_, _, search, _, _)| search),
+                        remote: None,
+                        clock: Arc::new(SearchClockAdapter(clock)),
+                    },
+                    settings: SettingsAssembly {
+                        store: pref_store,
+                        secrets: Some(Arc::new(WindowsSecretStore::new())),
+                        login_item: Some(Arc::new(WindowsLoginItemPort::new())),
+                        notifications: Some(Arc::new(TauriNotificationPort::new(
+                            app.handle().clone(),
+                        ))),
+                        wallpaper: Some(wallpaper_store.clone()),
+                        proxy_tester: None,
+                        proxy_consumer: None,
+                        update_feed: None,
+                    },
+                    wallpaper_store: Some(wallpaper_store),
+                    account_remote: None,
+                    playback: super::playback::PlaybackAssembly::disabled(
+                        history_store,
+                        Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
+                            app.handle().clone(),
+                        ))),
+                    ),
                 },
-                SettingsAssembly {
-                    store: pref_store,
-                    secrets: Some(Arc::new(WindowsSecretStore::new())),
-                    login_item: Some(Arc::new(WindowsLoginItemPort::new())),
-                    notifications: Some(Arc::new(TauriNotificationPort::new(app.handle().clone()))),
-                    wallpaper: Some(wallpaper_store.clone()),
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
-                Some(wallpaper_store),
-                None,
             )?
         };
         #[cfg(not(windows))]
@@ -185,6 +198,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = None;
+        let mut active_session: Option<String> = None;
         while let Some(event) = commits.recv().await {
             share.clear_ended_session();
             let active = event
@@ -192,6 +206,13 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 .session
                 .as_ref()
                 .map(|session| session.session_id.as_str());
+            if active != active_session.as_deref() {
+                active_session = active.map(str::to_owned);
+                handle
+                    .state::<AppState>()
+                    .sync_playback_login_session(active)
+                    .await;
+            }
             upload_sources.select_session(active);
             let label = if event.projection.session.is_some() {
                 "workspace"
@@ -245,7 +266,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn TransferStore>,
                 store.clone() as Arc<dyn SubmissionLedgerStore>,
                 store.clone() as Arc<dyn SearchIndexStore>,
-                store as Arc<dyn PreferenceStore>,
+                store.clone() as Arc<dyn PreferenceStore>,
+                store as Arc<dyn PlayHistoryStore>,
             ))
         }
         Err(error) => {

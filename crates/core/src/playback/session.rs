@@ -16,6 +16,7 @@ pub(super) struct SessionCore {
     pub(super) film: FilmQueue,
     pub(super) state: PlaybackState,
     pub(super) variants: Vec<MediaVariant>,
+    pub(super) resume_from_ms: Option<u64>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
 }
 
@@ -103,21 +104,26 @@ impl SessionRecord {
         self.core.lock().unwrap().film.clone()
     }
 
+    pub(super) fn resume_from_ms(&self) -> Option<u64> {
+        self.core.lock().unwrap().resume_from_ms
+    }
+
     /// M8-R19 step commit: same window, next generation, new entry centered.
     pub(super) fn apply_step(
         &self,
         new_key: &SessionKey,
         film: FilmQueue,
         descriptor: &crate::playback::ports::MediaDescriptor,
-        position_ms: u64,
+        resume_from_ms: Option<u64>,
     ) {
         let mut core = self.core.lock().unwrap();
         core.generation = new_key.generation;
         core.film = film;
         core.variants = descriptor.variants.clone();
+        core.resume_from_ms = resume_from_ms;
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,
-            position_ms,
+            position_ms: resume_from_ms.unwrap_or(0),
             duration_ms: descriptor.duration_ms,
             variant_id: descriptor
                 .variants
@@ -360,6 +366,36 @@ impl PlaybackService {
             self.claim_and_release(&record).await;
         }
         self.prune_open_gates();
+    }
+
+    /// Closes every active viewer session not owned by `active_login_session`
+    /// and returns the closed viewer window labels (M8-R40).
+    pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String> {
+        let victims = {
+            let mut windows = self.windows.lock().unwrap();
+            let labels: Vec<String> = windows
+                .iter()
+                .filter(|(_, slot)| {
+                    Some(slot.record.login_session.as_str()) != active_login_session
+                })
+                .map(|(label, _)| label.clone())
+                .collect();
+            labels
+                .into_iter()
+                .filter_map(|label| windows.remove(&label).map(|slot| (label, slot.record)))
+                .collect::<Vec<_>>()
+        };
+        let mut closed_labels = Vec::with_capacity(victims.len());
+        for (label, record) in victims {
+            closed_labels.push(label);
+            self.claim_and_release(&record).await;
+        }
+        self.prune_open_gates();
+        closed_labels
+    }
+
+    pub fn active_window_count(&self) -> usize {
+        self.windows.lock().unwrap().len()
     }
 
     fn prune_open_gates(&self) {

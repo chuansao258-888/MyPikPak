@@ -35,7 +35,11 @@ export interface WorkspacePagesProps {
   archivePort?: ArchivePort;
   canExtractArchive: boolean;
   historyPort?: HistoryPort;
+  historyReloadToken?: number;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
+  onHostActionConsumed?: () => void;
   compactToolbar: HTMLDivElement | null;
   toolbarActionsHost: HTMLDivElement | null;
   contentRevision: number;
@@ -84,7 +88,11 @@ export function WorkspacePages({
   archivePort,
   canExtractArchive,
   historyPort,
+  historyReloadToken = 0,
   onPlayHistoryEntry,
+  onOpenMedia,
+  hostActionRequest,
+  onHostActionConsumed,
   compactToolbar,
   toolbarActionsHost,
   contentRevision,
@@ -168,6 +176,9 @@ export function WorkspacePages({
             onPublishFeedback={onPublishFeedback}
             reconcileTrashMutation={trashPort?.reconcileMutation}
             onOpenArchive={archivePort ? onOpenArchive : undefined}
+            onOpenMedia={onOpenMedia}
+            hostActionRequest={hostActionRequest}
+            onHostActionConsumed={onHostActionConsumed}
             navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[] } | null}
             onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
             tarTasks={cloud.visibleTarTasks}
@@ -252,6 +263,7 @@ export function WorkspacePages({
           key={`${sessionId}:history`}
           sessionId={sessionId}
           historyPort={historyPort}
+          reloadToken={historyReloadToken}
           now={now}
           onPlayEntry={onPlayHistoryEntry}
           onSessionChanged={onSessionChanged}

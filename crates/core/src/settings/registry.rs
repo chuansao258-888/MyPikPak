@@ -65,7 +65,9 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::DownloadDefaultDirectory
         | PreferenceKey::TransferAskBeforeDownload
         | PreferenceKey::NotificationsTaskCompleted
-        | PreferenceKey::NotificationsTaskFailed => ApplyKind::Immediate,
+        | PreferenceKey::NotificationsTaskFailed
+        | PreferenceKey::HistoryViewMode
+        | PreferenceKey::HistoryFilter => ApplyKind::Immediate,
     }
 }
 
@@ -90,6 +92,8 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::NotificationsTaskCompleted => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::NotificationsTaskFailed => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::NetworkProxy => Some(StoredPreferenceValue::Proxy(ProxyConfig::system())),
+        PreferenceKey::HistoryViewMode => Some(StoredPreferenceValue::Text("list".to_owned())),
+        PreferenceKey::HistoryFilter => Some(StoredPreferenceValue::Text("all".to_owned())),
     }
 }
 
@@ -138,6 +142,16 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
         }
         (PreferenceKey::NetworkProxy, PreferenceValue::Proxy(proxy)) => {
             validate_proxy_config(&proxy.config())
+        }
+        (PreferenceKey::HistoryViewMode, PreferenceValue::Text(v))
+            if matches!(v.as_str(), "list" | "grid") =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::HistoryFilter, PreferenceValue::Text(v))
+            if matches!(v.as_str(), "all" | "resumable" | "unavailable") =>
+        {
+            Ok(())
         }
         _ => Err(DomainError::InvalidInput),
     }
@@ -189,6 +203,16 @@ pub fn validate_stored(
         }
         (PreferenceKey::NetworkProxy, StoredPreferenceValue::Proxy(cfg)) => {
             validate_proxy_config(cfg)
+        }
+        (PreferenceKey::HistoryViewMode, StoredPreferenceValue::Text(v))
+            if matches!(v.as_str(), "list" | "grid") =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::HistoryFilter, StoredPreferenceValue::Text(v))
+            if matches!(v.as_str(), "all" | "resumable" | "unavailable") =>
+        {
+            Ok(())
         }
         _ => Err(DomainError::InvalidInput),
     }

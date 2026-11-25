@@ -155,10 +155,27 @@ export function useBatchOperations({
     if (ids.length > 0) setPicker({ mode, ids, origin });
   }, [stateRef]);
 
+  const openPickerForEntries = useCallback((mode: "move" | "copy", entries: DriveEntry[], origin: HTMLElement | null = null) => {
+    if (entries.length > 0) {
+      setPicker({ mode, ids: entries.map((e) => e.id), entries, origin });
+    }
+  }, []);
+
+  const openTrashConfirmForEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null = null) => {
+    if (!moveToTrash || entries.length === 0) return;
+    setConfirm({
+      mode: "trash",
+      targetId: null,
+      items: entries.map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes })),
+      origin,
+    });
+  }, [moveToTrash]);
+
   const confirmPicker = useCallback((target: { id: string | null }) => {
     const current = picker;
     if (!current) return;
-    const items = stateRef.current.items
+    const sourcePool = current.entries ?? stateRef.current.items;
+    const items = sourcePool
       .filter((item) => current.ids.includes(item.id))
       .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
     setPicker(null);
@@ -172,10 +189,11 @@ export function useBatchOperations({
     runBatch(current.mode, remaining.map((item) => item.id), current.targetId, false);
   }, [confirm, runBatch]);
 
-  const runStar = useCallback(() => {
-    if (!drivePort.setStarred || selectedEntries.length === 0) return;
-    runBatch("star", selectedEntries.map((item) => item.id), null, !allSelectedStarred);
-  }, [allSelectedStarred, drivePort, runBatch, selectedEntries]);
+  const runStarForEntries = useCallback((entries: DriveEntry[]) => {
+    if (!drivePort.setStarred || entries.length === 0) return;
+    const allStarred = entries.every((item) => item.starred);
+    runBatch("star", entries.map((item) => item.id), null, !allStarred);
+  }, [drivePort, runBatch]);
 
   const handleUndoBatchTrash = useCallback(() => {
     if (!onUndoTrash) return;
@@ -192,10 +210,16 @@ export function useBatchOperations({
     });
   }, [onUndoTrash]);
 
+  const runStar = useCallback(() => {
+    if (!drivePort.setStarred || selectedEntries.length === 0) return;
+    runBatch("star", selectedEntries.map((item) => item.id), null, !allSelectedStarred);
+  }, [allSelectedStarred, drivePort, runBatch, selectedEntries]);
+
   return {
     picker, setPicker, confirm, setConfirm, batch, setBatch,
     canReconcile: Boolean(reconcile),
     finishBatch, handleWriteError, retryFailedBatch, reconcileBatch,
-    openTrashConfirm, openPicker, confirmPicker, submitConfirm, runStar, handleUndoBatchTrash,
+    openTrashConfirm, openTrashConfirmForEntries, openPicker, openPickerForEntries,
+    confirmPicker, submitConfirm, runStar, runStarForEntries, handleUndoBatchTrash,
   };
 }

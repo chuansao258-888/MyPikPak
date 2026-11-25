@@ -15,8 +15,9 @@ use mypikpak_domain::{
 };
 
 use super::{
-    DefaultAppOpener, FilmSource, HistoryService, HostActionSink, MediaSessionController,
-    OpenedPlayback, PlaybackRemote, ports::MediaDescriptor, session::WindowSlot,
+    DefaultAppOpener, FilmSource, HistoryService, HostActionSink, MediaContent,
+    MediaSessionController, OpenedPlayback, PlaybackRemote, ports::MediaDescriptor,
+    session::WindowSlot,
 };
 use crate::{
     capability::CapabilityService,
@@ -46,6 +47,7 @@ pub struct PlaybackService {
     pub(super) history: Arc<HistoryService>,
     pub(super) opener: Arc<dyn DefaultAppOpener>,
     pub(super) host_sink: Arc<dyn HostActionSink>,
+    pub(super) media_content: Option<Arc<dyn MediaContent>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
     pub(super) next_playback_id: AtomicU64,
@@ -73,11 +75,17 @@ impl PlaybackService {
             history,
             opener,
             host_sink,
+            media_content: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
             next_playback_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
         }
+    }
+
+    pub fn with_media_content(mut self, media_content: Arc<dyn MediaContent>) -> Self {
+        self.media_content = Some(media_content);
+        self
     }
 
     /// Committed account of the login session; empty ids are rejected at ingress.
@@ -237,6 +245,7 @@ impl PlaybackService {
                         .map(|variant| variant.variant_id.clone()),
                 },
                 variants: descriptor.variants.clone(),
+                resume_from_ms,
                 subscriber: None,
             }),
         });
@@ -399,7 +408,7 @@ impl PlaybackService {
             &next_entry.entry_id,
             next_entry.category,
         );
-        record.apply_step(&new_key, stepped, &descriptor, resume_from_ms.unwrap_or(0));
+        record.apply_step(&new_key, stepped, &descriptor, resume_from_ms);
         let _ = self.history.record_open(
             &new_key,
             &next_entry,

@@ -13,6 +13,8 @@ pub enum StreamKind {
     Session,
     Transfer,
     Cloud,
+    Playback(String),
+    WorkspaceFeedback(String),
 }
 
 type StreamKey = (String, StreamKind);

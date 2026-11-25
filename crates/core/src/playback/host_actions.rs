@@ -17,7 +17,7 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
         action: ViewerHostAction,
-    ) -> Result<(), DomainError> {
+    ) -> Result<bool, DomainError> {
         self.capability.require_enabled(HOST_ACTION_OPERATION)?;
         let (account, _) = self.fence(expected_session_id)?;
         let Some(record) = self.slot(&key.window_label.0) else {
@@ -35,12 +35,10 @@ impl PlaybackService {
                 state: Some(record.current_state()),
                 position_ms: Some(record.position_and_duration().0),
             });
-            return Ok(());
+            return Ok(true);
         }
         let entry = record.current_entry();
-        self.host_sink
-            .request(&action, &entry.entry_id, &record.key())
-            .await
+        self.host_sink.request(&action, &entry, &record.key()).await
     }
 
     /// Local-only escape hatch: fenced against the login session, never calls

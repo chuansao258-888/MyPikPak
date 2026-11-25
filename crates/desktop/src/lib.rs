@@ -75,6 +75,34 @@ fn build_wallpaper_response(
     }
 }
 
+pub fn media_http_response(
+    state: &wiring::AppState,
+    requester_window: &str,
+    uri: &tauri::http::Uri,
+) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+    let Some(handle) = wiring::extract_media_handle(uri) else {
+        return builder
+            .status(400)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    match state.media_handles.get_for_window(handle, requester_window) {
+        Some((bytes, mime)) => {
+            let body = bytes.as_ref().to_vec();
+            builder
+                .status(200)
+                .header("Content-Type", mime)
+                .body(body)
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        }
+        None => builder
+            .status(404)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+    }
+}
+
 pub fn run() {
     bootstrap::apply_webview2_args();
     let commands = ipc::export::builder();
@@ -94,6 +122,15 @@ pub fn run() {
                 });
             },
         )
+        .register_asynchronous_uri_scheme_protocol("mypikpak-media", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let requester_window = ctx.webview_label().to_owned();
+            let uri = request.uri().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<wiring::AppState>();
+                responder.respond(media_http_response(&state, &requester_window, &uri));
+            });
+        })
         .invoke_handler(commands.invoke_handler())
         .setup(|app| {
             {
@@ -110,10 +147,7 @@ pub fn run() {
                 windows::workspace::on_close_requested(window, api);
             }
             tauri::WindowEvent::Destroyed => {
-                window
-                    .state::<wiring::AppState>()
-                    .streams
-                    .remove_window(window.label());
+                windows::viewer::on_window_destroyed(window.app_handle(), window.label());
             }
             _ => {}
         })

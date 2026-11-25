@@ -6,6 +6,7 @@ import {
   keyToken,
 } from "../state/sessionHelpers";
 import { createInitialImageTransform, imageTransformReducer } from "../state/transform";
+import { useViewerBootstrapSync } from "./useViewerBootstrapSync";
 import type {
   OpenedPlayback,
   PlaybackEventDto,
@@ -21,6 +22,7 @@ export interface UseViewerSessionOptions {
   port: PlaybackPort;
   entryId: string;
   sessionId: string;
+  initialOpened?: OpenedPlayback;
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
@@ -29,6 +31,7 @@ export function useViewerSession({
   port,
   entryId,
   sessionId,
+  initialOpened,
   onClose,
   onSessionChanged,
 }: UseViewerSessionOptions) {
@@ -39,6 +42,7 @@ export function useViewerSession({
   const [recovered, setRecovered] = useState(false);
   const [keepLongEdge, setKeepLongEdge] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [sessionClosedCode, setSessionClosedCode] = useState<string | null>(null);
   const [transform, dispatchTransform] = useReducer(
     imageTransformReducer,
     undefined,
@@ -53,7 +57,11 @@ export function useViewerSession({
   const openSeqRef = useRef(0);
   const imageSeqRef = useRef(0);
   const stepInFlightRef = useRef(false);
+  const staleResyncAttemptedRef = useRef(false);
   const currentImageUrlRef = useRef<string | null>(null);
+  const fittedImageUrlRef = useRef<string | null>(null);
+  const initialOpenedRef = useRef(initialOpened);
+  initialOpenedRef.current = initialOpened;
   const closedKeysRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
   const portRef = useRef(port);
@@ -107,7 +115,11 @@ export function useViewerSession({
           isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq;
         if (!isCurrent) return;
         const code = (err as { code?: string })?.code;
-        if (code === "session_changed") { onSessionChanged?.(err, reqSessionId); return; }
+        if (code === "session_changed") {
+          setSessionClosedCode("session_changed");
+          onSessionChanged?.(err, reqSessionId);
+          return;
+        }
         setLoadStatus("failed");
         setRecovered(false);
       }
@@ -115,38 +127,21 @@ export function useViewerSession({
     [onSessionChanged, revokeCurrentImage],
   );
 
-  const openEntry = useCallback(
-    async (targetEntryId: string, reqSessionId: string) => {
-      const seq = ++openSeqRef.current;
-      try {
-        const nextOpened = await portRef.current.open({ entryId: targetEntryId, expectedSessionId: reqSessionId });
-        const nextKey: PlaybackSessionKey = {
-          playbackId: nextOpened.playbackId,
-          windowId: nextOpened.windowId,
-          generation: nextOpened.generation,
-        };
-        if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId || openSeqRef.current !== seq) {
-          closeKeyOnce(nextKey, reqSessionId);
-          return;
-        }
-        activeKeyRef.current = nextKey;
-        setOpened(nextOpened);
-        if (nextOpened.state === "failed") {
-          setLoadStatus("failed");
-          return;
-        }
-        await fetchImageForKey(nextKey, reqSessionId, false);
-      } catch (err) {
-        if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId || openSeqRef.current !== seq) {
-          return;
-        }
-        const code = (err as { code?: string })?.code;
-        if (code === "session_changed") { onSessionChanged?.(err, reqSessionId); return; }
-        setLoadStatus("failed");
-      }
-    },
-    [closeKeyOnce, fetchImageForKey, onSessionChanged],
-  );
+  const { resyncViaBootstrap, openEntry } = useViewerBootstrapSync({
+    portRef,
+    mountedRef,
+    activeSessionIdRef,
+    activeKeyRef,
+    openSeqRef,
+    staleResyncAttemptedRef,
+    closeKeyOnce,
+    fetchImageForKey,
+    setOpened,
+    setLoadStatus,
+    setActionNotice,
+    setSessionClosedCode,
+    onSessionChanged,
+  });
 
   useEffect(() => {
     const reqSessionId = sessionId;
@@ -161,7 +156,23 @@ export function useViewerSession({
     setLoadStatus("loading");
     dispatchTransform({ type: "reset" });
 
-    void openEntry(entryId, reqSessionId);
+    if (initialOpenedRef.current && initialOpenedRef.current.entryId === entryId) {
+      const preopened = initialOpenedRef.current;
+      const preKey: PlaybackSessionKey = {
+        playbackId: preopened.playbackId,
+        windowId: preopened.windowId,
+        generation: preopened.generation,
+      };
+      activeKeyRef.current = preKey;
+      setOpened(preopened);
+      if (preopened.state === "failed") {
+        setLoadStatus("failed");
+      } else {
+        void fetchImageForKey(preKey, reqSessionId, false);
+      }
+    } else {
+      void openEntry(entryId, reqSessionId);
+    }
 
     return () => {
       openSeqRef.current += 1;
@@ -180,24 +191,57 @@ export function useViewerSession({
 
   useEffect(() => {
     if (!currentKey) return;
-    const unsubscribe = portRef.current.subscribeEvents(currentKey, (event: PlaybackEventDto) => {
-      const disposition = evaluatePlaybackEvent(activeKeyRef.current, event, loadStatusRef.current);
-      if (disposition.ignore) return;
-      if (disposition.adoptedKey) {
-        activeKeyRef.current = disposition.adoptedKey;
-        setOpened((prev) => (prev ? { ...prev, generation: event.generation } : prev));
-        if (disposition.shouldRefetchImage) {
-          void fetchImageForKey(disposition.adoptedKey, activeSessionIdRef.current, true);
+    const unsubscribe = portRef.current.subscribeEvents(
+      currentKey,
+      (event: PlaybackEventDto) => {
+        const disposition = evaluatePlaybackEvent(activeKeyRef.current, event, loadStatusRef.current);
+        if (disposition.ignore) return;
+        if (disposition.adoptedKey) {
+          activeKeyRef.current = disposition.adoptedKey;
+          setOpened((prev) => (prev ? { ...prev, generation: event.generation } : prev));
+          if (disposition.shouldRefetchImage) {
+            void fetchImageForKey(disposition.adoptedKey, activeSessionIdRef.current, true);
+          }
         }
-      }
-      if (disposition.keepLongEdge !== undefined) {
-        setKeepLongEdge(disposition.keepLongEdge);
-      } else if (disposition.failed) {
-        setLoadStatus("failed");
-      }
-    });
+        if (disposition.keepLongEdge !== undefined) {
+          setKeepLongEdge(disposition.keepLongEdge);
+        } else if (disposition.failed) {
+          setLoadStatus("failed");
+        }
+      },
+      (err: unknown) => {
+        if (!mountedRef.current) return;
+        const reqSessionId = activeSessionIdRef.current;
+        const code = (err as { code?: string })?.code;
+        if (code === "session_changed") {
+          setSessionClosedCode("session_changed");
+          onSessionChanged?.(err, reqSessionId);
+          return;
+        }
+        if (code === "stale_session") {
+          void resyncViaBootstrap(reqSessionId, opened?.entryId ?? entryId);
+          return;
+        }
+        setActionNotice(zhCN.viewer.eventStreamFailedNotice);
+      },
+    );
     return () => { unsubscribe(); };
-  }, [currentKey?.playbackId, currentKey?.windowId, currentKey?.generation, fetchImageForKey]);
+  }, [currentKey?.playbackId, currentKey?.windowId, currentKey?.generation, fetchImageForKey, onSessionChanged, resyncViaBootstrap]);
+
+  // M8-R38: when keepLongEdge is enabled, call fitWindow once per loaded image.
+  useEffect(() => {
+    if (!keepLongEdge || loadStatus !== "ready" || !image || !currentKey) return;
+    if (fittedImageUrlRef.current === image.blobUrl) return;
+    fittedImageUrlRef.current = image.blobUrl;
+    void portRef.current
+      .fitWindow?.({
+        key: currentKey,
+        width: image.width,
+        height: image.height,
+        expectedSessionId: activeSessionIdRef.current,
+      })
+      .catch(() => undefined);
+  }, [keepLongEdge, loadStatus, image, currentKey?.playbackId, currentKey?.windowId, currentKey?.generation]);
 
   const runSerializedControl = useCallback(
     async (action: "step_prev" | "step_next" | "select", targetEntryId?: string) => {
@@ -236,6 +280,7 @@ export function useViewerSession({
           closeKeyOnce(nextKey, reqSessionId);
           return;
         }
+        staleResyncAttemptedRef.current = false;
         activeKeyRef.current = nextKey;
         setOpened(nextOpened);
         dispatchTransform({ type: "reset" });
@@ -251,16 +296,19 @@ export function useViewerSession({
           return;
         }
         const code = (err as { code?: string })?.code;
-        if (code === "session_changed") { onSessionChanged?.(err, reqSessionId); return; }
+        if (code === "session_changed") {
+          setSessionClosedCode("session_changed");
+          onSessionChanged?.(err, reqSessionId);
+          return;
+        }
         if (code === "stale_session") {
-          setActionNotice(zhCN.viewer.sessionResyncNotice);
-          void openEntry(current.entryId, reqSessionId);
+          void resyncViaBootstrap(reqSessionId, current.entryId);
           return;
         }
         setActionNotice(zhCN.viewer.stepFailed);
       }
     },
-    [opened, closeKeyOnce, fetchImageForKey, onSessionChanged, openEntry],
+    [opened, closeKeyOnce, fetchImageForKey, onSessionChanged, resyncViaBootstrap],
   );
 
   const retryLoad = useCallback(() => {
@@ -275,7 +323,11 @@ export function useViewerSession({
   const closeViewer = useCallback(async () => {
     const key = activeKeyRef.current;
     if (key) closeKeyOnce(key, activeSessionIdRef.current);
-    onClose?.();
+    if (onClose) {
+      onClose();
+      return;
+    }
+    await portRef.current.closeWindow?.();
   }, [closeKeyOnce, onClose]);
 
   const triggerHostAction = useCallback(async (action: ViewerHostAction) => {
@@ -312,6 +364,7 @@ export function useViewerSession({
     keepLongEdge,
     actionNotice,
     setActionNotice,
+    sessionClosedCode,
     transform,
     dispatchTransform,
     stepPrev: () => void runSerializedControl("step_prev"),

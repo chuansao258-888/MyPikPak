@@ -4,7 +4,8 @@ use std::sync::{
 };
 
 use mypikpak_core::playback::{
-    DefaultAppOpener, FilmSource, HostActionSink, MediaSessionController, PlaybackRemote,
+    DefaultAppOpener, FilmSource, HostActionSink, MediaBytes, MediaContent, MediaSessionController,
+    PlaybackRemote,
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
 use mypikpak_domain::{
@@ -221,14 +222,51 @@ impl HostActionSink for FakePlayback {
     fn request<'a>(
         &'a self,
         action: &'a ViewerHostAction,
-        entry: &'a EntryId,
+        entry: &'a MediaEntryRef,
         session: &'a SessionKey,
-    ) -> PinFuture<'a, Result<(), DomainError>> {
+    ) -> PinFuture<'a, Result<bool, DomainError>> {
         self.counters.host_action.fetch_add(1, Ordering::Relaxed);
-        self.sink_calls
-            .lock()
-            .unwrap()
-            .push((action.clone(), entry.clone(), session.clone()));
-        Box::pin(async { Ok(()) })
+        self.sink_calls.lock().unwrap().push((
+            action.clone(),
+            entry.entry_id.clone(),
+            session.clone(),
+        ));
+        Box::pin(async { Ok(true) })
+    }
+}
+
+const SYNTHETIC_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0aIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\x0d\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82";
+
+impl MediaContent for FakePlayback {
+    fn image<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.counters.read_image.fetch_add(1, Ordering::Relaxed);
+        let found = self.find_entry(entry);
+        Box::pin(async move {
+            let _ = found.ok_or(DomainError::DriveNotFound)?;
+            Ok(MediaBytes {
+                bytes: SYNTHETIC_PNG.to_vec(),
+                mime: "image/png".to_owned(),
+            })
+        })
+    }
+
+    fn thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.counters.read_thumbnail.fetch_add(1, Ordering::Relaxed);
+        let found = self.find_entry(entry);
+        Box::pin(async move {
+            let _ = found.ok_or(DomainError::DriveNotFound)?;
+            Ok(MediaBytes {
+                bytes: SYNTHETIC_PNG.to_vec(),
+                mime: "image/png".to_owned(),
+            })
+        })
     }
 }

@@ -1,0 +1,322 @@
+use mypikpak_core::playback::{BootstrappedPlayback, OpenedPlayback};
+use mypikpak_domain::playback::{
+    EntryId, FilmQueue, MediaVariant, PlaybackAction, PlaybackEvent, PlaybackEventKind, PlaybackId,
+    PlaybackPhase, PlaybackState, SessionKey, ViewerHostAction, WindowLabel,
+};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use specta_typescript::Number;
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackOpenInputDto {
+    pub entry_id: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewerHostActionNameDto {
+    Share,
+    Star,
+    ShowDetails,
+    DownloadToDevice,
+    Move,
+    Copy,
+    Rename,
+    MoveToTrash,
+    KeepLongEdge,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackBootstrapResultDto {
+    pub opened: OpenedPlaybackDto,
+    pub expected_session_id: String,
+    pub host_actions: Vec<ViewerHostActionNameDto>,
+}
+
+impl PlaybackBootstrapResultDto {
+    pub fn from_bootstrapped(
+        value: BootstrappedPlayback,
+        host_actions: Vec<ViewerHostActionNameDto>,
+    ) -> Self {
+        Self {
+            opened: OpenedPlaybackDto::from(value.opened),
+            expected_session_id: value.expected_session_id,
+            host_actions,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackFitWindowInputDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub width: u32,
+    pub height: u32,
+    pub expected_session_id: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackFitWindowResultDto {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackSessionKeyInputDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub expected_session_id: String,
+}
+
+impl PlaybackSessionKeyInputDto {
+    pub fn into_key(self) -> SessionKey {
+        SessionKey {
+            playback_id: PlaybackId(self.playback_id),
+            window_label: WindowLabel(self.window_id),
+            generation: self.generation,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlaybackControlActionDto {
+    Play,
+    Pause,
+    Toggle,
+    StepPrev,
+    StepNext,
+    Select {
+        #[serde(rename = "entryId")]
+        entry_id: String,
+    },
+}
+
+impl From<PlaybackControlActionDto> for PlaybackAction {
+    fn from(value: PlaybackControlActionDto) -> Self {
+        match value {
+            PlaybackControlActionDto::Play => Self::Play,
+            PlaybackControlActionDto::Pause => Self::Pause,
+            PlaybackControlActionDto::Toggle => Self::Toggle,
+            PlaybackControlActionDto::StepPrev => Self::StepPrev,
+            PlaybackControlActionDto::StepNext => Self::StepNext,
+            PlaybackControlActionDto::Select { entry_id } => Self::Select(EntryId(entry_id)),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackControlInputDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub action: PlaybackControlActionDto,
+    pub expected_session_id: String,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackReadThumbnailInputDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub entry_id: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackReleaseMediaInputDto {
+    pub url: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackReleaseMediaResultDto {
+    pub released: bool,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaHandleUrlDto {
+    pub url: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackCloseResultDto {
+    pub closed: bool,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackHostActionInputDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub action: ViewerHostAction,
+    pub expected_session_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum HostActionRouteDto {
+    Viewer,
+    Workspace,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackHostActionResultDto {
+    pub accepted: bool,
+    pub route: HostActionRouteDto,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MediaOpenDefaultAppInputDto {
+    pub entry_id: String,
+    pub expected_session_id: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaOpenDefaultAppResultDto {
+    pub opened: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackStateDto {
+    pub phase: PlaybackPhase,
+    #[specta(type = Number)]
+    pub position_ms: u64,
+    #[specta(type = Number)]
+    pub duration_ms: u64,
+    pub variant_id: Option<String>,
+}
+
+impl From<PlaybackState> for PlaybackStateDto {
+    fn from(value: PlaybackState) -> Self {
+        Self {
+            phase: value.phase,
+            position_ms: value.position_ms,
+            duration_ms: value.duration_ms,
+            variant_id: value.variant_id,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedPlaybackDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub state: PlaybackStateDto,
+    pub film: FilmQueue,
+    pub variants: Vec<MediaVariant>,
+    #[specta(type = Option<Number>)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_from_ms: Option<u64>,
+}
+
+impl From<OpenedPlayback> for OpenedPlaybackDto {
+    fn from(value: OpenedPlayback) -> Self {
+        Self {
+            playback_id: value.key.playback_id.0,
+            window_id: value.key.window_label.0,
+            generation: value.key.generation,
+            state: value.state.into(),
+            film: value.film,
+            variants: value.variants,
+            resume_from_ms: value.resume_from_ms,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackEventDto {
+    pub playback_id: String,
+    pub window_id: String,
+    #[specta(type = Number)]
+    pub generation: u64,
+    pub kind: PlaybackEventKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<PlaybackStateDto>,
+    #[specta(type = Option<Number>)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+}
+
+impl From<PlaybackEvent> for PlaybackEventDto {
+    fn from(value: PlaybackEvent) -> Self {
+        Self {
+            playback_id: value.session.playback_id.0,
+            window_id: value.session.window_label.0,
+            generation: value.session.generation,
+            kind: value.kind,
+            state: value.state.map(PlaybackStateDto::from),
+            position_ms: value.position_ms,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceFeedbackSubscribeInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceFeedbackKindDto {
+    HostActionRequested,
+    HostActionResult,
+    DefaultAppOpened,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFeedbackDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playback_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer_window_id: Option<String>,
+    pub workspace_window_id: String,
+    #[specta(type = Option<Number>)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
+    pub expected_session_id: String,
+    pub kind: WorkspaceFeedbackKindDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<ViewerHostAction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
+    #[specta(type = Option<Number>)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub affected_count: Option<u64>,
+}

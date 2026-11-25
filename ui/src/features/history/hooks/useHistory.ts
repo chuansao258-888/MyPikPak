@@ -23,6 +23,7 @@ export interface ClearConfirmState {
 export interface UseHistoryOptions {
   port: HistoryPort;
   sessionId: string;
+  reloadToken?: number;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
 }
@@ -35,6 +36,7 @@ function applyFilter(entries: readonly HistoryEntry[], filter: HistoryFilter): H
 export function useHistory({
   port,
   sessionId,
+  reloadToken = 0,
   onSessionChanged,
   onPublishFeedback,
 }: UseHistoryOptions) {
@@ -196,6 +198,13 @@ export function useHistory({
   const retryLoad = useCallback(() => {
     void loadList(filter, activeSessionIdRef.current, false);
   }, [filter, loadList]);
+
+  const lastReloadTokenRef = useRef(reloadToken);
+  useEffect(() => {
+    if (reloadToken === 0 || reloadToken === lastReloadTokenRef.current) return;
+    lastReloadTokenRef.current = reloadToken;
+    void loadList(filterRef.current, activeSessionIdRef.current, false);
+  }, [reloadToken, loadList]);
 
   const requestClearToken = useCallback(
     async (

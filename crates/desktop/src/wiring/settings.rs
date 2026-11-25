@@ -363,3 +363,60 @@ impl PreferenceStore for InMemoryPreferenceStore {
         Ok(())
     }
 }
+
+impl super::state::AppState {
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_settings_services(
+        instance: String,
+        store: Arc<dyn mypikpak_core::session::CredentialStore>,
+        search: super::assemblies::SearchAssembly,
+        settings: SettingsAssembly,
+        wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>,
+        account_remote: Option<Arc<dyn mypikpak_core::account::AccountRemote>>,
+    ) -> Result<Self, mypikpak_core::capability::CatalogError> {
+        Self::with_settings_and_default_directory(
+            instance,
+            store,
+            search,
+            settings,
+            wallpaper_store,
+            account_remote,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_settings_and_default_directory(
+        instance: String,
+        store: Arc<dyn mypikpak_core::session::CredentialStore>,
+        search: super::assemblies::SearchAssembly,
+        settings: SettingsAssembly,
+        wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>,
+        account_remote: Option<Arc<dyn mypikpak_core::account::AccountRemote>>,
+        default_directory: Option<(PathBuf, String)>,
+    ) -> Result<Self, mypikpak_core::capability::CatalogError> {
+        let mut transfers = super::assemblies::TransferAssembly::disabled();
+        transfers.default_directory = default_directory;
+        Self::with_all_services(
+            instance,
+            Some(Arc::new(mypikpak_provider_fake::auth::FakeAuth::default())),
+            store,
+            true,
+            None,
+            transfers,
+            super::assembly::ServiceAssemblies {
+                trash: None,
+                token_source: None,
+                share: None,
+                uploads: None,
+                cloud: None,
+                archive: None,
+                search,
+                settings,
+                wallpaper_store,
+                account_remote,
+                playback: super::playback::PlaybackAssembly::disabled(None, None),
+            },
+        )
+    }
+}

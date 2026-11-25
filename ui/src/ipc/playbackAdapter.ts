@@ -1,0 +1,387 @@
+import { Channel } from "@tauri-apps/api/core";
+import type {
+  OpenedPlayback,
+  PlaybackBootstrapResult,
+  PlaybackControlAction,
+  PlaybackEventDto,
+  PlaybackPort,
+  PlaybackSessionKey,
+  PlaybackStatus,
+  ViewerHostAction,
+} from "../features/viewer";
+import { callIpc, ipcError } from "./client";
+import {
+  commands,
+  type CapabilitySnapshotDto,
+  type OpenedPlaybackDto_Deserialize,
+  type OpenedPlaybackDto_Serialize,
+  type PlaybackControlActionDto,
+  type PlaybackEventDto_Deserialize,
+  type PlaybackEventKind,
+  type PlaybackPhase,
+  type ViewerHostAction as IpcViewerHostAction,
+  type ViewerHostActionNameDto,
+  type WorkspaceFeedbackDto_Deserialize,
+} from "./generated/bindings";
+
+export const IMAGE_LOAD_TIMEOUT_MS = 15_000;
+
+function mapPhase(phase: PlaybackPhase | undefined): PlaybackStatus {
+  if (!phase) return "loading";
+  if (typeof phase === "object" && "failed" in phase) return "failed";
+  switch (phase) {
+    case "loading":
+    case "reconnecting":
+      return "loading";
+    case "playing":
+      return "playing";
+    case "paused":
+      return "paused";
+    case "buffering":
+      return "buffering";
+    case "ended":
+      return "ended";
+  }
+}
+
+export function mapOpenedPlayback(
+  dto: OpenedPlaybackDto_Serialize | OpenedPlaybackDto_Deserialize,
+): OpenedPlayback {
+  const current = dto.film.items[dto.film.index];
+  return {
+    playbackId: dto.playbackId,
+    windowId: dto.windowId,
+    generation: dto.generation,
+    entryId: current?.entryId ?? "",
+    name: current?.entryName,
+    state: mapPhase(dto.state.phase),
+    film: {
+      items: dto.film.items.map((item) => ({
+        entryId: item.entryId,
+        name: item.entryName,
+        category: item.category,
+        sizeBytes: null,
+      })),
+      currentIndex: dto.film.index,
+      truncated: dto.film.truncated,
+    },
+    resumeFromMs: dto.resumeFromMs ?? null,
+  };
+}
+
+function mapControlAction(action: PlaybackControlAction, entryId?: string): PlaybackControlActionDto {
+  if (action === "select") {
+    return { kind: "select", entryId: entryId ?? "" };
+  }
+  return { kind: action };
+}
+
+export function mapUiHostActionToIpc(
+  action: ViewerHostAction,
+  keepLongEdgeValue = true,
+): IpcViewerHostAction {
+  switch (action) {
+    case "details":
+      return "showDetails";
+    case "download":
+      return "downloadToDevice";
+    case "trash":
+      return "moveToTrash";
+    case "keepLongEdge":
+      return { keepLongEdge: keepLongEdgeValue };
+    default:
+      return action;
+  }
+}
+
+export function mapIpcHostActionToUi(action: IpcViewerHostAction): ViewerHostAction {
+  if (typeof action === "object" && "keepLongEdge" in action) {
+    return "keepLongEdge";
+  }
+  switch (action) {
+    case "showDetails":
+      return "details";
+    case "downloadToDevice":
+      return "download";
+    case "moveToTrash":
+      return "trash";
+    default:
+      return action;
+  }
+}
+
+export function mapPlaybackEventKind(
+  kind: PlaybackEventKind,
+  state?: { phase: PlaybackPhase } | null,
+): Pick<PlaybackEventDto, "kind" | "state" | "keep"> {
+  if (typeof kind === "object" && "keepLongEdge" in kind) {
+    return { kind: "keepLongEdge", keep: kind.keepLongEdge.keep };
+  }
+  switch (kind) {
+    case "failed":
+      return { kind: "failed", state: "failed" };
+    case "closed":
+      return { kind: "ended", state: "ended" };
+    case "buffering":
+      return { kind: "state", state: "buffering" };
+    case "stateChanged":
+    case "positionTick":
+      return { kind: "state", state: mapPhase(state?.phase) };
+  }
+}
+
+function loadImageDimensions(
+  url: string,
+  timeoutMs = IMAGE_LOAD_TIMEOUT_MS,
+): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      img.onload = null;
+      img.onerror = null;
+      reject(ipcError("media_unavailable", "viewer.loadFailedTitle", "manual"));
+    }, timeoutMs);
+
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(ipcError("media_unavailable", "viewer.loadFailedTitle", "manual"));
+    };
+    img.src = url;
+  });
+}
+
+export interface CreateViewerPlaybackAdapterOptions {
+  loadImage?: (url: string) => Promise<{ width: number; height: number }>;
+}
+
+const ALL_VIEWER_HOST_ACTIONS: readonly ViewerHostAction[] = [
+  "share",
+  "star",
+  "details",
+  "download",
+  "move",
+  "copy",
+  "rename",
+  "trash",
+  "keepLongEdge",
+];
+
+function mapHostActionNameToUi(name: ViewerHostActionNameDto): ViewerHostAction {
+  switch (name) {
+    case "showDetails":
+      return "details";
+    case "downloadToDevice":
+      return "download";
+    case "moveToTrash":
+      return "trash";
+    default:
+      return name;
+  }
+}
+
+export function mapHostActionsToCapabilities(
+  hostActions: readonly ViewerHostActionNameDto[],
+): Partial<Record<ViewerHostAction, boolean>> {
+  const allowed = new Set(hostActions.map(mapHostActionNameToUi));
+  allowed.add("keepLongEdge");
+  const capabilities: Partial<Record<ViewerHostAction, boolean>> = {};
+  for (const action of ALL_VIEWER_HOST_ACTIONS) {
+    capabilities[action] = allowed.has(action);
+  }
+  return capabilities;
+}
+
+export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapterOptions = {}) {
+  const loadDimensions = options.loadImage ?? loadImageDimensions;
+  let activeSessionId = "";
+  let keepLongEdgeState = false;
+
+  const releaseUrl = (url: string, expectedSessionId = activeSessionId) => {
+    if (!url || !expectedSessionId) return;
+    void callIpc(() => commands.playbackReleaseMedia({ url, expectedSessionId })).catch(() => undefined);
+  };
+
+  const bootstrap = async (): Promise<PlaybackBootstrapResult> => {
+    const res = await callIpc(() => commands.playbackBootstrap());
+    activeSessionId = res.expectedSessionId;
+    return {
+      opened: mapOpenedPlayback(res.opened),
+      expectedSessionId: res.expectedSessionId,
+      capabilities: mapHostActionsToCapabilities(res.hostActions),
+    };
+  };
+
+  const port: PlaybackPort = {
+    bootstrap,
+    async control(input) {
+      activeSessionId = input.expectedSessionId;
+      const dto = await callIpc(() =>
+        commands.playbackControl({
+          playbackId: input.playbackId,
+          windowId: input.windowId,
+          generation: input.generation,
+          action: mapControlAction(input.action, input.entryId),
+          expectedSessionId: input.expectedSessionId,
+        }),
+      );
+      return mapOpenedPlayback(dto);
+    },
+    async close(input) {
+      activeSessionId = input.expectedSessionId;
+      const res = await callIpc(() => commands.playbackClose(input));
+      return { closed: Boolean(res.closed) as true };
+    },
+    closeWindow: closeCurrentViewerWindow,
+    async requestHostAction(input) {
+      activeSessionId = input.expectedSessionId;
+      const nextKeep = !keepLongEdgeState;
+      const res = await callIpc(() =>
+        commands.playbackRequestHostAction({
+          playbackId: input.playbackId,
+          windowId: input.windowId,
+          generation: input.generation,
+          action: mapUiHostActionToIpc(input.action, nextKeep),
+          expectedSessionId: input.expectedSessionId,
+        }),
+      );
+      if (res.accepted && input.action === "keepLongEdge") {
+        keepLongEdgeState = nextKeep;
+      }
+      return res;
+    },
+    subscribeEvents(
+      key: PlaybackSessionKey,
+      listener: (event: PlaybackEventDto) => void,
+      onError?: (error: unknown) => void,
+    ) {
+      let unsubscribed = false;
+      let highestGen = key.generation;
+      const channel = new Channel<PlaybackEventDto_Deserialize>((raw) => {
+        if (unsubscribed) return;
+        if (raw.playbackId !== key.playbackId || raw.windowId !== key.windowId || raw.generation < highestGen) {
+          return;
+        }
+        highestGen = raw.generation;
+        const mapped = mapPlaybackEventKind(raw.kind, raw.state);
+        if (mapped.kind === "keepLongEdge" && typeof mapped.keep === "boolean") {
+          keepLongEdgeState = mapped.keep;
+        }
+        listener({
+          playbackId: raw.playbackId,
+          windowId: raw.windowId,
+          generation: raw.generation,
+          ...mapped,
+        });
+      });
+
+      void callIpc(() =>
+        commands.playbackEvent({ ...key, expectedSessionId: activeSessionId }, channel),
+      ).catch((err) => {
+        if (!unsubscribed) {
+          onError?.(err);
+        }
+      });
+
+      return () => {
+        unsubscribed = true;
+        channel.onmessage = () => {};
+      };
+    },
+    async readImage({ key, expectedSessionId }) {
+      activeSessionId = expectedSessionId;
+      const { url } = await callIpc(() => commands.playbackReadImage({ ...key, expectedSessionId }));
+      try {
+        const { width, height } = await loadDimensions(url);
+        return { blobUrl: url, width, height };
+      } catch (err) {
+        releaseUrl(url, expectedSessionId);
+        throw err;
+      }
+    },
+    async readThumbnail({ key, entryId, expectedSessionId }) {
+      const sid = expectedSessionId ?? activeSessionId;
+      activeSessionId = sid;
+      const { url } = await callIpc(() =>
+        commands.playbackReadThumbnail({ ...key, entryId, expectedSessionId: sid }),
+      );
+      return { blobUrl: url };
+    },
+    async fitWindow({ key, width, height, expectedSessionId }) {
+      activeSessionId = expectedSessionId;
+      return callIpc(() => commands.playbackFitWindow({ ...key, width, height, expectedSessionId }));
+    },
+    release(blobUrl: string) {
+      releaseUrl(blobUrl);
+    },
+  };
+
+  return {
+    port,
+    bootstrap,
+  };
+}
+
+export async function closeCurrentViewerWindow(): Promise<void> {
+  await callIpc(() => commands.playbackCloseWindow()).catch(() => undefined);
+}
+
+export type WorkspaceFeedbackEvent = WorkspaceFeedbackDto_Deserialize;
+
+export interface WorkspacePlaybackPort {
+  openMedia(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  subscribeFeedback(
+    expectedSessionId: string,
+    listener: (event: WorkspaceFeedbackEvent) => void,
+    onError?: (error: unknown) => void,
+  ): () => void;
+}
+
+export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotDto): {
+  canOpenMedia: boolean;
+  workspacePlayback?: WorkspacePlaybackPort;
+} {
+  const canOpenMedia = capabilities.operations.some(
+    (op) => op.operationId === "media.stream.resolve" && op.enabled,
+  );
+
+  if (!canOpenMedia) {
+    return { canOpenMedia: false };
+  }
+
+  return {
+    canOpenMedia: true,
+    workspacePlayback: {
+      async openMedia(input) {
+        const dto = await callIpc(() => commands.playbackOpen(input));
+        return mapOpenedPlayback(dto);
+      },
+      subscribeFeedback(expectedSessionId, listener, onError) {
+        let unsubscribed = false;
+        const channel = new Channel<WorkspaceFeedbackDto_Deserialize>((event) => {
+          if (unsubscribed || event.expectedSessionId !== expectedSessionId) return;
+          listener(event);
+        });
+        void callIpc(() => commands.workspaceFeedback({ expectedSessionId }, channel)).catch((err) => {
+          if (!unsubscribed) {
+            onError?.(err);
+          }
+        });
+        return () => {
+          unsubscribed = true;
+          channel.onmessage = () => {};
+        };
+      },
+    },
+  };
+}

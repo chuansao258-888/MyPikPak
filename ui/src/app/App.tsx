@@ -30,6 +30,8 @@ import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { WorkspacePages } from "./WorkspacePages";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
+import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
+import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
 
 export interface AppProps {
   sessionPort: SessionPort;
@@ -57,6 +59,7 @@ export interface AppProps {
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
   historyPort?: HistoryPort;
+  workspacePlayback?: WorkspacePlaybackPort;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
 }
 
@@ -65,7 +68,7 @@ export function App({
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
-  windowClosePort, settingsPort, accountPort, historyPort, onPlayHistoryEntry,
+  windowClosePort, settingsPort, accountPort, historyPort, workspacePlayback, onPlayHistoryEntry,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -134,6 +137,13 @@ export function App({
   const filesNav = useFilesNavigationRequest({
     sessionId, activeSessionIdRef, activePage, drivePort, setActivePage, setContentRevision,
     handleSessionChanged: sessionLife.handleSessionChanged,
+  });
+  const mediaFeedback = useWorkspaceFeedback({
+    sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
+    onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
+    onDownload: transfers.handleDownload,
+    publishFeedback: feedback.publishFeedback,
+    onSessionChanged: sessionLife.handleSessionChanged,
   });
 
   const handleTrashNav = useCallback(() => {
@@ -305,7 +315,13 @@ export function App({
           uploadPort={uploadPort} trashPort={trashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
-          canExtractArchive={canExtractArchive} historyPort={historyPort} onPlayHistoryEntry={onPlayHistoryEntry} compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
+          canExtractArchive={canExtractArchive} historyPort={historyPort}
+          historyReloadToken={mediaFeedback.historyReloadToken}
+          onPlayHistoryEntry={onPlayHistoryEntry ?? (workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.entryId, true) : undefined)}
+          onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false) : undefined}
+          hostActionRequest={mediaFeedback.hostActionRequest}
+          onHostActionConsumed={mediaFeedback.consumeHostActionRequest}
+          compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           onActivePageChange={setActivePage} onDirectoryKeyChange={setTransitionKey}

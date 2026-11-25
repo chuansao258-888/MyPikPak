@@ -26,6 +26,7 @@ interface UseFilesNavigationOptions {
   onNavigateConsumed?: () => void;
   onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
 }
 
 export function useFilesNavigation({
@@ -42,6 +43,7 @@ export function useFilesNavigation({
   onNavigateConsumed,
   onOpenFolderOutsideFacet,
   onOpenArchive,
+  onOpenMedia,
 }: UseFilesNavigationOptions) {
   const focusAfterNavigation = useRef(false);
   const lastNavigateToken = useRef<number>(0);
@@ -123,8 +125,12 @@ export function useFilesNavigation({
       );
       return;
     }
+    if (entry.kind === "file" && entry.category === "image" && onOpenMedia) {
+      onOpenMedia({ id: entry.id, name: entry.name, category: entry.category });
+      return;
+    }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [onOpenArchive, onOpenFolderOutsideFacet, stateRef, updateFiles]);
+  }, [onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, stateRef, updateFiles]);
 
   const handleSelectEntry = useCallback((entryId: string, additive: boolean) => {
     updateFiles((prev) => selectFilesEntry(prev, entryId, additive));

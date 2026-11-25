@@ -15,6 +15,8 @@ mod drive;
 mod drive_write;
 #[path = "ipc_permissions/m7a.rs"]
 mod m7a;
+#[path = "ipc_permissions/playback.rs"]
+mod playback;
 #[path = "ipc_permissions/session.rs"]
 mod session;
 #[path = "ipc_permissions/shares.rs"]

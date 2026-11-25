@@ -13,6 +13,8 @@ import { createSearchAdapter } from "./ipc/searchAdapter";
 import { createSettingsAdapter } from "./ipc/settingsAdapter";
 import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
+import { createHistoryAdapter } from "./ipc/historyAdapter";
+import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
 
@@ -38,6 +40,8 @@ void getCapabilities().then((capabilities) => {
       {...createSearchAdapter(capabilities)}
       {...createSettingsAdapter(capabilities)}
       {...createAccountAdapter()}
+      {...createHistoryAdapter(capabilities)}
+      workspacePlayback={createWorkspacePlaybackAdapter(capabilities).workspacePlayback}
     />,
   );
 }).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));

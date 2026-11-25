@@ -80,6 +80,12 @@
     "allow-window-ack-close-request",
     "allow-window-confirm-close",
     "allow-window-cancel-close",
+    "allow-playback-open",
+    "allow-media-open-default-app",
+    "allow-play-history-list",
+    "allow-play-history-issue-clear-token",
+    "allow-play-history-clear",
+    "allow-workspace-feedback",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

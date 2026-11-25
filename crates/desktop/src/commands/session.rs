@@ -80,7 +80,9 @@ pub async fn session_logout<R: Runtime>(
     input: SessionLogoutInput,
 ) -> Result<(), IpcError> {
     access::session_window(window.label(), false)?;
-    Ok(state.session.logout(input.into()).await?)
+    state.session.logout(input.into()).await?;
+    state.sync_playback_login_session(None).await;
+    Ok(())
 }
 
 #[tauri::command]

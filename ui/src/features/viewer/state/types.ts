@@ -81,8 +81,15 @@ export interface PlaybackThumbnailResult {
   byteSize?: number;
 }
 
+export interface PlaybackBootstrapResult {
+  opened: OpenedPlayback;
+  expectedSessionId: string;
+  capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+}
+
 export interface PlaybackPort {
-  open(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  open?(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  bootstrap?(): Promise<PlaybackBootstrapResult>;
   control(input: {
     playbackId: string;
     windowId: string;
@@ -97,6 +104,7 @@ export interface PlaybackPort {
     generation: number;
     expectedSessionId: string;
   }): Promise<{ closed: true }>;
+  closeWindow?(): Promise<void>;
   requestHostAction(input: {
     playbackId: string;
     windowId: string;
@@ -107,6 +115,7 @@ export interface PlaybackPort {
   subscribeEvents(
     key: PlaybackSessionKey,
     listener: (event: PlaybackEventDto) => void,
+    onError?: (error: unknown) => void,
   ): () => void;
   readImage(input: {
     key: PlaybackSessionKey;
@@ -117,6 +126,12 @@ export interface PlaybackPort {
     entryId: string;
     expectedSessionId?: string;
   }): Promise<PlaybackThumbnailResult>;
+  fitWindow?(input: {
+    key: PlaybackSessionKey;
+    width: number;
+    height: number;
+    expectedSessionId: string;
+  }): Promise<{ width: number; height: number }>;
   release?(blobUrl: string): void;
 }
 

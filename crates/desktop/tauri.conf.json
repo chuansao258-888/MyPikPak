@@ -30,8 +30,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: http://mypikpak-wallpaper.localhost mypikpak-wallpaper:; style-src 'self' 'unsafe-inline'",
-      "capabilities": ["login", "workspace"]
+      "csp": "default-src 'self'; img-src 'self' data: http://mypikpak-wallpaper.localhost mypikpak-wallpaper: http://mypikpak-media.localhost mypikpak-media:; style-src 'self' 'unsafe-inline'",
+      "capabilities": ["login", "workspace", "viewer"]
     }
   },
   "bundle": {

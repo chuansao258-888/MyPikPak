@@ -87,6 +87,22 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::window::window_ack_close_request::<tauri::Wry>,
             crate::commands::window::window_confirm_close::<tauri::Wry>,
             crate::commands::window::window_cancel_close::<tauri::Wry>,
+            crate::commands::playback::playback_open::<tauri::Wry>,
+            crate::commands::playback::playback_bootstrap::<tauri::Wry>,
+            crate::commands::playback::playback_control::<tauri::Wry>,
+            crate::commands::playback::playback_read_image::<tauri::Wry>,
+            crate::commands::playback::playback_read_thumbnail::<tauri::Wry>,
+            crate::commands::playback::playback_release_media::<tauri::Wry>,
+            crate::commands::playback::playback_fit_window::<tauri::Wry>,
+            crate::commands::playback::playback_request_host_action::<tauri::Wry>,
+            crate::commands::playback::media_open_default_app::<tauri::Wry>,
+            crate::commands::playback::playback_close::<tauri::Wry>,
+            crate::commands::playback::playback_close_window::<tauri::Wry>,
+            crate::commands::playback::playback_event::<tauri::Wry>,
+            crate::commands::playback::workspace_feedback::<tauri::Wry>,
+            crate::commands::play_history::play_history_list::<tauri::Wry>,
+            crate::commands::play_history::play_history_issue_clear_token::<tauri::Wry>,
+            crate::commands::play_history::play_history_clear::<tauri::Wry>,
         ])
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()

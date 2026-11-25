@@ -6,7 +6,7 @@ import {
 } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/reducer";
-import type { BatchItemResult, DrivePort, DrivePortError } from "../state/types";
+import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError } from "../state/types";
 
 export type BatchKind = "move" | "copy" | "trash" | "star" | "name";
 
@@ -29,6 +29,7 @@ export interface ConfirmState {
 export interface PickerState {
   mode: "move" | "copy";
   ids: string[];
+  entries?: DriveEntry[];
   origin: HTMLElement | null;
 }
 

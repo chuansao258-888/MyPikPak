@@ -6,8 +6,9 @@ const uiRoot = path.resolve(import.meta.dirname);
 
 export default defineConfig(({ mode }) => {
   const formal = mode === "app";
+  const previewRoot = path.resolve(uiRoot, "preview");
   return {
-    root: formal ? uiRoot : path.resolve(uiRoot, "preview"),
+    root: formal ? uiRoot : previewRoot,
     plugins: [react()],
     server: {
       host: "127.0.0.1",
@@ -20,6 +21,17 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: path.resolve(uiRoot, formal ? "dist/app" : "dist/preview"),
       emptyOutDir: true,
+      rollupOptions: {
+        input: formal
+          ? {
+              main: path.resolve(uiRoot, "index.html"),
+              viewer: path.resolve(uiRoot, "viewer.html"),
+            }
+          : {
+              main: path.resolve(previewRoot, "index.html"),
+              viewer: path.resolve(previewRoot, "viewer.html"),
+            },
+      },
     },
   };
 });

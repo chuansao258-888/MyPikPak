@@ -19,6 +19,7 @@ use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
     cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
     drive::{DriveScenario, FakeDrive},
+    playback::{FakePlayback, PlaybackScenario},
     search::{FakeSearchSource, SearchScenario},
     settings::{
         FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
@@ -204,8 +205,34 @@ pub(super) fn development_state<R: Runtime>(
     }
     let pref_store = stored
         .as_ref()
-        .map(|(_, _, _, prefs)| prefs.clone())
+        .map(|(_, _, _, prefs, _)| prefs.clone())
         .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+    let history_store = stored.as_ref().map(|(_, _, _, _, history)| history.clone());
+    let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
+        crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
+    );
+    let playback_assembly = if scenario.starts_with("playback-") {
+        let playback_scenario = match scenario.as_str() {
+            "playback-image-fail" => PlaybackScenario::ImageLoadFailOnce,
+            "playback-single-item" => PlaybackScenario::ImageSingleItem,
+            "playback-resume" => PlaybackScenario::ResumeAvailable,
+            "playback-history-both" => PlaybackScenario::HistorySeededBothStatuses,
+            _ => PlaybackScenario::ImageOk,
+        };
+        let fake_playback = Arc::new(FakePlayback::new(playback_scenario));
+        super::playback::PlaybackAssembly {
+            remote: Some(fake_playback.clone()),
+            film_source: Some(fake_playback.clone()),
+            controller: Some(fake_playback.clone()),
+            media_content: Some(fake_playback.clone()),
+            history_store,
+            opener: Some(fake_playback),
+            host_sink: None,
+            viewer_windows: Some(viewer_windows),
+        }
+    } else {
+        super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))
+    };
     let state = AppState::with_all_services(
         instance,
         Some(auth),
@@ -214,42 +241,45 @@ pub(super) fn development_state<R: Runtime>(
         Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
         TransferAssembly {
             remote: Some(fake),
-            store: stored.as_ref().map(|(store, _, _, _)| store.clone()),
-            ledger: stored.as_ref().map(|(_, ledger, _, _)| ledger.clone()),
+            store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger, _, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
             default_directory,
         },
-        Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
-        Some(token_source),
-        Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
-        uploads,
-        Some(Arc::new(FakeCloud::new(cloud_scenario))),
-        Some(Arc::new(FakeArchive::new(archive_scenario))),
-        SearchAssembly {
-            source: Some(Arc::new(FakeSearchSource::new(
-                search_scenario,
-                Some(search_clock.clone()),
-            ))),
-            store: stored.map(|(_, _, search, _)| search),
-            // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
-            // 装配也不注入 remote，普通搜索始终走本地已激活代。
-            remote: None,
-            clock: search_clock,
+        super::assembly::ServiceAssemblies {
+            trash: Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
+            token_source: Some(token_source),
+            share: Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
+            uploads,
+            cloud: Some(Arc::new(FakeCloud::new(cloud_scenario))),
+            archive: Some(Arc::new(FakeArchive::new(archive_scenario))),
+            search: SearchAssembly {
+                source: Some(Arc::new(FakeSearchSource::new(
+                    search_scenario,
+                    Some(search_clock.clone()),
+                ))),
+                store: stored.map(|(_, _, search, _, _)| search),
+                // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
+                // 装配也不注入 remote，普通搜索始终走本地已激活代。
+                remote: None,
+                clock: search_clock,
+            },
+            settings: SettingsAssembly {
+                store: pref_store,
+                secrets: Some(Arc::new(InMemorySecretStore::default())),
+                login_item: Some(login_item),
+                notifications: Some(Arc::new(FakeNotificationPort::default())),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: Some(proxy_tester),
+                proxy_consumer: Some(proxy_consumer),
+                update_feed: Some(update_feed),
+            },
+            wallpaper_store: Some(wallpaper_store),
+            account_remote: Some(account_remote),
+            playback: playback_assembly,
         },
-        SettingsAssembly {
-            store: pref_store,
-            secrets: Some(Arc::new(InMemorySecretStore::default())),
-            login_item: Some(login_item),
-            notifications: Some(Arc::new(FakeNotificationPort::default())),
-            wallpaper: Some(wallpaper_store.clone()),
-            proxy_tester: Some(proxy_tester),
-            proxy_consumer: Some(proxy_consumer),
-            update_feed: Some(update_feed),
-        },
-        Some(wallpaper_store),
-        Some(account_remote),
     )?;
     state
         .clipboard_fail_once

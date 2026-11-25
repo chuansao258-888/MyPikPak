@@ -1,0 +1,21 @@
+{
+  "identifier": "viewer",
+  "windows": [
+    "viewer",
+    "viewer-*"
+  ],
+  "permissions": [
+    "allow-playback-bootstrap",
+    "allow-playback-control",
+    "allow-playback-read-image",
+    "allow-playback-read-thumbnail",
+    "allow-playback-release-media",
+    "allow-playback-fit-window",
+    "allow-playback-request-host-action",
+    "allow-playback-close",
+    "allow-playback-close-window",
+    "allow-playback-event",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

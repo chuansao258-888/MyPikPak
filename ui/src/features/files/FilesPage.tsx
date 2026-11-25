@@ -63,6 +63,9 @@ export interface FilesPageProps {
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
+  onHostActionConsumed?: () => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
   tarTasks?: TarTaskSnapshot[];
@@ -80,7 +83,8 @@ export function FilesPage({
   sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged, onDirectoryKeyChange,
-  onDownload, onShare, onOpenArchive, navigateRequest, onNavigateConsumed,
+  onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
+  navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, onOpenFolderOutsideFacet,
 }: FilesPageProps) {
@@ -108,7 +112,7 @@ export function FilesPage({
 
   const nav = useFilesNavigation({
     sessionId, state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef,
-    pageRef: page, updateFiles, navigateRequest, onNavigateConsumed, onOpenFolderOutsideFacet, onOpenArchive,
+    pageRef: page, updateFiles, navigateRequest, onNavigateConsumed, onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
@@ -126,6 +130,25 @@ export function FilesPage({
     sessionId, stateRef, mountedRef, tarTasks, createTarPack, getTarStatus,
     onTarStatusResolved, handleWriteError: batchOps.handleWriteError,
   });
+
+  const lastHostToken = useRef(0);
+  useEffect(() => {
+    if (!hostActionRequest || hostActionRequest.token === lastHostToken.current) return;
+    lastHostToken.current = hostActionRequest.token;
+    const { action, entry } = hostActionRequest;
+    if (action === "details" && page.current) {
+      nav.requestDetails(entry.id, page.current);
+    } else if (action === "rename") {
+      nameDlg.openNameDialog("rename", entry, null);
+    } else if (action === "move" || action === "copy") {
+      batchOps.openPickerForEntries(action, [entry], null);
+    } else if (action === "trash") {
+      batchOps.openTrashConfirmForEntries([entry], null);
+    } else if (action === "star") {
+      batchOps.runStarForEntries([entry]);
+    }
+    onHostActionConsumed?.();
+  }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps]);
 
   const collectionItems = useMemo(() => {
     const currentTime = now();
@@ -240,7 +263,7 @@ export function FilesPage({
             top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
-          {openContext.entry.kind === "folder" && singleContextEntry ? (
+          {(openContext.entry.kind === "folder" || (openContext.entry.kind === "file" && openContext.entry.category === "image" && onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               nav.setContext(null); nav.focusAfterNavigation.current = true; nav.handleOpenEntry(openContext.entry);
             }}>打开</button>

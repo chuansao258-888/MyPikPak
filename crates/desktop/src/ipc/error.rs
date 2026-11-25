@@ -143,6 +143,37 @@ impl IpcError {
         }
     }
 
+    pub fn window_failed() -> Self {
+        Self {
+            code: "window_failed",
+            message_key: "playback.window_failed",
+            retry: RetryPolicy::Manual,
+            operation_id: Some("playback_open".into()),
+        }
+    }
+
+    pub fn too_many_viewers() -> Self {
+        Self {
+            code: "too_many_viewers",
+            message_key: "playback.too_many_viewers",
+            retry: RetryPolicy::None,
+            operation_id: Some("playback_open".into()),
+        }
+    }
+
+    pub fn playback(error: DomainError, operation: &'static str) -> Self {
+        let mut mapped = Self::from(error);
+        mapped.operation_id = Some(operation.into());
+        if error == DomainError::DriveNotFound {
+            mapped.code = "media_unavailable";
+            mapped.message_key = "playback.media_unavailable";
+            mapped.retry = RetryPolicy::None;
+        } else if error == DomainError::ConfirmationInvalidated {
+            mapped.message_key = "play_history.confirmation_invalidated";
+        }
+        mapped
+    }
+
     pub fn unknown(
         operation: &'static str,
         receipt: Option<String>,
@@ -268,6 +299,7 @@ impl From<DomainError> for IpcError {
             DomainError::SearchCursorExpired => {
                 ("search_cursor_expired", "search.cursor_expired", None)
             }
+            DomainError::NoDefaultApp => ("no_default_app", "playback.no_default_app", None),
         };
         Self {
             code,

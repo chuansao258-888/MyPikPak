@@ -191,9 +191,17 @@ export function mapUpdateResult(raw: IpcUpdateCheckResult, currentVersion: strin
   }
 }
 
+const HIDDEN_PREFERENCE_KEYS: readonly IpcPreferenceKey[] = [
+  "history.view_mode",
+  "history.filter",
+];
+
 export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
   const byKey = new Map<IpcPreferenceKey, IpcPreferenceValueDto>();
   for (const entry of dto.entries) {
+    if ((HIDDEN_PREFERENCE_KEYS as readonly string[]).includes(entry.key)) {
+      continue;
+    }
     byKey.set(entry.key, entry.value);
   }
   for (const req of REQUIRED_KEYS) {
@@ -254,7 +262,7 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
 
   return {
     categories,
-    recoveredKeys: dto.recoveredKeys.filter((k): k is PreferenceKey => REQUIRED_KEYS.includes(k)),
+    recoveredKeys: dto.recoveredKeys.filter((k): k is PreferenceKey => (REQUIRED_KEYS as readonly string[]).includes(k)),
     summary: {
       values,
       appVersion: dto.summary.version,

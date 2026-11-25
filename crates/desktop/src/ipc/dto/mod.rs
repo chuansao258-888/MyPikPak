@@ -4,6 +4,8 @@ pub mod capability;
 pub mod cloud;
 pub mod common;
 pub mod drive;
+pub mod play_history;
+pub mod playback;
 pub mod search;
 pub mod session;
 pub mod settings;
@@ -41,6 +43,20 @@ pub use drive::{
     DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto, DriveGetInputDto, DriveListFacetInputDto,
     DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
     DriveSetStarredInputDto, RenameResultDto,
+};
+pub use play_history::{
+    HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto, PlayHistoryClearTokenDto,
+    PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto, PlayHistoryListResultDto,
+};
+pub use playback::{
+    HostActionRouteDto, MediaHandleUrlDto, MediaOpenDefaultAppInputDto,
+    MediaOpenDefaultAppResultDto, OpenedPlaybackDto, PlaybackBootstrapResultDto,
+    PlaybackCloseResultDto, PlaybackControlActionDto, PlaybackControlInputDto, PlaybackEventDto,
+    PlaybackFitWindowInputDto, PlaybackFitWindowResultDto, PlaybackHostActionInputDto,
+    PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackReadThumbnailInputDto,
+    PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto, PlaybackSessionKeyInputDto,
+    PlaybackStateDto, WorkspaceFeedbackDto, WorkspaceFeedbackKindDto,
+    WorkspaceFeedbackSubscribeInputDto,
 };
 pub use search::{
     SearchCoverageDto, SearchHistoryRemoveInputDto, SearchHitDto, SearchIndexStatusDto,

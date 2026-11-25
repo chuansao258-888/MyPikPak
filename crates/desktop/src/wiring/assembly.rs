@@ -51,6 +51,20 @@ const CATALOG: &str = include_str!("../../../../specs/providers/pikpak/catalog.j
 /// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
 const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 
+pub(super) struct ServiceAssemblies {
+    pub(super) trash: Option<Arc<dyn TrashRemote>>,
+    pub(super) token_source: Option<TokenSource>,
+    pub(super) share: Option<Arc<dyn ShareRemote>>,
+    pub(super) uploads: Option<DesktopUploads>,
+    pub(super) cloud: Option<Arc<dyn CloudRemote>>,
+    pub(super) archive: Option<Arc<dyn ArchiveRemote>>,
+    pub(super) search: SearchAssembly,
+    pub(super) settings: SettingsAssembly,
+    pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+    pub(super) account_remote: Option<Arc<dyn AccountRemote>>,
+    pub(super) playback: super::playback::PlaybackAssembly,
+}
+
 impl AppState {
     pub fn with_share(
         store: Arc<dyn CredentialStore>,
@@ -260,81 +274,31 @@ impl AppState {
             login_enabled,
             drive,
             transfers,
-            trash,
-            token_source,
-            share,
-            uploads,
-            cloud,
-            archive,
-            search,
-            SettingsAssembly {
-                store: Arc::new(InMemoryPreferenceStore::default()),
-                secrets: None,
-                login_item: None,
-                notifications: Some(Arc::new(WindowsNotificationPort::new())),
-                wallpaper: None,
-                proxy_tester: None,
-                proxy_consumer: None,
-                update_feed: None,
+            ServiceAssemblies {
+                trash,
+                token_source,
+                share,
+                uploads,
+                cloud,
+                archive,
+                search,
+                settings: SettingsAssembly {
+                    store: Arc::new(InMemoryPreferenceStore::default()),
+                    secrets: None,
+                    login_item: None,
+                    notifications: Some(Arc::new(WindowsNotificationPort::new())),
+                    wallpaper: None,
+                    proxy_tester: None,
+                    proxy_consumer: None,
+                    update_feed: None,
+                },
+                wallpaper_store: None,
+                account_remote: None,
+                playback: super::playback::PlaybackAssembly::disabled(None, None),
             },
-            None,
-            None,
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_settings_services(
-        instance: String,
-        store: Arc<dyn CredentialStore>,
-        search: SearchAssembly,
-        settings: SettingsAssembly,
-        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
-        account_remote: Option<Arc<dyn AccountRemote>>,
-    ) -> Result<Self, CatalogError> {
-        Self::with_settings_and_default_directory(
-            instance,
-            store,
-            search,
-            settings,
-            wallpaper_store,
-            account_remote,
-            None,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_settings_and_default_directory(
-        instance: String,
-        store: Arc<dyn CredentialStore>,
-        search: SearchAssembly,
-        settings: SettingsAssembly,
-        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
-        account_remote: Option<Arc<dyn AccountRemote>>,
-        default_directory: Option<(std::path::PathBuf, String)>,
-    ) -> Result<Self, CatalogError> {
-        let mut transfers = TransferAssembly::disabled();
-        transfers.default_directory = default_directory;
-        Self::with_all_services(
-            instance,
-            Some(Arc::new(FakeAuth::default())),
-            store,
-            true,
-            None,
-            transfers,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            search,
-            settings,
-            wallpaper_store,
-            account_remote,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn with_all_services(
         instance: String,
         remote: Option<Arc<dyn AuthRemote>>,
@@ -342,17 +306,23 @@ impl AppState {
         login_enabled: bool,
         drive: Option<Arc<dyn DriveRemote>>,
         transfers: TransferAssembly,
-        trash: Option<Arc<dyn TrashRemote>>,
-        token_source: Option<TokenSource>,
-        share: Option<Arc<dyn ShareRemote>>,
-        uploads: Option<DesktopUploads>,
-        cloud: Option<Arc<dyn CloudRemote>>,
-        archive: Option<Arc<dyn ArchiveRemote>>,
-        search: SearchAssembly,
-        settings_assembly: SettingsAssembly,
-        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
-        account_remote: Option<Arc<dyn AccountRemote>>,
+        services: ServiceAssemblies,
     ) -> Result<Self, CatalogError> {
+        let ServiceAssemblies {
+            trash,
+            token_source,
+            share,
+            uploads,
+            cloud,
+            archive,
+            search,
+            settings: settings_assembly,
+            wallpaper_store,
+            account_remote,
+            mut playback,
+        } = services;
+        let viewer_windows =
+            super::playback::default_viewer_windows(playback.viewer_windows.take());
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
             wired.push((LOGIN_OPERATION, AdapterKind::Fake));
@@ -423,6 +393,12 @@ impl AppState {
         if account_remote.is_some() {
             wired.push((SUMMARY_OPERATION, AdapterKind::Fake));
         }
+        if playback.remote.is_some() {
+            wired.push((
+                mypikpak_core::playback::STREAM_RESOLVE_OPERATION,
+                AdapterKind::Fake,
+            ));
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -487,7 +463,13 @@ impl AppState {
             session.clone(),
             drive_service.clone(),
             trash,
+            token_source.clone(),
+        );
+        let (playback, play_history, feedback_hub) = super::playback::build_playback_services(
+            capability.clone(),
+            session.clone(),
             token_source,
+            playback,
         );
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
@@ -530,6 +512,12 @@ impl AppState {
             upload_sources,
             upload_picker: uploads.map(|upload| upload.picker),
             close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),
+            playback,
+            play_history,
+            media_handles: Arc::new(super::media_handles::MediaHandleRegistry::default()),
+            feedback_hub,
+            viewer_windows,
+            viewer_window_seq: Default::default(),
         })
     }
 }

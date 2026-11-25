@@ -379,13 +379,14 @@ impl HostActionSink for TestPorts {
     fn request<'a>(
         &'a self,
         action: &'a ViewerHostAction,
-        entry: &'a EntryId,
+        entry: &'a mypikpak_domain::playback::MediaEntryRef,
         session: &'a SessionKey,
-    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
-        self.host_requests
-            .lock()
-            .unwrap()
-            .push((action.clone(), entry.clone(), session.clone()));
-        Box::pin(async { Ok(()) })
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<bool, DomainError>> {
+        self.host_requests.lock().unwrap().push((
+            action.clone(),
+            entry.entry_id.clone(),
+            session.clone(),
+        ));
+        Box::pin(async { Ok(true) })
     }
 }

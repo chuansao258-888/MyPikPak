@@ -13,6 +13,8 @@ pub struct PlaybackCounters {
     pub release: AtomicUsize,
     pub host_action: AtomicUsize,
     pub default_app: AtomicUsize,
+    pub read_image: AtomicUsize,
+    pub read_thumbnail: AtomicUsize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +29,8 @@ pub struct Counts {
     pub release: usize,
     pub host_action: usize,
     pub default_app: usize,
+    pub read_image: usize,
+    pub read_thumbnail: usize,
 }
 
 impl PlaybackCounters {
@@ -42,6 +46,8 @@ impl PlaybackCounters {
             release: self.release.load(Ordering::Relaxed),
             host_action: self.host_action.load(Ordering::Relaxed),
             default_app: self.default_app.load(Ordering::Relaxed),
+            read_image: self.read_image.load(Ordering::Relaxed),
+            read_thumbnail: self.read_thumbnail.load(Ordering::Relaxed),
         }
     }
 }

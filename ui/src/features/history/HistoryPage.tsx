@@ -22,6 +22,7 @@ const systemNow = () => new Date();
 export interface HistoryPageProps {
   sessionId: string;
   historyPort: HistoryPort;
+  reloadToken?: number;
   now?: () => Date;
   onPlayEntry?: (entry: HistoryEntry) => void;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
@@ -37,6 +38,7 @@ const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
 export function HistoryPage({
   sessionId,
   historyPort,
+  reloadToken = 0,
   now = systemNow,
   onPlayEntry,
   onSessionChanged,
@@ -58,6 +60,7 @@ export function HistoryPage({
   } = useHistory({
     port: historyPort,
     sessionId,
+    reloadToken,
     onSessionChanged,
     onPublishFeedback,
   });

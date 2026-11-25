@@ -1,3 +1,9 @@
+export {
+  evaluatePlaybackEvent,
+  isSamePlaybackKey,
+  keyToken,
+  type EventDisposition,
+} from "./state/sessionHelpers";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
 export {
   imageTransformReducer,
@@ -26,6 +32,7 @@ export type {
   FilmQueue,
   ImageTransformState,
   OpenedPlayback,
+  PlaybackBootstrapResult,
   PlaybackControlAction,
   PlaybackEventDto,
   PlaybackImageResult,

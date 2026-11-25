@@ -2,7 +2,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Instant,
 };
@@ -12,6 +12,7 @@ use mypikpak_core::{
     capability::CapabilityService,
     cloud::CloudService,
     drive::DriveService,
+    playback::{HistoryService, PlaybackService},
     search::SearchService,
     session::SessionService,
     settings::SettingsService,
@@ -22,7 +23,10 @@ use mypikpak_core::{
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 use tauri::Runtime;
 
-use super::{assemblies::UploadPicker, notifications::NotificationBridge, streams::WindowStreams};
+use super::{
+    assemblies::UploadPicker, media_handles::MediaHandleRegistry,
+    notifications::NotificationBridge, playback::WorkspaceFeedbackHub, streams::WindowStreams,
+};
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
     platform::{
@@ -56,6 +60,12 @@ pub struct AppState {
     pub(super) upload_sources: Arc<NativeSources>,
     pub(super) upload_picker: Option<UploadPicker>,
     pub(super) close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
+    pub playback: Arc<PlaybackService>,
+    pub play_history: Arc<HistoryService>,
+    pub media_handles: Arc<MediaHandleRegistry>,
+    pub feedback_hub: Arc<WorkspaceFeedbackHub>,
+    pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
+    pub viewer_window_seq: AtomicU64,
 }
 
 impl AppState {

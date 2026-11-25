@@ -310,6 +310,8 @@ async fn call_counters_are_exact() {
             release: 1,
             host_action: 0,
             default_app: 0,
+            read_image: 0,
+            read_thumbnail: 0,
         }
     );
 }

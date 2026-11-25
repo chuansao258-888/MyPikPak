@@ -1,0 +1,176 @@
+use std::sync::Arc;
+
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{EntryId, SessionKey},
+};
+
+use super::{
+    PlaybackService, STREAM_RESOLVE_OPERATION,
+    ports::{BootstrappedPlayback, IMAGE_MAX_BYTES, MediaBytes, THUMB_MAX_BYTES},
+    session::{DomainErrorKind, SessionRecord},
+};
+
+impl PlaybackService {
+    /// Returns the active session snapshot and owning login session id for
+    /// `window` (M8-R39). Fails with `SessionChanged` if the login session
+    /// changed after open, or `StaleSession` if the window has no live session.
+    pub fn bootstrap(&self, window: &str) -> Result<BootstrappedPlayback, DomainError> {
+        if window.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let Some(record) = self.slot(window) else {
+            return Err(DomainError::StaleSession);
+        };
+        if let Err(kind) = self.still_owned(&record) {
+            return Err(match kind {
+                DomainErrorKind::Closed => DomainError::StaleSession,
+                DomainErrorKind::Changed => DomainError::SessionChanged,
+            });
+        }
+        let mut opened = Self::snapshot(&record);
+        opened.resume_from_ms = record.resume_from_ms();
+        Ok(BootstrappedPlayback {
+            opened,
+            expected_session_id: record.login_session.clone(),
+        })
+    }
+
+    /// Synchronous triple + login-session check (used after inserting media handles
+    /// and before fitting viewer windows).
+    pub fn verify_session_active(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<(), DomainError> {
+        let (account, _) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        if !record.holds(key) || !Self::owns(&record, &account) {
+            return Err(DomainError::StaleSession);
+        }
+        Ok(())
+    }
+
+    /// Reads the current image bytes for the owning viewer session, fenced
+    /// before and after the content port await (M8-R32).
+    pub async fn read_image(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<MediaBytes, DomainError> {
+        let (account, epoch, record, entry_id) =
+            self.fence_media_read(key, expected_session_id, None)?;
+        let content = self
+            .media_content
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let media = content.image(&account, &entry_id).await?;
+        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
+        validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        Ok(media)
+    }
+
+    /// Reads a thumbnail for an entry inside the current session's film queue,
+    /// fenced before and after the content port await (M8-R32).
+    pub async fn read_thumbnail(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        entry_id: &EntryId,
+    ) -> Result<MediaBytes, DomainError> {
+        if entry_id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (account, epoch, record, _) =
+            self.fence_media_read(key, expected_session_id, Some(entry_id))?;
+        let content = self
+            .media_content
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let media = content.thumbnail(&account, entry_id).await?;
+        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
+        validate_media_bytes(&media, THUMB_MAX_BYTES)?;
+        Ok(media)
+    }
+
+    fn fence_media_read(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        thumb_entry: Option<&EntryId>,
+    ) -> Result<(String, u64, Arc<SessionRecord>, EntryId), DomainError> {
+        self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
+        let (account, epoch) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        if !record.holds(key) || !Self::owns(&record, &account) {
+            return Err(DomainError::StaleSession);
+        }
+        if let Some(entry_id) = thumb_entry {
+            let in_queue = record
+                .current_film()
+                .items
+                .iter()
+                .any(|item| item.entry_id == *entry_id);
+            if !in_queue {
+                return Err(DomainError::InvalidInput);
+            }
+        }
+        let current_entry = record.current_entry().entry_id;
+        Ok((account, epoch, record, current_entry))
+    }
+
+    fn verify_media_read_after(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        account: &str,
+        epoch: u64,
+        record: &Arc<SessionRecord>,
+    ) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, committed| {
+                if committed == account {
+                    Ok(())
+                } else {
+                    Err(DomainError::SessionChanged)
+                }
+            })?;
+        let Some(current) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        if !Arc::ptr_eq(record, &current) || !record.holds(key) || !Self::owns(record, account) {
+            return Err(DomainError::StaleSession);
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn validate_media_bytes(
+    media: &MediaBytes,
+    max_bytes: usize,
+) -> Result<(), DomainError> {
+    if media.bytes.is_empty() || media.bytes.len() > max_bytes {
+        return Err(DomainError::InvalidInput);
+    }
+    let valid_magic = match media.mime.as_str() {
+        "image/png" => media.bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => media.bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/webp" => {
+            media.bytes.len() >= 12
+                && &media.bytes[0..4] == b"RIFF"
+                && &media.bytes[8..12] == b"WEBP"
+        }
+        "image/gif" => media.bytes.starts_with(b"GIF87a") || media.bytes.starts_with(b"GIF89a"),
+        "image/bmp" => media.bytes.starts_with(b"BM"),
+        _ => false,
+    };
+    if valid_magic {
+        Ok(())
+    } else {
+        Err(DomainError::InvalidInput)
+    }
+}

@@ -83,6 +83,22 @@ export const commands = {
 	windowAckCloseRequest: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_ack_close_request", { input }, options),
 	windowConfirmClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_confirm_close", { input }, options),
 	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
+	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
+	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
+	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
+	playbackReadImage: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_image", { input }, options),
+	playbackReadThumbnail: (input: PlaybackReadThumbnailInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_thumbnail", { input }, options),
+	playbackReleaseMedia: (input: PlaybackReleaseMediaInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackReleaseMediaResultDto>("playback_release_media", { input }, options),
+	playbackFitWindow: (input: PlaybackFitWindowInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackFitWindowResultDto>("playback_fit_window", { input }, options),
+	playbackRequestHostAction: (input: PlaybackHostActionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackHostActionResultDto>("playback_request_host_action", { input }, options),
+	mediaOpenDefaultApp: (input: MediaOpenDefaultAppInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaOpenDefaultAppResultDto>("media_open_default_app", { input }, options),
+	playbackClose: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close", { input }, options),
+	playbackCloseWindow: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close_window", undefined, options),
+	playbackEvent: (input: PlaybackSessionKeyInputDto, onEvent: Channel<PlaybackEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_event", { input, onEvent }, options),
+	workspaceFeedback: (input: WorkspaceFeedbackSubscribeInputDto, onEvent: Channel<WorkspaceFeedbackDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_feedback", { input, onEvent }, options),
+	playHistoryList: (input: PlayHistoryListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto>("play_history_list", { input }, options),
+	playHistoryIssueClearToken: (input: PlayHistoryIssueClearTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearTokenDto>("play_history_issue_clear_token", { input }, options),
+	playHistoryClear: (input: PlayHistoryClearInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto>("play_history_clear", { input }, options),
 };
 
 /* Types */
@@ -825,6 +841,8 @@ export type EnqueueResultDto_Serialize = {
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
 
+export type EntryId = string;
+
 export type EntryKind = "folder" | "file";
 
 export type EvidenceLevel = "PUBLIC_DOC" | "SOURCE_CANDIDATE" | "FIXTURE_TESTED" | "LIVE_OBSERVED" | "LIVE_REPRODUCED";
@@ -849,12 +867,46 @@ export type FailedFileDeleteDto = {
 	code: string,
 };
 
+export type FilmQueue = FilmQueue_Serialize | FilmQueue_Deserialize;
+
+export type FilmQueue_Deserialize = {
+	items: MediaEntryRef_Deserialize[],
+	index: number,
+	total: number,
+	truncated: boolean,
+};
+
+export type FilmQueue_Serialize = {
+	items: MediaEntryRef_Serialize[],
+	index: number,
+	total: number,
+	truncated: boolean,
+};
+
 export type FilterCategory = "all" | "folder" | "video" | "file";
 
 export type FolderStatsDto = {
 	folderCount: number,
 	fileCount: number,
 };
+
+export type HistoryClearScope = { entry: EntryId } | "all";
+
+export type HistoryEntryDto = {
+	entryId: string,
+	entryName: string,
+	category: MediaCategory,
+	positionMs: number,
+	durationMs: number,
+	status: HistoryStatus,
+	updatedAt: number,
+};
+
+export type HistoryFilter = "all" | "resumable" | "unavailable";
+
+export type HistoryStatus = "resumable" | "unavailable";
+
+export type HostActionRouteDto = "viewer" | "workspace";
 
 export type IpcError = IpcError_Serialize | IpcError_Deserialize;
 
@@ -916,11 +968,70 @@ export type LogoutFailureDto_Serialize = {
 	revision: number,
 };
 
+export type MediaCategory = "video" | "image" | "audio";
+
+export type MediaEntryRef = MediaEntryRef_Serialize | MediaEntryRef_Deserialize;
+
+export type MediaEntryRef_Deserialize = {
+	entryId: EntryId,
+	entryName: string,
+	category: MediaCategory,
+	parentId?: EntryId | null,
+};
+
+export type MediaEntryRef_Serialize = {
+	entryId: EntryId,
+	entryName: string,
+	category: MediaCategory,
+	parentId: EntryId | null,
+};
+
+export type MediaHandleUrlDto = {
+	url: string,
+};
+
+export type MediaOpenDefaultAppInputDto = {
+	entryId: string,
+	expectedSessionId: string,
+};
+
+export type MediaOpenDefaultAppResultDto = {
+	opened: boolean,
+};
+
+export type MediaVariant = {
+	variantId: string,
+	label: VariantLabel,
+	selectable: boolean,
+};
+
 export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M8";
 
 export type MutationOutcome = "succeeded" | "failed" | "unknown";
 
 export type NotificationPermission = "granted" | "denied" | "unknown";
+
+export type OpenedPlaybackDto = OpenedPlaybackDto_Serialize | OpenedPlaybackDto_Deserialize;
+
+export type OpenedPlaybackDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	state: PlaybackStateDto_Deserialize,
+	film: FilmQueue_Deserialize,
+	variants: MediaVariant[],
+	resumeFromMs?: number | null,
+};
+
+export type OpenedPlaybackDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	state: PlaybackStateDto_Serialize,
+	film: FilmQueue_Serialize,
+	variants: MediaVariant[],
+	resumeFromMs?: number,
+};
 
 export type OperationId = string;
 
@@ -953,7 +1064,168 @@ export type PickWallpaperResultDto_Serialize = {
 	previewUrl?: string,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy";
+export type PlayHistoryClearInputDto = {
+	scope: HistoryClearScope,
+	token: string,
+	expectedSessionId: string,
+};
+
+export type PlayHistoryClearResultDto = {
+	entries: HistoryEntryDto[],
+	historyClearEpoch: number,
+};
+
+export type PlayHistoryClearTokenDto = {
+	token: string,
+	scope: HistoryClearScope,
+	affectedCount: number,
+};
+
+export type PlayHistoryIssueClearTokenInputDto = {
+	scope: HistoryClearScope,
+	expectedSessionId: string,
+};
+
+export type PlayHistoryListInputDto = {
+	filter: HistoryFilter,
+	expectedSessionId: string,
+};
+
+export type PlayHistoryListResultDto = {
+	entries: HistoryEntryDto[],
+};
+
+export type PlaybackBootstrapResultDto = PlaybackBootstrapResultDto_Serialize | PlaybackBootstrapResultDto_Deserialize;
+
+export type PlaybackBootstrapResultDto_Deserialize = {
+	opened: OpenedPlaybackDto_Deserialize,
+	expectedSessionId: string,
+	hostActions: ViewerHostActionNameDto[],
+};
+
+export type PlaybackBootstrapResultDto_Serialize = {
+	opened: OpenedPlaybackDto_Serialize,
+	expectedSessionId: string,
+	hostActions: ViewerHostActionNameDto[],
+};
+
+export type PlaybackCloseResultDto = {
+	closed: boolean,
+};
+
+export type PlaybackControlActionDto = { kind: "play" } | { kind: "pause" } | { kind: "toggle" } | { kind: "step_prev" } | { kind: "step_next" } | { kind: "select"; entryId: string };
+
+export type PlaybackControlInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	action: PlaybackControlActionDto,
+	expectedSessionId: string,
+};
+
+export type PlaybackEventDto = PlaybackEventDto_Serialize | PlaybackEventDto_Deserialize;
+
+export type PlaybackEventDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	kind: PlaybackEventKind,
+	state?: PlaybackStateDto_Deserialize | null,
+	positionMs?: number | null,
+};
+
+export type PlaybackEventDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	kind: PlaybackEventKind,
+	state?: PlaybackStateDto_Serialize,
+	positionMs?: number,
+};
+
+export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | 
+/**  M8-R26: the keep-long-edge toggle reaches the viewer with its value. */
+{ keepLongEdge: {
+	keep: boolean,
+} };
+
+export type PlaybackFailure = "linkExpired" | "qualityFallback" | "mediaUnavailable";
+
+export type PlaybackFitWindowInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	width: number,
+	height: number,
+	expectedSessionId: string,
+};
+
+export type PlaybackFitWindowResultDto = {
+	width: number,
+	height: number,
+};
+
+export type PlaybackHostActionInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	action: ViewerHostAction,
+	expectedSessionId: string,
+};
+
+export type PlaybackHostActionResultDto = {
+	accepted: boolean,
+	route: HostActionRouteDto,
+};
+
+export type PlaybackOpenInputDto = {
+	entryId: string,
+	expectedSessionId: string,
+};
+
+export type PlaybackPhase = "loading" | "playing" | "paused" | "buffering" | "reconnecting" | "ended" | { failed: PlaybackFailure };
+
+export type PlaybackReadThumbnailInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	entryId: string,
+	expectedSessionId: string,
+};
+
+export type PlaybackReleaseMediaInputDto = {
+	url: string,
+	expectedSessionId: string,
+};
+
+export type PlaybackReleaseMediaResultDto = {
+	released: boolean,
+};
+
+export type PlaybackSessionKeyInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+};
+
+export type PlaybackStateDto = PlaybackStateDto_Serialize | PlaybackStateDto_Deserialize;
+
+export type PlaybackStateDto_Deserialize = {
+	phase: PlaybackPhase,
+	positionMs: number,
+	durationMs: number,
+	variantId?: string | null,
+};
+
+export type PlaybackStateDto_Serialize = {
+	phase: PlaybackPhase,
+	positionMs: number,
+	durationMs: number,
+	variantId: string | null,
+};
+
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 
@@ -1959,10 +2231,54 @@ export type UploadReconcileResultDto_Serialize = {
 	outcome: UploadReconcileOutcomeDto,
 };
 
+export type VariantLabel = "原画" | "720p" | "480p";
+
+export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | { keepLongEdge: boolean };
+
+export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "keepLongEdge";
+
 export type WallpaperSelection = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string };
 
 export type WallpaperSelectionDto = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string; previewUrl: string };
 
 export type WindowCloseRequestInput = {
 	generation: number,
+};
+
+export type WorkspaceFeedbackDto = WorkspaceFeedbackDto_Serialize | WorkspaceFeedbackDto_Deserialize;
+
+export type WorkspaceFeedbackDto_Deserialize = {
+	playbackId?: string | null,
+	viewerWindowId?: string | null,
+	workspaceWindowId: string,
+	generation?: number | null,
+	expectedSessionId: string,
+	kind: WorkspaceFeedbackKindDto,
+	action?: ViewerHostAction | null,
+	entryId?: string | null,
+	entryName?: string | null,
+	outcomeCode?: string | null,
+	messageKey?: string | null,
+	affectedCount?: number | null,
+};
+
+export type WorkspaceFeedbackDto_Serialize = {
+	playbackId?: string,
+	viewerWindowId?: string,
+	workspaceWindowId: string,
+	generation?: number,
+	expectedSessionId: string,
+	kind: WorkspaceFeedbackKindDto,
+	action?: ViewerHostAction,
+	entryId?: string,
+	entryName?: string,
+	outcomeCode?: string,
+	messageKey?: string,
+	affectedCount?: number,
+};
+
+export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_result" | "default_app_opened";
+
+export type WorkspaceFeedbackSubscribeInputDto = {
+	expectedSessionId: string,
 };

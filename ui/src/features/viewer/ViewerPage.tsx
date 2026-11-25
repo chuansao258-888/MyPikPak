@@ -2,15 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { Icon } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
+import { ViewerClosedCard } from "./components/ViewerClosedCard";
 import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
 import { useViewerSession } from "./hooks/useViewerSession";
 import { getEffectiveScale } from "./state/transform";
-import type { PlaybackPort, ViewerHostAction } from "./state/types";
+import type { OpenedPlayback, PlaybackPort, ViewerHostAction } from "./state/types";
 
 export interface ViewerPageProps {
   port: PlaybackPort;
   entryId: string;
   sessionId: string;
+  initialOpened?: OpenedPlayback;
   portrait?: boolean;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
   onClose?: () => void;
@@ -21,6 +23,7 @@ export function ViewerPage({
   port,
   entryId,
   sessionId,
+  initialOpened,
   portrait = false,
   capabilities,
   onClose,
@@ -36,6 +39,7 @@ export function ViewerPage({
     keepLongEdge,
     actionNotice,
     setActionNotice,
+    sessionClosedCode,
     transform,
     dispatchTransform,
     stepPrev,
@@ -45,7 +49,7 @@ export function ViewerPage({
     dismissBoundary,
     closeViewer,
     triggerHostAction,
-  } = useViewerSession({ port, entryId, sessionId, onClose, onSessionChanged });
+  } = useViewerSession({ port, entryId, sessionId, initialOpened, onClose, onSessionChanged });
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
@@ -216,6 +220,9 @@ export function ViewerPage({
   const effectiveScale = getEffectiveScale(transform, dims);
   const zoomPercent = Math.round(effectiveScale * 100);
   const zoomText = hasReadyImage ? zhCN.viewer.zoomPercent(zoomPercent) : "—";
+  if (sessionClosedCode) {
+    return <ViewerClosedCard onClose={() => void closeViewer()} />;
+  }
   const imageStyle = image
     ? {
         width: `${image.width}px`,

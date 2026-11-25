@@ -1,0 +1,145 @@
+import type {
+  HistoryClearScope,
+  HistoryEntry,
+  HistoryFilter,
+  HistoryPort,
+  HistoryViewMode,
+  HistoryViewPreference,
+} from "../features/history";
+import { callIpc } from "./client";
+import {
+  commands,
+  type CapabilitySnapshotDto,
+  type HistoryClearScope as IpcHistoryClearScope,
+  type HistoryEntryDto,
+} from "./generated/bindings";
+
+export const HISTORY_VIEW_MODE_KEY = "history.view_mode" as const;
+export const HISTORY_FILTER_KEY = "history.filter" as const;
+
+function mapHistoryEntry(dto: HistoryEntryDto): HistoryEntry {
+  return {
+    entryId: dto.entryId,
+    name: dto.entryName,
+    category: dto.category,
+    status: dto.status,
+    updatedAt: new Date(dto.updatedAt).toISOString(),
+    positionMs: dto.positionMs,
+    durationMs: dto.durationMs,
+  };
+}
+
+function mapScopeToIpc(scope: HistoryClearScope): IpcHistoryClearScope {
+  return scope.kind === "all" ? "all" : { entry: scope.entryId };
+}
+
+function mapScopeFromIpc(scope: IpcHistoryClearScope): HistoryClearScope {
+  return scope === "all" ? { kind: "all" } : { kind: "item", entryId: scope.entry };
+}
+
+function parseViewMode(raw: unknown): HistoryViewMode {
+  return raw === "grid" ? "grid" : "list";
+}
+
+function parseFilter(raw: unknown): HistoryFilter {
+  if (raw === "resumable" || raw === "unavailable") return raw;
+  return "all";
+}
+
+export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
+  historyPort?: HistoryPort;
+} {
+  const canOpenMedia = capabilities.operations.some(
+    (op) => op.operationId === "media.stream.resolve" && op.enabled,
+  );
+  if (!canOpenMedia) {
+    return {};
+  }
+
+  let lastView: HistoryViewPreference | null = null;
+
+  const historyPort: HistoryPort = {
+    async list({ filter, expectedSessionId }) {
+      const res = await callIpc(() =>
+        commands.playHistoryList({ filter, expectedSessionId }),
+      );
+      return {
+        entries: res.entries.map(mapHistoryEntry),
+      };
+    },
+    async issueClearToken({ scope, expectedSessionId }) {
+      const res = await callIpc(() =>
+        commands.playHistoryIssueClearToken({
+          scope: mapScopeToIpc(scope),
+          expectedSessionId,
+        }),
+      );
+      return {
+        token: res.token,
+        affectedCount: res.affectedCount,
+        scope: mapScopeFromIpc(res.scope),
+      };
+    },
+    async clear({ scope, token, expectedSessionId }) {
+      const res = await callIpc(() =>
+        commands.playHistoryClear({
+          scope: mapScopeToIpc(scope),
+          token,
+          expectedSessionId,
+        }),
+      );
+      return {
+        entries: res.entries.map(mapHistoryEntry),
+        historyClearEpoch: res.historyClearEpoch,
+      };
+    },
+    async getView({ expectedSessionId }): Promise<HistoryViewPreference> {
+      const snapshot = await callIpc(() =>
+        commands.settingsGet({ expectedSessionId }),
+      );
+      const modeEntry = snapshot.entries.find((e) => e.key === HISTORY_VIEW_MODE_KEY);
+      const filterEntry = snapshot.entries.find((e) => e.key === HISTORY_FILTER_KEY);
+      const nextView: HistoryViewPreference = {
+        viewMode: parseViewMode(
+          modeEntry?.value.kind === "text" ? modeEntry.value.value : undefined,
+        ),
+        filter: parseFilter(
+          filterEntry?.value.kind === "text" ? filterEntry.value.value : undefined,
+        ),
+      };
+      lastView = nextView;
+      return nextView;
+    },
+    async setView({ viewMode, filter, expectedSessionId }) {
+      const updates: Promise<unknown>[] = [];
+      if (!lastView || lastView.viewMode !== viewMode) {
+        updates.push(
+          callIpc(() =>
+            commands.settingsUpdate({
+              expectedSessionId,
+              key: HISTORY_VIEW_MODE_KEY,
+              value: { kind: "text", value: viewMode },
+            }),
+          ),
+        );
+      }
+      if (!lastView || lastView.filter !== filter) {
+        updates.push(
+          callIpc(() =>
+            commands.settingsUpdate({
+              expectedSessionId,
+              key: HISTORY_FILTER_KEY,
+              value: { kind: "text", value: filter },
+            }),
+          ),
+        );
+      }
+      if (updates.length > 0) {
+        await Promise.all(updates);
+      }
+      lastView = { viewMode, filter };
+    },
+  };
+
+  return { historyPort };
+}
