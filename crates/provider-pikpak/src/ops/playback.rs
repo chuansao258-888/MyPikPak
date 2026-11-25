@@ -1,0 +1,233 @@
+use std::{collections::VecDeque, sync::Mutex};
+
+use mypikpak_core::{
+    playback::{
+        FilmSource, PlaybackRemote,
+        ports::{MediaDescriptor, PinFuture, SiblingsPage},
+    },
+    share::TokenSource,
+};
+use mypikpak_domain::{
+    drive::{EntryCategory, EntryId},
+    error::DomainError,
+    playback::{MediaCategory, MediaEntryRef, StreamGrant},
+};
+
+use crate::{
+    ops::client::{Client, filters, request},
+    transport::{ApiTransport, Sleeper, TokioSleeper},
+    wire::{FileWire, decode_entry, decode_file, decode_media},
+};
+
+pub const GRANT_MAP_CAP: usize = 1_024;
+
+struct Grant {
+    handle: String,
+    account: String,
+    entry: EntryId,
+    link: crate::transport::SecretText,
+}
+pub struct PikPakPlayback<T: ApiTransport, S: Sleeper = TokioSleeper> {
+    pub(crate) client: Client<T, S>,
+    token_source: TokenSource,
+    grants: Mutex<VecDeque<Grant>>,
+}
+
+impl<T: ApiTransport> PikPakPlayback<T, TokioSleeper> {
+    pub fn new(transport: T, token_source: TokenSource) -> Self {
+        Self {
+            client: Client::new(transport),
+            token_source,
+            grants: Mutex::default(),
+        }
+    }
+}
+impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
+    pub fn with_sleeper_and_token_source(
+        transport: T,
+        sleeper: S,
+        token_source: TokenSource,
+    ) -> Self {
+        Self {
+            client: Client::with_sleeper(transport, sleeper),
+            token_source,
+            grants: Mutex::default(),
+        }
+    }
+    pub fn resolve_grant(
+        &self,
+        account: &str,
+        handle: &StreamGrant,
+    ) -> Result<crate::transport::SecretText, DomainError> {
+        self.grants
+            .lock()
+            .map_err(|_| DomainError::NetworkFailed)?
+            .iter()
+            .find(|grant| grant.account == account && grant.handle == handle.expose())
+            .map(|grant| crate::transport::SecretText::new(grant.link.expose()))
+            .ok_or(DomainError::SourceUnreadable)
+    }
+
+    async fn fetch(
+        &self,
+        entry: &EntryId,
+        usage: Option<&str>,
+    ) -> Result<serde_json::Value, DomainError> {
+        let mut req = request("GET", "/drive/v1/files", Vec::new(), None);
+        req.push_segment(&entry.0);
+        if let Some(usage) = usage {
+            req.query.push(("usage".into(), usage.into()));
+        }
+        Ok(self.client.read(req).await?.body)
+    }
+
+    fn decode_file_entry(
+        value: &serde_json::Value,
+    ) -> Result<(FileWire, mypikpak_domain::drive::DriveEntry), DomainError> {
+        let file = decode_file(value).map_err(|_| DomainError::DriveInvalidResponse)?;
+        let drive = decode_entry(&file).map_err(|_| DomainError::DriveInvalidResponse)?;
+        Ok((file, drive))
+    }
+
+    fn metadata_from_decoded(
+        file: &FileWire,
+        drive: &mypikpak_domain::drive::DriveEntry,
+    ) -> Result<MediaEntryRef, DomainError> {
+        let category =
+            to_media_category(drive.category).ok_or(DomainError::UnsupportedCapability)?;
+        let item = MediaEntryRef {
+            entry_id: drive.id.clone(),
+            entry_name: drive.name.clone(),
+            category,
+            parent_id: file
+                .parent_id
+                .as_ref()
+                .filter(|v| !v.is_empty())
+                .map(|v| EntryId(v.clone())),
+        };
+        Ok(item)
+    }
+
+    async fn metadata(&self, entry: &EntryId) -> Result<MediaEntryRef, DomainError> {
+        let value = self.fetch(entry, None).await?;
+        let (file, drive) = Self::decode_file_entry(&value)?;
+        Self::metadata_from_decoded(&file, &drive)
+    }
+
+    async fn media(
+        &self,
+        entry: &EntryId,
+    ) -> Result<(MediaEntryRef, MediaDescriptor, Vec<crate::wire::MediaLink>), DomainError> {
+        let value = self.fetch(entry, Some("ALL")).await?;
+        let (file, drive) = Self::decode_file_entry(&value)?;
+        let item = Self::metadata_from_decoded(&file, &drive)?;
+        let (descriptor, links) = decode_media(&value, drive.category)?;
+        Ok((item, descriptor, links))
+    }
+    async fn refresh_inner(
+        &self,
+        account: &str,
+        entry: &EntryId,
+        variant: &str,
+    ) -> Result<StreamGrant, DomainError> {
+        let (_, _, links) = self.media(entry).await?;
+        let link = links
+            .iter()
+            .find(|l| l.variant_id == variant && l.selectable)
+            .ok_or(DomainError::SourceUnreadable)?;
+        let handle = (self.token_source)()
+            .filter(|v| !v.is_empty())
+            .ok_or(DomainError::OutcomeUnknown)?;
+        let mut grants = self.grants.lock().map_err(|_| DomainError::NetworkFailed)?;
+        grants.retain(|grant| !(grant.account == account && grant.entry == *entry));
+        if grants.len() == GRANT_MAP_CAP {
+            grants.pop_front();
+        }
+        grants.push_back(Grant {
+            handle: handle.clone(),
+            account: account.to_owned(),
+            entry: entry.clone(),
+            link: crate::transport::SecretText::new(link.url.expose()),
+        });
+        Ok(StreamGrant::new(handle))
+    }
+}
+
+impl<T: ApiTransport, S: Sleeper> PlaybackRemote for PikPakPlayback<T, S> {
+    fn resolve<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>> {
+        Box::pin(async move {
+            let (_, descriptor, _) = self.media(entry).await?;
+            Ok(descriptor)
+        })
+    }
+    fn refresh<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        variant_id: &'a str,
+    ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
+        Box::pin(async move { self.refresh_inner(account, entry, variant_id).await })
+    }
+}
+
+impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
+    fn entry<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaEntryRef, DomainError>> {
+        Box::pin(async move { self.metadata(entry).await })
+    }
+    fn siblings<'a>(
+        &'a self,
+        _account: &'a str,
+        parent: Option<&'a EntryId>,
+        category: MediaCategory,
+        cursor: Option<&'a str>,
+    ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
+        Box::pin(async move {
+            let parent_id = parent.map_or("", |id| id.0.as_str());
+            let (files, next, _) = self
+                .client
+                .list_files(parent_id, 100, filters(Some(false), None, None), cursor)
+                .await?;
+            if cursor.is_some_and(|cursor| next.as_deref() == Some(cursor)) {
+                return Err(DomainError::DriveInvalidResponse);
+            }
+            let wanted = category;
+            let items = files
+                .iter()
+                .filter_map(|file| {
+                    let entry = decode_entry(file).ok()?;
+                    (Some(wanted) == to_media_category(entry.category)).then(|| MediaEntryRef {
+                        entry_id: entry.id,
+                        entry_name: entry.name,
+                        category: wanted,
+                        parent_id: file
+                            .parent_id
+                            .clone()
+                            .filter(|v| !v.is_empty())
+                            .map(EntryId),
+                    })
+                })
+                .collect();
+            Ok(SiblingsPage {
+                items,
+                next_cursor: next,
+            })
+        })
+    }
+}
+
+fn to_media_category(category: EntryCategory) -> Option<MediaCategory> {
+    match category {
+        EntryCategory::Video => Some(MediaCategory::Video),
+        EntryCategory::Image => Some(MediaCategory::Image),
+        EntryCategory::Audio => Some(MediaCategory::Audio),
+        _ => None,
+    }
+}

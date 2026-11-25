@@ -1,3 +1,4 @@
+pub mod account;
 pub mod archive;
 pub mod archive_chain;
 pub mod archive_scan;
@@ -8,6 +9,7 @@ pub mod drive_read;
 pub mod drive_write;
 pub mod folder_path;
 pub mod operation_map;
+pub mod playback;
 pub mod share;
 pub mod share_external;
 pub mod task_wait;
@@ -15,10 +17,12 @@ pub mod trash;
 pub mod upload;
 pub mod upload_session;
 
+pub use account::PikPakAccount;
 pub use archive::PikPakArchive;
 pub use client::{Client, WRITE_BATCH_IDS_MAX};
 pub use cloud::PikPakCloud;
 pub use download::PikPakDownload;
 pub use drive_read::PikPakDrive;
+pub use playback::{GRANT_MAP_CAP, PikPakPlayback};
 pub use task_wait::TaskOutcome;
 pub use upload::PikPakUpload;
