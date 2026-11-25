@@ -5,18 +5,25 @@
 use std::{env, path::PathBuf, sync::Arc};
 
 use mypikpak_core::cloud::ports::{CloudListRequest, CloudListScope, CloudRemote};
+use mypikpak_core::drive::DriveRemote;
+use mypikpak_core::playback::MediaContent;
 use mypikpak_core::session::CredentialStore;
 use mypikpak_core::share::ShareRemote;
+use mypikpak_core::transfers::ports::TransferRemote;
 use mypikpak_core::trash::TrashRemote;
-use mypikpak_domain::drive::FilterCategory;
+use mypikpak_domain::drive::{
+    DriveListQuery, EntryCategory, EntryKind, FilterCategory, SortDirection, SortField,
+};
 use mypikpak_domain::share::{ShareListQuery, ShareSort, ShareStatusFilter};
 use mypikpak_domain::trash::TrashListQuery;
 use mypikpak_provider_pikpak::{
-    HttpApiTransport, PikPakCloud, PikPakDrive,
+    HttpApiTransport, HttpContentTransport, PikPakCloud, PikPakDownload, PikPakDrive,
+    PikPakMediaContent,
     auth::{CaptchaService, RefreshContext, SystemClock, TokenHub, normalize_device_id},
     http_port::{HttpPort, ReqwestHttpPort},
     identity,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn data_dir() -> PathBuf {
     env::var_os("APPDATA")
@@ -74,7 +81,14 @@ async fn run() {
         .refresh_for_port(&record.account_scope, &record.refresh_token)
         .await
     {
-        Ok(_) => verdict("auth.refresh", "PASS"),
+        Ok(refreshed) => {
+            // PikPak rotates refresh_token on every grant; persist it so the
+            // stored session stays valid for the app and later probe runs.
+            match CredentialStore::save(&store, &refreshed).await {
+                Ok(()) => verdict("auth.refresh", "PASS"),
+                Err(error) => verdict("auth.refresh", &format!("PASS save-failed ({error:?})")),
+            }
+        }
         Err(error) => {
             verdict("auth.refresh", &format!("FAIL ({error:?})"));
             return;
@@ -95,7 +109,7 @@ async fn run() {
     ));
     let scope = record.account_scope.clone();
     let drive = PikPakDrive::new(transport.clone());
-    let cloud = PikPakCloud::new(transport);
+    let cloud = PikPakCloud::new(transport.clone());
 
     match drive
         .list_trash(
@@ -184,5 +198,107 @@ async fn run() {
             Err(error) => verdict("cloud.task.status", &format!("FAIL ({error:?})")),
         },
         None => verdict("cloud.task.status", "EMPTY (no task to sample)"),
+    }
+
+    // ---- phase 2: media content + download (content plane live) ----
+    let content: Arc<dyn mypikpak_provider_pikpak::ContentTransport> =
+        Arc::new(HttpContentTransport::new().unwrap());
+    let counter = Arc::new(AtomicU64::new(0));
+    let handle_source: mypikpak_provider_pikpak::HandleSource = {
+        let counter = Arc::clone(&counter);
+        Arc::new(move || Some(format!("live-h{}", counter.fetch_add(1, Ordering::SeqCst))))
+    };
+    let media = PikPakMediaContent::new(transport.clone(), Arc::clone(&content));
+    let download = PikPakDownload::new(
+        transport.clone(),
+        Arc::clone(&content),
+        Arc::new(mypikpak_desktop::platform::clock::MonotonicClock::new()),
+        handle_source,
+    );
+    let page = match drive
+        .list_directory(
+            &scope,
+            &DriveListQuery {
+                parent_id: None,
+                sort_field: SortField::Name,
+                sort_direction: SortDirection::Asc,
+                folders_first: false,
+                filter_category: FilterCategory::All,
+                cursor: None,
+            },
+        )
+        .await
+    {
+        Ok(page) => page,
+        Err(error) => {
+            verdict("media.pick-entry", &format!("FAIL list ({error:?})"));
+            return;
+        }
+    };
+    let sample = page
+        .items
+        .iter()
+        .find(|e| e.category == EntryCategory::Image)
+        .or_else(|| {
+            page.items
+                .iter()
+                .find(|e| e.category == EntryCategory::Video)
+        })
+        .or_else(|| page.items.iter().find(|e| e.kind == EntryKind::File))
+        .cloned();
+    match sample {
+        None => verdict("media.pick-entry", "EMPTY (no file at root to sample)"),
+        Some(entry) => {
+            verdict(
+                "media.pick-entry",
+                &format!("category={:?}", entry.category),
+            );
+            match media.thumbnail(&scope, &entry.id).await {
+                Ok(b) => verdict(
+                    "media.thumbnail",
+                    &format!("PASS bytes={} mime={}", b.bytes.len(), b.mime),
+                ),
+                Err(error) => verdict("media.thumbnail", &format!("FAIL ({error:?})")),
+            }
+            match media.image(&scope, &entry.id).await {
+                Ok(b) => verdict(
+                    "media.image",
+                    &format!("PASS bytes={} mime={}", b.bytes.len(), b.mime),
+                ),
+                Err(error) => verdict("media.image", &format!("FAIL ({error:?})")),
+            }
+            match download.resolve_source(&scope, &entry.id).await {
+                Ok(src) => {
+                    verdict(
+                        "transfer.download.enqueue",
+                        &format!(
+                            "PASS has_token={} size={:?}",
+                            src.token.is_some(),
+                            src.size_bytes
+                        ),
+                    );
+                    if let Some(token) = &src.token {
+                        match download.open_stream(&scope, token, 0, 1024).await {
+                            Ok(mut stream) => match stream.chunks.next_chunk(1024).await {
+                                Ok(Some(chunk)) => verdict(
+                                    "download.stream.range",
+                                    &format!("PASS bytes={} total={}", chunk.len(), stream.total),
+                                ),
+                                Ok(None) => {
+                                    verdict("download.stream.range", "EMPTY (0-byte range)")
+                                }
+                                Err(error) => {
+                                    verdict("download.stream.range", &format!("FAIL ({error:?})"))
+                                }
+                            },
+                            Err(error) => {
+                                verdict("download.stream.range", &format!("FAIL open ({error:?})"))
+                            }
+                        }
+                    }
+                }
+                Err(error) => verdict("transfer.download.enqueue", &format!("FAIL ({error:?})")),
+            }
+        }
     }
 }

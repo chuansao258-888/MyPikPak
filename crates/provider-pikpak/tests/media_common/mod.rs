@@ -134,6 +134,15 @@ pub fn served_full(payload: &[u8]) -> MediaScript {
     served_at(ENTRY_SIZE, payload)
 }
 
+/// 200 whole-body with neither Content-Length nor Content-Range (chunked), as
+/// the live thumbnail server answers (P02 phase-2).
+pub fn served_chunked(payload: &[u8]) -> MediaScript {
+    MediaScript {
+        payload: payload.to_vec(),
+        ..scripted(200)
+    }
+}
+
 /// A host that serves more bytes per pull than the adapter asked for.
 pub fn oversize(range: &str, payload: &[u8], filler: u64, extra: usize) -> MediaScript {
     MediaScript {

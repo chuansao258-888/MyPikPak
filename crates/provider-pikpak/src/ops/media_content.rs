@@ -100,8 +100,10 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             // PV-37 / TRN-01: the download link family only appears with
             // `usage=ALL`; `medias` is never a source (PV-19).
             Purpose::Image => vec![("usage".to_owned(), "ALL".to_owned())],
-            // PV-38 / DRV-04: the thumbnail needs metadata only.
-            Purpose::Thumbnail => Vec::new(),
+            // PV-38 / DRV-04: the thumbnail needs metadata only, and the live
+            // gateway populates `thumbnail_link` only when `thumbnail_size` is
+            // non-empty (P02 phase-2 live: empty size => empty link).
+            Purpose::Thumbnail => vec![("thumbnail_size".to_owned(), "SIZE_SMALL".to_owned())],
         };
         let mut request = request("GET", "/drive/v1/files", query, None);
         request.push_segment(&entry.0);
@@ -126,6 +128,15 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         if expired_status(response.status) {
             // PV-39: the caller resolves DRV-04 once more.
             return Err(DomainError::TransferSourceExpired);
+        }
+        // P02 phase-2 live: the thumbnail server answers 200 with neither
+        // Content-Length nor Content-Range (chunked whole body). There is no
+        // promised window to check, so read until the body ends, capped by the
+        // budget; overrun is the unreadable class, not a mismatch.
+        if response.status == 200 && response.content_length.is_none() {
+            let bytes = collect_to_end(response.body, budget).await?;
+            let mime = sniff_mime(&bytes)?;
+            return Ok(MediaBytes { bytes, mime });
         }
         let window = promised_window(
             response.status,
@@ -270,6 +281,29 @@ async fn collect_body(
         Ok(Some(extra)) if extra.is_empty() => Ok(bytes),
         Ok(Some(_)) => Err(past_promise(window, budget)),
     }
+}
+
+/// Chunked whole-body answer (200, no Content-Length): read until the body
+/// ends, capped by the budget. Overrun is the unreadable class.
+async fn collect_to_end(
+    mut body: Box<dyn ContentBody>,
+    budget: u64,
+) -> Result<Vec<u8>, DomainError> {
+    let mut bytes = Vec::new();
+    while (bytes.len() as u64) <= budget {
+        let want = usize::try_from(budget - bytes.len() as u64 + 1).unwrap_or(usize::MAX);
+        match body.next(want).await {
+            Err(_) => return Err(DomainError::NetworkFailed),
+            Ok(None) => return Ok(bytes),
+            Ok(Some(chunk)) => {
+                bytes.extend_from_slice(&chunk);
+                if (bytes.len() as u64) > budget {
+                    return Err(DomainError::SourceUnreadable);
+                }
+            }
+        }
+    }
+    Err(DomainError::SourceUnreadable)
 }
 
 /// PV-37/PV-40: content that overruns the registered budget does not fit the

@@ -8,11 +8,28 @@ mod tcommon;
 use common::resp;
 use media_common::{
     MediaFake, THUMB_BUDGET, THUMB_URL, bmp_body, full, harness, png_body, ranged, read_image,
-    read_thumbnail, served, served_full, thumb_body,
+    read_thumbnail, served, served_chunked, served_full, thumb_body,
 };
 use mypikpak_domain::error::DomainError;
 use serde_json::{Value, json};
 use tcommon::{ContentCall, MEDIA_URL, OCTET_URL, WEB_URL};
+
+#[tokio::test]
+async fn thumbnail_accepts_chunked_200_without_content_length() {
+    // P02 phase-2 live: the thumbnail server answers 200 with neither
+    // Content-Length nor Content-Range; the body is read to its end under the
+    // budget instead of rejected as a window mismatch.
+    let payload = png_body();
+    let (media, _api, _content) = harness(
+        vec![resp(200, thumb_body("f-9", |_| {}))],
+        MediaFake::scripts(vec![served_chunked(&payload)]),
+    );
+    let got = read_thumbnail(&media, "f-9")
+        .await
+        .expect("chunked thumbnail read");
+    assert_eq!(got.bytes, payload);
+    assert_eq!(got.mime, "image/png");
+}
 
 #[tokio::test]
 async fn thumbnail_uses_thumbnail_link_without_usage() {
@@ -28,12 +45,22 @@ async fn thumbnail_uses_thumbnail_link_without_usage() {
     assert_eq!(requests.len(), 1, "PV-38: one plain DRV-04 detail read");
     let request = &requests[0];
     assert!(
-        request.query.is_empty(),
+        !request.query.iter().any(|(key, _)| key == "usage"),
         "PV-38: the thumbnail needs no `usage` parameter: {:?}",
         request.query
     );
+    // P02 phase-2 live: the gateway only populates `thumbnail_link` when a
+    // non-empty `thumbnail_size` is requested.
+    assert_eq!(
+        request.query,
+        vec![("thumbnail_size".to_owned(), "SIZE_SMALL".to_owned())],
+        "PV-38: the thumbnail requests an explicit size so the link is populated"
+    );
     assert_eq!(request.segments, vec!["f-9".to_owned()]);
-    assert_eq!(request.path_and_query(), "/drive/v1/files/f-9");
+    assert_eq!(
+        request.path_and_query(),
+        "/drive/v1/files/f-9?thumbnail_size=SIZE_SMALL"
+    );
     assert_eq!(
         content.calls(),
         vec![ContentCall {
