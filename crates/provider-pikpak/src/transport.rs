@@ -1,4 +1,4 @@
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use serde_json::Value;
 use tokio::time::{Duration, sleep};
@@ -118,4 +118,129 @@ impl Sleeper for TokioSleeper {
     fn sleep<'a>(&'a self, millis: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(sleep(Duration::from_millis(millis)))
     }
+}
+
+/// Injected randomness for adapter-memory handles (PV-19/PV-24); the same
+/// shape as `core::share::TokenSource`. A `None` answer is a caller-side
+/// failure, never a guess.
+pub type HandleSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
+/// PV-28: a streamed body. `next` yields at most `max_len` bytes of the
+/// response body, `Ok(None)` at the clean end, or a
+/// `TransportError` when the connection died mid-stream. The adapter never buffers
+/// a range: core asks for whole segments (gigabytes), pulls lazily and
+/// abandons the body by dropping the stream.
+pub trait ContentBody: Send {
+    fn next<'a>(&'a mut self, max_len: usize) -> ContentBodyFuture<'a>;
+}
+
+pub type ContentBodyFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + 'a>>;
+
+/// PV-28: one content-plane response. `content_range` carries the raw
+/// `Content-Range` header (byte numbers only, no secret material);
+/// `content_length` is the `Content-Length` of whole-body answers.
+pub struct ContentResponse {
+    pub status: u16,
+    pub content_range: Option<String>,
+    pub content_length: Option<u64>,
+    pub body: Box<dyn ContentBody>,
+}
+
+impl std::fmt::Debug for ContentResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContentResponse")
+            .field("status", &self.status)
+            .field("content_range", &self.content_range)
+            .field("content_length", &self.content_length)
+            .field("body", &"[stream]")
+            .finish()
+    }
+}
+
+pub type ContentFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<ContentResponse, TransportError>> + Send + 'a>>;
+
+/// PV-20/PV-28: the direct-link byte port, deliberately separate from
+/// `ApiTransport`: it takes only the secret URL and the requested window,
+/// so it cannot attach account headers, and the adapter never routes link
+/// traffic through the drive API.
+pub trait ContentTransport: Send + Sync {
+    fn get_range<'a>(&'a self, url: &'a SecretText, offset: u64, max_len: u64)
+    -> ContentFuture<'a>;
+}
+
+/// PV-23: the STS credentials from `resumable.params`, kept only in the
+/// in-memory upload session. Secret fields never render.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ObjectCredentials {
+    pub bucket: String,
+    pub endpoint: String,
+    pub cname: String,
+    /// Signed-upload object key (PV-12: secret-bearing).
+    pub object_key: SecretText,
+    pub access_key_id: SecretText,
+    pub access_key_secret: SecretText,
+    pub security_token: SecretText,
+    /// Raw STS `expiration` timestamp (not a secret value).
+    pub expiration: String,
+}
+
+impl std::fmt::Debug for ObjectCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObjectCredentials")
+            .field("bucket", &self.bucket)
+            .field("endpoint", &self.endpoint)
+            .field("cname", &self.cname)
+            .field("object_key", &self.object_key)
+            .field("access_key_id", &self.access_key_id)
+            .field("access_key_secret", &self.access_key_secret)
+            .field("security_token", &self.security_token)
+            .finish_non_exhaustive()
+    }
+}
+
+/// PV-23/PV-25: object-storage failure categories. `Status` means a
+/// response was received (the write did not take effect); `NoResponse`
+/// means the request left without an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectError {
+    Status(u16),
+    NoResponse,
+}
+
+/// One finished multipart part as recorded for `complete`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObjectPart {
+    pub part_number: u32,
+    pub etag: String,
+}
+
+pub type ObjectFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, ObjectError>> + Send + 'a>>;
+
+/// PV-23: the object-storage port. Signing and HTTP belong to the
+/// implementation; the adapter only sequences `put`/`initiate`/`put_part`
+/// /`complete`/`abort` against the injected credentials.
+pub trait ObjectStorage: Send + Sync {
+    fn put<'a>(&'a self, credentials: &'a ObjectCredentials, body: Vec<u8>)
+    -> ObjectFuture<'a, ()>;
+    fn initiate<'a>(&'a self, credentials: &'a ObjectCredentials) -> ObjectFuture<'a, String>;
+    fn put_part<'a>(
+        &'a self,
+        credentials: &'a ObjectCredentials,
+        upload_id: &'a str,
+        part_number: u32,
+        body: Vec<u8>,
+    ) -> ObjectFuture<'a, String>;
+    fn complete<'a>(
+        &'a self,
+        credentials: &'a ObjectCredentials,
+        upload_id: &'a str,
+        parts: Vec<ObjectPart>,
+    ) -> ObjectFuture<'a, ()>;
+    fn abort<'a>(
+        &'a self,
+        credentials: &'a ObjectCredentials,
+        upload_id: &'a str,
+    ) -> ObjectFuture<'a, ()>;
 }

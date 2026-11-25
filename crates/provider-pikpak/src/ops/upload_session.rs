@@ -1,0 +1,303 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
+
+use mypikpak_core::transfers::ports::{UploadPlan, UploadWrite};
+use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::UploadReceipt};
+
+use crate::ops::client::Client;
+use crate::transport::{ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper};
+use crate::wire::{TaskPhase, decode_entry, decode_task};
+
+/// PV-19: the in-memory direct-link handle map is bounded; the oldest
+/// entries are evicted first and their tokens become expired for core.
+pub(crate) const DOWNLOAD_HANDLE_CAP: usize = 4_096;
+/// PV-24: in-memory upload sessions are bounded the same way.
+pub(crate) const UPLOAD_SESSION_CAP: usize = 1_024;
+/// PV-27: resolved folder paths are cached per `folder_group + path`
+/// with a bounded map.
+pub(crate) const FOLDER_CACHE_CAP: usize = 1_024;
+
+/// Insert into a map keeping the cap on a FIFO order of keys.
+pub(crate) fn insert_bounded<K, V>(
+    map: &mut HashMap<K, V>,
+    order: &mut VecDeque<K>,
+    cap: usize,
+    key: K,
+    value: V,
+) where
+    K: Eq + std::hash::Hash + Clone,
+{
+    let fresh = map.insert(key.clone(), value).is_none();
+    if fresh {
+        if map.len() > cap
+            && let Some(oldest) = order.pop_front()
+        {
+            map.remove(&oldest);
+        }
+        order.push_back(key);
+    }
+}
+
+/// A resumable upload kept entirely in adapter memory (PV-24). The
+/// `tokio::Mutex` is the per-session async lock; the guard is the only
+/// place an await may run while session state is held.
+pub(crate) type Session = Arc<tokio::sync::Mutex<UploadSession>>;
+
+pub(crate) struct UploadSession {
+    pub plan: UploadPlan,
+    /// `Some` only for the instant-hit plan; cached for `commit_instant`
+    /// and reconcile (PV-21).
+    pub instant_receipt: Option<UploadReceipt>,
+    pub credentials: Option<ObjectCredentials>,
+    pub task_id: Option<String>,
+    pub upload_id: Option<String>,
+    pub next_offset: u64,
+    pub parts: Vec<ObjectPart>,
+    /// The most recent completed segment: replaying exactly this offset
+    /// and length returns this recorded result (PV-24).
+    pub last_segment: Option<(u64, u64, Option<UploadReceipt>)>,
+    /// Set before `complete` is sent (PV-26: `Absent` only while false).
+    pub complete_sent: bool,
+    /// PV-30: set before the whole-file PUT is issued; a PUT that left
+    /// without a clear 4xx answer may have landed, so reconcile must
+    /// query the task instead of answering `Absent`.
+    pub put_attempted: bool,
+    pub receipt: Option<UploadReceipt>,
+}
+
+impl UploadSession {
+    pub fn resumable(plan: UploadPlan, credentials: ObjectCredentials, task_id: String) -> Self {
+        Self {
+            plan,
+            instant_receipt: None,
+            credentials: Some(credentials),
+            task_id: Some(task_id),
+            upload_id: None,
+            next_offset: 0,
+            parts: Vec::new(),
+            last_segment: None,
+            complete_sent: false,
+            put_attempted: false,
+            receipt: None,
+        }
+    }
+
+    pub fn instant(receipt: UploadReceipt) -> Self {
+        Self {
+            plan: UploadPlan::InstantHit,
+            instant_receipt: Some(receipt),
+            credentials: None,
+            task_id: None,
+            upload_id: None,
+            next_offset: 0,
+            parts: Vec::new(),
+            last_segment: None,
+            complete_sent: false,
+            put_attempted: false,
+            receipt: None,
+        }
+    }
+
+    /// PV-31: once the receipt is settled the temporary credentials and
+    /// the multipart uploadId are dropped; the session keeps only the
+    /// receipt.
+    pub fn forget_credentials(&mut self) {
+        self.credentials = None;
+        self.upload_id = None;
+        self.parts.clear();
+    }
+}
+
+pub(crate) type SessionKey = (String, String);
+
+#[derive(Default)]
+pub(crate) struct SessionStore {
+    by_operation: HashMap<SessionKey, (String, Session, UploadPlan)>,
+    by_handle: HashMap<String, (SessionKey, Session)>,
+    order: VecDeque<SessionKey>,
+}
+
+impl SessionStore {
+    pub fn get(&self, key: &SessionKey) -> Option<(String, Session, UploadPlan)> {
+        self.by_operation.get(key).cloned()
+    }
+
+    /// PV-31: the handle resolves together with the session key that
+    /// owns it, so a foreign handle can be refused without touching its
+    /// session.
+    pub fn handle(&self, handle: &str) -> Option<(SessionKey, Session)> {
+        self.by_handle.get(handle).cloned()
+    }
+
+    /// PV-24: the handle is a fresh random value from the injected
+    /// source and carries no uploadId or credential material; evicting a
+    /// session must drop its handle from both views.
+    pub fn insert(&mut self, key: SessionKey, handle: String, plan: UploadPlan, session: Session) {
+        if !self.by_operation.contains_key(&key) {
+            while self.by_operation.len() >= UPLOAD_SESSION_CAP {
+                let Some(oldest) = self.order.pop_front() else {
+                    break;
+                };
+                if let Some((old_handle, _, _)) = self.by_operation.remove(&oldest) {
+                    self.by_handle.remove(&old_handle);
+                }
+            }
+            self.order.push_back(key.clone());
+        }
+        self.by_operation
+            .insert(key.clone(), (handle.clone(), Arc::clone(&session), plan));
+        self.by_handle.insert(handle, (key, session));
+    }
+
+    pub fn remove(&mut self, key: &SessionKey) -> Option<(String, Session, UploadPlan)> {
+        let removed = self.by_operation.remove(key)?;
+        self.order.retain(|known| known != key);
+        self.by_handle.remove(&removed.0);
+        Some(removed)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_operation.len()
+    }
+}
+
+// --- PV-22 plan and TRN-10/11 request machinery (kept out of ops/upload.rs
+// for the 500-line file limit; both files own one upload concern each).
+
+/// PV-22: single-put uploads stop at 5 MiB.
+pub const WHOLE_UPLOAD_MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// PV-22: planned part size is clamped to this range.
+pub const PART_BYTES_MIN: u64 = 4 * 1024 * 1024;
+pub const PART_BYTES_MAX: u64 = 8 * 1024 * 1024;
+/// PV-22: registered part ceiling (TRN-11, rclone note).
+pub const UPLOAD_PARTS_MAX: u64 = 10_000;
+/// PV-22: the part-size formula aims at this many parts.
+const UPLOAD_TARGET_PART_COUNT: u64 = 9_000;
+const MIB: u64 = 1024 * 1024;
+
+const UPLOAD_POLL_INITIAL_MS: u64 = 1_000;
+const UPLOAD_POLL_MAX_MS: u64 = 5_000;
+/// PV-24: upload finalization gets a registered 10-minute polling budget
+/// (wider than the 60 s of ordinary async writes, PV-08).
+const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
+
+/// PV-22 plan formula.
+pub fn upload_plan(size: u64) -> Result<UploadPlan, DomainError> {
+    if size <= WHOLE_UPLOAD_MAX_BYTES {
+        return Ok(UploadPlan::Whole);
+    }
+    if size > PART_BYTES_MAX * UPLOAD_PARTS_MAX {
+        return Err(DomainError::UploadLimitExceeded);
+    }
+    let raw = size.div_ceil(UPLOAD_TARGET_PART_COUNT);
+    let rounded = raw.div_ceil(MIB) * MIB;
+    let part_bytes = rounded.clamp(PART_BYTES_MIN, PART_BYTES_MAX);
+    Ok(UploadPlan::Parts {
+        part_bytes: part_bytes as usize,
+    })
+}
+
+pub(crate) enum PollAnswer {
+    Completed(Option<String>),
+    Failed,
+    TimedOut,
+}
+
+/// CLD-03 poll with the 10-minute upload budget (PV-24).
+pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    task_id: &str,
+) -> PollAnswer {
+    let mut delay = UPLOAD_POLL_INITIAL_MS;
+    let mut elapsed = 0_u64;
+    loop {
+        let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
+        get.push_segment(task_id);
+        match client.read(get).await {
+            Ok(response) => {
+                if let Ok(task) = decode_task(&response.body) {
+                    match task.phase {
+                        Some(TaskPhase::Complete) => {
+                            return PollAnswer::Completed(task.file_id.filter(|id| !id.is_empty()));
+                        }
+                        Some(TaskPhase::Error) => return PollAnswer::Failed,
+                        _ => {}
+                    }
+                }
+            }
+            // Same rule as PV-08/PV-15: transient answers keep burning
+            // budget; definitive rejections end the wait as unknown.
+            Err(DomainError::NetworkFailed | DomainError::DriveNotFound) => {}
+            Err(_) => return PollAnswer::TimedOut,
+        }
+        if elapsed >= UPLOAD_POLL_TOTAL_MS {
+            return PollAnswer::TimedOut;
+        }
+        let pause = delay.min(UPLOAD_POLL_TOTAL_MS - elapsed);
+        client.sleeper().sleep(pause).await;
+        elapsed += pause;
+        delay = (delay * 2).min(UPLOAD_POLL_MAX_MS);
+    }
+}
+
+/// TRN-10 request body (WEB_OBSERVED shape; no account text beyond the
+/// picker-supplied name and hash).
+pub(crate) fn probe_request(parent_id: &str, write: &UploadWrite<'_>) -> ApiRequest {
+    ApiRequest {
+        method: "POST".to_owned(),
+        host: ApiHost::Drive,
+        path: "/drive/v1/files".to_owned(),
+        segments: vec![],
+        query: vec![],
+        headers: vec![],
+        body: Some(serde_json::json!({
+            "kind": "drive#file",
+            "name": write.target.name,
+            "size": write.size,
+            "hash": write.hash,
+            "parent_id": parent_id,
+            "upload_type": "UPLOAD_TYPE_RESUMABLE",
+            "folder_type": "NORMAL",
+            "resumable": { "provider": "PROVIDER_ALIYUN" },
+        })),
+    }
+}
+
+/// PV-24: read the finished entry to build the receipt; any unreadable
+/// answer is `None` so callers fall back to the ambiguous outcome.
+pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    file_id: Option<&str>,
+) -> Option<UploadReceipt> {
+    let file_id = file_id.filter(|id| !id.is_empty())?;
+    let wire = client.fetch_file(file_id).await.ok()?;
+    let entry = decode_entry(&wire).ok()?;
+    (!entry.name.is_empty()).then(|| UploadReceipt {
+        remote_entry_id: EntryId(file_id.to_owned()),
+        final_name: entry.name,
+    })
+}
+
+/// PV5-06 (Claude ruling): two concurrent `probe_instant` calls of one
+/// operation must not both send the TRN-10 write. The locks are per
+/// operation key and live only while a probe holds them (`Weak`
+/// registry), so the map is bounded by in-flight probes.
+#[derive(Default)]
+pub(crate) struct OperationLocks {
+    locks: Mutex<HashMap<SessionKey, Weak<tokio::sync::Mutex<()>>>>,
+}
+
+impl OperationLocks {
+    pub(crate) fn get(&self, key: &SessionKey) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self.locks.lock().unwrap();
+        locks.retain(|_, weak| weak.strong_count() > 0);
+        match locks.get(key).and_then(Weak::upgrade) {
+            Some(existing) => existing,
+            None => {
+                let fresh = Arc::new(tokio::sync::Mutex::new(()));
+                locks.insert(key.clone(), Arc::downgrade(&fresh));
+                fresh
+            }
+        }
+    }
+}

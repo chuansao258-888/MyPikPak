@@ -5,10 +5,16 @@ pub mod wire;
 
 pub use ops::archive::PikPakArchive;
 pub use ops::cloud::{PikPakCloud, TASK_ACTIVE_PAGE_LIMIT, TASK_PAGE_LIMIT};
+pub use ops::download::PikPakDownload;
 pub use ops::share::GET_SHARE_PAGE_CAP;
 pub use ops::share_external::RESOLVE_PAGE_CAP;
+pub use ops::upload::PikPakUpload;
+pub use ops::upload_session::{
+    PART_BYTES_MAX, PART_BYTES_MIN, UPLOAD_PARTS_MAX, WHOLE_UPLOAD_MAX_BYTES, upload_plan,
+};
 pub use ops::{Client, PikPakDrive, TaskOutcome, WRITE_BATCH_IDS_MAX};
 pub use transport::{
-    ApiHost, ApiRequest, ApiResponse, ApiTransport, SecretText, Sleeper, TokioSleeper,
-    TransportError,
+    ApiHost, ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,
+    ContentResponse, ContentTransport, HandleSource, ObjectCredentials, ObjectError, ObjectFuture,
+    ObjectPart, ObjectStorage, SecretText, Sleeper, TokioSleeper, TransportError,
 };
