@@ -25,6 +25,15 @@ export function normalizeIpcError(value: unknown): IpcError_Serialize {
 
 export const newRequestId = domainNewRequestId;
 
+export function ipcError(
+  code: string,
+  messageKey: string,
+  retry: "none" | "manual" | "reconcile" = "manual",
+  operationId?: string,
+): IpcError_Serialize {
+  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+}
+
 export async function callIpc<T>(invoke: () => Promise<T>): Promise<T> {
   try {
     return await invoke();

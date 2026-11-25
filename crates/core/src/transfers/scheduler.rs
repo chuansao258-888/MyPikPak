@@ -44,6 +44,10 @@ impl Scheduler {
         self.active = self.active.saturating_sub(1);
     }
 
+    pub fn set_max_active(&mut self, max_active: usize) {
+        self.max_active = max_active;
+    }
+
     pub fn active_count(&self) -> usize {
         self.active
     }

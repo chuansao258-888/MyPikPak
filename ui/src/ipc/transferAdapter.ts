@@ -7,7 +7,7 @@ import type {
   TransferStateName,
   TransferTask,
 } from "../features/transfers";
-import { callIpc, normalizeIpcError } from "./client";
+import { callIpc, ipcError, normalizeIpcError } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -152,9 +152,9 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
     prepareDestination: (input) =>
       callIpc(() => commands.transferPickDirectory({ ...input, pick: false })).then((result) => {
         if (result.cancelled || !result.destination) {
-          throw { code: "destination_unavailable", messageKey: "transfer.destination_unavailable", retry: "manual" };
+          throw ipcError("destination_unavailable", "transfer.destination_unavailable", "manual");
         }
-        return result.destination;
+        return { ...result.destination, fellBack: Boolean(result.fellBack) };
       }),
 
     pickDestination: (input) =>

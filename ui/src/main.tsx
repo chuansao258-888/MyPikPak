@@ -10,6 +10,8 @@ import { createUploadAdapter } from "./ipc/uploadAdapter";
 import { createCloudAdapter } from "./ipc/cloudAdapter";
 import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import { createSearchAdapter } from "./ipc/searchAdapter";
+import { createSettingsAdapter } from "./ipc/settingsAdapter";
+import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
@@ -34,6 +36,8 @@ void getCapabilities().then((capabilities) => {
       {...createCloudAdapter(capabilities)}
       {...createArchiveAdapter(capabilities)}
       {...createSearchAdapter(capabilities)}
+      {...createSettingsAdapter(capabilities)}
+      {...createAccountAdapter()}
     />,
   );
 }).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));

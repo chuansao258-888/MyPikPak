@@ -73,12 +73,81 @@ export const commands = {
 	searchIndexStatus: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_index_status", { input }, options),
 	searchRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_rebuild", { input }, options),
 	searchCancelRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_cancel_rebuild", { input }, options),
+	settingsGet: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SettingsSnapshotDto_Serialize>("settings_get", { input }, options),
+	settingsUpdate: (input: SettingsUpdateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsApplyStatus>("settings_update", { input }, options),
+	settingsPickWallpaper: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickWallpaperResultDto_Serialize>("settings_pick_wallpaper", { input }, options),
+	settingsTestProxy: (input: SettingsTestProxyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProxyTestResultDto_Serialize>("settings_test_proxy", { input }, options),
+	settingsClearCache: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClearCacheResultDto>("settings_clear_cache", { input }, options),
+	desktopCheckUpdate: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheckResult_Serialize>("desktop_check_update", { input }, options),
+	accountGetSecuritySummary: (input: AccountSummaryInputDto, options?: InvokeOptions) => __TAURI_INVOKE<AccountSecuritySummaryDto_Serialize>("account_get_security_summary", { input }, options),
 	windowAckCloseRequest: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_ack_close_request", { input }, options),
 	windowConfirmClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_confirm_close", { input }, options),
 	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
 };
 
 /* Types */
+export type AccountIntegrationsDto = AccountIntegrationsDto_Serialize | AccountIntegrationsDto_Deserialize;
+
+export type AccountIntegrationsDto_Deserialize = {
+	webdav?: string | null,
+	mcp?: string | null,
+	thirdParty?: string | null,
+	accessTokens?: string | null,
+};
+
+export type AccountIntegrationsDto_Serialize = {
+	webdav: string | null,
+	mcp: string | null,
+	thirdParty: string | null,
+	accessTokens: string | null,
+};
+
+export type AccountQuotaDto = AccountQuotaDto_Serialize | AccountQuotaDto_Deserialize;
+
+export type AccountQuotaDto_Deserialize = {
+	spaceUsedBytes?: number | null,
+	spaceTotalBytes?: number | null,
+	transferQuotaUsedBytes?: number | null,
+	transferQuotaTotalBytes?: number | null,
+};
+
+export type AccountQuotaDto_Serialize = {
+	spaceUsedBytes: number | null,
+	spaceTotalBytes: number | null,
+	transferQuotaUsedBytes: number | null,
+	transferQuotaTotalBytes: number | null,
+};
+
+export type AccountSecuritySummaryDto = AccountSecuritySummaryDto_Serialize | AccountSecuritySummaryDto_Deserialize;
+
+export type AccountSecuritySummaryDto_Deserialize = {
+	accountLabel: string,
+	tierLabel?: string | null,
+	passwordSet?: boolean | null,
+	phoneMasked?: string | null,
+	emailMasked?: string | null,
+	facebookLabel?: string | null,
+	integrations: AccountIntegrationsDto_Deserialize,
+	quota?: AccountQuotaDto_Deserialize | null,
+	summaryAvailable: boolean,
+};
+
+export type AccountSecuritySummaryDto_Serialize = {
+	accountLabel: string,
+	tierLabel: string | null,
+	passwordSet: boolean | null,
+	phoneMasked: string | null,
+	emailMasked: string | null,
+	facebookLabel: string | null,
+	integrations: AccountIntegrationsDto_Serialize,
+	quota: AccountQuotaDto_Serialize | null,
+	summaryAvailable: boolean,
+};
+
+export type AccountSummaryInputDto = {
+	expectedSessionId: string,
+};
+
 export type ArchiveEntryDto = ArchiveEntryDto_Serialize | ArchiveEntryDto_Deserialize;
 
 export type ArchiveEntryDto_Deserialize = {
@@ -243,6 +312,11 @@ export type CapabilityFamily = "PK-AUTH" | "PK-ACCOUNT" | "PK-DRIVE" | "PK-TRASH
 
 export type CapabilitySnapshotDto = {
 	operations: CapabilityDescriptorDto[],
+};
+
+export type ClearCacheResultDto = {
+	cleared: boolean,
+	cacheBytes: number,
 };
 
 export type ClipboardMagnetDto = ClipboardMagnetDto_Serialize | ClipboardMagnetDto_Deserialize;
@@ -508,9 +582,37 @@ export type CreateFolderResultDto_Deserialize = { status: "created"; entry: Driv
 
 export type CreateFolderResultDto_Serialize = { status: "created"; entry: DriveEntryDto_Serialize } | { status: "name_conflict"; suggestedName: string };
 
+export type CustomProxyEndpoint = CustomProxyEndpoint_Serialize | CustomProxyEndpoint_Deserialize;
+
+export type CustomProxyEndpoint_Deserialize = {
+	protocol: ProxyProtocol,
+	host: string,
+	port: number,
+	username?: string | null,
+};
+
+export type CustomProxyEndpoint_Serialize = {
+	protocol: ProxyProtocol,
+	host: string,
+	port: number,
+	username: string | null,
+};
+
 export type DestinationDescriptorDto = {
 	destinationGrant: string,
 	destinationLabel: string,
+};
+
+export type DirectoryValue = DirectoryValue_Serialize | DirectoryValue_Deserialize;
+
+export type DirectoryValue_Deserialize = {
+	grantId?: string | null,
+	label: string,
+};
+
+export type DirectoryValue_Serialize = {
+	grantId: string | null,
+	label: string,
 };
 
 export type DriveAncestorDto = DriveAncestorDto_Serialize | DriveAncestorDto_Deserialize;
@@ -794,6 +896,8 @@ export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId
 
 export type LoginAttemptEvent_Serialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Serialize };
 
+export type LoginItemState = "enabled" | "disabled" | "unknown";
+
 export type LoginResultDto = LoginResultDto_Serialize | LoginResultDto_Deserialize;
 
 export type LoginResultDto_Deserialize = ({ ok: boolean; session: SessionSnapshotDto }) & { error?: never } | ({ ok: boolean; error: IpcError_Deserialize }) & { session?: never };
@@ -816,6 +920,8 @@ export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M
 
 export type MutationOutcome = "succeeded" | "failed" | "unknown";
 
+export type NotificationPermission = "granted" | "denied" | "unknown";
+
 export type OperationId = string;
 
 export type PartialFailureDto = {
@@ -829,7 +935,97 @@ export type PendingSubmissionDto = {
 	lineIndex: number,
 };
 
-export type PickDirectoryResultDto = ({ cancelled: boolean }) & { destination?: never } | { cancelled: boolean; destination: DestinationDescriptorDto };
+export type PickDirectoryResultDto = ({ cancelled: boolean }) & { destination?: never; fellBack?: never } | { cancelled: boolean; destination: DestinationDescriptorDto; fellBack: boolean };
+
+export type PickWallpaperResultDto = PickWallpaperResultDto_Serialize | PickWallpaperResultDto_Deserialize;
+
+export type PickWallpaperResultDto_Deserialize = {
+	cancelled: boolean,
+	token?: string | null,
+	displayName?: string | null,
+	previewUrl?: string | null,
+};
+
+export type PickWallpaperResultDto_Serialize = {
+	cancelled: boolean,
+	token?: string,
+	displayName?: string,
+	previewUrl?: string,
+};
+
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy";
+
+export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
+
+export type PreferenceValueDto_Deserialize = { kind: "bool"; value: boolean } | { kind: "int"; value: number } | { kind: "text"; value: string } | { kind: "wallpaper"; value: WallpaperSelectionDto } | { kind: "proxy"; value: ProxyValueDto_Deserialize } | { kind: "directory"; value: DirectoryValue_Deserialize };
+
+export type PreferenceValueDto_Serialize = { kind: "bool"; value: boolean } | { kind: "int"; value: number } | { kind: "text"; value: string } | { kind: "wallpaper"; value: WallpaperSelectionDto } | { kind: "proxy"; value: ProxyValueDto_Serialize } | { kind: "directory"; value: DirectoryValue_Serialize };
+
+export type PreferenceValueInputDto = PreferenceValueInputDto_Serialize | PreferenceValueInputDto_Deserialize;
+
+export type PreferenceValueInputDto_Deserialize = { kind: "bool"; value: boolean } | { kind: "int"; value: number } | { kind: "text"; value: string } | { kind: "wallpaper"; value: WallpaperSelection } | { kind: "proxy"; value: ProxyInputDto_Deserialize } | { kind: "directory"; value: DirectoryValue_Deserialize };
+
+export type PreferenceValueInputDto_Serialize = { kind: "bool"; value: boolean } | { kind: "int"; value: number } | { kind: "text"; value: string } | { kind: "wallpaper"; value: WallpaperSelection } | { kind: "proxy"; value: ProxyInputDto_Serialize } | { kind: "directory"; value: DirectoryValue_Serialize };
+
+/**
+ *  Inbound-only proxy input; `password` is redacted in `Debug` and never
+ *  appears on any outbound DTO.
+ */
+export type ProxyInputDto = ProxyInputDto_Serialize | ProxyInputDto_Deserialize;
+
+/**
+ *  Inbound-only proxy input; `password` is redacted in `Debug` and never
+ *  appears on any outbound DTO.
+ */
+export type ProxyInputDto_Deserialize = {
+	mode: ProxyMode,
+	custom?: CustomProxyEndpoint_Deserialize | null,
+	password?: string | null,
+	clearPassword?: boolean,
+};
+
+/**
+ *  Inbound-only proxy input; `password` is redacted in `Debug` and never
+ *  appears on any outbound DTO.
+ */
+export type ProxyInputDto_Serialize = {
+	mode: ProxyMode,
+	custom: CustomProxyEndpoint_Serialize | null,
+	password: string | null,
+	clearPassword: boolean,
+};
+
+export type ProxyMode = "none" | "system" | "custom";
+
+export type ProxyProtocol = "http" | "https" | "socks5";
+
+export type ProxyTestResultDto = ProxyTestResultDto_Serialize | ProxyTestResultDto_Deserialize;
+
+export type ProxyTestResultDto_Deserialize = {
+	ok: boolean,
+	label?: string | null,
+	activeConfigLabel?: string | null,
+	code?: string | null,
+};
+
+export type ProxyTestResultDto_Serialize = {
+	ok: boolean,
+	label?: string,
+	activeConfigLabel?: string,
+	code?: string,
+};
+
+export type ProxyValueDto = ProxyValueDto_Serialize | ProxyValueDto_Deserialize;
+
+export type ProxyValueDto_Deserialize = {
+	mode: ProxyMode,
+	custom?: CustomProxyEndpoint_Deserialize | null,
+};
+
+export type ProxyValueDto_Serialize = {
+	mode: ProxyMode,
+	custom: CustomProxyEndpoint_Serialize | null,
+};
 
 export type ReconcileInputDto = {
 	mutationReceiptId: string,
@@ -1022,6 +1218,7 @@ export type SessionProjectionDto_Deserialize = {
 	sessionId?: string | null,
 	revision: number,
 	logoutFailure?: LogoutFailureDto_Deserialize | null,
+	signedOutReason?: SignedOutReasonDto | null,
 };
 
 export type SessionProjectionDto_Serialize = {
@@ -1030,6 +1227,7 @@ export type SessionProjectionDto_Serialize = {
 	sessionId: string | null,
 	revision: number,
 	logoutFailure?: LogoutFailureDto_Serialize,
+	signedOutReason?: SignedOutReasonDto,
 };
 
 export type SessionSnapshotDto = {
@@ -1038,6 +1236,81 @@ export type SessionSnapshotDto = {
 };
 
 export type SessionStartInput = Record<string, never>;
+
+export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string };
+
+export type SettingsCategory = "basic" | "appearance" | "transfer" | "download" | "notifications" | "proxy" | "labs" | "playback" | "about";
+
+export type SettingsEntryDto = SettingsEntryDto_Serialize | SettingsEntryDto_Deserialize;
+
+export type SettingsEntryDto_Deserialize = {
+	key: PreferenceKey,
+	value: PreferenceValueDto_Deserialize,
+};
+
+export type SettingsEntryDto_Serialize = {
+	key: PreferenceKey,
+	value: PreferenceValueDto_Serialize,
+};
+
+export type SettingsReadonlySummaryDto = {
+	version: string,
+	buildChannel: string,
+	defaultDirectoryLabel: string,
+	notificationPermission: NotificationPermission,
+	loginItemState: LoginItemState,
+	activeProxyLabel: string,
+	proxyAvailable: boolean,
+	proxyHasPassword: boolean,
+	searchCacheBytes: number,
+	updateAvailable: boolean,
+};
+
+export type SettingsSessionInputDto = {
+	expectedSessionId: string,
+};
+
+export type SettingsSnapshotDto = SettingsSnapshotDto_Serialize | SettingsSnapshotDto_Deserialize;
+
+export type SettingsSnapshotDto_Deserialize = {
+	categories: SettingsCategory[],
+	entries: SettingsEntryDto_Deserialize[],
+	summary: SettingsReadonlySummaryDto,
+	recoveredKeys: PreferenceKey[],
+};
+
+export type SettingsSnapshotDto_Serialize = {
+	categories: SettingsCategory[],
+	entries: SettingsEntryDto_Serialize[],
+	summary: SettingsReadonlySummaryDto,
+	recoveredKeys: PreferenceKey[],
+};
+
+export type SettingsTestProxyInputDto = SettingsTestProxyInputDto_Serialize | SettingsTestProxyInputDto_Deserialize;
+
+export type SettingsTestProxyInputDto_Deserialize = {
+	expectedSessionId: string,
+	proxy: ProxyInputDto_Deserialize,
+};
+
+export type SettingsTestProxyInputDto_Serialize = {
+	expectedSessionId: string,
+	proxy: ProxyInputDto_Serialize,
+};
+
+export type SettingsUpdateInputDto = SettingsUpdateInputDto_Serialize | SettingsUpdateInputDto_Deserialize;
+
+export type SettingsUpdateInputDto_Deserialize = {
+	expectedSessionId: string,
+	key: PreferenceKey,
+	value: PreferenceValueInputDto_Deserialize,
+};
+
+export type SettingsUpdateInputDto_Serialize = {
+	expectedSessionId: string,
+	key: PreferenceKey,
+	value: PreferenceValueInputDto_Serialize,
+};
 
 export type ShareCopiedDto = {
 	copied: boolean,
@@ -1269,6 +1542,8 @@ export type SharedFileItemDto_Serialize = {
 	kind: string,
 	sizeBytes: number | null,
 };
+
+export type SignedOutReasonDto = "explicit_logout";
 
 export type SortDirection = "asc" | "desc";
 
@@ -1579,6 +1854,12 @@ export type TrashTokenInputDto = {
 	expectedSessionId: string,
 };
 
+export type UpdateCheckResult = UpdateCheckResult_Serialize | UpdateCheckResult_Deserialize;
+
+export type UpdateCheckResult_Deserialize = { status: "up_to_date" } | { status: "available"; version: string; notes?: string | null } | { status: "unavailable" };
+
+export type UpdateCheckResult_Serialize = { status: "up_to_date" } | { status: "available"; version: string; notes: string | null } | { status: "unavailable" };
+
 export type UploadAdmissionDto = UploadAdmissionDto_Serialize | UploadAdmissionDto_Deserialize;
 
 export type UploadAdmissionDto_Deserialize = {
@@ -1677,6 +1958,10 @@ export type UploadReconcileResultDto_Serialize = {
 	remoteEntryId: string | null,
 	outcome: UploadReconcileOutcomeDto,
 };
+
+export type WallpaperSelection = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string };
+
+export type WallpaperSelectionDto = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string; previewUrl: string };
 
 export type WindowCloseRequestInput = {
 	generation: number,

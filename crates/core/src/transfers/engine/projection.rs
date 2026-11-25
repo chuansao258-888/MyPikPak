@@ -1,6 +1,9 @@
-use mypikpak_domain::transfers::TransferState;
-use std::sync::atomic::Ordering;
+use std::{collections::HashMap, sync::atomic::Ordering};
 
+use mypikpak_domain::{
+    settings::{NotificationKind, TerminalEvent},
+    transfers::{TransferId, TransferState},
+};
 use tokio::sync::mpsc;
 
 use crate::transfers::{
@@ -23,7 +26,41 @@ impl super::core::Engine {
         }
     }
 
+    pub(in crate::transfers) fn observe_terminal(
+        &mut self,
+    ) -> (Vec<TerminalEvent>, mpsc::UnboundedReceiver<TerminalEvent>) {
+        let baseline = self
+            .tasks
+            .values()
+            .filter_map(|runtime| {
+                let kind = match runtime.task.state {
+                    TransferState::Completed => NotificationKind::TaskCompleted,
+                    TransferState::Failed => NotificationKind::TaskFailed,
+                    _ => return None,
+                };
+                Some(TerminalEvent {
+                    task_id: runtime.task.transfer_id.0.clone(),
+                    kind,
+                    revision: self.terminal_revision,
+                })
+            })
+            .collect();
+        let (tx, rx) = mpsc::unbounded_channel();
+        self.terminal_subscribers.push(tx);
+        (baseline, rx)
+    }
+
     pub(in crate::transfers) fn emit(&mut self, update: TransferUpdate) {
+        if let TransferUpdate::Task(ref view) = update
+            && let Some(event) = record_terminal_transition(
+                &mut self.last_notified_terminal,
+                &mut self.terminal_revision,
+                view,
+            )
+        {
+            self.terminal_subscribers
+                .retain(|sender| sender.send(event.clone()).is_ok());
+        }
         if self.session_stale() {
             self.subscribers.clear();
             return;
@@ -85,5 +122,89 @@ impl super::core::Engine {
             .values()
             .any(|runtime| runtime.task.state == TransferState::Running);
         self.power.set_active(has_running);
+    }
+}
+
+pub(in crate::transfers) fn record_terminal_transition(
+    last_notified: &mut HashMap<TransferId, TransferState>,
+    terminal_revision: &mut u64,
+    view: &TransferTaskView,
+) -> Option<TerminalEvent> {
+    match view.state {
+        TransferState::Completed | TransferState::Failed => {
+            if last_notified.get(&view.transfer_id) == Some(&view.state) {
+                return None;
+            }
+            last_notified.insert(view.transfer_id.clone(), view.state);
+            *terminal_revision += 1;
+            let kind = match view.state {
+                TransferState::Completed => NotificationKind::TaskCompleted,
+                TransferState::Failed => NotificationKind::TaskFailed,
+                _ => unreachable!(),
+            };
+            Some(TerminalEvent {
+                task_id: view.transfer_id.0.clone(),
+                kind,
+                revision: *terminal_revision,
+            })
+        }
+        _ => {
+            last_notified.remove(&view.transfer_id);
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod terminal_tests {
+    use std::collections::HashMap;
+
+    use mypikpak_domain::{
+        drive::{EntryCategory, EntryId},
+        settings::NotificationKind,
+        transfers::{TransferId, TransferState},
+    };
+
+    use super::{TransferTaskView, record_terminal_transition};
+
+    fn task_view(state: TransferState) -> TransferTaskView {
+        TransferTaskView {
+            transfer_id: TransferId("t-1".into()),
+            upload: None,
+            source_entry_id: EntryId("e-1".into()),
+            name: "sample".into(),
+            category: EntryCategory::Other,
+            transferred_bytes: 0,
+            total_bytes: Some(10),
+            speed_bytes_per_sec: None,
+            state,
+            destination_label: "Downloads".into(),
+            completed_at_ms: None,
+            can_delete_local_file: false,
+            error_code: None,
+        }
+    }
+
+    #[test]
+    fn repeated_completed_emits_once_and_retry_to_completed_emits_twice() {
+        let mut last = HashMap::new();
+        let mut rev = 0;
+
+        let first =
+            record_terminal_transition(&mut last, &mut rev, &task_view(TransferState::Completed));
+        let second =
+            record_terminal_transition(&mut last, &mut rev, &task_view(TransferState::Completed));
+        assert_eq!(first.unwrap().kind, NotificationKind::TaskCompleted);
+        assert!(second.is_none());
+
+        let failed =
+            record_terminal_transition(&mut last, &mut rev, &task_view(TransferState::Failed));
+        let retried =
+            record_terminal_transition(&mut last, &mut rev, &task_view(TransferState::Queued));
+        let completed =
+            record_terminal_transition(&mut last, &mut rev, &task_view(TransferState::Completed));
+        assert_eq!(failed.unwrap().kind, NotificationKind::TaskFailed);
+        assert!(retried.is_none());
+        assert_eq!(completed.unwrap().kind, NotificationKind::TaskCompleted);
     }
 }

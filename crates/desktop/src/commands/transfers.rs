@@ -164,7 +164,7 @@ pub async fn transfer_pick_directory<R: Runtime>(
     let started = Instant::now();
     let result = async {
         require_session(&state, &input.expected_session_id).await?;
-        let (path, label) = if input.pick {
+        let (path, label, fell_back) = if input.pick {
             let Some(path) = state.pick_directory().await? else {
                 return Ok(PickDirectoryResultDto::Cancelled { cancelled: true });
             };
@@ -172,9 +172,11 @@ pub async fn transfer_pick_directory<R: Runtime>(
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "下载".into());
-            (path, label)
+            (path, label, false)
         } else {
-            state.default_destination()?
+            state
+                .default_destination(&input.expected_session_id)
+                .await?
         };
         require_session(&state, &input.expected_session_id).await?;
         let grant = state.issue_destination(
@@ -189,6 +191,7 @@ pub async fn transfer_pick_directory<R: Runtime>(
                 destination_grant: grant,
                 destination_label: label,
             },
+            fell_back,
         })
     }
     .await

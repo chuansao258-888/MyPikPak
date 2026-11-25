@@ -12,10 +12,14 @@ use crate::migrations;
 use rows::{category_from, category_str};
 
 mod ledger;
+mod preferences;
 mod rows;
 mod search;
 mod transfers;
 mod uploads;
+
+pub use preferences::read_boot_render_flags;
+
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 

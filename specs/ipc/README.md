@@ -13,6 +13,8 @@ The workspace UI listens for the window-scoped `close_requested` event and there
 - [Share](commands/share.md)
 - [Cloud download](commands/cloud.md)
 - [Archive preview and extraction](commands/archive.md)
+- [Settings and desktop](commands/settings.md)
+- [Account](commands/account.md)
 - [Window](commands/window.md)
 - M5a adds the workspace-only upload picker, admission, and reconciliation commands
   documented in [Transfers](commands/transfers.md#m5a-local-uploads).

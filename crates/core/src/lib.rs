@@ -1,3 +1,4 @@
+pub mod account;
 pub mod capability;
 pub mod cloud;
 pub mod desktop_policy;
@@ -5,6 +6,7 @@ pub mod drive;
 pub mod ledger;
 pub mod search;
 pub mod session;
+pub mod settings;
 pub mod share;
 pub mod transfers;
 pub mod trash;

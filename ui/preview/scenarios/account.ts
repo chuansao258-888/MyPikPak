@@ -1,0 +1,99 @@
+import type { AccountPort, AccountSecuritySummary } from "../../src/features/account";
+
+export type PreviewAccountMode = "default" | "partial" | "unavailable" | "quota-unavailable";
+
+export function createSyntheticAccountPort(
+  mode: PreviewAccountMode = "default",
+  webManagement = true,
+): AccountPort {
+  const port: AccountPort = {
+    async getSecuritySummary(): Promise<AccountSecuritySummary> {
+      if (mode === "unavailable") {
+        return {
+          accountLabel: "测试账号",
+          tierLabel: null,
+          passwordSet: null,
+          phoneMasked: null,
+          emailMasked: null,
+          facebookLabel: null,
+          integrations: {
+            webdav: null,
+            mcp: null,
+            thirdParty: null,
+            accessTokens: null,
+          },
+          quota: null,
+          summaryAvailable: false,
+        };
+      }
+      if (mode === "partial") {
+        return {
+          accountLabel: "测试账号",
+          tierLabel: "高级会员",
+          passwordSet: false,
+          phoneMasked: null,
+          emailMasked: "te***@example.com",
+          facebookLabel: null,
+          integrations: {
+            webdav: "只读可用",
+            mcp: null,
+            thirdParty: null,
+            accessTokens: null,
+          },
+          quota: {
+            storage: { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 },
+            transfer: null,
+            cloudDownloadCount: { used: 12, total: 100 },
+            offlineSpace: null,
+          },
+          summaryAvailable: true,
+        };
+      }
+      if (mode === "quota-unavailable") {
+        return {
+          accountLabel: "测试账号",
+          tierLabel: null,
+          passwordSet: true,
+          phoneMasked: "138****8888",
+          emailMasked: null,
+          facebookLabel: null,
+          integrations: {
+            webdav: "只读可用",
+            mcp: null,
+            thirdParty: null,
+            accessTokens: null,
+          },
+          quota: null,
+          summaryAvailable: true,
+        };
+      }
+      return {
+        accountLabel: "测试账号",
+        tierLabel: "高级会员",
+        passwordSet: true,
+        phoneMasked: "138****8888",
+        emailMasked: "te***@example.com",
+        facebookLabel: "已绑定",
+        integrations: {
+          webdav: "只读可用",
+          mcp: "已启用",
+          thirdParty: "1 个已授权",
+          accessTokens: "2 个有效令牌",
+        },
+        quota: {
+          storage: { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 },
+          transfer: { usedBytes: 42 * 1024 ** 3, totalBytes: 500 * 1024 ** 3 },
+          cloudDownloadCount: { used: 12, total: 100 },
+          offlineSpace: { usedBytes: 64 * 1024 ** 3, totalBytes: 512 * 1024 ** 3 },
+        },
+        summaryAvailable: true,
+      };
+    },
+  };
+
+  if (webManagement) {
+    port.openWebManagement = async () => {};
+  }
+
+  return port;
+}

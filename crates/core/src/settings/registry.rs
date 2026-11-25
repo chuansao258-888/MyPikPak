@@ -1,0 +1,266 @@
+use mypikpak_domain::{
+    error::DomainError,
+    settings::{
+        PreferenceKey, PreferenceScope, PreferenceValue, ProxyConfig, ProxyMode, SettingsCategory,
+        WallpaperSelection,
+    },
+};
+
+use super::ports::StoredPreferenceValue;
+
+pub const PREFERENCE_VERSION: u32 = 1;
+pub const MAX_VALUE_JSON_BYTES: usize = 16_384;
+pub const MAX_RATE_LIMIT_KIB: i64 = 1_048_576;
+pub const DEFAULT_MAX_CONCURRENT_TRANSFERS: i64 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApplyKind {
+    Immediate,
+    OsBound,
+    Restart,
+    Proxy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeySpec {
+    pub key: PreferenceKey,
+    pub category: SettingsCategory,
+    pub apply_kind: ApplyKind,
+}
+
+pub fn categories(proxy_available: bool) -> Vec<SettingsCategory> {
+    let mut list = vec![
+        SettingsCategory::Basic,
+        SettingsCategory::Appearance,
+        SettingsCategory::Transfer,
+        SettingsCategory::Download,
+        SettingsCategory::Notifications,
+    ];
+    if proxy_available {
+        list.push(SettingsCategory::Proxy);
+    }
+    list.push(SettingsCategory::Labs);
+    list.push(SettingsCategory::About);
+    list
+}
+
+pub fn scope_for(_key: PreferenceKey) -> PreferenceScope {
+    PreferenceScope::Device
+}
+
+pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
+    match key {
+        PreferenceKey::DesktopLaunchAtLogin => ApplyKind::OsBound,
+        PreferenceKey::DesktopGpuAcceleration | PreferenceKey::DesktopCompatRendering => {
+            ApplyKind::Restart
+        }
+        PreferenceKey::NetworkProxy => ApplyKind::Proxy,
+        PreferenceKey::GeneralPreventSleep
+        | PreferenceKey::GeneralClipboardMagnet
+        | PreferenceKey::AppearanceWallpaper
+        | PreferenceKey::AppearanceBlur
+        | PreferenceKey::AppearanceBrightness
+        | PreferenceKey::TransferMaxConcurrent
+        | PreferenceKey::TransferGlobalRateLimitKib
+        | PreferenceKey::DownloadDefaultDirectory
+        | PreferenceKey::TransferAskBeforeDownload
+        | PreferenceKey::NotificationsTaskCompleted
+        | PreferenceKey::NotificationsTaskFailed => ApplyKind::Immediate,
+    }
+}
+
+pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
+    match key {
+        PreferenceKey::DesktopLaunchAtLogin => Some(StoredPreferenceValue::Bool(false)),
+        PreferenceKey::GeneralPreventSleep => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::GeneralClipboardMagnet => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::DesktopGpuAcceleration => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::DesktopCompatRendering => Some(StoredPreferenceValue::Bool(false)),
+        PreferenceKey::AppearanceWallpaper => Some(StoredPreferenceValue::Wallpaper(
+            WallpaperSelection::Default,
+        )),
+        PreferenceKey::AppearanceBlur => Some(StoredPreferenceValue::Int(0)),
+        PreferenceKey::AppearanceBrightness => Some(StoredPreferenceValue::Int(100)),
+        PreferenceKey::TransferMaxConcurrent => {
+            Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_TRANSFERS))
+        }
+        PreferenceKey::TransferGlobalRateLimitKib => Some(StoredPreferenceValue::Int(0)),
+        PreferenceKey::DownloadDefaultDirectory => None,
+        PreferenceKey::TransferAskBeforeDownload => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::NotificationsTaskCompleted => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::NotificationsTaskFailed => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::NetworkProxy => Some(StoredPreferenceValue::Proxy(ProxyConfig::system())),
+    }
+}
+
+pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(), DomainError> {
+    match (key, value) {
+        (
+            PreferenceKey::DesktopLaunchAtLogin
+            | PreferenceKey::GeneralPreventSleep
+            | PreferenceKey::GeneralClipboardMagnet
+            | PreferenceKey::DesktopGpuAcceleration
+            | PreferenceKey::DesktopCompatRendering
+            | PreferenceKey::TransferAskBeforeDownload
+            | PreferenceKey::NotificationsTaskCompleted
+            | PreferenceKey::NotificationsTaskFailed,
+            PreferenceValue::Bool(_),
+        ) => Ok(()),
+        (PreferenceKey::AppearanceBlur, PreferenceValue::Int(v)) if (0..=24).contains(v) => Ok(()),
+        (PreferenceKey::AppearanceBrightness, PreferenceValue::Int(v))
+            if (60..=120).contains(v) && (v - 60) % 5 == 0 =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferMaxConcurrent, PreferenceValue::Int(v))
+            if matches!(*v, 1 | 2 | 3 | 5) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferGlobalRateLimitKib, PreferenceValue::Int(v))
+            if (0..=MAX_RATE_LIMIT_KIB).contains(v) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceWallpaper, PreferenceValue::Wallpaper(sel)) => {
+            validate_wallpaper(sel)
+        }
+        (PreferenceKey::DownloadDefaultDirectory, PreferenceValue::Directory(dir)) => {
+            if dir
+                .grant_id
+                .as_deref()
+                .is_some_and(|grant| !grant.trim().is_empty())
+            {
+                Ok(())
+            } else {
+                Err(DomainError::InvalidInput)
+            }
+        }
+        (PreferenceKey::NetworkProxy, PreferenceValue::Proxy(proxy)) => {
+            validate_proxy_config(&proxy.config())
+        }
+        _ => Err(DomainError::InvalidInput),
+    }
+}
+
+pub fn validate_stored(
+    key: PreferenceKey,
+    value: &StoredPreferenceValue,
+) -> Result<(), DomainError> {
+    match (key, value) {
+        (
+            PreferenceKey::DesktopLaunchAtLogin
+            | PreferenceKey::GeneralPreventSleep
+            | PreferenceKey::GeneralClipboardMagnet
+            | PreferenceKey::DesktopGpuAcceleration
+            | PreferenceKey::DesktopCompatRendering
+            | PreferenceKey::TransferAskBeforeDownload
+            | PreferenceKey::NotificationsTaskCompleted
+            | PreferenceKey::NotificationsTaskFailed,
+            StoredPreferenceValue::Bool(_),
+        ) => Ok(()),
+        (PreferenceKey::AppearanceBlur, StoredPreferenceValue::Int(v)) if (0..=24).contains(v) => {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceBrightness, StoredPreferenceValue::Int(v))
+            if (60..=120).contains(v) && (v - 60) % 5 == 0 =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferMaxConcurrent, StoredPreferenceValue::Int(v))
+            if matches!(*v, 1 | 2 | 3 | 5) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferGlobalRateLimitKib, StoredPreferenceValue::Int(v))
+            if (0..=MAX_RATE_LIMIT_KIB).contains(v) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceWallpaper, StoredPreferenceValue::Wallpaper(sel)) => {
+            validate_wallpaper(sel)
+        }
+        (PreferenceKey::DownloadDefaultDirectory, StoredPreferenceValue::Directory(dir)) => {
+            if !dir.path.0.trim().is_empty() && !dir.label.trim().is_empty() {
+                Ok(())
+            } else {
+                Err(DomainError::InvalidInput)
+            }
+        }
+        (PreferenceKey::NetworkProxy, StoredPreferenceValue::Proxy(cfg)) => {
+            validate_proxy_config(cfg)
+        }
+        _ => Err(DomainError::InvalidInput),
+    }
+}
+
+fn validate_wallpaper(selection: &WallpaperSelection) -> Result<(), DomainError> {
+    match selection {
+        WallpaperSelection::Default => Ok(()),
+        WallpaperSelection::Builtin { id } => {
+            if id.trim().is_empty() || id.contains("..") || id.contains('/') || id.contains('\\') {
+                Err(DomainError::InvalidInput)
+            } else {
+                Ok(())
+            }
+        }
+        WallpaperSelection::Custom {
+            token,
+            display_name,
+        } => {
+            if token.trim().is_empty()
+                || display_name.trim().is_empty()
+                || token.contains("..")
+                || token.contains('/')
+                || token.contains('\\')
+            {
+                Err(DomainError::InvalidInput)
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+pub fn validate_proxy_config(config: &ProxyConfig) -> Result<(), DomainError> {
+    match config.mode {
+        ProxyMode::None | ProxyMode::System => {
+            if config.custom.is_some() {
+                return Err(DomainError::InvalidInput);
+            }
+            Ok(())
+        }
+        ProxyMode::Custom => {
+            let Some(ep) = &config.custom else {
+                return Err(DomainError::InvalidInput);
+            };
+            let host = ep.host.trim();
+            if host.is_empty()
+                || ep.port == 0
+                || host.chars().any(|c| c.is_whitespace() || c.is_control())
+            {
+                return Err(DomainError::InvalidInput);
+            }
+            if let Some(username) = &ep.username
+                && username.chars().any(char::is_control)
+            {
+                return Err(DomainError::InvalidInput);
+            }
+            Ok(())
+        }
+    }
+}
+
+pub fn encode_stored(value: &StoredPreferenceValue) -> Result<String, DomainError> {
+    let json = serde_json::to_string(value).map_err(|_| DomainError::InvalidInput)?;
+    if json.len() > MAX_VALUE_JSON_BYTES {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(json)
+}
+
+pub fn decode_stored(key: PreferenceKey, json: &str) -> Option<StoredPreferenceValue> {
+    let parsed: StoredPreferenceValue = serde_json::from_str(json).ok()?;
+    validate_stored(key, &parsed).ok()?;
+    Some(parsed)
+}

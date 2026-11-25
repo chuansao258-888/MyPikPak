@@ -550,4 +550,28 @@ impl SearchIndexStore for MemStore {
         self.history.lock().unwrap().remove(account);
         Ok(())
     }
+
+    fn clear_account(&self, account: &str) -> Result<(), DomainError> {
+        self.generations.lock().unwrap().remove(account);
+        self.rows.lock().unwrap().remove(account);
+        self.sync_meta.lock().unwrap().remove(account);
+        Ok(())
+    }
+
+    fn cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
+        let rows = self.rows.lock().unwrap();
+        Ok(rows
+            .get(account)
+            .map(|list| {
+                list.iter()
+                    .map(|r| {
+                        (r.row.entry_id.len()
+                            + r.row.display_name.len()
+                            + r.row.folded_name.len()
+                            + 32) as u64
+                    })
+                    .sum()
+            })
+            .unwrap_or(0))
+    }
 }

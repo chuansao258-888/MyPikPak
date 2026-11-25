@@ -13,4 +13,7 @@ export const login = {
   verifyingCardDesc: "请不要关闭窗口，核验完成后将进入全部文件。",
   failedTitle: "未能完成登录",
   retryAuth: "重新发起授权",
+  signedOutTitle: "已退出 MyPikPak",
+  signedOutSubtitle: "会话已结束，可以重新登录。",
+  relogin: "重新登录",
 } as const;

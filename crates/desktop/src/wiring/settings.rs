@@ -1,0 +1,365 @@
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use mypikpak_core::{
+    capability::CapabilityService,
+    search::SearchService,
+    session::SessionService,
+    settings::{
+        BuildInfo, DirectoryGrantPort, LoginItemPort, NotificationPort, PreferenceStore,
+        ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SearchCachePort,
+        SecretStore, SettingsClock, SettingsFuture, SettingsPorts, SettingsService, UpdateFeed,
+        WallpaperStore,
+    },
+    transfers::TransferService,
+};
+use mypikpak_domain::{error::DomainError, transfers::PrivatePath};
+
+use super::notifications::NotificationBridge;
+use crate::platform::pickers::DestinationRegistry;
+
+pub struct SettingsAssembly {
+    pub store: Arc<dyn PreferenceStore>,
+    pub secrets: Option<Arc<dyn SecretStore>>,
+    pub login_item: Option<Arc<dyn LoginItemPort>>,
+    pub notifications: Option<Arc<dyn NotificationPort>>,
+    pub wallpaper: Option<Arc<dyn WallpaperStore>>,
+    pub proxy_tester: Option<Arc<dyn ProxyTester>>,
+    pub proxy_consumer: Option<Arc<dyn ProxyConsumer>>,
+    pub update_feed: Option<Arc<dyn UpdateFeed>>,
+}
+
+pub struct DesktopRuntimeConsumers {
+    transfer: Arc<TransferService>,
+    clipboard_magnet_enabled: Arc<AtomicBool>,
+    notifications: Arc<NotificationBridge>,
+}
+
+impl DesktopRuntimeConsumers {
+    pub fn new(
+        transfer: Arc<TransferService>,
+        clipboard_magnet_enabled: Arc<AtomicBool>,
+        notifications: Arc<NotificationBridge>,
+    ) -> Self {
+        Self {
+            transfer,
+            clipboard_magnet_enabled,
+            notifications,
+        }
+    }
+}
+
+impl RuntimeConsumers for DesktopRuntimeConsumers {
+    fn set_max_concurrent(&self, max: u32) -> SettingsFuture<'_, ()> {
+        Box::pin(async move { self.transfer.set_max_concurrent(max as usize).await })
+    }
+
+    fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.transfer
+                .set_download_rate(u64::from(kib_per_sec).saturating_mul(1024));
+            Ok(())
+        })
+    }
+
+    fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.transfer.set_prevent_sleep(enabled);
+            Ok(())
+        })
+    }
+
+    fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.clipboard_magnet_enabled
+                .store(enabled, Ordering::Relaxed);
+            Ok(())
+        })
+    }
+
+    fn set_notifications(&self, completed: bool, failed: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.notifications.set_enabled(completed, failed);
+            Ok(())
+        })
+    }
+}
+
+const DIRECTORY_USABLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+pub struct DesktopDirectoryGrantPort {
+    destinations: Arc<DestinationRegistry>,
+    default_directory: Option<(PathBuf, String)>,
+}
+
+impl DesktopDirectoryGrantPort {
+    pub fn new(
+        destinations: Arc<DestinationRegistry>,
+        default_directory: Option<(PathBuf, String)>,
+    ) -> Self {
+        Self {
+            destinations,
+            default_directory,
+        }
+    }
+}
+
+impl DirectoryGrantPort for DesktopDirectoryGrantPort {
+    fn resolve<'a>(
+        &'a self,
+        expected_session_id: &'a str,
+        grant_id: &'a str,
+    ) -> SettingsFuture<'a, ResolvedDirectory> {
+        Box::pin(async move {
+            let resolved = self
+                .destinations
+                .resolve(grant_id, "workspace", expected_session_id)?;
+            Ok(ResolvedDirectory {
+                path: resolved.path,
+                label: resolved.label,
+            })
+        })
+    }
+
+    fn mint<'a>(
+        &'a self,
+        expected_session_id: &'a str,
+        path: &'a PrivatePath,
+        label: &'a str,
+    ) -> SettingsFuture<'a, String> {
+        Box::pin(async move {
+            Ok(self.destinations.issue(
+                "workspace",
+                expected_session_id,
+                PathBuf::from(&path.0),
+                label.to_owned(),
+            ))
+        })
+    }
+
+    fn default_directory(&self) -> SettingsFuture<'_, ResolvedDirectory> {
+        Box::pin(async move {
+            let (path, label) = match &self.default_directory {
+                Some(dir) => dir.clone(),
+                None => crate::platform::pickers::default_download_directory()?,
+            };
+            Ok(ResolvedDirectory {
+                path: PrivatePath(path.to_string_lossy().into_owned()),
+                label,
+            })
+        })
+    }
+
+    fn is_usable<'a>(&'a self, path: &'a PrivatePath) -> SettingsFuture<'a, bool> {
+        let raw = path.0.clone();
+        Box::pin(async move {
+            let check = tokio::task::spawn_blocking(move || {
+                std::fs::metadata(&raw)
+                    .map(|meta| meta.is_dir())
+                    .unwrap_or(false)
+            });
+            match tokio::time::timeout(DIRECTORY_USABLE_TIMEOUT, check).await {
+                Ok(Ok(usable)) => Ok(usable),
+                Ok(Err(_)) | Err(_) => Ok(false),
+            }
+        })
+    }
+}
+
+pub struct DesktopSearchCachePort {
+    search: Arc<SearchService>,
+}
+
+impl DesktopSearchCachePort {
+    pub fn new(search: Arc<SearchService>) -> Self {
+        Self { search }
+    }
+}
+
+impl SearchCachePort for DesktopSearchCachePort {
+    fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
+        Box::pin(async move { self.search.clear_account(expected_session_id) })
+    }
+
+    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
+        Box::pin(async move { self.search.cache_bytes(expected_session_id) })
+    }
+}
+
+#[derive(Default)]
+pub struct DesktopSettingsClock;
+
+impl SettingsClock for DesktopSettingsClock {
+    fn now_ms(&self) -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|d| i64::try_from(d.as_millis()).ok())
+            .unwrap_or(0)
+    }
+}
+
+pub fn is_valid_wallpaper_token(token: &str) -> bool {
+    crate::platform::wallpaper::is_valid_token(token)
+}
+
+pub fn wallpaper_preview_url(token: &str) -> String {
+    #[cfg(windows)]
+    {
+        format!("http://mypikpak-wallpaper.localhost/{token}")
+    }
+    #[cfg(not(windows))]
+    {
+        format!("mypikpak-wallpaper://localhost/{token}")
+    }
+}
+
+pub fn build_info() -> BuildInfo {
+    BuildInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        build_channel: if cfg!(debug_assertions) {
+            "dev".to_owned()
+        } else {
+            "release".to_owned()
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_settings_service(
+    capability: Arc<CapabilityService>,
+    session: Arc<SessionService>,
+    transfer: Arc<TransferService>,
+    search: Arc<SearchService>,
+    destinations: Arc<DestinationRegistry>,
+    default_directory: Option<(PathBuf, String)>,
+    clipboard_magnet_enabled: Arc<AtomicBool>,
+    notification_bridge: Arc<NotificationBridge>,
+    assembly: SettingsAssembly,
+) -> Arc<SettingsService> {
+    let consumers = Arc::new(DesktopRuntimeConsumers::new(
+        transfer,
+        clipboard_magnet_enabled,
+        notification_bridge,
+    ));
+    let directory_grants = Arc::new(DesktopDirectoryGrantPort::new(
+        destinations,
+        default_directory,
+    ));
+    let search_cache = Arc::new(DesktopSearchCachePort::new(search));
+    Arc::new(SettingsService::new(SettingsPorts {
+        capability,
+        session,
+        store: assembly.store,
+        secrets: assembly.secrets,
+        login_item: assembly.login_item,
+        notifications: assembly.notifications,
+        directory_grants: Some(directory_grants),
+        wallpaper: assembly.wallpaper,
+        consumers: Some(consumers),
+        proxy_tester: assembly.proxy_tester,
+        proxy_consumer: assembly.proxy_consumer,
+        update_feed: assembly.update_feed,
+        search_cache: Some(search_cache),
+        clock: Arc::new(DesktopSettingsClock),
+        build_info: build_info(),
+    }))
+}
+
+/// Preference store used when the SQLite store cannot be opened: `load_all`
+/// fails so callers fall back to defaults, while `put`/`remove` return
+/// `StorageFailed` instead of silently pretending to persist.
+#[derive(Default)]
+pub struct UnavailablePreferenceStore;
+
+impl PreferenceStore for UnavailablePreferenceStore {
+    fn load_all(
+        &self,
+        _scope: &mypikpak_domain::settings::PreferenceScope,
+    ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError> {
+        Err(DomainError::StorageFailed)
+    }
+
+    fn put(
+        &self,
+        _scope: &mypikpak_domain::settings::PreferenceScope,
+        _key: mypikpak_domain::settings::PreferenceKey,
+        _value: &mypikpak_core::settings::StoredPreferenceValue,
+        _version: u32,
+        _updated_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        Err(DomainError::StorageFailed)
+    }
+
+    fn remove(
+        &self,
+        _scope: &mypikpak_domain::settings::PreferenceScope,
+        _key: mypikpak_domain::settings::PreferenceKey,
+    ) -> Result<(), DomainError> {
+        Err(DomainError::StorageFailed)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryPreferenceStore {
+    entries: std::sync::Mutex<
+        std::collections::HashMap<
+            (String, mypikpak_domain::settings::PreferenceKey),
+            mypikpak_core::settings::StoredPreference,
+        >,
+    >,
+}
+
+impl PreferenceStore for InMemoryPreferenceStore {
+    fn load_all(
+        &self,
+        scope: &mypikpak_domain::settings::PreferenceScope,
+    ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError> {
+        let prefix = scope.scope_key();
+        let guard = self.entries.lock().unwrap();
+        let mut loaded = mypikpak_core::settings::LoadedPreferences::default();
+        for ((entry_scope, key), pref) in guard.iter() {
+            if entry_scope == &prefix {
+                loaded.entries.insert(*key, pref.clone());
+            }
+        }
+        Ok(loaded)
+    }
+
+    fn put(
+        &self,
+        scope: &mypikpak_domain::settings::PreferenceScope,
+        key: mypikpak_domain::settings::PreferenceKey,
+        value: &mypikpak_core::settings::StoredPreferenceValue,
+        version: u32,
+        updated_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.entries.lock().unwrap().insert(
+            (scope.scope_key(), key),
+            mypikpak_core::settings::StoredPreference {
+                value: value.clone(),
+                version,
+                updated_at_ms,
+            },
+        );
+        Ok(())
+    }
+
+    fn remove(
+        &self,
+        scope: &mypikpak_domain::settings::PreferenceScope,
+        key: mypikpak_domain::settings::PreferenceKey,
+    ) -> Result<(), DomainError> {
+        self.entries
+            .lock()
+            .unwrap()
+            .remove(&(scope.scope_key(), key));
+        Ok(())
+    }
+}

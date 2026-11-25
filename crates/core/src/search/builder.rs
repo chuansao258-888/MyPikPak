@@ -38,6 +38,7 @@ struct BuildRun {
     session_id: String,
     account: AccountScope,
     epoch: u64,
+    clear_epoch: u64,
     generation: i64,
     cancel: Arc<AtomicBool>,
     patch_log: Arc<Mutex<Vec<IndexPatch>>>,
@@ -53,6 +54,12 @@ impl SearchService {
         if self.source.is_none() || self.store.is_none() {
             return Err(DomainError::UnsupportedCapability);
         }
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.state
+            .lock()
+            .unwrap()
+            .suppressed_auto_builds
+            .remove(&account);
         self.start_build(expected_session_id)?;
         self.status_snapshot(expected_session_id)
     }
@@ -103,6 +110,7 @@ impl SearchService {
             // Single flight: an ongoing build (any account) keeps its status.
             return Ok(());
         }
+        let clear_epoch = state.clear_epochs.get(&account).copied().unwrap_or(0);
         let generation = store.begin_generation(&account, self.now_ms())?;
         let cancel = Arc::new(AtomicBool::new(false));
         let patch_log = Arc::new(Mutex::new(Vec::new()));
@@ -119,6 +127,7 @@ impl SearchService {
             session_id,
             account: account.clone(),
             epoch,
+            clear_epoch,
             generation,
             cancel,
             patch_log: patch_log.clone(),
@@ -151,6 +160,19 @@ impl SearchService {
         Ok(())
     }
 
+    fn is_fenced(&self, build: &BuildRun) -> bool {
+        build.cancel.load(Relaxed)
+            || self
+                .state
+                .lock()
+                .unwrap()
+                .clear_epochs
+                .get(&build.account)
+                .copied()
+                .unwrap_or(0)
+                != build.clear_epoch
+    }
+
     async fn run_build(&self, build: BuildRun) -> bool {
         let outcome = self.build_pass(&build).await;
         let now = self.now_ms();
@@ -166,7 +188,7 @@ impl SearchService {
                             .ok_or(DomainError::SessionChanged)
                     })
                     .is_ok();
-                if !fenced || build.cancel.load(Relaxed) {
+                if !fenced || self.is_fenced(&build) {
                     let _ = build.store.fail_generation(
                         &build.account,
                         build.generation,
@@ -317,7 +339,7 @@ impl SearchService {
         }
 
         if !batch.is_empty() {
-            if build.cancel.load(Relaxed) {
+            if self.is_fenced(build) {
                 return Err(ListAllOutcome::Failed("cancelled"));
             }
             build
@@ -416,7 +438,7 @@ impl SearchService {
             }
         }
         if !batch.is_empty() {
-            if build.cancel.load(Relaxed) {
+            if self.is_fenced(build) {
                 return Err("cancelled");
             }
             build

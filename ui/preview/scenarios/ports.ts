@@ -12,6 +12,10 @@ import { createSyntheticCloud } from "./cloud";
 import { createSyntheticArchive } from "./archive";
 import { createSyntheticSearch, type PreviewSearchPhase } from "./search";
 import type { SearchPort } from "../../src/features/search";
+import { createSyntheticSettingsPort, type PreviewSettingsMode } from "./settings";
+import type { SettingsPort } from "../../src/features/settings";
+import { createSyntheticAccountPort, type PreviewAccountMode } from "./account";
+import type { AccountPort } from "../../src/features/account";
 
 export type PreviewScenarioId =
   | "normal"
@@ -40,13 +44,18 @@ export type PreviewScenarioId =
   | "m5b"
   | "m5c-tar"
   | "large-folder"
-  | "m7a";
+  | "m7a"
+  | "m7b";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
   baseDelayMs?: number;
   geometry?: boolean;
   searchPhase?: PreviewSearchPhase;
+  settingsMode?: PreviewSettingsMode;
+  accountMode?: PreviewAccountMode;
+  webManagement?: boolean;
+  activeTransfers?: boolean;
   driveTest?: { beforeList: (input: DriveListInput) => Promise<void> };
 }
 
@@ -70,6 +79,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   canArchive: boolean;
   canExtractArchive: boolean;
   searchPort?: SearchPort;
+  settingsPort?: SettingsPort;
+  accountPort?: AccountPort;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -263,7 +274,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return detail;
     },
   };
-  if (options.scenario === "m7a") {
+  if (options.scenario === "m7a" || options.scenario === "m7b") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
     drivePort.listFacet = async (input) => {
       await wait(baseDelay);
@@ -290,27 +301,39 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     };
   }
 
+  const transferScenario = options.scenario === "m7b" && options.activeTransfers
+    ? "ui-active-transfers"
+    : options.scenario;
   const { transferPort, canDownload } = createSyntheticTransferPort({
-    scenario: options.scenario,
+    scenario: transferScenario,
     baseDelayMs: options.baseDelayMs,
     accountFor,
   });
 
   const uploadPreview = options.scenario.startsWith("m5a-");
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
-  const uploadsPreview = uploadPreview || m5bPreview;
-  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a"
+  const m7bPreview = options.scenario === "m7b";
+  const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
     : undefined;
-  const trashPort = options.scenario.startsWith("m4-") || uploadPreview ? writes : undefined;
-  const cloudPort = m5bPreview ? createSyntheticCloud(accountFor) : undefined;
-  const archivePort = m5bPreview ? createSyntheticArchive(accountFor) : undefined;
-  const search = options.scenario === "m7a"
+  const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
+  const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;
+  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
+  const search = options.scenario === "m7a" || m7bPreview
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active")
+    : undefined;
+  const settingsPort = m7bPreview
+    ? createSyntheticSettingsPort(options.settingsMode)
+    : undefined;
+  const accountPort = m7bPreview
+    ? createSyntheticAccountPort(options.accountMode, options.webManagement)
     : undefined;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort } : {}),
+    ...(settingsPort ? { settingsPort } : {}),
+    ...(accountPort ? { accountPort } : {}),
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),
     canCreateCloud: Boolean(cloudPort),

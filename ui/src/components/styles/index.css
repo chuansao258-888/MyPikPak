@@ -17,6 +17,12 @@
 @import "./features/transfers.css";
 @import "./components/progress.css";
 @import "./components/select.css";
+@import "./components/toggle.css";
+@import "./components/slider.css";
+@import "./components/radio.css";
+@import "./components/wallpaper-tile.css";
 @import "./components/menu.css";
 @import "./components/bubble.css";
 @import "./features/shares.css";
+@import "./features/settings.css";
+@import "./features/account.css";

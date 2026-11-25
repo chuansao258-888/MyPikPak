@@ -79,6 +79,20 @@ pub(in crate::transfers) fn spawn_command_loop(
                             });
                             let _ = reply.send(result);
                         }
+                        EngineCommand::SetMaxConcurrent { max, reply } => {
+                            let result = if max == 0 {
+                                Err(DomainError::InvalidInput)
+                            } else {
+                                engine.max_concurrent = max;
+                                engine.scheduler.set_max_active(max);
+                                engine.pump().await;
+                                Ok(())
+                            };
+                            let _ = reply.send(result);
+                        }
+                        EngineCommand::ObserveTerminal { reply } => {
+                            let _ = reply.send(Ok(engine.observe_terminal()));
+                        }
                         EngineCommand::SessionObserved => {}
                     }
                 }

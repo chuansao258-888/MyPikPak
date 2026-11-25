@@ -1,0 +1,137 @@
+.mp-wallpaper-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 172px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1.5px solid var(--surface-hair-color);
+  background: var(--surface-card-bg);
+  color: var(--color-ink-primary);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-wallpaper-tile:hover:not(:disabled) {
+  border-color: var(--color-accent-ring);
+}
+
+.mp-wallpaper-tile--selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-tint);
+}
+
+.mp-wallpaper-tile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mp-wallpaper-tile:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.mp-wallpaper-tile-thumb {
+  display: block;
+  width: 100%;
+  height: 82px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.mp-wallpaper-tile-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mp-wallpaper-tile-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--color-ink-secondary);
+}
+
+.mp-wallpaper-tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 2px;
+}
+
+.mp-wallpaper-tile-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-wallpaper-tile-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #ffffff;
+  flex: 0 0 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-wallpaper-tile {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .mp-wallpaper-tile {
+  transition: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mp-wallpaper-tile {
+    background: #ffffff;
+    border-color: var(--surface-border-color);
+  }
+  .mp-wallpaper-tile--selected {
+    border-color: var(--color-accent);
+  }
+}
+
+:root[data-reduced-transparency="true"] .mp-wallpaper-tile {
+  background: #ffffff;
+  border-color: var(--surface-border-color);
+}
+
+:root[data-reduced-transparency="true"] .mp-wallpaper-tile--selected {
+  border-color: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  .mp-wallpaper-tile {
+    background: Canvas;
+    border-color: ButtonText;
+  }
+  .mp-wallpaper-tile--selected {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .mp-wallpaper-tile-check {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .mp-wallpaper-tile:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

@@ -1,0 +1,110 @@
+import defaultWallpaperImg from "../../../assets/wallpaper";
+import { Slider, WallpaperTile } from "../../../components";
+import { zhCN } from "../../../locales/zh-CN";
+import type { KeyFeedback, LiveAppearance } from "../hooks/useSettings";
+import type { PreferenceKey, SettingsValues } from "../state/types";
+import { SettingRow } from "../components/SettingRow";
+
+export interface AppearanceSectionProps {
+  values: SettingsValues;
+  canPickWallpaper: boolean;
+  savingKeys: Partial<Record<PreferenceKey, boolean>>;
+  feedback: Partial<Record<PreferenceKey, KeyFeedback>>;
+  onPreview: (patch: Partial<LiveAppearance>) => void;
+  onUpdate: <K extends PreferenceKey>(key: K, value: SettingsValues[K]) => void;
+  onPickWallpaper: () => void;
+}
+
+export function AppearanceSection({
+  values,
+  canPickWallpaper,
+  savingKeys,
+  feedback,
+  onPreview,
+  onUpdate,
+  onPickWallpaper,
+}: AppearanceSectionProps) {
+  const t = zhCN.settings.appearance;
+  const wallpaper = values["appearance.wallpaper"];
+  const isCustom = wallpaper.kind === "custom";
+  const wallpaperFeedback = feedback["appearance.wallpaper"];
+
+  return (
+    <div className="mp-settings-section">
+      <h3 className="mp-settings-group-title">{t.sectionWallpaper}</h3>
+      <div className="mp-wallpaper-grid" role="group" aria-label={t.sectionWallpaper}>
+        <WallpaperTile
+          label={t.wallpaperDefault}
+          previewSrc={defaultWallpaperImg}
+          selected={!isCustom}
+          disabled={Boolean(savingKeys["appearance.wallpaper"])}
+          onSelect={() => onUpdate("appearance.wallpaper", { kind: "default" })}
+        />
+        {canPickWallpaper ? (
+          <WallpaperTile
+            label={isCustom ? wallpaper.displayName : t.wallpaperCustom}
+            previewSrc={isCustom ? wallpaper.previewUrl : undefined}
+            isCustomAction={!isCustom}
+            selected={isCustom}
+            disabled={Boolean(savingKeys["appearance.wallpaper"])}
+            onSelect={onPickWallpaper}
+          />
+        ) : null}
+      </div>
+      {wallpaperFeedback ? (
+        <p
+          className={`mp-setting-status mp-setting-status--${wallpaperFeedback.kind === "saved" ? "saved" : "error"}`}
+          role={wallpaperFeedback.kind === "saved" ? "status" : "alert"}
+        >
+          {wallpaperFeedback.message}
+        </p>
+      ) : null}
+
+      <h3 className="mp-settings-group-title">{t.sectionEffects}</h3>
+      <SettingRow
+        title={t.blurTitle}
+        description={t.blurDesc}
+        saving={savingKeys["appearance.blur"]}
+        feedback={feedback["appearance.blur"]}
+        control={(labelId) => (
+          <div className="mp-slider-control">
+            <Slider
+              labelledBy={labelId}
+              min={0}
+              max={24}
+              step={1}
+              value={values["appearance.blur"]}
+              valueText={t.blurValue(values["appearance.blur"])}
+              busy={Boolean(savingKeys["appearance.blur"])}
+              onChange={(blur) => onPreview({ blur })}
+              onCommit={(blur) => onUpdate("appearance.blur", blur)}
+            />
+            <span className="mp-slider-value">{t.blurValue(values["appearance.blur"])}</span>
+          </div>
+        )}
+      />
+      <SettingRow
+        title={t.brightnessTitle}
+        description={t.brightnessDesc}
+        saving={savingKeys["appearance.brightness"]}
+        feedback={feedback["appearance.brightness"]}
+        control={(labelId) => (
+          <div className="mp-slider-control">
+            <Slider
+              labelledBy={labelId}
+              min={60}
+              max={120}
+              step={5}
+              value={values["appearance.brightness"]}
+              valueText={t.brightnessValue(values["appearance.brightness"])}
+              busy={Boolean(savingKeys["appearance.brightness"])}
+              onChange={(brightness) => onPreview({ brightness })}
+              onCommit={(brightness) => onUpdate("appearance.brightness", brightness)}
+            />
+            <span className="mp-slider-value">{t.brightnessValue(values["appearance.brightness"])}</span>
+          </div>
+        )}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,98 @@
+.mp-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-hair-color);
+  background: rgba(120, 120, 128, 0.24);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-switch[aria-checked="true"] {
+  background: var(--color-accent);
+  border-color: transparent;
+}
+
+.mp-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mp-switch:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.mp-switch-thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-switch[aria-checked="true"] .mp-switch-thumb {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-switch,
+  .mp-switch-thumb {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .mp-switch,
+[data-reduced-motion="true"] .mp-switch-thumb {
+  transition: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mp-switch {
+    background: #d0d7e2;
+    border-color: var(--surface-border-color);
+  }
+  .mp-switch[aria-checked="true"] {
+    background: var(--color-accent);
+  }
+}
+
+:root[data-reduced-transparency="true"] .mp-switch {
+  background: #d0d7e2;
+  border-color: var(--surface-border-color);
+}
+
+:root[data-reduced-transparency="true"] .mp-switch[aria-checked="true"] {
+  background: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  .mp-switch {
+    background: ButtonFace;
+    border: 1px solid ButtonText;
+    forced-color-adjust: none;
+  }
+  .mp-switch[aria-checked="true"] {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .mp-switch-thumb {
+    background: ButtonText;
+    box-shadow: none;
+  }
+  .mp-switch[aria-checked="true"] .mp-switch-thumb {
+    background: HighlightText;
+  }
+  .mp-switch:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

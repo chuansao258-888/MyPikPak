@@ -195,6 +195,50 @@ impl SqliteTransferStore {
 }
 
 impl SqliteTransferStore {
+    pub(super) fn store_clear_account(&self, account: &str) -> Result<(), DomainError> {
+        let account = account.to_owned();
+        self.call_search(move |conn| {
+            let tx = conn.transaction().map_err(|_| storage_error())?;
+            tx.execute(
+                "DELETE FROM search_index_entries WHERE account_scope = ?1",
+                params![account],
+            )
+            .map_err(|_| storage_error())?;
+            tx.execute(
+                "DELETE FROM search_index_generations WHERE account_scope = ?1",
+                params![account],
+            )
+            .map_err(|_| storage_error())?;
+            tx.commit().map_err(|_| storage_error())
+        })
+    }
+
+    pub(super) fn store_cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
+        let account = account.to_owned();
+        self.call_search(move |conn| {
+            let bytes: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(SUM(
+                        LENGTH(CAST(entry_id AS BLOB))
+                        + LENGTH(CAST(COALESCE(parent_id, '') AS BLOB))
+                        + LENGTH(CAST(display_name AS BLOB))
+                        + LENGTH(CAST(folded_name AS BLOB))
+                        + LENGTH(CAST(entry_kind AS BLOB))
+                        + LENGTH(CAST(category AS BLOB))
+                        + 32
+                     ), 0)
+                     FROM search_index_entries
+                     WHERE account_scope = ?1",
+                    params![account],
+                    |row| row.get(0),
+                )
+                .map_err(|_| storage_error())?;
+            Ok(bytes.max(0) as u64)
+        })
+    }
+}
+
+impl SqliteTransferStore {
     pub(super) fn store_status(&self, account: &str) -> Result<IndexStatusRecord, DomainError> {
         let account = account.to_owned();
         self.call_search(move |conn| Self::search_status(conn, &account))

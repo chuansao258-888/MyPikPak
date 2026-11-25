@@ -71,6 +71,8 @@ pub enum PickDirectoryResultDto {
     Picked {
         cancelled: bool,
         destination: DestinationDescriptorDto,
+        #[serde(rename = "fellBack")]
+        fell_back: bool,
     },
 }
 

@@ -6,7 +6,14 @@ import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
 import type { DriveListInput } from "../src/features/files";
-import { createSyntheticPorts, createSyntheticShare, createSyntheticWindowClosePort, type PreviewScenarioId } from "./scenarios";
+import {
+  createSyntheticPorts,
+  createSyntheticShare,
+  createSyntheticWindowClosePort,
+  type PreviewAccountMode,
+  type PreviewScenarioId,
+  type PreviewSettingsMode,
+} from "./scenarios";
 import "./PreviewHost.css";
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [
@@ -37,6 +44,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m5c-tar",
   "large-folder",
   "m7a",
+  "m7b",
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -56,6 +64,10 @@ function parseInitialParams() {
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
     searchPhase: params.get("searchState") ?? "",
+    settingsMode: (params.get("settingsMode") ?? "default") as PreviewSettingsMode,
+    accountMode: (params.get("accountMode") ?? "default") as PreviewAccountMode,
+    webManagement: params.get("webManagement") !== "0",
+    activeTransfers: params.get("activeTransfers") === "1",
   };
 }
 
@@ -100,11 +112,12 @@ export function PreviewHost() {
   const shareLifecycle = initial.shareScenario === "share-lifecycle";
   const external = initial.shareScenario === "share-external";
   const m7a = initial.scenario === "m7a";
+  const m7b = initial.scenario === "m7b";
   useEffect(() => {
-    if (!shareLifecycle && !external && !m7a) return;
+    if (!shareLifecycle && !external && !m7a && !m7b) return;
     window.previewShareCalls = share.calls;
     return () => { delete window.previewShareCalls; };
-  }, [share, shareLifecycle, external, m7a]);
+  }, [share, shareLifecycle, external, m7a, m7b]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -137,8 +150,12 @@ export function PreviewHost() {
       scenario, baseDelayMs: initial.delayMs, geometry, driveTest,
       searchPhase: ["active", "partial", "building", "failed", "notbuilt"].includes(initial.searchPhase)
         ? initial.searchPhase as "active" : undefined,
+      settingsMode: initial.settingsMode,
+      accountMode: initial.accountMode,
+      webManagement: initial.webManagement,
+      activeTransfers: initial.activeTransfers,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers],
   );
   const windowClose = useMemo(() => scenario === "ui-active-transfers" ? createSyntheticWindowClosePort() : undefined, [scenario, resetTick]);
   useEffect(() => {
@@ -184,8 +201,10 @@ export function PreviewHost() {
         archivePort={ports.archivePort}
         canArchive={ports.canArchive}
         canExtractArchive={ports.canExtractArchive}
-        sharePort={shareLifecycle || m7a ? share.port : undefined}
+        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
         searchPort={ports.searchPort}
+        settingsPort={ports.settingsPort}
+        accountPort={ports.accountPort}
         now={geometry || shareLifecycle ? geometryClock : undefined}
         windowClosePort={windowClose?.port}
       />
@@ -233,6 +252,7 @@ export function PreviewHost() {
               <option value="m5b">云下载 / 解压预览 / 悬浮球</option>
               <option value="m5c-tar">打包为 tar</option>
               <option value="large-folder">大目录（1000 项）</option>
+              <option value="m7b">设置与账号</option>
             </select>
           </label>
           <label className="mp-preview-toggle">
@@ -276,7 +296,7 @@ export function PreviewHost() {
         </button>
       )}
       <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
-        sharePort={shareLifecycle ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined}
+        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined}
         windowClosePort={windowClose?.port} />
     </>
   );

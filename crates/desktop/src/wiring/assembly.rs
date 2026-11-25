@@ -1,34 +1,28 @@
-use std::{
-    future::Future,
-    path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize},
-    },
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicUsize},
 };
 
 use mypikpak_core::{
+    account::{AccountRemote, SUMMARY_OPERATION},
     capability::{AdapterKind, CapabilityService, CatalogError},
     cloud::{
         ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
         CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
         CLOUD_STATUS_OPERATION, CloudService, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
-        ports::{ArchiveRemote, CloudClock, CloudFuture, CloudRemote},
+        ports::{ArchiveRemote, CloudRemote},
     },
     drive::{
         COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, FACET_OPERATION,
         GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
     },
-    ledger::ports::SubmissionLedgerStore,
-    search::{SearchClock, SearchIndexSource, SearchIndexStore, SearchRemote, SearchService},
+    search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
+    settings::UPDATE_OPERATION,
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     transfers::{
         ENQUEUE_OPERATION, TransferService, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION,
         UploadAssembly,
-        ports::{
-            Clock, TransferFileSystem, TransferFuture, TransferRemote, TransferStore, UploadRemote,
-        },
     },
     trash::{
         TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
@@ -37,110 +31,25 @@ use mypikpak_core::{
 };
 use mypikpak_provider_fake::auth::FakeAuth;
 
-use super::{search as search_wiring, state::AppState, streams::WindowStreams};
+use super::{
+    account::build_account_service,
+    assemblies::{CloudClockAdapter, DesktopUploads, SearchAssembly, TransferAssembly},
+    notifications::NotificationBridge,
+    search as search_wiring,
+    settings::{InMemoryPreferenceStore, SettingsAssembly, build_settings_service},
+    state::AppState,
+    streams::WindowStreams,
+};
 use crate::platform::{
-    clock::MonotonicClock,
-    pickers::{CloudGrants, DestinationRegistry, DirectoryPicker, FakeDirectoryPicker, FakePick},
-    transfer_fs::DisabledFs,
+    notifications::WindowsNotificationPort,
+    pickers::{CloudGrants, DestinationRegistry},
     upload_fs::NativeSources,
+    wallpaper::WindowsWallpaperStore,
 };
 
 const CATALOG: &str = include_str!("../../../../specs/providers/pikpak/catalog.json");
 /// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
 const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
-
-pub struct SearchAssembly {
-    pub source: Option<Arc<dyn SearchIndexSource>>,
-    pub store: Option<Arc<dyn SearchIndexStore>>,
-    pub remote: Option<Arc<dyn SearchRemote>>,
-    pub clock: Arc<dyn SearchClock>,
-}
-
-impl SearchAssembly {
-    /// Test/assembly constructor: the clock seam adapts the monotonic host clock.
-    pub fn new(
-        source: Option<Arc<dyn SearchIndexSource>>,
-        store: Option<Arc<dyn SearchIndexStore>>,
-        remote: Option<Arc<dyn SearchRemote>>,
-    ) -> Self {
-        Self {
-            source,
-            store,
-            remote,
-            clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
-        }
-    }
-
-    fn disabled() -> Self {
-        Self {
-            source: None,
-            store: None,
-            remote: None,
-            clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
-        }
-    }
-}
-
-pub(super) struct SearchClockAdapter(pub(super) Arc<dyn Clock>);
-
-impl SearchClock for SearchClockAdapter {
-    fn now_ms(&self) -> i64 {
-        self.0.now_ms() as i64
-    }
-
-    fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        let deadline = self.0.now_ms() + u64::from(ms);
-        let waiting = self.0.sleep_until(deadline);
-        Box::pin(async move {
-            let _ = waiting.await;
-        })
-    }
-}
-
-pub struct TransferAssembly {
-    pub remote: Option<Arc<dyn TransferRemote>>,
-    pub store: Option<Arc<dyn TransferStore>>,
-    pub ledger: Option<Arc<dyn SubmissionLedgerStore>>,
-    pub fs: Arc<dyn TransferFileSystem>,
-    pub clock: Arc<dyn Clock>,
-    pub picker: Arc<dyn DirectoryPicker>,
-    pub default_directory: Option<(PathBuf, String)>,
-}
-
-pub(super) type UploadPicker =
-    Arc<dyn Fn(bool) -> TransferFuture<'static, Vec<PathBuf>> + Send + Sync>;
-
-pub struct DesktopUploads {
-    pub remote: Arc<dyn UploadRemote>,
-    pub picker: UploadPicker,
-    pub source_change: bool,
-}
-
-impl TransferAssembly {
-    fn disabled() -> Self {
-        Self {
-            remote: None,
-            store: None,
-            ledger: None,
-            fs: Arc::new(DisabledFs),
-            clock: Arc::new(MonotonicClock::new()),
-            picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
-            default_directory: None,
-        }
-    }
-}
-
-struct CloudClockAdapter(Arc<dyn Clock>);
-
-impl CloudClock for CloudClockAdapter {
-    fn now_ms(&self) -> u64 {
-        self.0.now_ms()
-    }
-
-    fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()> {
-        self.0.sleep_until(deadline_ms)
-    }
-}
 
 impl AppState {
     pub fn with_share(
@@ -344,6 +253,106 @@ impl AppState {
         archive: Option<Arc<dyn ArchiveRemote>>,
         search: SearchAssembly,
     ) -> Result<Self, CatalogError> {
+        Self::with_all_services(
+            instance,
+            remote,
+            store,
+            login_enabled,
+            drive,
+            transfers,
+            trash,
+            token_source,
+            share,
+            uploads,
+            cloud,
+            archive,
+            search,
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: None,
+                login_item: None,
+                notifications: Some(Arc::new(WindowsNotificationPort::new())),
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_settings_services(
+        instance: String,
+        store: Arc<dyn CredentialStore>,
+        search: SearchAssembly,
+        settings: SettingsAssembly,
+        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+        account_remote: Option<Arc<dyn AccountRemote>>,
+    ) -> Result<Self, CatalogError> {
+        Self::with_settings_and_default_directory(
+            instance,
+            store,
+            search,
+            settings,
+            wallpaper_store,
+            account_remote,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_settings_and_default_directory(
+        instance: String,
+        store: Arc<dyn CredentialStore>,
+        search: SearchAssembly,
+        settings: SettingsAssembly,
+        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+        account_remote: Option<Arc<dyn AccountRemote>>,
+        default_directory: Option<(std::path::PathBuf, String)>,
+    ) -> Result<Self, CatalogError> {
+        let mut transfers = TransferAssembly::disabled();
+        transfers.default_directory = default_directory;
+        Self::with_all_services(
+            instance,
+            Some(Arc::new(FakeAuth::default())),
+            store,
+            true,
+            None,
+            transfers,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            search,
+            settings,
+            wallpaper_store,
+            account_remote,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn with_all_services(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        transfers: TransferAssembly,
+        trash: Option<Arc<dyn TrashRemote>>,
+        token_source: Option<TokenSource>,
+        share: Option<Arc<dyn ShareRemote>>,
+        uploads: Option<DesktopUploads>,
+        cloud: Option<Arc<dyn CloudRemote>>,
+        archive: Option<Arc<dyn ArchiveRemote>>,
+        search: SearchAssembly,
+        settings_assembly: SettingsAssembly,
+        wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+        account_remote: Option<Arc<dyn AccountRemote>>,
+    ) -> Result<Self, CatalogError> {
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
             wired.push((LOGIN_OPERATION, AdapterKind::Fake));
@@ -408,6 +417,12 @@ impl AppState {
         if search.remote.is_some() {
             wired.push(("search.query", AdapterKind::Fake));
         }
+        if settings_assembly.update_feed.is_some() {
+            wired.push((UPDATE_OPERATION, AdapterKind::Fake));
+        }
+        if account_remote.is_some() {
+            wired.push((SUMMARY_OPERATION, AdapterKind::Fake));
+        }
         let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
         let session = Arc::new(SessionService::new(
             instance,
@@ -415,6 +430,7 @@ impl AppState {
             remote,
             store,
         ));
+        let account = build_account_service(capability.clone(), session.clone(), account_remote);
         let search_service = Arc::new(SearchService::new(
             capability.clone(),
             session.clone(),
@@ -473,13 +489,33 @@ impl AppState {
             trash,
             token_source,
         );
+        let default_directory = transfers.default_directory;
+        let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
+        let notification_port = settings_assembly
+            .notifications
+            .clone()
+            .unwrap_or_else(|| Arc::new(WindowsNotificationPort::new()));
+        let notifications = Arc::new(NotificationBridge::new(notification_port));
+        let settings = build_settings_service(
+            capability.clone(),
+            session.clone(),
+            transfer.clone(),
+            search_service.clone(),
+            destinations.clone(),
+            default_directory,
+            clipboard_magnet_enabled.clone(),
+            notifications.clone(),
+            settings_assembly,
+        );
         Ok(Self {
             drive: drive_service,
             search: search_service,
             trash: trash_service,
             share: share_service,
+            clipboard_magnet_enabled,
             clipboard_fail_once: AtomicBool::new(false),
             session,
+            account,
             capability,
             capability_reads: AtomicUsize::new(0),
             streams: WindowStreams::default(),
@@ -488,7 +524,9 @@ impl AppState {
             cloud_grants,
             destinations,
             picker: transfers.picker,
-            default_directory: transfers.default_directory,
+            settings,
+            notifications,
+            wallpaper_store,
             upload_sources,
             upload_picker: uploads.map(|upload| upload.picker),
             close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),

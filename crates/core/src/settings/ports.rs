@@ -1,0 +1,173 @@
+use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
+
+use crate::{capability::CapabilityService, session::SessionService};
+
+pub use mypikpak_domain::settings::StoredPreferenceValue;
+use mypikpak_domain::{
+    error::DomainError,
+    settings::{
+        LoginItemOutcome, LoginItemState, NotificationKind, NotificationPermission, PreferenceKey,
+        PreferenceScope, ProxyConfig, SecretText, UpdateCheckResult,
+    },
+    transfers::PrivatePath,
+};
+
+pub type SettingsFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredPreference {
+    pub value: StoredPreferenceValue,
+    pub version: u32,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LoadedPreferences {
+    pub entries: HashMap<PreferenceKey, StoredPreference>,
+    pub corrupted_keys: Vec<PreferenceKey>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedDirectory {
+    pub path: PrivatePath,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultDownloadDirectory {
+    pub path: PrivatePath,
+    pub label: String,
+    pub fell_back: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PickedWallpaper {
+    pub token: String,
+    pub display_name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildInfo {
+    pub version: String,
+    pub build_channel: String,
+}
+
+impl Default for BuildInfo {
+    fn default() -> Self {
+        Self {
+            version: "0.1.0".to_owned(),
+            build_channel: "dev".to_owned(),
+        }
+    }
+}
+
+pub trait PreferenceStore: Send + Sync {
+    fn load_all(&self, scope: &PreferenceScope) -> Result<LoadedPreferences, DomainError>;
+
+    fn put(
+        &self,
+        scope: &PreferenceScope,
+        key: PreferenceKey,
+        value: &StoredPreferenceValue,
+        version: u32,
+        updated_at_ms: i64,
+    ) -> Result<(), DomainError>;
+
+    fn remove(&self, scope: &PreferenceScope, key: PreferenceKey) -> Result<(), DomainError>;
+}
+
+pub trait SecretStore: Send + Sync {
+    fn set<'a>(&'a self, slot: &'a str, secret: &'a SecretText) -> SettingsFuture<'a, ()>;
+    fn get<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, Option<SecretText>>;
+    fn clear<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, ()>;
+}
+
+pub trait LoginItemPort: Send + Sync {
+    fn status(&self) -> SettingsFuture<'_, LoginItemState>;
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome>;
+}
+
+pub trait NotificationPort: Send + Sync {
+    fn permission(&self) -> SettingsFuture<'_, NotificationPermission>;
+    fn deliver(&self, kind: NotificationKind) -> SettingsFuture<'_, ()>;
+}
+
+pub trait DirectoryGrantPort: Send + Sync {
+    fn resolve<'a>(
+        &'a self,
+        expected_session_id: &'a str,
+        grant_id: &'a str,
+    ) -> SettingsFuture<'a, ResolvedDirectory>;
+
+    fn mint<'a>(
+        &'a self,
+        expected_session_id: &'a str,
+        path: &'a PrivatePath,
+        label: &'a str,
+    ) -> SettingsFuture<'a, String>;
+
+    fn default_directory(&self) -> SettingsFuture<'_, ResolvedDirectory>;
+
+    fn is_usable<'a>(&'a self, path: &'a PrivatePath) -> SettingsFuture<'a, bool>;
+}
+
+pub trait WallpaperStore: Send + Sync {
+    fn import_picked(&self) -> SettingsFuture<'_, Option<PickedWallpaper>>;
+    fn resolve<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, Option<String>>;
+    fn discard<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, ()>;
+}
+
+pub trait RuntimeConsumers: Send + Sync {
+    fn set_max_concurrent(&self, max: u32) -> SettingsFuture<'_, ()>;
+    fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()>;
+    fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()>;
+    fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()>;
+    fn set_notifications(&self, completed: bool, failed: bool) -> SettingsFuture<'_, ()>;
+}
+
+pub trait ProxyTester: Send + Sync {
+    fn test<'a>(
+        &'a self,
+        config: &'a ProxyConfig,
+        password: Option<&'a SecretText>,
+    ) -> SettingsFuture<'a, Result<(), String>>;
+}
+
+pub trait ProxyConsumer: Send + Sync {
+    fn apply<'a>(
+        &'a self,
+        config: &'a ProxyConfig,
+        password: Option<&'a SecretText>,
+    ) -> SettingsFuture<'a, ()>;
+}
+
+pub trait UpdateFeed: Send + Sync {
+    fn check<'a>(&'a self, current_version: &'a str) -> SettingsFuture<'a, UpdateCheckResult>;
+}
+
+pub trait SearchCachePort: Send + Sync {
+    fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64>;
+    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64>;
+}
+
+pub trait SettingsClock: Send + Sync {
+    fn now_ms(&self) -> i64;
+}
+
+pub struct SettingsPorts {
+    pub capability: Arc<CapabilityService>,
+    pub session: Arc<SessionService>,
+    pub store: Arc<dyn PreferenceStore>,
+    pub secrets: Option<Arc<dyn SecretStore>>,
+    pub login_item: Option<Arc<dyn LoginItemPort>>,
+    pub notifications: Option<Arc<dyn NotificationPort>>,
+    pub directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
+    pub wallpaper: Option<Arc<dyn WallpaperStore>>,
+    pub consumers: Option<Arc<dyn RuntimeConsumers>>,
+    pub proxy_tester: Option<Arc<dyn ProxyTester>>,
+    pub proxy_consumer: Option<Arc<dyn ProxyConsumer>>,
+    pub update_feed: Option<Arc<dyn UpdateFeed>>,
+    pub search_cache: Option<Arc<dyn SearchCachePort>>,
+    pub clock: Arc<dyn SettingsClock>,
+    pub build_info: BuildInfo,
+}

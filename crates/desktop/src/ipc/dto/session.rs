@@ -1,8 +1,24 @@
 use super::super::error::IpcError;
-use mypikpak_core::session::{LoginEvent, LoginStep, LogoutInput, Projection, SessionEvent};
+use mypikpak_core::session::{
+    LoginEvent, LoginStep, LogoutInput, Projection, SessionEvent, SignedOutReason,
+};
 use mypikpak_domain::session::{AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SignedOutReasonDto {
+    ExplicitLogout,
+}
+
+impl From<SignedOutReason> for SignedOutReasonDto {
+    fn from(value: SignedOutReason) -> Self {
+        match value {
+            SignedOutReason::ExplicitLogout => Self::ExplicitLogout,
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +52,8 @@ pub struct SessionProjectionDto {
     revision: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     logout_failure: Option<LogoutFailureDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signed_out_reason: Option<SignedOutReasonDto>,
 }
 
 impl From<Projection> for SessionProjectionDto {
@@ -52,6 +70,7 @@ impl From<Projection> for SessionProjectionDto {
                 error: failure.error.into(),
                 revision: failure.revision,
             }),
+            signed_out_reason: value.signed_out_reason.map(Into::into),
         }
     }
 }

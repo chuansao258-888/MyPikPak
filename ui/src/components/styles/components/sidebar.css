@@ -178,3 +178,12 @@
 }
 .mp-nav-list .mp-nav-item { position: relative; }
 .mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }
+
+.mp-sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--surface-row-separator);
+}

@@ -10,12 +10,19 @@ use mypikpak_core::{
     transfers::ports::{Clock, TransferFileSystem},
     trash::TokenSource,
 };
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{
+    error::DomainError,
+    settings::{LoginItemOutcome, UpdateCheckResult},
+};
 use mypikpak_provider_fake::{
+    account::{FakeAccountRemote, FakeAccountScenario},
     auth::{Account, FakeAuth},
     cloud::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud},
     drive::{DriveScenario, FakeDrive},
     search::{FakeSearchSource, SearchScenario},
+    settings::{
+        FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
+    },
     share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
     trash::{FakeTrash, TrashScenario},
@@ -23,7 +30,8 @@ use mypikpak_provider_fake::{
 use tauri::{Manager, Runtime};
 
 use super::{
-    assembly::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
+    assemblies::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
+    settings::{SettingsAssembly, UnavailablePreferenceStore},
     setup::{STAGING_DIR, open_transfer_store},
     state::AppState,
 };
@@ -31,6 +39,8 @@ use crate::platform::{
     clock::MonotonicClock,
     credentials::{FakeCredentialStore, StoreStep},
     pickers::DirectoryPicker,
+    secrets::InMemorySecretStore,
+    wallpaper::{WindowsWallpaperStore, make_windows_wallpaper_picker},
 };
 
 pub(super) fn development_state<R: Runtime>(
@@ -163,7 +173,40 @@ pub(super) fn development_state<R: Runtime>(
     let search_scenario = SearchScenario::parse(&scenario);
     let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
     let stored = open_transfer_store(data_dir);
-    let state = AppState::with_full_services(
+    let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
+        data_dir.to_path_buf(),
+        make_windows_wallpaper_picker(handle.clone()),
+    ));
+    let login_item = Arc::new(FakeLoginItemPort::default());
+    if scenario == "settings-os-denied" {
+        login_item.set_outcome(LoginItemOutcome::Denied);
+    }
+    let proxy_tester = Arc::new(FakeProxyTester::default());
+    if scenario == "proxy-test-fail" {
+        proxy_tester.set_result(Err("proxy_test_failed".to_owned()));
+    }
+    let proxy_consumer = Arc::new(FakeProxyConsumer::default());
+    let update_feed = Arc::new(FakeUpdateFeed::default());
+    match scenario.as_str() {
+        "update-none" => update_feed.set_result(Ok(UpdateCheckResult::UpToDate)),
+        "update-available" => update_feed.set_result(Ok(UpdateCheckResult::Available {
+            version: "9.9.9".to_owned(),
+            notes: Some("Synthetic update".to_owned()),
+        })),
+        "update-timeout" => update_feed.set_result(Err(DomainError::NetworkFailed)),
+        _ => {}
+    }
+    let account_remote = Arc::new(FakeAccountRemote::default());
+    if scenario == "account-unavailable" {
+        account_remote.set_scenario("acc-a", FakeAccountScenario::Unavailable);
+    } else if scenario == "account-partial" {
+        account_remote.set_scenario("acc-a", FakeAccountScenario::PartlyMissing);
+    }
+    let pref_store = stored
+        .as_ref()
+        .map(|(_, _, _, prefs)| prefs.clone())
+        .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+    let state = AppState::with_all_services(
         instance,
         Some(auth),
         store,
@@ -171,8 +214,8 @@ pub(super) fn development_state<R: Runtime>(
         Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
         TransferAssembly {
             remote: Some(fake),
-            store: stored.as_ref().map(|(store, _, _)| store.clone()),
-            ledger: stored.as_ref().map(|(_, ledger, _)| ledger.clone()),
+            store: stored.as_ref().map(|(store, _, _, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -189,12 +232,24 @@ pub(super) fn development_state<R: Runtime>(
                 search_scenario,
                 Some(search_clock.clone()),
             ))),
-            store: stored.map(|(_, _, search)| search),
+            store: stored.map(|(_, _, search, _)| search),
             // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
             // 装配也不注入 remote，普通搜索始终走本地已激活代。
             remote: None,
             clock: search_clock,
         },
+        SettingsAssembly {
+            store: pref_store,
+            secrets: Some(Arc::new(InMemorySecretStore::default())),
+            login_item: Some(login_item),
+            notifications: Some(Arc::new(FakeNotificationPort::default())),
+            wallpaper: Some(wallpaper_store.clone()),
+            proxy_tester: Some(proxy_tester),
+            proxy_consumer: Some(proxy_consumer),
+            update_feed: Some(update_feed),
+        },
+        Some(wallpaper_store),
+        Some(account_remote),
     )?;
     state
         .clipboard_fail_once

@@ -1,0 +1,110 @@
+.mp-radio {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--color-ink-primary);
+}
+
+.mp-radio--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mp-radio-input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--surface-toolbar-action-border);
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: inherit;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-radio-input::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  transform: scale(0);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-radio-input:checked {
+  border-color: var(--color-accent);
+}
+
+.mp-radio-input:checked::after {
+  transform: scale(1);
+}
+
+.mp-radio-input:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.mp-radio-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-radio-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.mp-radio-desc {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-ink-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-radio-input,
+  .mp-radio-input::after {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .mp-radio-input,
+[data-reduced-motion="true"] .mp-radio-input::after {
+  transition: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mp-radio-input {
+    border-color: var(--surface-border-color);
+  }
+}
+
+:root[data-reduced-transparency="true"] .mp-radio-input {
+  border-color: var(--surface-border-color);
+}
+
+@media (forced-colors: active) {
+  .mp-radio-input {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: ButtonText;
+  }
+  .mp-radio-input:checked {
+    border-color: Highlight;
+  }
+  .mp-radio-input::after {
+    background: Highlight;
+  }
+  .mp-radio-input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Button, Icon, InlineNotice } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import brandMarkImg from "../../assets/mypikpak-mark.png";
@@ -10,10 +10,19 @@ import "./LoginPage.css";
 export interface LoginPageProps {
   sessionPort: SessionPort;
   initialNotice?: AuthPortError | null;
+  signedOutReason?: "explicit_logout" | null;
+  onAcknowledgeSignedOut?: () => void;
   onAuthenticated: (session: SessionSnapshot) => void;
 }
 
-export function LoginPage({ sessionPort, initialNotice = null, onAuthenticated }: LoginPageProps) {
+export function LoginPage({
+  sessionPort,
+  initialNotice = null,
+  signedOutReason = null,
+  onAcknowledgeSignedOut,
+  onAuthenticated,
+}: LoginPageProps) {
+  const [ackSignedOut, setAckSignedOut] = useState(false);
   const [state, dispatch] = useReducer(loginReducer, {
     ...initialLoginState,
     phase: initialNotice ? "failed" : "signed_out",
@@ -128,7 +137,27 @@ export function LoginPage({ sessionPort, initialNotice = null, onAuthenticated }
         <span className="mp-login-lang">{zhCN.languageLabel}</span>
       </header>
 
-      <main className="mp-login-card mp-glass" aria-live="polite">
+      <main className={`mp-login-card mp-glass ${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" ? "mp-signed-out-card" : ""}`.trim()} aria-live="polite">
+        {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" ? (
+          <>
+            <img src={brandMarkImg} alt="" width={56} height={56} style={{ borderRadius: 14 }} />
+            <h1 className="mp-login-title">{zhCN.login.signedOutTitle}</h1>
+            <p className="mp-login-subtitle">{zhCN.login.signedOutSubtitle}</p>
+            <div className="mp-login-actions">
+              <Button
+                variant="primary"
+                className="mp-login-cta"
+                onClick={() => {
+                  setAckSignedOut(true);
+                  onAcknowledgeSignedOut?.();
+                }}
+              >
+                {zhCN.login.relogin}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
         <div className="mp-login-card-brand">
           <img src={brandMarkImg} alt="" width={40} height={40} style={{ borderRadius: 10 }} />
           <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
@@ -197,6 +226,8 @@ export function LoginPage({ sessionPort, initialNotice = null, onAuthenticated }
                 {state.phase === "failed" ? zhCN.login.retryAuth : zhCN.login.startAuth}
               </Button>
             </div>
+          </>
+        )}
           </>
         )}
       </main>

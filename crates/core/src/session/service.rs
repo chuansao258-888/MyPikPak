@@ -58,6 +58,17 @@ impl SessionService {
         expected_epoch: Option<u64>,
         read: impl FnOnce(u64, &AccountScope) -> Result<T, DomainError>,
     ) -> Result<T, DomainError> {
+        self.with_committed_session(expected_id, expected_epoch, |epoch, snapshot| {
+            read(epoch, &snapshot.account_scope)
+        })
+    }
+
+    pub(crate) fn with_committed_session<T>(
+        &self,
+        expected_id: &str,
+        expected_epoch: Option<u64>,
+        read: impl FnOnce(u64, &mypikpak_domain::session::SessionSnapshot) -> Result<T, DomainError>,
+    ) -> Result<T, DomainError> {
         let state = self.state();
         let active = state.active.as_ref().ok_or(DomainError::SessionChanged)?;
         if state.phase != SessionPhase::Authenticated
@@ -66,7 +77,7 @@ impl SessionService {
         {
             return Err(DomainError::SessionChanged);
         }
-        read(state.epoch, &active.snapshot.account_scope)
+        read(state.epoch, &active.snapshot)
     }
 
     pub(in crate::session) fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError> {

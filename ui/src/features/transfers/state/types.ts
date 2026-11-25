@@ -47,6 +47,7 @@ export type TransferEvent =
 export interface DestinationDescriptor {
   destinationGrant: string;
   destinationLabel: string;
+  fellBack?: boolean;
 }
 
 export interface PartialFailure {

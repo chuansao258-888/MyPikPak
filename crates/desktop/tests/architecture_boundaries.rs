@@ -95,6 +95,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "specta-typescript",
                 "tauri",
                 "tauri-specta",
+                "tauri-plugin-notification",
                 "tauri-plugin-single-instance",
                 "tauri-build",
                 "serde_json",

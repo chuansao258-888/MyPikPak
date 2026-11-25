@@ -9,6 +9,7 @@ use std::{
 use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
+    settings::TerminalEvent,
     transfers::{
         FileIdentity, FinalFile, OperationId, TransferId, TransferState, TransferTask,
         UploadTaskRecord,
@@ -30,7 +31,6 @@ use crate::{
         rate::RateLimiter,
         runtime::{CurrentSession, Runtime, Subscriber},
         scheduler::Scheduler,
-        state::MAX_ACTIVE_DOWNLOADS,
         store_call::store_call,
         upload::{UploadAssembly, UploadCheckpoint, UploadResult, WorkerOutcome},
         views::{
@@ -120,6 +120,11 @@ pub(in crate::transfers) enum WorkerReport {
     },
 }
 
+pub(in crate::transfers) type TerminalObservation = (
+    Vec<mypikpak_domain::settings::TerminalEvent>,
+    mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>,
+);
+
 pub(in crate::transfers) enum EngineCommand {
     RegisterUploads {
         expected: String,
@@ -164,6 +169,13 @@ pub(in crate::transfers) enum EngineCommand {
         id: TransferId,
         reply: oneshot::Sender<Result<(FinalFile, String), DomainError>>,
     },
+    SetMaxConcurrent {
+        max: usize,
+        reply: oneshot::Sender<Result<(), DomainError>>,
+    },
+    ObserveTerminal {
+        reply: oneshot::Sender<Result<TerminalObservation, DomainError>>,
+    },
     SessionObserved,
 }
 
@@ -179,8 +191,12 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) current: Option<CurrentSession>,
     pub(in crate::transfers) tasks: HashMap<TransferId, Runtime>,
     pub(in crate::transfers) revision: u64,
+    pub(in crate::transfers) max_concurrent: usize,
     pub(in crate::transfers) scheduler: Scheduler,
     pub(in crate::transfers) subscribers: Vec<Subscriber>,
+    pub(in crate::transfers) terminal_revision: u64,
+    pub(in crate::transfers) terminal_subscribers: Vec<mpsc::UnboundedSender<TerminalEvent>>,
+    pub(in crate::transfers) last_notified_terminal: HashMap<TransferId, TransferState>,
     pub(in crate::transfers) attempts: AtomicU64,
     pub(in crate::transfers) workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     pub(in crate::transfers) reports: mpsc::UnboundedSender<WorkerReport>,
@@ -236,7 +252,8 @@ impl Engine {
         }
         self.tasks.clear();
         self.subscribers.clear();
-        self.scheduler = Scheduler::new(MAX_ACTIVE_DOWNLOADS);
+        self.last_notified_terminal.clear();
+        self.scheduler = Scheduler::new(self.max_concurrent);
         self.current = None;
         self.revision = 0;
         self.update_counts();
@@ -288,6 +305,17 @@ impl Engine {
         }
         self.fence(expected, Some(epoch))?;
         self.tasks = recovered;
+        self.last_notified_terminal = self
+            .tasks
+            .iter()
+            .filter_map(|(id, runtime)| {
+                matches!(
+                    runtime.task.state,
+                    TransferState::Completed | TransferState::Failed
+                )
+                .then_some((id.clone(), runtime.task.state))
+            })
+            .collect();
         self.current = Some(CurrentSession {
             session_id: expected.to_string(),
             epoch,

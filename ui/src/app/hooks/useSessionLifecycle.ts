@@ -5,6 +5,7 @@ import type { AuthPortError, SessionPort, SessionSnapshot } from "../../features
 export interface SessionProjection {
   phase?: string;
   session: SessionSnapshot | null;
+  signedOutReason?: "explicit_logout" | null;
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
 
@@ -21,6 +22,7 @@ interface UseSessionLifecycleOptions {
   sessionPort: SessionPort;
   sessionControl?: SessionControl;
   windowLabel?: string;
+  enableSignedOutCard?: boolean;
   showLoginToast: (id: string) => void;
   onAuthenticatedSession: (sessionId: string) => void;
   onProjectionSessionChanged: (sessionId: string) => void;
@@ -31,6 +33,7 @@ export function useSessionLifecycle({
   sessionPort,
   sessionControl,
   windowLabel,
+  enableSignedOutCard = false,
   showLoginToast,
   onAuthenticatedSession,
   onProjectionSessionChanged,
@@ -41,6 +44,7 @@ export function useSessionLifecycle({
   const [logoutFailure, setLogoutFailure] = useState<SessionProjection["logoutFailure"]>();
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [retryingLogout, setRetryingLogout] = useState(false);
+  const [signedOutReason, setSignedOutReason] = useState<"explicit_logout" | null>(null);
 
   const activeSessionIdRef = useRef<string | null>(null);
   activeSessionIdRef.current = session?.sessionId ?? null;
@@ -63,6 +67,7 @@ export function useSessionLifecycle({
   const handleAuthenticated = useCallback((nextSession: SessionSnapshot) => {
     if (sessionControl) return;
     setLoginNotice(null);
+    setSignedOutReason(null);
     setSession(nextSession);
     onAuthenticatedSessionRef.current(nextSession.sessionId);
     showLoginToast(nextSession.sessionId);
@@ -79,6 +84,7 @@ export function useSessionLifecycle({
       observedAttempt = ["launching", "waiting_browser", "verifying"].includes(projection.phase ?? "");
       activeSessionIdRef.current = next?.sessionId ?? null;
       setSession(next);
+      setSignedOutReason(next ? null : (projection.signedOutReason ?? null));
       setLogoutFailure(projection.logoutFailure);
       setRestoreFailed(false);
     }, () => setRestoreFailed(true));
@@ -95,8 +101,11 @@ export function useSessionLifecycle({
     }
     setSession(null);
     setLoginNotice(null);
+    if (enableSignedOutCard) {
+      setSignedOutReason("explicit_logout");
+    }
     void sessionPort.logout(prevId).catch(() => undefined);
-  }, [sessionPort, sessionControl]);
+  }, [sessionPort, sessionControl, enableSignedOutCard]);
 
   const handleSessionChanged = useCallback((error: DrivePortError, expectedSessionId: string) => {
     if (activeSessionIdRef.current !== expectedSessionId) return;
@@ -133,6 +142,8 @@ export function useSessionLifecycle({
     restoreFailed,
     retryingLogout,
     logoutInFlight,
+    signedOutReason,
+    clearSignedOutReason: useCallback(() => setSignedOutReason(null), []),
     handleAuthenticated,
     handleLogout,
     handleSessionChanged,

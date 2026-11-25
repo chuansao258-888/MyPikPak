@@ -23,7 +23,9 @@ use crate::capability::CapabilityService;
 
 #[cfg(test)]
 use mypikpak_domain::session::{AccountScope, SessionPhase};
-pub use state::{LoginEvent, LoginStep, LogoutFailure, Projection, SessionEvent, StartedLogin};
+pub use state::{
+    LoginEvent, LoginStep, LogoutFailure, Projection, SessionEvent, SignedOutReason, StartedLogin,
+};
 pub use views::{LogoutInput, SessionSubscription};
 
 #[cfg(test)]

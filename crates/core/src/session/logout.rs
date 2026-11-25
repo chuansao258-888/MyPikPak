@@ -35,6 +35,9 @@ impl SessionService {
             } else {
                 let scope = Self::logout_scope(&state, input)?;
                 let attempt = state.revoke_memory(Some(scope));
+                if let Some(cleanup) = &mut state.cleanup {
+                    cleanup.explicit_logout = true;
+                }
                 (state.epoch, attempt, None)
             }
         };
@@ -162,18 +165,29 @@ impl SessionService {
             return Err(DomainError::SessionChanged);
         }
         if cleared {
+            let explicit = state
+                .cleanup
+                .as_ref()
+                .is_some_and(|cleanup| cleanup.explicit_logout);
             state.cleanup = None;
+            if explicit {
+                state.signed_out_reason = Some(crate::session::SignedOutReason::ExplicitLogout);
+            }
             state.publish();
             return Ok(());
         }
         let revision = state.revision + 1;
         let cleanup = state.cleanup.as_mut().unwrap();
         cleanup.protected = protected;
+        let explicit = cleanup.explicit_logout;
         let notice = !deferred || matches!(mode, CleanupMode::Startup);
         cleanup.failure = notice.then_some(LogoutFailure {
             error: DomainError::StorageFailed,
             revision,
         });
+        if deferred && matches!(mode, CleanupMode::Logout(_)) && explicit {
+            state.signed_out_reason = Some(crate::session::SignedOutReason::ExplicitLogout);
+        }
         state.publish();
         if deferred && matches!(mode, CleanupMode::Logout(_)) {
             Ok(())

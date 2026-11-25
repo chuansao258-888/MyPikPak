@@ -1,6 +1,6 @@
 use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, atomic::Ordering::Relaxed},
 };
 
 use mypikpak_domain::{
@@ -23,6 +23,8 @@ pub(super) struct ServiceState {
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
     pub(super) l3: HashMap<String, L3AccountState>,
+    pub(super) clear_epochs: HashMap<String, u64>,
+    pub(super) suppressed_auto_builds: HashSet<AccountScope>,
 }
 
 /// Generation-based local index, queries and history (M7-D01). All authority
@@ -107,15 +109,17 @@ impl SearchService {
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {
         let snapshot = self.status_snapshot(expected_session_id)?;
-        if snapshot.phase == SearchIndexPhase::NotBuilt && self.source.is_some() {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        if snapshot.phase == SearchIndexPhase::NotBuilt
+            && self.source.is_some()
+            && !self.is_auto_build_suppressed(&account)
+        {
             // First entry auto-builds once in the background and never blocks
             // browsing; a failed build is not auto-retried (M7-D01).
             let _ = self.start_build(expected_session_id);
             return self.status_snapshot(expected_session_id);
         }
         if self.source.is_some()
-            && let Ok(account) =
-                self.with_account(expected_session_id, |_, account| Ok(account.clone()))
             && let Ok(record) = self.store_ref()?.status(&account)
             && let Some(active) = record.active
         {
@@ -128,6 +132,38 @@ impl SearchService {
             }
         }
         Ok(snapshot)
+    }
+
+    pub fn cache_bytes(&self, expected_session_id: &str) -> Result<u64, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.store_ref()?.cache_bytes(&account)
+    }
+
+    /// Cancels any in-flight build for this account, fences late batches,
+    /// deletes only this account's index generations/entries, and suppresses
+    /// automatic rebuilds until an explicit `rebuild`.
+    pub fn clear_account(&self, expected_session_id: &str) -> Result<u64, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        {
+            let mut state = self.state.lock().unwrap();
+            *state.clear_epochs.entry(account.clone()).or_insert(0) += 1;
+            state.suppressed_auto_builds.insert(account.clone());
+            state.l3.remove(&account);
+            if let Some(build) = state.building.as_ref().filter(|b| b.account == account) {
+                build.cancel.store(true, Relaxed);
+                state.building = None;
+            }
+        }
+        self.store_ref()?.clear_account(&account)?;
+        self.store_ref()?.cache_bytes(&account)
+    }
+
+    pub(super) fn is_auto_build_suppressed(&self, account: &str) -> bool {
+        self.state
+            .lock()
+            .unwrap()
+            .suppressed_auto_builds
+            .contains(account)
     }
 
     pub(super) fn status_snapshot(

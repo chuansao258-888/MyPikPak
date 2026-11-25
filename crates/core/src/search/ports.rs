@@ -290,6 +290,16 @@ pub trait SearchIndexStore: Send + Sync {
     fn history_remove(&self, account: &str, folded_keyword: &str) -> Result<(), DomainError>;
 
     fn history_clear(&self, account: &str) -> Result<(), DomainError>;
+
+    /// Deletes all generations and entries for `account` only (M7b cache clear).
+    fn clear_account(&self, _account: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    /// Returns the byte size of `account`'s cached index rows.
+    fn cache_bytes(&self, _account: &str) -> Result<u64, DomainError> {
+        Ok(0)
+    }
 }
 
 /// Server-side search seam; injected only when `search.query` has evidence

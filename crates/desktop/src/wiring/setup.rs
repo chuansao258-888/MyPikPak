@@ -7,31 +7,71 @@ use std::{
 use mypikpak_core::{
     ledger::ports::SubmissionLedgerStore,
     search::SearchIndexStore,
+    settings::PreferenceStore,
     transfers::ports::{Clock, StorageError, TransferStore},
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
 
 use super::{
-    assembly::{SearchAssembly, SearchClockAdapter, TransferAssembly},
+    assemblies::{SearchAssembly, SearchClockAdapter, TransferAssembly},
     development::development_state,
     power::wire_power,
+    settings::{SettingsAssembly, UnavailablePreferenceStore},
     state::AppState,
 };
-use crate::platform::{clock::MonotonicClock, diag};
+use crate::platform::{
+    clock::MonotonicClock,
+    diag,
+    login_item::WindowsLoginItemPort,
+    notifications::TauriNotificationPort,
+    secrets::WindowsSecretStore,
+    wallpaper::{WindowsWallpaperStore, make_windows_wallpaper_picker},
+};
 
 pub const APP_IDENTIFIER: &str = "com.mypikpak.dev";
-const DATABASE_FILE: &str = "mypikpak.sqlite3";
+pub const DATABASE_FILE: &str = "mypikpak.sqlite3";
 pub(super) const STAGING_DIR: &str = "staging";
 
 pub(super) type PersistedStores = (
     Arc<dyn TransferStore>,
     Arc<dyn SubmissionLedgerStore>,
     Arc<dyn SearchIndexStore>,
+    Arc<dyn PreferenceStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
     Ok(app.path().data_dir()?.join(APP_IDENTIFIER))
+}
+
+/// Resolves the database path before `tauri::Builder` exists using the same
+/// `MYPIKPAK_FAKE_DATA_DIR` / `APP_IDENTIFIER` / `DATABASE_FILE` rule as `setup`.
+pub fn bootstrap_database_path() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+    {
+        return Some(dir.join(DATABASE_FILE));
+    }
+
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .filter(|path| !path.as_os_str().is_empty())
+            .map(|dir| dir.join(APP_IDENTIFIER).join(DATABASE_FILE))
+    }
+
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+            })
+            .map(|dir| dir.join(APP_IDENTIFIER).join(DATABASE_FILE))
+    }
 }
 
 pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
@@ -61,7 +101,15 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
             ));
             let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
             let stored = open_transfer_store(&data_dir);
-            AppState::with_full_services(
+            let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
+                data_dir.clone(),
+                make_windows_wallpaper_picker(app.handle().clone()),
+            ));
+            let pref_store = stored
+                .as_ref()
+                .map(|(_, _, _, prefs)| prefs.clone())
+                .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+            AppState::with_all_services(
                 instance,
                 None,
                 credentials,
@@ -69,8 +117,8 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 None,
                 TransferAssembly {
                     remote: None,
-                    store: stored.as_ref().map(|(store, _, _)| store.clone()),
-                    ledger: stored.as_ref().map(|(_, ledger, _)| ledger.clone()),
+                    store: stored.as_ref().map(|(store, _, _, _)| store.clone()),
+                    ledger: stored.as_ref().map(|(_, ledger, _, _)| ledger.clone()),
                     fs: Arc::new(WindowsTransferFs::new(
                         data_dir.join(STAGING_DIR),
                         Arc::new(ShellRevealer),
@@ -87,10 +135,22 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 None,
                 SearchAssembly {
                     source: None,
-                    store: stored.map(|(_, _, search)| search),
+                    store: stored.map(|(_, _, search, _)| search),
                     remote: None,
                     clock: Arc::new(SearchClockAdapter(clock)),
                 },
+                SettingsAssembly {
+                    store: pref_store,
+                    secrets: Some(Arc::new(WindowsSecretStore::new())),
+                    login_item: Some(Arc::new(WindowsLoginItemPort::new())),
+                    notifications: Some(Arc::new(TauriNotificationPort::new(app.handle().clone()))),
+                    wallpaper: Some(wallpaper_store.clone()),
+                    proxy_tester: None,
+                    proxy_consumer: None,
+                    update_feed: None,
+                },
+                Some(wallpaper_store),
+                None,
             )?
         };
         #[cfg(not(windows))]
@@ -107,6 +167,17 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     wire_power(state.transfer.observe_power(), move |active| {
         use crate::platform::power::PowerPort;
         power_port.set_active(active);
+    });
+    state
+        .notifications
+        .start_observers(state.transfer.clone(), state.cloud.clone());
+    let settings_service = state.settings.clone();
+    let wallpaper_prune = state.wallpaper_store.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = settings_service.apply_persisted().await;
+        if let Some(wallpaper) = wallpaper_prune {
+            prune_wallpapers(&settings_service, &wallpaper).await;
+        }
     });
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
@@ -148,6 +219,20 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
+pub async fn prune_wallpapers(
+    settings: &mypikpak_core::settings::SettingsService,
+    wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>,
+) {
+    if let Ok(keep) = settings.collect_referenced_wallpaper_tokens() {
+        let wallpaper = wallpaper.clone();
+        let _ = tokio::task::spawn_blocking(move || wallpaper.prune_unreferenced(&keep)).await;
+    }
+}
+
+pub fn read_boot_render_flags(path: &Path) -> (bool, bool) {
+    mypikpak_storage_sqlite::read_boot_render_flags(path)
+}
+
 pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
     if std::fs::create_dir_all(data_dir).is_err() {
         diag::record("transfer.storage_open", "storage_failed", 0);
@@ -159,7 +244,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
             Some((
                 store.clone() as Arc<dyn TransferStore>,
                 store.clone() as Arc<dyn SubmissionLedgerStore>,
-                store as Arc<dyn SearchIndexStore>,
+                store.clone() as Arc<dyn SearchIndexStore>,
+                store as Arc<dyn PreferenceStore>,
             ))
         }
         Err(error) => {

@@ -1,3 +1,4 @@
+pub mod bootstrap;
 pub mod commands;
 pub mod ipc;
 pub mod platform;
@@ -7,14 +8,103 @@ pub use wiring::power as wiring_power;
 
 use tauri::Manager;
 
+pub fn extract_wallpaper_token(uri: &tauri::http::Uri) -> Option<&str> {
+    if uri.query().is_some() {
+        return None;
+    }
+    let path = uri.path();
+    if path.contains("..") || path.contains('\\') {
+        return None;
+    }
+    let scheme = uri.scheme_str()?;
+    let host = uri.host()?;
+    let allowed_origin = (scheme == "http" && host == "mypikpak-wallpaper.localhost")
+        || (scheme == "mypikpak-wallpaper" && host == "localhost");
+    if !allowed_origin {
+        return None;
+    }
+    let trimmed = path.strip_prefix('/')?;
+    if trimmed.contains('/') {
+        return None;
+    }
+    wiring::is_valid_wallpaper_token(trimmed).then_some(trimmed)
+}
+
+pub fn wallpaper_http_response(
+    state: &wiring::AppState,
+    uri: &tauri::http::Uri,
+) -> tauri::http::Response<Vec<u8>> {
+    let Some(token) = extract_wallpaper_token(uri) else {
+        return tauri::http::Response::builder()
+            .status(400)
+            .header("Cache-Control", "no-store")
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    build_wallpaper_response(state.read_wallpaper_token(token))
+}
+
+pub async fn wallpaper_http_response_async(
+    state: &wiring::AppState,
+    uri: &tauri::http::Uri,
+) -> tauri::http::Response<Vec<u8>> {
+    let Some(token) = extract_wallpaper_token(uri) else {
+        return tauri::http::Response::builder()
+            .status(400)
+            .header("Cache-Control", "no-store")
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    build_wallpaper_response(state.read_wallpaper_token_async(token).await)
+}
+
+fn build_wallpaper_response(
+    loaded: Result<Option<(Vec<u8>, &'static str)>, mypikpak_domain::error::DomainError>,
+) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+    match loaded {
+        Ok(Some((bytes, mime))) => builder
+            .status(200)
+            .header("Content-Type", mime)
+            .body(bytes)
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        _ => builder
+            .status(404)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+    }
+}
+
 pub fn run() {
+    bootstrap::apply_webview2_args();
     let commands = ipc::export::builder();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             windows::workspace::activate(app);
         }))
+        .plugin(tauri_plugin_notification::init())
+        .register_asynchronous_uri_scheme_protocol(
+            "mypikpak-wallpaper",
+            |ctx, request, responder| {
+                let app = ctx.app_handle().clone();
+                let uri = request.uri().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = app.state::<wiring::AppState>();
+                    responder.respond(wallpaper_http_response_async(&state, &uri).await);
+                });
+            },
+        )
         .invoke_handler(commands.invoke_handler())
-        .setup(wiring::setup)
+        .setup(|app| {
+            {
+                use tauri_plugin_notification::NotificationExt;
+                let handle = app.handle().clone();
+                let _ = app.notification().on_action(move |_| {
+                    wiring::NotificationBridge::focus_workspace(&handle);
+                });
+            }
+            wiring::setup(app)
+        })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 windows::workspace::on_close_requested(window, api);

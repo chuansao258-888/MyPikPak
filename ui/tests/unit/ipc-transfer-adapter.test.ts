@@ -69,11 +69,11 @@ it("preserves upload queue metadata from the IPC DTO", async () => {
 
 it("maps the default and picker to the same IPC command with different pick flags", async () => {  const { transferPort } = createTransferAdapter({ operations: [] });
   commands.transferPickDirectory.mockResolvedValueOnce({
-    cancelled: false, destination: { destinationGrant: "grant", destinationLabel: "下载" },
+    cancelled: false, destination: { destinationGrant: "grant", destinationLabel: "下载" }, fellBack: false,
   }).mockResolvedValueOnce({ cancelled: true });
   const input = { expectedSessionId: "session-1" };
   await expect(transferPort.prepareDestination(input)).resolves.toEqual({
-    destinationGrant: "grant", destinationLabel: "下载",
+    destinationGrant: "grant", destinationLabel: "下载", fellBack: false,
   });
   await expect(transferPort.pickDestination(input)).resolves.toEqual({ cancelled: true });
   expect(commands.transferPickDirectory.mock.calls).toEqual([[{ ...input, pick: false }], [{ ...input, pick: true }]]);

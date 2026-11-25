@@ -235,6 +235,7 @@ a:focus-visible,
   object-fit: cover;
   object-position: center;
   opacity: var(--surface-wall-image-opacity);
+  filter: var(--wallpaper-filter, none);
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 

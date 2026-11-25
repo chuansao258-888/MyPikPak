@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import defaultWallpaperImg from "../../assets/wallpaper";
+import type { IconName } from "../../components";
+import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
+import type { AccountPort } from "../../features/account";
+import { zhCN } from "../../locales/zh-CN";
+
+interface UsePreferencesOptions {
+  sessionId: string | undefined;
+  settingsPort?: SettingsPort;
+  accountPort?: AccountPort;
+  publishFeedback: (message: string, icon?: IconName) => void;
+}
+
+export function usePreferences({
+  sessionId,
+  settingsPort,
+  accountPort,
+  publishFeedback,
+}: UsePreferencesOptions) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOrigin, setSettingsOrigin] = useState<HTMLElement | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOrigin, setAccountOrigin] = useState<HTMLElement | null>(null);
+  const [askBeforeDownload, setAskBeforeDownload] = useState(true);
+  const [wallpaperFallback, setWallpaperFallback] = useState(false);
+  const [liveAppearance, setLiveAppearance] = useState<LiveAppearance>({
+    wallpaper: { kind: "default" },
+    blur: 0,
+    brightness: 100,
+  });
+
+  const prevWallpaperRef = useRef<string>("default");
+
+  useEffect(() => {
+    setSettingsOpen(false);
+    setAccountOpen(false);
+    setAskBeforeDownload(true);
+    setWallpaperFallback(false);
+    prevWallpaperRef.current = "default";
+    setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100 });
+  }, [sessionId]);
+
+  const handleLiveAppearance = useCallback((next: LiveAppearance) => {
+    const key =
+      next.wallpaper.kind === "custom"
+        ? `custom:${next.wallpaper.token}:${next.wallpaper.previewUrl ?? ""}`
+        : "default";
+    if (prevWallpaperRef.current !== key) {
+      prevWallpaperRef.current = key;
+      setWallpaperFallback(false);
+    }
+    setLiveAppearance(next);
+  }, []);
+
+  const settings = useSettings({
+    port: settingsPort,
+    sessionId,
+    open: settingsOpen,
+    onLiveAppearance: handleLiveAppearance,
+    onAskBeforeDownloadChanged: setAskBeforeDownload,
+  });
+
+  const handleWallpaperError = useCallback(() => {
+    if (liveAppearance.wallpaper.kind !== "custom" || wallpaperFallback) return;
+    setWallpaperFallback(true);
+    publishFeedback(zhCN.settings.appearance.wallpaperFallbackNotice, "alert");
+  }, [liveAppearance.wallpaper.kind, wallpaperFallback, publishFeedback]);
+
+  const wallpaperSrc =
+    !wallpaperFallback &&
+    liveAppearance.wallpaper.kind === "custom" &&
+    liveAppearance.wallpaper.previewUrl
+      ? liveAppearance.wallpaper.previewUrl
+      : defaultWallpaperImg;
+
+  const wallpaperStyle = useMemo<CSSProperties | undefined>(() => {
+    if (liveAppearance.blur === 0 && liveAppearance.brightness === 100) {
+      return undefined;
+    }
+    return {
+      "--wallpaper-blur": `${liveAppearance.blur}px`,
+      "--wallpaper-brightness": `${liveAppearance.brightness}%`,
+      "--wallpaper-filter": `blur(${liveAppearance.blur}px) brightness(${liveAppearance.brightness}%)`,
+    } as CSSProperties;
+  }, [liveAppearance.blur, liveAppearance.brightness]);
+
+  const sidebarFooterItems = useMemo(() => {
+    const items: { id: string; label: string; icon: IconName; onSelect: (origin: HTMLElement | null) => void }[] = [];
+    if (settingsPort) {
+      items.push({
+        id: "settings",
+        label: zhCN.shell.navSettings,
+        icon: "settings",
+        onSelect: (origin) => {
+          setSettingsOrigin(origin);
+          setSettingsOpen(true);
+        },
+      });
+    }
+    if (accountPort) {
+      items.push({
+        id: "account",
+        label: zhCN.shell.navAccount,
+        icon: "user",
+        onSelect: (origin) => {
+          setAccountOrigin(origin);
+          setAccountOpen(true);
+        },
+      });
+    }
+    return items;
+  }, [settingsPort, accountPort]);
+
+  return {
+    settings,
+    settingsOpen,
+    setSettingsOpen,
+    settingsOrigin,
+    accountOpen,
+    setAccountOpen,
+    accountOrigin,
+    askBeforeDownload,
+    wallpaperSrc,
+    wallpaperStyle,
+    handleWallpaperError,
+    sidebarFooterItems,
+  };
+}

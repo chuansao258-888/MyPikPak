@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Sidebar, type SidebarNavEntry } from "./Sidebar";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
 import { runInterruptibleAnimation } from "./motion";
 
@@ -19,8 +19,12 @@ export interface AppShellProps {
   brandName: string;
   brandLogoSrc: string;
   navAriaLabel: string;
+  toolsAriaLabel?: string;
   toolbarAriaLabel: string;
   navItems: SidebarNavEntry[];
+  footerItems?: SidebarToolEntry[];
+  wallpaperStyle?: CSSProperties;
+  onWallpaperError?: () => void;
   badgeDescription?: (count: number) => string;
   toolbarLeading?: ReactNode;
   toolbarTrailing?: ReactNode;
@@ -38,8 +42,12 @@ export function AppShell({
   brandName,
   brandLogoSrc,
   navAriaLabel,
+  toolsAriaLabel,
   toolbarAriaLabel,
   navItems,
+  footerItems,
+  wallpaperStyle,
+  onWallpaperError,
   badgeDescription,
   toolbarLeading,
   toolbarTrailing,
@@ -97,9 +105,9 @@ export function AppShell({
   };
 
   return (
-    <div className="mp-shell">
+    <div className="mp-shell" style={wallpaperStyle}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" src={wallpaperSrc} alt="" />
+        <img className="mp-wallpaper-img" src={wallpaperSrc} alt="" onError={onWallpaperError} />
       </div>
 
       <div className="mp-shell-layout">
@@ -107,7 +115,9 @@ export function AppShell({
           brandName={brandName}
           brandLogoSrc={brandLogoSrc}
           navAriaLabel={navAriaLabel}
+          toolsAriaLabel={toolsAriaLabel}
           items={navItems}
+          footerItems={footerItems}
           badgeDescription={badgeDescription}
         />
 

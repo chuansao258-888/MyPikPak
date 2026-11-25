@@ -8,12 +8,18 @@ use tokio::sync::{mpsc, watch};
 
 use super::ports::StoredCredential;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignedOutReason {
+    ExplicitLogout,
+}
+
 #[derive(Clone, Debug)]
 pub struct Projection {
     pub phase: SessionPhase,
     pub session: Option<SessionSnapshot>,
     pub revision: u32,
     pub logout_failure: Option<LogoutFailure>,
+    pub signed_out_reason: Option<SignedOutReason>,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +81,7 @@ pub(super) struct Cleanup {
     pub scope: AccountScope,
     pub failure: Option<LogoutFailure>,
     pub protected: bool,
+    pub explicit_logout: bool,
 }
 
 pub(super) type RefreshResult = Result<(), DomainError>;
@@ -90,6 +97,7 @@ pub(super) struct State {
     pub active: Option<ActiveSession>,
     pub saving: Option<AccountScope>,
     pub cleanup: Option<Cleanup>,
+    pub signed_out_reason: Option<SignedOutReason>,
     pub refresh: Option<RefreshSender>,
     pub subscribers: HashMap<u64, mpsc::UnboundedSender<SessionEvent>>,
 }
@@ -108,6 +116,7 @@ impl State {
                 .cleanup
                 .as_ref()
                 .and_then(|cleanup| cleanup.failure.clone()),
+            signed_out_reason: self.signed_out_reason,
         }
     }
 
@@ -152,6 +161,7 @@ impl State {
             snapshot: snapshot.clone(),
             credential,
         });
+        self.signed_out_reason = None;
         self.phase = SessionPhase::Authenticated;
         self.publish();
         snapshot
@@ -175,6 +185,7 @@ impl State {
                 scope,
                 failure: None,
                 protected: false,
+                explicit_logout: false,
             });
         }
         self.phase = SessionPhase::SignedOut;

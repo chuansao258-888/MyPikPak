@@ -1,0 +1,477 @@
+use std::sync::Arc;
+
+use mypikpak_core::{
+    search::SearchIndexStore,
+    settings::{PreferenceStore, SettingsPorts},
+};
+use mypikpak_desktop::{
+    platform::{
+        credentials::FakeCredentialStore, secrets::InMemorySecretStore,
+        wallpaper::WindowsWallpaperStore,
+    },
+    wiring::{
+        AppState, DATABASE_FILE, SearchAssembly, SettingsAssembly, UnavailablePreferenceStore,
+        bootstrap_database_path, prune_wallpapers, settings::InMemoryPreferenceStore,
+    },
+};
+use mypikpak_domain::settings::{
+    PreferenceKey, PreferenceScope, SettingsApplyStatus, SettingsCategory, UpdateCheckResult,
+};
+use mypikpak_provider_fake::{
+    auth::Account,
+    search::{FakeSearchSource, SearchScenario},
+    settings::{
+        FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
+    },
+};
+use mypikpak_storage_sqlite::SqliteTransferStore;
+
+#[test]
+fn settings_wiring_connects_runtime_consumers_grants_cache_and_release_defaults() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let db_store =
+            Arc::new(SqliteTransferStore::open(&dir.path().join("prefs.sqlite")).unwrap());
+        let search_source = Arc::new(FakeSearchSource::new(SearchScenario::Normal, None));
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            dir.path().to_path_buf(),
+        ));
+
+        let release_like_state = AppState::with_settings_services(
+            "settings-wiring-release".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(
+                Some(search_source.clone()),
+                Some(db_store.clone() as Arc<dyn SearchIndexStore>),
+                None,
+            ),
+            SettingsAssembly {
+                store: db_store.clone() as Arc<dyn PreferenceStore>,
+                secrets: Some(Arc::new(InMemorySecretStore::default())),
+                login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                notifications: Some(Arc::new(FakeNotificationPort::default())),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            Some(wallpaper_store),
+            None,
+        )
+        .unwrap();
+
+        let projection = release_like_state
+            .session
+            .restore_or_get_session()
+            .await
+            .unwrap();
+        let sid = projection.session.unwrap().session_id;
+
+        // Release-like wiring: proxy category hidden, update unavailable, summary unavailable.
+        let snapshot = release_like_state.settings.get(&sid).await.unwrap();
+        assert_eq!(snapshot.summary.version, env!("CARGO_PKG_VERSION"));
+        assert!(!snapshot.summary.proxy_available);
+        assert!(!snapshot.summary.update_available);
+        assert!(!snapshot.categories.contains(&SettingsCategory::Proxy));
+        assert_eq!(
+            release_like_state
+                .settings
+                .check_update(&sid)
+                .await
+                .unwrap(),
+            UpdateCheckResult::Unavailable
+        );
+        let summary = release_like_state
+            .account
+            .get_security_summary(&sid)
+            .await
+            .unwrap();
+        assert!(!summary.summary_available);
+
+        // RuntimeConsumers + apply_persisted: clipboard magnet, prevent_sleep, max_concurrent, rate_limit.
+        db_store
+            .put(
+                &PreferenceScope::Device,
+                PreferenceKey::GeneralClipboardMagnet,
+                &mypikpak_core::settings::StoredPreferenceValue::Bool(false),
+                1,
+                100,
+            )
+            .unwrap();
+        let failed = release_like_state.settings.apply_persisted().await;
+        assert!(failed.is_empty());
+        assert!(
+            release_like_state
+                .clipboard_magnet_grant("workspace", &sid)
+                .is_none()
+        );
+
+        let status = release_like_state
+            .settings
+            .update(
+                &sid,
+                PreferenceKey::TransferMaxConcurrent,
+                mypikpak_domain::settings::PreferenceValue::Int(5),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status, SettingsApplyStatus::Applied);
+
+        // SearchCachePort wiring: clear_account succeeds against SearchService.
+        let cleared = release_like_state.settings.clear_cache(&sid).await.unwrap();
+        assert!(cleared.cleared);
+    });
+}
+
+#[test]
+fn settings_wiring_dev_fakes_enable_proxy_and_update() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            dir.path().to_path_buf(),
+        ));
+        let state = AppState::with_settings_services(
+            "settings-wiring-dev".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: Some(Arc::new(InMemorySecretStore::default())),
+                login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                notifications: Some(Arc::new(FakeNotificationPort::default())),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: Some(Arc::new(FakeProxyTester::default())),
+                proxy_consumer: Some(Arc::new(FakeProxyConsumer::default())),
+                update_feed: Some(Arc::new(FakeUpdateFeed::default())),
+            },
+            Some(wallpaper_store),
+            None,
+        )
+        .unwrap();
+
+        let sid = state
+            .session
+            .restore_or_get_session()
+            .await
+            .unwrap()
+            .session
+            .unwrap()
+            .session_id;
+        let snapshot = state.settings.get(&sid).await.unwrap();
+        assert!(snapshot.summary.proxy_available);
+        assert!(snapshot.summary.update_available);
+        assert!(snapshot.categories.contains(&SettingsCategory::Proxy));
+        assert_eq!(
+            state.settings.check_update(&sid).await.unwrap(),
+            UpdateCheckResult::UpToDate
+        );
+        let _ = std::mem::size_of::<SettingsPorts>();
+    });
+}
+
+#[test]
+fn unavailable_preference_store_falls_back_to_defaults_on_load_and_reports_storage_failed_on_save()
+{
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let state = AppState::with_settings_services(
+            "settings-unavailable-store".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(UnavailablePreferenceStore),
+                secrets: None,
+                login_item: None,
+                notifications: None,
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            None,
+            None,
+        )
+        .unwrap();
+        let sid = state
+            .session
+            .restore_or_get_session()
+            .await
+            .unwrap()
+            .session
+            .unwrap()
+            .session_id;
+
+        // apply_persisted uses defaults on load failure.
+        assert!(state.settings.apply_persisted().await.is_empty());
+        // update refuses to pretend to save and returns StorageFailed.
+        let res = state
+            .settings
+            .update(
+                &sid,
+                PreferenceKey::GeneralClipboardMagnet,
+                mypikpak_domain::settings::PreferenceValue::Bool(false),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res, SettingsApplyStatus::StorageFailed);
+        // bootstrap_database_path shares DATABASE_FILE.
+        assert!(
+            bootstrap_database_path()
+                .is_some_and(|p| p.file_name().and_then(|n| n.to_str()) == Some(DATABASE_FILE))
+        );
+        // Load error prevents startup wallpaper pruning (returns Err and deletes nothing).
+        let wp_dir = tempfile::tempdir().unwrap();
+        let wp_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            wp_dir.path().to_path_buf(),
+        ));
+        let png_src = wp_dir.path().join("kept.png");
+        std::fs::write(&png_src, b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap();
+        let imported = wp_store.import_from_path(&png_src).unwrap();
+        prune_wallpapers(&state.settings, &wp_store).await;
+        assert!(
+            mypikpak_core::settings::WallpaperStore::resolve(wp_store.as_ref(), &imported.token)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    });
+}
+
+#[test]
+fn corrupted_wallpaper_preference_blocks_startup_prune() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        struct CorruptedWallpaperStore;
+        impl PreferenceStore for CorruptedWallpaperStore {
+            fn load_all(
+                &self,
+                _scope: &PreferenceScope,
+            ) -> Result<
+                mypikpak_core::settings::LoadedPreferences,
+                mypikpak_domain::error::DomainError,
+            > {
+                let mut loaded = mypikpak_core::settings::LoadedPreferences::default();
+                loaded
+                    .corrupted_keys
+                    .push(PreferenceKey::AppearanceWallpaper);
+                Ok(loaded)
+            }
+            fn put(
+                &self,
+                _: &PreferenceScope,
+                _: PreferenceKey,
+                _: &mypikpak_core::settings::StoredPreferenceValue,
+                _: u32,
+                _: i64,
+            ) -> Result<(), mypikpak_domain::error::DomainError> {
+                Ok(())
+            }
+            fn remove(
+                &self,
+                _: &PreferenceScope,
+                _: PreferenceKey,
+            ) -> Result<(), mypikpak_domain::error::DomainError> {
+                Ok(())
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            dir.path().to_path_buf(),
+        ));
+        let png_src = dir.path().join("kept.png");
+        std::fs::write(&png_src, b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap();
+        let imported = wallpaper_store.import_from_path(&png_src).unwrap();
+
+        let state = AppState::with_settings_services(
+            "settings-corrupted-prune".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(CorruptedWallpaperStore),
+                secrets: None,
+                login_item: None,
+                notifications: None,
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            Some(wallpaper_store.clone()),
+            None,
+        )
+        .unwrap();
+
+        prune_wallpapers(&state.settings, &wallpaper_store).await;
+        assert!(
+            mypikpak_core::settings::WallpaperStore::resolve(
+                wallpaper_store.as_ref(),
+                &imported.token
+            )
+            .await
+            .unwrap()
+            .is_some()
+        );
+    });
+}
+
+#[test]
+fn prune_wallpapers_keeps_referenced_and_removes_unreferenced_hex_orphan() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let pref_store = Arc::new(InMemoryPreferenceStore::default());
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            dir.path().to_path_buf(),
+        ));
+        let png_src = dir.path().join("ref.png");
+        std::fs::write(&png_src, b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap();
+        let kept = wallpaper_store.import_from_path(&png_src).unwrap();
+        let orphan = wallpaper_store.import_from_path(&png_src).unwrap();
+
+        pref_store
+            .put(
+                &PreferenceScope::Device,
+                PreferenceKey::AppearanceWallpaper,
+                &mypikpak_core::settings::StoredPreferenceValue::Wallpaper(
+                    mypikpak_domain::settings::WallpaperSelection::Custom {
+                        token: kept.token.clone(),
+                        display_name: kept.display_name.clone(),
+                    },
+                ),
+                1,
+                100,
+            )
+            .unwrap();
+
+        let state = AppState::with_settings_services(
+            "settings-prune-ok".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: pref_store,
+                secrets: None,
+                login_item: None,
+                notifications: None,
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            Some(wallpaper_store.clone()),
+            None,
+        )
+        .unwrap();
+
+        prune_wallpapers(&state.settings, &wallpaper_store).await;
+        assert!(
+            mypikpak_core::settings::WallpaperStore::resolve(wallpaper_store.as_ref(), &kept.token)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            mypikpak_core::settings::WallpaperStore::resolve(
+                wallpaper_store.as_ref(),
+                &orphan.token
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+    });
+}
+
+#[test]
+fn default_destination_uses_stored_directory_and_falls_back_when_removed() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let saved_dir = dir.path().join("SavedTarget");
+        std::fs::create_dir_all(&saved_dir).unwrap();
+        let db_store =
+            Arc::new(SqliteTransferStore::open(&dir.path().join("dest.sqlite")).unwrap());
+        let state = AppState::with_settings_and_default_directory(
+            "settings-dest-ok".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: db_store as Arc<dyn PreferenceStore>,
+                secrets: None,
+                login_item: None,
+                notifications: None,
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            None,
+            None,
+            Some((dir.path().to_path_buf(), "FallbackRoot".to_owned())),
+        )
+        .unwrap();
+
+        let projection = state.session.restore_or_get_session().await.unwrap();
+        let sid = projection.session.unwrap().session_id;
+
+        let grant =
+            state.issue_destination("workspace", &sid, saved_dir.clone(), "SavedTarget".into());
+        let saved = state
+            .settings
+            .update(
+                &sid,
+                PreferenceKey::DownloadDefaultDirectory,
+                mypikpak_domain::settings::PreferenceValue::Directory(
+                    mypikpak_domain::settings::DirectoryValue {
+                        grant_id: Some(grant),
+                        label: "SavedTarget".into(),
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved, SettingsApplyStatus::Applied);
+
+        let (resolved_path, resolved_label, fell_back) =
+            state.default_destination(&sid).await.unwrap();
+        assert_eq!(resolved_path, saved_dir);
+        assert_eq!(resolved_label, "SavedTarget");
+        assert!(!fell_back);
+        let issued_grant =
+            state.issue_destination("workspace", &sid, resolved_path, resolved_label);
+        assert_eq!(
+            state
+                .resolve_destination(&issued_grant, "workspace", &sid)
+                .unwrap()
+                .path
+                .0,
+            saved_dir.to_string_lossy()
+        );
+
+        std::fs::remove_dir_all(&saved_dir).unwrap();
+        let (fb_path, fb_label, fb_flag) = state.default_destination(&sid).await.unwrap();
+        assert_eq!(fb_path, dir.path());
+        assert_eq!(fb_label, "FallbackRoot");
+        assert!(fb_flag);
+    });
+}

@@ -109,9 +109,10 @@ export function createSessionAdapter() {
       for (const queuedRevision of queued.keys()) {
         if (queuedRevision <= revision) queued.delete(queuedRevision);
       }
-      const { phase, session, sessionId, logoutFailure } = projection;
+      const { phase, session, sessionId, logoutFailure, signedOutReason } = projection;
       onProjection({
         phase, session: session ?? null, sessionId: sessionId ?? null, revision,
+        ...(signedOutReason ? { signedOutReason } : {}),
         logoutFailure: logoutFailure ? {
           revision: logoutFailure.revision,
           error: normalizeIpcError(logoutFailure.error),

@@ -87,6 +87,7 @@ impl CloudService {
             .collect();
         let mut resolved_completed = 0;
         let mut resolved_failed = 0;
+        let mut newly_terminal = Vec::new();
         let mut unresolved = Vec::new();
         let mut lookup = Vec::new();
         let mut candidates: Vec<CloudTaskView> = previous_active
@@ -113,6 +114,17 @@ impl CloudService {
                 }
                 Ok(record) => {
                     count_resolved(&record.state, &mut resolved_completed, &mut resolved_failed);
+                    match record.state {
+                        CloudTaskState::Completed => newly_terminal.push((
+                            task.task_id.0.clone(),
+                            mypikpak_domain::settings::NotificationKind::TaskCompleted,
+                        )),
+                        CloudTaskState::Failed => newly_terminal.push((
+                            task.task_id.0.clone(),
+                            mypikpak_domain::settings::NotificationKind::TaskFailed,
+                        )),
+                        _ => {}
+                    }
                 }
                 Err(DomainError::TaskNotFound) => lookup.push(task),
                 Err(error) => {
@@ -130,6 +142,17 @@ impl CloudService {
                 match found.get(&task.task_id) {
                     Some(state) => {
                         count_resolved(state, &mut resolved_completed, &mut resolved_failed);
+                        match state {
+                            CloudTaskState::Completed => newly_terminal.push((
+                                task.task_id.0.clone(),
+                                mypikpak_domain::settings::NotificationKind::TaskCompleted,
+                            )),
+                            CloudTaskState::Failed => newly_terminal.push((
+                                task.task_id.0.clone(),
+                                mypikpak_domain::settings::NotificationKind::TaskFailed,
+                            )),
+                            _ => {}
+                        }
                     }
                     None => {
                         let mut task = task;
@@ -214,6 +237,7 @@ impl CloudService {
             resolved_completed,
             resolved_failed,
             tar_tasks,
+            newly_terminal,
         })
     }
 
@@ -311,48 +335,66 @@ impl CloudService {
         result: Result<Collected, DomainError>,
     ) -> Result<(), DomainError> {
         let mut inner = self.inner.lock().unwrap();
-        let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
-            runtime.session_id == expected
-                && runtime.epoch == epoch
-                && runtime.generation == generation
-        }) else {
-            return Ok(());
-        };
-        match &result {
-            Ok(collected) => {
-                runtime.unavailable = false;
-                runtime.active.clone_from(&collected.active);
-                runtime.unresolved.clone_from(&collected.unresolved);
-                runtime.tar_tasks.clone_from(&collected.tar_tasks);
-                runtime.completed_count = runtime
-                    .completed_count
-                    .saturating_add(collected.resolved_completed);
-                runtime.failed_count = runtime
-                    .failed_count
-                    .saturating_add(collected.resolved_failed);
-                runtime.total_bytes = collected
-                    .active
-                    .iter()
-                    .filter_map(|task| task.size_bytes)
-                    .sum();
-                runtime.transferred_bytes = collected
-                    .active
-                    .iter()
-                    .filter_map(|task| {
-                        task.size_bytes.map(|size| {
-                            size.saturating_mul(u64::from(task.progress_permille)) / 1000
+        let mut pending_terminal = Vec::new();
+        let mut active_ids = Vec::new();
+        {
+            let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
+                runtime.session_id == expected
+                    && runtime.epoch == epoch
+                    && runtime.generation == generation
+            }) else {
+                return Ok(());
+            };
+            match &result {
+                Ok(collected) => {
+                    runtime.unavailable = false;
+                    runtime.active.clone_from(&collected.active);
+                    runtime.unresolved.clone_from(&collected.unresolved);
+                    runtime.tar_tasks.clone_from(&collected.tar_tasks);
+                    pending_terminal.clone_from(&collected.newly_terminal);
+                    active_ids.extend(
+                        collected
+                            .active
+                            .iter()
+                            .chain(collected.unresolved.iter())
+                            .map(|t| t.task_id.0.clone()),
+                    );
+                    runtime.completed_count = runtime
+                        .completed_count
+                        .saturating_add(collected.resolved_completed);
+                    runtime.failed_count = runtime
+                        .failed_count
+                        .saturating_add(collected.resolved_failed);
+                    runtime.total_bytes = collected
+                        .active
+                        .iter()
+                        .filter_map(|task| task.size_bytes)
+                        .sum();
+                    runtime.transferred_bytes = collected
+                        .active
+                        .iter()
+                        .filter_map(|task| {
+                            task.size_bytes.map(|size| {
+                                size.saturating_mul(u64::from(task.progress_permille)) / 1000
+                            })
                         })
-                    })
-                    .sum();
+                        .sum();
+                }
+                Err(DomainError::SessionChanged) => return Ok(()),
+                Err(_) => {
+                    runtime.unavailable = true;
+                }
             }
-            Err(DomainError::SessionChanged) => return Ok(()),
-            Err(_) => {
-                runtime.unavailable = true;
-            }
+            runtime.revision += 1;
+            let snapshot = runtime.snapshot();
+            send_snapshot(runtime, snapshot);
         }
-        runtime.revision += 1;
-        let snapshot = runtime.snapshot();
-        send_snapshot(runtime, snapshot);
+        for active_id in active_ids {
+            inner.last_notified_terminal.remove(&active_id);
+        }
+        for (task_id, kind) in pending_terminal {
+            crate::cloud::runtime::emit_terminal(&mut inner, task_id, kind);
+        }
         match result {
             Err(DomainError::SessionChanged) => Ok(()),
             other => other.map(|_| ()),

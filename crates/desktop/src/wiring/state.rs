@@ -8,11 +8,13 @@ use std::{
 };
 
 use mypikpak_core::{
+    account::AccountService,
     capability::CapabilityService,
     cloud::CloudService,
     drive::DriveService,
     search::SearchService,
     session::SessionService,
+    settings::SettingsService,
     share::ShareService,
     transfers::{Destination, TransferService, UPLOAD_ENQUEUE_OPERATION},
     trash::TrashService,
@@ -20,13 +22,14 @@ use mypikpak_core::{
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 use tauri::Runtime;
 
-use super::{assembly::UploadPicker, streams::WindowStreams};
+use super::{assemblies::UploadPicker, notifications::NotificationBridge, streams::WindowStreams};
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
     platform::{
         diag,
         pickers::{CloudGrants, DestinationRegistry, DirectoryPicker, ResolvedCloudGrant},
         upload_fs::{NativeSources, scan_paths},
+        wallpaper::WindowsWallpaperStore,
     },
 };
 
@@ -34,10 +37,15 @@ pub struct AppState {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) capability_reads: AtomicUsize,
     pub session: Arc<SessionService>,
+    pub account: Arc<AccountService>,
     pub drive: Arc<DriveService>,
     pub trash: TrashService,
     pub share: Arc<ShareService>,
     pub search: Arc<SearchService>,
+    pub settings: Arc<SettingsService>,
+    pub notifications: Arc<NotificationBridge>,
+    pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+    pub(super) clipboard_magnet_enabled: Arc<AtomicBool>,
     pub(super) clipboard_fail_once: AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
@@ -45,7 +53,6 @@ pub struct AppState {
     pub cloud_grants: Arc<CloudGrants>,
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
-    pub(super) default_directory: Option<(PathBuf, String)>,
     pub(super) upload_sources: Arc<NativeSources>,
     pub(super) upload_picker: Option<UploadPicker>,
     pub(super) close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
@@ -124,11 +131,19 @@ impl AppState {
         self.destinations.resolve(token, window, session)
     }
 
-    pub fn default_destination(&self) -> Result<(PathBuf, String), DomainError> {
-        match self.default_directory.clone() {
-            Some(directory) => Ok(directory),
-            None => crate::platform::pickers::default_download_directory(),
-        }
+    pub async fn default_destination(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<(PathBuf, String, bool), DomainError> {
+        let resolved = self
+            .settings
+            .default_download_directory(expected_session_id)
+            .await?;
+        Ok((
+            PathBuf::from(resolved.path.0),
+            resolved.label,
+            resolved.fell_back,
+        ))
     }
 
     pub async fn pick_torrent_display<R: Runtime>(
@@ -151,8 +166,37 @@ impl AppState {
     }
 
     pub fn clipboard_magnet_grant(&self, window: &str, session: &str) -> Option<String> {
+        if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
         let text = crate::platform::clipboard::read_magnet()?;
         Some(self.cloud_grants.issue_magnet(window, session, text))
+    }
+
+    pub fn read_wallpaper_token(
+        &self,
+        token: &str,
+    ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError> {
+        let Some(store) = &self.wallpaper_store else {
+            return Ok(None);
+        };
+        store.read_by_token(token)
+    }
+
+    pub async fn read_wallpaper_token_async(
+        &self,
+        token: &str,
+    ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError> {
+        let Some(store) = &self.wallpaper_store else {
+            return Ok(None);
+        };
+        store.read_by_token_async(token).await
+    }
+
+    pub fn mark_wallpaper_committed(&self, token: &str) {
+        if let Some(store) = &self.wallpaper_store {
+            store.mark_committed(token);
+        }
     }
 
     pub fn resolve_torrent_grant(

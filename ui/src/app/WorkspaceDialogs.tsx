@@ -2,11 +2,14 @@ import { Button, Dialog, FolderPickerDialog } from "../components";
 import { CloudCreateDialog, type CloudPort } from "../features/cloud-downloads";
 import type { DriveEntry, DrivePort, DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
+import { SettingsModal, type SettingsPort } from "../features/settings";
+import { AccountDialog, type AccountPort } from "../features/account";
 import { UploadConfirmDialog } from "../features/uploads";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useLogoutGuard } from "./hooks/useLogoutGuard";
 import type { useCloseGuard } from "./hooks/useCloseGuard";
+import type { usePreferences } from "./hooks/usePreferences";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 
@@ -27,6 +30,7 @@ const uploadPickerLabels = {
 export interface WorkspaceDialogsProps {
   activePage: AppRoute;
   sessionId: string;
+  accountLabel: string;
   now?: () => Date;
   drivePort: DrivePort;
   sharePort?: SharePort;
@@ -37,6 +41,9 @@ export interface WorkspaceDialogsProps {
   cloudPort?: CloudPort;
   canCreateCloud: boolean;
   canReconcileCloud: boolean;
+  settingsPort?: SettingsPort;
+  accountPort?: AccountPort;
+  preferences: ReturnType<typeof usePreferences>;
   upload: ReturnType<typeof useUploadFlow>;
   cloud: ReturnType<typeof useCloudFeed>;
   logoutGuard: ReturnType<typeof useLogoutGuard>;
@@ -46,6 +53,7 @@ export interface WorkspaceDialogsProps {
 export function WorkspaceDialogs({
   activePage,
   sessionId,
+  accountLabel,
   now,
   drivePort,
   sharePort,
@@ -56,6 +64,9 @@ export function WorkspaceDialogs({
   cloudPort,
   canCreateCloud,
   canReconcileCloud,
+  settingsPort,
+  accountPort,
+  preferences,
   upload,
   cloud,
   logoutGuard,
@@ -192,6 +203,30 @@ export function WorkspaceDialogs({
             <Button variant="primary" className="mp-btn-danger-solid" disabled={closeGuard.rereading} onClick={closeGuard.confirmClose}>{zhCN.window.confirm}</Button>
           </footer>
         </Dialog>
+      ) : null}
+      {settingsPort && preferences.settingsOpen ? (
+        <SettingsModal
+          open
+          port={settingsPort}
+          settings={preferences.settings}
+          originElement={preferences.settingsOrigin}
+          onClose={() => preferences.setSettingsOpen(false)}
+        />
+      ) : null}
+      {accountPort && preferences.accountOpen ? (
+        <AccountDialog
+          open
+          sessionId={sessionId}
+          accountLabel={accountLabel}
+          port={accountPort}
+          originElement={preferences.accountOrigin}
+          logoutPending={logoutGuard.logoutPending}
+          onClose={() => preferences.setAccountOpen(false)}
+          onRequestLogout={(origin) => {
+            preferences.setAccountOpen(false);
+            logoutGuard.requestLogout(origin);
+          }}
+        />
       ) : null}
     </>
   );

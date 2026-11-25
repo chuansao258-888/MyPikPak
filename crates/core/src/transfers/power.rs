@@ -1,20 +1,47 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use tokio::sync::watch;
 
 #[derive(Clone)]
 pub struct PowerSignal {
     sender: watch::Sender<bool>,
+    enabled: Arc<AtomicBool>,
+    raw_active: Arc<AtomicBool>,
 }
 
 impl PowerSignal {
     pub fn new() -> (Self, watch::Receiver<bool>) {
         let (sender, receiver) = watch::channel(false);
-        (Self { sender }, receiver)
+        (
+            Self {
+                sender,
+                enabled: Arc::new(AtomicBool::new(true)),
+                raw_active: Arc::new(AtomicBool::new(false)),
+            },
+            receiver,
+        )
     }
 
     pub fn set_active(&self, active: bool) {
+        self.raw_active.store(active, Ordering::Relaxed);
+        self.publish();
+    }
+
+    /// Enables or disables the prevent-sleep signal. When disabled (`false`),
+    /// the watch output is always `false` regardless of active transfers.
+    pub fn set_prevent_sleep(&self, enabled: bool) {
+        self.enabled.store(enabled, Ordering::Relaxed);
+        self.publish();
+    }
+
+    fn publish(&self) {
         self.sender.send_if_modified(|current| {
-            if *current != active {
-                *current = active;
+            let effective =
+                self.raw_active.load(Ordering::Acquire) && self.enabled.load(Ordering::Acquire);
+            if *current != effective {
+                *current = effective;
                 true
             } else {
                 false

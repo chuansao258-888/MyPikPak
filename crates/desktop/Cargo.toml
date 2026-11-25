@@ -14,6 +14,7 @@ specta = { workspace = true, features = ["function"] }
 specta-typescript = "=0.0.15"
 tauri = { version = "=2.12.7", features = ["test"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["typescript"] }
+tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
 tokio = { workspace = true, features = ["time"] }
 

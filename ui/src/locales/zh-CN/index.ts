@@ -1,3 +1,4 @@
+import { account } from "./account";
 import { archive } from "./archive";
 import { bubble } from "./bubble";
 import { cloud } from "./cloud";
@@ -13,6 +14,7 @@ import { files } from "./files";
 import { login } from "./login";
 import { logout } from "./logout";
 import { search } from "./search";
+import { settings } from "./settings";
 import { shell } from "./shell";
 import { transfers } from "./transfers";
 import { trash } from "./trash";
@@ -31,6 +33,8 @@ export const zhCN = {
   login,
   shell,
   search,
+  settings,
+  account,
   logout,
   files,
   trash,

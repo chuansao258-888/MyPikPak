@@ -1,7 +1,14 @@
 //! Shared polling runtime: state container, snapshot plumbing and helpers.
 
-use mypikpak_domain::cloud::{TarTaskSnapshot, TarTaskState};
+use std::collections::{HashMap, VecDeque};
+
+use mypikpak_domain::{
+    cloud::{TarTaskSnapshot, TarTaskState},
+    settings::{NotificationKind, TerminalEvent},
+};
 use tokio::sync::mpsc;
+
+pub const MAX_CLOUD_TERMINAL_BASELINE: usize = 4096;
 
 use crate::cloud::views::{CloudEvent, CloudSnapshot, CloudTaskView};
 
@@ -74,9 +81,57 @@ impl Runtime {
 }
 
 #[derive(Default)]
+pub(in crate::cloud) struct TerminalStateRing {
+    map: HashMap<String, NotificationKind>,
+    order: VecDeque<String>,
+}
+
+impl TerminalStateRing {
+    fn get(&self, task_id: &str) -> Option<&NotificationKind> {
+        self.map.get(task_id)
+    }
+
+    fn insert(&mut self, task_id: String, kind: NotificationKind) {
+        match self.map.entry(task_id) {
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                entry.insert(kind);
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                if self.order.len() >= MAX_CLOUD_TERMINAL_BASELINE
+                    && let Some(oldest) = self.order.pop_front()
+                {
+                    let key = entry.key().clone();
+                    self.order.push_back(key);
+                    entry.insert(kind);
+                    self.map.remove(&oldest);
+                } else {
+                    self.order.push_back(entry.key().clone());
+                    entry.insert(kind);
+                }
+            }
+        }
+    }
+
+    pub(in crate::cloud) fn remove(&mut self, task_id: &str) {
+        if self.map.remove(task_id).is_some() {
+            self.order.retain(|id| id != task_id);
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.map.len()
+    }
+}
+
+#[derive(Default)]
 pub(in crate::cloud) struct Inner {
     pub(in crate::cloud) runtime: Option<Runtime>,
     pub(in crate::cloud) next_generation: u64,
+    pub(in crate::cloud) terminal_revision: u64,
+    pub(in crate::cloud) terminal_baseline: VecDeque<TerminalEvent>,
+    pub(in crate::cloud) terminal_subscribers: Vec<mpsc::UnboundedSender<TerminalEvent>>,
+    pub(in crate::cloud) last_notified_terminal: TerminalStateRing,
 }
 
 pub(in crate::cloud) struct Collected {
@@ -85,6 +140,27 @@ pub(in crate::cloud) struct Collected {
     pub(in crate::cloud) resolved_completed: u32,
     pub(in crate::cloud) resolved_failed: u32,
     pub(in crate::cloud) tar_tasks: Vec<TarTaskSnapshot>,
+    pub(in crate::cloud) newly_terminal: Vec<(String, NotificationKind)>,
+}
+
+pub(in crate::cloud) fn emit_terminal(inner: &mut Inner, task_id: String, kind: NotificationKind) {
+    if inner.last_notified_terminal.get(&task_id) == Some(&kind) {
+        return;
+    }
+    inner.last_notified_terminal.insert(task_id.clone(), kind);
+    inner.terminal_revision += 1;
+    let event = TerminalEvent {
+        task_id,
+        kind,
+        revision: inner.terminal_revision,
+    };
+    if inner.terminal_baseline.len() >= MAX_CLOUD_TERMINAL_BASELINE {
+        inner.terminal_baseline.pop_front();
+    }
+    inner.terminal_baseline.push_back(event.clone());
+    inner
+        .terminal_subscribers
+        .retain(|sender| sender.send(event.clone()).is_ok());
 }
 
 pub(in crate::cloud) fn runtime_locked<'a>(
@@ -117,4 +193,39 @@ pub(in crate::cloud) fn send_snapshot(runtime: &mut Runtime, snapshot: CloudSnap
 pub(in crate::cloud) fn emit_snapshot(runtime: &mut Runtime) {
     let snapshot = runtime.snapshot();
     send_snapshot(runtime, snapshot);
+}
+
+#[cfg(test)]
+mod terminal_tests {
+    use super::*;
+
+    #[test]
+    fn cloud_terminal_emits_only_on_state_transition_and_caps_baseline() {
+        let mut inner = Inner::default();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        inner.terminal_subscribers.push(tx);
+
+        emit_terminal(&mut inner, "task-1".into(), NotificationKind::TaskCompleted);
+        emit_terminal(&mut inner, "task-1".into(), NotificationKind::TaskCompleted);
+        assert!(rx.try_recv().is_ok());
+        assert!(rx.try_recv().is_err());
+
+        // Simulates retry returning task to active/unresolved before failing.
+        inner.last_notified_terminal.remove("task-1");
+        emit_terminal(&mut inner, "task-1".into(), NotificationKind::TaskFailed);
+        assert_eq!(rx.try_recv().unwrap().kind, NotificationKind::TaskFailed);
+
+        for i in 0..(MAX_CLOUD_TERMINAL_BASELINE + 5) {
+            emit_terminal(
+                &mut inner,
+                format!("cap-{i}"),
+                NotificationKind::TaskCompleted,
+            );
+        }
+        assert_eq!(inner.terminal_baseline.len(), MAX_CLOUD_TERMINAL_BASELINE);
+        assert_eq!(
+            inner.last_notified_terminal.len(),
+            MAX_CLOUD_TERMINAL_BASELINE
+        );
+    }
 }

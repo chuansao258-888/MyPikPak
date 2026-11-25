@@ -14,6 +14,7 @@ interface UseLogoutGuardOptions {
   queueSummary: QueueSummary | null;
   readLocalTransferCount: () => Promise<LocalTransferCountResult>;
   logoutInFlightRef: MutableRefObject<boolean>;
+  confirmZero?: boolean;
   onPerformLogout: () => void;
 }
 
@@ -26,6 +27,7 @@ export function useLogoutGuard({
   queueSummary,
   readLocalTransferCount,
   logoutInFlightRef,
+  confirmZero = false,
   onPerformLogout,
 }: UseLogoutGuardOptions) {
   // OQ-04/§2.8: confirm only while local transfers are active; cloud tasks keep running.
@@ -72,12 +74,13 @@ export function useLogoutGuard({
     if (logoutInFlightRef.current || logoutBusy.current) return;
     setLogoutOrigin(origin ?? null);
     if (!transferPort || !queue) {
-      handleLogoutRef.current();
+      if (confirmZero) setLogoutConfirm({ kind: "confirm", count: 0, baseline: 0 });
+      else handleLogoutRef.current();
       return;
     }
     if (transferSnapshotReady) {
       const active = (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0);
-      if (active > 0) setLogoutConfirm({ kind: "confirm", count: active, baseline: active });
+      if (active > 0 || confirmZero) setLogoutConfirm({ kind: "confirm", count: active, baseline: active });
       else handleLogoutRef.current();
       return;
     }
@@ -95,10 +98,10 @@ export function useLogoutGuard({
         setLogoutConfirm({ kind: "unknown", count: null, baseline: null });
         return;
       }
-      if (result.count > 0) setLogoutConfirm({ kind: "confirm", count: result.count, baseline: result.count });
+      if (result.count > 0 || confirmZero) setLogoutConfirm({ kind: "confirm", count: result.count, baseline: result.count });
       else handleLogoutRef.current();
     });
-  }, [activeSessionIdRef, logoutInFlightRef, queue, queueSummary, readLocalTransferCount, transferPort, transferSnapshotReady]);
+  }, [activeSessionIdRef, confirmZero, logoutInFlightRef, queue, queueSummary, readLocalTransferCount, transferPort, transferSnapshotReady]);
 
   const confirmLogout = useCallback(() => {
     const state = logoutConfirm;

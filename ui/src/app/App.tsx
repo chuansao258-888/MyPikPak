@@ -10,16 +10,18 @@ import type { CloudPort } from "../features/cloud-downloads";
 import { isZipFileName, type ArchivePort } from "../features/archive";
 import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
+import type { SettingsPort } from "../features/settings";
+import type { AccountPort } from "../features/account";
 import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
-import wallpaperImg from "../assets/wallpaper";
 import { useAppFeedback } from "./hooks/useAppFeedback";
 import { useTrashUndo } from "./hooks/useTrashUndo";
 import { useSessionLifecycle, type SessionControl } from "./hooks/useSessionLifecycle";
 import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
 import { useCloseGuard } from "./hooks/useCloseGuard";
+import { usePreferences } from "./hooks/usePreferences";
 import type { WindowClosePort } from "../domain/windowClose";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
@@ -51,6 +53,8 @@ export interface AppProps {
   canListTrash?: boolean;
   sessionControl?: SessionControl;
   windowClosePort?: WindowClosePort;
+  settingsPort?: SettingsPort;
+  accountPort?: AccountPort;
 }
 
 export function App({
@@ -58,7 +62,7 @@ export function App({
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
-  windowClosePort,
+  windowClosePort, settingsPort, accountPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -77,6 +81,7 @@ export function App({
   const feedback = useAppFeedback({ onBeforePublish: () => clearTrashUndoRef.current() });
   const sessionLife = useSessionLifecycle({
     sessionPort, sessionControl, windowLabel,
+    enableSignedOutCard: Boolean(accountPort),
     showLoginToast: feedback.showLoginToast,
     onAuthenticatedSession: (nextId) => {
       setActivePage("files"); onSessionResetRef.current(); setTransitionKey(`${nextId}:__root__`);
@@ -87,6 +92,7 @@ export function App({
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
   const { session, sessionId, workspace, activeSessionIdRef } = sessionLife;
+  const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
 
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort,
@@ -100,7 +106,8 @@ export function App({
   });
   const transfers = useTransferHub({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
-    cloudSnapshot: cloud.cloudSnapshot.snapshot, setActivePage, setContentRevision,
+    cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
+    setActivePage, setContentRevision,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); }, [sessionId]);
@@ -109,7 +116,8 @@ export function App({
   const logoutGuard = useLogoutGuard({
     sessionId, activeSessionIdRef, transferPort, queue: transfers.queue,
     transferSnapshotReady: transfers.transferSnapshotReady, queueSummary: transfers.queueSummary,
-    readLocalTransferCount, logoutInFlightRef: sessionLife.logoutInFlight, onPerformLogout: sessionLife.handleLogout,
+    readLocalTransferCount, logoutInFlightRef: sessionLife.logoutInFlight, confirmZero: Boolean(accountPort),
+    onPerformLogout: sessionLife.handleLogout,
   });
   const closeGuard = useCloseGuard({ sessionId, activeSessionIdRef, windowClosePort, readLocalTransferCount, abandonLogout: logoutGuard.abandonLogout });
   onBeforeLogoutRef.current = () => { logoutGuard.resetLogoutGuard(); trash.clearTrashState(); };
@@ -164,6 +172,8 @@ export function App({
           key={`login:${sessionLife.loginNotice?.code ?? "clean"}`}
           sessionPort={sessionPort}
           initialNotice={sessionLife.loginNotice}
+          signedOutReason={sessionLife.signedOutReason}
+          onAcknowledgeSignedOut={sessionLife.clearSignedOutReason}
           onAuthenticated={sessionLife.handleAuthenticated}
         />
         {sessionControl && (sessionLife.logoutFailure || sessionLife.restoreFailed) ? (
@@ -186,12 +196,16 @@ export function App({
 
   return (
     <AppShell
-      wallpaperSrc={wallpaperImg}
+      wallpaperSrc={prefs.wallpaperSrc}
+      wallpaperStyle={prefs.wallpaperStyle}
+      onWallpaperError={prefs.handleWallpaperError}
       brandName={zhCN.brandName}
       brandLogoSrc={brandMarkImg}
       navAriaLabel={zhCN.shell.navAriaLabel}
+      toolsAriaLabel={zhCN.shell.toolsAriaLabel}
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
       badgeDescription={zhCN.shell.activeCount}
+      footerItems={prefs.sidebarFooterItems}
       navItems={createSidebarNavItems({
         activePage,
         canListFacet: Boolean(drivePort.listFacet),
@@ -219,12 +233,14 @@ export function App({
           </Button>
         ) : null}
         {canUpload ? <UploadMenu disabled={upload.uploadBusy} onPick={(mode) => void upload.pickUpload(mode)} /> : null}
-        <Button variant="secondary" className="mp-toolbar-action" disabled={logoutGuard.logoutPending}
-          title={zhCN.shell.logoutAccount(session.accountLabel)}
-          onClick={(event) => logoutGuard.requestLogout(event.currentTarget)}>
-          <Icon name="logout" size={20} />
-          <span>{zhCN.shell.logout}</span>
-        </Button>
+        {!accountPort ? (
+          <Button variant="secondary" className="mp-toolbar-action" disabled={logoutGuard.logoutPending}
+            title={zhCN.shell.logoutAccount(session.accountLabel)}
+            onClick={(event) => logoutGuard.requestLogout(event.currentTarget)}>
+            <Icon name="logout" size={20} />
+            <span>{zhCN.shell.logout}</span>
+          </Button>
+        ) : null}
       </>}
       transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
@@ -298,11 +314,12 @@ export function App({
           onCloseArchive={() => { setArchiveRequest(null); setActivePage("files"); }}
         />
         <WorkspaceDialogs
-          activePage={activePage} sessionId={session.sessionId} now={now} drivePort={drivePort}
+          activePage={activePage} sessionId={session.sessionId} accountLabel={session.accountLabel} now={now} drivePort={drivePort}
           sharePort={sharePort} shareRequest={shareRequest} onCloseShareRequest={() => setShareRequest(null)}
           onContentRevision={() => setContentRevision((n) => n + 1)}
           onSessionChanged={sessionLife.handleSessionChanged}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canReconcileCloud={canReconcileCloud}
+          settingsPort={settingsPort} accountPort={accountPort} preferences={prefs}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
         />

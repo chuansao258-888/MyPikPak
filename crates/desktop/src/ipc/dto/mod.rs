@@ -1,3 +1,4 @@
+pub mod account;
 pub mod archive;
 pub mod capability;
 pub mod cloud;
@@ -5,11 +6,16 @@ pub mod common;
 pub mod drive;
 pub mod search;
 pub mod session;
+pub mod settings;
 pub mod share;
 pub mod transfers;
 pub mod trash;
 pub mod uploads;
 pub mod window;
+
+pub use account::{
+    AccountIntegrationsDto, AccountQuotaDto, AccountSecuritySummaryDto, AccountSummaryInputDto,
+};
 
 pub use archive::{
     ArchiveEntryDto, ArchiveExtractStartDto, ArchiveExtractStateDto, ArchiveExtractStatusDto,
@@ -43,7 +49,13 @@ pub use search::{
 pub use session::{
     LoginAttemptEvent, LoginResultDto, LogoutFailureDto, SessionCancelInput, SessionEventDto,
     SessionLogoutInput, SessionProjectionDto, SessionSnapshotDto, SessionStartInput,
-    StartedLoginDto,
+    SignedOutReasonDto, StartedLoginDto,
+};
+pub use settings::{
+    ClearCacheResultDto, PickWallpaperResultDto, PreferenceValueDto, PreferenceValueInputDto,
+    ProxyInputDto, ProxyTestResultDto, ProxyValueDto, SettingsEntryDto, SettingsReadonlySummaryDto,
+    SettingsSessionInputDto, SettingsSnapshotDto, SettingsTestProxyInputDto,
+    SettingsUpdateInputDto, WallpaperSelectionDto,
 };
 pub use share::{
     ExternalShareSnapshotDto, ShareCopiedDto, ShareCopyInputDto, ShareCreateInputDto,

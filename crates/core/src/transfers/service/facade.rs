@@ -117,8 +117,12 @@ impl TransferService {
             current: None,
             tasks: HashMap::new(),
             revision: 0,
+            max_concurrent: MAX_ACTIVE_DOWNLOADS,
             scheduler: Scheduler::new(MAX_ACTIVE_DOWNLOADS),
             subscribers: Vec::new(),
+            terminal_revision: 0,
+            terminal_subscribers: Vec::new(),
+            last_notified_terminal: HashMap::new(),
             attempts: std::sync::atomic::AtomicU64::new(0),
             workers: Arc::clone(&workers),
             reports: report_tx,
@@ -183,6 +187,20 @@ impl TransferService {
         self.rate.set_rate(rate_bytes_per_sec);
     }
 
+    /// Updates the running scheduler concurrency limit. Raising admits queued
+    /// tasks immediately; lowering only stops new admissions.
+    pub async fn set_max_concurrent(&self, max: usize) -> Result<(), DomainError> {
+        if max == 0 {
+            return Err(DomainError::InvalidInput);
+        }
+        self.request(|reply| EngineCommand::SetMaxConcurrent { max, reply })
+            .await
+    }
+
+    pub fn set_prevent_sleep(&self, enabled: bool) {
+        self.power.set_prevent_sleep(enabled);
+    }
+
     pub fn queue_counts(&self) -> (usize, usize) {
         (
             self.queued_count.load(Ordering::Relaxed),
@@ -192,6 +210,19 @@ impl TransferService {
 
     pub fn observe_power(&self) -> watch::Receiver<bool> {
         self.power.subscribe()
+    }
+
+    pub async fn observe_terminal(
+        &self,
+    ) -> Result<
+        (
+            Vec<mypikpak_domain::settings::TerminalEvent>,
+            mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>,
+        ),
+        DomainError,
+    > {
+        self.request(|reply| EngineCommand::ObserveTerminal { reply })
+            .await
     }
 
     pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError> {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
+import { Icon, type IconName } from "./Icon";
 import { NavigationItem } from "./NavigationItem";
 import { INDICATOR_DURATION_MS, isReducedMotionActive, SPRING_INDICATOR_EASING } from "./motion";
-import type { IconName } from "./Icon";
 
 export interface SidebarNavEntry {
   id: string;
@@ -14,15 +14,32 @@ export interface SidebarNavEntry {
   badge?: number;
 }
 
+export interface SidebarToolEntry {
+  id: string;
+  label: string;
+  icon: IconName;
+  onSelect: (origin: HTMLElement | null) => void;
+}
+
 export interface SidebarProps {
   brandName: string;
   brandLogoSrc: string;
   navAriaLabel: string;
+  toolsAriaLabel?: string;
   items: SidebarNavEntry[];
+  footerItems?: SidebarToolEntry[];
   badgeDescription?: (count: number) => string;
 }
 
-export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items, badgeDescription }: SidebarProps) {
+export function Sidebar({
+  brandName,
+  brandLogoSrc,
+  navAriaLabel,
+  toolsAriaLabel,
+  items,
+  footerItems,
+  badgeDescription,
+}: SidebarProps) {
   const listRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const lastTop = useRef<number | null>(null);
@@ -75,6 +92,23 @@ export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, items, badgeDes
           />
         ))}
       </nav>
+      {footerItems && footerItems.length > 0 ? (
+        <div className="mp-sidebar-footer" role="group" aria-label={toolsAriaLabel}>
+          {footerItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="mp-nav-item mp-sidebar-tool-item"
+              aria-label={item.label}
+              title={item.label}
+              onClick={(event) => item.onSelect(event.currentTarget)}
+            >
+              <Icon name={item.icon} size={20} />
+              <span className="mp-nav-label">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </aside>
   );
 }

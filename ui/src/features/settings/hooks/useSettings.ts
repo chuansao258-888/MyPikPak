@@ -1,0 +1,393 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { zhCN } from "../../../locales/zh-CN";
+import {
+  applyCommittedUpdate,
+  filterCategories,
+  fromPreferenceValue,
+  mergeLoadedValues,
+  resolveFailureFeedback,
+  sanitizeValueForState,
+  toPreferenceValue,
+  type KeyFeedback,
+  type LiveAppearance,
+} from "../state/helpers";
+import type {
+  ClearCacheResult,
+  PreferenceKey,
+  ProxyPreference,
+  SettingsApplyStatus,
+  SettingsPort,
+  SettingsSnapshot,
+  SettingsValues,
+  UpdateCheckResult,
+} from "../state/types";
+
+export type { KeyFeedback, LiveAppearance };
+interface UseSettingsOptions {
+  port?: SettingsPort;
+  sessionId: string | undefined;
+  open?: boolean;
+  onLiveAppearance?: (appearance: LiveAppearance) => void;
+  onAskBeforeDownloadChanged?: (ask: boolean) => void;
+}
+export function useSettings({
+  port,
+  sessionId,
+  open = true,
+  onLiveAppearance,
+  onAskBeforeDownloadChanged,
+}: UseSettingsOptions) {
+  const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
+  const [values, setValues] = useState<SettingsValues | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [savingKeys, setSavingKeys] = useState<Partial<Record<PreferenceKey, boolean>>>({});
+  const [feedback, setFeedback] = useState<Partial<Record<PreferenceKey, KeyFeedback>>>({});
+  const [cacheClearing, setCacheClearing] = useState(false);
+  const [cacheClearedMsg, setCacheClearedMsg] = useState<string | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+
+  const activeSessionRef = useRef<string | null>(sessionId ?? null);
+  activeSessionRef.current = sessionId ?? null;
+  const valuesRef = useRef<SettingsValues | null>(null);
+  const committedValuesRef = useRef<SettingsValues | null>(null);
+  const savingKeysRef = useRef<Partial<Record<PreferenceKey, boolean>>>({});
+  const keySeqRef = useRef<Partial<Record<PreferenceKey, number>>>({});
+  const committedSeqRef = useRef<Partial<Record<PreferenceKey, number>>>({});
+  const loadingRef = useRef(false);
+  const failedRef = useRef(false);
+  const prevOpenRef = useRef(open);
+  const savedTimersRef = useRef<Map<string, number>>(new Map());
+  const onLiveAppearanceRef = useRef(onLiveAppearance);
+  onLiveAppearanceRef.current = onLiveAppearance;
+  const onAskRef = useRef(onAskBeforeDownloadChanged);
+  onAskRef.current = onAskBeforeDownloadChanged;
+
+  const setKeySaving = useCallback((key: PreferenceKey, saving: boolean) => {
+    savingKeysRef.current = { ...savingKeysRef.current, [key]: saving };
+    setSavingKeys((prev) => ({ ...prev, [key]: saving }));
+  }, []);
+
+  const clearSavedTimer = (key: string) => {
+    const existing = savedTimersRef.current.get(key);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      savedTimersRef.current.delete(key);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const timer of savedTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      savedTimersRef.current.clear();
+    };
+  }, []);
+
+  const syncAppearance = useCallback((nextValues: SettingsValues) => {
+    onLiveAppearanceRef.current?.({
+      wallpaper: nextValues["appearance.wallpaper"],
+      blur: nextValues["appearance.blur"],
+      brightness: nextValues["appearance.brightness"],
+    });
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!port || !sessionId || loadingRef.current) return;
+    const expected = sessionId;
+    loadingRef.current = true;
+    failedRef.current = false;
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const next = await port.get({ expectedSessionId: expected });
+      if (activeSessionRef.current !== expected) return;
+      const { nextValues, nextCommitted } = mergeLoadedValues(
+        next.summary.values,
+        valuesRef.current,
+        committedValuesRef.current,
+        savingKeysRef.current,
+      );
+      setSnapshot(next);
+      valuesRef.current = nextValues;
+      committedValuesRef.current = nextCommitted;
+      setValues(nextValues);
+      syncAppearance(nextValues);
+      onAskRef.current?.(nextValues["transfer.ask_before_download"]);
+    } catch {
+      if (activeSessionRef.current !== expected) return;
+      failedRef.current = true;
+      setLoadError(true);
+    } finally {
+      if (activeSessionRef.current === expected) {
+        loadingRef.current = false;
+        setLoading(false);
+      }
+    }
+  }, [port, sessionId, syncAppearance]);
+
+  useEffect(() => {
+    setSnapshot(null);
+    valuesRef.current = null;
+    committedValuesRef.current = null;
+    savingKeysRef.current = {};
+    keySeqRef.current = {};
+    committedSeqRef.current = {};
+    loadingRef.current = false;
+    failedRef.current = false;
+    setValues(null);
+    setLoading(false);
+    setLoadError(false);
+    setFeedback({});
+    setSavingKeys({});
+    setCacheClearing(false);
+    setCacheClearedMsg(null);
+    setUpdateChecking(false);
+    setUpdateResult(null);
+    if (port && sessionId) {
+      void load();
+    }
+  }, [port, sessionId, load]);
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!wasOpen && open && port && sessionId && !loadingRef.current && !failedRef.current) {
+      void load();
+    }
+  }, [open, port, sessionId, load]);
+
+  const setKeyFeedback = useCallback((key: PreferenceKey, next: KeyFeedback | undefined) => {
+    clearSavedTimer(key);
+    setFeedback((prev) => {
+      const copy = { ...prev };
+      if (next) copy[key] = next;
+      else delete copy[key];
+      return copy;
+    });
+    if (next?.kind === "saved") {
+      const timer = window.setTimeout(() => {
+        setFeedback((prev) => {
+          if (prev[key]?.kind !== "saved") return prev;
+          const copy = { ...prev };
+          delete copy[key];
+          return copy;
+        });
+        savedTimersRef.current.delete(key);
+      }, 1500);
+      savedTimersRef.current.set(key, timer);
+    }
+  }, []);
+
+  const previewAppearance = useCallback(
+    (patch: Partial<LiveAppearance>) => {
+      const current = valuesRef.current;
+      if (!current) return;
+      const next: SettingsValues = {
+        ...current,
+        ...(patch.wallpaper !== undefined ? { "appearance.wallpaper": patch.wallpaper } : {}),
+        ...(patch.blur !== undefined ? { "appearance.blur": patch.blur } : {}),
+        ...(patch.brightness !== undefined ? { "appearance.brightness": patch.brightness } : {}),
+      };
+      valuesRef.current = next;
+      setValues(next);
+      syncAppearance(next);
+    },
+    [syncAppearance],
+  );
+
+  const rollbackKey = useCallback(
+    (key: PreferenceKey, fb: KeyFeedback) => {
+      if (!committedValuesRef.current) return;
+      const latestCommitted = committedValuesRef.current[key];
+      const rolled = { ...(valuesRef.current ?? committedValuesRef.current), [key]: latestCommitted };
+      valuesRef.current = rolled;
+      setValues(rolled);
+      syncAppearance(rolled);
+      setKeyFeedback(key, fb);
+    },
+    [setKeyFeedback, syncAppearance],
+  );
+
+  const updatePreference = useCallback(
+    async <K extends PreferenceKey>(key: K, nextValue: SettingsValues[K]): Promise<SettingsApplyStatus | null> => {
+      if (!port || !sessionId || !committedValuesRef.current || !valuesRef.current) return null;
+      const expected = sessionId;
+      const seq = (keySeqRef.current[key] ?? 0) + 1;
+      keySeqRef.current[key] = seq;
+
+      const sanitized = sanitizeValueForState(key, nextValue);
+      const optimistic = { ...valuesRef.current, [key]: sanitized };
+      valuesRef.current = optimistic;
+      setValues(optimistic);
+      syncAppearance(optimistic);
+      setKeySaving(key, true);
+      clearSavedTimer(key);
+
+      try {
+        const result = await port.update({
+          expectedSessionId: expected,
+          key,
+          value: toPreferenceValue(key, nextValue),
+        });
+        if (activeSessionRef.current !== expected) return null;
+        const isLatest = keySeqRef.current[key] === seq;
+
+        if (result.status === "applied" || result.status === "saved_requires_restart") {
+          const finalValue = sanitizeValueForState(key, result.value ? fromPreferenceValue<K>(result.value) : sanitized);
+          committedValuesRef.current = applyCommittedUpdate(key, seq, finalValue, committedSeqRef.current, committedValuesRef.current);
+          if (!isLatest) return null;
+          const committedNext = { ...(valuesRef.current ?? committedValuesRef.current), [key]: finalValue };
+          valuesRef.current = committedNext;
+          setValues(committedNext);
+          syncAppearance(committedNext);
+          if (key === "transfer.ask_before_download") onAskRef.current?.(finalValue as boolean);
+          setKeyFeedback(key, result.status === "saved_requires_restart"
+            ? { kind: "requires_restart", message: zhCN.settings.requiresRestart }
+            : { kind: "saved", message: zhCN.settings.saved });
+        } else {
+          if (!isLatest) return null;
+          rollbackKey(key, resolveFailureFeedback(result));
+        }
+        return result;
+      } catch {
+        if (activeSessionRef.current !== expected || keySeqRef.current[key] !== seq) return null;
+        rollbackKey(key, { kind: "error", message: zhCN.settings.saveFailed });
+        return null;
+      } finally {
+        if (activeSessionRef.current === expected && keySeqRef.current[key] === seq) {
+          setKeySaving(key, false);
+        }
+      }
+    },
+    [port, sessionId, rollbackKey, setKeyFeedback, setKeySaving, syncAppearance],
+  );
+
+  const pickWallpaper = useCallback(async () => {
+    if (!port?.pickWallpaper || !sessionId) return;
+    const expected = sessionId;
+    setKeySaving("appearance.wallpaper", true);
+    try {
+      const picked = await port.pickWallpaper({ expectedSessionId: expected });
+      if (activeSessionRef.current !== expected) return;
+      if (picked.cancelled) { setKeySaving("appearance.wallpaper", false); return; }
+      await updatePreference("appearance.wallpaper", {
+        kind: "custom", token: picked.token, displayName: picked.displayName, previewUrl: picked.previewUrl,
+      });
+    } catch {
+      if (activeSessionRef.current !== expected) return;
+      setKeySaving("appearance.wallpaper", false);
+      setKeyFeedback("appearance.wallpaper", { kind: "error", message: zhCN.settings.appearance.wallpaperPickError });
+    }
+  }, [port, sessionId, setKeyFeedback, setKeySaving, updatePreference]);
+
+  const pickDirectory = useCallback(async () => {
+    if (!port?.pickDirectory || !sessionId) return;
+    const expected = sessionId;
+    try {
+      const picked = await port.pickDirectory({ expectedSessionId: expected });
+      if (activeSessionRef.current !== expected || picked.cancelled) return;
+      await updatePreference("download.default_directory", { grant: picked.grant, label: picked.label });
+    } catch {
+      if (activeSessionRef.current !== expected) return;
+      setKeyFeedback("download.default_directory", { kind: "error", message: zhCN.settings.saveFailed });
+    }
+  }, [port, sessionId, setKeyFeedback, updatePreference]);
+
+  const testAndSaveProxy = useCallback(
+    async (draft: ProxyPreference, password: string): Promise<boolean> => {
+      if (!port?.testProxy || !sessionId) return false;
+      const expected = sessionId;
+      const payload: ProxyPreference = password ? { ...draft, password } : { ...draft };
+      setKeySaving("network.proxy", true);
+      clearSavedTimer("network.proxy");
+      try {
+        const testRes = await port.testProxy({ expectedSessionId: expected, proxy: payload });
+        if (activeSessionRef.current !== expected) return false;
+        if (!testRes.ok) {
+          setKeySaving("network.proxy", false);
+          setKeyFeedback("network.proxy", {
+            kind: "proxy_test_failed",
+            message: zhCN.settings.proxy.testFailed(testRes.activeConfigLabel),
+          });
+          return false;
+        }
+        const saveRes = await updatePreference("network.proxy", {
+          ...payload,
+          hasPassword: draft.clearPassword ? false : Boolean(password || draft.hasPassword),
+          activeLabel: testRes.label,
+        });
+        return saveRes?.status === "applied" || saveRes?.status === "saved_requires_restart";
+      } catch {
+        if (activeSessionRef.current !== expected) return false;
+        setKeySaving("network.proxy", false);
+        setKeyFeedback("network.proxy", { kind: "error", message: zhCN.settings.saveFailed });
+        return false;
+      }
+    },
+    [port, sessionId, setKeyFeedback, setKeySaving, updatePreference],
+  );
+
+  const clearCache = useCallback(async (): Promise<ClearCacheResult | null> => {
+    if (!port?.clearCache || !sessionId || cacheClearing) return null;
+    const expected = sessionId;
+    setCacheClearing(true);
+    setCacheClearedMsg(null);
+    try {
+      const result = await port.clearCache({ expectedSessionId: expected });
+      if (activeSessionRef.current !== expected) return null;
+      setSnapshot((prev) => (prev ? { ...prev, summary: { ...prev.summary, cacheBytes: 0 } } : prev));
+      const mb = (result.cacheBytes / (1024 * 1024)).toFixed(1);
+      setCacheClearedMsg(zhCN.settings.notifications.clearCacheDone(`${mb} MB`));
+      return result;
+    } catch {
+      if (activeSessionRef.current !== expected) return null;
+      setCacheClearedMsg(zhCN.settings.saveFailed);
+      return null;
+    } finally {
+      if (activeSessionRef.current === expected) setCacheClearing(false);
+    }
+  }, [port, sessionId, cacheClearing]);
+
+  const checkUpdate = useCallback(async () => {
+    if (!port?.checkUpdate || !sessionId || updateChecking) return;
+    const expected = sessionId;
+    setUpdateChecking(true);
+    try {
+      const result = await port.checkUpdate({ expectedSessionId: expected });
+      if (activeSessionRef.current !== expected) return;
+      setUpdateResult(result);
+    } catch {
+      if (activeSessionRef.current !== expected) return;
+      setUpdateResult({ status: "error", code: "network_failed", retry: "manual" });
+    } finally {
+      if (activeSessionRef.current === expected) setUpdateChecking(false);
+    }
+  }, [port, sessionId, updateChecking]);
+
+  const categories = port && snapshot ? filterCategories(snapshot.categories, port, snapshot) : [];
+
+  return {
+    snapshot,
+    values,
+    categories,
+    loading,
+    loadError,
+    savingKeys,
+    feedback,
+    cacheClearing,
+    cacheClearedMsg,
+    updateChecking,
+    updateResult,
+    reload: load,
+    updatePreference,
+    previewAppearance,
+    pickWallpaper,
+    pickDirectory,
+    testAndSaveProxy,
+    clearCache,
+    checkUpdate,
+  };
+}

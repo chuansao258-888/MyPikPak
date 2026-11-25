@@ -122,6 +122,19 @@ impl CloudService {
             .map_err(|_| DomainError::StorageFailed)?
     }
 
+    pub fn observe_terminal(
+        &self,
+    ) -> (
+        Vec<mypikpak_domain::settings::TerminalEvent>,
+        tokio::sync::mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>,
+    ) {
+        let mut inner = self.inner.lock().unwrap();
+        let baseline: Vec<_> = inner.terminal_baseline.iter().cloned().collect();
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        inner.terminal_subscribers.push(tx);
+        (baseline, rx)
+    }
+
     pub(in crate::cloud) async fn commit_row(
         &self,
         ledger: &Arc<dyn SubmissionLedgerStore>,

@@ -125,4 +125,12 @@ impl SearchIndexStore for SqliteTransferStore {
     fn history_clear(&self, account: &str) -> Result<(), DomainError> {
         self.store_history_clear(account)
     }
+
+    fn clear_account(&self, account: &str) -> Result<(), DomainError> {
+        self.store_clear_account(account)
+    }
+
+    fn cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
+        self.store_cache_bytes(account)
+    }
 }
