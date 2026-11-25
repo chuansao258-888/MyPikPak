@@ -210,9 +210,10 @@ impl ShareRemote for Probe {
             if unknown {
                 return Err(MutationUnknown);
             }
+            let blank = self.blank_name.load(SeqCst);
             Ok(ids
                 .iter()
-                .map(|id| result(id, id, MutationOutcome::Succeeded))
+                .map(|id| result(id, if blank { "" } else { id }, MutationOutcome::Succeeded))
                 .collect())
         })
     }

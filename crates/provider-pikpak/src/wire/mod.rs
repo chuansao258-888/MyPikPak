@@ -13,4 +13,4 @@ pub enum WireDecodeError {
 pub use error::{WireError, map_error};
 pub use file::{FileWire, decode_detail, decode_entry, decode_file};
 pub use page::{PageWire, decode_files, decode_page, next_token};
-pub use task::{TaskPhase, TaskWire, decode_task};
+pub use task::{TaskPageWire, TaskPhase, TaskWire, decode_task, decode_task_page};

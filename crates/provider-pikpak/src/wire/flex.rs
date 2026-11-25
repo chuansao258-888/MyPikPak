@@ -1,4 +1,5 @@
 use serde::{Deserialize, Deserializer, de};
+use serde_json::Value;
 
 pub fn u64_opt<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
 where
@@ -37,5 +38,27 @@ where
             .map(Some)
             .map_err(|_| de::Error::custom("invalid i64")),
         _ => Err(de::Error::custom("invalid i64")),
+    }
+}
+
+/// Lenient numeric read of an already-decoded `Value` (PV-01 shapes): JSON
+/// number or numeric string; anything else is `None`. Unlike `u64_opt` this
+/// never turns a bad server value into a decode error, so one malformed field
+/// cannot fail an entire list page (PV-02).
+pub fn number_opt(value: &Value) -> Option<u64> {
+    match value {
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Float form of `number_opt` for values the server sends as plain numbers
+/// (e.g. task `progress`); a non-numeric or bool value is `None`.
+pub fn float_opt(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) if s.parse::<f64>().is_ok() => s.parse().ok(),
+        _ => None,
     }
 }

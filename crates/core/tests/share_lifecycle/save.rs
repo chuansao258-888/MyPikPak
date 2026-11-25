@@ -69,3 +69,36 @@ async fn save_retains_failed_and_successful_items_and_replays_without_writing() 
     }
     assert_eq!(fixture.probe.writes.load(SeqCst), 2);
 }
+
+#[tokio::test]
+async fn save_fills_blank_result_names() {
+    let fixture = Fixture::new();
+    let session = fixture.login("first").await;
+    // PV3-09: a batch save reply without names (PV-18) is settled with the
+    // names the resolve snapshot already holds; the UI never shows blanks.
+    fixture.probe.blank_name.store(true, SeqCst);
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "save",
+            "DEMO-external",
+            None,
+            ids(&["first", "second"]),
+            None,
+        )
+        .await
+        .unwrap();
+    let names: Vec<&str> = saved
+        .results
+        .iter()
+        .map(|item| item.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["first", "second"]);
+    assert!(
+        saved
+            .results
+            .iter()
+            .all(|item| item.outcome == MutationOutcome::Succeeded)
+    );
+}

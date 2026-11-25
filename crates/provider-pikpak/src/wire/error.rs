@@ -48,6 +48,9 @@ pub fn parse(status: u16, body: &Value) -> WireError {
 }
 
 pub fn map_error(error: &WireError) -> DomainError {
+    if let Some(password) = unzip_password_error(error) {
+        return password;
+    }
     if error.status == 401 || error.code.as_deref() == Some("unauthenticated") {
         return DomainError::AuthExpired;
     }
@@ -71,4 +74,27 @@ pub fn map_error(error: &WireError) -> DomainError {
     } else {
         DomainError::DriveInvalidResponse
     }
+}
+
+/// The `unzip_password_*` family (ARC chain, §2.8) — the generic PV-04 table
+/// cannot express these and core prompts on the two distinct codes. Only the
+/// code name is inspected; server description text never leaves `WireError`
+/// (PV-03). `global_file_token_invalid` is NOT a password answer (PV4-10):
+/// `token_invalid` renews the chain instead.
+pub fn unzip_password_error(error: &WireError) -> Option<DomainError> {
+    let code = error.code.as_deref()?;
+    if code == "unzip_password_required" {
+        return Some(DomainError::ArchivePasswordRequired);
+    }
+    // Only `unzip_password_required` is evidenced; the other
+    // `unzip_password_*` values map to Incorrect inferentially (reported).
+    // `global_file_token_invalid` is NOT a password answer (PV4-10).
+    code.starts_with("unzip_password_")
+        .then_some(DomainError::ArchivePasswordIncorrect)
+}
+
+/// `global_file_token_invalid`: the `x-global-file-token` of the chain
+/// expired while the password itself says nothing (PV4-10).
+pub fn token_invalid(error: &WireError) -> bool {
+    error.code.as_deref() == Some("global_file_token_invalid")
 }

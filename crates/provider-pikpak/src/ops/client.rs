@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper};
-use crate::wire::{self, FileWire, decode_file};
+use crate::wire::{self, FileWire, WireError, decode_file};
 
 /// Registered batch limit (PV-08 rule set): larger id batches are split in
 /// order and the remaining chunks are not sent after an ambiguous chunk.
@@ -179,28 +179,37 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
 
     /// PV-09: only reads retry, 3 attempts, 100 ms exponential to 2 s.
     pub(crate) async fn read(&self, request: ApiRequest) -> Result<ApiResponse, DomainError> {
+        self.read_detailed(request)
+            .await
+            .map_err(|(error, _)| error)
+    }
+
+    /// `read` keeping the parsed `WireError` of the failed response so
+    /// business codes outside the generic PV-04 table (archive token
+    /// renewal, PV4-10) stay inspectable at the owning boundary.
+    pub(crate) async fn read_detailed(
+        &self,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
         let mut delay = RETRY_INITIAL_DELAY_MS;
         for attempt in 0..MAX_READ_ATTEMPTS {
-            let response = self
-                .transport
-                .send(request.clone())
-                .await
-                .map_err(|_| DomainError::NetworkFailed)?;
+            let response = match self.transport.send(request.clone()).await {
+                Ok(response) => response,
+                Err(_) => return Err((DomainError::NetworkFailed, None)),
+            };
             let retryable = matches!(response.status, 429 | 500 | 502 | 503 | 504 | 509);
             if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
                 return if (200..300).contains(&response.status) {
                     Ok(response)
                 } else {
-                    Err(wire::map_error(&wire::error::parse(
-                        response.status,
-                        &response.body,
-                    )))
+                    let wire = wire::error::parse(response.status, &response.body);
+                    Err((wire::map_error(&wire), Some(wire)))
                 };
             }
             self.sleeper.sleep(delay).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
-        Err(DomainError::NetworkFailed)
+        Err((DomainError::NetworkFailed, None))
     }
 
     /// PV-09: a write is sent exactly once. PV-17: a transport failure, 408

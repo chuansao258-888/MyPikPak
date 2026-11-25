@@ -77,6 +77,14 @@ pub fn resp(status: u16, body: Value) -> ApiResponse {
     ApiResponse { status, body }
 }
 
+/// PK-008: no test may hang — every adapter call runs under a hard timeout.
+pub async fn timed<T>(future: impl std::future::Future<Output = T>) -> T {
+    match tokio::time::timeout(std::time::Duration::from_secs(5), future).await {
+        Ok(value) => value,
+        Err(_) => panic!("provider call did not finish within 5 s"),
+    }
+}
+
 pub fn task(phase: &str) -> ApiResponse {
     resp(
         200,

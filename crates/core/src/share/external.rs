@@ -94,6 +94,12 @@ impl ShareService {
         } else {
             "我的云盘".into()
         };
+        // PV3-09 (PV-18): adapter results may arrive with blank names;
+        // settle them against the names the resolve snapshot captured above.
+        let captured: Vec<(EntryId, String)> = items
+            .iter()
+            .map(|item| (item.entry_id.clone(), item.name.clone()))
+            .collect();
         let before = self
             .observe_target(session, epoch, target.clone())
             .await?
@@ -116,6 +122,13 @@ impl ShareService {
                 for item in &mut results {
                     if item.outcome == MutationOutcome::Unknown {
                         item.receipt = Some(receipt.clone());
+                    }
+                    if item.name.is_empty()
+                        && let Some((_, name)) = captured
+                            .iter()
+                            .find(|(entry_id, name)| *entry_id == item.entry_id && !name.is_empty())
+                    {
+                        item.name = name.clone();
                     }
                 }
                 Settlement::Saved(SavedShare {
