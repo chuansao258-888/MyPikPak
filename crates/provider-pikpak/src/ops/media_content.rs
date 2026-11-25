@@ -53,18 +53,22 @@ struct ContentLink {
     declared_size: Option<u64>,
 }
 
-pub struct PikPakMediaContent<T: ApiTransport, CT: ContentTransport, S: Sleeper = TokioSleeper> {
+pub struct PikPakMediaContent<
+    T: ApiTransport,
+    CT: ContentTransport + ?Sized,
+    S: Sleeper = TokioSleeper,
+> {
     client: Client<T, S>,
     content: Arc<CT>,
 }
 
-impl<T: ApiTransport, CT: ContentTransport> PikPakMediaContent<T, CT, TokioSleeper> {
+impl<T: ApiTransport, CT: ContentTransport + ?Sized> PikPakMediaContent<T, CT, TokioSleeper> {
     pub fn new(transport: T, content: Arc<CT>) -> Self {
         Self::with_sleeper(transport, content, TokioSleeper)
     }
 }
 
-impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> PikPakMediaContent<T, CT, S> {
+impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaContent<T, CT, S> {
     pub fn with_sleeper(transport: T, content: Arc<CT>, sleeper: S) -> Self {
         Self {
             client: Client::with_sleeper(transport, sleeper),
@@ -137,7 +141,7 @@ impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> PikPakMediaContent<T, CT
     }
 }
 
-impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> MediaContent
+impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
     for PikPakMediaContent<T, CT, S>
 {
     /// PV-37: the account is only meaningful to the `ApiTransport`

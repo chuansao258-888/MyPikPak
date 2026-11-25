@@ -2267,6 +2267,7 @@ dependencies = [
  "mypikpak-core",
  "mypikpak-domain",
  "mypikpak-provider-fake",
+ "mypikpak-provider-pikpak",
  "mypikpak-storage-sqlite",
  "serde",
  "serde_json",

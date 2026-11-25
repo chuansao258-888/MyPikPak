@@ -35,7 +35,7 @@ fn credentials_expired(error: &ObjectError) -> bool {
     matches!(error, ObjectError::Status(403))
 }
 
-pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage, S: Sleeper = TokioSleeper> {
+pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper = TokioSleeper> {
     client: Client<T, S>,
     object: Arc<O>,
     sessions: Arc<Mutex<SessionStore>>,
@@ -44,13 +44,13 @@ pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage, S: Sleeper = TokioSle
     handle_source: HandleSource,
 }
 
-impl<T: ApiTransport, O: ObjectStorage> PikPakUpload<T, O, TokioSleeper> {
+impl<T: ApiTransport, O: ObjectStorage + ?Sized> PikPakUpload<T, O, TokioSleeper> {
     pub fn new(transport: T, object: Arc<O>, handle_source: HandleSource) -> Self {
         Self::with_sleeper(transport, object, handle_source, TokioSleeper)
     }
 }
 
-impl<T: ApiTransport, O: ObjectStorage, S: Sleeper> PikPakUpload<T, O, S> {
+impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, S> {
     pub fn with_sleeper(
         transport: T,
         object: Arc<O>,
@@ -116,7 +116,9 @@ impl<T: ApiTransport, O: ObjectStorage, S: Sleeper> PikPakUpload<T, O, S> {
     }
 }
 
-impl<T: ApiTransport, O: ObjectStorage, S: Sleeper> UploadRemote for PikPakUpload<T, O, S> {
+impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
+    for PikPakUpload<T, O, S>
+{
     /// PV-21 / TRN-10: instant-hit probe. It creates the server-side
     /// entry, so it is a write (PV-09/PV-17) and is sent at most once per
     /// operation: with a live in-memory session the stored plan is

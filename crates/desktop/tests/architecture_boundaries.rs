@@ -101,6 +101,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "serde_json",
                 "syn",
                 "mypikpak-provider-fake",
+                "mypikpak-provider-pikpak",
                 "mypikpak-storage-sqlite",
                 "tokio",
                 "windows-sys",

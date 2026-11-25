@@ -26,7 +26,7 @@ async fn image_ok() {
     let counts = harness.fake.counts();
     assert_eq!(
         (counts.resolve, counts.entry, counts.siblings, counts.start),
-        (1, 1, 1, 1)
+        (1, 1, 1, 0)
     );
 }
 
@@ -279,7 +279,11 @@ async fn each_scenario_has_its_documented_effect() {
                 );
                 let counts = harness.fake.counts();
                 assert!(counts.resolve >= 1, "{scenario:?} must resolve");
-                assert_eq!(counts.start, 1, "{scenario:?} must start once");
+                let expected_starts = usize::from(entry == DEMO_VIDEO);
+                assert_eq!(
+                    counts.start, expected_starts,
+                    "{scenario:?} controller start count"
+                );
             }
         }
     }
@@ -288,12 +292,12 @@ async fn each_scenario_has_its_documented_effect() {
 #[tokio::test]
 async fn call_counters_are_exact() {
     let harness = harness(PlaybackScenario::ImageOk).await;
-    let opened = harness.open("viewer-a", "demo-image").await.expect("open");
+    let opened = harness.open("viewer-a", DEMO_VIDEO).await.expect("open");
     harness.event(tick(&opened.key, 5_000)).await;
     harness
         .control(&opened.key, PlaybackAction::Toggle)
         .await
-        .expect("toggle pauses the playing image");
+        .expect("toggle pauses the playing video");
     bounded(harness.service.close(&opened.key, &harness.session_id))
         .await
         .expect("close");

@@ -7,33 +7,26 @@ use mypikpak_core::{
     account::{AccountRemote, SUMMARY_OPERATION},
     capability::{AdapterKind, CapabilityService, CatalogError},
     cloud::{
-        ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
-        CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
-        CLOUD_STATUS_OPERATION, CloudService, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
+        CloudService,
         ports::{ArchiveRemote, CloudRemote},
     },
-    drive::{
-        COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveRemote, DriveService, FACET_OPERATION,
-        GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
-    },
+    drive::{DriveRemote, DriveService},
     search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     settings::UPDATE_OPERATION,
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
-    transfers::{
-        ENQUEUE_OPERATION, TransferService, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION,
-        UploadAssembly,
-    },
-    trash::{
-        TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
-        TRASH_RESTORE_OPERATION, TokenSource, TrashRemote, TrashService,
-    },
+    transfers::{ENQUEUE_OPERATION, TransferService, UploadAssembly},
+    trash::{TokenSource, TrashRemote, TrashService},
 };
 use mypikpak_provider_fake::auth::FakeAuth;
 
 use super::{
     account::build_account_service,
-    assemblies::{CloudClockAdapter, DesktopUploads, SearchAssembly, TransferAssembly},
+    assemblies::{
+        ARCHIVE_OPERATIONS, CLOUD_AND_TAR_OPERATIONS, CLOUD_OPERATIONS, CloudClockAdapter,
+        DRIVE_OPERATIONS, DesktopUploads, SearchAssembly, TAR_OPERATIONS, TRASH_OPERATIONS,
+        TransferAssembly, UPLOAD_OPERATIONS, gate_port,
+    },
     notifications::NotificationBridge,
     search as search_wiring,
     settings::{InMemoryPreferenceStore, SettingsAssembly, build_settings_service},
@@ -47,11 +40,12 @@ use crate::platform::{
     wallpaper::WindowsWallpaperStore,
 };
 
-const CATALOG: &str = include_str!("../../../../specs/providers/pikpak/catalog.json");
+pub(super) const CATALOG: &str = include_str!("../../../../specs/providers/pikpak/catalog.json");
 /// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
 const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 
 pub(super) struct ServiceAssemblies {
+    pub(super) adapter_kind: AdapterKind,
     pub(super) trash: Option<Arc<dyn TrashRemote>>,
     pub(super) token_source: Option<TokenSource>,
     pub(super) share: Option<Arc<dyn ShareRemote>>,
@@ -275,6 +269,7 @@ impl AppState {
             drive,
             transfers,
             ServiceAssemblies {
+                adapter_kind: AdapterKind::Fake,
                 trash,
                 token_source,
                 share,
@@ -308,15 +303,39 @@ impl AppState {
         transfers: TransferAssembly,
         services: ServiceAssemblies,
     ) -> Result<Self, CatalogError> {
+        Self::with_all_services_with_catalog(
+            instance,
+            remote,
+            store,
+            login_enabled,
+            drive,
+            transfers,
+            services,
+            CATALOG,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn with_all_services_with_catalog(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        transfers: TransferAssembly,
+        services: ServiceAssemblies,
+        catalog: &str,
+    ) -> Result<Self, CatalogError> {
         let ServiceAssemblies {
+            adapter_kind,
             trash,
             token_source,
             share,
             uploads,
             cloud,
             archive,
-            search,
-            settings: settings_assembly,
+            mut search,
+            settings: mut settings_assembly,
             wallpaper_store,
             account_remote,
             mut playback,
@@ -325,81 +344,81 @@ impl AppState {
             super::playback::default_viewer_windows(playback.viewer_windows.take());
         let mut wired = Vec::new();
         if login_enabled && remote.is_some() {
-            wired.push((LOGIN_OPERATION, AdapterKind::Fake));
+            wired.push((LOGIN_OPERATION, adapter_kind));
         }
         if drive.is_some() {
-            wired.extend([
-                (LIST_OPERATION, AdapterKind::Fake),
-                (FACET_OPERATION, AdapterKind::Fake),
-                (GET_OPERATION, AdapterKind::Fake),
-                (CREATE_FOLDER_OPERATION, AdapterKind::Fake),
-                (RENAME_OPERATION, AdapterKind::Fake),
-                (STAR_OPERATION, AdapterKind::Fake),
-                (MOVE_OPERATION, AdapterKind::Fake),
-                (COPY_OPERATION, AdapterKind::Fake),
-            ]);
+            wired.extend(DRIVE_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if trash.is_some() {
-            wired.extend([
-                (TRASH_LIST_OPERATION, AdapterKind::Fake),
-                (TRASH_REMOVE_OPERATION, AdapterKind::Fake),
-                (TRASH_RESTORE_OPERATION, AdapterKind::Fake),
-                (TRASH_PURGE_OPERATION, AdapterKind::Fake),
-                (TRASH_EMPTY_OPERATION, AdapterKind::Fake),
-            ]);
+            wired.extend(TRASH_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if transfers.remote.is_some() {
-            wired.push((ENQUEUE_OPERATION, AdapterKind::Fake));
+            wired.push((ENQUEUE_OPERATION, adapter_kind));
         }
         if share.is_some() {
-            wired.extend(SHARE_OPERATIONS.map(|operation| (operation, AdapterKind::Fake)));
+            wired.extend(SHARE_OPERATIONS.map(|operation| (operation, adapter_kind)));
         }
         if uploads.is_some() && transfers.store.is_some() && drive.is_some() {
-            wired.extend([
-                (UPLOAD_ENQUEUE_OPERATION, AdapterKind::Fake),
-                (UPLOAD_RESULT_OPERATION, AdapterKind::Fake),
-                ("transfer.upload.probe", AdapterKind::Fake),
-                ("transfer.upload.put", AdapterKind::Fake),
-                ("transfer.upload.complete", AdapterKind::Fake),
-            ]);
+            wired.extend(UPLOAD_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if cloud.is_some() {
-            wired.extend([
-                (CLOUD_CREATE_OPERATION, AdapterKind::Fake),
-                (CLOUD_LIST_OPERATION, AdapterKind::Fake),
-                (CLOUD_STATUS_OPERATION, AdapterKind::Fake),
-                (CLOUD_REMOVE_OPERATION, AdapterKind::Fake),
-            ]);
+            wired.extend(CLOUD_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if cloud.is_some() && transfers.ledger.is_some() {
-            wired.extend([
-                (TAR_CREATE_OPERATION, AdapterKind::Fake),
-                (TAR_STATUS_OPERATION, AdapterKind::Fake),
-            ]);
+            wired.extend(TAR_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if archive.is_some() {
-            wired.extend([
-                (ARCHIVE_LIST_OPERATION, AdapterKind::Fake),
-                (ARCHIVE_EXTRACT_OPERATION, AdapterKind::Fake),
-                (ARCHIVE_STATUS_OPERATION, AdapterKind::Fake),
-            ]);
+            wired.extend(ARCHIVE_OPERATIONS.iter().map(|&op| (op, adapter_kind)));
         }
         if search.remote.is_some() {
-            wired.push(("search.query", AdapterKind::Fake));
+            wired.push(("search.query", adapter_kind));
         }
         if settings_assembly.update_feed.is_some() {
-            wired.push((UPDATE_OPERATION, AdapterKind::Fake));
+            wired.push((UPDATE_OPERATION, adapter_kind));
         }
         if account_remote.is_some() {
-            wired.push((SUMMARY_OPERATION, AdapterKind::Fake));
+            wired.push((SUMMARY_OPERATION, adapter_kind));
         }
         if playback.remote.is_some() {
             wired.push((
                 mypikpak_core::playback::STREAM_RESOLVE_OPERATION,
-                AdapterKind::Fake,
+                adapter_kind,
             ));
         }
-        let capability = Arc::new(CapabilityService::new(CATALOG, &wired)?);
+        let capability = Arc::new(CapabilityService::new(catalog, &wired)?);
+        let remote = gate_port(&capability, adapter_kind, remote, &[LOGIN_OPERATION]);
+        let drive = gate_port(&capability, adapter_kind, drive, DRIVE_OPERATIONS);
+        let trash = gate_port(&capability, adapter_kind, trash, TRASH_OPERATIONS);
+        let transfer_remote = gate_port(
+            &capability,
+            adapter_kind,
+            transfers.remote,
+            &[ENQUEUE_OPERATION],
+        );
+        let share = gate_port(&capability, adapter_kind, share, &SHARE_OPERATIONS);
+        let uploads = gate_port(&capability, adapter_kind, uploads, UPLOAD_OPERATIONS);
+        let cloud = gate_port(&capability, adapter_kind, cloud, CLOUD_AND_TAR_OPERATIONS);
+        let archive = gate_port(&capability, adapter_kind, archive, ARCHIVE_OPERATIONS);
+        search.source = gate_port(&capability, adapter_kind, search.source, DRIVE_OPERATIONS);
+        search.remote = gate_port(&capability, adapter_kind, search.remote, &["search.query"]);
+        settings_assembly.update_feed = gate_port(
+            &capability,
+            adapter_kind,
+            settings_assembly.update_feed,
+            &[UPDATE_OPERATION],
+        );
+        let account_remote = gate_port(
+            &capability,
+            adapter_kind,
+            account_remote,
+            &[SUMMARY_OPERATION],
+        );
+        let stream_op = &[mypikpak_core::playback::STREAM_RESOLVE_OPERATION];
+        playback.remote = gate_port(&capability, adapter_kind, playback.remote, stream_op);
+        playback.film_source =
+            gate_port(&capability, adapter_kind, playback.film_source, stream_op);
+        playback.media_content =
+            gate_port(&capability, adapter_kind, playback.media_content, stream_op);
         let session = Arc::new(SessionService::new(
             instance,
             capability.clone(),
@@ -432,7 +451,7 @@ impl AppState {
         let transfer = TransferService::with_uploads(
             capability.clone(),
             session.clone(),
-            transfers.remote,
+            transfer_remote,
             transfers.store,
             transfers.fs,
             transfers.clock.clone(),

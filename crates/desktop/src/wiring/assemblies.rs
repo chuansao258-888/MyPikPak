@@ -1,13 +1,95 @@
 use std::{future::Future, path::PathBuf, sync::Arc};
 
 use mypikpak_core::{
-    cloud::ports::{CloudClock, CloudFuture},
+    capability::{AdapterKind, CapabilityService},
+    cloud::{
+        ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
+        CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
+        CLOUD_STATUS_OPERATION, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
+        ports::{CloudClock, CloudFuture},
+    },
+    drive::{
+        COPY_OPERATION, CREATE_FOLDER_OPERATION, FACET_OPERATION, GET_OPERATION, LIST_OPERATION,
+        MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
+    },
     ledger::ports::SubmissionLedgerStore,
     search::{SearchClock, SearchIndexSource, SearchIndexStore, SearchRemote},
-    transfers::ports::{
-        Clock, TransferFileSystem, TransferFuture, TransferRemote, TransferStore, UploadRemote,
+    transfers::{
+        UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION,
+        ports::{
+            Clock, TransferFileSystem, TransferFuture, TransferRemote, TransferStore, UploadRemote,
+        },
+    },
+    trash::{
+        TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
+        TRASH_RESTORE_OPERATION,
     },
 };
+
+pub(super) const DRIVE_OPERATIONS: &[&str] = &[
+    LIST_OPERATION,
+    FACET_OPERATION,
+    GET_OPERATION,
+    CREATE_FOLDER_OPERATION,
+    RENAME_OPERATION,
+    STAR_OPERATION,
+    MOVE_OPERATION,
+    COPY_OPERATION,
+];
+pub(super) const TRASH_OPERATIONS: &[&str] = &[
+    TRASH_LIST_OPERATION,
+    TRASH_REMOVE_OPERATION,
+    TRASH_RESTORE_OPERATION,
+    TRASH_PURGE_OPERATION,
+    TRASH_EMPTY_OPERATION,
+];
+pub(super) const UPLOAD_OPERATIONS: &[&str] = &[
+    UPLOAD_ENQUEUE_OPERATION,
+    UPLOAD_RESULT_OPERATION,
+    "transfer.upload.probe",
+    "transfer.upload.put",
+    "transfer.upload.complete",
+];
+pub(super) const CLOUD_OPERATIONS: &[&str] = &[
+    CLOUD_CREATE_OPERATION,
+    CLOUD_LIST_OPERATION,
+    CLOUD_STATUS_OPERATION,
+    CLOUD_REMOVE_OPERATION,
+];
+pub(super) const TAR_OPERATIONS: &[&str] = &[TAR_CREATE_OPERATION, TAR_STATUS_OPERATION];
+pub(super) const CLOUD_AND_TAR_OPERATIONS: &[&str] = &[
+    CLOUD_CREATE_OPERATION,
+    CLOUD_LIST_OPERATION,
+    CLOUD_STATUS_OPERATION,
+    CLOUD_REMOVE_OPERATION,
+    TAR_CREATE_OPERATION,
+    TAR_STATUS_OPERATION,
+];
+pub(super) const ARCHIVE_OPERATIONS: &[&str] = &[
+    ARCHIVE_LIST_OPERATION,
+    ARCHIVE_EXTRACT_OPERATION,
+    ARCHIVE_STATUS_OPERATION,
+];
+
+/// PV-46: second gate for background paths (restore, recovery, polling, search
+/// index). When every operation of a port is disabled under `AdapterKind::Real`,
+/// pass `None` to the owning service. `AdapterKind::Fake` keeps every port.
+pub(super) fn gate_port<T>(
+    capability: &CapabilityService,
+    adapter_kind: AdapterKind,
+    port: Option<T>,
+    operations: &[&str],
+) -> Option<T> {
+    if adapter_kind == AdapterKind::Fake
+        || operations
+            .iter()
+            .any(|op| capability.require_enabled(op).is_ok())
+    {
+        port
+    } else {
+        None
+    }
+}
 
 use crate::platform::{
     clock::MonotonicClock,
@@ -73,8 +155,7 @@ pub struct TransferAssembly {
     pub default_directory: Option<(PathBuf, String)>,
 }
 
-pub(super) type UploadPicker =
-    Arc<dyn Fn(bool) -> TransferFuture<'static, Vec<PathBuf>> + Send + Sync>;
+pub type UploadPicker = Arc<dyn Fn(bool) -> TransferFuture<'static, Vec<PathBuf>> + Send + Sync>;
 
 pub struct DesktopUploads {
     pub remote: Arc<dyn UploadRemote>,

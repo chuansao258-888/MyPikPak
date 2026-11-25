@@ -405,6 +405,7 @@ impl super::state::AppState {
             None,
             transfers,
             super::assembly::ServiceAssemblies {
+                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
                 trash: None,
                 token_source: None,
                 share: None,

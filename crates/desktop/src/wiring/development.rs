@@ -249,6 +249,7 @@ pub(super) fn development_state<R: Runtime>(
             default_directory,
         },
         super::assembly::ServiceAssemblies {
+            adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
             trash: Some(Arc::new(FakeTrash::with_tree(tree.clone(), trash_scenario))),
             token_source: Some(token_source),
             share: Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),

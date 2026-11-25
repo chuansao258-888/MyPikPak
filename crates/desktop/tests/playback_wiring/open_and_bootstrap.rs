@@ -11,12 +11,18 @@ fn open_creates_one_window_and_returns_the_session() {
             build_playback_app(PlaybackScenario::ImageOk).await;
         let workspace = app.get_webview_window("workspace").unwrap();
 
-        let opened = open_viewer(&workspace, &session_id, "demo-image").await;
+        let opened = open_viewer(&workspace, &session_id, "demo-video").await;
         let win_id = opened["windowId"].as_str().unwrap();
         assert!(access::is_valid_viewer_label(win_id));
         assert_eq!(opened["generation"], 1);
         assert!(viewer_windows.exists(win_id));
         assert_eq!(viewer_windows.created.lock().unwrap().len(), 1);
+        assert_eq!(fake_pb.counts().start, 1);
+
+        let img_opened = open_viewer(&workspace, &session_id, "demo-image").await;
+        let img_win = img_opened["windowId"].as_str().unwrap();
+        assert!(viewer_windows.exists(img_win));
+        assert_eq!(viewer_windows.created.lock().unwrap().len(), 2);
         assert_eq!(fake_pb.counts().start, 1);
     });
 }
@@ -33,7 +39,7 @@ fn window_creation_failure_closes_the_session() {
         let err = invoke(
             &workspace,
             "playback_open",
-            json!({ "input": { "entryId": "demo-image", "expectedSessionId": session_id } }),
+            json!({ "input": { "entryId": "demo-video", "expectedSessionId": session_id } }),
         )
         .await
         .expect_err("window failure must surface");
@@ -164,7 +170,7 @@ fn control_select_round_trip() {
         let (app, _frames, session_id, fake_pb, _vw, _dir) =
             build_playback_app(PlaybackScenario::ImageOk).await;
         let workspace = app.get_webview_window("workspace").unwrap();
-        let opened = open_viewer(&workspace, &session_id, "demo-image").await;
+        let opened = open_viewer(&workspace, &session_id, "demo-video").await;
         let win_id = opened["windowId"].as_str().unwrap();
         let viewer = window(&app, win_id);
 
@@ -176,7 +182,7 @@ fn control_select_round_trip() {
                     "playbackId": opened["playbackId"],
                     "windowId": win_id,
                     "generation": 1,
-                    "action": { "kind": "select", "entryId": "demo-image-2" },
+                    "action": { "kind": "select", "entryId": "demo-video-2" },
                     "expectedSessionId": session_id
                 }
             }),

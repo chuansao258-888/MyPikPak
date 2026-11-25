@@ -5,6 +5,7 @@ use mypikpak_domain::{
         SessionKey,
     },
 };
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 use super::PlaybackService;
@@ -139,16 +140,26 @@ impl PlaybackService {
             return;
         };
         let new_key = record.key_with(key.generation + 1);
-        if self.controller.start(&new_key).await.is_err() {
+        if self
+            .start_controller(entry.category, &new_key)
+            .await
+            .is_err()
+        {
             // The old generation is still live and controllable.
             self.reconnect_failed(record, key);
             return;
         }
         if self.still_owned(record).is_err() {
-            let _ = self.controller.release_once(&new_key).await;
+            self.release_if_used(entry.category, &new_key).await;
             return;
         }
-        let _ = self.controller.release_once(key).await;
+        let was_live = record.controller_live.swap(
+            super::service::uses_controller(entry.category),
+            Ordering::AcqRel,
+        );
+        if was_live {
+            let _ = self.controller.release_once(key).await;
+        }
         self.history.end_session(key);
         let _ = self
             .history

@@ -30,6 +30,12 @@ use crate::{
 
 pub const STREAM_RESOLVE_OPERATION: &str = "media.stream.resolve";
 
+/// M8-R51: the media controller serves video and audio only; image sessions
+/// never start, drive, or release a controller.
+pub(super) fn uses_controller(category: MediaCategory) -> bool {
+    matches!(category, MediaCategory::Video | MediaCategory::Audio)
+}
+
 /// Caller context carried through a step/select reopen (M8-R28).
 struct ReopenContext<'a> {
     key: &'a SessionKey,
@@ -86,6 +92,24 @@ impl PlaybackService {
     pub fn with_media_content(mut self, media_content: Arc<dyn MediaContent>) -> Self {
         self.media_content = Some(media_content);
         self
+    }
+
+    pub(super) async fn start_controller(
+        &self,
+        category: MediaCategory,
+        key: &SessionKey,
+    ) -> Result<(), DomainError> {
+        if uses_controller(category) {
+            self.controller.start(key).await
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(super) async fn release_if_used(&self, category: MediaCategory, key: &SessionKey) {
+        if uses_controller(category) {
+            let _ = self.controller.release_once(key).await;
+        }
     }
 
     /// Committed account of the login session; empty ids are rejected at ingress.
@@ -154,7 +178,7 @@ impl PlaybackService {
         }
         // M8-R23: a failing start leaves everything as it was; nothing was
         // started, so nothing may be released.
-        if let Err(error) = self.controller.start(&key).await {
+        if let Err(error) = self.start_controller(metadata.category, &key).await {
             self.history.end_session(&key);
             // M8A-43: only a plain start failure restores the displaced
             // session; after a close claim or login change it is released.
@@ -165,7 +189,7 @@ impl PlaybackService {
         // M8-R24: re-check after the start. A close that claimed the record in
         // the meantime cannot reach the controller, so this side releases it.
         if let Err(kind) = self.still_owned(&record) {
-            let _ = self.controller.release_once(&key).await;
+            self.release_if_used(metadata.category, &key).await;
             self.history.end_session(&key);
             self.rollback_open(window, &record, replaced, false).await;
             return Err(match kind {
@@ -173,7 +197,9 @@ impl PlaybackService {
                 DomainErrorKind::Changed => DomainError::SessionChanged,
             });
         }
-        record.controller_live.store(true, Ordering::Release);
+        record
+            .controller_live
+            .store(uses_controller(metadata.category), Ordering::Release);
         record.set_phase(PlaybackPhase::Playing);
         // M8-R27: a successful open writes the history row of any category.
         let _ = self.history.record_open(
@@ -275,6 +301,11 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         match action {
+            PlaybackAction::Play | PlaybackAction::Pause | PlaybackAction::Toggle
+                if !uses_controller(record.current_entry().category) =>
+            {
+                Err(DomainError::InvalidInput)
+            }
             PlaybackAction::StepPrev | PlaybackAction::StepNext => {
                 self.step(&record, key, expected_session_id, &account, epoch, action)
                     .await
@@ -388,15 +419,20 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         let new_key = record.key_with(key.generation + 1);
-        self.controller.start(&new_key).await?;
+        self.start_controller(next_entry.category, &new_key).await?;
         if let Err(kind) = self.still_owned(record) {
-            let _ = self.controller.release_once(&new_key).await;
+            self.release_if_used(next_entry.category, &new_key).await;
             return Err(match kind {
                 DomainErrorKind::Closed => DomainError::StaleSession,
                 DomainErrorKind::Changed => DomainError::SessionChanged,
             });
         }
-        let _ = self.controller.release_once(key).await;
+        let was_live = record
+            .controller_live
+            .swap(uses_controller(next_entry.category), Ordering::AcqRel);
+        if was_live {
+            let _ = self.controller.release_once(key).await;
+        }
         self.flush_progress(record, key, ProgressReason::Switch);
         self.history.end_session(key);
         let _ = self

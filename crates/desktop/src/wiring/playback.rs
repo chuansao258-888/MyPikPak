@@ -427,6 +427,7 @@ impl super::state::AppState {
             drive,
             super::assemblies::TransferAssembly::disabled(),
             super::assembly::ServiceAssemblies {
+                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
                 trash: None,
                 token_source: None,
                 share: None,
@@ -468,6 +469,7 @@ impl super::state::AppState {
             drive,
             super::assemblies::TransferAssembly::disabled(),
             super::assembly::ServiceAssemblies {
+                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
                 trash,
                 token_source: None,
                 share,

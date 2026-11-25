@@ -5,18 +5,21 @@ use std::{
 };
 
 use mypikpak_core::{
+    capability::{AdapterKind, CatalogError},
     ledger::ports::SubmissionLedgerStore,
     playback::PlayHistoryStore,
     search::SearchIndexStore,
+    session::CredentialStore,
     settings::PreferenceStore,
-    transfers::ports::{Clock, StorageError, TransferStore},
+    transfers::ports::{Clock, StorageError, TransferFileSystem, TransferStore},
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
 
 use super::{
-    assemblies::{SearchAssembly, SearchClockAdapter, TransferAssembly},
+    assemblies::{SearchAssembly, SearchClockAdapter, TransferAssembly, UploadPicker},
     development::development_state,
+    pikpak::{PikPakPorts, build_pikpak_state},
     power::wire_power,
     settings::{SettingsAssembly, UnavailablePreferenceStore},
     state::AppState,
@@ -26,6 +29,7 @@ use crate::platform::{
     diag,
     login_item::WindowsLoginItemPort,
     notifications::TauriNotificationPort,
+    pickers::DirectoryPicker,
     secrets::WindowsSecretStore,
     wallpaper::{WindowsWallpaperStore, make_windows_wallpaper_picker},
 };
@@ -33,6 +37,21 @@ use crate::platform::{
 pub const APP_IDENTIFIER: &str = "com.mypikpak.dev";
 pub const DATABASE_FILE: &str = "mypikpak.sqlite3";
 pub(super) const STAGING_DIR: &str = "staging";
+
+pub struct HostServices {
+    pub credentials: Arc<dyn CredentialStore>,
+    pub clock: Arc<dyn Clock>,
+    pub transfer_store: Option<Arc<dyn TransferStore>>,
+    pub ledger: Option<Arc<dyn SubmissionLedgerStore>>,
+    pub transfer_fs: Arc<dyn TransferFileSystem>,
+    pub picker: Arc<dyn DirectoryPicker>,
+    pub upload_picker: Option<UploadPicker>,
+    pub search_store: Option<Arc<dyn SearchIndexStore>>,
+    pub settings: SettingsAssembly,
+    pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+    pub history_store: Option<Arc<dyn PlayHistoryStore>>,
+    pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
+}
 
 pub(super) type PersistedStores = (
     Arc<dyn TransferStore>,
@@ -76,6 +95,160 @@ pub fn bootstrap_database_path() -> Option<PathBuf> {
     }
 }
 
+pub fn production_host_services<R: Runtime>(
+    data_dir: &Path,
+    handle: &tauri::AppHandle<R>,
+) -> HostServices {
+    #[cfg(windows)]
+    {
+        use crate::platform::{
+            pickers::WindowsDirectoryPicker,
+            transfer_fs::{ShellRevealer, WindowsTransferFs},
+        };
+        let credentials = Arc::new(crate::platform::credentials::WindowsCredentialStore::new(
+            data_dir.to_path_buf(),
+        ));
+        let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
+        let stored = open_transfer_store(data_dir);
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
+            data_dir.to_path_buf(),
+            make_windows_wallpaper_picker(handle.clone()),
+        ));
+        let pref_store = stored
+            .as_ref()
+            .map(|(_, _, _, prefs, _)| prefs.clone())
+            .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+        let history_store = stored.as_ref().map(|(_, _, _, _, history)| history.clone());
+        let upload_handle = handle.clone();
+        let upload_picker: UploadPicker = Arc::new(move |folder| {
+            let handle = upload_handle.clone();
+            Box::pin(async move {
+                let window = handle
+                    .get_webview_window("workspace")
+                    .ok_or(mypikpak_domain::error::DomainError::SourceUnreadable)?;
+                crate::platform::pickers::pick_upload_paths(&window, folder).await
+            })
+        });
+        HostServices {
+            credentials,
+            clock,
+            transfer_store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
+            ledger: stored.as_ref().map(|(_, ledger, _, _, _)| ledger.clone()),
+            transfer_fs: Arc::new(WindowsTransferFs::new(
+                data_dir.join(STAGING_DIR),
+                Arc::new(ShellRevealer),
+            )),
+            picker: Arc::new(WindowsDirectoryPicker::new(handle.clone())),
+            upload_picker: Some(upload_picker),
+            search_store: stored.map(|(_, _, search, _, _)| search),
+            settings: SettingsAssembly {
+                store: pref_store,
+                secrets: Some(Arc::new(WindowsSecretStore::new())),
+                login_item: Some(Arc::new(WindowsLoginItemPort::new())),
+                notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            wallpaper_store: Some(wallpaper_store),
+            history_store,
+            viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
+                handle.clone(),
+            ))),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        use crate::platform::{
+            pickers::{FakeDirectoryPicker, FakePick},
+            transfer_fs::DisabledFs,
+        };
+        HostServices {
+            credentials: Arc::new(crate::platform::credentials::FakeCredentialStore::default()),
+            clock: Arc::new(MonotonicClock::new()),
+            transfer_store: None,
+            ledger: None,
+            transfer_fs: Arc::new(DisabledFs),
+            picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+            upload_picker: None,
+            search_store: None,
+            settings: SettingsAssembly {
+                store: Arc::new(UnavailablePreferenceStore),
+                secrets: None,
+                login_item: None,
+                notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            wallpaper_store: None,
+            history_store: None,
+            viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
+                handle.clone(),
+            ))),
+        }
+    }
+}
+
+pub fn production_state<R: Runtime>(
+    instance: String,
+    data_dir: &Path,
+    handle: &tauri::AppHandle<R>,
+    ports: Option<PikPakPorts>,
+) -> Result<AppState, CatalogError> {
+    let host = production_host_services(data_dir, handle);
+    if let Some(ports) = ports {
+        return build_pikpak_state(instance, host, ports);
+    }
+    #[cfg(windows)]
+    {
+        AppState::with_all_services(
+            instance,
+            None,
+            host.credentials,
+            false,
+            None,
+            TransferAssembly {
+                remote: None,
+                store: host.transfer_store,
+                ledger: host.ledger,
+                fs: host.transfer_fs,
+                clock: host.clock.clone(),
+                picker: host.picker,
+                default_directory: None,
+            },
+            super::assembly::ServiceAssemblies {
+                adapter_kind: AdapterKind::Fake,
+                trash: None,
+                token_source: None,
+                share: None,
+                uploads: None,
+                cloud: None,
+                archive: None,
+                search: SearchAssembly {
+                    source: None,
+                    store: host.search_store,
+                    remote: None,
+                    clock: Arc::new(SearchClockAdapter(host.clock)),
+                },
+                settings: host.settings,
+                wallpaper_store: host.wallpaper_store,
+                account_remote: None,
+                playback: super::playback::PlaybackAssembly::disabled(
+                    host.history_store,
+                    host.viewer_windows,
+                ),
+            },
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        AppState::with_session(instance, None, host.credentials, false)
+    }
+}
+
 pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = data_dir(app)?;
     #[cfg(debug_assertions)]
@@ -92,88 +265,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     let state = if cfg!(debug_assertions) {
         development_state(instance, &data_dir, &app.handle().clone())?
     } else {
-        #[cfg(windows)]
-        let state = {
-            use crate::platform::{
-                pickers::WindowsDirectoryPicker,
-                transfer_fs::{ShellRevealer, WindowsTransferFs},
-            };
-            let credentials = Arc::new(crate::platform::credentials::WindowsCredentialStore::new(
-                data_dir.clone(),
-            ));
-            let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
-            let stored = open_transfer_store(&data_dir);
-            let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
-                data_dir.clone(),
-                make_windows_wallpaper_picker(app.handle().clone()),
-            ));
-            let pref_store = stored
-                .as_ref()
-                .map(|(_, _, _, prefs, _)| prefs.clone())
-                .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-            let history_store = stored.as_ref().map(|(_, _, _, _, history)| history.clone());
-            AppState::with_all_services(
-                instance,
-                None,
-                credentials,
-                false,
-                None,
-                TransferAssembly {
-                    remote: None,
-                    store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
-                    ledger: stored.as_ref().map(|(_, ledger, _, _, _)| ledger.clone()),
-                    fs: Arc::new(WindowsTransferFs::new(
-                        data_dir.join(STAGING_DIR),
-                        Arc::new(ShellRevealer),
-                    )),
-                    clock: clock.clone(),
-                    picker: Arc::new(WindowsDirectoryPicker::new(app.handle().clone())),
-                    default_directory: None,
-                },
-                super::assembly::ServiceAssemblies {
-                    trash: None,
-                    token_source: None,
-                    share: None,
-                    uploads: None,
-                    cloud: None,
-                    archive: None,
-                    search: SearchAssembly {
-                        source: None,
-                        store: stored.map(|(_, _, search, _, _)| search),
-                        remote: None,
-                        clock: Arc::new(SearchClockAdapter(clock)),
-                    },
-                    settings: SettingsAssembly {
-                        store: pref_store,
-                        secrets: Some(Arc::new(WindowsSecretStore::new())),
-                        login_item: Some(Arc::new(WindowsLoginItemPort::new())),
-                        notifications: Some(Arc::new(TauriNotificationPort::new(
-                            app.handle().clone(),
-                        ))),
-                        wallpaper: Some(wallpaper_store.clone()),
-                        proxy_tester: None,
-                        proxy_consumer: None,
-                        update_feed: None,
-                    },
-                    wallpaper_store: Some(wallpaper_store),
-                    account_remote: None,
-                    playback: super::playback::PlaybackAssembly::disabled(
-                        history_store,
-                        Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
-                            app.handle().clone(),
-                        ))),
-                    ),
-                },
-            )?
-        };
-        #[cfg(not(windows))]
-        let state = AppState::with_session(
-            instance,
-            None,
-            Arc::new(crate::platform::credentials::FakeCredentialStore::default()),
-            false,
-        )?;
-        state
+        production_state(instance, &data_dir, &app.handle().clone(), None)?
     };
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());

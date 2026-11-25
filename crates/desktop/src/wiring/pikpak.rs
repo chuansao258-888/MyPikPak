@@ -1,0 +1,129 @@
+use std::sync::Arc;
+
+use mypikpak_core::{
+    capability::{AdapterKind, CatalogError},
+    session::AuthRemote,
+    trash::TokenSource,
+};
+use mypikpak_provider_pikpak::{
+    ApiTransport, ContentTransport, ObjectStorage, PikPakAccount, PikPakArchive, PikPakCloud,
+    PikPakDownload, PikPakDrive, PikPakMediaContent, PikPakPlayback, PikPakUpload,
+};
+
+use super::{
+    assemblies::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
+    assembly::{CATALOG, ServiceAssemblies},
+    playback::PlaybackAssembly,
+    setup::HostServices,
+    state::AppState,
+};
+
+#[derive(Clone)]
+pub struct PikPakPorts {
+    pub auth: Arc<dyn AuthRemote>,
+    pub api: Arc<dyn ApiTransport>,
+    pub content: Arc<dyn ContentTransport>,
+    pub objects: Arc<dyn ObjectStorage>,
+}
+
+impl std::fmt::Debug for PikPakPorts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PikPakPorts")
+            .field("auth", &"[AuthRemote]")
+            .field("api", &"[ApiTransport]")
+            .field("content", &"[ContentTransport]")
+            .field("objects", &"[ObjectStorage]")
+            .finish()
+    }
+}
+
+pub fn build_pikpak_state(
+    instance: String,
+    host: HostServices,
+    ports: PikPakPorts,
+) -> Result<AppState, CatalogError> {
+    build_pikpak_state_with_catalog(instance, host, ports, CATALOG)
+}
+
+/// Test-only constructor accepting a synthetic catalog JSON string.
+/// Production callers must use [`build_pikpak_state`], which binds `CATALOG`.
+#[doc(hidden)]
+pub fn build_pikpak_state_with_catalog(
+    instance: String,
+    host: HostServices,
+    ports: PikPakPorts,
+    catalog: &str,
+) -> Result<AppState, CatalogError> {
+    let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
+    let drive = Arc::new(PikPakDrive::new(ports.api.clone()));
+    let download = Arc::new(PikPakDownload::new(
+        ports.api.clone(),
+        ports.content.clone(),
+        host.clock.clone(),
+        token_source.clone(),
+    ));
+    let uploads = host.upload_picker.map(|picker| DesktopUploads {
+        remote: Arc::new(PikPakUpload::new(
+            ports.api.clone(),
+            ports.objects,
+            token_source.clone(),
+        )),
+        picker,
+        source_change: false,
+    });
+    let cloud = Arc::new(PikPakCloud::new(ports.api.clone()));
+    let archive = Arc::new(PikPakArchive::new(ports.api.clone()));
+    let account = Arc::new(PikPakAccount::new(ports.api.clone()));
+    let media_content = Arc::new(PikPakMediaContent::new(ports.api.clone(), ports.content));
+    let playback = Arc::new(PikPakPlayback::new(ports.api, token_source.clone()));
+
+    let transfers = TransferAssembly {
+        remote: Some(download),
+        store: host.transfer_store,
+        ledger: host.ledger,
+        fs: host.transfer_fs,
+        clock: host.clock.clone(),
+        picker: host.picker,
+        default_directory: None,
+    };
+
+    let services = ServiceAssemblies {
+        adapter_kind: AdapterKind::Real,
+        trash: Some(drive.clone()),
+        token_source: Some(token_source),
+        share: Some(drive.clone()),
+        uploads,
+        cloud: Some(cloud),
+        archive: Some(archive),
+        search: SearchAssembly {
+            source: Some(drive.clone()),
+            store: host.search_store,
+            remote: None,
+            clock: Arc::new(SearchClockAdapter(host.clock)),
+        },
+        settings: host.settings,
+        wallpaper_store: host.wallpaper_store,
+        account_remote: Some(account),
+        playback: PlaybackAssembly {
+            remote: Some(playback.clone()),
+            film_source: Some(playback),
+            controller: None,
+            media_content: Some(media_content),
+            history_store: host.history_store,
+            opener: None,
+            host_sink: None,
+            viewer_windows: host.viewer_windows,
+        },
+    };
+
+    AppState::with_all_services_with_catalog(
+        instance,
+        Some(ports.auth),
+        host.credentials,
+        true,
+        Some(drive),
+        transfers,
+        services,
+        catalog,
+    )
+}

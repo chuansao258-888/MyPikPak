@@ -7,6 +7,7 @@ edition.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
 mypikpak-provider-fake.workspace = true
+mypikpak-provider-pikpak.workspace = true
 mypikpak-storage-sqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

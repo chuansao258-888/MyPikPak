@@ -52,7 +52,8 @@ struct DownloadHandle {
 
 type HandleMap = Mutex<(HashMap<String, DownloadHandle>, VecDeque<String>)>;
 
-pub struct PikPakDownload<T: ApiTransport, CT: ContentTransport, S: Sleeper = TokioSleeper> {
+pub struct PikPakDownload<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper = TokioSleeper>
+{
     client: Client<T, S>,
     content: Arc<CT>,
     clock: Arc<dyn Clock>,
@@ -60,7 +61,7 @@ pub struct PikPakDownload<T: ApiTransport, CT: ContentTransport, S: Sleeper = To
     handle_source: HandleSource,
 }
 
-impl<T: ApiTransport, CT: ContentTransport> PikPakDownload<T, CT, TokioSleeper> {
+impl<T: ApiTransport, CT: ContentTransport + ?Sized> PikPakDownload<T, CT, TokioSleeper> {
     pub fn new(
         transport: T,
         content: Arc<CT>,
@@ -71,7 +72,7 @@ impl<T: ApiTransport, CT: ContentTransport> PikPakDownload<T, CT, TokioSleeper> 
     }
 }
 
-impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> PikPakDownload<T, CT, S> {
+impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakDownload<T, CT, S> {
     pub fn with_sleeper(
         transport: T,
         content: Arc<CT>,
@@ -149,7 +150,7 @@ fn identity_of(link: &DownloadWire) -> String {
     }
 }
 
-impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> TransferRemote
+impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> TransferRemote
     for PikPakDownload<T, CT, S>
 {
     /// PV-19 / TRN-01: `GET /files/{id}?usage=ALL`.

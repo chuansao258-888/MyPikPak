@@ -109,6 +109,12 @@ pub trait ApiTransport: Send + Sync {
     fn send<'a>(&'a self, request: ApiRequest) -> TransportFuture<'a>;
 }
 
+impl<T: ApiTransport + ?Sized> ApiTransport for Arc<T> {
+    fn send<'a>(&'a self, request: ApiRequest) -> TransportFuture<'a> {
+        (**self).send(request)
+    }
+}
+
 pub trait Sleeper: Send + Sync {
     fn sleep<'a>(&'a self, millis: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 }
