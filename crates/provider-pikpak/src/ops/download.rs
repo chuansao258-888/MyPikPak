@@ -27,8 +27,21 @@ const FOLDER_CHILD_PAGE_SIZE: u32 = 100;
 
 /// PV-20 link statuses that mean the signed URL is no longer usable; the
 /// handle is dropped and core re-resolves (`TransferSourceExpired`).
-fn expired_status(status: u16) -> bool {
+pub(crate) fn expired_status(status: u16) -> bool {
     matches!(status, 416 | 403 | 404 | 410)
+}
+
+/// PV-20/PV-28 wire shape of `Content-Range`: `bytes <first>-<last>/<total>`.
+/// Pure parsing, no request rules: the caller decides what the numbers mean.
+pub(crate) fn parse_content_range(header: Option<&str>) -> Option<(u64, u64, u64)> {
+    let rest = header?.strip_prefix("bytes ")?;
+    let (window, total) = rest.split_once('/')?;
+    let (first, last) = window.split_once('-')?;
+    Some((
+        first.parse::<u64>().ok()?,
+        last.parse::<u64>().ok()?,
+        total.parse::<u64>().ok()?,
+    ))
 }
 
 struct DownloadHandle {
@@ -318,20 +331,7 @@ fn check_content_range(
     size: Option<u64>,
 ) -> Result<(u64, u64, u64), DomainError> {
     let reject = || Err(DomainError::TransferSourceMismatch);
-    let Some(rest) = header.and_then(|header| header.strip_prefix("bytes ")) else {
-        return reject();
-    };
-    let Some((window, total)) = rest.split_once('/') else {
-        return reject();
-    };
-    let Some((first, last)) = window.split_once('-') else {
-        return reject();
-    };
-    let (Ok(first), Ok(last), Ok(total)) = (
-        first.parse::<u64>(),
-        last.parse::<u64>(),
-        total.parse::<u64>(),
-    ) else {
+    let Some((first, last, total)) = parse_content_range(header) else {
         return reject();
     };
     if first != offset || last < first {

@@ -99,6 +99,13 @@ pub fn parse_download(value: &Value) -> Result<DownloadWire, WireDecodeError> {
     })
 }
 
+/// PV-38: the DRV-04 `thumbnail_link` of a file object (DRV-01 key list).
+/// It is a signed content link, so it is secret-bearing like the download
+/// link (PV-12) and there is deliberately no fallback to another field.
+pub fn thumbnail_url(value: &Value) -> Option<SecretText> {
+    text(value, "thumbnail_link").map(SecretText::new)
+}
+
 /// PV-20: a direct link must be an https URL without userinfo.
 pub fn is_downloadable(url: &str) -> bool {
     let Some(rest) = strip_https(url) else {

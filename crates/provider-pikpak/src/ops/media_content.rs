@@ -1,0 +1,298 @@
+//! P-6b: image and thumbnail content for the viewer (PV-37..PV-39, M8-R32).
+//!
+//! Both reads resolve DRV-04, hand the signed link to the injected content
+//! plane and stream back at most the registered budget. Nothing is cached:
+//! a link exists only for the duration of one read (PV-12, SEC-01).
+
+use std::sync::Arc;
+
+use mypikpak_core::playback::ports::{
+    IMAGE_MAX_BYTES, MediaBytes, MediaContent, PinFuture, THUMB_MAX_BYTES,
+};
+use mypikpak_domain::{
+    drive::{EntryCategory, EntryId},
+    error::DomainError,
+};
+use serde_json::Value;
+
+use crate::ops::client::{Client, request};
+use crate::ops::download::{expired_status, parse_content_range};
+use crate::transport::{
+    ApiTransport, ContentBody, ContentTransport, SecretText, Sleeper, TokioSleeper,
+};
+use crate::wire::links;
+use crate::wire::{decode_entry, decode_file};
+
+/// First buffer reservation: the read grows on demand instead of trusting a
+/// server number (PV-40).
+const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
+
+/// Which content was asked for: it fixes the DRV-04 `usage` parameter, the
+/// link family and the byte budget (PV-37/PV-38).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Image,
+    Thumbnail,
+}
+
+impl Purpose {
+    fn budget(self) -> u64 {
+        let bytes = match self {
+            Purpose::Image => IMAGE_MAX_BYTES,
+            Purpose::Thumbnail => THUMB_MAX_BYTES,
+        };
+        u64::try_from(bytes).unwrap_or(u64::MAX)
+    }
+}
+
+/// One resolved link plus the size that may be refused before downloading.
+struct ContentLink {
+    url: SecretText,
+    /// Thumbnails have no declared size of their own: the entry `size` is the
+    /// original image and must never veto a small thumbnail (PV-38).
+    declared_size: Option<u64>,
+}
+
+pub struct PikPakMediaContent<T: ApiTransport, CT: ContentTransport, S: Sleeper = TokioSleeper> {
+    client: Client<T, S>,
+    content: Arc<CT>,
+}
+
+impl<T: ApiTransport, CT: ContentTransport> PikPakMediaContent<T, CT, TokioSleeper> {
+    pub fn new(transport: T, content: Arc<CT>) -> Self {
+        Self::with_sleeper(transport, content, TokioSleeper)
+    }
+}
+
+impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> PikPakMediaContent<T, CT, S> {
+    pub fn with_sleeper(transport: T, content: Arc<CT>, sleeper: S) -> Self {
+        Self {
+            client: Client::with_sleeper(transport, sleeper),
+            content,
+        }
+    }
+
+    /// PV-39: an expired link is resolved again exactly once; a second
+    /// expiry is reported and no link is carried between attempts.
+    async fn read(&self, entry: &EntryId, purpose: Purpose) -> Result<MediaBytes, DomainError> {
+        let first = self.read_once(entry, purpose).await;
+        if matches!(first, Err(DomainError::TransferSourceExpired)) {
+            return self.read_once(entry, purpose).await;
+        }
+        first
+    }
+
+    async fn read_once(
+        &self,
+        entry: &EntryId,
+        purpose: Purpose,
+    ) -> Result<MediaBytes, DomainError> {
+        let link = self.resolve(entry, purpose).await?;
+        self.download(link, purpose.budget()).await
+    }
+
+    async fn resolve(&self, entry: &EntryId, purpose: Purpose) -> Result<ContentLink, DomainError> {
+        let query = match purpose {
+            // PV-37 / TRN-01: the download link family only appears with
+            // `usage=ALL`; `medias` is never a source (PV-19).
+            Purpose::Image => vec![("usage".to_owned(), "ALL".to_owned())],
+            // PV-38 / DRV-04: the thumbnail needs metadata only.
+            Purpose::Thumbnail => Vec::new(),
+        };
+        let mut request = request("GET", "/drive/v1/files", query, None);
+        request.push_segment(&entry.0);
+        let response = self.client.read(request).await?;
+        match purpose {
+            Purpose::Image => image_link(&response.body),
+            Purpose::Thumbnail => thumbnail_link(&response.body),
+        }
+    }
+
+    /// PV-20/PV-28/PV-37: the declared promise is checked against the budget
+    /// before a single body byte is pulled, then the body is streamed and the
+    /// mime is sniffed from the file head.
+    async fn download(&self, link: ContentLink, budget: u64) -> Result<MediaBytes, DomainError> {
+        if link.declared_size.is_some_and(|size| size > budget) {
+            return Err(DomainError::SourceUnreadable);
+        }
+        let response = match self.content.get_range(&link.url, 0, budget).await {
+            Ok(response) => response,
+            Err(_) => return Err(DomainError::NetworkFailed),
+        };
+        if expired_status(response.status) {
+            // PV-39: the caller resolves DRV-04 once more.
+            return Err(DomainError::TransferSourceExpired);
+        }
+        let window = promised_window(
+            response.status,
+            response.content_range.as_deref(),
+            response.content_length,
+            link.declared_size,
+            budget,
+        )?;
+        let bytes = collect_body(response.body, window, budget).await?;
+        // PV-39: the mime is sniffed before the bytes are handed over.
+        let mime = sniff_mime(&bytes)?;
+        Ok(MediaBytes { bytes, mime })
+    }
+}
+
+impl<T: ApiTransport, CT: ContentTransport, S: Sleeper> MediaContent
+    for PikPakMediaContent<T, CT, S>
+{
+    /// PV-37: the account is only meaningful to the `ApiTransport`
+    /// implementation; the content plane never sees it (PV-20).
+    fn image<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move { self.read(entry, Purpose::Image).await })
+    }
+
+    fn thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move { self.read(entry, Purpose::Thumbnail).await })
+    }
+}
+
+/// PV-37: only an image entry may be read as an image, decided before the
+/// link is used, and the link rule is PV-19 (`octet-stream` first,
+/// `web_content_link` as the fallback, `medias` never).
+fn image_link(body: &Value) -> Result<ContentLink, DomainError> {
+    let wire = decode_file(body).map_err(|_| DomainError::DriveInvalidResponse)?;
+    let entry = decode_entry(&wire).map_err(|_| DomainError::DriveInvalidResponse)?;
+    if entry.category != EntryCategory::Image {
+        return Err(DomainError::InvalidInput);
+    }
+    let link = links::parse_download(body).map_err(|_| DomainError::DriveInvalidResponse)?;
+    let url = https_link(link.link_url.ok_or(DomainError::DriveInvalidResponse)?)?;
+    Ok(ContentLink {
+        url,
+        declared_size: link.size,
+    })
+}
+
+/// PV-38: `thumbnail_link` only; a missing link is an unreadable source and
+/// must never fall back to the original image.
+fn thumbnail_link(body: &Value) -> Result<ContentLink, DomainError> {
+    let link = links::thumbnail_url(body).ok_or(DomainError::SourceUnreadable)?;
+    Ok(ContentLink {
+        url: https_link(link)?,
+        declared_size: None,
+    })
+}
+
+/// PV-20: the content plane only ever receives an https link without
+/// userinfo; an unusable link shape is a bad server answer.
+fn https_link(url: SecretText) -> Result<SecretText, DomainError> {
+    links::is_downloadable(url.expose())
+        .then_some(url)
+        .ok_or(DomainError::DriveInvalidResponse)
+}
+
+/// PV-20/PV-40: what the answer promises. A 206 must cover the whole object
+/// (`last + 1 == total`) from offset 0, and an original image must match the
+/// size its entry declared; either way the read is refused before any body
+/// byte is drawn.
+fn promised_window(
+    status: u16,
+    content_range: Option<&str>,
+    content_length: Option<u64>,
+    declared_size: Option<u64>,
+    budget: u64,
+) -> Result<u64, DomainError> {
+    let mismatch = DomainError::TransferSourceMismatch;
+    let (window, total) = match status {
+        206 => {
+            let Some((first, last, total)) = parse_content_range(content_range) else {
+                return Err(mismatch);
+            };
+            if first != 0 || last < first {
+                return Err(mismatch);
+            }
+            (last.saturating_add(1), total)
+        }
+        // PV-28: a whole-body answer is judged by `content_length` alone.
+        200 => {
+            let Some(total) = content_length else {
+                return Err(mismatch);
+            };
+            (total, total)
+        }
+        // PV-20: any other status is transient; the link stays usable.
+        _ => return Err(DomainError::NetworkFailed),
+    };
+    if total > budget || window > budget {
+        return Err(DomainError::SourceUnreadable);
+    }
+    if window != total {
+        return Err(mismatch);
+    }
+    if declared_size.is_some_and(|size| size != total) {
+        return Err(mismatch);
+    }
+    Ok(window)
+}
+
+/// PV-28/PV-37/PV-40: pulls lazily up to the promised window and no further.
+/// A chunk larger than the request, or any byte past the window, is content
+/// past the promise; a dead connection or a body ending inside the window is
+/// the retryable network class. The buffer grows on demand.
+async fn collect_body(
+    mut body: Box<dyn ContentBody>,
+    window: u64,
+    budget: u64,
+) -> Result<Vec<u8>, DomainError> {
+    let seed = usize::try_from(window.min(INITIAL_BUFFER_BYTES)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(seed);
+    while (bytes.len() as u64) < window {
+        let want = usize::try_from(window - bytes.len() as u64).unwrap_or(usize::MAX);
+        match body.next(want).await {
+            // PV5-08 reasoning applies here too: an answer that cannot
+            // deliver the promised bytes is treated as a lost connection.
+            Err(_) | Ok(None) => return Err(DomainError::NetworkFailed),
+            Ok(Some(chunk)) if chunk.is_empty() => return Err(DomainError::NetworkFailed),
+            Ok(Some(chunk)) if chunk.len() > want => return Err(past_promise(window, budget)),
+            Ok(Some(chunk)) => bytes.extend_from_slice(&chunk),
+        }
+    }
+    match body.next(1).await {
+        Err(_) => Err(DomainError::NetworkFailed),
+        Ok(None) => Ok(bytes),
+        Ok(Some(extra)) if extra.is_empty() => Ok(bytes),
+        Ok(Some(_)) => Err(past_promise(window, budget)),
+    }
+}
+
+/// PV-37/PV-40: content that overruns the registered budget does not fit the
+/// image; content past a smaller promise is a broken answer.
+fn past_promise(window: u64, budget: u64) -> DomainError {
+    if window >= budget {
+        DomainError::SourceUnreadable
+    } else {
+        DomainError::TransferSourceMismatch
+    }
+}
+
+/// PV-39: the mime comes from the file head alone; the server's `mime_type`
+/// and link `type` fields are never trusted. Unrecognised magic is refused.
+fn sniff_mime(bytes: &[u8]) -> Result<String, DomainError> {
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        "image/gif"
+    } else if bytes.starts_with(b"BM") {
+        "image/bmp"
+    } else {
+        return Err(DomainError::SourceUnreadable);
+    };
+    Ok(mime.to_owned())
+}

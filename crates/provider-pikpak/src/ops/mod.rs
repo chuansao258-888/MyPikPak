@@ -8,6 +8,7 @@ pub mod download;
 pub mod drive_read;
 pub mod drive_write;
 pub mod folder_path;
+pub mod media_content;
 pub mod operation_map;
 pub mod playback;
 pub mod share;

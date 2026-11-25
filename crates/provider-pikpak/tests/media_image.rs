@@ -1,0 +1,201 @@
+//! P-6b image content (PV-37): link family, https rule and category gate.
+
+mod common;
+mod media_common;
+mod tcommon;
+
+use common::resp;
+use media_common::{
+    ENTRY_SIZE, IMAGE_BUDGET, MediaFake, MediaScript, harness, image_body, png_body, read_image,
+    served_full,
+};
+use mypikpak_domain::error::DomainError;
+use serde_json::{Value, json};
+use tcommon::{ContentCall, MEDIA_URL, OCTET_URL, WEB_URL};
+
+/// One successful DRV-04 answer plus the single scripted content answer.
+fn one(body: Value, script: MediaScript) -> (media_common::Media, common::Fake, MediaFake) {
+    harness(vec![resp(200, body)], MediaFake::scripts(vec![script]))
+}
+
+/// One successful DRV-04 answer and an explicit content script list, empty
+/// where the rule forbids any download.
+fn with(body: Value, content: MediaFake) -> (media_common::Media, common::Fake, MediaFake) {
+    harness(vec![resp(200, body)], content)
+}
+
+#[tokio::test]
+async fn image_streams_and_returns_sniffed_mime() {
+    let payload = png_body();
+    let (media, api, content) = one(image_body("f-1", |_| {}), served_full(&payload));
+    let got = read_image(&media, "f-1").await.expect("image read");
+    assert_eq!(got.mime, "image/png");
+    assert_eq!(
+        got.bytes.len(),
+        ENTRY_SIZE as usize,
+        "the whole promised object is returned"
+    );
+    assert!(
+        got.bytes.starts_with(payload.as_slice()),
+        "the served magic is intact"
+    );
+    let requests = api.requests();
+    assert_eq!(requests.len(), 1, "PV-37: one DRV-04 read per image");
+    let request = &requests[0];
+    assert_eq!(request.method, "GET");
+    assert_eq!(request.path, "/drive/v1/files");
+    assert_eq!(
+        request.segments,
+        vec!["f-1".to_owned()],
+        "DRV-04 addresses the entry id as its own segment"
+    );
+    assert_eq!(request.path_and_query(), "/drive/v1/files/f-1?usage=ALL");
+    assert_eq!(
+        request.query,
+        vec![("usage".to_owned(), "ALL".to_owned())],
+        "TRN-01: usage=ALL is the only query"
+    );
+    assert_eq!(request.body, None);
+    assert_eq!(
+        content.calls(),
+        vec![ContentCall {
+            url: OCTET_URL.to_owned(),
+            offset: 0,
+            max_len: IMAGE_BUDGET
+        }],
+        "PV-37: a streaming read from 0 capped at the image budget"
+    );
+    assert_eq!(content.pulled(), ENTRY_SIZE);
+}
+
+#[tokio::test]
+async fn image_uses_octet_stream_then_web_content_link() {
+    let payload = png_body();
+    // Both families present: the octet-stream link wins.
+    let (media, _api, content) = one(image_body("f-1", |_| {}), served_full(&payload));
+    read_image(&media, "f-1").await.expect("octet-stream read");
+    assert_eq!(content.urls(), vec![OCTET_URL.to_owned()]);
+
+    // No `links` object: `web_content_link` is the fallback.
+    let (media, _api, content) = one(
+        image_body("f-1", |body| {
+            body["links"] = json!({});
+        }),
+        served_full(&payload),
+    );
+    read_image(&media, "f-1")
+        .await
+        .expect("web content link read");
+    assert_eq!(content.urls(), vec![WEB_URL.to_owned()]);
+}
+
+#[tokio::test]
+async fn image_never_uses_medias() {
+    let payload = png_body();
+    // `medias[]` is present in the same answer and is still not the source.
+    let (media, _api, content) = one(image_body("f-1", |_| {}), served_full(&payload));
+    read_image(&media, "f-1").await.expect("image read");
+    assert_eq!(content.calls().len(), 1);
+    assert_eq!(content.calls()[0].url, OCTET_URL);
+    assert_ne!(content.calls()[0].url, MEDIA_URL);
+
+    // Only `medias` left: no download at all, because a transcoded stream is
+    // not the original file (PV-19).
+    let (media, _api, content) = with(
+        image_body("f-1", |body| {
+            body["links"] = json!({});
+            media_common::drop(body, "web_content_link");
+        }),
+        MediaFake::scripts(vec![]),
+    );
+    assert_eq!(
+        read_image(&media, "f-1").await.unwrap_err(),
+        DomainError::DriveInvalidResponse
+    );
+    assert!(
+        content.calls().is_empty(),
+        "PV-19: medias[] is never downloaded"
+    );
+}
+
+#[tokio::test]
+async fn image_rejects_non_https_or_userinfo() {
+    let rejected = [
+        ("plain http", "http://cdn.example/p?token=x"),
+        ("userinfo", "https://user:pw@cdn.example/p"),
+        ("empty userinfo", "https://@cdn.example/p"),
+        ("no scheme", "cdn.example/p"),
+        ("host only", "https://"),
+        ("empty link", ""),
+    ];
+    for (label, url) in rejected {
+        let (media, api, content) = with(
+            image_body("f-1", |body| {
+                body["links"]["application/octet-stream"]["url"] = json!(url);
+                media_common::drop(body, "web_content_link");
+            }),
+            MediaFake::scripts(vec![served_full(&png_body())]),
+        );
+        assert_eq!(
+            read_image(&media, "f-1").await.unwrap_err(),
+            DomainError::DriveInvalidResponse,
+            "{label}"
+        );
+        assert!(
+            content.calls().is_empty(),
+            "{label}: PV-20 refuses the link"
+        );
+        assert_eq!(api.requests().len(), 1, "{label}");
+    }
+}
+
+#[tokio::test]
+async fn image_of_non_image_category_downloads_nothing() {
+    let cases = [
+        (
+            "video",
+            json!("video/mp4"),
+            json!("clip.mp4"),
+            json!("drive#file"),
+        ),
+        (
+            "audio",
+            json!("audio/mpeg"),
+            json!("song.mp3"),
+            json!("drive#file"),
+        ),
+        (
+            "doc",
+            json!("application/pdf"),
+            json!("p.pdf"),
+            json!("drive#file"),
+        ),
+        (
+            "archive",
+            json!("application/zip"),
+            json!("a.zip"),
+            json!("drive#file"),
+        ),
+        ("folder", json!(""), json!("pics"), json!("drive#folder")),
+    ];
+    for (label, mime, name, kind) in cases {
+        let (media, api, content) = with(
+            image_body("f-1", |body| {
+                body["mime_type"] = mime.clone();
+                body["name"] = name.clone();
+                body["kind"] = kind.clone();
+            }),
+            MediaFake::scripts(vec![served_full(&png_body())]),
+        );
+        assert_eq!(
+            read_image(&media, "f-1").await.unwrap_err(),
+            DomainError::InvalidInput,
+            "{label}"
+        );
+        assert!(
+            content.calls().is_empty(),
+            "PV-37: {label} is refused without a single downloaded byte"
+        );
+        assert_eq!(api.requests().len(), 1, "{label}");
+    }
+}
