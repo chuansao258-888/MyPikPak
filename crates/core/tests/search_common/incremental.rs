@@ -528,7 +528,7 @@ impl TrashRemote for StubTrashRemote {
     fn empty_trash<'a>(&'a self, _: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome> {
         Box::pin(async {
             Ok(EmptyOutcome {
-                deleted_total_count: 1,
+                deleted_total_count: Some(1),
             })
         })
     }

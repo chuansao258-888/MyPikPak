@@ -200,7 +200,7 @@ async fn empty_all_binds_cross_page_count_and_rescans_before_execution() {
     assert_eq!(ticket.token, "token-1");
     script_discovery(&f.spy, &[4, 3]);
     f.spy.queue_empty(Ok(EmptyOutcome {
-        deleted_total_count: 7,
+        deleted_total_count: Some(7),
     }));
     let result = f.trash.empty_trash(&id, &ticket.token).await.unwrap();
     assert_eq!(
@@ -285,4 +285,75 @@ async fn empty_all_binds_cross_page_count_and_rescans_before_execution() {
         Err(ConfirmationInvalidated)
     );
     assert_eq!(f.spy.call_count("empty"), 1);
+}
+
+#[tokio::test]
+async fn batch_result_names_are_filled_from_captures() {
+    // PV-18: trash move and restore settle must fill blank per-item names
+    // from the pre-write captures.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+
+    f.drive_spy
+        .set_detail("a", drive_detail("a", "第一季.mp4", None));
+    f.spy
+        .queue_remove(Ok(vec![ok("a", "", MutationOutcome::Succeeded)]));
+    let removed = f
+        .trash
+        .move_to_trash(&id, "rm-1", vec![eid("a")])
+        .await
+        .unwrap();
+    assert_eq!(removed[0].name, "第一季.mp4");
+
+    f.spy
+        .queue_page(Ok(page(vec![trash_item("b", "笔记.md")], None)));
+    f.spy.queue_restore(Ok(RestoreOutcome::Restored(vec![ok(
+        "b",
+        "",
+        MutationOutcome::Unknown,
+    )])));
+    let restored = f
+        .trash
+        .restore_entries(&id, "rs-1", vec![eid("b")], None)
+        .await
+        .unwrap();
+    match restored {
+        RestoreOutcome::Restored(items) => {
+            assert_eq!(items[0].name, "笔记.md");
+            assert!(items[0].receipt.is_some(), "unknown keeps its receipt");
+        }
+        RestoreOutcome::OriginalParentMissing { .. } => panic!("restored"),
+    }
+}
+
+#[tokio::test]
+async fn empty_with_unknown_count_reports_the_bound_count_and_bumps() {
+    // PV-13: a provider that cannot report a count falls back to the bound
+    // scope count, and emptying a non-empty trash bumps the scope epoch.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+    script_discovery(&f.spy, &[4, 3]);
+    let ticket = f
+        .trash
+        .issue_confirmation(
+            &id,
+            ConfirmationScope::EmptyAll {
+                discovered_total_count: 0,
+                scope_epoch: 0,
+            },
+        )
+        .await
+        .unwrap();
+    script_discovery(&f.spy, &[4, 3]);
+    f.spy.queue_empty(Ok(EmptyOutcome {
+        deleted_total_count: None,
+    }));
+    let result = f.trash.empty_trash(&id, &ticket.token).await.unwrap();
+    assert_eq!(
+        result,
+        EmptyResult {
+            deleted_total_count: 7,
+            new_scope_epoch: 1,
+        }
+    );
 }

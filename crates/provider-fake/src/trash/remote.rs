@@ -310,7 +310,7 @@ impl FakeTrash {
             return Err(DomainError::MutationUnknown);
         }
         Ok(EmptyOutcome {
-            deleted_total_count: count,
+            deleted_total_count: Some(count),
         })
     }
 

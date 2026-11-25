@@ -1,0 +1,375 @@
+use std::collections::VecDeque;
+use std::future::Future;
+use std::sync::Mutex;
+
+use mypikpak_domain::{
+    drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
+    error::DomainError,
+};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::ops::task_wait::{TaskOutcome, wait_for_task};
+use crate::transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper};
+use crate::wire::{self, FileWire, decode_file};
+
+/// Registered batch limit (PV-08 rule set): larger id batches are split in
+/// order and the remaining chunks are not sent after an ambiguous chunk.
+pub const WRITE_BATCH_IDS_MAX: usize = 100;
+
+const MAX_READ_ATTEMPTS: u8 = 3;
+const RETRY_INITIAL_DELAY_MS: u64 = 100;
+const RETRY_MAX_DELAY_MS: u64 = 2_000;
+const TOKEN_SCOPE_CAP: usize = 4_096;
+pub(crate) const ROOT_LABEL: &str = "全部文件";
+
+pub(crate) fn matches_category(
+    category: mypikpak_domain::drive::EntryCategory,
+    filter: mypikpak_domain::drive::FilterCategory,
+) -> bool {
+    use mypikpak_domain::drive::{EntryCategory, FilterCategory};
+    match filter {
+        FilterCategory::All => true,
+        FilterCategory::Folder => category == EntryCategory::Folder,
+        FilterCategory::Video => category == EntryCategory::Video,
+        FilterCategory::File => category != EntryCategory::Folder,
+    }
+}
+
+#[derive(Serialize)]
+struct Eq<T> {
+    eq: T,
+}
+#[derive(Serialize)]
+struct In<'a> {
+    r#in: &'a str,
+}
+#[derive(Serialize)]
+struct Gt<'a> {
+    gt: &'a str,
+}
+#[derive(Serialize)]
+struct FileFilters<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trashed: Option<Eq<bool>>,
+    phase: Eq<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system_tag: Option<In<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modified_time: Option<Gt<'a>>,
+}
+
+pub(crate) fn filters(
+    trashed: Option<bool>,
+    facet: Option<DriveFacet>,
+    sync_time: Option<&str>,
+) -> String {
+    serde_json::to_string(&FileFilters {
+        trashed: trashed.map(|value| Eq { eq: value }),
+        phase: Eq {
+            eq: "PHASE_TYPE_COMPLETE",
+        },
+        system_tag: (facet == Some(DriveFacet::Starred)).then_some(In { r#in: "STAR" }),
+        modified_time: sync_time.map(|value| Gt { gt: value }),
+    })
+    .expect("filter DTO is serializable")
+}
+
+pub(crate) fn succeeded_item(id: &EntryId) -> BatchItemResult {
+    BatchItemResult {
+        entry_id: id.clone(),
+        name: String::new(),
+        outcome: MutationOutcome::Succeeded,
+        final_name: None,
+        code: None,
+        receipt: None,
+    }
+}
+
+pub(crate) fn failed_item(id: &EntryId, code: &str) -> BatchItemResult {
+    BatchItemResult {
+        entry_id: id.clone(),
+        name: String::new(),
+        outcome: MutationOutcome::Failed,
+        final_name: None,
+        code: Some(code.to_owned()),
+        receipt: None,
+    }
+}
+
+pub(crate) fn unknown_item(id: &EntryId) -> BatchItemResult {
+    BatchItemResult {
+        entry_id: id.clone(),
+        name: String::new(),
+        outcome: MutationOutcome::Unknown,
+        final_name: None,
+        code: Some("ambiguous".to_owned()),
+        receipt: None,
+    }
+}
+
+/// Stable item-level code for a definite `DomainError` (PV-16); no account
+/// or provider text is carried through (PV-03/PV-12).
+pub(crate) fn definite_error_code(error: DomainError) -> &'static str {
+    match error {
+        DomainError::AuthExpired => "auth_expired",
+        DomainError::PermissionDenied => "permission_denied",
+        DomainError::DriveNotFound => "drive_not_found",
+        DomainError::InvalidInput => "invalid_input",
+        DomainError::NetworkFailed => "network_failed",
+        DomainError::UploadLimitExceeded => "upload_limit_exceeded",
+        DomainError::MutationUnknown => "ambiguous",
+        _ => "definite_failure",
+    }
+}
+
+pub(crate) fn string_ids(ids: &[EntryId]) -> Vec<String> {
+    ids.iter().map(|id| id.0.clone()).collect()
+}
+
+pub struct Client<T: ApiTransport, S: Sleeper = TokioSleeper> {
+    transport: T,
+    sleeper: S,
+    token_scopes: Mutex<VecDeque<(String, String)>>,
+}
+
+impl<T: ApiTransport> Client<T, TokioSleeper> {
+    pub fn new(transport: T) -> Self {
+        Self {
+            transport,
+            sleeper: TokioSleeper,
+            token_scopes: Mutex::default(),
+        }
+    }
+}
+
+pub(crate) fn request(
+    method: &str,
+    path: impl Into<String>,
+    query: Vec<(String, String)>,
+    body: Option<Value>,
+) -> ApiRequest {
+    ApiRequest {
+        method: method.into(),
+        host: ApiHost::Drive,
+        path: path.into(),
+        segments: vec![],
+        query,
+        headers: vec![],
+        body,
+    }
+}
+
+pub(crate) fn add_query(query: &mut Vec<(String, String)>, key: &str, value: impl Into<String>) {
+    query.push((key.to_owned(), value.into()));
+}
+
+impl<T: ApiTransport, S: Sleeper> Client<T, S> {
+    pub fn with_sleeper(transport: T, sleeper: S) -> Self {
+        Self {
+            transport,
+            sleeper,
+            token_scopes: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn sleeper(&self) -> &S {
+        &self.sleeper
+    }
+
+    /// PV-09: only reads retry, 3 attempts, 100 ms exponential to 2 s.
+    pub(crate) async fn read(&self, request: ApiRequest) -> Result<ApiResponse, DomainError> {
+        let mut delay = RETRY_INITIAL_DELAY_MS;
+        for attempt in 0..MAX_READ_ATTEMPTS {
+            let response = self
+                .transport
+                .send(request.clone())
+                .await
+                .map_err(|_| DomainError::NetworkFailed)?;
+            let retryable = matches!(response.status, 429 | 500 | 502 | 503 | 504 | 509);
+            if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
+                return if (200..300).contains(&response.status) {
+                    Ok(response)
+                } else {
+                    Err(wire::map_error(&wire::error::parse(
+                        response.status,
+                        &response.body,
+                    )))
+                };
+            }
+            self.sleeper.sleep(delay).await;
+            delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
+        }
+        Err(DomainError::NetworkFailed)
+    }
+
+    /// PV-09: a write is sent exactly once. PV-17: a transport failure, 408
+    /// or any 5xx means the server may have applied the mutation, so the
+    /// result is the ambiguous outcome the core ports express as
+    /// `MutationUnknown`; 429 and the remaining 4xx are definite failures.
+    pub(crate) async fn send_write(&self, request: ApiRequest) -> Result<ApiResponse, DomainError> {
+        let response = self
+            .transport
+            .send(request)
+            .await
+            .map_err(|_| DomainError::MutationUnknown)?;
+        if (200..300).contains(&response.status) {
+            return Ok(response);
+        }
+        if response.status == 408 || (500..600).contains(&response.status) {
+            return Err(DomainError::MutationUnknown);
+        }
+        Err(wire::map_error(&wire::error::parse(
+            response.status,
+            &response.body,
+        )))
+    }
+
+    pub(crate) async fn page(
+        &self,
+        query: Vec<(String, String)>,
+    ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
+        let response = self
+            .read(request("GET", "/drive/v1/files", query, None))
+            .await?;
+        let page =
+            wire::decode_page(&response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
+        Ok((
+            page.files.unwrap_or_default(),
+            page.next_page_token.filter(|token| !token.is_empty()),
+            page.sync_time,
+        ))
+    }
+
+    pub(crate) async fn list_files(
+        &self,
+        parent: &str,
+        limit: u32,
+        filter_json: String,
+        cursor: Option<&str>,
+    ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
+        let scope = format!("{}:{}:{}:{}", parent.len(), parent, limit, filter_json);
+        if let Some(token) = cursor
+            && self
+                .token_scopes
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(known, _)| known == token)
+                .is_some_and(|(_, expected)| expected != &scope)
+        {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        let mut query = Vec::new();
+        add_query(&mut query, "parent_id", parent);
+        add_query(&mut query, "limit", limit.to_string());
+        add_query(&mut query, "filters", filter_json);
+        if let Some(token) = cursor {
+            add_query(&mut query, "page_token", token);
+        }
+        let page = self.page(query).await?;
+        if let Some(token) = &page.1 {
+            let mut scopes = self.token_scopes.lock().unwrap();
+            if !scopes.iter().any(|(known, _)| known == token) {
+                if scopes.len() == TOKEN_SCOPE_CAP {
+                    scopes.pop_front();
+                }
+                scopes.push_back((token.clone(), scope));
+            }
+        }
+        Ok(page)
+    }
+
+    pub(crate) async fn fetch_file(&self, id: &str) -> Result<FileWire, DomainError> {
+        let mut request = request("GET", "/drive/v1/files", vec![], None);
+        request.push_segment(id);
+        let response = self.read(request).await?;
+        decode_file(&response.body).map_err(|_| DomainError::DriveInvalidResponse)
+    }
+
+    /// Splits a batch at `WRITE_BATCH_IDS_MAX`, sending chunks in order.
+    /// An ambiguous chunk marks its items `Unknown` and the remaining chunks
+    /// are not sent (`Failed("not_sent")`). PV-16: a definite error in the
+    /// first chunk returns the error; a later definite error keeps the
+    /// earlier chunks' results, marks its own items `Failed(code)` and the
+    /// unsent remainder `Failed("not_sent")` — earlier successes must never
+    /// be dropped, or a replay would repeat the mutation.
+    pub(crate) async fn run_batch<'a, Fut>(
+        &'a self,
+        ids: &'a [EntryId],
+        mut send_chunk: impl FnMut(&'a [EntryId]) -> Fut,
+    ) -> Result<Vec<BatchItemResult>, DomainError>
+    where
+        Fut: Future<Output = Result<Vec<BatchItemResult>, DomainError>> + Send + 'a,
+    {
+        let mut results = Vec::with_capacity(ids.len());
+        let mut chunks = ids.chunks(WRITE_BATCH_IDS_MAX);
+        while let Some(chunk) = chunks.next() {
+            let (chunk_results, stop) = match send_chunk(chunk).await {
+                Ok(chunk_results) => {
+                    let ambiguous = chunk_results
+                        .iter()
+                        .any(|item| item.outcome == MutationOutcome::Unknown);
+                    (chunk_results, ambiguous)
+                }
+                Err(DomainError::MutationUnknown) => {
+                    (chunk.iter().map(unknown_item).collect(), true)
+                }
+                Err(error) if results.is_empty() => return Err(error),
+                Err(error) => (
+                    chunk
+                        .iter()
+                        .map(|id| failed_item(id, definite_error_code(error)))
+                        .collect(),
+                    true,
+                ),
+            };
+            results.extend(chunk_results);
+            if stop {
+                for rest in chunks {
+                    results.extend(rest.iter().map(|id| failed_item(id, "not_sent")));
+                }
+                break;
+            }
+        }
+        Ok(results)
+    }
+
+    /// One async-write chunk: submit, take the `task_id`, poll to the terminal
+    /// phase (PV-08) and map it onto per-item results.
+    pub(crate) async fn run_task_batch<'a>(
+        &'a self,
+        ids: &'a [EntryId],
+        method: &'a str,
+        path: &'a str,
+        query: &'a [(String, String)],
+        body: &'a (dyn Fn(Vec<String>) -> Value + Send + Sync),
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        self.run_batch(ids, |chunk| async move {
+            let request = request(method, path, query.to_vec(), Some(body(string_ids(chunk))));
+            // Definite errors abort; `MutationUnknown` is settled
+            // chunk-wise by `run_batch` (ambiguous, chunks not replayed).
+            let response = self.send_write(request).await?;
+            let Some(id) = response
+                .body
+                .get("task_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            else {
+                return Ok(chunk.iter().map(unknown_item).collect());
+            };
+            Ok(match wait_for_task(self, id).await {
+                TaskOutcome::Completed => chunk.iter().map(succeeded_item).collect(),
+                // PV-15: the server gives no per-item results for a failed
+                // task; only a single-id batch may be reported Failed.
+                TaskOutcome::Failed if chunk.len() == 1 => {
+                    vec![failed_item(&chunk[0], "task_error")]
+                }
+                TaskOutcome::Failed | TaskOutcome::TimedOut => {
+                    chunk.iter().map(unknown_item).collect()
+                }
+            })
+        })
+        .await
+    }
+}

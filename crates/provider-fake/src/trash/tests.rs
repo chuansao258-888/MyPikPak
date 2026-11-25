@@ -177,6 +177,6 @@ fn scope_change_scenario_rejects_first_empty_without_applying() {
     assert_eq!(pages(&api, "synthetic-a").len(), 8);
     assert_eq!(
         api.empty_trash("synthetic-a").unwrap().deleted_total_count,
-        8
+        Some(8)
     );
 }

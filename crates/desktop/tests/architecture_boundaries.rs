@@ -66,6 +66,7 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-domain",
             "mypikpak-core",
             "mypikpak-provider-fake",
+            "mypikpak-provider-pikpak",
             "mypikpak-storage-sqlite",
             "mypikpak-desktop"
         ])
@@ -76,6 +77,13 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-domain" => &["serde", "specta", "serde_json"],
             "mypikpak-core" => &["mypikpak-domain", "serde_json", "tokio"],
             "mypikpak-provider-fake" => &["mypikpak-core", "mypikpak-domain", "tokio"],
+            "mypikpak-provider-pikpak" => &[
+                "mypikpak-core",
+                "mypikpak-domain",
+                "serde",
+                "serde_json",
+                "tokio",
+            ],
             "mypikpak-storage-sqlite" => {
                 &["mypikpak-domain", "mypikpak-core", "rusqlite", "tempfile"]
             }

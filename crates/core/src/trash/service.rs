@@ -220,11 +220,17 @@ impl TrashService {
                         outcome: Some(RestoreOutcome::Restored(results)),
                         ..
                     } => {
-                        for item in results
-                            .iter_mut()
-                            .filter(|item| item.outcome == MutationOutcome::Unknown)
-                        {
-                            item.receipt = Some(receipt.clone());
+                        for item in results.iter_mut() {
+                            // PV-18: fill blank per-item names from the
+                            // pre-write captures before settling.
+                            if item.name.is_empty()
+                                && let Some(capture) = captures.get(&item.entry_id)
+                            {
+                                item.name = capture.name.clone();
+                            }
+                            if item.outcome == MutationOutcome::Unknown {
+                                item.receipt = Some(receipt.clone());
+                            }
                         }
                     }
                     _ => {}

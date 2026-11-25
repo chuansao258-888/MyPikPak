@@ -274,7 +274,7 @@ impl TrashRemote for TrashSpy {
                 .unwrap()
                 .pop_front()
                 .unwrap_or(Ok(EmptyOutcome {
-                    deleted_total_count: 0,
+                    deleted_total_count: Some(0),
                 }))
         })
     }

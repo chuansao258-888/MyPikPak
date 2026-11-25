@@ -39,7 +39,9 @@ pub enum RestoreOutcome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmptyOutcome {
-    pub deleted_total_count: u64,
+    /// PV-13: providers whose empty response carries no count report `None`;
+    /// core fills the just-verified scope count for the user-visible result.
+    pub deleted_total_count: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -240,7 +240,12 @@ impl TrashService {
         let result = remote_empty.empty_trash(&account).await;
         match result {
             Ok(outcome) => {
-                let count = outcome.deleted_total_count;
+                // PV-13: an unknown provider count falls back to the bound
+                // scope count verified just before the empty; a non-empty
+                // empty always bumps the scope epoch.
+                let count = outcome
+                    .deleted_total_count
+                    .unwrap_or(bound_ids.len() as u64);
                 self.settle(
                     expected_session_id,
                     epoch,
@@ -257,7 +262,7 @@ impl TrashService {
                 )?;
                 let snapshot = self.scope.lock().unwrap().snapshot();
                 Ok(EmptyResult {
-                    deleted_total_count: outcome.deleted_total_count,
+                    deleted_total_count: count,
                     new_scope_epoch: snapshot.scope_epoch,
                 })
             }

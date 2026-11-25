@@ -2275,6 +2275,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mypikpak-provider-pikpak"
+version = "0.1.0"
+dependencies = [
+ "mypikpak-core",
+ "mypikpak-domain",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "mypikpak-storage-sqlite"
 version = "0.1.0"
 dependencies = [

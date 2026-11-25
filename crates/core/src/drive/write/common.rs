@@ -194,6 +194,13 @@ pub(super) fn settle_batch(
             ledger.select_session(expected_session_id);
             let receipt = ledger.fresh_receipt();
             for item in &mut results {
+                // PV-18: batch wire responses carry no names; never settle on
+                // a blank display name when the pre-write capture has one.
+                if item.name.is_empty()
+                    && let Some(capture) = captures.get(&item.entry_id)
+                {
+                    item.name = capture.name.clone();
+                }
                 if item.outcome == MutationOutcome::Unknown {
                     item.receipt = Some(receipt.clone());
                 }

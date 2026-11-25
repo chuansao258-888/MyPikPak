@@ -14,6 +14,7 @@ struct Chain {
     query: TrashListQuery,
     upstream: HashMap<u64, Arc<str>>,
     references: HashMap<Arc<str>, u64>,
+    positions: HashMap<Arc<str>, usize>,
     limit_reached: bool,
 }
 
@@ -84,6 +85,7 @@ impl TrashCursorChains {
         &mut self,
         query: TrashListQuery,
         chain: Option<u64>,
+        from: Option<&str>,
         upstream: String,
     ) -> Result<String, DomainError> {
         if upstream.trim().is_empty() || upstream.len() > MAX_UPSTREAM_BYTES {
@@ -104,6 +106,7 @@ impl TrashCursorChains {
                     query,
                     upstream: HashMap::new(),
                     references: HashMap::new(),
+                    positions: HashMap::new(),
                     limit_reached: false,
                 });
                 self.chains.len() - 1
@@ -112,7 +115,19 @@ impl TrashCursorChains {
 
         let mut chain = self.chains.remove(index).unwrap();
         let result = if let Some(reference) = chain.references.get(upstream.as_str()) {
-            Ok(self.reference(*reference))
+            // PV2-08: an upstream token already issued earlier in this chain
+            // that points back before the page just read is a paging cycle
+            // (T1 -> T2 -> T1); re-reading a page keeps working.
+            let cycles_back = chain
+                .positions
+                .get(upstream.as_str())
+                .zip(from.and_then(|from| chain.positions.get(from)))
+                .is_some_and(|(seen, current)| seen < current);
+            if cycles_back {
+                Err(DomainError::DriveInvalidResponse)
+            } else {
+                Ok(self.reference(*reference))
+            }
         } else if chain.references.len() == MAX_CURSORS {
             chain.limit_reached = true;
             Err(DomainError::DrivePaginationLimit)
@@ -123,6 +138,9 @@ impl TrashCursorChains {
                 .checked_add(1)
                 .expect("trash cursor sequence exhausted");
             let upstream: Arc<str> = upstream.into();
+            chain
+                .positions
+                .insert(upstream.clone(), chain.references.len());
             chain.references.insert(upstream.clone(), reference);
             chain.upstream.insert(reference, upstream);
             Ok(self.reference(reference))
@@ -157,7 +175,7 @@ mod tests {
         for n in 0..17 {
             cursors.push(
                 chains
-                    .issue(query(&format!("q{n}")), None, format!("u{n}"))
+                    .issue(query(&format!("q{n}")), None, None, format!("u{n}"))
                     .unwrap(),
             );
         }
@@ -173,5 +191,45 @@ mod tests {
         // Switching sessions clears the registry.
         chains.select_session("t");
         assert!(chains.chains.is_empty());
+    }
+
+    #[test]
+    fn two_token_cycle_is_rejected() {
+        // PV2-08: T1 -> T2 -> T1 pages backwards in the same chain.
+        let mut chains = TrashCursorChains::default();
+        chains.select_session("s");
+        let base = query("same");
+        let k1 = chains.issue(base.clone(), None, None, "T1".into()).unwrap();
+        let (chain, up1) = chains.resolve(&base, &k1).unwrap();
+        let k2 = chains
+            .issue(base.clone(), Some(chain), Some(&up1), "T2".into())
+            .unwrap();
+        let (_, up2) = chains.resolve(&base, &k2).unwrap();
+        assert_eq!(
+            chains.issue(base, Some(chain), Some(&up2), "T1".into()),
+            Err(DomainError::DriveInvalidResponse)
+        );
+    }
+
+    #[test]
+    fn repeating_a_page_reissues_the_same_reference() {
+        // Re-reading page T1 with the same cursor still yields T2 -> k2.
+        let mut chains = TrashCursorChains::default();
+        chains.select_session("s");
+        let base = query("same");
+        let k1 = chains.issue(base.clone(), None, None, "T1".into()).unwrap();
+        let (chain, up1) = chains.resolve(&base, &k1).unwrap();
+        let k2 = chains
+            .issue(base.clone(), Some(chain), Some(&up1), "T2".into())
+            .unwrap();
+        let repeated = chains
+            .issue(base.clone(), Some(chain), Some(&up1), "T2".into())
+            .unwrap();
+        assert_eq!(repeated, k2);
+        // The current page repeating its own token stays usable too.
+        let same = chains
+            .issue(base, Some(chain), Some(&up1), "T1".into())
+            .unwrap();
+        assert_eq!(same, k1);
     }
 }

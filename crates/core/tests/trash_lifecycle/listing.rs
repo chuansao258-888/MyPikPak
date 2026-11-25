@@ -148,3 +148,30 @@ async fn discovery_scope_boundaries_raise_trash_scope_limit() {
         }
     );
 }
+
+#[tokio::test]
+async fn two_token_cycle_is_rejected() {
+    // PV2-08: an upstream T1 -> T2 -> T1 cycle stops the interactive chain;
+    // re-reading a page with the same cursor keeps working.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+    script_discovery(&f.spy, &[1]);
+    f.spy.queue_page(Ok(page(vec![], Some("T1".into()))));
+    let head = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    let k1 = head.page.next_cursor.unwrap();
+    f.spy.queue_page(Ok(page(vec![], Some("T2".into()))));
+    let second = f.trash.list_trash(&id, tail(&k1)).await.unwrap();
+    let k2 = second.page.next_cursor.unwrap();
+    f.spy.queue_page(Ok(page(vec![], Some("T2".into()))));
+    let repeated = f.trash.list_trash(&id, tail(&k1)).await.unwrap();
+    assert_eq!(repeated.page.next_cursor, Some(k2.clone()));
+    f.spy.queue_page(Ok(page(vec![], Some("T1".into()))));
+    assert_eq!(
+        f.trash.list_trash(&id, tail(&k2)).await,
+        Err(DriveInvalidResponse)
+    );
+}

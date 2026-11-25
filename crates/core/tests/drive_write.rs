@@ -164,3 +164,27 @@ async fn batch_inputs_are_deduped_ordered_and_capped() {
         .await
         .unwrap_err();
 }
+
+#[tokio::test]
+async fn batch_result_names_are_filled_from_captures() {
+    // PV-18: batch wire responses carry no names; settle must fill the blank
+    // display names from the pre-write captures.
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy
+        .set_detail("a", detail("a", "报告.pdf", EntryKind::File, false, None));
+    f.spy
+        .set_detail("b", detail("b", "数据.csv", EntryKind::File, false, None));
+    f.spy.queue_batch(Ok(vec![
+        ok("a", "", MutationOutcome::Succeeded),
+        ok("b", "", MutationOutcome::Failed),
+    ]));
+    let results = f
+        .drive
+        .move_entries(&id, "mv-1", vec![eid("a"), eid("b")], None)
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].name, "报告.pdf");
+    assert_eq!(results[1].name, "数据.csv");
+}

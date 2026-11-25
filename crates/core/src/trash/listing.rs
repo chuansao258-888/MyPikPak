@@ -56,16 +56,17 @@ impl TrashService {
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
                 let mut chains = self.cursors.lock().unwrap();
-                let chain = continuation.map(|(id, _)| id);
+                let chain = continuation.as_ref().map(|(id, _)| *id);
                 chains.check_live(chain)?;
                 let mut scope = self.scope.lock().unwrap();
                 if let Some(discovered) = discovered {
                     scope.note_discovered(discovered);
                 }
                 let mut page = page?;
+                let from = continuation.as_ref().map(|(_, upstream)| upstream.as_str());
                 page.next_cursor = page
                     .next_cursor
-                    .map(|upstream| chains.issue(chain_query, chain, upstream))
+                    .map(|upstream| chains.issue(chain_query, chain, from, upstream))
                     .transpose()?;
                 Ok(TrashListOutcome {
                     page,
