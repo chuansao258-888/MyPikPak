@@ -84,9 +84,9 @@
     {
       "operationId": "trash.list",
       "capabilityFamily": "PK-TRASH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
@@ -188,17 +188,17 @@
     {
       "operationId": "share.list",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
       "operationId": "share.get",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
@@ -244,17 +244,17 @@
     {
       "operationId": "cloud.task.list",
       "capabilityFamily": "PK-CLOUD",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
       "operationId": "cloud.task.status",
       "capabilityFamily": "PK-CLOUD",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
