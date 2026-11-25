@@ -16,9 +16,10 @@ use mypikpak_core::{
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
 
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
+use super::development::development_state;
 use super::{
     assemblies::{SearchAssembly, SearchClockAdapter, TransferAssembly, UploadPicker},
-    development::development_state,
     pikpak::{PikPakPorts, build_pikpak_state},
     power::wire_power,
     settings::{SettingsAssembly, UnavailablePreferenceStore},
@@ -69,7 +70,7 @@ pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
 /// Resolves the database path before `tauri::Builder` exists using the same
 /// `MYPIKPAK_FAKE_DATA_DIR` / `APP_IDENTIFIER` / `DATABASE_FILE` rule as `setup`.
 pub fn bootstrap_database_path() -> Option<PathBuf> {
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
     if let Some(dir) = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -258,7 +259,7 @@ pub fn production_state<R: Runtime>(
 
 pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = data_dir(app)?;
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
     let data_dir = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -269,11 +270,12 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     // must be spawned on Tauri's Tokio runtime from that synchronous entry.
     let runtime = tauri::async_runtime::handle();
     let _runtime = runtime.inner().enter();
-    let state = if cfg!(debug_assertions) {
-        development_state(instance, &data_dir, &app.handle().clone())?
-    } else {
-        production_state(instance, &data_dir, &app.handle().clone(), None)?
-    };
+    // DESIGN-PREF-29: the fake assembly compiles only in debug (or when the
+    // dev-fake feature forces it); release binaries take the production path.
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
+    let state = development_state(instance, &data_dir, &app.handle().clone())?;
+    #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
+    let state = production_state(instance, &data_dir, &app.handle().clone(), None)?;
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {

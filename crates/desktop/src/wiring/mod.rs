@@ -2,6 +2,7 @@ pub mod account;
 mod assemblies;
 mod assembly;
 mod close_guard;
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
 mod media_handles;
 pub mod notifications;

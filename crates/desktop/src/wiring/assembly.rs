@@ -18,6 +18,7 @@ use mypikpak_core::{
     transfers::{ENQUEUE_OPERATION, TransferService, UploadAssembly},
     trash::{TokenSource, TrashRemote, TrashService},
 };
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 use mypikpak_provider_fake::auth::FakeAuth;
 
 use super::{
@@ -66,9 +67,13 @@ impl AppState {
         share: Option<Arc<dyn ShareRemote>>,
         token_source: TokenSource,
     ) -> Result<Self, CatalogError> {
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
+        let auth: Option<Arc<dyn AuthRemote>> = Some(Arc::new(FakeAuth::default()));
+        #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
+        let auth = None;
         Self::with_full_services(
             "share-test".into(),
-            Some(Arc::new(FakeAuth::default())),
+            auth,
             store,
             true,
             Some(drive),
@@ -228,9 +233,13 @@ impl AppState {
         share: Option<Arc<dyn ShareRemote>>,
         search: SearchAssembly,
     ) -> Result<Self, CatalogError> {
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
+        let auth: Option<Arc<dyn AuthRemote>> = Some(Arc::new(FakeAuth::default()));
+        #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
+        let auth = None;
         Self::with_full_services(
             instance,
-            Some(Arc::new(FakeAuth::default())),
+            auth,
             store,
             true,
             Some(drive),
