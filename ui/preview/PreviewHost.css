@@ -59,3 +59,15 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+.mp-preview-player-stage-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 118, 87, 0.72) 0%, transparent 45%),
+    radial-gradient(circle at 82% 28%, rgba(56, 189, 248, 0.7) 0%, transparent 48%),
+    radial-gradient(circle at 48% 82%, rgba(168, 85, 247, 0.68) 0%, transparent 52%),
+    linear-gradient(135deg, #1d3557 0%, #2a6f97 48%, #4a2545 100%);
+  pointer-events: none;
+}

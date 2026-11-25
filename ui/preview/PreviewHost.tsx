@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
 import { AppShell, Toast } from "../src/components";
 import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
+import { PlayerPage } from "../src/features/player";
 import { ViewerPage } from "../src/features/viewer";
 import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
@@ -10,9 +11,11 @@ import type { DriveListInput } from "../src/features/files";
 import {
   createSyntheticHistoryPort,
   createSyntheticPlaybackPort,
+  createSyntheticPlayerPorts,
   createSyntheticPorts,
   createSyntheticShare,
   createSyntheticWindowClosePort,
+  isPlayerScenario,
   type PreviewAccountMode,
   type PreviewHistoryMode,
   type PreviewScenarioId,
@@ -206,10 +209,15 @@ export function PreviewHost() {
   }
 
   const isViewer = VIEWER_SCENARIOS.includes(scenario as PreviewViewerScenario);
+  const isPlayer = isPlayerScenario(initial.shareScenario);
   const isHistory = HISTORY_SCENARIOS.includes(scenario as PreviewHistoryMode);
   const viewerSetup = useMemo(
     () => (isViewer ? createSyntheticPlaybackPort(scenario as PreviewViewerScenario) : null),
     [isViewer, scenario, resetTick],
+  );
+  const playerSetup = useMemo(
+    () => (isPlayer && isPlayerScenario(initial.shareScenario) ? createSyntheticPlayerPorts(initial.shareScenario) : null),
+    [isPlayer, initial.shareScenario, resetTick],
   );
   const historyPort = useMemo(
     () => (isHistory && initial.mediaResolve ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
@@ -240,6 +248,24 @@ export function PreviewHost() {
   }, [previewPlayback]);
 
   // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
+  if (isPlayer && playerSetup) {
+    return (
+      <>
+        <div className="mp-preview-player-stage-bg" aria-hidden="true" />
+        <PlayerPage
+          key={`${scenario}:${resetTick}`}
+          port={playerSetup.playbackPort}
+          playerPort={playerSetup.playerPort}
+          entryId={playerSetup.initialOpened.entryId}
+          sessionId="preview-session"
+          initialOpened={playerSetup.initialOpened}
+          initialPlayerState={playerSetup.initialPlayerState}
+          portrait={playerSetup.portrait}
+        />
+      </>
+    );
+  }
+
   if (isViewer && viewerSetup) {
     return (
       <ViewerPage

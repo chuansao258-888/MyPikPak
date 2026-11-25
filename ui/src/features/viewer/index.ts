@@ -5,6 +5,10 @@ export {
   type EventDisposition,
 } from "./state/sessionHelpers";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
+export { Filmstrip, type FilmstripProps } from "./components/Filmstrip";
+export { ViewerClosedCard, type ViewerClosedCardProps } from "./components/ViewerClosedCard";
+export { ViewerMoreMenu, type ViewerMoreMenuProps } from "./components/ViewerMoreMenu";
+export { useViewerBootstrapSync } from "./hooks/useViewerBootstrapSync";
 export {
   imageTransformReducer,
   createInitialImageTransform,

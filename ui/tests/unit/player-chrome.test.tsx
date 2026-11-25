@@ -1,0 +1,383 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Profiler } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  formatPlayerTime,
+  PlayerPage,
+  type PlayerEvent,
+  type PlayerPort,
+  type PlayerState,
+} from "../../src/features/player";
+import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
+import { zhCN } from "../../src/locales/zh-CN";
+import { ViewerBootstrapShell } from "../../src/viewerMain";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  delete document.documentElement.dataset.reducedMotion;
+  delete document.documentElement.dataset.reducedTransparency;
+});
+
+function createChromePorts(overrides?: {
+  category?: "image" | "video" | "audio";
+  stateOverrides?: Partial<PlayerState>;
+  omitInitialState?: boolean;
+}) {
+  const category = overrides?.category ?? "video";
+  let playerListener: ((e: PlayerEvent) => void) | null = null;
+  const opened: OpenedPlayback = {
+    playbackId: "pb-1",
+    windowId: "viewer-1",
+    generation: 1,
+    entryId: "e-1",
+    name: category === "audio" ? "song.mp3" : category === "image" ? "pic.jpg" : "demo.mp4",
+    state: "paused",
+    film: {
+      items: [
+        { entryId: "e-1", name: "item-1", category },
+        { entryId: "e-2", name: "item-2", category },
+      ],
+      currentIndex: 0,
+    },
+  };
+  let currentState: PlayerState = {
+    phase: "playing",
+    positionMs: 120_000,
+    durationMs: 600_000,
+    variantId: "720p",
+    variants: [
+      { id: "original", label: "Original", selectable: true },
+      { id: "720p", label: "P720", selectable: true },
+      { id: "480p", label: "P480", selectable: true },
+    ],
+    rate: "R1_0",
+    volume: 50,
+    muted: false,
+    tracks: [],
+    ...overrides?.stateOverrides,
+  };
+
+  const playbackPort: PlaybackPort = {
+    open: vi.fn(async () => opened),
+    control: vi.fn(async ({ action }) => {
+      const nextPhase = action === "pause" ? "paused" : action === "play" ? "playing" : currentState.phase;
+      currentState = { ...currentState, phase: nextPhase };
+      return { ...opened, state: nextPhase === "reconnecting" ? "loading" : nextPhase };
+    }),
+    close: vi.fn(async () => ({ closed: true as const })),
+    requestHostAction: vi.fn(async () => ({ accepted: true, route: "viewer" as const })),
+    subscribeEvents: vi.fn(() => () => undefined),
+    readImage: vi.fn(async () => ({ blobUrl: "blob:img-1", width: 800, height: 600 })),
+    readThumbnail: vi.fn(async () => ({ blobUrl: "blob:thumb-1" })),
+    release: vi.fn(),
+  };
+
+  const seekSpy = vi.fn(async ({ positionMs }) => ({ positionMs }));
+  const playerPort: PlayerPort = {
+    getInitialState: overrides?.omitInitialState ? undefined : () => currentState,
+    seek: seekSpy,
+    setRate: vi.fn(async ({ rate }) => ({ rate })),
+    setVolume: vi.fn(async ({ volume, muted }) => ({ volume, muted })),
+    switchVariant: vi.fn(async ({ variantId }) => ({ variantId })),
+    selectTrack: vi.fn(async ({ trackId }) => ({ trackId: trackId ?? undefined })),
+    pickSubtitle: vi.fn(async () => null),
+    refreshStream: vi.fn(async () => ({ ...opened, generation: 2 })),
+    listExternalPlayers: vi.fn(async () => []),
+    launchExternal: vi.fn(async () => ({ launched: true })),
+    subscribePlayerEvents: vi.fn((_k, l) => {
+      playerListener = l;
+      return () => {
+        playerListener = null;
+      };
+    }),
+  };
+
+  return {
+    opened,
+    playbackPort,
+    playerPort,
+    seekSpy,
+    emitPlayerEvent: (e: PlayerEvent) => playerListener?.(e),
+  };
+}
+
+describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
+  it("player opens for video and audio and not for images", async () => {
+    for (const cat of ["video", "audio", "image"] as const) {
+      const { opened, playbackPort, playerPort } = createChromePorts({ category: cat });
+      render(
+        <ViewerBootstrapShell
+          bootstrap={async () => ({ expectedSessionId: "s1", opened })}
+          port={playbackPort}
+          playerPort={playerPort}
+          onCloseWindow={vi.fn()}
+        />,
+      );
+      if (cat === "video") {
+        await waitFor(() => expect(screen.getByRole("main", { name: "视频播放器" })).toBeInTheDocument());
+      } else if (cat === "audio") {
+        await waitFor(() => expect(screen.getByRole("main", { name: "音频播放器" })).toBeInTheDocument());
+      } else {
+        await waitFor(() => expect(screen.getByRole("main", { name: "图片查看器" })).toBeInTheDocument());
+      }
+      cleanup();
+    }
+  });
+
+  it("parent rerender neither closes nor resubscribes", () => {
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    const { rerender } = render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+        onClose={() => undefined}
+        onSessionChanged={() => undefined}
+      />,
+    );
+
+    for (let i = 0; i < 5; i += 1) {
+      rerender(
+        <PlayerPage
+          port={playbackPort}
+          playerPort={playerPort}
+          entryId="e-1"
+          sessionId="s1"
+          initialOpened={{ ...opened }}
+          onClose={() => undefined}
+          onSessionChanged={() => undefined}
+        />,
+      );
+    }
+
+    expect(playbackPort.close).not.toHaveBeenCalled();
+    expect(playbackPort.subscribeEvents).toHaveBeenCalledTimes(1);
+    expect(playerPort.subscribePlayerEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it("no invented media state before the port reports it", () => {
+    const { opened, playbackPort, playerPort } = createChromePorts({ omitInitialState: true });
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+
+    const qualityBtn = screen.getByRole("button", { name: /画质/ });
+    const rateBtn = screen.getByRole("button", { name: /倍速/ });
+    expect(qualityBtn).toHaveTextContent("—");
+    expect(qualityBtn).toBeDisabled();
+    expect(rateBtn).toHaveTextContent("—");
+    expect(rateBtn).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    expect(screen.getByRole("slider", { name: "音量" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "静音" })).toBeDisabled();
+  });
+
+  it("controls hide after 2.5 s only when allowed", () => {
+    vi.useFakeTimers();
+    const scenarios = [
+      { name: "playing idle hides", phase: "playing" as const, hover: false, focus: false, drag: false, menu: false, expectedHidden: true },
+      { name: "paused stays visible", phase: "paused" as const, hover: false, focus: false, drag: false, menu: false, expectedHidden: false },
+      { name: "hovered stays visible", phase: "playing" as const, hover: true, focus: false, drag: false, menu: false, expectedHidden: false },
+      { name: "focused stays visible", phase: "playing" as const, hover: false, focus: true, drag: false, menu: false, expectedHidden: false },
+      { name: "dragging stays visible", phase: "playing" as const, hover: false, focus: false, drag: true, menu: false, expectedHidden: false },
+      { name: "menu open stays visible", phase: "playing" as const, hover: false, focus: false, drag: false, menu: true, expectedHidden: false },
+    ];
+
+    for (const sc of scenarios) {
+      const { opened, playbackPort, playerPort } = createChromePorts({
+        stateOverrides: { phase: sc.phase },
+      });
+      render(
+        <PlayerPage
+          port={playbackPort}
+          playerPort={playerPort}
+          entryId="e-1"
+          sessionId="s1"
+          initialOpened={opened}
+        />,
+      );
+      const root = screen.getByRole("main");
+      if (sc.hover) {
+        fireEvent.pointerOver(screen.getByRole("button", { name: "暂停" }).closest(".mp-player-bottom-bar")!);
+      }
+      if (sc.focus) {
+        fireEvent.focus(screen.getByRole("button", { name: "暂停" }));
+      }
+      if (sc.drag) {
+        fireEvent.pointerDown(screen.getByRole("slider", { name: "播放进度" }));
+      }
+      if (sc.menu) {
+        fireEvent.click(screen.getByRole("button", { name: /倍速/ }));
+      }
+
+      act(() => {
+        vi.advanceTimersByTime(2500);
+      });
+
+      expect(root.classList.contains("mp-player-root--controls-hidden"), sc.name).toBe(sc.expectedHidden);
+      cleanup();
+    }
+  });
+
+  it("hidden controls are not focusable", () => {
+    vi.useFakeTimers();
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+
+    const playBtn = screen.getByRole("button", { name: "暂停", hidden: true });
+    expect(playBtn).toHaveAttribute("tabindex", "-1");
+    expect(playBtn.closest("[inert]")).not.toBeNull();
+  });
+
+  it("pause shows controls", () => {
+    vi.useFakeTimers();
+    const { opened, playbackPort, playerPort, emitPlayerEvent } = createChromePorts();
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    const root = screen.getByRole("main");
+    expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(true);
+    act(() => {
+      emitPlayerEvent({ kind: "state", playbackId: "pb-1", windowId: "viewer-1", generation: 1, phase: "paused" });
+    });
+    expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(false);
+  });
+
+  it("resume notice table", () => {
+    vi.useFakeTimers();
+    const { opened, playbackPort, playerPort, seekSpy } = createChromePorts({
+      stateOverrides: { resumeFromMs: 198_000, durationMs: 600_000 },
+    });
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+    const notice = screen.getByText("已从 3:18 继续播放").closest(".mp-player-resume-pill")!;
+    fireEvent.mouseEnter(notice);
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(screen.getByText("已从 3:18 继续播放")).toBeInTheDocument();
+    fireEvent.mouseLeave(notice);
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(screen.queryByText("已从 3:18 继续播放")).not.toBeInTheDocument();
+    cleanup();
+    const setup2 = createChromePorts({ stateOverrides: { resumeFromMs: 198_000, durationMs: 600_000 } });
+    render(<PlayerPage port={setup2.playbackPort} playerPort={setup2.playerPort} entryId="e-1" sessionId="s1" initialOpened={setup2.opened} />);
+    fireEvent.click(screen.getByRole("button", { name: "从头播放" }));
+    expect(setup2.seekSpy).toHaveBeenCalledWith(expect.objectContaining({ positionMs: 0 }));
+    expect(screen.queryByText("已从 3:18 继续播放")).not.toBeInTheDocument();
+    expect(seekSpy).not.toHaveBeenCalled();
+  });
+
+  it("time format table", () => {
+    expect(formatPlayerTime(0, 245_000)).toBe("0:00");
+    expect(formatPlayerTime(198_000, 600_000)).toBe("3:18");
+    expect(formatPlayerTime(198_000, 4_344_000)).toBe("0:03:18");
+    expect(formatPlayerTime(4_344_000, 4_344_000)).toBe("1:12:24");
+  });
+
+  it("tick does not rerender the filmstrip", () => {
+    const { opened, playbackPort, playerPort, emitPlayerEvent } = createChromePorts();
+    let renderCount = 0;
+
+    render(
+      <Profiler
+        id="player"
+        onRender={() => {
+          renderCount += 1;
+        }}
+      >
+        <PlayerPage
+          port={playbackPort}
+          playerPort={playerPort}
+          entryId="e-1"
+          sessionId="s1"
+          initialOpened={opened}
+        />
+      </Profiler>,
+    );
+
+    const thumbBtn = screen.getByRole("listitem", { name: "item-1" });
+    let thumbRenderProbe = 0;
+    const observer = new MutationObserver(() => {
+      thumbRenderProbe += 1;
+    });
+    observer.observe(thumbBtn.parentElement!, { childList: true, subtree: true, attributes: true });
+
+    const beforePlayerRenders = renderCount;
+    act(() => {
+      emitPlayerEvent({ kind: "tick", playbackId: "pb-1", windowId: "viewer-1", generation: 1, positionMs: 121_000 });
+      emitPlayerEvent({ kind: "tick", playbackId: "pb-1", windowId: "viewer-1", generation: 1, positionMs: 122_000 });
+    });
+
+    observer.disconnect();
+    expect(renderCount).toBeGreaterThan(beforePlayerRenders);
+    expect(thumbRenderProbe).toBe(0);
+    expect(screen.getByTestId("player-current-time")).toHaveTextContent("2:02");
+  });
+
+  it("reduced motion and reduced transparency", () => {
+    document.documentElement.dataset.reducedMotion = "true";
+    document.documentElement.dataset.reducedTransparency = "true";
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+
+    expect(document.documentElement.dataset.reducedMotion).toBe("true");
+    expect(document.documentElement.dataset.reducedTransparency).toBe("true");
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
+  it("locale keys complete", () => {
+    const keys = [
+      "regionLabel", "audioRegionLabel", "play", "pause", "enterFullscreen", "exitFullscreen",
+      "qualityTitle", "rateTitle", "tabSubtitle", "tabSound", "linkExpiredTitle", "linkExpiredDesc",
+      "linkExpiredRetry", "qualityFallbackTitle", "qualityFallbackDesc", "qualityFallbackConfirm",
+      "subtitleFailedTitle", "subtitleFailedDesc", "subtitleFailedConfirm", "externalDialogTitle",
+      "restartFromBeginning",
+    ] as const;
+    for (const key of keys) {
+      const val = zhCN.player[key];
+      expect(typeof val === "string" && val.length > 0, `Missing zhCN.player.${key}`).toBe(true);
+    }
+    expect(Object.keys(zhCN.player.rateLabels)).toEqual(["R3_0", "R2_0", "R1_5", "R1_25", "R1_0", "R0_5"]);
+    expect(Object.keys(zhCN.player.variantLabels)).toEqual(["Original", "P720", "P480"]);
+  });
+});

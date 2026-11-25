@@ -9,6 +9,11 @@ import type {
   PlaybackStatus,
   ViewerHostAction,
 } from "../features/viewer";
+import {
+  createPlaybackEventMultiplexer,
+  createPlayerPort,
+  createPlayerStateCache,
+} from "./playerAdapter";
 import { callIpc, ipcError } from "./client";
 import {
   commands,
@@ -16,7 +21,6 @@ import {
   type OpenedPlaybackDto_Deserialize,
   type OpenedPlaybackDto_Serialize,
   type PlaybackControlActionDto,
-  type PlaybackEventDto_Deserialize,
   type PlaybackEventKind,
   type PlaybackPhase,
   type ViewerHostAction as IpcViewerHostAction,
@@ -207,6 +211,8 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
   const loadDimensions = options.loadImage ?? loadImageDimensions;
   let activeSessionId = "";
   let keepLongEdgeState = false;
+  const multiplexer = createPlaybackEventMultiplexer(() => activeSessionId);
+  const stateCache = createPlayerStateCache(4);
 
   const releaseUrl = (url: string, expectedSessionId = activeSessionId) => {
     if (!url || !expectedSessionId) return;
@@ -216,6 +222,7 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
   const bootstrap = async (): Promise<PlaybackBootstrapResult> => {
     const res = await callIpc(() => commands.playbackBootstrap());
     activeSessionId = res.expectedSessionId;
+    stateCache.setFromOpened(res.opened);
     return {
       opened: mapOpenedPlayback(res.opened),
       expectedSessionId: res.expectedSessionId,
@@ -236,6 +243,7 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
           expectedSessionId: input.expectedSessionId,
         }),
       );
+      stateCache.setFromOpened(dto);
       return mapOpenedPlayback(dto);
     },
     async close(input) {
@@ -266,38 +274,22 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
       listener: (event: PlaybackEventDto) => void,
       onError?: (error: unknown) => void,
     ) {
-      let unsubscribed = false;
-      let highestGen = key.generation;
-      const channel = new Channel<PlaybackEventDto_Deserialize>((raw) => {
-        if (unsubscribed) return;
-        if (raw.playbackId !== key.playbackId || raw.windowId !== key.windowId || raw.generation < highestGen) {
-          return;
-        }
-        highestGen = raw.generation;
-        const mapped = mapPlaybackEventKind(raw.kind, raw.state);
-        if (mapped.kind === "keepLongEdge" && typeof mapped.keep === "boolean") {
-          keepLongEdgeState = mapped.keep;
-        }
-        listener({
-          playbackId: raw.playbackId,
-          windowId: raw.windowId,
-          generation: raw.generation,
-          ...mapped,
-        });
-      });
-
-      void callIpc(() =>
-        commands.playbackEvent({ ...key, expectedSessionId: activeSessionId }, channel),
-      ).catch((err) => {
-        if (!unsubscribed) {
-          onError?.(err);
-        }
-      });
-
-      return () => {
-        unsubscribed = true;
-        channel.onmessage = () => {};
-      };
+      return multiplexer.subscribe(
+        key,
+        (raw) => {
+          const mapped = mapPlaybackEventKind(raw.kind, raw.state);
+          if (mapped.kind === "keepLongEdge" && typeof mapped.keep === "boolean") {
+            keepLongEdgeState = mapped.keep;
+          }
+          listener({
+            playbackId: raw.playbackId,
+            windowId: raw.windowId,
+            generation: raw.generation,
+            ...mapped,
+          });
+        },
+        onError,
+      );
     },
     async readImage({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;
@@ -327,9 +319,19 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     },
   };
 
+  const playerPort = createPlayerPort({
+    multiplexer,
+    stateCache,
+    setSessionId: (sid) => {
+      activeSessionId = sid;
+    },
+    mapOpened: mapOpenedPlayback,
+  });
+
   return {
     port,
     bootstrap,
+    playerPort,
   };
 }
 

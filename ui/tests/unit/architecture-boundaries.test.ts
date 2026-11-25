@@ -161,7 +161,8 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           const targetFeatMatch = /^src\/features\/([^/]+)\//.exec(relTarget);
           const sharesUsesFilesPort = (ownFeature === "shares" || ownFeature === "search")
           && relTarget === "src/features/files/index.ts";
-          if (targetFeatMatch && !sharesUsesFilesPort) {
+          const playerUsesViewer = ownFeature === "player" && relTarget === "src/features/viewer/index.ts";
+          if (targetFeatMatch && !sharesUsesFilesPort && !playerUsesViewer) {
             expect(targetFeatMatch[1], `${relFrom} -> ${relTarget}`).toBe(ownFeature);
           }
         }

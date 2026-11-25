@@ -1,5 +1,14 @@
+import "./components/styles/tokens.css";
+import "./components/styles/components/shell.css";
+import "./components/styles/components/dialog.css";
+import "./components/styles/components/select.css";
+import "./components/styles/components/toggle.css";
+import "./components/styles/components/slider.css";
+import "./components/styles/components/radio.css";
+import "./components/styles/features/viewer.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { PlayerPage, type PlayerPort } from "./features/player";
 import {
   ViewerPage,
   type PlaybackBootstrapResult,
@@ -8,18 +17,18 @@ import {
 } from "./features/viewer";
 import { closeCurrentViewerWindow, createViewerPlaybackAdapter } from "./ipc/playbackAdapter";
 import { zhCN } from "./locales/zh-CN";
-import "./components/styles/tokens.css";
-import "./components/styles/features/viewer.css";
 
 export interface ViewerBootstrapShellProps {
   bootstrap: () => Promise<PlaybackBootstrapResult>;
   port: PlaybackPort;
+  playerPort?: PlayerPort;
   onCloseWindow: () => void;
 }
 
 export function ViewerBootstrapShell({
   bootstrap,
   port,
+  playerPort,
   onCloseWindow,
 }: ViewerBootstrapShellProps) {
   const [state, setState] = useState<
@@ -94,6 +103,27 @@ export function ViewerBootstrapShell({
     );
   }
 
+  const currentItem = state.opened.film.items[state.opened.film.currentIndex];
+  const isMediaPlayer = currentItem?.category === "video" || currentItem?.category === "audio";
+
+  if (isMediaPlayer) {
+    return (
+      <PlayerPage
+        port={port}
+        playerPort={playerPort}
+        entryId={state.opened.entryId}
+        sessionId={state.expectedSessionId}
+        initialOpened={state.opened}
+        capabilities={state.capabilities}
+        onClose={onCloseWindow}
+        onSessionChanged={(err) => {
+          const code = (err as { code?: string })?.code ?? "session_changed";
+          setState({ status: "closed", code });
+        }}
+      />
+    );
+  }
+
   return (
     <ViewerPage
       port={port}
@@ -113,11 +143,12 @@ export function ViewerBootstrapShell({
 if (typeof document !== "undefined") {
   const element = document.getElementById("root");
   if (element) {
-    const { port, bootstrap } = createViewerPlaybackAdapter();
+    const { port, bootstrap, playerPort } = createViewerPlaybackAdapter();
     createRoot(element).render(
       <ViewerBootstrapShell
         bootstrap={bootstrap}
         port={port}
+        playerPort={playerPort}
         onCloseWindow={closeCurrentViewerWindow}
       />,
     );

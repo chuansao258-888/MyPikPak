@@ -1,0 +1,181 @@
+import type { OpenedPlayback, PlaybackSessionKey } from "../../viewer";
+
+export type PlaybackRate = "R0_5" | "R1_0" | "R1_25" | "R1_5" | "R2_0" | "R3_0";
+
+export type VariantLabel = "Original" | "P720" | "P480";
+
+export interface MediaVariant {
+  id: string;
+  label: VariantLabel;
+  selectable: boolean;
+}
+
+export type TrackKind = "audio" | "subtitle";
+
+export interface MediaTrack {
+  trackId: string;
+  kind: TrackKind;
+  label: string;
+  language?: string;
+  embedded: boolean;
+}
+
+export type PlayerPhase =
+  | "loading"
+  | "playing"
+  | "paused"
+  | "buffering"
+  | "reconnecting"
+  | "ended"
+  | "failed";
+
+export type PlayerFailureKind =
+  | "link_expired"
+  | "media_unavailable"
+  | "subtitle_unavailable"
+  | "quality_fallback"
+  | "unknown";
+
+export interface PlayerState {
+  phase: PlayerPhase;
+  positionMs: number;
+  durationMs: number;
+  variantId: string;
+  variants: MediaVariant[];
+  rate: PlaybackRate | null;
+  volume: number | null;
+  muted: boolean;
+  fullscreen?: boolean;
+  tracks: MediaTrack[];
+  audioTrackId?: string;
+  subtitleTrackId?: string;
+  resumeFromMs?: number | null;
+  failureKind?: PlayerFailureKind;
+}
+
+export interface ExternalPlayer {
+  id: string;
+  name: string;
+}
+
+export interface SubtitleStyle {
+  position: "bottom" | "top";
+  size: "small" | "medium" | "large";
+  timingOffsetMs: number;
+}
+
+export type PlayerEvent =
+  | {
+      kind: "tick";
+      playbackId: string;
+      windowId: string;
+      generation: number;
+      positionMs: number;
+      durationMs?: number;
+    }
+  | {
+      kind: "state";
+      playbackId: string;
+      windowId: string;
+      generation: number;
+      phase: PlayerPhase;
+      positionMs?: number;
+      durationMs?: number;
+      variantId?: string;
+      rate?: PlaybackRate;
+      volume?: number;
+      muted?: boolean;
+      audioTrackId?: string | null;
+      subtitleTrackId?: string | null;
+      tracks?: MediaTrack[];
+    }
+  | {
+      kind: "failed";
+      playbackId: string;
+      windowId: string;
+      generation: number;
+      failureKind: PlayerFailureKind;
+      message?: string;
+    }
+  | {
+      kind: "ended";
+      playbackId: string;
+      windowId: string;
+      generation: number;
+      positionMs?: number;
+    }
+  | {
+      kind: "tracks";
+      playbackId: string;
+      windowId: string;
+      generation: number;
+      tracks: MediaTrack[];
+      audioTrackId?: string;
+      subtitleTrackId?: string;
+    };
+
+export interface PlayerPort {
+  getInitialState?(key: PlaybackSessionKey): PlayerState | undefined;
+  seek(input: {
+    key: PlaybackSessionKey;
+    positionMs: number;
+    expectedSessionId: string;
+  }): Promise<{ positionMs: number }>;
+  setRate(input: {
+    key: PlaybackSessionKey;
+    rate: PlaybackRate;
+    expectedSessionId: string;
+  }): Promise<{ rate: PlaybackRate }>;
+  setVolume(input: {
+    key: PlaybackSessionKey;
+    volume: number;
+    muted: boolean;
+    expectedSessionId: string;
+  }): Promise<{ volume: number; muted: boolean }>;
+  switchVariant(input: {
+    key: PlaybackSessionKey;
+    variantId: string;
+    expectedSessionId: string;
+  }): Promise<{ variantId: string; fellBack?: boolean }>;
+  selectTrack(input: {
+    key: PlaybackSessionKey;
+    kind: TrackKind;
+    trackId: string | null;
+    expectedSessionId: string;
+  }): Promise<{ trackId?: string }>;
+  pickSubtitle(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<{ grantId: string; fileName: string; trackId: string } | null>;
+  refreshStream(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<OpenedPlayback & { playerState?: PlayerState }>;
+  listExternalPlayers(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<ExternalPlayer[]>;
+  launchExternal(input: {
+    key: PlaybackSessionKey;
+    playerId: string;
+    expectedSessionId: string;
+  }): Promise<{ launched: boolean }>;
+  subscribePlayerEvents?(
+    key: PlaybackSessionKey,
+    listener: (event: PlayerEvent) => void,
+    onError?: (error: unknown) => void,
+  ): () => void;
+  setSubtitleStyle?(input: {
+    key: PlaybackSessionKey;
+    style: SubtitleStyle;
+    expectedSessionId: string;
+  }): Promise<void>;
+  setFullscreen?(input: {
+    key: PlaybackSessionKey;
+    fullscreen: boolean;
+    expectedSessionId: string;
+  }): Promise<{ fullscreen: boolean }>;
+}
+
+export type PlayerMenuKind = "quality" | "rate" | "settings" | null;
+export type PlayerSettingsTab = "subtitle" | "sound";

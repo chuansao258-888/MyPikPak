@@ -44,7 +44,12 @@ export type IconName =
   | "phone"
   | "mail"
   | "globe"
-  | "key";
+  | "key"
+  | "captions"
+  | "skip-back"
+  | "skip-forward"
+  | "external-link"
+  | "minimize";
 
 export interface IconProps {
   name: IconName;
@@ -343,5 +348,36 @@ function renderIconPaths(name: IconName) {
           <path d="M11 12l8-8M16 7l2 2M14 9l2 2" />
         </>
       );
+    case "captions":
+      return (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2.5" />
+          <path d="M7 13h4M13 13h4M7 10h2M11 10h6" />
+        </>
+      );
+    case "skip-back":
+      return (
+        <>
+          <path d="M6 6v12" />
+          <path d="M18 6.5v11L9.5 12z" fill="currentColor" stroke="none" />
+        </>
+      );
+    case "skip-forward":
+      return (
+        <>
+          <path d="M18 6v12" />
+          <path d="M6 6.5v11L14.5 12z" fill="currentColor" stroke="none" />
+        </>
+      );
+    case "external-link":
+      return (
+        <>
+          <path d="M15 4h5v5" />
+          <path d="M10 14L20 4" />
+          <path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
+        </>
+      );
+    case "minimize":
+      return <path d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4" />;
   }
 }

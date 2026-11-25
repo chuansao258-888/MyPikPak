@@ -1,0 +1,262 @@
+import type {
+  ExternalPlayer,
+  PlaybackRate,
+  PlayerEvent,
+  PlayerPort,
+  PlayerState,
+} from "../../src/features/player";
+import type {
+  FilmItem,
+  OpenedPlayback,
+  PlaybackEventDto,
+  PlaybackPort,
+  PlaybackSessionKey,
+} from "../../src/features/viewer";
+import { makeSyntheticSvgUrl } from "./viewer";
+
+export type PreviewPlayerScenario =
+  | "player-landscape-playing"
+  | "player-portrait-paused"
+  | "player-resume"
+  | "player-quality"
+  | "player-rate"
+  | "player-subtitle-tab"
+  | "player-sound-tab"
+  | "player-link-expired"
+  | "player-reconnecting"
+  | "player-quality-fallback"
+  | "player-subtitle-failed"
+  | "player-external-confirm"
+  | "player-controls-hidden"
+  | "player-fullscreen";
+
+export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
+  "player-landscape-playing",
+  "player-portrait-paused",
+  "player-resume",
+  "player-quality",
+  "player-rate",
+  "player-subtitle-tab",
+  "player-sound-tab",
+  "player-link-expired",
+  "player-reconnecting",
+  "player-quality-fallback",
+  "player-subtitle-failed",
+  "player-external-confirm",
+  "player-controls-hidden",
+  "player-fullscreen",
+];
+
+export function isPlayerScenario(value: string | null): value is PreviewPlayerScenario {
+  return value !== null && (PLAYER_SCENARIOS as readonly string[]).includes(value);
+}
+
+function buildVideoItems(count: number, portrait: boolean): FilmItem[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    entryId: `vid-${idx + 1}`,
+    name: portrait ? `竖屏视频_${idx + 1}.mp4` : `展览记录_${idx + 1}.mp4`,
+    category: "video",
+    sizeBytes: 475_000_000 + idx * 12_000_000,
+  }));
+}
+
+export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
+  playbackPort: PlaybackPort;
+  playerPort: PlayerPort;
+  initialOpened: OpenedPlayback;
+  initialPlayerState: PlayerState;
+  portrait: boolean;
+} {
+  const portrait = scenario === "player-portrait-paused";
+  const items = buildVideoItems(portrait ? 6 : 12, portrait);
+  let currentIndex = 0;
+  let generation = 1;
+  let keepLongEdge = false;
+
+  const isExpired = scenario === "player-link-expired";
+  const isReconnecting = scenario === "player-reconnecting";
+  const isResume = scenario === "player-resume";
+
+  let state: PlayerState = {
+    phase: isExpired ? "failed" : isReconnecting ? "reconnecting" : portrait ? "paused" : "playing",
+    positionMs: portrait ? 0 : 198_000,
+    durationMs: portrait ? 245_000 : 4_344_000,
+    variantId: "720p",
+    variants: [
+      { id: "original", label: "Original", selectable: scenario !== "player-quality" ? true : false },
+      { id: "720p", label: "P720", selectable: true },
+      { id: "480p", label: "P480", selectable: true },
+    ],
+    rate: "R1_0",
+    volume: 80,
+    muted: false,
+    fullscreen: scenario === "player-fullscreen",
+    tracks: [
+      { trackId: "aud-1", kind: "audio", label: "中文音轨 (AAC)", language: "zh", embedded: true },
+      { trackId: "aud-2", kind: "audio", label: "English (AAC)", language: "en", embedded: true },
+      { trackId: "sub-1", kind: "subtitle", label: "简体中文.srt", language: "zh", embedded: true },
+    ],
+    audioTrackId: "aud-1",
+    subtitleTrackId: undefined,
+    resumeFromMs: isResume ? 198_000 : null,
+    failureKind: isExpired ? "link_expired" : undefined,
+  };
+
+  const externalPlayers: ExternalPlayer[] = [
+    { id: "potplayer", name: "PotPlayer" },
+    { id: "vlc", name: "VLC media player" },
+  ];
+
+  const playbackListeners = new Set<(event: PlaybackEventDto) => void>();
+  const playerListeners = new Set<(event: PlayerEvent) => void>();
+
+  const buildOpened = (): OpenedPlayback => {
+    const item = items[currentIndex]!;
+    return {
+      playbackId: "pb-player-1",
+      windowId: "viewer",
+      generation,
+      entryId: item.entryId,
+      name: item.name,
+      state: state.phase === "reconnecting" ? "loading" : state.phase,
+      errorCode: state.failureKind,
+      film: { items, currentIndex, truncated: false },
+      resumeFromMs: state.resumeFromMs,
+      starred: false,
+    };
+  };
+
+  const playbackPort: PlaybackPort = {
+    async open() {
+      return buildOpened();
+    },
+    async control({ action, entryId }) {
+      if (action === "play") {
+        state = { ...state, phase: "playing" };
+      } else if (action === "pause") {
+        state = { ...state, phase: "paused" };
+      } else if (action === "toggle") {
+        state = { ...state, phase: state.phase === "playing" ? "paused" : "playing" };
+      } else if (action === "step_prev" && currentIndex > 0) {
+        currentIndex -= 1;
+        generation += 1;
+        state = { ...state, positionMs: 0, phase: "playing" };
+      } else if (action === "step_next" && currentIndex < items.length - 1) {
+        currentIndex += 1;
+        generation += 1;
+        state = { ...state, positionMs: 0, phase: "playing" };
+      } else if (action === "select" && entryId) {
+        const idx = items.findIndex((i) => i.entryId === entryId);
+        if (idx >= 0) {
+          currentIndex = idx;
+          generation += 1;
+          state = { ...state, positionMs: 0, phase: "playing" };
+        }
+      }
+      return buildOpened();
+    },
+    async close() {
+      return { closed: true };
+    },
+    async requestHostAction({ action }) {
+      if (action === "keepLongEdge") {
+        keepLongEdge = !keepLongEdge;
+        for (const l of playbackListeners) {
+          l({ playbackId: "pb-player-1", windowId: "viewer", generation, kind: "keepLongEdge", keep: keepLongEdge });
+        }
+      }
+      return { accepted: true, route: action === "keepLongEdge" ? "viewer" : "workspace" };
+    },
+    subscribeEvents(_key: PlaybackSessionKey, listener: (event: PlaybackEventDto) => void) {
+      playbackListeners.add(listener);
+      return () => playbackListeners.delete(listener);
+    },
+    async readImage() {
+      throw { code: "invalid_input" };
+    },
+    async readThumbnail({ entryId }) {
+      const idx = Math.max(0, items.findIndex((i) => i.entryId === entryId));
+      return {
+        blobUrl: makeSyntheticSvgUrl(String(idx + 1), 184, 112, (idx * 47) % 360),
+        byteSize: 4096,
+      };
+    },
+    release(blobUrl: string) {
+      if (blobUrl.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(blobUrl);
+      }
+    },
+  };
+
+  const playerPort: PlayerPort = {
+    getInitialState() {
+      return state;
+    },
+    async seek({ positionMs }) {
+      state = { ...state, positionMs };
+      return { positionMs };
+    },
+    async setRate({ rate }: { key: PlaybackSessionKey; rate: PlaybackRate; expectedSessionId: string }) {
+      state = { ...state, rate };
+      return { rate };
+    },
+    async setVolume({ volume, muted }) {
+      state = { ...state, volume, muted };
+      return { volume, muted };
+    },
+    async switchVariant({ variantId }) {
+      if (scenario === "player-quality-fallback") {
+        return { variantId: state.variantId, fellBack: true };
+      }
+      state = { ...state, variantId };
+      return { variantId };
+    },
+    async selectTrack({ kind, trackId }) {
+      if (kind === "subtitle" && scenario === "player-subtitle-failed") {
+        throw { code: "subtitle_unavailable" };
+      }
+      if (kind === "audio") {
+        state = { ...state, audioTrackId: trackId ?? undefined };
+      } else {
+        state = { ...state, subtitleTrackId: trackId ?? undefined };
+      }
+      return { trackId: trackId ?? undefined };
+    },
+    async pickSubtitle() {
+      if (scenario === "player-subtitle-failed") {
+        throw { code: "subtitle_unavailable" };
+      }
+      const trackId = `sub-local-${Date.now()}`;
+      const track = { trackId, kind: "subtitle" as const, label: "本地字幕.srt", embedded: false };
+      state = { ...state, tracks: [...state.tracks, track], subtitleTrackId: trackId };
+      return { grantId: "grant-1", fileName: "本地字幕.srt", trackId };
+    },
+    async refreshStream() {
+      generation += 1;
+      state = { ...state, phase: "playing", failureKind: undefined };
+      return { ...buildOpened(), playerState: state };
+    },
+    async listExternalPlayers() {
+      return externalPlayers;
+    },
+    async launchExternal() {
+      return { launched: true };
+    },
+    subscribePlayerEvents(_key, listener) {
+      playerListeners.add(listener);
+      return () => playerListeners.delete(listener);
+    },
+    async setFullscreen({ fullscreen }) {
+      state = { ...state, fullscreen };
+      return { fullscreen };
+    },
+  };
+
+  return {
+    playbackPort,
+    playerPort,
+    initialOpened: buildOpened(),
+    initialPlayerState: state,
+    portrait,
+  };
+}

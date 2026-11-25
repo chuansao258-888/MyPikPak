@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import {
@@ -33,7 +33,7 @@ export function computeGroupSize(trackWidth: number, portrait: boolean): number 
   return Math.min(maxGroup, fitting);
 }
 
-export function Filmstrip({
+export const Filmstrip = memo(function Filmstrip({
   items,
   currentIndex,
   sessionId,
@@ -310,4 +310,4 @@ export function Filmstrip({
       ) : null}
     </section>
   );
-}
+});

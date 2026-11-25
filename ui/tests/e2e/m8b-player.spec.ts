@@ -1,0 +1,244 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const SHOTS_DIR = "C:/Users/guany/Desktop/MyPikPak/.local/m8b-ui-shots";
+
+function srgbToLuminance(r: number, g: number, b: number): number {
+  const linear = [r, g, b].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+}
+
+function parseRgb(color: string): [number, number, number] {
+  const m = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) throw new Error(`Cannot parse color: ${color}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function contrastRatio(fg: string, bg: string): number {
+  const l1 = srgbToLuminance(...parseRgb(fg));
+  const l2 = srgbToLuminance(...parseRgb(bg));
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+async function assertNoOverflowAndChromeInside(page: Page, width: number, height: number) {
+  const metrics = await page.evaluate(() => {
+    const d = document.documentElement;
+    const bodyStyle = getComputedStyle(document.body);
+    return {
+      scrollW: d.scrollWidth,
+      clientW: d.clientWidth,
+      scrollH: d.scrollHeight,
+      clientH: d.clientHeight,
+      bodyMargin: bodyStyle.margin,
+      videoCount: document.querySelectorAll("video").length,
+    };
+  });
+  expect(metrics.bodyMargin).toBe("0px");
+  expect(metrics.videoCount).toBe(0);
+  expect(metrics.scrollW).toBeLessThanOrEqual(metrics.clientW);
+  expect(metrics.scrollH).toBeLessThanOrEqual(metrics.clientH);
+
+  const surfaceBox = await page.getByTestId("player-native-surface").boundingBox();
+  expect(surfaceBox).toEqual({ x: 0, y: 0, width, height });
+
+  const criticalLocators = [
+    page.getByRole("button", { name: "关闭窗口" }),
+    page.getByTestId("player-current-time"),
+    page.getByTestId("player-duration-time"),
+    page.getByRole("button", { name: "播放设置" }),
+    page.getByRole("button", { name: "下一组" }),
+  ];
+  for (const loc of criticalLocators) {
+    const box = await loc.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height + 0.5);
+  }
+}
+
+test.beforeAll(() => {
+  fs.mkdirSync(SHOTS_DIR, { recursive: true });
+});
+
+test("landscape playing, viewport matrix (1320x860, 1100x700, 480x480), no video element, no console errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const viewports = [
+    [1320, 860, "player-landscape-playing.png"],
+    [1100, 700, "player-1100x700.png"],
+    [480, 480, "player-480x480.png"],
+  ] as const;
+
+  for (const [w, h, shotName] of viewports) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/viewer.html?scenario=player-landscape-playing");
+    await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
+    await expect(page.getByTestId("player-current-time")).toHaveText("0:03:18");
+    await expect(page.getByTestId("player-duration-time")).toHaveText("1:12:24");
+
+    const timeBox = await page.getByTestId("player-current-time").boundingBox();
+    expect(Math.round(timeBox!.width)).toBe(64);
+
+    const fg = await page.getByTestId("player-current-time").evaluate((el) => getComputedStyle(el).color);
+    expect(contrastRatio(fg, "rgb(20, 24, 32)")).toBeGreaterThanOrEqual(4.5);
+
+    await assertNoOverflowAndChromeInside(page, w, h);
+    await page.screenshot({ path: path.join(SHOTS_DIR, shotName) });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("portrait paused at 544x992", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 544, height: 992 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/viewer.html?scenario=player-portrait-paused");
+
+  await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
+  await expect(page.getByTestId("player-current-time")).toHaveText("0:00");
+  await expect(page.getByTestId("player-duration-time")).toHaveText("4:05");
+  await assertNoOverflowAndChromeInside(page, 544, 992);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-portrait-paused.png") });
+  expect(errors).toEqual([]);
+});
+
+test("menus, anchored popovers, tabs, fullscreen, keyboard path, and focus order", async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // Resume notice
+  await page.goto("/viewer.html?scenario=player-resume");
+  await expect(page.getByText("已从 0:03:18 继续播放")).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-resume.png") });
+
+  // Quality menu anchored above quality button
+  await page.goto("/viewer.html?scenario=player-quality");
+  const qualityBtn = page.getByRole("button", { name: /画质/ });
+  await qualityBtn.click();
+  const qualityMenu = page.getByRole("menu", { name: "清晰度" });
+  await expect(qualityMenu).toBeVisible();
+  await expect(page.getByRole("menuitemradio", { name: "原画" })).toBeDisabled();
+  const qBtnBox = await qualityBtn.boundingBox();
+  const qMenuBox = await qualityMenu.boundingBox();
+  expect(Math.abs((qMenuBox!.x + qMenuBox!.width / 2) - (qBtnBox!.x + qBtnBox!.width / 2))).toBeLessThan(24);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-quality.png") });
+  await page.keyboard.press("Escape");
+  await expect(qualityBtn).toBeFocused();
+
+  // Rate menu
+  await page.goto("/viewer.html?scenario=player-rate");
+  const rateBtn = page.getByRole("button", { name: /倍速/ });
+  await rateBtn.click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-rate.png") });
+  await page.getByRole("menuitemradio", { name: "1.5×" }).click();
+  await expect(rateBtn).toHaveText("1.5×");
+  await expect(rateBtn).toBeFocused();
+
+  // Subtitle & Sound tabs (only 2 tabs, full-width volume slider)
+  await page.goto("/viewer.html?scenario=player-subtitle-tab");
+  await page.getByRole("button", { name: "字幕" }).click();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-subtitle-tab.png") });
+
+  await page.goto("/viewer.html?scenario=player-sound-tab");
+  await page.getByRole("button", { name: "播放设置" }).click();
+  await expect(page.getByRole("radiogroup", { name: "音轨" })).toBeVisible();
+  const volSlider = page.getByRole("slider", { name: "音量" });
+  const volBox = await volSlider.boundingBox();
+  expect(volBox!.width).toBeGreaterThan(240);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-sound-tab.png") });
+  await page.keyboard.press("Escape");
+
+  // Fullscreen toggle + Esc order + focus return
+  const fsBtn = page.getByRole("button", { name: "全屏" });
+  await fsBtn.click();
+  const exitFsBtn = page.getByRole("button", { name: "退出全屏" });
+  await expect(exitFsBtn).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-fullscreen.png") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "全屏" })).toBeFocused();
+
+  // Keyboard path & focus order
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("player-current-time")).toHaveText("0:03:23");
+  await page.keyboard.press("k");
+  await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
+  await page.keyboard.press("Tab");
+  const focusedTag = await page.evaluate(() => document.activeElement?.tagName);
+  expect(focusedTag).toBe("BUTTON");
+});
+
+test("failure cards (194, 195, 197, 198) and external confirm (234)", async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  await page.goto("/viewer.html?scenario=player-link-expired");
+  await expect(page.getByText("播放链接已失效")).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-link-expired.png") });
+
+  await page.goto("/viewer.html?scenario=player-reconnecting");
+  await expect(page.getByText("正在重新连接…")).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-reconnecting.png") });
+
+  await page.goto("/viewer.html?scenario=player-quality-fallback");
+  await page.getByRole("button", { name: /画质/ }).click();
+  await page.getByRole("menuitemradio", { name: "原画" }).click();
+  await expect(page.getByText("画质切换未成功")).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-quality-fallback.png") });
+
+  await page.goto("/viewer.html?scenario=player-subtitle-failed");
+  await page.getByRole("button", { name: "字幕" }).click();
+  await page.getByRole("button", { name: "选择本地字幕" }).click();
+  await expect(page.getByText("无法读取所选字幕")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "播放设置" })).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-subtitle-failed.png") });
+
+  await page.goto("/viewer.html?scenario=player-external-confirm");
+  await page.getByRole("button", { name: "外部播放器" }).click();
+  await expect(page.getByRole("dialog", { name: "使用外部播放器" })).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-external-confirm.png") });
+});
+
+test("auto hide with fake timers hides all chrome to opacity 0 without resizing video", async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/viewer.html?scenario=player-controls-hidden");
+
+  const root = page.getByRole("main", { name: "视频播放器" });
+  const surface = page.getByTestId("player-native-surface");
+  const beforeBox = await surface.boundingBox();
+  expect(beforeBox).toEqual({ x: 0, y: 0, width: 1320, height: 860 });
+
+  await page.clock.runFor(2550);
+  await expect(root).toHaveClass(/mp-player-root--controls-hidden/);
+  await expect(root).toHaveCSS("cursor", "none");
+
+  await expect(page.locator(".mp-player-topbar")).toHaveCSS("opacity", "0");
+  await expect(page.locator(".mp-player-bottom-bar")).toHaveCSS("opacity", "0");
+  await expect(page.locator(".mp-player-filmstrip-wrap")).toHaveCSS("opacity", "0");
+  await expect(page.locator(".mp-viewer-side-nav--prev")).toHaveCSS("opacity", "0");
+  await expect(page.locator(".mp-viewer-side-nav--next")).toHaveCSS("opacity", "0");
+
+  const afterBox = await surface.boundingBox();
+  expect(afterBox).toEqual(beforeBox);
+
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-controls-hidden.png") });
+
+  await page.mouse.move(400, 400);
+  await expect(root).not.toHaveClass(/mp-player-root--controls-hidden/);
+  await expect(page.locator(".mp-player-bottom-bar")).toHaveCSS("opacity", "1");
+});

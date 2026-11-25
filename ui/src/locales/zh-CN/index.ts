@@ -14,6 +14,7 @@ import { files } from "./files";
 import { history } from "./history";
 import { login } from "./login";
 import { logout } from "./logout";
+import { player } from "./player";
 import { search } from "./search";
 import { settings } from "./settings";
 import { shell } from "./shell";
@@ -43,6 +44,7 @@ export const zhCN = {
   trash,
   transfers,
   errors,
+  player,
   viewer,
   window,
 } as const;
