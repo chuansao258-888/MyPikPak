@@ -75,24 +75,39 @@ mod tests {
 
     #[test]
     fn gates_each_operation_independently() {
-        let id = "drive.list.children";
-        let confirmed = CATALOG.replacen("\"status\": \"NOT_RUN\"", "\"status\": \"CONFIRMED\"", 1);
+        // Self-contained catalog: the gating LOGIC is tested independently of
+        // which operations the shipping catalog has confirmed, so enabling a
+        // new operation after live verification never breaks this test.
+        let catalog = r#"{
+            "schemaVersion": 1,
+            "operations": [
+                {"operationId":"auth.session.login","capabilityFamily":"PK-AUTH","surface":"HTTP","evidenceLevel":"LIVE_REPRODUCED","status":"CONFIRMED","implementedInModule":"M1"},
+                {"operationId":"drive.list.children","capabilityFamily":"PK-DRIVE","surface":"HTTP","evidenceLevel":"LIVE_OBSERVED","status":"NOT_RUN","implementedInModule":"M2"},
+                {"operationId":"drive.item.get","capabilityFamily":"PK-DRIVE","surface":"HTTP","evidenceLevel":"SOURCE_CANDIDATE","status":"NOT_RUN","implementedInModule":"M2"},
+                {"operationId":"transfer.download.enqueue","capabilityFamily":"PK-DOWN","surface":"HTTP","evidenceLevel":"SOURCE_CANDIDATE","status":"NOT_RUN","implementedInModule":"M3"}
+            ]
+        }"#;
         let service = CapabilityService::new(
-            &confirmed,
+            catalog,
             &[
                 ("auth.session.login", AdapterKind::Real),
-                (id, AdapterKind::Fake),
+                ("drive.list.children", AdapterKind::Fake),
                 ("drive.item.get", AdapterKind::Real),
                 ("unknown", AdapterKind::Fake),
             ],
         )
         .unwrap();
+        // Real adapter + CONFIRMED → enabled.
         assert_eq!(service.require_enabled("auth.session.login"), Ok(()));
-        assert_eq!(service.require_enabled(id), Ok(()));
+        // Fake adapter → enabled regardless of NOT_RUN status.
+        assert_eq!(service.require_enabled("drive.list.children"), Ok(()));
+        // Real adapter but NOT_RUN, and unwired/unknown → disabled, zero calls.
         for disabled in ["drive.item.get", "transfer.download.enqueue", "unknown"] {
             let mut calls = 0;
             assert_eq!(
-                service.require_enabled(disabled).map(|()| calls += 1),
+                service
+                    .require_enabled(disabled)
+                    .map(|()| calls += 1),
                 Err(DomainError::UnsupportedCapability)
             );
             assert_eq!(calls, 0);

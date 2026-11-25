@@ -12,9 +12,9 @@
     {
       "operationId": "account.summary.get",
       "capabilityFamily": "PK-ACCOUNT",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M7"
     },
     {
@@ -28,9 +28,9 @@
     {
       "operationId": "drive.item.get",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M2"
     },
     {

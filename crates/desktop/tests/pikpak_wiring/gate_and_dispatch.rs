@@ -19,7 +19,7 @@ use crate::kit::{
 };
 
 #[test]
-fn real_adapters_with_the_current_catalog_enable_only_the_p02_operations() {
+fn real_adapters_with_the_current_catalog_enable_exactly_the_confirmed_wired_operations() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -34,7 +34,27 @@ fn real_adapters_with_the_current_catalog_enable_only_the_p02_operations() {
             .filter(|op| op.enabled)
             .map(|op| op.operation_id.0.as_str())
             .collect();
-        assert_eq!(enabled, ["auth.session.login", "drive.list.children"]);
+        // The enabled set is derived from the shipped catalog: every CONFIRMED
+        // row whose adapter is wired in the real build. Flipping a new operation
+        // to CONFIRMED (after live verification) needs no edit here.
+        let catalog: serde_json::Value = serde_json::from_str(CATALOG).unwrap();
+        let expected: Vec<String> = catalog["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|op| {
+                (
+                    op["operationId"].as_str().unwrap().to_owned(),
+                    op["status"].as_str().unwrap() == "CONFIRMED",
+                )
+            })
+            .filter(|(id, confirmed)| *confirmed && !UNWIRED_OPERATIONS.contains(&id.as_str()))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(
+            enabled, expected,
+            "enabled set must equal CONFIRMED wired operations"
+        );
     });
 }
 
