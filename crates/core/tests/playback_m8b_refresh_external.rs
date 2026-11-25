@@ -155,6 +155,7 @@ async fn grant_never_in_debug_dto_or_errors() {
         text: "secret-subtitle-body".into(),
     };
     let start = mypikpak_core::playback::MediaStart {
+        account: "secret-account".into(),
         grant: grant.clone(),
         variant_id: "original".into(),
         position_ms: 0,

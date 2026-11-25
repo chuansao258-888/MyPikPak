@@ -65,6 +65,7 @@ pub struct AppState {
     pub media_handles: Arc<MediaHandleRegistry>,
     pub feedback_hub: Arc<WorkspaceFeedbackHub>,
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
+    pub mpv_controller: Option<Arc<crate::platform::mpv::MpvController>>,
     pub viewer_window_seq: AtomicU64,
 }
 

@@ -66,6 +66,21 @@ export function ViewerBootstrapShell({
     };
   }, [bootstrap]);
 
+  const isMediaPlayer =
+    state.status === "ready" &&
+    (() => {
+      const cat = state.opened.film.items[state.opened.film.currentIndex]?.category;
+      return cat === "video" || cat === "audio";
+    })();
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.toggle("mp-player-transparent", isMediaPlayer);
+    return () => {
+      document.documentElement.classList.remove("mp-player-transparent");
+    };
+  }, [isMediaPlayer]);
+
   if (state.status === "loading") {
     return (
       <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
@@ -102,9 +117,6 @@ export function ViewerBootstrapShell({
       </main>
     );
   }
-
-  const currentItem = state.opened.film.items[state.opened.film.currentIndex];
-  const isMediaPlayer = currentItem?.category === "video" || currentItem?.category === "audio";
 
   if (isMediaPlayer) {
     return (

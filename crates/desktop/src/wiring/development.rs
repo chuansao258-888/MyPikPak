@@ -211,7 +211,45 @@ pub(super) fn development_state<R: Runtime>(
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
-    let playback_assembly = if scenario.starts_with("playback-") {
+    #[cfg(debug_assertions)]
+    let fake_media_file = std::env::var_os("MYPIKPAK_FAKE_MEDIA_FILE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.to_string_lossy().into_owned());
+    #[cfg(not(debug_assertions))]
+    let fake_media_file: Option<String> = None;
+
+    let playback_assembly = if let Some(media_file) = fake_media_file {
+        struct FakeGrantResolverAdapter(mypikpak_provider_fake::playback::FakeMediaResolver);
+        impl crate::platform::mpv::GrantResolver for FakeGrantResolverAdapter {
+            fn resolve(
+                &self,
+                account: &str,
+                grant: &mypikpak_domain::playback::StreamGrant,
+            ) -> Result<crate::platform::mpv::SecretText, DomainError> {
+                let path = self.0.resolve(account, grant)?;
+                Ok(crate::platform::mpv::SecretText::new(path))
+            }
+        }
+        let fake_playback = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let resolver = Arc::new(FakeGrantResolverAdapter(
+            mypikpak_provider_fake::playback::FakeMediaResolver::new(media_file),
+        ));
+        super::playback::PlaybackAssembly {
+            remote: Some(fake_playback.clone()),
+            film_source: Some(fake_playback.clone()),
+            controller: None,
+            media_content: Some(fake_playback.clone()),
+            history_store,
+            opener: Some(fake_playback.clone()),
+            host_sink: None,
+            viewer_windows: Some(viewer_windows),
+            subtitle_picker: Some(fake_playback.clone()),
+            external_launcher: Some(fake_playback),
+            grant_resolver: Some(resolver),
+            allow_file_in_debug: true,
+        }
+    } else if scenario.starts_with("playback-") {
         let playback_scenario = match scenario.as_str() {
             "playback-image-fail" => PlaybackScenario::ImageLoadFailOnce,
             "playback-single-item" => PlaybackScenario::ImageSingleItem,
@@ -231,6 +269,8 @@ pub(super) fn development_state<R: Runtime>(
             viewer_windows: Some(viewer_windows),
             subtitle_picker: Some(fake_playback.clone()),
             external_launcher: Some(fake_playback),
+            grant_resolver: None,
+            allow_file_in_debug: false,
         }
     } else {
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))

@@ -9,7 +9,9 @@ use mypikpak_domain::{
 };
 
 use super::{
-    MediaStart, OpenedPlayback, PlaybackService, film,
+    MediaStart, OpenedPlayback, PlaybackService,
+    events::PendingKeyGuard,
+    film,
     open::select_initial_variant,
     service::{is_blocked_phase, uses_controller},
     session::{DomainErrorKind, SessionRecord},
@@ -204,6 +206,7 @@ impl PlaybackService {
                 return Err(DomainError::StaleSession);
             }
             Some(MediaStart {
+                account: account.to_owned(),
                 grant,
                 variant_id: variant_id.clone(),
                 position_ms: resume_from_ms.unwrap_or(0),
@@ -218,6 +221,7 @@ impl PlaybackService {
             None
         };
         let new_key = record.key_with(key.generation + 1);
+        let guard = PendingKeyGuard::new(record, new_key.clone());
         self.start_controller(next_entry.category, &new_key, media_start)
             .await?;
         if let Err(kind) = self.still_owned(record) {
@@ -235,19 +239,24 @@ impl PlaybackService {
         let _ = self
             .history
             .begin_session(new_key.clone(), account, &next_entry.entry_id.0);
-        record.apply_step(
-            &new_key,
-            stepped,
-            &descriptor,
-            selected_variant,
-            resume_from_ms,
-        );
         let _ = self.history.record_open(
             &new_key,
             &next_entry,
             resume_from_ms.unwrap_or(0),
             descriptor.duration_ms,
         );
+        guard.disarm();
+        self.commit_and_drain_pending(record, &new_key, true, |core| {
+            SessionRecord::apply_step_locked(
+                core,
+                &new_key,
+                stepped,
+                &descriptor,
+                selected_variant,
+                resume_from_ms,
+            );
+        })
+        .await;
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(record)

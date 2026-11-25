@@ -22,7 +22,7 @@ pub use media_handles::{
 };
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
-pub use playback::{PlaybackAssembly, WorkspaceFeedbackHub};
+pub use playback::{PlaybackAssembly, WorkspaceFeedbackHub, run_event_pump};
 pub use settings::{
     SettingsAssembly, UnavailablePreferenceStore, is_valid_wallpaper_token, wallpaper_preview_url,
 };

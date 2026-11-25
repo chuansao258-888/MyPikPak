@@ -1,0 +1,427 @@
+//! `MediaSessionController` trait implementation for `MpvController` (M8-R79..R90).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use mypikpak_core::playback::{MediaSessionController, MediaStart, PinFuture, SubtitleSource};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{PlaybackRate, SessionKey, TrackKind},
+};
+
+use super::controller::{MAX_RELEASED_KEYS, MpvController};
+use super::events::EventTrackState;
+use super::player::Player;
+use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
+use super::swap::{
+    COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
+    start_and_wait_sync, switch_candidate_sync,
+};
+
+impl MediaSessionController for MpvController {
+    fn start<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        start: MediaStart,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            {
+                let guard = self.sessions.lock().unwrap();
+                if guard.contains_key(&(key.window_label.0.clone(), key.generation)) {
+                    return Err(DomainError::StaleSession);
+                }
+            }
+            {
+                let rel = self.released_keys.lock().unwrap();
+                let k = (
+                    key.playback_id.0.clone(),
+                    key.window_label.0.clone(),
+                    key.generation,
+                );
+                if rel.contains(&k) {
+                    return Err(DomainError::StaleSession);
+                }
+            }
+            let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
+            let Some(wid) = (self.wid_lookup)(&key.window_label.0) else {
+                self.sessions.lock().unwrap().insert(
+                    (key.window_label.0.clone(), key.generation),
+                    SessionSlot {
+                        player: None,
+                        forward_enabled: Arc::new(AtomicBool::new(false)),
+                        track_state: Arc::new(Mutex::new(EventTrackState::default())),
+                        pending: Some((key.clone(), start, resolved_url)),
+                        temp_subtitles: Vec::new(),
+                        released: false,
+                        timer_handle: None,
+                        silence_active: true,
+                        silence_lock: Arc::new(Mutex::new(())),
+                    },
+                );
+                return Ok(());
+            };
+
+            let has_older =
+                self.sessions.lock().unwrap().iter().any(|((w, g), s)| {
+                    w == &key.window_label.0 && *g != key.generation && !s.released
+                });
+            let (api, allow_file, ao_null, sink, k2, obs) = (
+                self.api.clone(),
+                self.allow_file_in_debug,
+                self.ao_null,
+                self.event_sink.clone(),
+                key.clone(),
+                self.pause_observer(),
+            );
+            let start_c = start.clone();
+            let (player, fwd, track_state, mut temp_subs, _) =
+                tokio::task::spawn_blocking(move || {
+                    start_and_wait_sync(
+                        api,
+                        allow_file,
+                        ao_null,
+                        sink,
+                        &k2,
+                        wid,
+                        &start_c,
+                        &resolved_url,
+                        has_older,
+                        obs,
+                    )
+                })
+                .await
+                .map_err(|_| DomainError::DriveNotFound)??;
+
+            if has_older {
+                let older: Vec<(Arc<Player>, Arc<AtomicBool>)> = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|((w, g), s)| {
+                        w == &key.window_label.0 && *g != key.generation && !s.released
+                    })
+                    .filter_map(|(_, s)| {
+                        s.player
+                            .as_ref()
+                            .map(|p| (p.clone(), s.forward_enabled.clone()))
+                    })
+                    .collect();
+                let (p_swap, fwd_swap, ts_swap, sink_swap, k_swap) = (
+                    player.clone(),
+                    fwd.clone(),
+                    track_state.clone(),
+                    self.event_sink.clone(),
+                    key.clone(),
+                );
+                tokio::task::spawn_blocking(move || {
+                    handoff_older_sync(
+                        older,
+                        &sink_swap,
+                        &k_swap,
+                        &p_swap,
+                        &fwd_swap,
+                        &ts_swap,
+                        start.muted,
+                        start.paused,
+                    );
+                })
+                .await
+                .map_err(|_| DomainError::DriveNotFound)?;
+            }
+
+            let stale = {
+                let mut guard = self.sessions.lock().unwrap();
+                if guard
+                    .get(&(key.window_label.0.clone(), key.generation))
+                    .is_some_and(|s| s.released)
+                {
+                    true
+                } else {
+                    guard.insert(
+                        (key.window_label.0.clone(), key.generation),
+                        SessionSlot {
+                            player: Some(player.clone()),
+                            forward_enabled: fwd,
+                            track_state,
+                            pending: None,
+                            temp_subtitles: std::mem::take(&mut temp_subs),
+                            released: false,
+                            timer_handle: None,
+                            silence_active: true,
+                            silence_lock: Arc::new(Mutex::new(())),
+                        },
+                    );
+                    false
+                }
+            };
+            if stale {
+                Self::discard_player(player, temp_subs).await;
+                return Err(DomainError::StaleSession);
+            }
+            if start.paused
+                && let Ok(rt) = tokio::runtime::Handle::try_current()
+            {
+                Self::sync_pause_slot(
+                    &self.sessions,
+                    &self.clock,
+                    &self.active_timers,
+                    &rt,
+                    &key,
+                    true,
+                );
+            }
+            Ok(())
+        })
+    }
+
+    fn play<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, reenable, slock) = {
+                let mut guard = self.sessions.lock().unwrap();
+                let slot = guard
+                    .get_mut(&(key.window_label.0.clone(), key.generation))
+                    .filter(|s| !s.released)
+                    .ok_or(DomainError::StaleSession)?;
+                slot.timer_handle = None;
+                let reenable = !slot.silence_active;
+                slot.silence_active = true;
+                (
+                    slot.player.clone().ok_or(DomainError::InvalidInput)?,
+                    reenable,
+                    slot.silence_lock.clone(),
+                )
+            };
+            let sessions = self.sessions.clone();
+            let map_key = (key.window_label.0.clone(), key.generation);
+            tokio::task::spawn_blocking(move || {
+                if reenable {
+                    let _guard = slock.lock().unwrap();
+                    let still_active = sessions
+                        .lock()
+                        .unwrap()
+                        .get(&map_key)
+                        .is_some_and(|sl| !sl.released && sl.silence_active);
+                    if still_active {
+                        set_audio_silence(&player, true);
+                    }
+                }
+                player
+                    .set_property_string("pause", "no")
+                    .map_err(map_cmd_err)
+            })
+            .await
+            .map_err(|_| DomainError::DriveNotFound)?
+        })
+    }
+
+    fn pause<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
+        self.set_prop(key, "pause", "yes".into())
+    }
+
+    fn seek<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        position_ms: u64,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            tokio::task::spawn_blocking(move || player.seek_exact(position_ms, COMMAND_TIMEOUT))
+                .await
+                .map_err(|_| DomainError::DriveNotFound)?
+                .map_err(map_cmd_err)
+        })
+    }
+
+    fn set_rate<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        rate: PlaybackRate,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        self.set_prop(
+            key,
+            "speed",
+            format!("{:.2}", rate.millis() as f64 / 1000.0),
+        )
+    }
+
+    fn set_volume<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        volume: u8,
+        muted: bool,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            tokio::task::spawn_blocking(move || {
+                player
+                    .set_property_string("volume", &volume.min(100).to_string())
+                    .map_err(map_cmd_err)?;
+                player
+                    .set_property_string("mute", if muted { "yes" } else { "no" })
+                    .map_err(map_cmd_err)
+            })
+            .await
+            .map_err(|_| DomainError::DriveNotFound)?
+        })
+    }
+
+    fn select_track<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        kind: TrackKind,
+        track_id: Option<&'a str>,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let prop = match kind {
+            TrackKind::Audio => "aid",
+            TrackKind::Subtitle => "sid",
+        };
+        self.set_prop(key, prop, track_id.unwrap_or("no").to_owned())
+    }
+
+    fn load_subtitle<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        source: SubtitleSource,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            let path = write_private_subtitle_file(&source)?;
+            let path_str = path.to_string_lossy().into_owned();
+            let res = tokio::task::spawn_blocking(move || {
+                player.command_async(&["sub-add", &path_str, "select"], COMMAND_TIMEOUT)
+            })
+            .await
+            .map_err(|_| DomainError::SubtitleUnavailable)?;
+            if res.is_err() {
+                let _ = std::fs::remove_file(&path);
+                return Err(DomainError::SubtitleUnavailable);
+            }
+            let mut guard = self.sessions.lock().unwrap();
+            if let Some(slot) = guard.get_mut(&(key.window_label.0.clone(), key.generation))
+                && !slot.released
+            {
+                slot.temp_subtitles.push(path);
+            } else {
+                let _ = std::fs::remove_file(&path);
+            }
+            Ok(())
+        })
+    }
+
+    fn switch_variant<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        start: MediaStart,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (old_player, old_fwd, old_ts) = self.live_player(&key)?;
+            let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
+            let wid = (self.wid_lookup)(&key.window_label.0).ok_or(DomainError::InvalidInput)?;
+            let (api, allow_file, ao_null, sink, k2, obs) = (
+                self.api.clone(),
+                self.allow_file_in_debug,
+                self.ao_null,
+                self.event_sink.clone(),
+                key.clone(),
+                self.pause_observer(),
+            );
+            let start_paused = start.paused;
+            let (cand, cand_fwd, cand_ts, mut new_subs, _) =
+                tokio::task::spawn_blocking(move || {
+                    switch_candidate_sync(
+                        api,
+                        allow_file,
+                        ao_null,
+                        sink,
+                        &k2,
+                        wid,
+                        &start,
+                        &resolved_url,
+                        &old_player,
+                        &old_fwd,
+                        &old_ts,
+                        obs,
+                    )
+                })
+                .await
+                .map_err(|_| DomainError::NetworkFailed)??;
+
+            let swap_res: Result<Option<Arc<Player>>, DomainError> = {
+                let mut guard = self.sessions.lock().unwrap();
+                match guard.get_mut(&(key.window_label.0.clone(), key.generation)) {
+                    Some(slot) if !slot.released => {
+                        slot.timer_handle = None;
+                        slot.silence_active = true;
+                        slot.forward_enabled = cand_fwd;
+                        slot.track_state = cand_ts;
+                        slot.temp_subtitles.append(&mut new_subs);
+                        Ok(slot.player.replace(cand.clone()))
+                    }
+                    _ => Err(DomainError::StaleSession),
+                }
+            };
+            let prev = match swap_res {
+                Ok(prev) => prev,
+                Err(err) => {
+                    Self::discard_player(cand, new_subs).await;
+                    return Err(err);
+                }
+            };
+            if let Some(old) = prev {
+                let _ = tokio::task::spawn_blocking(move || old.close()).await;
+            }
+            if start_paused && let Ok(rt) = tokio::runtime::Handle::try_current() {
+                Self::sync_pause_slot(
+                    &self.sessions,
+                    &self.clock,
+                    &self.active_timers,
+                    &rt,
+                    &key,
+                    true,
+                );
+            }
+            Ok(())
+        })
+    }
+
+    fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, mut subs) = {
+                let mut guard = self.sessions.lock().unwrap();
+                let Some(mut slot) = guard.remove(&(key.window_label.0.clone(), key.generation))
+                else {
+                    return Ok(());
+                };
+                slot.timer_handle = None;
+                slot.released = true;
+                slot.forward_enabled.store(false, Ordering::SeqCst);
+                slot.pending = None;
+                (slot.player.take(), std::mem::take(&mut slot.temp_subtitles))
+            };
+            {
+                let mut rel = self.released_keys.lock().unwrap();
+                if rel.len() >= MAX_RELEASED_KEYS {
+                    rel.pop_front();
+                }
+                rel.push_back((
+                    key.playback_id.0.clone(),
+                    key.window_label.0.clone(),
+                    key.generation,
+                ));
+            }
+            if let Some(player) = player {
+                let _ = tokio::task::spawn_blocking(move || player.close()).await;
+            }
+            cleanup_temp_files(&mut subs);
+            Ok(())
+        })
+    }
+}

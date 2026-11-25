@@ -85,6 +85,7 @@ impl PlaybackService {
         let media_start = if let Some(ref variant_id) = selected_variant {
             let grant = self.remote.refresh(&account, &entry_id, variant_id).await?;
             Some(MediaStart {
+                account: account.clone(),
                 grant,
                 variant_id: variant_id.clone(),
                 position_ms: resume_from_ms.unwrap_or(0),
@@ -214,6 +215,8 @@ impl PlaybackService {
                 last_tick_emit_ms: None,
                 subtitle_grants: VecDeque::new(),
                 subscriber: None,
+                pending_key: None,
+                pending_events: Vec::new(),
             }),
         });
         let key = record.key();

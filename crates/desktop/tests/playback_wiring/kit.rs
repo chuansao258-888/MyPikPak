@@ -25,6 +25,7 @@ pub use crate::ipc_common::*;
 #[derive(Default)]
 pub struct RecordingViewerWindows {
     pub created: Mutex<HashMap<String, String>>,
+    pub created_transparent: Mutex<HashMap<String, bool>>,
     pub closed: Mutex<Vec<String>>,
     pub resizes: Mutex<Vec<(String, (f64, f64))>>,
     pub fullscreen_calls: Mutex<Vec<(String, bool)>>,
@@ -44,7 +45,7 @@ impl RecordingViewerWindows {
 }
 
 impl ViewerWindows for RecordingViewerWindows {
-    fn create(&self, label: &str, title: &str) -> Result<(), IpcError> {
+    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError> {
         if self.fail_next.swap(false, Ordering::AcqRel) {
             return Err(IpcError::window_failed());
         }
@@ -52,6 +53,10 @@ impl ViewerWindows for RecordingViewerWindows {
             .lock()
             .unwrap()
             .insert(label.to_owned(), title.to_owned());
+        self.created_transparent
+            .lock()
+            .unwrap()
+            .insert(label.to_owned(), transparent);
         Ok(())
     }
 
@@ -142,6 +147,8 @@ pub async fn build_playback_app_with_media(
             viewer_windows: Some(viewer_windows.clone()),
             subtitle_picker: Some(fake_pb.clone()),
             external_launcher: Some(fake_pb.clone()),
+            grant_resolver: None,
+            allow_file_in_debug: false,
         },
     )
     .unwrap();

@@ -73,8 +73,11 @@ pub fn compute_fit_logical_size(input: WindowFitInput) -> Option<(f64, f64)> {
 }
 
 pub trait ViewerWindows: Send + Sync {
-    fn create(&self, label: &str, title: &str) -> Result<(), IpcError>;
+    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError>;
     fn exists(&self, label: &str) -> bool;
+    fn hwnd(&self, _label: &str) -> Option<u64> {
+        None
+    }
     fn close(&self, label: &str);
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
     fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError>;
@@ -92,7 +95,7 @@ impl<R: Runtime> TauriViewerWindows<R> {
 }
 
 impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
-    fn create(&self, label: &str, title: &str) -> Result<(), IpcError> {
+    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError> {
         access::require_viewer_window(label)?;
         if let Some(existing) = self.app.get_webview_window(label) {
             let _ = existing.set_title(title);
@@ -104,6 +107,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
             .title(title)
             .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
+            .transparent(transparent)
             .build()
             .map(|_| ())
             .map_err(|_| IpcError::window_failed())
@@ -111,6 +115,21 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
 
     fn exists(&self, label: &str) -> bool {
         self.app.get_webview_window(label).is_some()
+    }
+
+    fn hwnd(&self, label: &str) -> Option<u64> {
+        #[cfg(windows)]
+        {
+            self.app
+                .get_webview_window(label)
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| h.0 as u64)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = label;
+            None
+        }
     }
 
     fn close(&self, label: &str) {
@@ -176,7 +195,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
 pub struct DisabledViewerWindows;
 
 impl ViewerWindows for DisabledViewerWindows {
-    fn create(&self, _label: &str, _title: &str) -> Result<(), IpcError> {
+    fn create(&self, _label: &str, _title: &str, _transparent: bool) -> Result<(), IpcError> {
         Err(IpcError::window_failed())
     }
 
@@ -200,6 +219,26 @@ impl ViewerWindows for DisabledViewerWindows {
 pub fn allocate_viewer_label(counter: &AtomicU64) -> String {
     let id = counter.fetch_add(1, Ordering::Relaxed) + 1;
     format!("viewer-{id:x}")
+}
+
+pub fn on_window_close_requested<R: Runtime>(
+    window: &tauri::Window<R>,
+    api: &tauri::CloseRequestApi,
+) {
+    let label = window.label().to_owned();
+    if !access::is_valid_viewer_label(&label) {
+        return;
+    }
+    // M8-R83: release_once -> event thread join -> destroy window.
+    api.prevent_close();
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        state.playback.close_window(&label).await;
+        state.media_handles.remove_window(&label);
+        state.streams.remove_window(&label);
+        state.viewer_windows.close(&label);
+    });
 }
 
 pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {

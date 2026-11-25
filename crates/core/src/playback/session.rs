@@ -26,6 +26,8 @@ pub(super) struct SessionCore {
     pub(super) last_tick_emit_ms: Option<i64>,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
+    pub(super) pending_key: Option<SessionKey>,
+    pub(super) pending_events: Vec<PlaybackEvent>,
 }
 
 pub(super) struct SessionRecord {
@@ -85,6 +87,23 @@ impl SessionRecord {
         self.core.lock().unwrap().state.phase = phase;
     }
 
+    pub(super) fn set_pending_key(&self, key: SessionKey) {
+        self.core.lock().unwrap().pending_key = Some(key);
+    }
+
+    pub(super) fn take_pending_events(&self) -> Vec<PlaybackEvent> {
+        let mut core = self.core.lock().unwrap();
+        core.pending_key = None;
+        std::mem::take(&mut core.pending_events)
+    }
+
+    pub(super) fn apply_reconnect_locked(core: &mut SessionCore, generation: u64) {
+        core.generation = generation;
+        core.subtitle_grants.clear();
+        core.last_tick_emit_ms = None;
+        core.state.phase = PlaybackPhase::Playing;
+    }
+
     pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool {
         let mut core = self.core.lock().unwrap();
         if core.state.phase == PlaybackPhase::Buffering {
@@ -109,13 +128,6 @@ impl SessionRecord {
 
     pub(super) fn set_position(&self, position_ms: u64) {
         self.core.lock().unwrap().state.position_ms = position_ms;
-    }
-
-    pub(super) fn set_generation(&self, generation: u64) {
-        let mut core = self.core.lock().unwrap();
-        core.generation = generation;
-        core.subtitle_grants.clear();
-        core.last_tick_emit_ms = None;
     }
 
     pub(super) fn set_rate(&self, rate: PlaybackRate) {
@@ -183,17 +195,14 @@ impl SessionRecord {
         self.core.lock().unwrap().resume_from_ms
     }
 
-    /// M8-R19/M8-R56 step commit: same window, next generation, new entry centered.
-    /// Preserves rate, volume, and muted; reselects variant and clears old tracks/grants.
-    pub(super) fn apply_step(
-        &self,
+    pub(super) fn apply_step_locked(
+        core: &mut SessionCore,
         new_key: &SessionKey,
         film: FilmQueue,
         descriptor: &crate::playback::ports::MediaDescriptor,
         variant_id: Option<String>,
         resume_from_ms: Option<u64>,
     ) {
-        let mut core = self.core.lock().unwrap();
         let rate = core.state.rate;
         let volume = core.state.volume;
         let muted = core.state.muted;
