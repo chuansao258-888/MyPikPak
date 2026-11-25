@@ -1,0 +1,319 @@
+//! External shares: SHR-10 resolve (validity from `share_status` only) and
+//! SHR-11 save (fresh first-page read for the in-memory `pass_code_token`).
+
+use std::collections::BTreeSet;
+
+use mypikpak_domain::{
+    drive::{BatchItemResult, EntryId, MutationOutcome},
+    error::DomainError,
+    share::{ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem},
+};
+use serde_json::json;
+
+use crate::ops::client::request;
+use crate::ops::task_wait::{TaskOutcome, wait_for_task};
+use crate::transport::{ApiTransport, Sleeper};
+use crate::wire::FileWire;
+use crate::wire::share::{
+    ShareStatusCode, decode_share_open, decode_share_restore, phrase_share_id,
+};
+
+use super::drive_read::PikPakDrive;
+
+/// SHR-10 files pages are read to exhaustion during resolve, bounded by
+/// this cap; a share still paginating after it is an invalid upstream
+/// listing. Save reads only the first page (PV3-05).
+pub const RESOLVE_PAGE_CAP: usize = 100;
+
+/// Share ids observed in `/s/<id>` links contain letters, digits, `-` and
+/// `_`; custom phrases use the same alphabet, so length is the only reliable
+/// first guess: >= 20 tries the share path first, everything else the phrase
+/// path (SHR-20). A missing answer on the first path falls back to the other
+/// path exactly once (PV3-01) — the split itself stays NOT_PROVEN.
+fn looks_like_share_id(code: &str) -> bool {
+    code.len() >= 20
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+struct OpenedShare {
+    status: ShareStatusCode,
+    title: Option<String>,
+    items: Vec<SharedFileItem>,
+    pass_code_token: Option<String>,
+}
+
+fn snapshot(opened: OpenedShare) -> ExternalShareSnapshot {
+    ExternalShareSnapshot {
+        title_label: opened.title.filter(|title| !title.is_empty()),
+        items: opened.items,
+    }
+}
+
+fn save_item(id: &str, name: String, outcome: MutationOutcome) -> BatchItemResult {
+    BatchItemResult {
+        entry_id: EntryId(id.to_owned()),
+        name,
+        outcome,
+        final_name: None,
+        code: (outcome != MutationOutcome::Succeeded).then(|| "ambiguous".to_owned()),
+        receipt: None,
+    }
+}
+
+impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
+    /// One SHR-10 page. Only the first page's `share_status` may decide
+    /// validity; a later page disagreeing or cycling its token is invalid.
+    async fn open_page(
+        &self,
+        share_id: &str,
+        passcode: Option<&str>,
+        cursor: Option<&str>,
+    ) -> Result<(OpenedShare, Option<String>), DomainError> {
+        let mut query = vec![
+            ("limit".to_owned(), "100".to_owned()),
+            ("thumbnail_size".to_owned(), "SIZE_LARGE".to_owned()),
+            ("share_id".to_owned(), share_id.to_owned()),
+        ];
+        if let Some(code) = passcode {
+            query.push(("pass_code".to_owned(), code.to_owned()));
+        }
+        if let Some(token) = cursor {
+            query.push(("page_token".to_owned(), token.to_owned()));
+        }
+        let response = self
+            .client
+            .read(request("GET", "/drive/v1/share", query, None))
+            .await?;
+        let page =
+            decode_share_open(&response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
+        let next = page.next_page_token.filter(|token| !token.is_empty());
+        if cursor.is_some_and(|cursor| next.as_deref() == Some(cursor)) {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        Ok((
+            OpenedShare {
+                status: page.share_status,
+                title: page.title,
+                items: shared_file_items(&page.files),
+                pass_code_token: page.pass_code_token.filter(|token| !token.is_empty()),
+            },
+            next,
+        ))
+    }
+
+    /// First page only (`walk = false`, save) or every file page up to the
+    /// named cap (`walk = true`, resolve).
+    async fn share_open(
+        &self,
+        share_id: &str,
+        passcode: Option<&str>,
+        walk: bool,
+    ) -> Result<OpenedShare, DomainError> {
+        let (mut opened, mut next) = self.open_page(share_id, passcode, None).await?;
+        if !walk {
+            return Ok(opened);
+        }
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut pages = 1;
+        while let Some(token) = next {
+            if pages >= RESOLVE_PAGE_CAP {
+                return Err(DomainError::DrivePaginationLimit);
+            }
+            if !seen.insert(token.clone()) {
+                return Err(DomainError::DriveInvalidResponse);
+            }
+            let (page, following) = self.open_page(share_id, passcode, Some(&token)).await?;
+            pages += 1;
+            if page.status != opened.status {
+                return Err(DomainError::DriveInvalidResponse);
+            }
+            opened.items.extend(page.items);
+            opened.pass_code_token = opened.pass_code_token.or(page.pass_code_token);
+            next = following;
+        }
+        Ok(opened)
+    }
+
+    /// `GET /phrase/v1/content/list?type=share&phrase=` (SHR-20): `Some(id)`
+    /// on a hit, `None` on `phrase_not_exists_in_share`; an unrecognised
+    /// positive shape is invalid, never guessed.
+    async fn phrase_lookup(&self, code: &str) -> Result<Option<String>, DomainError> {
+        let request = request(
+            "GET",
+            "/phrase/v1/content/list",
+            vec![
+                ("type".to_owned(), "share".to_owned()),
+                ("phrase".to_owned(), code.to_owned()),
+            ],
+            None,
+        );
+        match self.client.read(request).await {
+            // The positive shape is NOT_PROVEN: an answer that carries no
+            // share id is an unknown contract, not a missing share.
+            Ok(response) => phrase_share_id(&response.body)
+                .map(Some)
+                .ok_or(DomainError::DriveInvalidResponse),
+            // `phrase_not_exists_in_share` (4xx, mapped by wire/error).
+            Err(DomainError::DriveNotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// PV3-01: guess the path from the code shape, and on a missing answer
+    /// try the other path exactly once. `None` means both paths report the
+    /// code as missing.
+    async fn open_code(
+        &self,
+        code: &str,
+        passcode: Option<&str>,
+        walk: bool,
+    ) -> Result<Option<(String, OpenedShare)>, DomainError> {
+        if looks_like_share_id(code) {
+            let opened = self.share_open(code, passcode, walk).await?;
+            if opened.status != ShareStatusCode::NotFound {
+                return Ok(Some((code.to_owned(), opened)));
+            }
+            match self.phrase_lookup(code).await? {
+                Some(id) if id != code => self
+                    .share_open(&id, passcode, walk)
+                    .await
+                    .map(|opened| Some((id, opened))),
+                _ => Ok(None),
+            }
+        } else {
+            let share_id = match self.phrase_lookup(code).await? {
+                Some(id) => id,
+                None => code.to_owned(),
+            };
+            self.share_open(&share_id, passcode, walk)
+                .await
+                .map(|opened| Some((share_id, opened)))
+        }
+    }
+
+    pub(crate) async fn share_resolve(
+        &self,
+        code: &str,
+        passcode: Option<&str>,
+    ) -> Result<ResolveOutcome, DomainError> {
+        let Some((_, opened)) = self.open_code(code, passcode, true).await? else {
+            return Ok(ResolveOutcome::Unavailable {
+                reason: ExternalUnavailableReason::NotFound,
+            });
+        };
+        Ok(match opened.status {
+            ShareStatusCode::Ok => ResolveOutcome::Ok(snapshot(opened)),
+            // The restore quota is spent, but the content itself is still
+            // listed by SHR-10: closest existing outcome is Ok, and the
+            // save-side failure surfaces through the restore mapping.
+            ShareStatusCode::MaxRestoreCount => ResolveOutcome::Ok(snapshot(opened)),
+            ShareStatusCode::PassCodeEmpty => ResolveOutcome::PasscodeRequired,
+            ShareStatusCode::PassCodeError => return Err(DomainError::PasscodeInvalid),
+            ShareStatusCode::Expired => ResolveOutcome::Unavailable {
+                reason: ExternalUnavailableReason::Expired,
+            },
+            ShareStatusCode::Deleted => ResolveOutcome::Unavailable {
+                reason: ExternalUnavailableReason::Revoked,
+            },
+            // Auditing and sensitive blocks make the content unreachable
+            // for the visitor: nearest listed reason is NotFound (reported).
+            ShareStatusCode::NotFound
+            | ShareStatusCode::Auditing
+            | ShareStatusCode::SensitiveResource
+            | ShareStatusCode::SensitiveWord => ResolveOutcome::Unavailable {
+                reason: ExternalUnavailableReason::NotFound,
+            },
+        })
+    }
+
+    /// SHR-11: a fresh first-page read (status + `pass_code_token`, kept
+    /// only in this stack frame; PV3-05 — core resolved the listing just
+    /// before), then a single non-retried restore. The `restore_status`
+    /// values are not proven, so without a task id every item stays
+    /// `Unknown`; once a task id exists, PV-15 keeps every polling answer
+    /// non-definite.
+    pub(crate) async fn share_save(
+        &self,
+        code: &str,
+        passcode: Option<&str>,
+        ids: &[String],
+        target: Option<&EntryId>,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        let Some((share_id, opened)) = self.open_code(code, passcode, false).await? else {
+            return Err(DomainError::ShareNotFound);
+        };
+        let pass_code_token = match opened.status {
+            ShareStatusCode::Ok | ShareStatusCode::MaxRestoreCount => {
+                opened.pass_code_token.clone().unwrap_or_default()
+            }
+            ShareStatusCode::PassCodeEmpty => return Err(DomainError::PasscodeRequired),
+            ShareStatusCode::PassCodeError => return Err(DomainError::PasscodeInvalid),
+            _ => return Err(DomainError::ShareNotFound),
+        };
+        let names: Vec<(String, String)> = opened
+            .items
+            .iter()
+            .map(|item| (item.id.clone(), item.name.clone()))
+            .collect();
+        let body = json!({
+            "share_id": share_id,
+            "pass_code_token": pass_code_token,
+            "file_ids": ids,
+            "folder_id": target.map(|id| id.0.clone()).unwrap_or_default(),
+        });
+        let response = self
+            .client
+            .send_write(request(
+                "POST",
+                "/drive/v1/share/restore",
+                vec![],
+                Some(body),
+            ))
+            .await?;
+        let restore =
+            decode_share_restore(&response.body).map_err(|_| DomainError::MutationUnknown)?;
+        // PV-18: names are blank unless the first page already listed them.
+        let name_of = |id: &str| {
+            names
+                .iter()
+                .find(|(item_id, _)| item_id == id)
+                .map(|(_, name)| name.clone())
+                .unwrap_or_default()
+        };
+        let outcome = match restore.task_id() {
+            Some(task_id) => match wait_for_task(&self.client, task_id).await {
+                TaskOutcome::Completed => MutationOutcome::Succeeded,
+                TaskOutcome::Failed | TaskOutcome::TimedOut => MutationOutcome::Unknown,
+            },
+            None => MutationOutcome::Unknown,
+        };
+        Ok(ids
+            .iter()
+            .map(|id| save_item(id, name_of(id), outcome))
+            .collect())
+    }
+}
+
+/// Shared file rows are the DRV-01 family; the UI contract (`kind`) uses
+/// `folder` / `file`, not the `drive#folder` wire form.
+fn shared_file_items(files: &Option<Vec<FileWire>>) -> Vec<SharedFileItem> {
+    files
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|file| {
+            Some(SharedFileItem {
+                id: file.id.as_deref().filter(|id| !id.is_empty())?.to_owned(),
+                name: file.name.clone().unwrap_or_default(),
+                kind: if file.kind.as_deref() == Some("drive#folder") {
+                    "folder".to_owned()
+                } else {
+                    "file".to_owned()
+                },
+                size_bytes: file.size,
+            })
+        })
+        .collect()
+}

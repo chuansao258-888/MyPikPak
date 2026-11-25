@@ -54,7 +54,10 @@ pub fn map_error(error: &WireError) -> DomainError {
     if error.status == 403 {
         return DomainError::PermissionDenied;
     }
-    if error.status == 404 || error.code.as_deref() == Some("file_not_found") {
+    if error.status == 404
+        || error.code.as_deref() == Some("file_not_found")
+        || error.code.as_deref() == Some("phrase_not_exists_in_share")
+    {
         return DomainError::DriveNotFound;
     }
     if matches!(error.status, 429 | 500 | 502 | 503 | 504 | 509) {

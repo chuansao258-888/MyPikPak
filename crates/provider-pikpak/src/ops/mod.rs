@@ -1,6 +1,8 @@
 pub mod client;
 pub mod drive_read;
 pub mod drive_write;
+pub mod share;
+pub mod share_external;
 pub mod task_wait;
 pub mod trash;
 

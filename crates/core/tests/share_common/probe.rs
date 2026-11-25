@@ -6,6 +6,7 @@ pub struct Probe {
     pub lists: AtomicUsize,
     pub unknown: AtomicBool,
     pub ambiguous: AtomicBool,
+    pub blank_name: AtomicBool,
     pub repeat_cursor: AtomicBool,
     pub late: AtomicBool,
     pub entered: tokio::sync::Notify,
@@ -53,11 +54,14 @@ impl ShareRemote for Probe {
     ) -> ShareFuture<'a, CreatedShare> {
         Box::pin(async move {
             let number = self.writes.fetch_add(1, SeqCst);
-            let detail = CreatedShare {
+            let mut detail = CreatedShare {
                 record: record(&format!("share-{number}"), expiration),
                 share_url: "https://example.invalid/DEMO-test".into(),
                 passcode: password.then(|| "TEST-code".into()),
             };
+            if self.blank_name.load(SeqCst) {
+                detail.record.name.clear();
+            }
             {
                 let mut list = self.shares.lock().unwrap();
                 list.push(detail.clone());

@@ -2,6 +2,7 @@ pub mod error;
 pub mod file;
 pub mod flex;
 pub mod page;
+pub mod share;
 pub mod task;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

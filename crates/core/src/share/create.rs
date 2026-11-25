@@ -52,6 +52,7 @@ impl ShareService {
         } else {
             None
         };
+        let record_name = name.clone();
         self.reserve(
             session,
             epoch,
@@ -67,7 +68,16 @@ impl ShareService {
         let result = remote
             .create(&account, &ids, &expiration, password)
             .await
-            .map(Settlement::Created);
+            .map(|mut created| {
+                // PV3-06: upstream create answers carry no name; fill a
+                // blank record name from the pre-captured joined names.
+                if created.record.name.is_empty()
+                    && let Some(captured) = &record_name
+                {
+                    created.record.name = captured.clone();
+                }
+                Settlement::Created(created)
+            });
         match self.settle(session, epoch, request, result)? {
             Settlement::Created(created) => Ok(created),
             _ => unreachable!("creation settles a created share"),

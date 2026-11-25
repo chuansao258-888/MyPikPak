@@ -109,3 +109,66 @@ pub fn ids(count: u32, prefix: &str) -> Vec<mypikpak_domain::drive::EntryId> {
         .map(|index| mypikpak_domain::drive::EntryId(format!("{prefix}{index}")))
         .collect()
 }
+
+pub fn share_ids(count: usize, prefix: &str) -> Vec<mypikpak_domain::share::ShareId> {
+    (0..count)
+        .map(|index| mypikpak_domain::share::ShareId(format!("{prefix}{index}")))
+        .collect()
+}
+
+/// Synthetic SHR-03 list row (shapes from `specs/providers/pikpak/api.md`;
+/// no real values, numeric fields are strings).
+pub fn share_row(id: &str) -> Value {
+    json!({
+        "share_id": id,
+        "share_status": "OK",
+        "share_url": format!("https://mypikpak.com/s/{id}"),
+        "pass_code": "",
+        "title": format!("share-{id}"),
+        "file_num": "2",
+        "file_size": "2048",
+        "view_count": "7",
+        "restore_count": "3",
+        "follow_count": "1",
+        "create_time": "2026-11-01T00:00:00Z",
+        "expiration_at": "2026-12-01T00:00:00Z",
+        "expiration_days": "30",
+        "expiration_left_seconds": "86400",
+        "user_info": {"user_id": "u1", "nickname": "synthetic"}
+    })
+}
+
+pub fn share_list_body(rows: Vec<Value>, next: &str) -> ApiResponse {
+    resp(200, json!({"data": rows, "next_page_token": next}))
+}
+
+pub fn share_open(status: &str, files: Vec<Value>, next: &str) -> ApiResponse {
+    share_open_with(status, files, next, None)
+}
+
+pub fn share_open_with(
+    status: &str,
+    files: Vec<Value>,
+    next: &str,
+    pass_code_token: Option<&str>,
+) -> ApiResponse {
+    resp(
+        200,
+        json!({
+            "share_status": status,
+            "share_status_text": "synthetic",
+            "title": "synthetic-title",
+            "files": files,
+            "next_page_token": next,
+            "pass_code_token": pass_code_token.unwrap_or("")
+        }),
+    )
+}
+
+pub fn shared_file(id: &str, name: &str, kind: &str, size: &str) -> Value {
+    json!({
+        "id": id, "name": name, "kind": kind, "size": size,
+        "parent_id": "", "mime_type": "application/octet-stream",
+        "created_time": "2026-11-01T00:00:00Z"
+    })
+}
