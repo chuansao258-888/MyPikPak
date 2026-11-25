@@ -537,6 +537,7 @@ impl AppState {
             feedback_hub,
             viewer_windows,
             viewer_window_seq: Default::default(),
+            post_logout: None,
         })
     }
 }

@@ -81,6 +81,13 @@ pub async fn session_logout<R: Runtime>(
 ) -> Result<(), IpcError> {
     access::session_window(window.label(), false)?;
     state.session.logout(input.into()).await?;
+    // Server-side revoke (AUTH-05) is the real provider's concern; never
+    // delays the local logout result.
+    if let Some(revoke) = state.take_post_logout() {
+        tauri::async_runtime::spawn(async move {
+            revoke.await;
+        });
+    }
     state.sync_playback_login_session(None).await;
     Ok(())
 }

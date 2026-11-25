@@ -26,7 +26,7 @@ use mypikpak_provider_fake::{
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 
-use crate::kit::{CATALOG, build_real_state, confirm_operations, timed};
+use crate::kit::{build_real_state, confirm_operations, nothing_confirmed, timed};
 
 fn seed_old_rows(db: &SqliteTransferStore, account: &str) {
     let dl_req = TransferRequestRecord {
@@ -146,7 +146,7 @@ fn stored_session_with_disabled_login_calls_no_auth_port() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let h = build_real_state(CATALOG, true, vec![]);
+        let h = build_real_state(&nothing_confirmed(), true, vec![]);
         let mut sub = timed(h.state.session.subscribe()).await;
         let projection = timed(h.state.session.restore_or_get_session())
             .await

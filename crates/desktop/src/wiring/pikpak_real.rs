@@ -1,0 +1,156 @@
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use mypikpak_core::session::{AuthRemote, CredentialStore};
+use mypikpak_provider_pikpak::{
+    ApiTransport, ContentTransport, HttpApiTransport, HttpContentTransport,
+    UnavailableObjectStorage,
+    auth::{
+        CaptchaService, ClockSec, LoginBrowser, PikPakAuth, RefreshContext, SystemClock, TokenHub,
+    },
+    http_port::{HttpPort, ReqwestHttpPort},
+    identity::{self, Identity},
+};
+use tauri::{AppHandle, Runtime};
+
+use super::{auth_browser::TauriLoginBrowser, pikpak::PikPakPorts};
+
+/// Constructed only behind `MYPIKPAK_REAL_PORTS=1` (debug) — the production
+/// switch happens after the P02 live acceptance.
+pub struct RealPorts {
+    pub ports: PikPakPorts,
+    pub auth: Arc<PikPakAuth>,
+}
+
+#[derive(Debug)]
+pub enum RealPortsError {
+    IdentityUnavailable,
+    HttpUnavailable,
+}
+
+impl std::fmt::Display for RealPortsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::IdentityUnavailable => {
+                f.write_str("pikpak identity config unavailable (run init-identity)")
+            }
+            Self::HttpUnavailable => f.write_str("http client initialization failed"),
+        }
+    }
+}
+
+impl std::error::Error for RealPortsError {}
+
+/// Pure assembly of the real provider graph over injected parts, so wiring
+/// tests can build the same shapes with scripted ports.
+pub fn assemble_ports(
+    http: Arc<dyn HttpPort>,
+    identity: Arc<Identity>,
+    device_id: String,
+    credentials: Arc<dyn CredentialStore>,
+    browser: Arc<dyn LoginBrowser>,
+    content: Arc<dyn ContentTransport>,
+) -> RealPorts {
+    let clock: Arc<dyn ClockSec> = Arc::new(SystemClock);
+    let hub = Arc::new(TokenHub::new(
+        RefreshContext {
+            http: Arc::clone(&http),
+            identity: Arc::clone(&identity),
+            device_id: device_id.clone(),
+        },
+        Some(credentials),
+        Arc::clone(&clock),
+    ));
+    let auth = Arc::new(PikPakAuth::new(
+        Arc::clone(&http),
+        Arc::clone(&identity),
+        &device_id,
+        Arc::clone(&hub),
+        Arc::clone(&clock),
+        browser,
+    ));
+    let captcha = Arc::new(CaptchaService::new(
+        Arc::clone(&http),
+        Arc::clone(&identity),
+        device_id.clone(),
+        Arc::clone(&clock),
+    ));
+    let api: Arc<dyn ApiTransport> = Arc::new(HttpApiTransport::new(
+        http, &identity, device_id, hub, captcha,
+    ));
+    let auth_remote: Arc<dyn AuthRemote> = auth.clone();
+    RealPorts {
+        ports: PikPakPorts {
+            auth: auth_remote,
+            api,
+            content,
+            objects: Arc::new(UnavailableObjectStorage),
+        },
+        auth,
+    }
+}
+
+/// Stable pseudonymous device id (not account data): a plain file in the app
+/// data directory, never in the credential store, never in Git.
+fn device_id(data_dir: &Path) -> String {
+    let file = device_file(data_dir);
+    if let Ok(stored) = std::fs::read_to_string(&file) {
+        let normalized = mypikpak_provider_pikpak::auth::normalize_device_id(stored.trim());
+        if !normalized.is_empty() {
+            return normalized;
+        }
+    }
+    let value = match random_hex() {
+        Some(value) => value,
+        None => format!(
+            "{:x}{:x}",
+            std::process::id(),
+            std::time::UNIX_EPOCH
+                .elapsed()
+                .map(|elapsed| elapsed.subsec_nanos())
+                .unwrap_or_default()
+        ),
+    };
+    let _ = std::fs::create_dir_all(data_dir);
+    let _ = std::fs::write(&file, &value);
+    value
+}
+
+fn device_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("device-id")
+}
+
+fn random_hex() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::getrandom(&mut bytes).ok()?;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+pub fn real_ports<R: Runtime>(
+    handle: &AppHandle<R>,
+    data_dir: &Path,
+) -> Result<RealPorts, RealPortsError> {
+    let identity = Arc::new(identity::load().map_err(|_| RealPortsError::IdentityUnavailable)?);
+    let http: Arc<dyn HttpPort> =
+        Arc::new(ReqwestHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    #[cfg(windows)]
+    let credentials: Arc<dyn CredentialStore> = Arc::new(
+        crate::platform::credentials::WindowsCredentialStore::new(data_dir.to_path_buf()),
+    );
+    #[cfg(not(windows))]
+    let credentials: Arc<dyn CredentialStore> =
+        Arc::new(crate::platform::credentials::FakeCredentialStore::default());
+    let browser: Arc<dyn LoginBrowser> = Arc::new(TauriLoginBrowser::new(handle.clone()));
+    let content: Arc<dyn ContentTransport> =
+        Arc::new(HttpContentTransport::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    Ok(assemble_ports(
+        http,
+        identity,
+        device_id(data_dir),
+        credentials,
+        browser,
+        content,
+    ))
+}

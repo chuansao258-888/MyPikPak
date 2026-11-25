@@ -37,6 +37,9 @@ use crate::{
     },
 };
 
+pub type PostLogoutHook =
+    Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
+
 pub struct AppState {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) capability_reads: AtomicUsize,
@@ -66,9 +69,22 @@ pub struct AppState {
     pub feedback_hub: Arc<WorkspaceFeedbackHub>,
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
     pub viewer_window_seq: AtomicU64,
+    /// Server-side session revoke, wired only on the real-PikPak path
+    /// (core's logout owns the local clear; AUTH-05 belongs to the provider).
+    pub(super) post_logout: Option<PostLogoutHook>,
 }
 
 impl AppState {
+    pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
+        self.post_logout = Some(hook);
+    }
+
+    pub(crate) fn take_post_logout(
+        &self,
+    ) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        self.post_logout.as_ref().map(|hook| hook())
+    }
+
     pub fn copy_share_text<R: Runtime>(
         &self,
         window: &tauri::WebviewWindow<R>,

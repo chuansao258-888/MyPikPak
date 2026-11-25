@@ -269,11 +269,29 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     // must be spawned on Tauri's Tokio runtime from that synchronous entry.
     let runtime = tauri::async_runtime::handle();
     let _runtime = runtime.inner().enter();
-    let state = if cfg!(debug_assertions) {
-        development_state(instance, &data_dir, &app.handle().clone())?
-    } else {
-        production_state(instance, &data_dir, &app.handle().clone(), None)?
-    };
+    let state =
+        if cfg!(debug_assertions) && std::env::var("MYPIKPAK_REAL_PORTS").as_deref() == Ok("1") {
+            #[cfg(windows)]
+            {
+                let handle = app.handle().clone();
+                let real = super::pikpak_real::real_ports(&handle, &data_dir)?;
+                let mut state = production_state(instance, &data_dir, &handle, Some(real.ports))?;
+                let auth = real.auth;
+                state.set_post_logout(std::sync::Arc::new(move || {
+                    let auth = std::sync::Arc::clone(&auth);
+                    Box::pin(async move { auth.revoke_and_clear().await })
+                }));
+                state
+            }
+            #[cfg(not(windows))]
+            {
+                production_state(instance, &data_dir, &app.handle().clone(), None)?
+            }
+        } else if cfg!(debug_assertions) {
+            development_state(instance, &data_dir, &app.handle().clone())?
+        } else {
+            production_state(instance, &data_dir, &app.handle().clone(), None)?
+        };
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {

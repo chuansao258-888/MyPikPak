@@ -1,4 +1,9 @@
+pub mod auth;
+pub mod http_port;
+pub mod identity;
 pub mod ops;
+pub mod redact;
+pub mod signing;
 pub mod sort;
 pub mod transport;
 pub mod wire;
@@ -15,6 +20,9 @@ pub use ops::upload_session::{
 };
 pub use ops::{Client, PikPakDrive, TaskOutcome, WRITE_BATCH_IDS_MAX};
 pub use ops::{GRANT_MAP_CAP, PikPakAccount, PikPakPlayback};
+pub use transport::content_http::HttpContentTransport;
+pub use transport::http::HttpApiTransport;
+pub use transport::unavailable::UnavailableObjectStorage;
 pub use transport::{
     ApiHost, ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,
     ContentResponse, ContentTransport, HandleSource, ObjectCredentials, ObjectError, ObjectFuture,

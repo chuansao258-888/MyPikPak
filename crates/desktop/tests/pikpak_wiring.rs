@@ -9,3 +9,6 @@ mod production_and_static;
 
 #[path = "pikpak_wiring/background_and_ports.rs"]
 mod background_and_ports;
+
+#[path = "pikpak_wiring/real_assembly.rs"]
+mod real_assembly;

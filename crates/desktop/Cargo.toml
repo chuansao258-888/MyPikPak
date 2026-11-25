@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+getrandom.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
 mypikpak-provider-fake.workspace = true

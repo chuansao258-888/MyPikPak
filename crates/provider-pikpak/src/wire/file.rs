@@ -1,5 +1,5 @@
 use super::WireDecodeError;
-use super::flex::u64_opt;
+use super::flex::{bool_opt, text_opt, u64_opt};
 use mypikpak_domain::drive::{
     DriveAncestor, DriveEntry, DriveEntryDetail, EntryCategory, EntryId, EntryKind,
 };
@@ -8,34 +8,35 @@ use serde_json::Value;
 
 #[derive(Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct FileWire {
+    #[serde(default, deserialize_with = "text_opt")]
     pub id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub name: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub kind: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub mime_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub file_extension: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub folder_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub phase: Option<String>,
     #[serde(default, deserialize_with = "u64_opt")]
     pub size: Option<u64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub modified_time: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub created_time: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "bool_opt")]
     pub starred: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "tags_opt")]
     pub tags: Option<Vec<TagWire>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub parent_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "bool_opt")]
     pub trashed: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub delete_time: Option<String>,
     #[serde(default)]
     pub params: Option<Value>,
@@ -43,10 +44,30 @@ pub struct FileWire {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct TagWire {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub name: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_opt")]
     pub r#type: Option<String>,
+}
+
+/// Lenient tags read (PV-02): keep only object elements; a non-array `tags`
+/// or scalar elements degrade to a shorter/empty list instead of failing the
+/// whole page.
+fn tags_opt<'de, D>(deserializer: D) -> Result<Option<Vec<TagWire>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(Value::Array(items)) => {
+            let tags: Vec<TagWire> = items
+                .iter()
+                .filter_map(|item| serde_json::from_value(item.clone()).ok())
+                .collect();
+            Some(tags)
+        }
+        _ => None,
+    })
 }
 
 fn is_office_mime(mime: &str) -> bool {

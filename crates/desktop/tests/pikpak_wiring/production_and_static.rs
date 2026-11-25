@@ -175,7 +175,7 @@ fn assembly_has_no_runtime_switch() {
             !src.contains("Some(PikPakPorts"),
             "{rel} must not construct Some(PikPakPorts"
         );
-        if rel != "wiring/pikpak.rs" {
+        if rel != "wiring/pikpak.rs" && rel != "wiring/pikpak_real.rs" && rel != "wiring/mod.rs" {
             assert!(
                 !src.contains("PikPakPorts {"),
                 "{rel} must not construct PikPakPorts literal"
@@ -195,9 +195,10 @@ fn assembly_has_no_runtime_switch() {
     }
     // 1 definition (`fn build_pikpak_state_with_catalog(`) + 1 call inside build_pikpak_state
     assert_eq!(with_catalog_calls, 2);
-    // 1 call with None in setup() (fn production_state<R: Runtime>( does not match "production_state(")
-    assert_eq!(prod_state_any_calls, 1);
-    assert_eq!(prod_state_none_calls, 1);
+    // setup.rs: 2 None calls (non-windows debug fallback + release), plus the
+    // debug-only real-ports branch (P02 gate), which is not a None call.
+    assert_eq!(prod_state_any_calls, 3);
+    assert_eq!(prod_state_none_calls, 2);
 
     let pikpak = fs::read_to_string(src_dir.join("wiring/pikpak.rs")).unwrap();
     let assembly = fs::read_to_string(src_dir.join("wiring/assembly.rs")).unwrap();
@@ -213,12 +214,14 @@ fn assembly_has_no_runtime_switch() {
             "{name} must not have MYPIKPAK_ switches"
         );
     }
-    // setup.rs may only read the four pre-existing path/data-dir env vars.
+    // setup.rs may read the four pre-existing path/data-dir env vars plus the
+    // P02 debug-only real-ports gate, which must stay behind debug_assertions.
     let allowed_setup_envs = [
         "var_os(\"MYPIKPAK_FAKE_DATA_DIR\")",
         "var_os(\"APPDATA\")",
         "var_os(\"XDG_DATA_HOME\")",
         "var_os(\"HOME\")",
+        "var(\"MYPIKPAK_REAL_PORTS\")",
     ];
     let total_env_reads = setup.matches("env::var").count();
     let allowed_reads: usize = allowed_setup_envs
@@ -232,6 +235,10 @@ fn assembly_has_no_runtime_switch() {
     assert!(
         !setup.contains("static ") && !pikpak.contains("static "),
         "PikPakPorts must not be stored in a global static"
+    );
+    assert!(
+        setup.contains("cfg!(debug_assertions) && std::env::var(\"MYPIKPAK_REAL_PORTS\")"),
+        "the real-ports gate must be debug-only"
     );
 }
 

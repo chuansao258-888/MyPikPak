@@ -14,10 +14,12 @@ use mypikpak_domain::{
 use mypikpak_provider_pikpak::ApiResponse;
 use serde_json::json;
 
-use crate::kit::{CATALOG, build_real_state, confirm_all_operations, confirm_operations, timed};
+use crate::kit::{
+    CATALOG, build_real_state, confirm_all_operations, confirm_operations, nothing_confirmed, timed,
+};
 
 #[test]
-fn real_adapters_with_the_current_catalog_enable_nothing() {
+fn real_adapters_with_the_current_catalog_enable_only_the_p02_operations() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -26,16 +28,13 @@ fn real_adapters_with_the_current_catalog_enable_nothing() {
         let h = build_real_state(CATALOG, false, vec![]);
         let snapshot = h.state.capability_snapshot();
         assert!(!snapshot.operations.is_empty());
-        assert!(
-            snapshot.operations.iter().all(|op| !op.enabled),
-            "expected all operations disabled with current catalog, got {:?}",
-            snapshot
-                .operations
-                .iter()
-                .filter(|op| op.enabled)
-                .map(|op| &op.operation_id)
-                .collect::<Vec<_>>()
-        );
+        let enabled: Vec<_> = snapshot
+            .operations
+            .iter()
+            .filter(|op| op.enabled)
+            .map(|op| op.operation_id.0.as_str())
+            .collect();
+        assert_eq!(enabled, ["auth.session.login", "drive.list.children"]);
     });
 }
 
@@ -46,8 +45,8 @@ fn disabled_commands_send_no_request() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        // 1. login (catalog has auth.session.login = NOT_RUN)
-        let unauthed = build_real_state(CATALOG, false, vec![]);
+        // 1. login (no operation confirmed)
+        let unauthed = build_real_state(&nothing_confirmed(), false, vec![]);
         assert!(matches!(
             timed(unauthed.state.session.start_login()).await,
             Err(DomainError::UnsupportedCapability)
@@ -289,7 +288,7 @@ fn login_stays_disabled_until_confirmed() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let disabled = build_real_state(CATALOG, false, vec![]);
+        let disabled = build_real_state(&nothing_confirmed(), false, vec![]);
         assert!(matches!(
             timed(disabled.state.session.start_login()).await,
             Err(DomainError::UnsupportedCapability)
@@ -328,8 +327,8 @@ fn every_wired_operation_uses_one_adapter_kind() {
             "wired list in assembly.rs must use `adapter_kind`, not a hardcoded AdapterKind"
         );
 
-        // Under Real with current catalog (all NOT_RUN), no operation bypasses the gate.
-        let unconfirmed = build_real_state(CATALOG, false, vec![]);
+        // Under Real with nothing confirmed, no operation bypasses the gate.
+        let unconfirmed = build_real_state(&nothing_confirmed(), false, vec![]);
         let unconfirmed_snap = unconfirmed.state.capability_snapshot();
         assert!(unconfirmed_snap.operations.iter().all(|op| !op.enabled));
 

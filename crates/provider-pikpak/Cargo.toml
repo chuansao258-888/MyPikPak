@@ -4,8 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+bytes.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+md5.workspace = true
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }

@@ -4,9 +4,9 @@
     {
       "operationId": "auth.session.login",
       "capabilityFamily": "PK-AUTH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M1"
     },
     {
@@ -20,9 +20,9 @@
     {
       "operationId": "drive.list.children",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M2"
     },
     {

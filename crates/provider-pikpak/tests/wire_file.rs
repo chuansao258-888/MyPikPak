@@ -1,6 +1,32 @@
 use mypikpak_domain::drive::{EntryCategory, EntryKind};
-use mypikpak_provider_pikpak::wire::{decode_entry, decode_file};
+use mypikpak_provider_pikpak::wire::{decode_entry, decode_file, decode_page};
 use serde_json::json;
+
+#[test]
+fn numeric_tag_and_scalar_fields_never_fail_the_whole_page() {
+    // P02 live: one row carried `tags:[{"name":0,"type":"STAR"}]`; the strict
+    // Option<String> read rejected it and the entire 100-row page failed to
+    // decode. Numbers/bools in string slots now stringify; non-array tags drop.
+    let page = decode_page(&json!({
+        "kind": "drive#fileList",
+        "files": [
+            {"id":"ok","name":"a","kind":"drive#file"},
+            {"id":"num","name":"b","tags":[{"name":0,"type":"STAR"}]},
+            {"id":"scalar","name":"c","tags":"none","starred":1,"trashed":0},
+            {"id":"obj","name":"d","tags":{"type":"STAR"}}
+        ],
+        "next_page_token": ""
+    }))
+    .unwrap();
+    let files = page.files.unwrap();
+    assert_eq!(files.len(), 4);
+    let starred = decode_entry(&files[1]).unwrap();
+    assert!(starred.starred, "numeric-name STAR tag still marks starred");
+    let scalar = decode_entry(&files[2]).unwrap();
+    assert!(scalar.starred, "starred:1 reads as true");
+    let obj = decode_entry(&files[3]).unwrap();
+    assert!(!obj.starred, "non-array tags degrades to none");
+}
 
 #[test]
 fn null_is_missing_for_every_optional_file_field_and_unknowns_are_ignored() {

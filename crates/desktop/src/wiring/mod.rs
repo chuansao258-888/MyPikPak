@@ -1,11 +1,13 @@
 pub mod account;
 mod assemblies;
 mod assembly;
+mod auth_browser;
 mod close_guard;
 mod development;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
+mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
 pub mod power;
@@ -22,6 +24,8 @@ pub use media_handles::{
 };
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
+#[doc(hidden)]
+pub use pikpak_real::{RealPorts, assemble_ports};
 pub use playback::{PlaybackAssembly, WorkspaceFeedbackHub};
 pub use settings::{
     SettingsAssembly, UnavailablePreferenceStore, is_valid_wallpaper_token, wallpaper_preview_url,

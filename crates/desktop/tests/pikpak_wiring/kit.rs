@@ -367,14 +367,32 @@ pub fn build_real_state(
     }
 }
 
+/// A catalog where nothing is confirmed. Used when a test needs to exercise
+/// the "all operations disabled" gate independent of the shipped catalog state.
+pub fn nothing_confirmed() -> String {
+    let mut value: serde_json::Value = serde_json::from_str(CATALOG).unwrap();
+    let operations = value["operations"].as_array_mut().unwrap();
+    for op in operations {
+        op["status"] = serde_json::Value::String("NOT_RUN".into());
+    }
+    serde_json::to_string(&value).unwrap()
+}
+
+/// A catalog where exactly `ids` are CONFIRMED and every other operation is
+/// reset to NOT_RUN, so "only these enabled" holds against any shipped catalog.
 pub fn confirm_operations(ids: &[&str]) -> String {
     let mut value: serde_json::Value = serde_json::from_str(CATALOG).unwrap();
     let operations = value["operations"].as_array_mut().unwrap();
     for op in operations {
         let id = op["operationId"].as_str().unwrap();
-        if ids.contains(&id) {
-            op["status"] = serde_json::Value::String("CONFIRMED".into());
-        }
+        op["status"] = serde_json::Value::String(
+            if ids.contains(&id) {
+                "CONFIRMED"
+            } else {
+                "NOT_RUN"
+            }
+            .into(),
+        );
     }
     serde_json::to_string(&value).unwrap()
 }

@@ -83,6 +83,11 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "serde",
                 "serde_json",
                 "tokio",
+                "reqwest",
+                "bytes",
+                "futures-util",
+                "getrandom",
+                "md5",
             ],
             "mypikpak-storage-sqlite" => {
                 &["mypikpak-domain", "mypikpak-core", "rusqlite", "tempfile"]
@@ -106,6 +111,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "tokio",
                 "windows-sys",
                 "tempfile",
+                "getrandom",
             ],
             _ => unreachable!(),
         };
