@@ -1,0 +1,6 @@
+entry_id	name	category	parent_id
+demo-image	Synthetic Image	image	root
+demo-image-2	Second Synthetic Image	image	root
+demo-video	Synthetic Video	video	root
+demo-video-2	Second Synthetic Video	video	root
+demo-audio	Synthetic Audio	audio	root

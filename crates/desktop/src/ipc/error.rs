@@ -165,6 +165,7 @@ impl From<DomainError> for IpcError {
             DomainError::PermissionDenied => ("permission_denied", "ipc.permission_denied", None),
             DomainError::InvalidInput => ("invalid_input", "ipc.invalid_input", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
+            DomainError::StaleSession => ("stale_session", "session.stale", None),
             DomainError::RequestConflict => ("request_conflict", "ipc.request_conflict", None),
             DomainError::LaunchFailed => ("launch_failed", "auth.launch_failed", Manual),
             DomainError::AuthDenied => ("auth_denied", "auth.rejected", Manual),

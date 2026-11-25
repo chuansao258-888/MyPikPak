@@ -1,0 +1,219 @@
+use std::{
+    future::Future,
+    sync::{Arc, atomic::AtomicUsize},
+    time::Duration,
+};
+
+use mypikpak_core::{
+    capability::{AdapterKind, CapabilityService},
+    playback::{
+        HistoryService, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION,
+        ports::{
+            DefaultAppOpener, FilmSource, HostActionSink, MediaDescriptor, MediaSessionController,
+            PlayHistoryStore, PlaybackClock, PlaybackRemote,
+        },
+    },
+    session::LOGIN_OPERATION,
+    share::TokenSource,
+};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{EntryId, MediaCategory, PlaybackAction, PlaybackEvent, SessionKey},
+};
+
+use super::{
+    FakeClock, FilmMode, Identity, MemoryStore, TestPorts, entry,
+    session::{login, session_service},
+};
+
+pub const TEST_WAIT: Duration = Duration::from_secs(5);
+
+/// Every await in these tests is bounded; a hung seam fails the test, not the run.
+pub async fn with_timeout<T>(label: &'static str, future: impl Future<Output = T>) -> T {
+    tokio::time::timeout(TEST_WAIT, future)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {label}"))
+}
+
+/// Deterministic 64-char hex tokens from a counter; production injects the
+/// random TokenSource (M8-R21), the fakes stay reproducible (TEST-01).
+pub fn counting_token_source() -> TokenSource {
+    let counter = Arc::new(AtomicUsize::new(0));
+    Arc::new(move || {
+        let next = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(format!("{next:0>64x}"))
+    })
+}
+
+fn default_entries() -> Vec<mypikpak_domain::playback::MediaEntryRef> {
+    vec![
+        entry("v1", MediaCategory::Video, Some("root")),
+        entry("v2", MediaCategory::Video, Some("root")),
+        entry("v3", MediaCategory::Video, Some("root")),
+        entry("p1", MediaCategory::Image, Some("root")),
+        entry("p2", MediaCategory::Image, Some("root")),
+        entry("a1", MediaCategory::Audio, Some("root")),
+        entry("deep", MediaCategory::Video, Some("folder")),
+    ]
+}
+
+pub struct Harness {
+    pub service: Arc<PlaybackService>,
+    pub history: Arc<HistoryService>,
+    pub session: Arc<mypikpak_core::session::SessionService>,
+    pub identity: Arc<Identity>,
+    pub ports: Arc<TestPorts>,
+    pub store: Arc<MemoryStore>,
+    pub clock: Arc<FakeClock>,
+    pub session_id: String,
+    media_capability: bool,
+}
+
+impl Harness {
+    pub async fn new() -> Self {
+        Self::with_media(true).await
+    }
+
+    pub async fn without_media_capability() -> Self {
+        Self::with_media(false).await
+    }
+
+    async fn with_media(media_capability: bool) -> Self {
+        let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
+        if media_capability {
+            wiring.push((STREAM_RESOLVE_OPERATION, AdapterKind::Fake));
+        }
+        let capabilities = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../specs/providers/pikpak/catalog.json"),
+                &wiring,
+            )
+            .expect("catalog parses"),
+        );
+        let identity = Identity::shared("account-a");
+        let session = session_service(
+            "playback-test",
+            Arc::clone(&capabilities),
+            Arc::clone(&identity),
+        );
+        let session_id = with_timeout("login", login(&session)).await;
+        let store = MemoryStore::shared();
+        let clock = FakeClock::shared();
+        let ports = TestPorts::shared(default_entries());
+        let history = Arc::new(HistoryService::new(
+            Arc::clone(&store) as Arc<dyn PlayHistoryStore>,
+            Arc::clone(&clock) as Arc<dyn PlaybackClock>,
+            counting_token_source(),
+            Arc::clone(&session),
+        ));
+        let service = Arc::new(PlaybackService::new(
+            capabilities,
+            Arc::clone(&session),
+            Arc::clone(&ports) as Arc<dyn PlaybackRemote>,
+            Arc::clone(&ports) as Arc<dyn FilmSource>,
+            Arc::clone(&ports) as Arc<dyn MediaSessionController>,
+            Arc::clone(&history),
+            Arc::clone(&ports) as Arc<dyn DefaultAppOpener>,
+            Arc::clone(&ports) as Arc<dyn HostActionSink>,
+        ));
+        Self {
+            service,
+            history,
+            session,
+            identity,
+            ports,
+            store,
+            clock,
+            session_id,
+            media_capability,
+        }
+    }
+
+    /// Logout plus login of another account: the old session id dies.
+    pub async fn switch_account(&mut self, account: &str) -> String {
+        let new_id = self.relogin(account).await;
+        self.session_id = new_id.clone();
+        new_id
+    }
+
+    /// Same switch but keeps `&self`, for tests that race an in-flight call
+    /// against the account change (M8A-16). `self.session_id` stays stale.
+    pub async fn relogin(&self, account: &str) -> String {
+        with_timeout(
+            "logout",
+            self.session.logout(mypikpak_core::session::LogoutInput {
+                expected_session_id: Some(self.session_id.clone()),
+                attempt_id: None,
+                retry_revision: None,
+            }),
+        )
+        .await
+        .expect("logout");
+        self.identity.set_account(account);
+        with_timeout("login", login(&self.session)).await
+    }
+
+    pub async fn open(&self, window: &str, entry_id: &str) -> Result<OpenedPlayback, DomainError> {
+        with_timeout(
+            "open",
+            self.service
+                .open(&self.session_id, window, EntryId(entry_id.into())),
+        )
+        .await
+    }
+
+    pub async fn control(
+        &self,
+        key: &SessionKey,
+        action: PlaybackAction,
+    ) -> Result<OpenedPlayback, DomainError> {
+        with_timeout(
+            "control",
+            self.service.control(key, &self.session_id, action),
+        )
+        .await
+    }
+
+    pub async fn close(&self, key: &SessionKey) -> Result<(), DomainError> {
+        with_timeout("close", self.service.close(key, &self.session_id)).await
+    }
+
+    pub async fn subscribe(
+        &self,
+        key: &SessionKey,
+    ) -> Result<tokio::sync::mpsc::UnboundedReceiver<PlaybackEvent>, DomainError> {
+        with_timeout(
+            "subscribe",
+            self.service.subscribe_events(key, &self.session_id),
+        )
+        .await
+    }
+
+    pub async fn send_event(&self, event: PlaybackEvent) {
+        with_timeout("on_media_event", self.service.on_media_event(event)).await;
+    }
+
+    pub fn with_film(&self, mode: FilmMode) {
+        self.ports.with_film(mode);
+    }
+
+    pub fn media_capability(&self) -> bool {
+        self.media_capability
+    }
+}
+
+pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
+    PlaybackEvent {
+        session: key.clone(),
+        kind: mypikpak_domain::playback::PlaybackEventKind::PositionTick,
+        state: None,
+        position_ms: Some(position_ms),
+    }
+}
+
+pub fn descriptor() -> MediaDescriptor {
+    MediaDescriptor {
+        duration_ms: 60_000,
+        variants: Vec::new(),
+    }
+}

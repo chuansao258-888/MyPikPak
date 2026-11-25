@@ -4,6 +4,7 @@ pub mod capability;
 pub mod cloud;
 pub mod drive;
 pub mod error;
+pub mod playback;
 pub mod search;
 pub mod session;
 pub mod settings;

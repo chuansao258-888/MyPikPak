@@ -1,0 +1,339 @@
+use mypikpak_core::playback::ports::{PlayHistoryStore, PlayHistoryStoreError};
+use mypikpak_domain::playback::{
+    EntryId, HistoryClearScope, HistoryClearToken, HistoryEntry, HistoryFilter, HistoryStatus,
+    HistoryWriteVerdict, MediaCategory, StreamGrant,
+};
+use mypikpak_storage_sqlite::SqliteTransferStore;
+use rusqlite::Connection;
+
+const ACCOUNT_A: &str = "account-a";
+const ACCOUNT_B: &str = "account-b";
+
+fn open() -> (tempfile::TempDir, SqliteTransferStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("history.sqlite")).unwrap();
+    (dir, store)
+}
+fn entry(
+    id: &str,
+    name: &str,
+    status: HistoryStatus,
+    position: u64,
+    duration: u64,
+    updated: i64,
+) -> HistoryEntry {
+    HistoryEntry {
+        entry_id: EntryId(id.into()),
+        entry_name: name.into(),
+        category: MediaCategory::Video,
+        position_ms: position,
+        duration_ms: duration,
+        status,
+        updated_at: updated,
+    }
+}
+
+#[test]
+fn upsert_inserts_then_updates_one_row() {
+    let (_dir, store) = open();
+    assert_eq!(
+        store
+            .upsert(
+                ACCOUNT_A,
+                &entry("e", "old", HistoryStatus::Resumable, 1, 10, 1),
+                0
+            )
+            .unwrap(),
+        HistoryWriteVerdict::Recorded
+    );
+    assert_eq!(
+        store
+            .upsert(
+                ACCOUNT_A,
+                &entry("e", "new", HistoryStatus::Resumable, 2, 20, 2),
+                0
+            )
+            .unwrap(),
+        HistoryWriteVerdict::Recorded
+    );
+    let rows = store.list(ACCOUNT_A, HistoryFilter::All).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].entry_name, "new");
+    assert_eq!(rows[0].position_ms, 2);
+}
+
+#[test]
+fn upsert_with_older_epoch_returns_stale_and_writes_nothing() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("e", "keep", HistoryStatus::Resumable, 1, 10, 1),
+            0,
+        )
+        .unwrap();
+    store.clear(ACCOUNT_A, &HistoryClearScope::All).unwrap();
+    assert_eq!(
+        store
+            .upsert(
+                ACCOUNT_A,
+                &entry("e", "stale", HistoryStatus::Resumable, 2, 10, 2),
+                0
+            )
+            .unwrap(),
+        HistoryWriteVerdict::StaleEpoch
+    );
+    assert!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::All)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn list_orders_by_updated_at_desc_and_filters_all_resumable_unavailable() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("old", "old", HistoryStatus::Unavailable, 0, 0, 1),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("new", "new", HistoryStatus::Resumable, 2, 10, 3),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::All)
+            .unwrap()
+            .iter()
+            .map(|e| e.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["new", "old"]
+    );
+    assert_eq!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::Resumable)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::Unavailable)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn list_is_account_scoped() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("e", "a", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_B,
+            &entry("e", "b", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store.list(ACCOUNT_A, HistoryFilter::All).unwrap()[0].entry_name,
+        "a"
+    );
+    assert_eq!(
+        store.list(ACCOUNT_B, HistoryFilter::All).unwrap()[0].entry_name,
+        "b"
+    );
+}
+
+#[test]
+fn mark_unavailable_and_back_to_resumable() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("e", "e", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    store.mark_unavailable(ACCOUNT_A, "e").unwrap();
+    assert_eq!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::Unavailable)
+            .unwrap()
+            .len(),
+        1
+    );
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("e", "e", HistoryStatus::Resumable, 1, 2, 2),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .list(ACCOUNT_A, HistoryFilter::Resumable)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn clear_entry_removes_only_that_row_and_bumps_epoch() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("one", "1", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("two", "2", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .clear(ACCOUNT_A, &HistoryClearScope::Entry(EntryId("one".into())))
+            .unwrap(),
+        (1, 1)
+    );
+    assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 1);
+}
+
+#[test]
+fn clear_all_removes_only_this_account_and_bumps_epoch() {
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("a", "a", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_B,
+            &entry("b", "b", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        store.clear(ACCOUNT_A, &HistoryClearScope::All).unwrap(),
+        (1, 1)
+    );
+    assert_eq!(store.list(ACCOUNT_B, HistoryFilter::All).unwrap().len(), 1);
+}
+
+#[test]
+fn clear_failure_rolls_back_rows_and_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.sqlite");
+    {
+        let mut db = Connection::open(&path).unwrap();
+        mypikpak_storage_sqlite::migrations::apply(
+            &mut db,
+            mypikpak_storage_sqlite::migrations::MIGRATIONS,
+        )
+        .unwrap();
+        db.execute("INSERT INTO play_history(account_scope,entry_id,entry_name,category,status,position_ms,duration_ms,session_epoch,updated_at) VALUES ('account-a','e','e','video','resumable',1,2,0,1)", []).unwrap();
+        db.execute("CREATE TRIGGER fail_history_delete BEFORE DELETE ON play_history BEGIN SELECT RAISE(ABORT, 'synthetic'); END", []).unwrap();
+    }
+    let store = SqliteTransferStore::open(&path).unwrap();
+    assert_eq!(
+        store.clear(ACCOUNT_A, &HistoryClearScope::All),
+        Err(PlayHistoryStoreError::Failed)
+    );
+    assert_eq!(store.epoch(ACCOUNT_A).unwrap(), 0);
+    assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 1);
+}
+
+#[test]
+fn clear_of_missing_entry_still_bumps_epoch_once() {
+    let (_dir, store) = open();
+    assert_eq!(
+        store
+            .clear(
+                ACCOUNT_A,
+                &HistoryClearScope::Entry(EntryId("missing".into()))
+            )
+            .unwrap(),
+        (0, 1)
+    );
+    assert_eq!(store.epoch(ACCOUNT_A).unwrap(), 1);
+}
+
+#[test]
+fn epoch_defaults_to_zero() {
+    let (_dir, store) = open();
+    assert_eq!(store.epoch(ACCOUNT_A).unwrap(), 0);
+}
+
+#[test]
+fn domain_secret_types_are_redacted_in_debug() {
+    let grant = StreamGrant::new("https://secret.example/stream".into());
+    let token = HistoryClearToken::new("secret-token".into());
+    let grant_debug = format!("{grant:?}");
+    let token_debug = format!("{token:?}");
+    assert!(!grant_debug.contains("secret.example"));
+    assert!(!token_debug.contains("secret-token"));
+}
+
+#[test]
+fn list_resumable_excludes_images_and_zero_positions() {
+    // M8-R27: the resumable filter shows video/audio rows with a real position.
+    let (_dir, store) = open();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("vid-live", "v", HistoryStatus::Resumable, 7, 60, 1),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &entry("vid-head", "v", HistoryStatus::Resumable, 0, 60, 2),
+            0,
+        )
+        .unwrap();
+    store
+        .upsert(
+            ACCOUNT_A,
+            &HistoryEntry {
+                category: MediaCategory::Image,
+                ..entry("img", "i", HistoryStatus::Resumable, 0, 0, 3)
+            },
+            0,
+        )
+        .unwrap();
+    let resumable = store.list(ACCOUNT_A, HistoryFilter::Resumable).unwrap();
+    assert_eq!(
+        resumable
+            .iter()
+            .map(|e| e.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["vid-live"],
+        "images and zero-position rows stay out of the resumable filter"
+    );
+    assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 3);
+}

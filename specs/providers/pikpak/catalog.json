@@ -314,6 +314,22 @@
       "implementedInModule": "M8"
     },
     {
+      "operationId": "media.stream.refresh",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M8"
+    },
+    {
+      "operationId": "media.subtitle.fetch",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "UNDECIDED",
+      "evidenceLevel": "SOURCE_CANDIDATE",
+      "status": "NOT_RUN",
+      "implementedInModule": "M8"
+    },
+    {
       "operationId": "desktop.update.check",
       "capabilityFamily": "PK-DESKTOP",
       "surface": "UNDECIDED",

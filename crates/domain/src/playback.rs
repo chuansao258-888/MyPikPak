@@ -1,0 +1,284 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(transparent)]
+pub struct PlaybackId(pub String);
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(transparent)]
+pub struct WindowLabel(pub String);
+pub use crate::drive::EntryId;
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionKey {
+    pub playback_id: PlaybackId,
+    pub window_label: WindowLabel,
+    pub generation: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MediaEntryRef {
+    pub entry_id: EntryId,
+    pub entry_name: String,
+    pub category: MediaCategory,
+    pub parent_id: Option<EntryId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaCategory {
+    Video,
+    Image,
+    Audio,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MediaVariant {
+    pub variant_id: String,
+    pub label: VariantLabel,
+    pub selectable: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VariantLabel {
+    #[serde(rename = "原画")]
+    Original,
+    #[serde(rename = "720p")]
+    P720,
+    #[serde(rename = "480p")]
+    P480,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PlaybackPhase {
+    Loading,
+    Playing,
+    Paused,
+    Buffering,
+    Reconnecting,
+    Ended,
+    Failed(PlaybackFailure),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackState {
+    pub phase: PlaybackPhase,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub variant_id: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PlaybackFailure {
+    LinkExpired,
+    QualityFallback,
+    MediaUnavailable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackEvent {
+    pub session: SessionKey,
+    pub kind: PlaybackEventKind,
+    pub state: Option<PlaybackState>,
+    pub position_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PlaybackEventKind {
+    StateChanged,
+    PositionTick,
+    Buffering,
+    Failed,
+    Closed,
+    /// M8-R26: the keep-long-edge toggle reaches the viewer with its value.
+    KeepLongEdge {
+        keep: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FilmQueue {
+    pub items: Vec<MediaEntryRef>,
+    pub index: u32,
+    pub total: u32,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoryEntry {
+    pub entry_id: EntryId,
+    pub entry_name: String,
+    pub category: MediaCategory,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub status: HistoryStatus,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryStatus {
+    Resumable,
+    Unavailable,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryFilter {
+    #[default]
+    All,
+    Resumable,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum HistoryClearScope {
+    Entry(EntryId),
+    All,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct HistoryClearToken(String);
+impl HistoryClearToken {
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+impl fmt::Debug for HistoryClearToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HistoryClearToken([REDACTED])")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryWriteVerdict {
+    Recorded,
+    StaleEpoch,
+    StaleSession,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgressReason {
+    Tick,
+    Pause,
+    Seek,
+    Switch,
+    Close,
+    Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaybackAction {
+    Play,
+    Pause,
+    Toggle,
+    StepPrev,
+    StepNext,
+    /// M8-R28: film-thumbnail jump; the target must be in the current queue.
+    Select(EntryId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum ViewerHostAction {
+    Share,
+    Star,
+    ShowDetails,
+    DownloadToDevice,
+    Move,
+    Copy,
+    Rename,
+    MoveToTrash,
+    KeepLongEdge(bool),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct StreamGrant(String);
+impl StreamGrant {
+    pub fn new(value: String) -> Self {
+        Self(value)
+    }
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+impl fmt::Debug for StreamGrant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("StreamGrant([REDACTED])")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Compile-time "does not implement Serialize" assertion (static_assertions
+    // style without new dependencies): the call only type-checks while the two
+    // marker impls cannot apply at once; deriving Serialize on the probed type
+    // turns it into an ambiguity error and the crate stops compiling.
+    mod not_serializable {
+        pub trait AmbiguousIfSerialize<A> {
+            fn assert() {}
+        }
+        impl<T: ?Sized> AmbiguousIfSerialize<()> for T {}
+        impl<T: ?Sized + serde::Serialize> AmbiguousIfSerialize<bool> for T {}
+    }
+
+    #[test]
+    fn stream_grants_are_never_serializable() {
+        <StreamGrant as not_serializable::AmbiguousIfSerialize<_>>::assert();
+        <HistoryClearToken as not_serializable::AmbiguousIfSerialize<_>>::assert();
+        <Option<StreamGrant> as not_serializable::AmbiguousIfSerialize<_>>::assert();
+    }
+
+    #[test]
+    fn keep_long_edge_event_carries_its_value() {
+        let event = PlaybackEvent {
+            session: SessionKey {
+                playback_id: PlaybackId("p".into()),
+                window_label: WindowLabel("w".into()),
+                generation: 1,
+            },
+            kind: PlaybackEventKind::KeepLongEdge { keep: true },
+            state: None,
+            position_ms: None,
+        };
+        let json = serde_json::to_string(&event).expect("serializes");
+        assert!(json.contains("keepLongEdge") && json.contains("true"));
+    }
+
+    #[test]
+    fn domain_dtos_round_trip_camel_case_and_reject_unknown_fields() {
+        let value = HistoryEntry {
+            entry_id: EntryId("e".into()),
+            entry_name: "name".into(),
+            category: MediaCategory::Video,
+            position_ms: 1,
+            duration_ms: 2,
+            status: HistoryStatus::Resumable,
+            updated_at: 3,
+        };
+        let json = serde_json::to_string(&value).unwrap();
+        assert!(json.contains("entryId") && json.contains("updatedAt"));
+        assert_eq!(serde_json::from_str::<HistoryEntry>(&json).unwrap(), value);
+        assert!(
+            serde_json::from_str::<HistoryEntry>(&json.replace("}", ",\"unknown\":1}")).is_err()
+        );
+    }
+}

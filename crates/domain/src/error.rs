@@ -15,6 +15,7 @@ pub enum DomainError {
     PermissionDenied,
     InvalidInput,
     SessionChanged,
+    StaleSession,
     RequestConflict,
     LaunchFailed,
     AuthDenied,

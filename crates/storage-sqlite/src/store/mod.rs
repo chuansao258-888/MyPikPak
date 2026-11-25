@@ -12,6 +12,7 @@ use crate::migrations;
 use rows::{category_from, category_str};
 
 mod ledger;
+mod play_history;
 mod preferences;
 mod rows;
 mod search;

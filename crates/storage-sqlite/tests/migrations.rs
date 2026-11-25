@@ -5,6 +5,7 @@ use rusqlite::Connection;
 const MIGRATION_0001_CHECKSUM: &str = "a29065387a977d0d";
 const MIGRATION_0002_CHECKSUM: &str = "9e3373bf4aa87c93";
 const MIGRATION_0004_CHECKSUM: &str = "dfd3d9fd96198d08";
+const MIGRATION_0005_CHECKSUM: &str = "5cc5423006674836";
 
 #[test]
 fn checksum_of_0001_is_fixed() {
@@ -41,6 +42,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (2, MIGRATION_0002_CHECKSUM.to_string()),
             (3, migrations::checksum(migrations::MIGRATIONS[2].sql)),
             (4, MIGRATION_0004_CHECKSUM.to_string()),
+            (5, MIGRATION_0005_CHECKSUM.to_string()),
         ]
     );
 }
@@ -88,7 +90,7 @@ fn version_gap_is_rejected() {
     drop(SqliteTransferStore::open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "UPDATE schema_migrations SET version = 5 WHERE version = 1",
+        "UPDATE schema_migrations SET version = 6 WHERE version = 1",
         [],
     )
     .unwrap();
