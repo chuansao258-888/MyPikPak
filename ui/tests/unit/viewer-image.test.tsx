@@ -1,0 +1,380 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ViewerPage,
+  computeFitScale,
+  createInitialImageTransform,
+  getEffectiveScale,
+  imageTransformReducer,
+  type OpenedPlayback,
+  type PlaybackEventDto,
+  type PlaybackPort,
+} from "../../src/features/viewer";
+
+afterEach(cleanup);
+
+function createTestPlaybackPort(overrides: Partial<PlaybackPort> = {}): {
+  port: PlaybackPort;
+  releasedUrls: string[];
+  closeCalls: { playbackId: string; windowId: string; generation: number }[];
+  controlCalls: { playbackId: string; windowId: string; generation: number; action: string; entryId?: string }[];
+  emitEvent: (evt: PlaybackEventDto) => void;
+} {
+  const releasedUrls: string[] = [];
+  const closeCalls: { playbackId: string; windowId: string; generation: number }[] = [];
+  const controlCalls: { playbackId: string; windowId: string; generation: number; action: string; entryId?: string }[] = [];
+  const listeners = new Set<(evt: PlaybackEventDto) => void>();
+  let currentIndex = 1;
+  let generation = 1;
+
+  const items = [
+    { entryId: "e-1", name: "图1.jpg", category: "image" as const },
+    { entryId: "e-2", name: "图2.jpg", category: "image" as const },
+    { entryId: "e-3", name: "图3.jpg", category: "image" as const },
+  ];
+
+  const makeOpened = (): OpenedPlayback => ({
+    playbackId: "pb-1",
+    windowId: "viewer",
+    generation,
+    entryId: items[currentIndex]!.entryId,
+    name: items[currentIndex]!.name,
+    state: "ready",
+    film: { items, currentIndex },
+  });
+
+  const port: PlaybackPort = {
+    open: vi.fn(async ({ entryId }) => {
+      const idx = items.findIndex((i) => i.entryId === entryId);
+      if (idx >= 0) currentIndex = idx;
+      return makeOpened();
+    }),
+    control: vi.fn(async (input) => {
+      controlCalls.push({
+        playbackId: input.playbackId,
+        windowId: input.windowId,
+        generation: input.generation,
+        action: input.action,
+        entryId: input.entryId,
+      });
+      if (input.action === "step_prev" && currentIndex > 0) {
+        currentIndex -= 1;
+        generation += 1;
+      } else if (input.action === "step_next" && currentIndex < items.length - 1) {
+        currentIndex += 1;
+        generation += 1;
+      } else if (input.action === "select" && input.entryId) {
+        const idx = items.findIndex((i) => i.entryId === input.entryId);
+        if (idx >= 0) {
+          currentIndex = idx;
+          generation += 1;
+        }
+      }
+      return makeOpened();
+    }),
+    close: vi.fn(async (input) => {
+      closeCalls.push({
+        playbackId: input.playbackId,
+        windowId: input.windowId,
+        generation: input.generation,
+      });
+      return { closed: true as const };
+    }),
+    requestHostAction: vi.fn(async ({ action }) => ({
+      accepted: true,
+      route: action === "keepLongEdge" ? ("viewer" as const) : ("workspace" as const),
+    })),
+    subscribeEvents: vi.fn((_key, listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }),
+    readImage: vi.fn(async ({ key }) => ({
+      blobUrl: `blob:img-${key.generation}`,
+      width: 4032,
+      height: 3024,
+    })),
+    readThumbnail: vi.fn(async ({ entryId }) => ({
+      blobUrl: `blob:thumb-${entryId}`,
+      byteSize: 2048,
+    })),
+    release: vi.fn((url: string) => {
+      releasedUrls.push(url);
+    }),
+    ...overrides,
+  };
+
+  return {
+    port,
+    releasedUrls,
+    closeCalls,
+    controlCalls,
+    emitEvent: (evt) => {
+      for (const l of listeners) l(evt);
+    },
+  };
+}
+
+describe("ImageTransform reducer (M8-R14, M8-R29)", () => {
+  it("computes fit scale for large, small, and rotated images without upscaling small images", () => {
+    expect(computeFitScale(1000, 500, 4000, 2000, 0)).toBe(0.25);
+    expect(computeFitScale(1000, 500, 400, 300, 0)).toBe(1);
+    // Rotated 90° swaps 4000x2000 -> 2000x4000, fit into 1000x500 -> 500/4000 = 0.125
+    expect(computeFitScale(1000, 500, 4000, 2000, 90)).toBe(0.125);
+  });
+
+  it("zooms from fit scale, supports pointer-anchored wheel, reclamps on rotate/resize, and resets", () => {
+    const dims = { viewportWidth: 1000, viewportHeight: 500, imageWidth: 4000, imageHeight: 2000 };
+    let state = createInitialImageTransform();
+    expect(getEffectiveScale(state, dims)).toBe(0.25);
+
+    // Zoom in from fit (0.25 * 1.25 = 0.313)
+    state = imageTransformReducer(state, { type: "zoom_in", ...dims });
+    expect(state.fitMode).toBe("custom");
+    expect(state.scale).toBe(0.313);
+
+    // Wheel zoom at pointer off-center shifts pan
+    state = imageTransformReducer(state, {
+      type: "wheel_zoom",
+      deltaY: -100,
+      pointerX: 800,
+      pointerY: 250,
+      ...dims,
+    });
+    expect(state.scale).toBe(0.344);
+    expect(state.panX).not.toBe(0);
+
+    // Pan to extreme, then rotate and resize -> reclamps pan within new bounds
+    state = imageTransformReducer(state, { type: "pan_by", dx: 5000, dy: 5000, ...dims });
+    const rotated = imageTransformReducer(state, { type: "rotate_cw", ...dims });
+    expect(rotated.rotation).toBe(90);
+    const resized = imageTransformReducer(rotated, {
+      type: "reclamp",
+      viewportWidth: 400,
+      viewportHeight: 300,
+      imageWidth: dims.imageWidth,
+      imageHeight: dims.imageHeight,
+    });
+    expect(Math.abs(resized.panX)).toBeLessThanOrEqual(
+      (400 + 2000 * resized.scale) / 2 - 80,
+    );
+
+    state = imageTransformReducer(state, { type: "reset" });
+    expect(state).toEqual(createInitialImageTransform());
+  });
+});
+
+describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", () => {
+  it("serializes step requests, ignores second key press while in-flight, and closes active key once on unmount", async () => {
+    let resolveStep!: (val: OpenedPlayback) => void;
+    const { port, controlCalls, closeCalls } = createTestPlaybackPort({
+      control: vi.fn(async (input) => {
+        controlCalls.push({
+          playbackId: input.playbackId,
+          windowId: input.windowId,
+          generation: input.generation,
+          action: input.action,
+        });
+        return new Promise<OpenedPlayback>((resolve) => {
+          resolveStep = resolve;
+        });
+      }),
+    });
+
+    const { unmount } = render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
+
+    // Press Next twice quickly while deferred.
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    expect(controlCalls).toHaveLength(1);
+
+    resolveStep({
+      playbackId: "pb-1",
+      windowId: "viewer",
+      generation: 2,
+      entryId: "e-3",
+      name: "图3.jpg",
+      state: "ready",
+      film: {
+        items: [
+          { entryId: "e-1", name: "图1.jpg", category: "image" },
+          { entryId: "e-2", name: "图2.jpg", category: "image" },
+          { entryId: "e-3", name: "图3.jpg", category: "image" },
+        ],
+        currentIndex: 2,
+      },
+    });
+
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+
+    unmount();
+    expect(closeCalls).toEqual([{ playbackId: "pb-1", windowId: "viewer", generation: 2 }]);
+  });
+
+  it("closes late open() after unmount and does not trigger onSessionChanged on stale_session", async () => {
+    let resolveOpen!: (val: OpenedPlayback) => void;
+    const { port, closeCalls } = createTestPlaybackPort({
+      open: vi.fn(
+        () =>
+          new Promise<OpenedPlayback>((resolve) => {
+            resolveOpen = resolve;
+          }),
+      ),
+    });
+
+    const { unmount } = render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    unmount();
+
+    resolveOpen({
+      playbackId: "pb-late",
+      windowId: "viewer",
+      generation: 1,
+      entryId: "e-2",
+      state: "ready",
+      film: { items: [{ entryId: "e-2", name: "图2.jpg", category: "image" }], currentIndex: 0 },
+    });
+
+    await waitFor(() => {
+      expect(closeCalls).toEqual([{ playbackId: "pb-late", windowId: "viewer", generation: 1 }]);
+    });
+
+    // stale_session on control must not invoke onSessionChanged (logout path).
+    const onSessionChanged = vi.fn();
+    const staleSetup = createTestPlaybackPort({
+      control: vi.fn(async () => {
+        throw { code: "stale_session" };
+      }),
+    });
+    render(
+      <ViewerPage
+        port={staleSetup.port}
+        entryId="e-2"
+        sessionId="s-1"
+        onSessionChanged={onSessionChanged}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("会话已刷新，请重试操作")).toBeInTheDocument());
+    expect(onSessionChanged).not.toHaveBeenCalled();
+  });
+
+  it("preserves current image on failed step (MU-08) and adopts higher generation + keepLongEdge events (MU-09)", async () => {
+    const { port, emitEvent, controlCalls } = createTestPlaybackPort();
+    let stepFail = true;
+    port.control = vi.fn<PlaybackPort["control"]>(async (input) => {
+      controlCalls.push({
+        playbackId: input.playbackId,
+        windowId: input.windowId,
+        generation: input.generation,
+        action: input.action,
+      });
+      if (stepFail) {
+        stepFail = false;
+        throw { code: "network_failed" };
+      }
+      return {
+        playbackId: "pb-1",
+        windowId: "viewer",
+        generation: input.generation + 1,
+        entryId: "e-3",
+        name: "图3.jpg",
+        state: "ready",
+        film: {
+          items: [
+            { entryId: "e-1", name: "图1.jpg", category: "image" },
+            { entryId: "e-2", name: "图2.jpg", category: "image" },
+            { entryId: "e-3", name: "图3.jpg", category: "image" },
+          ],
+          currentIndex: 2,
+        },
+      };
+    });
+
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("切换失败，已保留当前图片")).toBeInTheDocument());
+    expect(screen.queryByText("预览读取失败")).not.toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+
+    // Higher generation event is adopted; keepLongEdge updates from event (M8-R26).
+    emitEvent({ playbackId: "pb-1", windowId: "viewer", generation: 5, kind: "keepLongEdge", keep: true });
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    expect(controlCalls[1]!.generation).toBe(5);
+  });
+
+  it("ignores arrow keys when more menu is open and Escape closes menu first (MU-11)", async () => {
+    const { port } = createTestPlaybackPort();
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(port.control).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(port.close).not.toHaveBeenCalled();
+  });
+
+  it("MU-22: releases stepInFlightRef after control so second Next works while first readImage is pending, and releases late image", async () => {
+    let resolveImg2!: (v: { blobUrl: string; width: number; height: number }) => void;
+    const { port, releasedUrls } = createTestPlaybackPort({
+      readImage: vi.fn<PlaybackPort["readImage"]>(({ key }) => {
+        if (key.generation === 2) {
+          return new Promise((resolve) => { resolveImg2 = resolve; });
+        }
+        return Promise.resolve({ blobUrl: `blob:img-${key.generation}`, width: 1000, height: 800 });
+      }),
+    });
+
+    render(<ViewerPage port={port} entryId="e-1" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
+
+    // Step 1 -> 2 (image 2 deferred)
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+
+    // Step 2 -> 3 immediately while image 2 is still pending!
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+
+    // Late image 2 resolves -> must be released and not shown.
+    resolveImg2({ blobUrl: "blob:late-img-2", width: 200, height: 200 });
+    await waitFor(() => expect(releasedUrls).toContain("blob:late-img-2"));
+    expect(screen.getByText("1000 × 800")).toBeInTheDocument();
+  });
+
+  it("MU-23 & MU-25: shows — and disables zoom/fit/rotate on failed state, then refetches once on reconnect event", async () => {
+    let failFirst = true;
+    const { port, emitEvent } = createTestPlaybackPort({
+      readImage: vi.fn<PlaybackPort["readImage"]>(async ({ key }) => {
+        if (failFirst) {
+          failFirst = false;
+          throw { code: "network_failed" };
+        }
+        return { blobUrl: `blob:rec-${key.generation}`, width: 1200, height: 900 };
+      }),
+    });
+
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("预览读取失败")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "—" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "适应窗口" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "向右旋转" })).toBeDisabled();
+
+    // Reconnect event with higher generation and state="playing" refetches once.
+    emitEvent({ playbackId: "pb-1", windowId: "viewer", generation: 2, kind: "state", state: "playing" });
+    await waitFor(() => expect(screen.getByText("1200 × 900")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "适应窗口" })).toBeEnabled();
+  });
+});

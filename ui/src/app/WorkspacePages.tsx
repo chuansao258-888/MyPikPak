@@ -3,6 +3,7 @@ import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
 import { CloudTasksPage, type CloudPort } from "../features/cloud-downloads";
 import { FilesPage, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
+import { HistoryPage, type HistoryEntry, type HistoryPort } from "../features/history";
 import { SharesPage, type SharePort } from "../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
 import { TrashPage, type TrashPort } from "../features/trash";
@@ -33,6 +34,8 @@ export interface WorkspacePagesProps {
   canRemoveCloud: boolean;
   archivePort?: ArchivePort;
   canExtractArchive: boolean;
+  historyPort?: HistoryPort;
+  onPlayHistoryEntry?: (entry: HistoryEntry) => void;
   compactToolbar: HTMLDivElement | null;
   toolbarActionsHost: HTMLDivElement | null;
   contentRevision: number;
@@ -80,6 +83,8 @@ export function WorkspacePages({
   canRemoveCloud,
   archivePort,
   canExtractArchive,
+  historyPort,
+  onPlayHistoryEntry,
   compactToolbar,
   toolbarActionsHost,
   contentRevision,
@@ -238,6 +243,17 @@ export function WorkspacePages({
           listFolders={drivePort.listFolders}
           onBack={onCloseArchive}
           onOpenFolder={filesNav.handleOpenExtractFolder}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {activePage === "history" && historyPort ? (
+        <HistoryPage
+          key={`${sessionId}:history`}
+          sessionId={sessionId}
+          historyPort={historyPort}
+          now={now}
+          onPlayEntry={onPlayHistoryEntry}
           onSessionChanged={onSessionChanged}
           onPublishFeedback={onPublishFeedback}
         />

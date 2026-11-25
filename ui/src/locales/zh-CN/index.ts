@@ -11,6 +11,7 @@ import {
   unknownMeta,
 } from "./common";
 import { files } from "./files";
+import { history } from "./history";
 import { login } from "./login";
 import { logout } from "./logout";
 import { search } from "./search";
@@ -19,6 +20,7 @@ import { shell } from "./shell";
 import { transfers } from "./transfers";
 import { trash } from "./trash";
 import { uploads } from "./uploads";
+import { viewer } from "./viewer";
 import { window } from "./window";
 
 export const zhCN = {
@@ -37,9 +39,11 @@ export const zhCN = {
   account,
   logout,
   files,
+  history,
   trash,
   transfers,
   errors,
+  viewer,
   window,
 } as const;
 

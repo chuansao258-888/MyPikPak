@@ -3,3 +3,5 @@ export { createSyntheticShare } from "./shares";
 export { createSyntheticWindowClosePort } from "./windowClose";
 export { createSyntheticSettingsPort, type PreviewSettingsMode } from "./settings";
 export { createSyntheticAccountPort, type PreviewAccountMode } from "./account";
+export { createSyntheticPlaybackPort, type PreviewViewerScenario } from "./viewer";
+export { createSyntheticHistoryPort, type PreviewHistoryMode } from "./history";

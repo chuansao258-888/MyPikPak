@@ -8,6 +8,7 @@ export const shell = {
   navTransfers: "传输",
   navTransfersSubtitle: "PC 上的下载",
   navTrash: "回收站",
+  navHistory: "播放历史",
   navSettings: "设置",
   navAccount: "账号",
   toolsAriaLabel: "设置与账号",

@@ -12,6 +12,7 @@ import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
 import type { AccountPort } from "../features/account";
+import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
@@ -55,6 +56,8 @@ export interface AppProps {
   windowClosePort?: WindowClosePort;
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  historyPort?: HistoryPort;
+  onPlayHistoryEntry?: (entry: HistoryEntry) => void;
 }
 
 export function App({
@@ -62,7 +65,7 @@ export function App({
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
-  windowClosePort, settingsPort, accountPort,
+  windowClosePort, settingsPort, accountPort, historyPort, onPlayHistoryEntry,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -213,6 +216,7 @@ export function App({
         transferBadge: (transfers.queueSummary?.download?.activeCount ?? 0) + (transfers.queueSummary?.upload?.activeCount ?? 0),
         showTrash: canListTrash && Boolean(trashPort),
         canListShares: Boolean(sharePort?.list),
+        hasHistory: Boolean(historyPort),
         onFiles: filesNav.handleFilesNav,
         onTransfers: transfers.handleTransfersNav,
         onTrash: handleTrashNav,
@@ -242,7 +246,7 @@ export function App({
           </Button>
         ) : null}
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external", "history"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
     >
       <SearchShell
@@ -301,7 +305,7 @@ export function App({
           uploadPort={uploadPort} trashPort={trashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
-          canExtractArchive={canExtractArchive} compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
+          canExtractArchive={canExtractArchive} historyPort={historyPort} onPlayHistoryEntry={onPlayHistoryEntry} compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           onActivePageChange={setActivePage} onDirectoryKeyChange={setTransitionKey}

@@ -2,19 +2,39 @@ import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
 import { AppShell, Toast } from "../src/components";
 import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
+import { ViewerPage } from "../src/features/viewer";
 import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
 import type { DriveListInput } from "../src/features/files";
 import {
+  createSyntheticHistoryPort,
+  createSyntheticPlaybackPort,
   createSyntheticPorts,
   createSyntheticShare,
   createSyntheticWindowClosePort,
   type PreviewAccountMode,
+  type PreviewHistoryMode,
   type PreviewScenarioId,
   type PreviewSettingsMode,
+  type PreviewViewerScenario,
 } from "./scenarios";
 import "./PreviewHost.css";
+
+const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
+  "viewer-image-ok",
+  "viewer-load-fail",
+  "viewer-single",
+  "viewer-portrait",
+  "viewer-boundary",
+];
+
+const HISTORY_SCENARIOS: PreviewHistoryMode[] = [
+  "history-list",
+  "history-grid",
+  "history-empty",
+  "history-error",
+];
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [
   "normal",
@@ -45,6 +65,8 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "large-folder",
   "m7a",
   "m7b",
+  ...VIEWER_SCENARIOS,
+  ...HISTORY_SCENARIOS,
 ];
 
 const geometryClock = () => new Date("2026-11-22T20:00:00+08:00");
@@ -181,7 +203,30 @@ export function PreviewHost() {
     </AppShell>;
   }
 
+  const isViewer = VIEWER_SCENARIOS.includes(scenario as PreviewViewerScenario);
+  const isHistory = HISTORY_SCENARIOS.includes(scenario as PreviewHistoryMode);
+  const viewerSetup = useMemo(
+    () => (isViewer ? createSyntheticPlaybackPort(scenario as PreviewViewerScenario) : null),
+    [isViewer, scenario, resetTick],
+  );
+  const historyPort = useMemo(
+    () => (isHistory ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
+    [isHistory, scenario, resetTick],
+  );
+
   // Pure viewport mode (?chrome=hidden): AppShell owns 100% of viewport with zero extra host DOM
+  if (isViewer && viewerSetup) {
+    return (
+      <ViewerPage
+        key={`${scenario}:${resetTick}`}
+        port={viewerSetup.port}
+        entryId={viewerSetup.initialEntryId}
+        sessionId="preview-session"
+        portrait={viewerSetup.portrait}
+      />
+    );
+  }
+
   if (initial.chromeHidden) {
     return (
       <App
@@ -205,7 +250,8 @@ export function PreviewHost() {
         searchPort={ports.searchPort}
         settingsPort={ports.settingsPort}
         accountPort={ports.accountPort}
-        now={geometry || shareLifecycle ? geometryClock : undefined}
+        historyPort={historyPort}
+        now={geometry || shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port}
       />
     );
@@ -253,6 +299,15 @@ export function PreviewHost() {
               <option value="m5c-tar">打包为 tar</option>
               <option value="large-folder">大目录（1000 项）</option>
               <option value="m7b">设置与账号</option>
+              <option value="viewer-image-ok">查看器 · 图片正常</option>
+              <option value="viewer-load-fail">查看器 · 读取失败</option>
+              <option value="viewer-single">查看器 · 单项</option>
+              <option value="viewer-portrait">查看器 · 竖屏</option>
+              <option value="viewer-boundary">查看器 · 边界</option>
+              <option value="history-list">播放历史 · 列表</option>
+              <option value="history-grid">播放历史 · 网格</option>
+              <option value="history-empty">播放历史 · 空状态</option>
+              <option value="history-error">播放历史 · 读取失败</option>
             </select>
           </label>
           <label className="mp-preview-toggle">
@@ -296,7 +351,9 @@ export function PreviewHost() {
         </button>
       )}
       <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
-        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined} now={shareLifecycle ? geometryClock : undefined}
+        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
+        historyPort={historyPort}
+        now={shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port} />
     </>
   );

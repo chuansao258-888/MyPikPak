@@ -1,0 +1,156 @@
+/* M8a Playback History page (190, 190a, 191, 192). */
+
+.mp-history-header {
+  min-height: 64px;
+}
+
+.mp-history-clear-all-btn {
+  min-width: 121px;
+  height: 40px;
+}
+
+.mp-history-chips .mp-filter-chip:nth-of-type(3) {
+  width: 65px;
+}
+
+.mp-history-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mp-history-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-history-group-title {
+  margin: 0;
+  height: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-ink-strong);
+}
+
+.mp-history-list-panel {
+  --list-columns: minmax(0, 1fr) 160px 136px;
+  background: var(--surface-card-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0;
+}
+
+.mp-history-row {
+  cursor: default;
+}
+
+.mp-history-row--unavailable .mp-file-row-name,
+.mp-history-row--unavailable .mp-history-row-meta {
+  color: var(--color-ink-muted);
+}
+
+.mp-history-row--unavailable .mp-type-tile {
+  opacity: 0.56;
+}
+
+.mp-history-row-meta {
+  font-size: 13px;
+  text-align: left;
+  color: var(--color-ink-subtle);
+  white-space: nowrap;
+}
+
+.mp-history-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mp-history-resume-btn {
+  width: 92px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.mp-history-item-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.mp-history-item-clear-btn:hover,
+.mp-history-item-clear-btn:focus-visible {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--color-ink-primary);
+}
+
+.mp-history-card {
+  height: auto;
+  min-height: 212px;
+  cursor: default;
+}
+
+.mp-history-card--unavailable .mp-file-card-thumb {
+  opacity: 0.56;
+}
+
+.mp-history-card--unavailable .mp-file-card-name,
+.mp-history-card--unavailable .mp-file-card-meta {
+  color: var(--color-ink-muted);
+}
+
+.mp-history-card-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mp-history-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  min-width: 0;
+}
+
+.mp-history-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.mp-history-empty {
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  min-height: 280px;
+}
+
+.mp-history-error {
+  margin-top: 12px;
+}
+
+.mp-history-clear-dialog {
+  width: min(620px, calc(100vw - 32px));
+  min-height: 202px;
+}
+
+.mp-history-dialog-notice {
+  margin-top: 10px;
+}

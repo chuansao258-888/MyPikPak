@@ -1,0 +1,325 @@
+import { useMemo, type PointerEvent } from "react";
+import {
+  Button,
+  EmptyState,
+  FilterChips,
+  Icon,
+  InlineNotice,
+} from "../../components";
+import { zhCN } from "../../locales/zh-CN";
+import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
+import { useHistory } from "./hooks/useHistory";
+import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
+import type {
+  HistoryEntry,
+  HistoryFilter,
+  HistoryPort,
+  HistoryPortError,
+} from "./state/types";
+
+const systemNow = () => new Date();
+
+export interface HistoryPageProps {
+  sessionId: string;
+  historyPort: HistoryPort;
+  now?: () => Date;
+  onPlayEntry?: (entry: HistoryEntry) => void;
+  onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
+  onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+}
+
+const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
+  { value: "all", label: zhCN.history.filterAll },
+  { value: "resumable", label: zhCN.history.filterResumable },
+  { value: "unavailable", label: zhCN.history.filterUnavailable },
+];
+
+export function HistoryPage({
+  sessionId,
+  historyPort,
+  now = systemNow,
+  onPlayEntry,
+  onSessionChanged,
+  onPublishFeedback,
+}: HistoryPageProps) {
+  const {
+    entries,
+    filter,
+    viewMode,
+    loadStatus,
+    error,
+    confirm,
+    changeFilter,
+    changeViewMode,
+    retryLoad,
+    openClearConfirm,
+    cancelClearConfirm,
+    submitClearConfirm,
+  } = useHistory({
+    port: historyPort,
+    sessionId,
+    onSessionChanged,
+    onPublishFeedback,
+  });
+
+  const groups = useMemo(
+    () => groupHistoryEntries(entries, now()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entries],
+  );
+
+  const handleViewSwitchPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+  };
+
+  const renderProgressMeta = (entry: HistoryEntry) => {
+    if (entry.status === "unavailable") {
+      return zhCN.history.unavailableLabel;
+    }
+    if (entry.category === "image" || entry.durationMs <= 0) {
+      return "";
+    }
+    return zhCN.history.progressWatched(
+      formatDurationMs(entry.positionMs),
+      formatDurationMs(entry.durationMs),
+    );
+  };
+
+  const actionLabel = (entry: HistoryEntry) =>
+    entry.category === "image" ? zhCN.history.openItem : zhCN.history.resumePlay;
+
+  return (
+    <div className="mp-page mp-history-page">
+      <div className="mp-content-header mp-history-header">
+        <div className="mp-content-title-row">
+          <div className="mp-content-title-group">
+            <h1 className="mp-page-title" tabIndex={-1}>
+              {zhCN.history.title}
+            </h1>
+            <div
+              className="mp-view-toggle mp-lit"
+              role="group"
+              aria-label={`${zhCN.history.gridViewLabel} / ${zhCN.history.listViewLabel}`}
+              onPointerMove={handleViewSwitchPointerMove}
+            >
+              <button
+                type="button"
+                className="mp-view-toggle-btn"
+                aria-label={zhCN.history.gridViewLabel}
+                aria-pressed={viewMode === "grid"}
+                onClick={() => changeViewMode("grid")}
+              >
+                <Icon name="grid" size={16} />
+              </button>
+              <button
+                type="button"
+                className="mp-view-toggle-btn"
+                aria-label={zhCN.history.listViewLabel}
+                aria-pressed={viewMode === "list"}
+                onClick={() => changeViewMode("list")}
+              >
+                <Icon name="list" size={16} />
+              </button>
+            </div>
+          </div>
+
+          <Button
+            variant="secondary"
+            className="mp-history-clear-all-btn"
+            disabled={loadStatus !== "ready" || entries.length === 0}
+            onClick={(event: React.MouseEvent<HTMLButtonElement>) =>
+              openClearConfirm({ kind: "all" }, event.currentTarget)
+            }
+          >
+            {zhCN.history.clearAll}
+          </Button>
+        </div>
+
+        <FilterChips ariaLabel={zhCN.history.filterAriaLabel} className="mp-history-chips">
+          {FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="mp-filter-chip"
+              aria-pressed={filter === option.value}
+              onClick={() => changeFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </FilterChips>
+      </div>
+
+      {loadStatus === "error" && error ? (
+        <div className="mp-history-error">
+          <InlineNotice
+            tone="error"
+            message={zhCN.history.loadErrorDesc}
+            action={
+              <Button variant="secondary" size="sm" onClick={retryLoad}>
+                {zhCN.history.retryLoad}
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
+
+      {loadStatus === "ready" && entries.length === 0 ? (
+        <div className="mp-history-empty">
+          <EmptyState
+            icon="clock"
+            title={
+              filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle
+            }
+            description={
+              filter === "all" ? zhCN.history.emptyDesc : zhCN.history.filteredEmptyDesc
+            }
+          />
+        </div>
+      ) : null}
+
+      {loadStatus === "ready" && entries.length > 0 ? (
+        <div className="mp-history-groups">
+          {groups.map((group) => (
+            <section key={group.key} className="mp-history-group" aria-label={group.label}>
+              <h2 className="mp-history-group-title">{group.label}</h2>
+
+              {viewMode === "list" ? (
+                <div className="mp-list-panel mp-history-list-panel" role="list">
+                  {group.entries.map((entry) => {
+                    const isResumable = entry.status === "resumable";
+                    return (
+                      <div
+                        key={entry.entryId}
+                        role="listitem"
+                        data-entry-id={entry.entryId}
+                        data-status={entry.status}
+                        className={`mp-file-row mp-history-row${
+                          !isResumable ? " mp-history-row--unavailable" : ""
+                        }`}
+                      >
+                        <div className="mp-file-row-name-cell">
+                          <span
+                            className={`mp-type-tile mp-cat-${entry.category}`}
+                            aria-hidden="true"
+                          >
+                            <Icon name={entry.category} size={18} />
+                          </span>
+                          <span className="mp-file-row-name" title={entry.name}>
+                            {entry.name}
+                          </span>
+                        </div>
+
+                        <span className="mp-history-row-meta">
+                          {renderProgressMeta(entry)}
+                        </span>
+
+                        <div className="mp-history-row-actions">
+                          {isResumable ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="mp-history-resume-btn"
+                              onClick={() => onPlayEntry?.(entry)}
+                            >
+                              {actionLabel(entry)}
+                            </Button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="mp-history-item-clear-btn"
+                            aria-label={`${zhCN.history.clearItem} ${entry.name}`}
+                            onClick={(event) =>
+                              openClearConfirm(
+                                { kind: "item", entryId: entry.entryId },
+                                event.currentTarget,
+                                entry.name,
+                              )
+                            }
+                          >
+                            <Icon name="x" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mp-file-grid mp-history-grid" role="list">
+                  {group.entries.map((entry) => {
+                    const isResumable = entry.status === "resumable";
+                    return (
+                      <article
+                        key={entry.entryId}
+                        role="listitem"
+                        data-entry-id={entry.entryId}
+                        data-status={entry.status}
+                        className={`mp-file-card mp-history-card${
+                          !isResumable ? " mp-history-card--unavailable" : ""
+                        }`}
+                      >
+                        <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
+                          {entry.thumbnailUrl ? (
+                            <img
+                              src={entry.thumbnailUrl}
+                              alt={entry.name}
+                              className="mp-history-card-thumb-img"
+                            />
+                          ) : (
+                            <Icon name={entry.category} size={24} />
+                          )}
+                        </div>
+                        <p className="mp-file-card-name" title={entry.name}>
+                          {entry.name}
+                        </p>
+                        <div className="mp-history-card-footer">
+                          <span className="mp-file-card-meta">
+                            {renderProgressMeta(entry)}
+                          </span>
+                          <div className="mp-history-card-actions">
+                            {isResumable ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="mp-history-resume-btn"
+                                onClick={() => onPlayEntry?.(entry)}
+                              >
+                                {actionLabel(entry)}
+                              </Button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="mp-history-item-clear-btn"
+                              aria-label={`${zhCN.history.clearItem} ${entry.name}`}
+                              onClick={(event) =>
+                                openClearConfirm(
+                                  { kind: "item", entryId: entry.entryId },
+                                  event.currentTarget,
+                                  entry.name,
+                                )
+                              }
+                            >
+                              <Icon name="x" size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : null}
+
+      <HistoryClearDialog
+        confirm={confirm}
+        onCancel={cancelClearConfirm}
+        onConfirm={() => void submitClearConfirm()}
+      />
+    </div>
+  );
+}

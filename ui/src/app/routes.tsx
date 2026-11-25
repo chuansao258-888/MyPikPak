@@ -3,7 +3,7 @@ import { zhCN } from "../locales/zh-CN";
 
 export type AppRoute =
   | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive"
-  | "recent" | "starred" | "search" | "external";
+  | "recent" | "starred" | "search" | "external" | "history";
 
 interface FacetNavItemsOptions {
   activePage: AppRoute;
@@ -16,10 +16,11 @@ interface SidebarNavItemsOptions extends FacetNavItemsOptions {
   transferBadge: number;
   showTrash: boolean;
   canListShares: boolean;
+  hasHistory?: boolean;
   onFiles: () => void;
   onTransfers: () => void;
   onTrash: () => void;
-  onNavigate: (page: "recent" | "starred" | "shares") => void;
+  onNavigate: (page: "recent" | "starred" | "shares" | "history") => void;
 }
 
 export function createSidebarNavItems({
@@ -29,6 +30,7 @@ export function createSidebarNavItems({
   transferBadge,
   showTrash,
   canListShares,
+  hasHistory = false,
   onFiles,
   onTransfers,
   onTrash,
@@ -65,6 +67,13 @@ export function createSidebarNavItems({
       icon: "share" as const,
       active: activePage === "shares",
       onSelect: () => onNavigate("shares"),
+    }] : []),
+    ...(hasHistory ? [{
+      id: "history",
+      label: zhCN.shell.navHistory,
+      icon: "clock" as const,
+      active: activePage === "history",
+      onSelect: () => onNavigate("history"),
     }] : []),
   ];
 }

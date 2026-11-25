@@ -1,0 +1,145 @@
+import type {
+  HistoryClearScope,
+  HistoryEntry,
+  HistoryFilter,
+  HistoryPort,
+  HistoryViewMode,
+} from "../../src/features/history";
+import { makeSyntheticSvgUrl } from "./viewer";
+
+export type PreviewHistoryMode =
+  | "history-list"
+  | "history-grid"
+  | "history-empty"
+  | "history-error";
+
+export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPort {
+  let viewMode: HistoryViewMode = mode === "history-grid" ? "grid" : "list";
+  let savedFilter: HistoryFilter = "all";
+  let failUntilMs = mode === "history-error" ? -1 : 0;
+  let epoch = 1;
+  let tokenSeq = 0;
+
+  let entries: HistoryEntry[] =
+    mode === "history-empty"
+      ? []
+      : [
+          {
+            entryId: "hist-1",
+            name: "展览记录.mp4",
+            category: "video",
+            status: "resumable",
+            updatedAt: "2026-11-22T18:30:00+08:00",
+            positionMs: 198_000,
+            durationMs: 4_344_000,
+            thumbnailUrl: makeSyntheticSvgUrl("展览记录", 320, 180, 220),
+          },
+          {
+            entryId: "hist-2",
+            name: "已删除样片.mp4",
+            category: "video",
+            status: "unavailable",
+            updatedAt: "2026-11-22T14:10:00+08:00",
+            positionMs: 65_000,
+            durationMs: 1_200_000,
+            thumbnailUrl: makeSyntheticSvgUrl("已失效", 320, 180, 0),
+          },
+          {
+            entryId: "hist-3",
+            name: "海岸日落.jpg",
+            category: "image",
+            status: "resumable",
+            updatedAt: "2026-11-21T20:15:00+08:00",
+            positionMs: 0,
+            durationMs: 0,
+            thumbnailUrl: makeSyntheticSvgUrl("海岸日落", 320, 180, 35),
+          },
+          {
+            entryId: "hist-4",
+            name: "旅行合集.mp4",
+            category: "video",
+            status: "resumable",
+            updatedAt: "2026-11-18T11:00:00+08:00",
+            positionMs: 45_000,
+            durationMs: 600_000,
+            thumbnailUrl: makeSyntheticSvgUrl("旅行合集", 320, 180, 150),
+          },
+          {
+            entryId: "hist-5",
+            name: "去年年会.mp4",
+            category: "video",
+            status: "resumable",
+            updatedAt: "2026-11-01T09:00:00+08:00",
+            positionMs: 12_000,
+            durationMs: 900_000,
+            thumbnailUrl: makeSyntheticSvgUrl("去年年会", 320, 180, 275),
+          },
+        ];
+
+  const issuedTokens = new Map<string, { scope: HistoryClearScope; sessionId: string }>();
+
+  const filterEntries = (filter: HistoryFilter) => {
+    if (filter === "all") return [...entries];
+    return entries.filter((entry) => entry.status === filter);
+  };
+
+  return {
+    async list({ filter }) {
+      if (failUntilMs < 0) {
+        // Grace window handles React StrictMode synchronous double-mount in dev preview.
+        failUntilMs = Date.now() + 50;
+        throw { code: "storage_failed", retry: "manual" };
+      }
+      if (failUntilMs > 0 && Date.now() <= failUntilMs) {
+        throw { code: "storage_failed", retry: "manual" };
+      }
+      failUntilMs = 0;
+      return {
+        entries: filterEntries(filter),
+        view: { viewMode, filter: savedFilter },
+      };
+    },
+    async issueClearToken({ scope, expectedSessionId }) {
+      const token = `hist-tok-${++tokenSeq}`;
+      issuedTokens.set(token, { scope, sessionId: expectedSessionId });
+      const affectedCount =
+        scope.kind === "all"
+          ? entries.length
+          : entries.some((e) => e.entryId === scope.entryId)
+            ? 1
+            : 0;
+      return { token, affectedCount, scope };
+    },
+    async clear({ scope, token, expectedSessionId }) {
+      const record = issuedTokens.get(token);
+      if (
+        !record ||
+        record.sessionId !== expectedSessionId ||
+        record.scope.kind !== scope.kind ||
+        (scope.kind === "item" &&
+          record.scope.kind === "item" &&
+          record.scope.entryId !== scope.entryId)
+      ) {
+        throw { code: "confirmation_invalidated", retry: "none" };
+      }
+      issuedTokens.delete(token);
+      if (scope.kind === "all") {
+        entries = [];
+      } else {
+        entries = entries.filter((e) => e.entryId !== scope.entryId);
+      }
+      epoch += 1;
+      return {
+        entries: filterEntries(savedFilter),
+        historyClearEpoch: epoch,
+      };
+    },
+    async getView() {
+      return { viewMode, filter: savedFilter };
+    },
+    async setView({ viewMode: nextViewMode, filter: nextFilter }) {
+      viewMode = nextViewMode;
+      savedFilter = nextFilter;
+    },
+  };
+}

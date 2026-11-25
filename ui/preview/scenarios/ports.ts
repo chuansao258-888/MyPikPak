@@ -45,7 +45,16 @@ export type PreviewScenarioId =
   | "m5c-tar"
   | "large-folder"
   | "m7a"
-  | "m7b";
+  | "m7b"
+  | "viewer-image-ok"
+  | "viewer-load-fail"
+  | "viewer-single"
+  | "viewer-portrait"
+  | "viewer-boundary"
+  | "history-list"
+  | "history-grid"
+  | "history-empty"
+  | "history-error";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;

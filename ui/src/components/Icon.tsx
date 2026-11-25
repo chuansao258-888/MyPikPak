@@ -11,7 +11,11 @@ export type IconName =
   | "clock"
   | "chevron-right"
   | "chevron-down"
+  | "chevron-up"
   | "chevron-left"
+  | "rotate-cw"
+  | "info"
+  | "maximize"
   | "ellipsis"
   | "check"
   | "minus-circle"
@@ -259,6 +263,28 @@ function renderIconPaths(name: IconName) {
       return <path d="M4.5 10a8 8 0 1 0 1.8-5M4.5 4.5V10H10" />;
     case "chevron-left":
       return <path d="M14.5 6.5L9 12l5.5 5.5" />;
+    case "chevron-up":
+      return <path d="M6.5 14.5L12 9l5.5 5.5" />;
+    case "rotate-cw":
+      return (
+        <>
+          <path d="M20 5v5h-5" />
+          <path d="M19.5 10a8 8 0 1 0-1.9 7.6" />
+        </>
+      );
+    case "info":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" />
+        </>
+      );
+    case "maximize":
+      return (
+        <>
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </>
+      );
     case "search": // Figma 2:5 · 24×24 wireframe, 1.8 px round strokes
       return (
         <>

@@ -26,3 +26,5 @@
 @import "./features/shares.css";
 @import "./features/settings.css";
 @import "./features/account.css";
+@import "./features/viewer.css";
+@import "./features/history.css";

@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { Icon } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
+import { Filmstrip } from "./components/Filmstrip";
+import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
+import { useViewerSession } from "./hooks/useViewerSession";
+import { getEffectiveScale } from "./state/transform";
+import type { PlaybackPort, ViewerHostAction } from "./state/types";
+
+export interface ViewerPageProps {
+  port: PlaybackPort;
+  entryId: string;
+  sessionId: string;
+  portrait?: boolean;
+  capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+  onClose?: () => void;
+  onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
+}
+
+export function ViewerPage({
+  port,
+  entryId,
+  sessionId,
+  portrait = false,
+  capabilities,
+  onClose,
+  onSessionChanged,
+}: ViewerPageProps) {
+  const {
+    opened,
+    currentKey,
+    loadStatus,
+    image,
+    boundary,
+    recovered,
+    keepLongEdge,
+    actionNotice,
+    setActionNotice,
+    transform,
+    dispatchTransform,
+    stepPrev,
+    stepNext,
+    selectEntry,
+    retryLoad,
+    dismissBoundary,
+    closeViewer,
+    triggerHostAction,
+  } = useViewerSession({ port, entryId, sessionId, onClose, onSessionChanged });
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const items = opened?.film.items ?? [];
+  const currentIndex = opened?.film.currentIndex ?? 0;
+  const currentItem = items[currentIndex];
+  const displayName = opened?.name ?? currentItem?.name ?? zhCN.viewer.regionLabel;
+  const mergedCapabilities = capabilities ?? opened?.capabilities;
+
+  const getDims = useCallback(() => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    return {
+      viewportWidth: stageSize.width || rect?.width || 1320,
+      viewportHeight: stageSize.height || rect?.height || 640,
+      imageWidth: image?.width ?? 0,
+      imageHeight: image?.height ?? 0,
+    };
+  }, [stageSize.width, stageSize.height, image?.width, image?.height]);
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize((prev) =>
+          prev.width === rect.width && prev.height === rect.height
+            ? prev
+            : { width: rect.width, height: rect.height },
+        );
+        if (image?.width && image?.height) {
+          dispatchTransform({
+            type: "reclamp",
+            viewportWidth: rect.width,
+            viewportHeight: rect.height,
+            imageWidth: image.width,
+            imageHeight: image.height,
+          });
+        }
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [image?.width, image?.height, dispatchTransform, filmstripCollapsed]);
+
+  // MU-05: native non-passive wheel listener so preventDefault works and wheel zooms without Ctrl.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      dispatchTransform({
+        type: "wheel_zoom",
+        deltaY: event.deltaY,
+        pointerX: event.clientX - rect.left,
+        pointerY: event.clientY - rect.top,
+        viewportWidth: rect.width || stageSize.width || 1320,
+        viewportHeight: rect.height || stageSize.height || 640,
+        imageWidth: image?.width ?? 0,
+        imageHeight: image?.height ?? 0,
+      });
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [dispatchTransform, image?.width, image?.height, stageSize.width, stageSize.height]);
+
+  const handleMoreSelect = useCallback(
+    async (action: ViewerHostAction) => {
+      const res = await triggerHostAction(action);
+      if (res.accepted && res.route === "workspace") {
+        setActionNotice(zhCN.viewer.hostActionAccepted);
+      } else if (!res.accepted) {
+        setActionNotice(zhCN.viewer.hostActionFailed);
+      }
+    },
+    [triggerHostAction, setActionNotice],
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (menuOpen) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setMenuOpen(false);
+          moreBtnRef.current?.focus();
+        }
+        return;
+      }
+
+      const dims = getDims();
+      const hasReadyImage = loadStatus === "ready" && Boolean(image);
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepPrev();
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stepNext();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        void closeViewer();
+      } else if ((event.key === "+" || event.key === "=") && hasReadyImage) {
+        event.preventDefault();
+        dispatchTransform({ type: "zoom_in", ...dims });
+      } else if ((event.key === "-" || event.key === "_") && hasReadyImage) {
+        event.preventDefault();
+        dispatchTransform({ type: "zoom_out", ...dims });
+      } else if (event.key === "0" && hasReadyImage) {
+        event.preventDefault();
+        dispatchTransform({ type: "set_fit" });
+      } else if ((event.key === "r" || event.key === "R") && hasReadyImage) {
+        event.preventDefault();
+        dispatchTransform({ type: "rotate_cw", ...dims });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [stepPrev, stepNext, menuOpen, closeViewer, dispatchTransform, getDims, loadStatus, image]);
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || loadStatus !== "ready") return;
+    dragOriginRef.current = { x: event.clientX, y: event.clientY };
+    setDragging(true);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin) return;
+    const dx = event.clientX - origin.x;
+    const dy = event.clientY - origin.y;
+    dragOriginRef.current = { x: event.clientX, y: event.clientY };
+    dispatchTransform({ type: "pan_by", dx, dy, ...getDims() });
+  };
+
+  const handlePointerUp = () => {
+    dragOriginRef.current = null;
+    setDragging(false);
+  };
+
+  const dims = getDims();
+  const hasReadyImage = loadStatus === "ready" && Boolean(image);
+  const effectiveScale = getEffectiveScale(transform, dims);
+  const zoomPercent = Math.round(effectiveScale * 100);
+  const zoomText = hasReadyImage ? zhCN.viewer.zoomPercent(zoomPercent) : "—";
+  const imageStyle = image
+    ? {
+        width: `${image.width}px`,
+        height: `${image.height}px`,
+        transform: `translate(calc(-50% + ${transform.panX}px), calc(-50% + ${transform.panY}px)) scale(${effectiveScale}) rotate(${transform.rotation}deg)`,
+      }
+    : undefined;
+
+  return (
+    <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
+      <header className="mp-viewer-topbar">
+        <h1 className="mp-viewer-title" title={displayName}>
+          {displayName}
+        </h1>
+        <div className="mp-viewer-topbar-actions">
+          <button
+            ref={moreBtnRef}
+            type="button"
+            className="mp-viewer-icon-btn"
+            aria-label={zhCN.viewer.moreActions}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            <Icon name="ellipsis" size={20} />
+          </button>
+          <button
+            type="button"
+            className="mp-viewer-icon-btn"
+            aria-label={zhCN.viewer.closeWindow}
+            onClick={() => void closeViewer()}
+          >
+            <Icon name="x" size={20} />
+          </button>
+        </div>
+      </header>
+
+      <ViewerMoreMenu
+        open={menuOpen}
+        starred={opened?.starred}
+        keepLongEdge={keepLongEdge}
+        capabilities={mergedCapabilities}
+        triggerRef={moreBtnRef}
+        onClose={() => setMenuOpen(false)}
+        onSelect={(action) => void handleMoreSelect(action)}
+      />
+
+      <div ref={stageRef} className="mp-viewer-stage">
+        <button type="button" className="mp-viewer-side-nav mp-viewer-side-nav--prev" aria-label={zhCN.viewer.prevItem} onClick={stepPrev}>
+          <Icon name="chevron-left" size={20} />
+        </button>
+
+        <div
+          className={`mp-viewer-canvas${dragging ? " mp-viewer-canvas--dragging" : ""}`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+        >
+          {loadStatus === "ready" && image ? (
+            <img src={image.blobUrl} alt={displayName} className="mp-viewer-image" style={imageStyle} draggable={false} />
+          ) : null}
+        </div>
+
+        <button type="button" className="mp-viewer-side-nav mp-viewer-side-nav--next" aria-label={zhCN.viewer.nextItem} onClick={stepNext}>
+          <Icon name="chevron-right" size={20} />
+        </button>
+
+        {recovered && loadStatus === "ready" ? (
+          <div className="mp-viewer-recovered-pill" role="status">
+            <Icon name="check" size={16} />
+            <span>{zhCN.viewer.recoveredNotice}</span>
+          </div>
+        ) : null}
+
+        {actionNotice ? (
+          <div className="mp-viewer-recovered-pill" role="status">
+            <span>{actionNotice}</span>
+          </div>
+        ) : null}
+
+        {loadStatus === "failed" ? (
+          <div className="mp-viewer-overlay-card" role="alert">
+            <h2 className="mp-viewer-overlay-title">{zhCN.viewer.loadFailedTitle}</h2>
+            <p className="mp-viewer-overlay-desc">{zhCN.viewer.loadFailedDesc}</p>
+            <div className="mp-viewer-overlay-actions">
+              <button
+                type="button"
+                className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
+                onClick={retryLoad}
+              >
+                {zhCN.viewer.retryLoad}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {boundary ? (
+          <div className="mp-viewer-overlay-card" role="status">
+            <h2 className="mp-viewer-overlay-title">
+              {boundary === "first" ? zhCN.viewer.boundaryFirstTitle : zhCN.viewer.boundaryLastTitle}
+            </h2>
+            <p className="mp-viewer-overlay-desc">{zhCN.viewer.boundaryDesc}</p>
+            <div className="mp-viewer-overlay-actions">
+              <button
+                type="button"
+                className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
+                onClick={dismissBoundary}
+              >
+                {zhCN.viewer.backToCurrent}
+              </button>
+              <button
+                type="button"
+                className="mp-viewer-overlay-btn"
+                onClick={boundary === "first" ? stepNext : stepPrev}
+              >
+                {boundary === "first" ? zhCN.viewer.nextItem : zhCN.viewer.prevItem}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mp-viewer-bottom-bar">
+        <div className="mp-viewer-bottom-group">
+          <button
+            type="button"
+            className="mp-viewer-zoom-label"
+            aria-label={zoomText}
+            disabled={!hasReadyImage}
+            onClick={() => dispatchTransform({ type: "set_actual_size" })}
+          >
+            {zoomText}
+          </button>
+          <button
+            type="button"
+            className="mp-viewer-fit-btn"
+            disabled={!hasReadyImage}
+            onClick={() => dispatchTransform({ type: "set_fit" })}
+          >
+            {zhCN.viewer.fitWindow}
+          </button>
+          <button
+            type="button"
+            className="mp-viewer-rotate-btn"
+            aria-label={zhCN.viewer.rotateRight}
+            disabled={!hasReadyImage}
+            onClick={() => dispatchTransform({ type: "rotate_cw", ...getDims() })}
+          >
+            <Icon name="rotate-cw" size={18} />
+          </button>
+        </div>
+
+        <span className="mp-viewer-resolution">
+          {image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
+        </span>
+      </div>
+
+      <Filmstrip
+        items={items}
+        currentIndex={currentIndex}
+        sessionId={sessionId}
+        sessionKey={currentKey}
+        port={port}
+        portrait={portrait}
+        collapsed={filmstripCollapsed}
+        onToggleCollapse={() => setFilmstripCollapsed((c) => !c)}
+        onSelectEntry={selectEntry}
+      />
+    </main>
+  );
+}
