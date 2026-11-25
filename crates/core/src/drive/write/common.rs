@@ -1,0 +1,251 @@
+use std::collections::{HashMap, HashSet};
+
+use mypikpak_domain::{
+    drive::{
+        BatchItemResult, DriveEntry, DriveListQuery, EntryId, EntryKind, FilterCategory,
+        MutationOutcome, SortDirection, SortField,
+    },
+    error::DomainError,
+    session::AccountScope,
+};
+
+use crate::drive::{
+    DriveRemote, DriveService,
+    ledger::{BatchKind, LedgerEntry, LedgerOutcome},
+};
+
+pub const WRITE_BATCH_MAX: usize = 128;
+const RECONCILE_WALK_MAX: usize = 10_000;
+
+#[derive(Clone, Debug)]
+pub(in crate::drive) struct Capture {
+    pub(super) name: String,
+    pub(super) parent: Option<EntryId>,
+    pub(super) kind: EntryKind,
+}
+
+pub(super) fn validate_request_id(request_id: &str) -> Result<(), DomainError> {
+    if request_id.trim().is_empty() {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(())
+}
+
+pub(super) fn validate_name(name: &str) -> Result<(), DomainError> {
+    if name.trim().is_empty()
+        || matches!(name.trim(), "." | "..")
+        || name
+            .chars()
+            .any(|c| c.is_control() || c == '/' || c == '\\')
+    {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(())
+}
+
+pub(super) fn validate_target(target: &Option<EntryId>) -> Result<(), DomainError> {
+    if target.as_ref().is_some_and(|id| id.0.trim().is_empty()) {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(())
+}
+
+pub(super) fn normalize_ids(ids: Vec<EntryId>) -> Result<Vec<EntryId>, DomainError> {
+    if ids.iter().any(|id| id.0.trim().is_empty()) {
+        return Err(DomainError::InvalidInput);
+    }
+    let mut seen = HashSet::new();
+    let mut deduped = Vec::with_capacity(ids.len());
+    for id in ids {
+        if seen.insert(id.0.clone()) {
+            deduped.push(id);
+        }
+    }
+    if deduped.is_empty() || deduped.len() > WRITE_BATCH_MAX {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(deduped)
+}
+
+pub(super) fn batch_digest(
+    prefix: &str,
+    ids: &[EntryId],
+    target: Option<&EntryId>,
+    starred: Option<bool>,
+) -> String {
+    let mut sorted: Vec<&str> = ids.iter().map(|id| id.0.as_str()).collect();
+    sorted.sort_unstable();
+    format!("{prefix}:{:?}", (sorted, target, starred))
+}
+
+pub(super) fn unknown_items(
+    ids: &[EntryId],
+    captures: &HashMap<EntryId, Capture>,
+) -> Vec<BatchItemResult> {
+    ids.iter()
+        .map(|id| BatchItemResult {
+            entry_id: id.clone(),
+            name: captures
+                .get(id)
+                .map(|capture| capture.name.clone())
+                .unwrap_or_default(),
+            outcome: MutationOutcome::Unknown,
+            final_name: None,
+            code: None,
+            receipt: None,
+        })
+        .collect()
+}
+
+pub(super) fn parent_of(detail: &mypikpak_domain::drive::DriveEntryDetail) -> Option<EntryId> {
+    detail
+        .location_path
+        .last()
+        .and_then(|ancestor| ancestor.id.clone())
+}
+
+pub(super) async fn capture_entries(
+    remote: &dyn DriveRemote,
+    account: &AccountScope,
+    ids: &[EntryId],
+) -> HashMap<EntryId, Capture> {
+    let mut captures = HashMap::new();
+    for id in ids {
+        if let Ok(detail) = remote.get_entry(account, id).await {
+            captures.insert(
+                id.clone(),
+                Capture {
+                    parent: parent_of(&detail),
+                    name: detail.entry.name,
+                    kind: detail.entry.kind,
+                },
+            );
+        }
+    }
+    captures
+}
+
+pub(super) async fn walk_list(
+    remote: &dyn DriveRemote,
+    account: &AccountScope,
+    base: DriveListQuery,
+) -> Result<Vec<DriveEntry>, DomainError> {
+    let mut all = Vec::new();
+    let mut query = base;
+    let mut seen = HashSet::new();
+    loop {
+        let page = remote.list_directory(account, &query).await?;
+        all.extend(page.items);
+        match page.next_cursor {
+            Some(cursor) if all.len() < RECONCILE_WALK_MAX => {
+                if !seen.insert(cursor.clone()) {
+                    return Err(DomainError::DriveInvalidResponse);
+                }
+                query.cursor = Some(cursor);
+            }
+            _ => return Ok(all),
+        }
+    }
+}
+
+pub(super) fn numbered_candidates(name: &str, kind: EntryKind, max: usize) -> Vec<String> {
+    let mut candidates = vec![name.to_owned()];
+    for n in 1..=max {
+        let candidate = if kind == EntryKind::File {
+            match name.rfind('.').filter(|&dot| dot > 0) {
+                Some(dot) => format!("{}({}){}", &name[..dot], n, &name[dot..]),
+                None => format!("{}({})", name, n),
+            }
+        } else {
+            format!("{}({})", name, n)
+        };
+        candidates.push(candidate);
+    }
+    candidates
+}
+
+pub(super) fn list_query(parent: Option<&EntryId>) -> DriveListQuery {
+    DriveListQuery {
+        parent_id: parent.cloned(),
+        cursor: None,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        folders_first: true,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn settle_batch(
+    service: &DriveService,
+    expected_session_id: &str,
+    epoch: u64,
+    request_id: &str,
+    digest: String,
+    kind: BatchKind,
+    captures: HashMap<EntryId, Capture>,
+    mut results: Vec<BatchItemResult>,
+    timed_out: bool,
+) -> Result<Vec<BatchItemResult>, DomainError> {
+    service
+        .session
+        .with_committed_account(expected_session_id, Some(epoch), |_, _| {
+            let mut ledger = service.ledger.lock().unwrap();
+            ledger.select_session(expected_session_id);
+            let receipt = ledger.fresh_receipt();
+            for item in &mut results {
+                if item.outcome == MutationOutcome::Unknown {
+                    item.receipt = Some(receipt.clone());
+                }
+            }
+            ledger.record(
+                request_id,
+                LedgerEntry {
+                    digest,
+                    receipt,
+                    outcome: LedgerOutcome::Batch {
+                        kind,
+                        results: results.clone(),
+                        timed_out,
+                    },
+                    captures,
+                },
+            );
+            if timed_out {
+                Err(DomainError::MutationUnknown)
+            } else {
+                Ok(results)
+            }
+        })
+}
+
+pub(super) type BatchReplay = (u64, AccountScope, Option<(Vec<BatchItemResult>, bool)>);
+
+pub(super) fn batch_replay(
+    service: &DriveService,
+    expected_session_id: &str,
+    request_id: &str,
+    digest: &str,
+) -> Result<BatchReplay, DomainError> {
+    service
+        .session
+        .with_committed_account(expected_session_id, None, |epoch, account| {
+            let mut ledger = service.ledger.lock().unwrap();
+            ledger.select_session(expected_session_id);
+            let replay = match ledger.lookup(request_id) {
+                Some(entry) if entry.digest != digest => {
+                    return Err(DomainError::RequestConflict);
+                }
+                Some(LedgerEntry {
+                    outcome:
+                        LedgerOutcome::Batch {
+                            results, timed_out, ..
+                        },
+                    ..
+                }) => Some((results.clone(), *timed_out)),
+                Some(_) => return Err(DomainError::RequestConflict),
+                None => None,
+            };
+            Ok((epoch, account.clone(), replay))
+        })
+}

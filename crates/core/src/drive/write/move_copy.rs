@@ -1,0 +1,132 @@
+use std::collections::HashSet;
+
+use mypikpak_domain::{
+    drive::{BatchItemResult, EntryId},
+    error::DomainError,
+};
+
+use crate::drive::{COPY_OPERATION, DriveService, MOVE_OPERATION, ledger::BatchKind};
+
+use super::common::{
+    batch_digest, batch_replay, capture_entries, list_query, normalize_ids, settle_batch,
+    unknown_items, validate_request_id, validate_target, walk_list,
+};
+
+pub(in crate::drive) async fn move_entries(
+    service: &DriveService,
+    expected_session_id: &str,
+    request_id: &str,
+    entry_ids: Vec<EntryId>,
+    target: Option<EntryId>,
+) -> Result<Vec<BatchItemResult>, DomainError> {
+    let remote = service.raw_remote(MOVE_OPERATION)?;
+    validate_request_id(request_id)?;
+    let ids = normalize_ids(entry_ids)?;
+    validate_target(&target)?;
+    let _write = service.write_gate.lock().await;
+    let digest = batch_digest("move", &ids, target.as_ref(), None);
+    let (epoch, account, replay) = batch_replay(service, expected_session_id, request_id, &digest)?;
+    if let Some((results, timed_out)) = replay {
+        return if timed_out {
+            Err(DomainError::MutationUnknown)
+        } else {
+            Ok(results)
+        };
+    }
+    if let Some(target_id) = &target {
+        if ids.iter().any(|id| id == target_id) {
+            return Err(DomainError::MoveIntoSubtree);
+        }
+        let detail = remote.get_entry(&account, target_id).await?;
+        let ancestors: HashSet<&str> = detail
+            .location_path
+            .iter()
+            .filter_map(|ancestor| ancestor.id.as_ref())
+            .map(|id| id.0.as_str())
+            .collect();
+        if ids.iter().any(|id| ancestors.contains(id.0.as_str())) {
+            return Err(DomainError::MoveIntoSubtree);
+        }
+    }
+    let captures = capture_entries(remote, &account, &ids).await;
+    service
+        .session
+        .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
+    let result = remote.move_entries(&account, &ids, target.as_ref()).await;
+    let (results, timed_out) = match result {
+        Ok(results) => (results, false),
+        Err(DomainError::MutationUnknown) => (unknown_items(&ids, &captures), true),
+        Err(other) => {
+            service
+                .session
+                .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
+            return Err(other);
+        }
+    };
+    settle_batch(
+        service,
+        expected_session_id,
+        epoch,
+        request_id,
+        digest,
+        BatchKind::Move {
+            target: target.clone(),
+        },
+        captures,
+        results,
+        timed_out,
+    )
+}
+
+pub(in crate::drive) async fn copy_entries(
+    service: &DriveService,
+    expected_session_id: &str,
+    request_id: &str,
+    entry_ids: Vec<EntryId>,
+    target: Option<EntryId>,
+) -> Result<Vec<BatchItemResult>, DomainError> {
+    let remote = service.raw_remote(COPY_OPERATION)?;
+    validate_request_id(request_id)?;
+    let ids = normalize_ids(entry_ids)?;
+    validate_target(&target)?;
+    let _write = service.write_gate.lock().await;
+    let digest = batch_digest("copy", &ids, target.as_ref(), None);
+    let (epoch, account, replay) = batch_replay(service, expected_session_id, request_id, &digest)?;
+    if let Some((results, timed_out)) = replay {
+        return if timed_out {
+            Err(DomainError::MutationUnknown)
+        } else {
+            Ok(results)
+        };
+    }
+    let captures = capture_entries(remote, &account, &ids).await;
+    let before = walk_list(remote, &account, list_query(target.as_ref()))
+        .await
+        .ok()
+        .map(|entries| entries.into_iter().map(|entry| entry.id).collect());
+    service
+        .session
+        .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
+    let result = remote.copy_entries(&account, &ids, target.as_ref()).await;
+    let (results, timed_out) = match result {
+        Ok(results) => (results, false),
+        Err(DomainError::MutationUnknown) => (unknown_items(&ids, &captures), true),
+        Err(other) => {
+            service
+                .session
+                .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
+            return Err(other);
+        }
+    };
+    settle_batch(
+        service,
+        expected_session_id,
+        epoch,
+        request_id,
+        digest,
+        BatchKind::Copy { target, before },
+        captures,
+        results,
+        timed_out,
+    )
+}

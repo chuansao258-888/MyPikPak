@@ -1,0 +1,353 @@
+use crate::ipc_common::*;
+
+#[test]
+fn cloud_archive_commands_gate_on_window_capability_and_session() {
+    scenario(async {
+        let enabled_dir = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, archive) = app_in(
+            enabled_dir.path(),
+            Some(CloudScenario::Normal),
+            Some(ArchiveScenario::ZipPlain),
+        );
+        let workspace = window(&app, "workspace");
+        let login = window(&app, "login");
+        let third = window(&app, "third");
+        let sid = session(&workspace).await;
+        for (command, body) in command_bodies(&sid) {
+            for denied in [&login, &third] {
+                acl_denied(
+                    command,
+                    invoke(denied, command, body.clone()).await.unwrap_err(),
+                );
+            }
+            let mut stale = body;
+            stale["input"]["expectedSessionId"] = json!("stale-session");
+            assert_eq!(
+                invoke(&workspace, command, stale).await.unwrap_err()["code"],
+                "session_changed",
+                "{command}"
+            );
+        }
+        let direct = mypikpak_desktop::commands::cloud::cloud_list_tasks(
+            login,
+            app.state(),
+            mypikpak_desktop::ipc::dto::CloudListInput {
+                expected_session_id: sid.as_str().unwrap().to_owned(),
+                cursor: None,
+            },
+        )
+        .await
+        .err()
+        .expect("login window is denied at the Rust entry");
+        assert_eq!(
+            serde_json::to_value(direct).unwrap()["code"],
+            "permission_denied"
+        );
+        assert_eq!(cloud.counters(), (0, 0, 0, 0, 0));
+        assert_eq!(archive.counters(), (0, 0, 0));
+
+        let disabled_dir = tempfile::tempdir().unwrap();
+        let (disabled, _frames, disabled_cloud, disabled_archive) =
+            app_in(disabled_dir.path(), None, None);
+        let disabled_window = window(&disabled, "workspace");
+        let disabled_sid = session(&disabled_window).await;
+        for (command, mut body) in command_bodies(&disabled_sid) {
+            body["input"]["expectedSessionId"] = disabled_sid.clone();
+            assert_eq!(
+                invoke(&disabled_window, command, body).await.unwrap_err()["code"],
+                "unsupported_capability",
+                "{command}"
+            );
+        }
+        assert_eq!(disabled_cloud.counters(), (0, 0, 0, 0, 0));
+        assert_eq!(disabled_archive.counters(), (0, 0, 0));
+    });
+}
+
+#[test]
+fn cloud_precheck_create_replay_reconcile_list_and_remove() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+
+        let checks = invoke(
+            &workspace,
+            "cloud_precheck_links",
+            json!({"input": {"expectedSessionId": sid, "lines": [
+                {"index": 0, "text": "https://example.com/file.bin"},
+                {"index": 1, "text": "magnet:?xt=urn:btih:secret-token"},
+                {"index": 2, "text": "not a link"}
+            ]}}),
+        )
+        .await
+        .unwrap();
+        let statuses: Vec<_> = checks
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["status"].clone())
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                json!("valid_url"),
+                json!("valid_magnet"),
+                json!("invalid_format")
+            ]
+        );
+        assert_eq!(checks[0]["displayHint"], "example.com");
+        assert_eq!(checks[1]["displayHint"], "磁力链接");
+        let text = checks.to_string();
+        assert!(!text.contains("file.bin"));
+        assert!(!text.contains("secret-token"));
+        assert!(!text.contains("magnet:?"));
+
+        let create = json!({"input": {"expectedSessionId": sid, "requestId": "req-cloud",
+        "targetFolderId": null, "lines": [
+            {"index": 0, "kind": "url",
+             "text": "https://example.com/file.bin", "operationId": "op-url"},
+            {"index": 1, "kind": "magnet",
+             "text": "magnet:?xt=urn:btih:secret-token", "operationId": "op-magnet"}
+        ]}});
+        let admissions = invoke(&workspace, "cloud_create_tasks", create.clone())
+            .await
+            .unwrap();
+        let admitted = admissions.as_array().unwrap();
+        assert_eq!(admitted.len(), 2);
+        assert_eq!(admitted[0]["index"], 0);
+        assert_eq!(admitted[0]["operationId"], "op-url");
+        assert_eq!(admitted[0]["outcome"], "confirmed");
+        assert_eq!(admitted[0]["taskId"], "cloud-task-1");
+        assert_eq!(admitted[1]["index"], 1);
+        assert_eq!(admitted[1]["outcome"], "confirmed");
+        assert_eq!(admitted[1]["taskId"], "cloud-task-2");
+        let text = admissions.to_string();
+        assert!(!text.contains("example.com"));
+        assert!(!text.contains("urn:btih"));
+        assert!(!text.contains("secret-token"));
+        assert_eq!(cloud.counters().0, 2);
+
+        let replayed = invoke(&workspace, "cloud_create_tasks", create.clone())
+            .await
+            .unwrap();
+        assert_eq!(replayed, admissions);
+        assert_eq!(cloud.counters().0, 2);
+        let mut conflicting = create;
+        conflicting["input"]["lines"][0]["text"] = json!("https://example.com/other.bin");
+        assert_eq!(
+            invoke(&workspace, "cloud_create_tasks", conflicting)
+                .await
+                .unwrap_err()["code"],
+            "request_conflict"
+        );
+        assert_eq!(cloud.counters().0, 2);
+
+        let reconciled = invoke(
+            &workspace,
+            "cloud_reconcile_submission",
+            json!({"input": {"expectedSessionId": sid, "operationId": "op-url"}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(reconciled["outcome"], "confirmed");
+        assert_eq!(reconciled["taskId"], "cloud-task-1");
+        assert_eq!(cloud.counters().3, 0);
+
+        let first = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(first["tasks"].as_array().unwrap().len(), 3);
+        assert_eq!(first["pending"], json!([]));
+        let cursor = first["nextCursor"].as_str().unwrap().to_owned();
+        let second = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid, "cursor": cursor}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(second["tasks"].as_array().unwrap().len(), 3);
+        assert!(second["nextCursor"].is_null());
+        let listing = first.to_string() + &second.to_string();
+        assert!(!listing.contains("example.com") && !listing.contains("http"));
+
+        let removed = invoke(
+            &workspace,
+            "cloud_remove_task",
+            json!({"input": {"expectedSessionId": sid, "taskId": "cloud-task-1"}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(removed, json!({"removed": true}));
+        assert_eq!(cloud.counters().4, 1);
+        let after = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        let ids: Vec<_> = after["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|task| task["taskId"].clone())
+            .collect();
+        assert!(!ids.contains(&json!("cloud-task-1")));
+    });
+}
+
+#[test]
+fn cloud_lost_receipt_stays_unknown_until_reconcile() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::CreateLostReceipt), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        let admission = invoke(
+            &workspace,
+            "cloud_create_tasks",
+            json!({"input": {"expectedSessionId": sid, "requestId": "req-lost",
+            "targetFolderId": null, "lines": [
+                {"index": 0, "kind": "url",
+                 "text": "https://example.com/lost.bin", "operationId": "op-lost"}
+            ]}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(admission[0]["outcome"], "outcome_unknown");
+        assert_eq!(admission[0]["errorCode"], "outcome_unknown");
+        assert!(admission[0]["taskId"].is_null());
+
+        let listing = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            listing["pending"],
+            json!([{"operationId": "op-lost", "lineIndex": 0}])
+        );
+        assert_eq!(cloud.counters(), (1, 1, 0, 0, 0));
+
+        let reconciled = invoke(
+            &workspace,
+            "cloud_reconcile_submission",
+            json!({"input": {"expectedSessionId": sid, "operationId": "op-lost"}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(reconciled["outcome"], "confirmed");
+        assert_eq!(reconciled["taskId"], "cloud-task-1");
+        assert_eq!(cloud.counters(), (1, 1, 0, 1, 0));
+
+        let listing = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(listing["pending"], json!([]));
+    });
+}
+
+#[test]
+fn cloud_subscribe_streams_snapshot_frames() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, mut frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        invoke(
+            &workspace,
+            "cloud_subscribe",
+            json!({"input": {"expectedSessionId": sid}, "onEvent": channel(90)}),
+        )
+        .await
+        .unwrap();
+        let (label, _, boot) = frame(&mut frames, 90).await;
+        assert_eq!(label, "workspace");
+        assert_eq!(boot["sessionId"], sid);
+        let (label, _, first) = frame(&mut frames, 90).await;
+        assert_eq!(label, "workspace");
+        assert_eq!(first["sessionId"], sid);
+        assert!(first["revision"].as_u64().unwrap() >= 1);
+        assert_eq!(first["polling"], true);
+        assert_eq!(first["unavailable"], false);
+        let active: Vec<_> = first["active"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|task| task["taskId"].clone())
+            .collect();
+        assert_eq!(active, [json!("fixture-cloud-1"), json!("fixture-cloud-2")]);
+        assert_eq!(first["completedCount"], 0);
+        assert_eq!(first["failedCount"], 0);
+        assert_eq!(first["totalBytes"], 1_572_864);
+        assert!(!first.to_string().contains("http"));
+
+        let polling = invoke(
+            &workspace,
+            "cloud_set_polling",
+            json!({"input": {"expectedSessionId": sid, "enabled": false}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(polling, json!({"enabled": false}));
+        let (_, _, second) = frame(&mut frames, 90).await;
+        assert_eq!(second["polling"], false);
+        assert!(second["revision"].as_u64().unwrap() > first["revision"].as_u64().unwrap());
+
+        assert_eq!(
+            invoke(
+                &workspace,
+                "cloud_subscribe",
+                json!({"input": {"expectedSessionId": "stale"}, "onEvent": channel(91)}),
+            )
+            .await
+            .unwrap_err()["code"],
+            "session_changed"
+        );
+        assert_eq!(cloud.counters().1, 1);
+    });
+}
+
+#[test]
+fn cloud_subscribe_returns_with_first_frame_when_refresh_fails() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, mut frames, _cloud, _archive) = app_in(
+            sandbox.path(),
+            Some(CloudScenario::ListDuplicateToken),
+            None,
+        );
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            invoke(
+                &workspace,
+                "cloud_subscribe",
+                json!({"input": {"expectedSessionId": sid}, "onEvent": channel(92)}),
+            ),
+        )
+        .await
+        .expect("cloud_subscribe must return without hanging when refresh fails")
+        .unwrap();
+        let (label, _, first) = frame(&mut frames, 92).await;
+        assert_eq!(label, "workspace");
+        assert_eq!(first["sessionId"], sid);
+    });
+}

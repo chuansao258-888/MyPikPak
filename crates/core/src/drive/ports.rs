@@ -1,0 +1,83 @@
+use std::{future::Future, pin::Pin};
+
+use mypikpak_domain::{
+    drive::{
+        BatchItemResult, DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
+        FolderCreateOutcome, RenameOutcome,
+    },
+    error::DomainError,
+    session::AccountScope,
+};
+
+pub const LIST_OPERATION: &str = "drive.list.children";
+pub const FACET_OPERATION: &str = "drive.list.facet";
+pub const GET_OPERATION: &str = "drive.item.get";
+pub const CREATE_FOLDER_OPERATION: &str = "drive.folder.create";
+pub const RENAME_OPERATION: &str = "drive.entry.rename";
+pub const STAR_OPERATION: &str = "drive.entry.star";
+pub const MOVE_OPERATION: &str = "drive.entry.move";
+pub const COPY_OPERATION: &str = "drive.entry.copy";
+
+pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+pub trait DriveRemote: Send + Sync {
+    fn list_directory<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> DriveFuture<'a, DrivePage>;
+    /// Read-only recent/starred facets (M7-D02); the real adapter stays gated
+    /// behind `P01` evidence, so the default refuses.
+    fn list_facet<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _query: &'a DriveFacetQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn get_entry<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, DriveEntryDetail>;
+    fn create_folder<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _parent: Option<&'a EntryId>,
+        _name: &'a str,
+    ) -> DriveFuture<'a, FolderCreateOutcome> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn rename_entry<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _id: &'a EntryId,
+        _new_name: &'a str,
+    ) -> DriveFuture<'a, RenameOutcome> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn set_starred<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _starred: bool,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn move_entries<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn copy_entries<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _ids: &'a [EntryId],
+        _target: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+}
