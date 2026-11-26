@@ -166,14 +166,8 @@ impl SessionStore {
 
 /// PV-22: single-put uploads stop at 5 MiB.
 pub const WHOLE_UPLOAD_MAX_BYTES: u64 = 5 * 1024 * 1024;
-/// PV-22: planned part size is clamped to this range.
-pub const PART_BYTES_MIN: u64 = 4 * 1024 * 1024;
-pub const PART_BYTES_MAX: u64 = 8 * 1024 * 1024;
-/// PV-22: registered part ceiling (TRN-11, rclone note).
+/// PV-22 / TRN-11: registered part ceiling (the OSS 10 000-part limit).
 pub const UPLOAD_PARTS_MAX: u64 = 10_000;
-/// PV-22: the part-size formula aims at this many parts.
-const UPLOAD_TARGET_PART_COUNT: u64 = 9_000;
-const MIB: u64 = 1024 * 1024;
 
 const UPLOAD_POLL_INITIAL_MS: u64 = 1_000;
 const UPLOAD_POLL_MAX_MS: u64 = 5_000;
@@ -181,17 +175,17 @@ const UPLOAD_POLL_MAX_MS: u64 = 5_000;
 /// (wider than the 60 s of ordinary async writes, PV-08).
 const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
 
-/// PV-22 plan formula.
+/// TRN-11 plan formula (resolve-to-official): the part size follows the OSS
+/// policy `oss_part_size` — 1 MiB, growing to `ceil(size / 10000)` only past
+/// the ~10.49 GB ten-thousand-part ceiling — which supersedes the earlier PV-22
+/// 4–8 MiB clamp. No size is refused up front: the server enforces the
+/// account's per-file cap, and `upload.rs` still guards the 10 000-part runtime
+/// ceiling.
 pub fn upload_plan(size: u64) -> Result<UploadPlan, DomainError> {
     if size <= WHOLE_UPLOAD_MAX_BYTES {
         return Ok(UploadPlan::Whole);
     }
-    if size > PART_BYTES_MAX * UPLOAD_PARTS_MAX {
-        return Err(DomainError::UploadLimitExceeded);
-    }
-    let raw = size.div_ceil(UPLOAD_TARGET_PART_COUNT);
-    let rounded = raw.div_ceil(MIB) * MIB;
-    let part_bytes = rounded.clamp(PART_BYTES_MIN, PART_BYTES_MAX);
+    let part_bytes = crate::transport::oss::oss_part_size(size);
     Ok(UploadPlan::Parts {
         part_bytes: part_bytes as usize,
     })

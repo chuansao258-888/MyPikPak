@@ -26,7 +26,9 @@ async fn parts_in_order_with_same_session() {
         UploadPlan::Parts { part_bytes } => part_bytes as u64,
         other => panic!("expected Parts, got {}", plan_label(&other)),
     };
-    assert_eq!(part_bytes, 4 * MIB);
+    // TRN-11 (resolve-to-official): the plan now carries the 1 MiB OSS policy;
+    // the multipart flow itself is agnostic to the chunk size core supplies.
+    assert_eq!(part_bytes, MIB);
     let (session1, next1, receipt1) =
         part(&h, "op-1", &tgt, SIZE, 0, 4 * MIB as usize, None, false)
             .await

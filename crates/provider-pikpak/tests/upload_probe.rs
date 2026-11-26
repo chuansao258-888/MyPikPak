@@ -5,7 +5,6 @@ use common::{query_value, resp, timed};
 use mypikpak_core::transfers::ports::UploadRemote;
 use mypikpak_core::transfers::ports::UploadResult;
 use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::OperationId};
-use mypikpak_provider_pikpak::PART_BYTES_MAX as PART_CAP;
 use mypikpak_provider_pikpak::{ApiRequest, ApiResponse, ApiTransport, TransportError};
 use serde_json::json;
 use std::future::Future;
@@ -146,42 +145,29 @@ async fn probe_request_shape() {
 
 #[tokio::test]
 async fn plan_sizes() {
-    // PV-22: <= 5 MiB whole; parts clamped [4 MiB, 8 MiB] from
-    // ceil(size / 9_000) rounded up to MiB; over 8 MiB x 10_000 refused.
+    // TRN-11 (resolve-to-official): <= 5 MiB whole; parts use the OSS policy
+    // (1 MiB, growing to ceil(size / 10000) only past the ~10.49 GB ten-thousand-
+    // part ceiling). No size is refused up front (the server owns the per-file cap).
     use mypikpak_core::transfers::ports::UploadPlan;
-    let cases: Vec<(u64, Result<Option<u64>, DomainError>)> = vec![
-        (0, Ok(None)),
-        (WHOLE, Ok(None)),
-        (WHOLE + 1, Ok(Some(4 * MIB))),
-        (40 * MIB, Ok(Some(4 * MIB))),
-        (60 * MIB * 1024, Ok(Some(7 * MIB))),
-        (PART_CAP * 10_000, Ok(Some(8 * MIB))),
-        (PART_CAP * 10_000 + 1, Err(DomainError::UploadLimitExceeded)),
+    let cases: Vec<(u64, Option<u64>)> = vec![
+        (0, None),
+        (WHOLE, None),
+        (WHOLE + 1, Some(MIB)),
+        (40 * MIB, Some(MIB)),
+        (10_000 * MIB, Some(MIB)),
+        (10_001 * MIB, Some(1_048_681)),
+        (60 * MIB * 1024, Some(6_442_451)),
     ];
     for (size, expected) in cases {
         let h = harness(vec![probe_resumable_body("task-1")]);
-        let outcome = probe(&h, "op-1", &target(""), size).await;
+        let plan = probe(&h, "op-1", &target(""), size).await.unwrap();
         match expected {
-            Ok(None) => {
-                let plan = outcome.unwrap();
-                assert!(matches!(plan, UploadPlan::Whole), "size {size}");
-            }
-            Ok(Some(part_bytes)) => {
-                let plan = outcome.unwrap();
-                assert!(
-                    matches!(plan, UploadPlan::Parts { part_bytes: p } if p as u64 == part_bytes),
-                    "size {size}: got {}",
-                    plan_label(&plan)
-                );
-            }
-            Err(error) => {
-                assert_eq!(plan_err(outcome), error, "size {size}");
-                assert_eq!(
-                    h.api.count(),
-                    0,
-                    "size {size}: refusal happens before the write"
-                );
-            }
+            None => assert!(matches!(plan, UploadPlan::Whole), "size {size}"),
+            Some(part_bytes) => assert!(
+                matches!(plan, UploadPlan::Parts { part_bytes: p } if p as u64 == part_bytes),
+                "size {size}: got {}",
+                plan_label(&plan)
+            ),
         }
     }
 }
