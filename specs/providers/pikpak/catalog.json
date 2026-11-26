@@ -316,17 +316,17 @@
     {
       "operationId": "media.stream.refresh",
       "capabilityFamily": "PK-MEDIA",
-      "surface": "UNDECIDED",
+      "surface": "HTTP",
       "evidenceLevel": "LIVE_OBSERVED",
-      "status": "NOT_RUN",
+      "status": "CONFIRMED",
       "implementedInModule": "M8"
     },
     {
       "operationId": "media.subtitle.fetch",
       "capabilityFamily": "PK-MEDIA",
-      "surface": "UNDECIDED",
+      "surface": "HTTP",
       "evidenceLevel": "LIVE_OBSERVED",
-      "status": "NOT_RUN",
+      "status": "CONFIRMED",
       "implementedInModule": "M8"
     },
     {
