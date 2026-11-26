@@ -73,38 +73,21 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
             continue;
         }
         assert_eq!(operation.capability_family, CapabilityFamily::Media, "{id}");
-        // P02 phase 3: `media.stream.resolve` is live-verified (medias[] decoded
-        // + a real grant issued); `refresh` and `subtitle.fetch` are not yet.
-        let confirmed = id == "media.stream.resolve";
-        assert_eq!(
-            operation.surface,
-            if confirmed {
-                Surface::Http
-            } else {
-                Surface::Undecided
-            },
-            "{id}"
-        );
+        // P02 final: all three media operations are CONFIRMED with the real
+        // adapters merged; resolve is LIVE_REPRODUCED, refresh/subtitle carry
+        // the MED-01/03 desktop-capture LIVE_OBSERVED protocol evidence.
+        let reproduced = id == "media.stream.resolve";
+        assert_eq!(operation.surface, Surface::Http, "{id}");
         assert_eq!(
             operation.evidence_level,
-            if confirmed {
+            if reproduced {
                 EvidenceLevel::LiveReproduced
             } else {
-                // MED-01/03 desktop capture wave: shapes observed live; the
-                // real adapter/wiring lands with the media completion batch.
                 EvidenceLevel::LiveObserved
             },
             "{id}"
         );
-        assert_eq!(
-            operation.status,
-            if confirmed {
-                Status::Confirmed
-            } else {
-                Status::NotRun
-            },
-            "{id}"
-        );
+        assert_eq!(operation.status, Status::Confirmed, "{id}");
         assert_eq!(operation.implemented_in_module, Module::M8, "{id}");
         seen.push((id.to_owned(), enabled));
     }
@@ -116,6 +99,6 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
             ("media.stream.resolve".to_owned(), true),
             ("media.subtitle.fetch".to_owned(), false),
         ],
-        "the three media operations are registered; only resolve is wired and confirmed"
+        "the three media operations are registered and confirmed; only resolve is wired in this test"
     );
 }
