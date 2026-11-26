@@ -90,7 +90,9 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
             if confirmed {
                 EvidenceLevel::LiveReproduced
             } else {
-                EvidenceLevel::SourceCandidate
+                // MED-01/03 desktop capture wave: shapes observed live; the
+                // real adapter/wiring lands with the media completion batch.
+                EvidenceLevel::LiveObserved
             },
             "{id}"
         );
