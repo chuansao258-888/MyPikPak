@@ -6,6 +6,9 @@ mod ipc_common;
 #[path = "playback_wiring/kit.rs"]
 mod kit;
 
+#[path = "mpv_native/waiting.rs"]
+mod waiting;
+
 #[path = "mpv_native/fake_track_node.rs"]
 mod fake_track_node;
 
@@ -32,6 +35,9 @@ mod pump;
 
 #[path = "mpv_native/review2.rs"]
 mod review2;
+
+#[path = "mpv_native/review2_duration.rs"]
+mod review2_duration;
 
 #[path = "mpv_native/review2_silence.rs"]
 mod review2_silence;

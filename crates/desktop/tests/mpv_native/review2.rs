@@ -23,8 +23,9 @@ use mypikpak_provider_fake::auth::{Account, FakeAuth};
 use tokio::sync::{Notify, mpsc};
 
 use super::fake_ffi::{FakeMpvApi, FakeTrackSpec, QueuedEvent};
+use super::waiting::{wait_until, wait_until_async};
 
-struct StaticResolver;
+pub(super) struct StaticResolver;
 impl GrantResolver for StaticResolver {
     fn resolve(&self, _account: &str, grant: &StreamGrant) -> Result<SecretText, DomainError> {
         Ok(SecretText::new(format!(
@@ -155,7 +156,7 @@ impl DefaultAppOpener for DummyOpener {
     }
 }
 
-async fn build_service(
+pub(super) async fn build_service(
     controller: Arc<dyn MediaSessionController>,
     gate_refresh: Arc<AtomicBool>,
     entered: Arc<Notify>,
@@ -235,14 +236,10 @@ fn tracks_and_duration_are_reported_after_a_swap() {
 
         let api2 = api.clone();
         let sw = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            api2.push_event(
-                1,
-                QueuedEvent::PropertyDouble {
-                    name: CString::new("duration").unwrap(),
-                    val: 120.0,
-                },
-            );
+            // The loaded waiter registers before `loadfile` is submitted
+            // (build_player_sync), so FileLoaded cannot miss it once the
+            // command appears; the per-handle queue keeps events FIFO.
+            api2.push_double(1, "duration", 120.0);
             api2.push_event(
                 1,
                 QueuedEvent::Tracks {
@@ -256,24 +253,22 @@ fn tracks_and_duration_are_reported_after_a_swap() {
                     }],
                 },
             );
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            wait_until_async("loadfile sent", || api2.command_seen(1, "loadfile")).await;
             api2.push_event(1, QueuedEvent::FileLoaded);
         });
         ctrl.switch_variant(&key, make_start("g2")).await.unwrap();
         sw.await.unwrap();
 
         let (mut saw_dur, mut saw_tracks) = (false, false);
-        while let Ok(ev) = rx.try_recv() {
-            if let Some(st) = ev.state {
-                if st.duration_ms == 120_000 {
-                    saw_dur = true;
-                }
-                if !st.tracks.is_empty() && st.tracks[0].label == "English" {
-                    saw_tracks = true;
+        wait_until("swap snapshot carries duration and tracks", || {
+            while let Ok(ev) = rx.try_recv() {
+                if let Some(st) = ev.state {
+                    saw_dur |= st.duration_ms == 120_000;
+                    saw_tracks |= !st.tracks.is_empty() && st.tracks[0].label == "English";
                 }
             }
-        }
-        assert!(saw_dur && saw_tracks);
+            saw_dur && saw_tracks
+        });
         ctrl.release_once(&key).await.unwrap();
     });
 }
@@ -300,21 +295,33 @@ fn snapshot_is_sent_once_when_enabled() {
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         let api2 = api.clone();
         let sw = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            // Same ordering argument as the previous test.
+            wait_until_async("loadfile sent", || api2.command_seen(1, "loadfile")).await;
             api2.push_event(1, QueuedEvent::FileLoaded);
         });
         ctrl.switch_variant(&key, make_start("g2")).await.unwrap();
         sw.await.unwrap();
 
-        let (mut state_cnt, mut tracks_cnt) = (0, 0);
-        while let Ok(ev) = rx.try_recv() {
-            match ev.kind {
-                PlaybackEventKind::StateChanged => state_cnt += 1,
-                PlaybackEventKind::TracksChanged => tracks_cnt += 1,
-                _ => {}
+        let mut counts = (0usize, 0usize);
+        let mut drain = || {
+            while let Ok(ev) = rx.try_recv() {
+                match ev.kind {
+                    PlaybackEventKind::StateChanged => counts.0 += 1,
+                    PlaybackEventKind::TracksChanged => counts.1 += 1,
+                    _ => {}
+                }
             }
-        }
-        assert_eq!((state_cnt, tracks_cnt), (1, 1));
+            counts
+        };
+        wait_until("swap snapshot forwarded once", || {
+            let c = drain();
+            c.0 >= 1 && c.1 >= 1
+        });
+        // Settle sleep proving a negative: a hypothetical second snapshot has
+        // time to arrive within it, and must not.
+        std::thread::sleep(Duration::from_millis(50));
+        let counts = drain();
+        assert_eq!(counts, (1, 1));
         ctrl.release_once(&key).await.unwrap();
     });
 }
@@ -439,63 +446,5 @@ fn order_is_kept_around_failed() {
         gate.store(false, Ordering::SeqCst);
         release.notify_one();
         ctrl.release_once(&op.key).await.unwrap();
-    });
-}
-
-#[test]
-fn mpv_duration_15s_replaces_60s_hint_in_snapshot_and_event() {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    rt.block_on(async {
-        let api = Arc::new(FakeMpvApi::default());
-        let (tx, rx) = mpsc::unbounded_channel();
-        let ctrl = Arc::new(MpvController::new(
-            api.clone(),
-            Arc::new(StaticResolver),
-            Arc::new(|_| Some(0x202)),
-            false,
-            tx,
-        ));
-        let gate = Arc::new(AtomicBool::new(false));
-        let entered = Arc::new(Notify::new());
-        let release = Arc::new(Notify::new());
-        let (svc, sid, _dir) = build_service(ctrl.clone(), gate, entered, release).await;
-        let _pump = tokio::spawn(mypikpak_desktop::wiring::run_event_pump(svc.clone(), rx));
-
-        let opened = svc
-            .open(&sid, "viewer-1", EntryId("v1".into()))
-            .await
-            .unwrap();
-        assert_eq!(opened.state.duration_ms, 60_000);
-        let mut sub = svc.subscribe_events(&opened.key, &sid).await.unwrap();
-
-        api.push_event(
-            0,
-            QueuedEvent::PropertyDouble {
-                name: CString::new("duration").unwrap(),
-                val: 15.0,
-            },
-        );
-        api.push_event(0, QueuedEvent::PlaybackRestart);
-
-        let ev = loop {
-            let ev = tokio::time::timeout(Duration::from_secs(2), sub.recv())
-                .await
-                .unwrap()
-                .unwrap();
-            if ev.kind == PlaybackEventKind::StateChanged
-                && ev.state.as_ref().is_some_and(|s| s.duration_ms == 15_000)
-            {
-                break ev;
-            }
-        };
-        assert_eq!(ev.state.unwrap().duration_ms, 15_000);
-
-        let snap = svc.bootstrap("viewer-1").unwrap();
-        assert_eq!(snap.opened.state.duration_ms, 15_000);
-
-        svc.close(&opened.key, &sid).await.unwrap();
     });
 }

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use mypikpak_core::playback::{MediaSessionController, MediaStart, PinFuture};
+use mypikpak_core::playback::{MediaSessionController, MediaStart, PinFuture, PlaybackService};
 use mypikpak_desktop::platform::mpv::MpvController;
 use mypikpak_desktop::platform::mpv::swap::PauseClock;
 use mypikpak_desktop::wiring::run_event_pump;
@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 
 use super::fake_ffi::FakeMpvApi;
 use super::review3_core::{R3Remote, StaticResolver, build_r3};
+use super::waiting::wait_until_async;
 
 #[test]
 fn buffered_events_are_applied_before_newer_ones() {
@@ -148,7 +149,17 @@ fn buffer_is_bounded() {
         .build()
         .unwrap();
     rt.block_on(async {
-        struct BurstCtrl(mpsc::UnboundedSender<PlaybackEvent>);
+        // Deterministic in-flight guarantee instead of a fixed delay: after
+        // the burst, `start` sends a sentinel tick carrying an impossible
+        // generation through the same channel. The pump consumes FIFO and
+        // applies each event synchronously inside one task poll, so the
+        // sentinel surfacing as `stale_event_count >= 1` proves all 200 ticks
+        // were buffered while `start` is still in flight; the step commit then
+        // drains exactly one collapsed tick.
+        struct BurstCtrl(
+            mpsc::UnboundedSender<PlaybackEvent>,
+            Arc<std::sync::OnceLock<Arc<PlaybackService>>>,
+        );
         impl MediaSessionController for BurstCtrl {
             fn start<'a>(
                 &'a self,
@@ -167,7 +178,21 @@ fn buffer_is_bounded() {
                                 tracks: None,
                             });
                         }
-                        tokio::time::sleep(Duration::from_millis(25)).await;
+                        let _ = self.0.send(PlaybackEvent {
+                            session: SessionKey {
+                                generation: u64::MAX,
+                                ..k.clone()
+                            },
+                            kind: PlaybackEventKind::PositionTick,
+                            state: None,
+                            position_ms: Some(0),
+                            tracks: None,
+                        });
+                        let svc = self.1.clone();
+                        wait_until_async("pump buffered all 200 burst ticks", move || {
+                            svc.get().is_some_and(|s| s.stale_event_count() >= 1)
+                        })
+                        .await;
                     }
                     Ok(())
                 })
@@ -230,12 +255,15 @@ fn buffer_is_bounded() {
             }
         }
         let (tx, rx) = mpsc::unbounded_channel();
-        let ctrl = Arc::new(BurstCtrl(tx));
+        let svc_slot: Arc<std::sync::OnceLock<Arc<PlaybackService>>> =
+            Arc::new(std::sync::OnceLock::new());
+        let ctrl = Arc::new(BurstCtrl(tx, svc_slot.clone()));
         let remote = Arc::new(R3Remote {
             refresh_calls: AtomicUsize::new(0),
             fail_refresh_after: Mutex::new(None),
         });
         let (svc, _, sid, _dir) = build_r3(ctrl, remote).await;
+        let _ = svc_slot.set(svc.clone());
         tokio::spawn(run_event_pump(svc.clone(), rx));
         let op = svc
             .open(&sid, "viewer-1", EntryId("e1".into()))
@@ -245,9 +273,21 @@ fn buffer_is_bounded() {
         svc.control(&op.key, &sid, PlaybackAction::StepNext)
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(30)).await;
         let mut ticks = 0;
         let mut last_pos = None;
+        wait_until_async("collapsed tick reaches the subscriber", || {
+            while let Ok(ev) = sub.try_recv() {
+                if ev.kind == PlaybackEventKind::PositionTick {
+                    ticks += 1;
+                    last_pos = ev.position_ms;
+                }
+            }
+            ticks >= 1
+        })
+        .await;
+        // Settle sleep proving a negative: once one tick is seen, give a
+        // hypothetical un-collapsed second tick time to arrive.
+        tokio::time::sleep(Duration::from_millis(30)).await;
         while let Ok(ev) = sub.try_recv() {
             if ev.kind == PlaybackEventKind::PositionTick {
                 ticks += 1;
@@ -348,6 +388,13 @@ fn timer_is_cancelled_on_release() {
         ctrl.start(&key, st).await.unwrap();
         assert_eq!(ctrl.active_timer_count(), 1);
         ctrl.release_once(&key).await.unwrap();
+        // The cancellation lands when the runtime next polls the aborted
+        // timer task, so wait (bounded) for the counter to drop to zero.
+        wait_until_async("timer task removed on release", || {
+            ctrl.active_timer_count() == 0
+        })
+        .await;
+        // Settle sleep proving a negative: no replacement timer may appear.
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert_eq!(ctrl.active_timer_count(), 0);
     });

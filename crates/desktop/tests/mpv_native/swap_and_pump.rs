@@ -13,6 +13,7 @@ use mypikpak_domain::playback::{
 use tokio::sync::mpsc;
 
 use super::fake_ffi::{BlockGate, FakeMpvApi, QueuedEvent};
+use super::waiting::{wait_until, wait_until_async};
 
 struct StaticResolver;
 impl GrantResolver for StaticResolver {
@@ -61,8 +62,14 @@ fn api_call_cannot_race_terminate() {
 
     let p_close = player.clone();
     let t_close = std::thread::spawn(move || p_close.close());
-    std::thread::sleep(Duration::from_millis(30));
+    // Bounded wait for close() to have begun: the first rejection of a new
+    // API call proves the closing flag is set, with no fixed sleep.
+    wait_until("close started rejecting new API calls", || {
+        player.set_property_string("volume", "10").is_err()
+    });
 
+    // The blocked in-flight call still holds the handle, so terminate must
+    // not have run yet; both assertions above stay as in the original test.
     assert_eq!(api.terminate_calls.load(Ordering::SeqCst), 0);
     assert!(player.set_property_string("volume", "10").is_err());
 
@@ -370,9 +377,7 @@ fn candidate_events_are_not_forwarded_before_swap() {
             c2.switch_variant(&k_sw, make_start("g2", false, false))
                 .await
         });
-        while api.handles.lock().unwrap().len() < 2 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        wait_until_async("candidate handle created", || api.handles_count() >= 2).await;
         api.push_event(
             1,
             QueuedEvent::PropertyDouble {
@@ -380,9 +385,17 @@ fn candidate_events_are_not_forwarded_before_swap() {
                 val: 99.0,
             },
         );
+        // Settle sleep proving a negative: the candidate's time-pos must NOT
+        // be forwarded to the session before the swap completes.
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert!(rx.try_recv().is_err());
 
+        // `loadfile` proves the loaded waiter is already registered, so the
+        // manual FileLoaded below cannot be consumed before anyone waits.
+        wait_until_async("candidate loadfile submitted", || {
+            api.command_seen(1, "loadfile")
+        })
+        .await;
         api.push_event(1, QueuedEvent::FileLoaded);
         sw_task.await.unwrap().unwrap();
         ctrl.release_once(&k1).await.unwrap();

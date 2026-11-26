@@ -2,15 +2,17 @@ use std::ffi::CString;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use mypikpak_desktop::platform::mpv::MpvController;
 use mypikpak_desktop::wiring::run_event_pump;
-use mypikpak_domain::playback::{EntryId, HistoryFilter, PlaybackAction};
+use mypikpak_domain::playback::{
+    EntryId, HistoryFilter, PlaybackAction, PlaybackEventKind, PlaybackPhase,
+};
 use tokio::sync::mpsc;
 
 use super::fake_ffi::{FakeMpvApi, QueuedEvent};
 use super::review3_core::{R3Remote, StaticResolver, build_r3};
+use super::waiting::wait_until_async;
 
 #[test]
 fn ended_during_step_flushes() {
@@ -39,6 +41,7 @@ fn ended_during_step_flushes() {
             .open(&sid, "viewer-1", EntryId("e2".into()))
             .await
             .unwrap();
+        let mut seed_sub = svc.subscribe_events(&seed_op.key, &sid).await.unwrap();
         api.push_event(
             0,
             QueuedEvent::PropertyDouble {
@@ -53,7 +56,27 @@ fn ended_during_step_flushes() {
                 val: true,
             },
         );
-        tokio::time::sleep(Duration::from_millis(25)).await;
+        // Waiting until the pump has actually applied the tick and the pause
+        // (both visible to the subscriber) instead of sleeping a fixed time:
+        // the close below must flush the applied 42 s position.
+        let (mut saw_pos, mut saw_paused) = (false, false);
+        wait_until_async("seed position and pause applied", || {
+            while let Ok(ev) = seed_sub.try_recv() {
+                if ev.kind == PlaybackEventKind::PositionTick && ev.position_ms == Some(42_000) {
+                    saw_pos = true;
+                }
+                if ev.kind == PlaybackEventKind::StateChanged
+                    && ev
+                        .state
+                        .as_ref()
+                        .is_some_and(|s| s.phase == PlaybackPhase::Paused)
+                {
+                    saw_paused = true;
+                }
+            }
+            saw_pos && saw_paused
+        })
+        .await;
         svc.close(&seed_op.key, &sid).await.unwrap();
         let seeded = hist.list(&sid, HistoryFilter::All).unwrap();
         assert_eq!(
@@ -72,7 +95,14 @@ fn ended_during_step_flushes() {
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         let api2 = api.clone();
         let h = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(15)).await;
+            // Step-next reconnects into the third handle; `loadfile` proves
+            // its loaded waiter was registered (registration precedes the
+            // command), so the queued events below cannot be missed.
+            wait_until_async("step handle created", || api2.handles_count() >= 3).await;
+            wait_until_async("step loadfile submitted", || {
+                api2.command_seen(2, "loadfile")
+            })
+            .await;
             api2.push_event(
                 2,
                 QueuedEvent::PropertyDouble {
@@ -108,7 +138,14 @@ fn ended_during_step_flushes() {
             .await
             .unwrap();
         h.await.unwrap();
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        wait_until_async("ended flush resets e2 history", || {
+            hist.list(&sid, HistoryFilter::All)
+                .unwrap()
+                .iter()
+                .find(|r| r.entry_id.0 == "e2")
+                .is_some_and(|r| r.position_ms == 0)
+        })
+        .await;
         let ended_rows = hist.list(&sid, HistoryFilter::All).unwrap();
         let e2_row = ended_rows.iter().find(|r| r.entry_id.0 == "e2").unwrap();
         assert_eq!(e2_row.position_ms, 0);
@@ -146,7 +183,12 @@ fn paused_during_step_stores_the_position() {
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         let api2 = api.clone();
         let h = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(15)).await;
+            // Same ordering argument as in the first test of this file.
+            wait_until_async("step handle created", || api2.handles_count() >= 2).await;
+            wait_until_async("step loadfile submitted", || {
+                api2.command_seen(1, "loadfile")
+            })
+            .await;
             api2.push_event(
                 1,
                 QueuedEvent::PropertyDouble {
@@ -175,7 +217,14 @@ fn paused_during_step_stores_the_position() {
             .await
             .unwrap();
         h.await.unwrap();
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        wait_until_async("paused step stores the position", || {
+            hist.list(&sid, HistoryFilter::All)
+                .unwrap()
+                .iter()
+                .find(|r| r.entry_id.0 == "e2")
+                .is_some_and(|r| r.position_ms == 33_000)
+        })
+        .await;
         let rows = hist.list(&sid, HistoryFilter::All).unwrap();
         let e2_row = rows.iter().find(|r| r.entry_id.0 == "e2").unwrap();
         assert_eq!(e2_row.position_ms, 33_000);

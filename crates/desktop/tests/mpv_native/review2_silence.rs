@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use mypikpak_core::playback::{MediaSessionController, MediaStart, PinFuture};
@@ -11,6 +11,7 @@ use mypikpak_domain::playback::{PlaybackId, PlaybackRate, SessionKey, StreamGran
 use tokio::sync::{Notify, mpsc};
 
 use super::fake_ffi::FakeMpvApi;
+use super::waiting::wait_until_async;
 
 struct StaticResolver;
 impl GrantResolver for StaticResolver {
@@ -48,6 +49,7 @@ fn make_start(grant: &str) -> MediaStart {
 struct FakePauseClock {
     now: AtomicI64,
     wake: Notify,
+    armed: AtomicUsize,
 }
 
 impl FakePauseClock {
@@ -55,6 +57,7 @@ impl FakePauseClock {
         Self {
             now: AtomicI64::new(1_000_000),
             wake: Notify::new(),
+            armed: AtomicUsize::new(0),
         }
     }
 
@@ -62,11 +65,19 @@ impl FakePauseClock {
         self.now.fetch_add(ms, Ordering::SeqCst);
         self.wake.notify_waiters();
     }
+
+    /// Number of created (target already captured) 10-minute sleep futures.
+    /// Tests advance the clock only once the expected timer is armed, so the
+    /// target is computed strictly before the advance.
+    fn armed(&self) -> usize {
+        self.armed.load(Ordering::SeqCst)
+    }
 }
 
 impl PauseClock for FakePauseClock {
     fn sleep(&self, dur: Duration) -> PinFuture<'_, ()> {
         let target = self.now.load(Ordering::SeqCst) + dur.as_millis() as i64;
+        self.armed.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
             while self.now.load(Ordering::SeqCst) < target {
                 self.wake.notified().await;
@@ -131,10 +142,13 @@ fn silence_stops_after_ten_minutes_of_pause() {
         let key = make_key(1);
         ctrl.start(&key, make_start("g1")).await.unwrap();
         ctrl.pause(&key).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(25)).await;
+        wait_until_async("pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let props = api.handle(0).lock().unwrap().options_set.clone();
+        wait_until_async("silence stopped after ten minutes paused", || {
+            api.prop_set_seen(0, "audio-stream-silence", "no")
+        })
+        .await;
+        let props = api.snapshot(0, |g| g.options_set.clone());
         assert!(
             props
                 .iter()
@@ -166,11 +180,14 @@ fn resume_turns_it_on_again() {
         let key = make_key(1);
         ctrl.start(&key, make_start("g1")).await.unwrap();
         ctrl.pause(&key).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(25)).await;
+        wait_until_async("pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        wait_until_async("silence stopped after ten minutes paused", || {
+            api.prop_set_seen(0, "audio-stream-silence", "no")
+        })
+        .await;
         ctrl.play(&key).await.unwrap();
-        let props = api.handle(0).lock().unwrap().options_set.clone();
+        let props = api.snapshot(0, |g| g.options_set.clone());
         assert!(
             props.last().is_some_and(|(k, v)| k == "pause" && v == "no")
                 && props
@@ -203,40 +220,29 @@ fn variant_switch_after_silence_stopped_rearms() {
         let mut paused_start = make_start("g1");
         paused_start.paused = true;
         ctrl.start(&key, paused_start).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_until_async("first pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        assert!(
-            api.handle(0)
-                .lock()
-                .unwrap()
-                .options_set
-                .iter()
-                .any(|(k, v)| k == "audio-stream-silence" && v == "no")
-        );
+        wait_until_async("silence stopped on the old handle", || {
+            api.prop_set_seen(0, "audio-stream-silence", "no")
+        })
+        .await;
 
         let mut sw_start = make_start("g2");
         sw_start.paused = true;
         ctrl.switch_variant(&key, sw_start).await.unwrap();
+        // No sleep is needed for this negative check: the new timer's target
+        // is computed from the already-advanced clock, so silence cannot stop
+        // on handle 1 before the second advance below.
         assert!(
-            !api.handle(1)
-                .lock()
-                .unwrap()
-                .options_set
-                .iter()
-                .any(|(k, v)| k == "audio-stream-silence" && v == "no")
+            !api.prop_set_seen(1, "audio-stream-silence", "no"),
+            "silence stopped on the candidate before its ten minutes elapsed"
         );
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_until_async("re-armed pause timer", || clock.armed() >= 2).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        assert!(
-            api.handle(1)
-                .lock()
-                .unwrap()
-                .options_set
-                .iter()
-                .any(|(k, v)| k == "audio-stream-silence" && v == "no")
-        );
+        wait_until_async("silence stopped on the swapped-in handle", || {
+            api.prop_set_seen(1, "audio-stream-silence", "no")
+        })
+        .await;
         ctrl.release_once(&key).await.unwrap();
     });
 }
@@ -282,12 +288,12 @@ fn expiry_racing_with_play_ends_with_silence_on() {
                 ctrl2.play(&k2).await.unwrap();
             });
             let _ = tokio::join!(t_exp, t_play);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            // Deliberate settle sleep proving a negative: give a concurrently
+            // expiring silence timer time to write "no" so the final
+            // audio-stream-silence value must still be "yes" below.
+            tokio::time::sleep(Duration::from_millis(50)).await;
             let last_silence = api
-                .handle(round as usize)
-                .lock()
-                .unwrap()
-                .options_set
+                .snapshot(round as usize, |g| g.options_set.clone())
                 .iter()
                 .rev()
                 .find(|(k, _)| k == "audio-stream-silence")

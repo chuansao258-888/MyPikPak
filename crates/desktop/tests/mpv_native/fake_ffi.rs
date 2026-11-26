@@ -3,6 +3,9 @@ use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
+
+use super::waiting::{WAIT_POLL, WAIT_TIMEOUT, lock_ok};
 
 use mypikpak_desktop::platform::mpv::ffi::{
     EXPECTED_CLIENT_API_VERSION, MPV_EVENT_COMMAND_REPLY, MPV_EVENT_END_FILE,
@@ -75,23 +78,23 @@ impl BlockGate {
     }
 
     pub fn enter_and_wait(&self) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = lock_ok(&self.state);
         g.0 = true;
         self.cv.notify_all();
         while !g.1 {
-            g = self.cv.wait(g).unwrap();
+            g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
         }
     }
 
     pub fn wait_entered(&self) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = lock_ok(&self.state);
         while !g.0 {
-            g = self.cv.wait(g).unwrap();
+            g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
         }
     }
 
     pub fn release(&self) {
-        let mut g = self.state.lock().unwrap();
+        let mut g = lock_ok(&self.state);
         g.1 = true;
         self.cv.notify_all();
     }
@@ -142,23 +145,36 @@ impl Default for FakeMpvApi {
 }
 
 impl FakeMpvApi {
+    /// Waits (bounded) until the handle exists instead of indexing: the test
+    /// thread and the mpv-side threads race on creation order.
     pub fn handle(&self, idx: usize) -> Arc<Mutex<FakeHandleState>> {
-        self.handles.lock().unwrap()[idx].clone()
+        let deadline = Instant::now() + WAIT_TIMEOUT;
+        loop {
+            let found = lock_ok(&self.handles).get(idx).cloned();
+            if let Some(handle) = found {
+                return handle;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "fake handle {idx} was never created"
+            );
+            std::thread::sleep(WAIT_POLL);
+        }
     }
 
     pub fn push_event(&self, idx: usize, ev: QueuedEvent) {
-        self.handle(idx).lock().unwrap().events.push_back(ev);
+        lock_ok(&self.handle(idx)).events.push_back(ev);
     }
 
     fn find_handle(&self, h: *mut MpvHandle) -> Arc<Mutex<FakeHandleState>> {
         let id = h as usize;
-        self.handles
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|s| s.lock().unwrap().id == id)
-            .cloned()
-            .expect("valid fake handle")
+        // Never panic while a fake lock is held: a poisoned fake must turn a
+        // failing test into a normal failure, not a process abort.
+        let found = {
+            let handles = lock_ok(&self.handles);
+            handles.iter().find(|s| lock_ok(s).id == id).cloned()
+        };
+        found.expect("valid fake handle")
     }
 }
 
@@ -207,7 +223,7 @@ impl MpvApi for FakeMpvApi {
             id,
             ..Default::default()
         }));
-        self.handles.lock().unwrap().push(st);
+        lock_ok(&self.handles).push(st);
         id as *mut MpvHandle
     }
 
@@ -220,24 +236,21 @@ impl MpvApi for FakeMpvApi {
         if self.fail_initialize_on_call.load(Ordering::SeqCst) == n {
             return -13;
         }
-        self.find_handle(h).lock().unwrap().initialized = true;
+        lock_ok(&self.find_handle(h)).initialized = true;
         0
     }
 
     unsafe fn terminate_destroy(&self, h: *mut MpvHandle) {
-        if let Some(ref hook) = *self.terminate_hook.lock().unwrap() {
+        if let Some(ref hook) = *lock_ok(&self.terminate_hook) {
             hook();
         }
         let st = self.find_handle(h);
-        let mut g = st.lock().unwrap();
+        let mut g = lock_ok(&st);
         if g.in_wait {
             self.terminate_while_waiting.store(true, Ordering::SeqCst);
         }
         g.terminated += 1;
-        self.event_log
-            .lock()
-            .unwrap()
-            .push(format!("terminate:{}", g.id));
+        lock_ok(&self.event_log).push(format!("terminate:{}", g.id));
         self.terminate_calls.fetch_add(1, Ordering::SeqCst);
     }
 
@@ -249,10 +262,7 @@ impl MpvApi for FakeMpvApi {
     ) -> c_int {
         let name = read_cstr(n);
         let val = read_cstr(v);
-        let gate = self
-            .block_set_prop_name
-            .lock()
-            .unwrap()
+        let gate = lock_ok(&self.block_set_prop_name)
             .as_ref()
             .and_then(|(target, g)| (target == &name).then(|| g.clone()));
         if let Some(gate) = gate {
@@ -260,7 +270,7 @@ impl MpvApi for FakeMpvApi {
         }
         let st = self.find_handle(h);
         let id = {
-            let mut g = st.lock().unwrap();
+            let mut g = lock_ok(&st);
             g.options_set.push((name.clone(), val.clone()));
             if name == "pause" && g.initialized && self.emit_pause_on_set.load(Ordering::SeqCst) {
                 g.events.push_back(QueuedEvent::PropertyFlag {
@@ -270,12 +280,9 @@ impl MpvApi for FakeMpvApi {
             }
             g.id
         };
-        self.event_log
-            .lock()
-            .unwrap()
-            .push(format!("set:{id}:{name}={val}"));
+        lock_ok(&self.event_log).push(format!("set:{id}:{name}={val}"));
         if name == "mute" || name == "pause" {
-            self.mute_pause_log.lock().unwrap().push((id, name, val));
+            lock_ok(&self.mute_pause_log).push((id, name, val));
         }
         0
     }
@@ -289,7 +296,7 @@ impl MpvApi for FakeMpvApi {
     ) -> c_int {
         if read_cstr(n) == "wid" && format == MPV_FORMAT_INT64 && !data.is_null() {
             // SAFETY: caller passes `&i64` for `MPV_FORMAT_INT64`.
-            self.find_handle(h).lock().unwrap().wid = Some(unsafe { *(data as *const i64) });
+            lock_ok(&self.find_handle(h)).wid = Some(unsafe { *(data as *const i64) });
         }
         0
     }
@@ -305,7 +312,7 @@ impl MpvApi for FakeMpvApi {
             cur = unsafe { cur.add(1) };
         }
         let st = self.find_handle(h);
-        let mut g = st.lock().unwrap();
+        let mut g = lock_ok(&st);
         let is_loadfile = out.first().map(String::as_str) == Some("loadfile");
         let handle_id = g.id;
         g.commands.push(out);
@@ -325,9 +332,9 @@ impl MpvApi for FakeMpvApi {
     unsafe fn command_node_async(&self, h: *mut MpvHandle, ud: u64, args: *const MpvNode) -> c_int {
         // SAFETY: `args` is a valid `MpvNode` for this call.
         let strs = read_node_strings(unsafe { &*args });
-        self.captured_async_args.lock().unwrap().push(strs.clone());
+        lock_ok(&self.captured_async_args).push(strs.clone());
         let st = self.find_handle(h);
-        let mut g = st.lock().unwrap();
+        let mut g = lock_ok(&st);
         let is_seek = strs.first().map(String::as_str) == Some("seek");
         g.async_commands.push((ud, strs));
         if self.auto_reply_async.load(Ordering::SeqCst) {
@@ -349,9 +356,7 @@ impl MpvApi for FakeMpvApi {
         n: *const c_char,
         format: c_int,
     ) -> c_int {
-        self.find_handle(h)
-            .lock()
-            .unwrap()
+        lock_ok(&self.find_handle(h))
             .observed
             .push((read_cstr(n), format));
         0
@@ -360,9 +365,16 @@ impl MpvApi for FakeMpvApi {
     unsafe fn wait_event(&self, h: *mut MpvHandle, _timeout: f64) -> *const MpvEvent {
         let st = self.find_handle(h);
         {
-            let mut g = st.lock().unwrap();
+            let mut g = lock_ok(&st);
             g.in_wait = true;
-            if let Some(ev) = g.events.pop_front() {
+            // Faithful to libmpv: MPV_EVENT_SHUTDOWN is only emitted once the
+            // core is terminated, never while the player is live.
+            let deliverable = match g.events.front() {
+                Some(QueuedEvent::Shutdown) => g.terminated > 0,
+                Some(_) => true,
+                None => false,
+            };
+            if deliverable && let Some(ev) = g.events.pop_front() {
                 g.last_payload.clear();
                 g.last_cstrings.clear();
                 g.last_nodes.clear();
@@ -419,7 +431,7 @@ impl MpvApi for FakeMpvApi {
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
-        let mut g = st.lock().unwrap();
+        let mut g = lock_ok(&st);
         g.in_wait = false;
         g.last_event = Some(Box::new(none_event()));
         g.last_event.as_deref().unwrap() as *const MpvEvent

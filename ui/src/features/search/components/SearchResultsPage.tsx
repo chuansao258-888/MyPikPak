@@ -11,6 +11,7 @@ import {
   type CollectionViewMode,
 } from "../../../components";
 import {
+  canOpenMediaEntry,
   DriveDetails,
   parseDrivePortError,
   toCollectionEntry,
@@ -45,6 +46,7 @@ export interface SearchResultsPageProps {
   onCancelRebuild(): void;
   onFilterChange(filter: SearchFilter | null): void;
   onOpenFolder(hit: SearchHit): void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: DriveEntry[]) => void;
   viewMode?: CollectionViewMode;
   onChannelViewMode?(mode: CollectionViewMode): void;
@@ -63,6 +65,7 @@ export function SearchResultsPage({
   onCancelRebuild,
   onFilterChange,
   onOpenFolder,
+  onOpenMedia,
   onDownload,
   viewMode = "grid",
   onChannelViewMode,
@@ -200,6 +203,10 @@ export function SearchResultsPage({
     if (!hit) return;
     if (hit.kind === "folder") {
       onOpenFolder(hit);
+      return;
+    }
+    if (canOpenMediaEntry(hit, onOpenMedia) && onOpenMedia) {
+      onOpenMedia({ id: hit.id, name: hit.name, category: hit.category });
       return;
     }
     const anchor = page.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(hit.id)}"]`);

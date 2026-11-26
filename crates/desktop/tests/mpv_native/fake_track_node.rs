@@ -43,6 +43,12 @@ pub fn build_track_list_event(
     out: &mut MpvEvent,
     items: &[FakeTrackSpec],
 ) {
+    // Pointers into `last_nodes`/`last_node_lists` are taken while more
+    // elements are still pushed below; reserve so the Vecs never reallocate
+    // and leave those pointers dangling (max fields: id/type/title/lang/
+    // selected/external, plus one outer node per item and the array lists).
+    g.last_nodes.reserve(items.len() * 7);
+    g.last_node_lists.reserve(items.len() + 1);
     let mut item_nodes = Vec::new();
     for item in items {
         let mut pairs: Vec<(&str, MpvNode)> = Vec::new();

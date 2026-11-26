@@ -1,7 +1,6 @@
 use std::ffi::CString;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use mypikpak_core::capability::{AdapterKind, CapabilityService};
 use mypikpak_core::playback::{
@@ -23,6 +22,7 @@ use mypikpak_provider_fake::auth::{Account, FakeAuth};
 use tokio::sync::mpsc;
 
 use super::fake_ffi::{FakeMpvApi, FakeTrackSpec, QueuedEvent};
+use super::waiting::wait_until_async;
 
 pub(super) struct StaticResolver;
 impl GrantResolver for StaticResolver {
@@ -230,7 +230,16 @@ fn reconnect_keeps_snapshot_and_tracks_of_the_new_key() {
                 error: -13,
             },
         );
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        // The reconnect player is handle index 1; it appears once the pump
+        // has driven the new start far enough to reach the fake. The loaded
+        // waiter is registered before `loadfile` is submitted, so pushing
+        // FileLoaded after the command appears cannot miss the waiter, and
+        // the per-handle queue keeps these events in FIFO order.
+        wait_until_async("reconnect handle created", || api.handles_count() >= 2).await;
+        wait_until_async("reconnect loadfile submitted", || {
+            api.command_seen(1, "loadfile")
+        })
+        .await;
         api.push_event(
             1,
             QueuedEvent::PropertyDouble {
@@ -251,21 +260,23 @@ fn reconnect_keeps_snapshot_and_tracks_of_the_new_key() {
                 }],
             },
         );
-        tokio::time::sleep(Duration::from_millis(20)).await;
         api.push_event(1, QueuedEvent::FileLoaded);
-        tokio::time::sleep(Duration::from_millis(50)).await;
 
         let mut saw_tracks = false;
-        while let Ok(ev) = sub.try_recv() {
-            if ev.session.generation == 2
-                && ev.kind == PlaybackEventKind::TracksChanged
-                && ev
-                    .tracks
-                    .is_some_and(|t| t.len() == 1 && t[0].label == "JP")
-            {
-                saw_tracks = true;
+        wait_until_async("new-key TracksChanged reaches the subscriber", || {
+            while let Ok(ev) = sub.try_recv() {
+                if ev.session.generation == 2
+                    && ev.kind == PlaybackEventKind::TracksChanged
+                    && ev
+                        .tracks
+                        .is_some_and(|t| t.len() == 1 && t[0].label == "JP")
+                {
+                    saw_tracks = true;
+                }
             }
-        }
+            saw_tracks
+        })
+        .await;
         assert!(
             saw_tracks,
             "reconnect dropped new-key TracksChanged snapshot"
@@ -290,7 +301,10 @@ fn failed_during_step_reconnects_once() {
         .build()
         .unwrap();
     rt.block_on(async {
-        struct FailDuringStepCtrl(mpsc::UnboundedSender<PlaybackEvent>);
+        struct FailDuringStepCtrl(
+            mpsc::UnboundedSender<PlaybackEvent>,
+            Arc<std::sync::OnceLock<Arc<PlaybackService>>>,
+        );
         impl MediaSessionController for FailDuringStepCtrl {
             fn start<'a>(
                 &'a self,
@@ -301,7 +315,7 @@ fn failed_during_step_reconnects_once() {
                 Box::pin(async move {
                     if k.generation == 2 {
                         let _ = self.0.send(PlaybackEvent {
-                            session: k,
+                            session: k.clone(),
                             kind: PlaybackEventKind::Failed,
                             state: Some(PlaybackState {
                                 phase: PlaybackPhase::Failed(PlaybackFailure::LinkExpired),
@@ -310,7 +324,27 @@ fn failed_during_step_reconnects_once() {
                             position_ms: None,
                             tracks: None,
                         });
-                        tokio::time::sleep(Duration::from_millis(30)).await;
+                        // Deterministic in-flight guarantee instead of the old
+                        // 30 ms sleep: the sentinel tick (impossible generation)
+                        // is counted stale by the pump only after it has taken
+                        // and synchronously applied the Failed event, so the
+                        // scenario really is "Failed during step" (a starved
+                        // runtime could otherwise flip the reconnect order).
+                        let _ = self.0.send(PlaybackEvent {
+                            session: SessionKey {
+                                generation: u64::MAX,
+                                ..k.clone()
+                            },
+                            kind: PlaybackEventKind::PositionTick,
+                            state: None,
+                            position_ms: Some(0),
+                            tracks: None,
+                        });
+                        let svc = self.1.clone();
+                        wait_until_async("pump buffered the Failed event", move || {
+                            svc.get().is_some_and(|s| s.stale_event_count() >= 1)
+                        })
+                        .await;
                     }
                     Ok(())
                 })
@@ -373,12 +407,15 @@ fn failed_during_step_reconnects_once() {
             }
         }
         let (tx, rx) = mpsc::unbounded_channel();
-        let ctrl = Arc::new(FailDuringStepCtrl(tx));
+        let svc_slot: Arc<std::sync::OnceLock<Arc<PlaybackService>>> =
+            Arc::new(std::sync::OnceLock::new());
+        let ctrl = Arc::new(FailDuringStepCtrl(tx, svc_slot.clone()));
         let remote = Arc::new(R3Remote {
             refresh_calls: AtomicUsize::new(0),
             fail_refresh_after: Mutex::new(None),
         });
         let (svc, _, sid, _dir) = build_r3(ctrl, remote.clone()).await;
+        let _ = svc_slot.set(svc.clone());
         tokio::spawn(run_event_pump(svc.clone(), rx));
 
         let op = svc

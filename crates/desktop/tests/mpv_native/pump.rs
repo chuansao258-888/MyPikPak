@@ -77,6 +77,9 @@ fn closing_the_old_player_emits_nothing() {
         ctrl.start(&k1, make_start("g1", false, false))
             .await
             .unwrap();
+        // The fake (like libmpv) only surfaces SHUTDOWN after terminate, so
+        // the event thread cannot emit Closed while the session is live;
+        // the drain below asserts that the release path itself stays silent.
         api.push_event(0, QueuedEvent::Shutdown);
         ctrl.release_once(&k1).await.unwrap();
         while let Ok(ev) = rx.try_recv() {
@@ -423,12 +426,23 @@ fn ticks_are_limited_per_session() {
                 },
             );
         }
-        tokio::time::sleep(Duration::from_millis(80)).await;
-        let mut count = 0;
-        while let Ok(ev) = rx.try_recv() {
-            if ev.kind == PlaybackEventKind::PositionTick {
-                count += 1;
+        // The first time-pos always forwards; wait for it so the rate-limit
+        // window below is measured from real progress, not from a fixed sleep.
+        let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("first tick not forwarded within 5s")
+            .expect("event channel closed");
+        assert_eq!(first.kind, PlaybackEventKind::PositionTick);
+        let window_start = std::time::Instant::now();
+        let mut count = 1_usize;
+        // Window: within ~80 ms of the first tick no extra tick may pass.
+        while window_start.elapsed() < Duration::from_millis(80) {
+            while let Ok(ev) = rx.try_recv() {
+                if ev.kind == PlaybackEventKind::PositionTick {
+                    count += 1;
+                }
             }
+            tokio::time::sleep(Duration::from_millis(2)).await;
         }
         assert!(count <= 2, "expected <= 2 ticks in <100ms, got {count}");
         ctrl.release_once(&k1).await.unwrap();

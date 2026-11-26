@@ -13,6 +13,7 @@ use mypikpak_domain::playback::{
 use tokio::sync::mpsc;
 
 use super::fake_ffi::{FakeMpvApi, FakeTrackSpec, QueuedEvent};
+use super::waiting::{lock_ok, wait_until_async};
 
 struct CountingResolver {
     calls: AtomicUsize,
@@ -121,9 +122,7 @@ fn url_never_in_errors_debug_events_or_properties() {
         ctrl.start(&key, make_start("g1")).await.unwrap();
 
         let h = api.handle(0);
-        let observed: Vec<String> = h
-            .lock()
-            .unwrap()
+        let observed: Vec<String> = lock_ok(&h)
             .observed
             .iter()
             .map(|(n, _)| n.clone())
@@ -187,7 +186,12 @@ fn seek_waits_for_restart_event_and_is_exact() {
         api.auto_restart_on_seek.store(false, Ordering::SeqCst);
         let api_push = api.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(30)).await;
+            wait_until_async("seek async command submitted", || {
+                lock_ok(&api_push.captured_async_args)
+                    .iter()
+                    .any(|a| a == &["seek".to_string(), "42.500".into(), "absolute+exact".into()])
+            })
+            .await;
             api_push.push_event(0, QueuedEvent::PlaybackRestart);
         });
         tokio::time::timeout(Duration::from_secs(2), ctrl.seek(&key, 42_500))
@@ -196,7 +200,7 @@ fn seek_waits_for_restart_event_and_is_exact() {
             .unwrap();
 
         {
-            let captured = api.captured_async_args.lock().unwrap();
+            let captured = lock_ok(&api.captured_async_args);
             assert!(
                 captured
                     .iter()
@@ -295,11 +299,18 @@ fn tracks_are_reported_and_selected() {
                 ],
             },
         );
-        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(ev.kind, PlaybackEventKind::TracksChanged);
+        // Wait (bounded) for the TracksChanged event to arrive instead of
+        // assuming it is the first one queued.
+        let ev = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let ev = rx.recv().await.unwrap();
+                if ev.kind == PlaybackEventKind::TracksChanged {
+                    return ev;
+                }
+            }
+        })
+        .await
+        .expect("no TracksChanged event within 5s");
         let tracks = ev.tracks.unwrap();
         assert_eq!(tracks.len(), 2);
         assert_eq!(tracks[0].kind, TrackKind::Audio);
@@ -397,6 +408,9 @@ fn blocking_calls_do_not_run_on_the_runtime_thread() {
         let c2 = ctrl.clone();
         let start_fut = tokio::spawn(async move { c2.start(&make_key(1), make_start("g1")).await });
         let side_fut = tokio::spawn(async move {
+            // Intentional timed probe: the 10 ms must elapse while `initialize`
+            // (120 ms) is still running to prove that something does NOT
+            // happen: the runtime is never blocked by the blocking call.
             tokio::time::sleep(Duration::from_millis(10)).await;
             p2.store(true, Ordering::SeqCst);
         });
