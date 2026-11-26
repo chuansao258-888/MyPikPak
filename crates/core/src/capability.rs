@@ -116,7 +116,7 @@ mod tests {
     fn rejects_invalid_startup_catalogs() {
         for invalid in [
             CATALOG.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"),
-            CATALOG.replace("NOT_RUN", "INVALID"),
+            CATALOG.replace("CONFIRMED", "INVALID"),
             CATALOG.replace("schemaVersion", "unknownField"),
             CATALOG.replace("drive.item.get", "drive.list.children"),
         ] {
