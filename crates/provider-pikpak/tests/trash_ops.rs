@@ -111,15 +111,9 @@ async fn trash_list_filters_and_pages_and_rejects_duplicate_tokens() {
 
 #[tokio::test]
 async fn trash_restore_to_original_parent() {
-    let fake = Fake::ok(vec![
-        resp(200, trashed_file("a", "p", "2026-02-01T00:00:00Z")),
-        resp(
-            200,
-            json!({"id": "p", "name": "P", "kind": "drive#folder", "parent_id": ""}),
-        ),
-        task_batch("task-rs"),
-        task("PHASE_TYPE_COMPLETE"),
-    ]);
+    // Align to official (P02 C1): target=None sends one batchUntrash; the
+    // server restores to the original parent, so there is no DRV-04 pre-check.
+    let fake = Fake::ok(vec![task_batch("task-rs"), task("PHASE_TYPE_COMPLETE")]);
     let (d, _delays) = drive(fake.clone());
     let ids = [EntryId("a".into())];
     let outcome = d.restore_entries(&scope(), &ids, None).await.unwrap();
@@ -127,34 +121,32 @@ async fn trash_restore_to_original_parent() {
         RestoreOutcome::Restored(results) => {
             assert_eq!(results[0].outcome, MutationOutcome::Succeeded)
         }
-        RestoreOutcome::OriginalParentMissing { .. } => panic!("parent exists"),
+        RestoreOutcome::OriginalParentMissing { .. } => panic!("real path never claims missing"),
     }
     let requests = fake.requests();
-    assert_eq!(requests.len(), 4);
-    assert_eq!(requests[2].method, "POST");
-    assert_eq!(requests[2].path, "/drive/v1/files:batchUntrash");
-    assert_eq!(requests[2].body, Some(json!({"ids": ["a"]})));
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].path, "/drive/v1/files:batchUntrash");
+    assert_eq!(requests[0].body, Some(json!({"ids": ["a"]})));
 }
 
 #[tokio::test]
-async fn trash_restore_missing_parent_maps() {
-    let fake = Fake::ok(vec![
-        resp(200, trashed_file("a", "gone", "2026-02-01T00:00:00Z")),
-        resp(404, json!({"error": "file_not_found"})),
-    ]);
+async fn restore_to_original_parent_has_no_prefetch() {
+    // P02 C1: a trashed id must not be DRV-04-fetched first (the server answers
+    // 400 "already in recycler"); the adapter goes straight to batchUntrash.
+    let fake = Fake::ok(vec![task_batch("task-rs"), task("PHASE_TYPE_COMPLETE")]);
     let (d, _delays) = drive(fake.clone());
     let ids = [EntryId("a".into())];
     let outcome = d.restore_entries(&scope(), &ids, None).await.unwrap();
-    assert_eq!(
-        outcome,
-        RestoreOutcome::OriginalParentMissing {
-            missing_ids: ids.to_vec(),
-            original_path_label: "全部文件".into(),
-        }
+    assert!(matches!(outcome, RestoreOutcome::Restored(_)));
+    let requests = fake.requests();
+    assert_eq!(requests[0].path, "/drive/v1/files:batchUntrash");
+    assert!(
+        !requests
+            .iter()
+            .any(|r| r.method == "GET" && r.path == "/drive/v1/files" && !r.segments.is_empty()),
+        "no per-item DRV-04 pre-check"
     );
-    // The write must not be sent once the original parent is gone.
-    assert_eq!(fake.count(), 2);
-    assert!(fake.requests().iter().all(|r| r.method == "GET"));
 }
 
 #[tokio::test]
@@ -367,15 +359,10 @@ async fn missing_target_sends_no_write() {
 }
 
 #[tokio::test]
-async fn restore_reads_each_parent_once() {
-    // PV-14: items sharing a parent trigger exactly one parent lookup.
-    let fake = Fake::ok(vec![
-        resp(200, trashed_file("a", "p", "2026-02-01T00:00:00Z")),
-        resp(200, trashed_file("b", "p", "2026-02-01T00:00:00Z")),
-        resp(200, json!({"id": "p", "name": "P", "kind": "drive#folder"})),
-        task_batch("task-u"),
-        task("PHASE_TYPE_COMPLETE"),
-    ]);
+async fn restore_to_original_parent_sends_one_untrash() {
+    // Align to official: multiple ids trigger a single batchUntrash with no
+    // per-item or per-parent DRV-04 reads (the old PV-14 pre-check is gone).
+    let fake = Fake::ok(vec![task_batch("task-u"), task("PHASE_TYPE_COMPLETE")]);
     let (d, _delays) = drive(fake.clone());
     let ids = [EntryId("a".into()), EntryId("b".into())];
     let outcome = d.restore_entries(&scope(), &ids, None).await.unwrap();
@@ -387,7 +374,7 @@ async fn restore_reads_each_parent_once() {
                     .all(|item| item.outcome == MutationOutcome::Succeeded)
             );
         }
-        RestoreOutcome::OriginalParentMissing { .. } => panic!("parent exists"),
+        RestoreOutcome::OriginalParentMissing { .. } => panic!("real path never claims missing"),
     }
     let requests = fake.requests();
     let exact: Vec<(&str, Vec<String>)> = requests
@@ -397,38 +384,10 @@ async fn restore_reads_each_parent_once() {
     assert_eq!(
         exact,
         vec![
-            ("/drive/v1/files", vec!["a".to_string()]),
-            ("/drive/v1/files", vec!["b".to_string()]),
-            ("/drive/v1/files", vec!["p".to_string()]),
             ("/drive/v1/files:batchUntrash", vec![]),
             ("/drive/v1/tasks", vec!["task-u".to_string()]),
         ]
     );
-}
-
-#[tokio::test]
-async fn restore_parent_in_trash_is_missing() {
-    // PV-14: a parent that is itself trashed counts as missing.
-    let fake = Fake::ok(vec![
-        resp(200, trashed_file("a", "p", "2026-02-01T00:00:00Z")),
-        resp(
-            200,
-            json!({"id": "p", "name": "P", "kind": "drive#folder",
-                   "parent_id": "", "trashed": true}),
-        ),
-    ]);
-    let (d, _delays) = drive(fake.clone());
-    let ids = [EntryId("a".into())];
-    let outcome = d.restore_entries(&scope(), &ids, None).await.unwrap();
-    assert_eq!(
-        outcome,
-        RestoreOutcome::OriginalParentMissing {
-            missing_ids: ids.to_vec(),
-            original_path_label: "全部文件".into(),
-        }
-    );
-    assert_eq!(fake.count(), 2);
-    assert!(fake.requests().iter().all(|r| r.method == "GET"));
 }
 
 #[tokio::test]

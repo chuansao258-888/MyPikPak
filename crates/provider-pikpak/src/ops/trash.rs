@@ -11,7 +11,7 @@ use mypikpak_domain::{
 use serde_json::{Value, json};
 
 use crate::ops::client::{
-    ROOT_LABEL, failed_item, filters, matches_category, request, unknown_item,
+    ROOT_LABEL, filters, matches_category, request, unknown_item,
 };
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::transport::{ApiTransport, Sleeper};
@@ -105,59 +105,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         ids: &[EntryId],
         target: Option<&EntryId>,
     ) -> Result<RestoreOutcome, DomainError> {
-        let mut dropped = Vec::new();
+        // Align to official (P02 C1): `batchUntrash` restores to the original
+        // parent server-side. The old per-item DRV-04 pre-check could never
+        // work live — a trashed id returns 400 "already in recycler" — so it is
+        // removed. `OriginalParentMissing` is no longer produced on the real
+        // path (the fake provider still emits it for the lifecycle tests).
         if let Some(target_id) = target {
             self.client.fetch_file(&target_id.0).await?;
-        } else {
-            let mut missing = Vec::new();
-            let mut item_parents: Vec<(EntryId, Option<String>)> = Vec::new();
-            for id in ids {
-                match self.client.fetch_file(&id.0).await {
-                    Ok(file) => {
-                        item_parents
-                            .push((id.clone(), file.parent_id.filter(|value| !value.is_empty())));
-                    }
-                    Err(DomainError::DriveNotFound) => dropped.push(id.clone()),
-                    Err(error) => return Err(error),
-                }
-            }
-            // PV-14: each distinct parent is looked up exactly once, after
-            // the item reads; a trashed parent counts as missing.
-            let mut parents: BTreeMap<String, bool> = BTreeMap::new();
-            for (id, parent) in &item_parents {
-                let Some(parent) = parent else { continue };
-                let present = match parents.get(parent) {
-                    Some(present) => *present,
-                    None => {
-                        let present = match self.client.fetch_file(parent).await {
-                            Ok(file) => file.trashed != Some(true),
-                            Err(DomainError::DriveNotFound) => false,
-                            Err(error) => return Err(error),
-                        };
-                        parents.insert(parent.clone(), present);
-                        present
-                    }
-                };
-                if !present {
-                    missing.push(id.clone());
-                }
-            }
-            if !missing.is_empty() {
-                return Ok(RestoreOutcome::OriginalParentMissing {
-                    missing_ids: missing,
-                    original_path_label: ROOT_LABEL.to_owned(),
-                });
-            }
         }
-        let send: Vec<EntryId> = ids
-            .iter()
-            .filter(|id| !dropped.contains(id))
-            .cloned()
-            .collect();
         let mut untrashed = self
             .client
             .run_task_batch(
-                &send,
+                ids,
                 "POST",
                 "/drive/v1/files:batchUntrash",
                 &[],
@@ -167,15 +126,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .into_iter();
         let results = ids
             .iter()
-            .map(|id| {
-                if dropped.contains(id) {
-                    failed_item(id, "trash_not_found")
-                } else {
-                    // Safe fallback: a missing per-item answer is unverified,
-                    // never a fabricated success.
-                    untrashed.next().unwrap_or_else(|| unknown_item(id))
-                }
-            })
+            // Safe fallback: a missing per-item answer is unverified, never a
+            // fabricated success.
+            .map(|id| untrashed.next().unwrap_or_else(|| unknown_item(id)))
             .collect::<Vec<_>>();
         let Some(target_id) = target else {
             return Ok(RestoreOutcome::Restored(results));

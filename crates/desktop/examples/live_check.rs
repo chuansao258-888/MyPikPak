@@ -18,11 +18,12 @@ use mypikpak_domain::drive::{
 use mypikpak_domain::share::{ShareExpiration, ShareListQuery, ShareSort, ShareStatusFilter};
 use mypikpak_domain::trash::TrashListQuery;
 use mypikpak_provider_pikpak::{
-    HttpApiTransport, HttpContentTransport, PikPakCloud, PikPakDownload, PikPakDrive,
-    PikPakMediaContent,
+    ApiHost, ApiRequest, ApiTransport, HttpApiTransport, HttpContentTransport, PikPakCloud,
+    PikPakDownload, PikPakDrive, PikPakMediaContent,
     auth::{CaptchaService, RefreshContext, SystemClock, TokenHub, normalize_device_id},
     http_port::{HttpPort, ReqwestHttpPort},
     identity,
+    redact::error_text,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -124,14 +125,40 @@ async fn run() {
         )
         .await
     {
-        Ok(page) => verdict(
-            "trash.list",
-            &format!(
-                "PASS items={} next={}",
-                page.items.len(),
-                page.next_cursor.is_some()
-            ),
-        ),
+        Ok(page) => {
+            verdict(
+                "trash.list",
+                &format!(
+                    "PASS items={} next={}",
+                    page.items.len(),
+                    page.next_cursor.is_some()
+                ),
+            );
+            // C1 read-only confirm: is a trashed entry fetchable via DRV-04?
+            if let Some(entry) = page.items.first() {
+                let resp = transport
+                    .send(ApiRequest {
+                        method: "GET".into(),
+                        host: ApiHost::Drive,
+                        path: "/drive/v1/files".into(),
+                        segments: vec![entry.id.0.clone()],
+                        query: vec![],
+                        headers: vec![],
+                        body: None,
+                    })
+                    .await;
+                match resp {
+                    Ok(r) => {
+                        let (kept, _) = error_text(&r.body);
+                        verdict(
+                            "diag.c1.drv04-on-trashed",
+                            &format!("status={} err={kept:?}", r.status),
+                        );
+                    }
+                    Err(_) => verdict("diag.c1.drv04-on-trashed", "transport-error"),
+                }
+            }
+        }
         Err(error) => verdict("trash.list", &format!("FAIL ({error:?})")),
     }
 
@@ -362,5 +389,83 @@ async fn run() {
             "cleanup.note",
             &format!("left test folders P02-a-{stamp}/P02-b-{stamp} + a share for phase-5 cleanup"),
         );
+    }
+
+    // ---- phase 5 recoverable: trash remove / list / restore + share revoke ----
+    let name_t = format!("P02-trash-{stamp}");
+    let id_t = match drive.create_folder(&scope, None, &name_t).await {
+        Ok(FolderCreateOutcome::Created(entry)) => Some(entry.id),
+        _ => None,
+    };
+    if let Some(id) = &id_t {
+        match drive
+            .move_to_trash(&scope, std::slice::from_ref(id))
+            .await
+        {
+            Ok(results) => verdict(
+                "trash.entry.remove",
+                &format!(
+                    "PASS items={} all_ok={}",
+                    results.len(),
+                    results.iter().all(|r| r.outcome
+                        == mypikpak_domain::drive::MutationOutcome::Succeeded)
+                ),
+            ),
+            Err(error) => verdict("trash.entry.remove", &format!("FAIL ({error:?})")),
+        }
+        match drive
+            .list_trash(
+                &scope,
+                &TrashListQuery {
+                    cursor: None,
+                    filter_category: FilterCategory::All,
+                    sort_direction: Default::default(),
+                },
+            )
+            .await
+        {
+            Ok(page) => verdict(
+                "trash.list.after-remove",
+                &format!(
+                    "PASS items={} contains_test={}",
+                    page.items.len(),
+                    page.items.iter().any(|e| &e.id == id)
+                ),
+            ),
+            Err(error) => verdict("trash.list.after-remove", &format!("FAIL ({error:?})")),
+        }
+        match drive
+            .restore_entries(&scope, std::slice::from_ref(id), None)
+            .await
+        {
+            Ok(_) => verdict("trash.entry.restore", "PASS"),
+            Err(error) => verdict("trash.entry.restore", &format!("FAIL ({error:?})")),
+        }
+        match drive
+            .create(
+                &scope,
+                std::slice::from_ref(id),
+                &ShareExpiration::Forever,
+                false,
+            )
+            .await
+        {
+            Ok(share) => {
+                let sid = share.record.id;
+                match drive.revoke(&scope, std::slice::from_ref(&sid)).await {
+                    Ok(results) => verdict("share.revoke", &format!("PASS items={}", results.len())),
+                    Err(error) => verdict("share.revoke", &format!("FAIL ({error:?})")),
+                }
+            }
+            Err(error) => verdict("share.revoke", &format!("BLOCKED share-create ({error:?})")),
+        }
+        // Recoverable cleanup: move the test folder back to trash (NOT purged).
+        match drive
+            .move_to_trash(&scope, std::slice::from_ref(id))
+            .await
+        {
+            Ok(_) => verdict("cleanup.trash", &format!("PASS {name_t} -> trash")),
+            Err(error) => verdict("cleanup.trash", &format!("FAIL ({error:?})")),
+        }
     }
 }
