@@ -5,13 +5,9 @@ mod common;
 
 use archive_common::*;
 use common::{Fake, query_value, resp, timed};
-use mypikpak_core::cloud::ports::{ArchiveRemote, CloudRemote};
-use mypikpak_domain::{
-    cloud::{ArchiveExtractState, TarPackRequest},
-    error::DomainError,
-    transfers::OperationId,
-};
-use mypikpak_provider_pikpak::{ApiResponse, PikPakArchive, PikPakCloud};
+use mypikpak_core::cloud::ports::ArchiveRemote;
+use mypikpak_domain::{cloud::ArchiveExtractState, error::DomainError, transfers::OperationId};
+use mypikpak_provider_pikpak::{ApiResponse, PikPakArchive};
 use serde_json::{Value, json};
 
 fn build(responses: Vec<ApiResponse>) -> (Fake, PikPakArchive<Fake>) {
@@ -258,28 +254,7 @@ async fn extract_status_unknown_operation() {
 }
 
 #[tokio::test]
-async fn unimplemented_surfaces_stay_unsupported() {
-    // DRV-11 NOT_PROVEN: tar pack keeps the port default, nothing is sent.
-    let fake = Fake::ok(vec![]);
-    let cloud = PikPakCloud::new(fake.clone());
-    let error = timed(cloud.create_tar_pack(
-        &"acct".into(),
-        &TarPackRequest {
-            entry_ids: vec!["d1".into()],
-            origin_folder_id: None,
-            file_name: "pack.tar".into(),
-        },
-        &OperationId("op-tar".into()),
-    ))
-    .await
-    .unwrap_err();
-    assert_eq!(error, DomainError::UnsupportedCapability);
-    let error = timed(cloud.get_tar_status(&"acct".into(), &OperationId("op-tar".into())))
-        .await
-        .unwrap_err();
-    assert_eq!(error, DomainError::UnsupportedCapability);
-    assert_eq!(fake.count(), 0);
-
+async fn virtual_root_extract_never_touches_decompress() {
     // An archive with a virtual root never touches `/decompress/v1/*`.
     let (fake, archive) = build(chain_to_batch("copy-d"));
     timed(archive.start_extract(&"acct".into(), extract_request("op-d", &["a.bin"], false)))

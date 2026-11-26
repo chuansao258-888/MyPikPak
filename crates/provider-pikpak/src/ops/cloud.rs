@@ -1,4 +1,5 @@
-//! Cloud download tasks on the core `CloudRemote` port (CLD-01..06).
+//! Cloud download tasks on the core `CloudRemote` port (CLD-01..06); the
+//! port's tar methods delegate to `ops::tar`.
 //!
 //! Receipts are the server `task.id`; because PikPak has no idempotency key,
 //! the operation -> task map (bounded, process-local) is the only evidence a
@@ -11,7 +12,10 @@ use mypikpak_core::cloud::ports::{
     CloudRemote, CloudTaskResult,
 };
 use mypikpak_domain::{
-    cloud::{CloudTaskId, CloudTaskKind, CloudTaskRecord, CloudTaskState},
+    cloud::{
+        CloudTaskId, CloudTaskKind, CloudTaskRecord, CloudTaskState, TarPackReceipt,
+        TarPackRequest, TarTaskSnapshot,
+    },
     error::DomainError,
     session::AccountScope,
     transfers::OperationId,
@@ -20,6 +24,7 @@ use serde_json::json;
 
 use crate::ops::client::{Client, add_query, request};
 use crate::ops::operation_map::OperationTaskMap;
+use crate::ops::tar::{self, TarOperationMap};
 use crate::transport::{ApiHost, ApiRequest, ApiTransport, TokioSleeper};
 use crate::wire::{TaskPhase, TaskWire, decode_task, decode_task_page};
 
@@ -37,6 +42,7 @@ pub const PHASE_UNKNOWN_CODE: &str = "phase_unknown";
 pub struct PikPakCloud<T: ApiTransport> {
     client: Client<T, TokioSleeper>,
     operations: Mutex<OperationTaskMap>,
+    tar_operations: Mutex<TarOperationMap>,
 }
 
 impl<T: ApiTransport> PikPakCloud<T> {
@@ -44,6 +50,7 @@ impl<T: ApiTransport> PikPakCloud<T> {
         Self {
             client: Client::new(transport),
             operations: Mutex::new(OperationTaskMap::default()),
+            tar_operations: Mutex::default(),
         }
     }
 }
@@ -274,6 +281,44 @@ impl<T: ApiTransport> PikPakCloud<T> {
 }
 
 impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
+    fn create_tar_pack<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        request: &'a TarPackRequest,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarPackReceipt> {
+        Box::pin(async move {
+            let run = tar::pack(&self.client, request).await;
+            if run.traceable {
+                self.tar_operations
+                    .lock()
+                    .unwrap()
+                    .insert(operation.0.clone(), request.entry_ids.clone());
+            }
+            run.result
+        })
+    }
+
+    fn get_tar_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> CloudFuture<'a, TarTaskSnapshot> {
+        Box::pin(async move {
+            // The guard is dropped before the read-back awaits.
+            let known = self
+                .tar_operations
+                .lock()
+                .unwrap()
+                .get(&operation.0)
+                .map(<[String]>::to_vec);
+            Ok(match known {
+                Some(entry_ids) => tar::status(&self.client, operation, &entry_ids).await,
+                None => tar::untracked(operation),
+            })
+        })
+    }
+
     fn create_task<'a>(
         &'a self,
         _account: &'a AccountScope,
