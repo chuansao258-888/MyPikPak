@@ -268,17 +268,17 @@
     {
       "operationId": "cloud.tar.create",
       "capabilityFamily": "PK-TAR",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "BLOCKED",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "NOT_RUN",
       "implementedInModule": "M5c"
     },
     {
       "operationId": "cloud.tar.status",
       "capabilityFamily": "PK-TAR",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "BLOCKED",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "NOT_RUN",
       "implementedInModule": "M5c"
     },
     {

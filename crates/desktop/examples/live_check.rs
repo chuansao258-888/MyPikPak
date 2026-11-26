@@ -32,6 +32,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod archive;
 #[path = "live_check/purge.rs"]
 mod purge;
+#[path = "live_check/tar.rs"]
+mod tar;
 #[path = "live_check/upload.rs"]
 mod upload;
 
@@ -40,6 +42,7 @@ enum LiveMode {
     Upload,
     Archive(Vec<u8>),
     Purge,
+    Tar,
 }
 
 fn data_dir() -> PathBuf {
@@ -61,7 +64,8 @@ fn main() -> std::process::ExitCode {
     let upload_only = env::var("MYPIKPAK_LIVE_UPLOAD").as_deref() == Ok("1");
     let archive_only = env::var("MYPIKPAK_LIVE_ARCHIVE").as_deref() == Ok("1");
     let purge_only = env::var("MYPIKPAK_LIVE_PURGE").as_deref() == Ok("1");
-    if [upload_only, archive_only, purge_only]
+    let tar_only = env::var("MYPIKPAK_LIVE_TAR").as_deref() == Ok("1");
+    if [upload_only, archive_only, purge_only, tar_only]
         .into_iter()
         .filter(|enabled| *enabled)
         .count()
@@ -69,11 +73,13 @@ fn main() -> std::process::ExitCode {
     {
         verdict(
             "bootstrap",
-            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE)",
+            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE/TAR)",
         );
         return std::process::ExitCode::FAILURE;
     }
-    let mode = if purge_only {
+    let mode = if tar_only {
+        LiveMode::Tar
+    } else if purge_only {
         LiveMode::Purge
     } else if upload_only {
         LiveMode::Upload
@@ -174,6 +180,7 @@ async fn run(mode: LiveMode) -> bool {
                 .await;
         }
         LiveMode::Purge => return purge::run_purge_check(&scope, &drive).await,
+        LiveMode::Tar => return tar::run_tar_check(&scope, &drive, Arc::clone(&transport)).await,
         LiveMode::Legacy => {}
     }
     let cloud = PikPakCloud::new(transport.clone());
