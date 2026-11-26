@@ -12,9 +12,10 @@ use mypikpak_core::share::ShareRemote;
 use mypikpak_core::transfers::ports::TransferRemote;
 use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::drive::{
-    DriveListQuery, EntryCategory, EntryKind, FilterCategory, SortDirection, SortField,
+    DriveListQuery, EntryCategory, EntryKind, FilterCategory, FolderCreateOutcome, RenameOutcome,
+    SortDirection, SortField,
 };
-use mypikpak_domain::share::{ShareListQuery, ShareSort, ShareStatusFilter};
+use mypikpak_domain::share::{ShareExpiration, ShareListQuery, ShareSort, ShareStatusFilter};
 use mypikpak_domain::trash::TrashListQuery;
 use mypikpak_provider_pikpak::{
     HttpApiTransport, HttpContentTransport, PikPakCloud, PikPakDownload, PikPakDrive,
@@ -24,6 +25,7 @@ use mypikpak_provider_pikpak::{
     identity,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn data_dir() -> PathBuf {
     env::var_os("APPDATA")
@@ -300,5 +302,65 @@ async fn run() {
                 Err(error) => verdict("transfer.download.enqueue", &format!("FAIL ({error:?})")),
             }
         }
+    }
+
+    // ---- phase 4: recoverable writes in a dedicated test folder ----
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let name_a = format!("P02-a-{stamp}");
+    let name_b = format!("P02-b-{stamp}");
+    let id_a = match drive.create_folder(&scope, None, &name_a).await {
+        Ok(FolderCreateOutcome::Created(entry)) => {
+            verdict("drive.folder.create", "PASS created");
+            Some(entry.id)
+        }
+        Ok(FolderCreateOutcome::NameConflict { .. }) => {
+            verdict("drive.folder.create", "PASS conflict-path");
+            None
+        }
+        Err(error) => {
+            verdict("drive.folder.create", &format!("FAIL ({error:?})"));
+            None
+        }
+    };
+    if let Some(id) = &id_a {
+        match drive.rename_entry(&scope, id, &format!("P02-a-{stamp}-r")).await {
+            Ok(RenameOutcome::Renamed(_)) => verdict("drive.entry.rename", "PASS"),
+            Ok(RenameOutcome::NameConflict { .. }) => verdict("drive.entry.rename", "PASS conflict"),
+            Err(error) => verdict("drive.entry.rename", &format!("FAIL ({error:?})")),
+        }
+        let id_b = match drive.create_folder(&scope, None, &name_b).await {
+            Ok(FolderCreateOutcome::Created(entry)) => Some(entry.id),
+            _ => None,
+        };
+        if let Some(b) = &id_b {
+            match drive.move_entries(&scope, std::slice::from_ref(id), Some(b)).await {
+                Ok(results) => verdict(
+                    "drive.entry.move",
+                    &format!(
+                        "PASS items={} all_ok={}",
+                        results.len(),
+                        results.iter().all(|r| r.outcome
+                            == mypikpak_domain::drive::MutationOutcome::Succeeded)
+                    ),
+                ),
+                Err(error) => verdict("drive.entry.move", &format!("FAIL ({error:?})")),
+            }
+        } else {
+            verdict("drive.entry.move", "BLOCKED (no container created)");
+        }
+        match drive
+            .create(&scope, std::slice::from_ref(id), &ShareExpiration::Forever, false)
+            .await
+        {
+            Ok(_) => verdict("share.create", "PASS"),
+            Err(error) => verdict("share.create", &format!("FAIL ({error:?})")),
+        }
+        verdict(
+            "cleanup.note",
+            &format!("left test folders P02-a-{stamp}/P02-b-{stamp} + a share for phase-5 cleanup"),
+        );
     }
 }

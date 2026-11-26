@@ -44,17 +44,17 @@
     {
       "operationId": "drive.folder.create",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
       "operationId": "drive.entry.rename",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
@@ -68,9 +68,9 @@
     {
       "operationId": "drive.entry.move",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
@@ -180,9 +180,9 @@
     {
       "operationId": "share.create",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
