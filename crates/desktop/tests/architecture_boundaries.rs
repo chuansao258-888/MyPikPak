@@ -88,6 +88,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "futures-util",
                 "getrandom",
                 "md5",
+                "sha1",
             ],
             "mypikpak-storage-sqlite" => {
                 &["mypikpak-domain", "mypikpak-core", "rusqlite", "tempfile"]
