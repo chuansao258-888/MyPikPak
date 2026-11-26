@@ -6,9 +6,9 @@ use std::{env, path::PathBuf, sync::Arc};
 
 use mypikpak_core::cloud::ports::{CloudListRequest, CloudListScope, CloudRemote};
 use mypikpak_core::drive::DriveRemote;
-use mypikpak_core::playback::MediaContent;
+use mypikpak_core::playback::{MediaContent, PlaybackRemote};
 use mypikpak_core::session::CredentialStore;
-use mypikpak_core::share::ShareRemote;
+use mypikpak_core::share::{ShareRemote, TokenSource};
 use mypikpak_core::transfers::ports::TransferRemote;
 use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::drive::{
@@ -19,7 +19,7 @@ use mypikpak_domain::share::{ShareExpiration, ShareListQuery, ShareSort, ShareSt
 use mypikpak_domain::trash::TrashListQuery;
 use mypikpak_provider_pikpak::{
     ApiHost, ApiRequest, ApiTransport, HttpApiTransport, HttpContentTransport, PikPakCloud,
-    PikPakDownload, PikPakDrive, PikPakMediaContent,
+    PikPakDownload, PikPakDrive, PikPakMediaContent, PikPakPlayback,
     auth::{CaptchaService, RefreshContext, SystemClock, TokenHub, normalize_device_id},
     http_port::{HttpPort, ReqwestHttpPort},
     identity,
@@ -327,6 +327,45 @@ async fn run() {
                     }
                 }
                 Err(error) => verdict("transfer.download.enqueue", &format!("FAIL ({error:?})")),
+            }
+
+            // ---- phase 3: playback resolve / refresh (media.stream.resolve) ----
+            let video = page
+                .items
+                .iter()
+                .find(|e| e.category == EntryCategory::Video)
+                .cloned();
+            match video {
+                None => verdict("media.stream.resolve", "EMPTY (no video at root to sample)"),
+                Some(v) => {
+                    let token_source: TokenSource = Arc::new(|| Some("diag-handle".to_string()));
+                    let playback = PikPakPlayback::new(transport.clone(), token_source);
+                    match playback.resolve(&scope, &v.id).await {
+                        Ok(desc) => {
+                            verdict(
+                                "media.stream.resolve",
+                                &format!(
+                                    "PASS variants={} selectable={} duration_ms={}",
+                                    desc.variants.len(),
+                                    desc.variants.iter().filter(|x| x.selectable).count(),
+                                    desc.duration_ms
+                                ),
+                            );
+                            if let Some(variant) = desc.variants.iter().find(|x| x.selectable) {
+                                match playback
+                                    .refresh(&scope, &v.id, &variant.variant_id)
+                                    .await
+                                {
+                                    Ok(_) => verdict("media.stream.refresh", "PASS grant"),
+                                    Err(error) => {
+                                        verdict("media.stream.refresh", &format!("FAIL ({error:?})"))
+                                    }
+                                }
+                            }
+                        }
+                        Err(error) => verdict("media.stream.resolve", &format!("FAIL ({error:?})")),
+                    }
+                }
             }
         }
     }

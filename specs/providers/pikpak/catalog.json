@@ -308,9 +308,9 @@
     {
       "operationId": "media.stream.resolve",
       "capabilityFamily": "PK-MEDIA",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M8"
     },
     {

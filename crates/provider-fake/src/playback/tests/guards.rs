@@ -59,11 +59,11 @@ fn fixtures_load_and_are_synthetic() {
 }
 
 #[test]
-fn catalog_lists_the_three_media_operations_as_source_candidate() {
+fn catalog_registers_media_operations_with_resolve_confirmed() {
     // Parsed through the accepted CapabilityService surface (no JSON crate here).
     let service = CapabilityService::new(
         include_str!("../../../../../specs/providers/pikpak/catalog.json"),
-        &[(STREAM_RESOLVE_OPERATION, AdapterKind::Fake)],
+        &[(STREAM_RESOLVE_OPERATION, AdapterKind::Real)],
     )
     .expect("capability service parses the catalog");
     let mut seen = Vec::new();
@@ -73,13 +73,28 @@ fn catalog_lists_the_three_media_operations_as_source_candidate() {
             continue;
         }
         assert_eq!(operation.capability_family, CapabilityFamily::Media, "{id}");
-        assert_eq!(operation.surface, Surface::Undecided, "{id}");
+        // P02 phase 3: `media.stream.resolve` is live-verified (medias[] decoded
+        // + a real grant issued); `refresh` and `subtitle.fetch` are not yet.
+        let confirmed = id == "media.stream.resolve";
         assert_eq!(
-            operation.evidence_level,
-            EvidenceLevel::SourceCandidate,
+            operation.surface,
+            if confirmed { Surface::Http } else { Surface::Undecided },
             "{id}"
         );
-        assert_eq!(operation.status, Status::NotRun, "{id}");
+        assert_eq!(
+            operation.evidence_level,
+            if confirmed {
+                EvidenceLevel::LiveReproduced
+            } else {
+                EvidenceLevel::SourceCandidate
+            },
+            "{id}"
+        );
+        assert_eq!(
+            operation.status,
+            if confirmed { Status::Confirmed } else { Status::NotRun },
+            "{id}"
+        );
         assert_eq!(operation.implemented_in_module, Module::M8, "{id}");
         seen.push((id.to_owned(), enabled));
     }
@@ -91,6 +106,6 @@ fn catalog_lists_the_three_media_operations_as_source_candidate() {
             ("media.stream.resolve".to_owned(), true),
             ("media.subtitle.fetch".to_owned(), false),
         ],
-        "the three media operations are registered; only resolve is wired for M8a"
+        "the three media operations are registered; only resolve is wired and confirmed"
     );
 }
