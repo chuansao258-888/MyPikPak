@@ -5,7 +5,7 @@ const labels = zhCN.archive;
 
 export function ArchiveConfirmPanel({ selected, target, busy, setConfirmOpen, confirmExtract }: {
   selected: Set<string>;
-  target: { id: string; name: string };
+  target: { id: string | null; name: string };
   busy: boolean;
   setConfirmOpen: (value: boolean) => void;
   confirmExtract: () => Promise<void>;
@@ -15,7 +15,7 @@ export function ArchiveConfirmPanel({ selected, target, busy, setConfirmOpen, co
       <div className="mp-archive-confirm-copy">
         <strong>{labels.confirmTitle}</strong>
         <span>{labels.confirmSelection(selected.size)}</span>
-        <small>{labels.confirmTarget(target.name)}</small>
+        <small>{target.id === null ? labels.defaultDestination : labels.confirmTarget(target.name)}</small>
       </div>
       <div className="mp-archive-confirm-actions">
         <Button variant="secondary" disabled={busy} onClick={() => setConfirmOpen(false)}>{labels.cancel}</Button>

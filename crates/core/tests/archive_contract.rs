@@ -33,7 +33,7 @@ fn extract_input(
     ExtractInput {
         operation_id: operation.clone(),
         archive_file_id: "fixture-archive".into(),
-        target_folder_id: "fixture-folder".into(),
+        target_folder_id: Some("fixture-folder".into()),
         selected_paths: paths.iter().map(|path| (*path).into()).collect(),
         password,
     }
@@ -144,7 +144,7 @@ async fn archive_passwords_stay_in_the_call_stack() {
             &fixture.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["secret.txt".into()],
             },
         )
@@ -157,7 +157,7 @@ async fn archive_passwords_stay_in_the_call_stack() {
             ExtractInput {
                 operation_id: operation.clone(),
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["secret.txt".into()],
                 password: Some(SecretPassword::new("s3cret".into())),
             },
@@ -190,7 +190,7 @@ async fn operation_issue_binds_archive_target_and_selection_but_not_password() {
             &fixture.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["a.txt".into(), "docs".into()],
             },
         )
@@ -255,7 +255,7 @@ async fn lost_extract_receipts_never_resubmit_and_status_reconciles() {
             &fixture.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["readme.txt".into()],
             },
         )
@@ -319,7 +319,7 @@ async fn explicit_rejection_releases_the_attempt_for_a_new_password() {
             &fixture.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["secret.txt".into()],
             },
         )
@@ -377,7 +377,7 @@ async fn terminal_extract_failures_only_settle_unconfirmed_rows() {
             &lost.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["a.txt".into()],
             },
         )
@@ -408,7 +408,7 @@ async fn terminal_extract_failures_only_settle_unconfirmed_rows() {
             &fixture.sid,
             ArchiveIssueInput {
                 archive_file_id: "fixture-archive".into(),
-                target_folder_id: "fixture-folder".into(),
+                target_folder_id: Some("fixture-folder".into()),
                 selected_paths: vec!["a.txt".into()],
             },
         )
@@ -485,7 +485,7 @@ async fn archive_inputs_are_validated_and_capability_gated() {
                 &fixture.sid,
                 ArchiveIssueInput {
                     archive_file_id: "fixture-archive".into(),
-                    target_folder_id: "fixture-folder".into(),
+                    target_folder_id: Some("fixture-folder".into()),
                     selected_paths: vec!["/abs".into()],
                 },
             )
@@ -500,7 +500,7 @@ async fn archive_inputs_are_validated_and_capability_gated() {
                 &fixture.sid,
                 ArchiveIssueInput {
                     archive_file_id: "fixture-archive".into(),
-                    target_folder_id: "fixture-folder".into(),
+                    target_folder_id: Some("fixture-folder".into()),
                     selected_paths: (0..MAX_ARCHIVE_PATHS + 1)
                         .map(|index| format!("file-{index}"))
                         .collect(),

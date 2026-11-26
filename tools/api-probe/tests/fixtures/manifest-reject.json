@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "sourceVersion": "synthetic-fixture",
+  "budgets": { "maxRequests": 1, "requestTimeoutSeconds": 1, "maxPagesPerList": 1 },
+  "operations": [
+    {
+      "id": "synthetic.write",
+      "method": "DELETE",
+      "host": "drive",
+      "path": "/synthetic",
+      "source": "SOURCE_CANDIDATE",
+      "readOnly": false
+    }
+  ]
+}

@@ -17,6 +17,7 @@ use mypikpak_provider_pikpak::transport::{
         hmac_sha1, rfc1123_gm, sha1, sign, xml_tag_value,
     },
 };
+use mypikpak_provider_pikpak::wire::resumable::{ProbeWire, parse_probe};
 
 const SYNTHETIC_SECRET: &str = "synthetic-secret";
 const SYNTHETIC_AKID: &str = "STS.synthetic-access-key-id";
@@ -499,20 +500,71 @@ async fn http_status_and_lost_responses_map_to_object_errors() {
 }
 
 #[tokio::test]
-async fn no_cname_falls_back_to_virtual_host_style() {
-    let port = ScriptedPort::new(vec![ok(200, &[], "")]);
+async fn cname_flags_select_addressing_for_the_endpoint() {
+    let port = ScriptedPort::new(vec![ok(200, &[], ""), ok(200, &[], ""), ok(200, &[], "")]);
     let storage = storage_with(port.clone());
     let mut credentials = credentials();
-    credentials.cname = String::new();
+    credentials.endpoint = "https://synthetic-oss.example.invalid/".to_owned();
     credentials.object_key = SecretText::new("upload_tmp/safe-key");
-    storage.put(&credentials, b"x".to_vec()).await.expect("put");
-    let request = port.drain().pop().expect("one request");
-    assert!(
-        request
-            .url
-            .starts_with("https://synthetic-bucket.synthetic-oss.example.invalid/"),
-        "virtual-host URL expected"
+    for flag in ["true", "false", ""] {
+        credentials.cname = flag.to_owned();
+        storage.put(&credentials, b"x".to_vec()).await.expect("put");
+    }
+    let requests = port.drain();
+    assert_eq!(
+        requests
+            .iter()
+            .map(|request| request.url.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "https://synthetic-oss.example.invalid/upload_tmp/safe-key",
+            "https://synthetic-bucket.synthetic-oss.example.invalid/upload_tmp/safe-key",
+            "https://synthetic-bucket.synthetic-oss.example.invalid/upload_tmp/safe-key",
+        ],
     );
+}
+
+#[tokio::test]
+async fn missing_probe_cname_parses_to_virtual_host_addressing() {
+    let mut body = serde_json::json!({
+        "file": { "phase": "PHASE_TYPE_PENDING" },
+        "resumable": { "params": {
+            "bucket": "synthetic-bucket",
+            "endpoint": "synthetic-oss.example.invalid",
+            "key": "upload_tmp/safe-key",
+            "access_key_id": SYNTHETIC_AKID,
+            "access_key_secret": SYNTHETIC_SECRET,
+            "security_token": SYNTHETIC_TOKEN,
+            "expiration": "2026-01-01T00:00:00Z",
+        }},
+        "task": { "id": "synthetic-task" },
+    });
+    let ProbeWire::Resumable { credentials, .. } = parse_probe(&body).expect("cname may be absent")
+    else {
+        panic!("expected resumable credentials");
+    };
+    assert_eq!(credentials.cname, "");
+
+    let port = ScriptedPort::new(vec![ok(200, &[], "")]);
+    storage_with(port.clone())
+        .put(&credentials, b"x".to_vec())
+        .await
+        .expect("put");
+    assert_eq!(
+        port.drain().pop().expect("one request").url,
+        "https://synthetic-bucket.synthetic-oss.example.invalid/upload_tmp/safe-key"
+    );
+
+    // Only absence defaults: an explicit value of the wrong type is invalid.
+    for malformed in [
+        serde_json::json!(null),
+        serde_json::json!(1),
+        serde_json::json!([]),
+        serde_json::json!({}),
+    ] {
+        body["resumable"]["params"]["cname"] = malformed;
+        assert!(parse_probe(&body).is_err());
+    }
 }
 
 #[test]

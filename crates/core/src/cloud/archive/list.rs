@@ -55,6 +55,7 @@ impl CloudService {
         Ok(ArchiveListing {
             archive_name: page.archive_name,
             encrypted: page.encrypted,
+            uses_default_destination: page.uses_default_destination,
             entries,
             next_cursor: page.next_cursor,
         })

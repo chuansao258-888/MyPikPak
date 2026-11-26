@@ -148,25 +148,25 @@
     {
       "operationId": "transfer.upload.probe",
       "capabilityFamily": "PK-UP",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
       "operationId": "transfer.upload.put",
       "capabilityFamily": "PK-UP",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
       "operationId": "transfer.upload.complete",
       "capabilityFamily": "PK-UP",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
@@ -284,25 +284,25 @@
     {
       "operationId": "archive.list",
       "capabilityFamily": "PK-ARCHIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
       "operationId": "archive.extract",
       "capabilityFamily": "PK-ARCHIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
       "operationId": "archive.status",
       "capabilityFamily": "PK-ARCHIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {

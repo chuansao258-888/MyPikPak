@@ -12,4 +12,6 @@ pub mod subtitle_picker;
 pub mod token;
 pub mod transfer_fs;
 pub(crate) mod upload_fs;
+#[doc(hidden)]
+pub use upload_fs::gcid_bytes;
 pub mod wallpaper;

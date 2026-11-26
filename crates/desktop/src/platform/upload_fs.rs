@@ -82,6 +82,13 @@ impl Gcid {
     }
 }
 
+/// Computes the PikPak GCID content hash for an in-memory byte slice.
+pub fn gcid_bytes(bytes: &[u8]) -> String {
+    let mut gcid = Gcid::new(bytes.len() as u64);
+    gcid.push(bytes);
+    gcid.finish()
+}
+
 #[derive(Clone)]
 pub(crate) struct Selection {
     root: PrivatePath,

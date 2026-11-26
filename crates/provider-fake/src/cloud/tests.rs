@@ -310,6 +310,7 @@ fn archive_listing_pages_and_returns_raw_paths_for_the_service_to_filter() {
     let first = archive_page(&api, "fixture-archive-1", "", None, None).unwrap();
     assert_eq!(first.archive_name, "归档包.zip");
     assert!(!first.encrypted);
+    assert!(!first.uses_default_destination);
     assert_eq!(first.entries.len(), ARCHIVE_PAGE_WIDTH);
     assert_eq!(first.entries[0].path, "docs");
     assert!(first.entries[0].is_directory);
@@ -393,7 +394,7 @@ fn extract_request(operation: &str, archive: &str, password: Option<&str>) -> Ex
     ExtractRequest {
         operation: OperationId(operation.into()),
         archive_file_id: archive.into(),
-        target_folder_id: "fixture-folder-travel".into(),
+        target_folder_id: Some("fixture-folder-travel".into()),
         selected_paths: vec!["docs".into(), "readme.txt".into()],
         password: password.map(|value| SecretPassword::new(value.into())),
     }

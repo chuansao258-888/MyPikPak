@@ -117,13 +117,9 @@ fn encode_object_key(key: &str) -> String {
         .join("/")
 }
 
-/// Virtual-host or CNAME base URL. Assumption: with a non-empty `cname` the
-/// web-observed shape `https://<upload-node>.mypikpak.com/<key>` is used and
-/// the bucket only appears in the signature; otherwise `bucket.endpoint`.
+/// TRN-10 can send `cname: "true"` with the custom host in `endpoint`.
+/// The bucket stays in the signed resource even when absent from the URL.
 fn host_base(credentials: &ObjectCredentials) -> String {
-    if !credentials.cname.trim().is_empty() {
-        return format!("https://{}", credentials.cname.trim());
-    }
     // `endpoint` arrives host-only from STS; a stray scheme is stripped
     // defensively.
     let endpoint = credentials
@@ -132,7 +128,11 @@ fn host_base(credentials: &ObjectCredentials) -> String {
         .trim_start_matches("https://")
         .trim_start_matches("http://")
         .trim_end_matches('/');
-    format!("https://{}.{}", credentials.bucket, endpoint)
+    match credentials.cname.trim() {
+        "true" => format!("https://{endpoint}"),
+        "" | "false" => format!("https://{}.{endpoint}", credentials.bucket),
+        host => format!("https://{host}"),
+    }
 }
 
 /// Case-insensitive lookup in an `OssHttpResponse` header list.

@@ -19,11 +19,10 @@ fn build(responses: Vec<ApiResponse>) -> (Fake, PikPakArchive<Fake>) {
     (fake.clone(), PikPakArchive::new(fake))
 }
 
-/// A receipted extraction: B1, B2, one root page, one batchCopy.
+/// A receipted extraction: B1, one root page, one batchCopy.
 fn chain_to_batch(task_id: &str) -> Vec<ApiResponse> {
     vec![
         meta(),
-        root_page(),
         page(vec![file("f1", "a.bin", "1", "")], ""),
         batch(task_id),
     ]
@@ -42,8 +41,15 @@ async fn extract_request_shape_with_header_and_password() {
             .unwrap();
     // The batchCopy task id is the receipt (extract_id).
     assert_eq!(receipt.extract_id, "copy-1");
-    assert_eq!(fake.count(), 4);
-    let sent = &fake.requests()[3];
+    assert_eq!(fake.count(), 3);
+    // Selection ids come straight from the unchanged root, with no wildcard.
+    assert_eq!(parent_id(&fake.requests()[1]), Some(ROOT_PARAM));
+    assert!(
+        fake.requests()
+            .iter()
+            .all(|request| parent_id(request) != Some("*"))
+    );
+    let sent = &fake.requests()[2];
     assert_eq!(sent.method, "POST");
     assert_eq!(sent.path, "/drive/v1/files:batchCopy");
     assert!(sent.segments.is_empty());
@@ -58,11 +64,7 @@ async fn extract_request_shape_with_header_and_password() {
 #[tokio::test]
 async fn extract_missing_path_sends_no_write() {
     // PV4-04: both names resolve from ONE listing of the shared parent.
-    let (fake, archive) = build(vec![
-        meta(),
-        root_page(),
-        page(vec![file("f1", "a.bin", "1", "")], ""),
-    ]);
+    let (fake, archive) = build(vec![meta(), page(vec![file("f1", "a.bin", "1", "")], "")]);
     let error = timed(archive.start_extract(
         &"acct".into(),
         extract_request("op-m", &["a.bin", "gone.bin"], false),
@@ -71,7 +73,7 @@ async fn extract_missing_path_sends_no_write() {
     .unwrap_err();
     assert_eq!(error, DomainError::InvalidInput);
     // Resolution stopped before the write: every request is a GET.
-    assert_eq!(fake.count(), 3);
+    assert_eq!(fake.count(), 2);
     assert!(
         fake.requests()
             .iter()
@@ -88,7 +90,7 @@ async fn extract_over_100_is_rejected_before_any_write() {
     let request = mypikpak_core::cloud::ports::ExtractRequest {
         operation: OperationId("op-big".into()),
         archive_file_id: ARCHIVE_ID.into(),
-        target_folder_id: "folder-7".into(),
+        target_folder_id: Some("folder-7".into()),
         selected_paths: many,
         password: None,
     };
@@ -102,7 +104,7 @@ async fn extract_over_100_is_rejected_before_any_write() {
     let rows: Vec<Value> = (0..101)
         .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
         .collect();
-    let (fake, archive) = build(vec![meta(), root_page(), page(rows, "")]);
+    let (fake, archive) = build(vec![meta(), page(rows, "")]);
     let error = timed(archive.start_extract(&"acct".into(), extract_request("op-all", &[], false)))
         .await
         .unwrap_err();
@@ -118,7 +120,6 @@ async fn extract_over_100_is_rejected_before_any_write() {
 async fn extract_2xx_without_task_is_unknown() {
     let (fake, archive) = build(vec![
         meta(),
-        root_page(),
         page(vec![file("f1", "a.bin", "1", "")], ""),
         ApiResponse {
             status: 200,
@@ -130,15 +131,14 @@ async fn extract_2xx_without_task_is_unknown() {
             .await
             .unwrap_err();
     // The copy may be running server-side: ambiguous, never a clean failure.
-    assert_eq!(error, DomainError::MutationUnknown);
-    assert_eq!(fake.count(), 4);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert_eq!(fake.count(), 3);
 }
 
 #[tokio::test]
 async fn extract_5xx_is_ambiguous_and_sent_once() {
     let (fake, archive) = build(vec![
         meta(),
-        root_page(),
         page(vec![file("f1", "a.bin", "1", "")], ""),
         ApiResponse {
             status: 502,
@@ -149,7 +149,7 @@ async fn extract_5xx_is_ambiguous_and_sent_once() {
         timed(archive.start_extract(&"acct".into(), extract_request("op-5", &["a.bin"], false)))
             .await
             .unwrap_err();
-    assert_eq!(error, DomainError::MutationUnknown);
+    assert_eq!(error, DomainError::OutcomeUnknown);
     let posts = fake
         .requests()
         .iter()
@@ -157,7 +157,7 @@ async fn extract_5xx_is_ambiguous_and_sent_once() {
         .count();
     // PV-09/PV-17: the write went out exactly once and stays ambiguous.
     assert_eq!(posts, 1);
-    assert_eq!(fake.count(), 4);
+    assert_eq!(fake.count(), 3);
 }
 
 #[tokio::test]
@@ -280,8 +280,7 @@ async fn unimplemented_surfaces_stay_unsupported() {
     assert_eq!(error, DomainError::UnsupportedCapability);
     assert_eq!(fake.count(), 0);
 
-    // `/decompress/v1/*` is out by spec decision: no request path touches it
-    // across a full listing and extraction run.
+    // An archive with a virtual root never touches `/decompress/v1/*`.
     let (fake, archive) = build(chain_to_batch("copy-d"));
     timed(archive.start_extract(&"acct".into(), extract_request("op-d", &["a.bin"], false)))
         .await
@@ -309,7 +308,6 @@ async fn extract_lists_each_parent_once() {
     root_rows.extend(a_rows.clone());
     let (fake, archive) = build(vec![
         meta(),
-        root_page(),
         page(root_rows, ""),
         page(a_rows, ""),
         page(b_rows, ""),
@@ -318,7 +316,7 @@ async fn extract_lists_each_parent_once() {
     let request = mypikpak_core::cloud::ports::ExtractRequest {
         operation: OperationId("op-g".into()),
         archive_file_id: ARCHIVE_ID.into(),
-        target_folder_id: "folder-7".into(),
+        target_folder_id: Some("folder-7".into()),
         selected_paths: paths.clone(),
         password: None,
     };
@@ -326,15 +324,15 @@ async fn extract_lists_each_parent_once() {
         .await
         .unwrap();
     assert_eq!(receipt.extract_id, "copy-y");
-    // B1, B2, root (walk + "a" names in one scan), "b" names, batchCopy.
-    assert_eq!(fake.count(), 6);
+    // B1, root walk, "a" names, "b" names, batchCopy.
+    assert_eq!(fake.count(), 5);
     let posts = fake
         .requests()
         .iter()
         .filter(|request| request.method == "POST")
         .count();
     assert_eq!(posts, 1);
-    let body = fake.requests()[5].body.clone().unwrap();
+    let body = fake.requests()[4].body.clone().unwrap();
     let ids = body["ids"].as_array().unwrap();
     assert_eq!(ids.len(), 100);
     // Original selection order is preserved.
@@ -349,7 +347,6 @@ async fn extract_with_expired_token_is_sent_once() {
     // (`InvalidInput`), never a password answer, and never replayed.
     let (fake, archive) = build(vec![
         meta(),
-        root_page(),
         page(vec![file("f1", "a.bin", "1", "")], ""),
         resp(400, json!({"error": "global_file_token_invalid"})),
     ]);
@@ -358,7 +355,7 @@ async fn extract_with_expired_token_is_sent_once() {
             .await
             .unwrap_err();
     assert_eq!(error, DomainError::InvalidInput);
-    assert_eq!(fake.count(), 4);
+    assert_eq!(fake.count(), 3);
     assert_eq!(
         fake.requests()
             .iter()

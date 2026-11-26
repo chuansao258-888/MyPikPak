@@ -55,7 +55,14 @@ pub fn parse_probe(value: &Value) -> Result<ProbeWire, WireDecodeError> {
     let credentials = ObjectCredentials {
         bucket: text(params, "bucket").ok_or(WireDecodeError::Invalid)?,
         endpoint: text(params, "endpoint").ok_or(WireDecodeError::Invalid)?,
-        cname: text(params, "cname").ok_or(WireDecodeError::Invalid)?,
+        cname: match params.get("cname") {
+            // Observed live answers omit it; absent means "not a CNAME", the
+            // official client's default (virtual-host addressing).
+            None => String::new(),
+            Some(Value::Bool(enabled)) => enabled.to_string(),
+            Some(Value::String(value)) => value.clone(),
+            _ => return Err(WireDecodeError::Invalid),
+        },
         object_key: secret(params, "key").ok_or(WireDecodeError::Invalid)?,
         access_key_id: secret(params, "access_key_id").ok_or(WireDecodeError::Invalid)?,
         access_key_secret: secret(params, "access_key_secret").ok_or(WireDecodeError::Invalid)?,

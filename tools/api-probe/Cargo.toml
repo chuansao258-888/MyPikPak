@@ -1,0 +1,15 @@
+[package]
+name = "mypikpak-probe"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+getrandom = "0.2.17"
+keyring = { version = "3.6.3", features = ["windows-native"] }
+md5 = "0.7.0"
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+rpassword = "7.4.0"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }

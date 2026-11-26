@@ -84,6 +84,7 @@ impl FakeArchive {
         Ok(ArchivePage {
             archive_name: first.archive_name.into(),
             encrypted: first.encrypted,
+            uses_default_destination: false,
             entries: entries
                 .into_iter()
                 .skip(offset)
@@ -109,6 +110,10 @@ impl FakeArchive {
             return Err(DomainError::ArchiveUnsupported);
         }
         self.password_check(first.encrypted, request.password.as_ref())?;
+        // Fake archives never use a default destination, so one is required.
+        if request.target_folder_id.is_none() {
+            return Err(DomainError::RequestConflict);
+        }
         if request.selected_paths.is_empty() {
             return Err(DomainError::InvalidInput);
         }

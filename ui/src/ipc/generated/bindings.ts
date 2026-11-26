@@ -63,7 +63,7 @@ export const commands = {
 	cloudSetPolling: (input: CloudPollingInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudPollingDto>("cloud_set_polling", { input }, options),
 	cloudRemoveTask: (input: CloudRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudRemoveResultDto>("cloud_remove_task", { input }, options),
 	archiveListEntries: (input: ArchiveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveListingDto_Serialize>("archive_list_entries", { input }, options),
-	archiveIssueOperationId: (input: ArchiveIssueInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveIssueDto>("archive_issue_operation_id", { input }, options),
+	archiveIssueOperationId: (input: ArchiveIssueInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveIssueDto>("archive_issue_operation_id", { input }, options),
 	archiveStartExtract: (input: ArchiveStartInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStartDto_Serialize>("archive_start_extract", { input }, options),
 	archiveGetStatus: (input: ArchiveStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStatusDto_Serialize>("archive_get_status", { input }, options),
 	searchQuery: (input: SearchQueryInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchPageDto_Serialize>("search_query", { input }, options),
@@ -226,10 +226,19 @@ export type ArchiveIssueDto = {
 	operationId: string,
 };
 
-export type ArchiveIssueInputDto = {
+export type ArchiveIssueInputDto = ArchiveIssueInputDto_Serialize | ArchiveIssueInputDto_Deserialize;
+
+export type ArchiveIssueInputDto_Deserialize = {
 	expectedSessionId: string,
 	archiveFileId: string,
-	targetFolderId: string,
+	targetFolderId?: string | null,
+	selectedPaths: string[],
+};
+
+export type ArchiveIssueInputDto_Serialize = {
+	expectedSessionId: string,
+	archiveFileId: string,
+	targetFolderId: string | null,
 	selectedPaths: string[],
 };
 
@@ -257,6 +266,7 @@ export type ArchiveListingDto_Deserialize = {
 	archiveName: string,
 	encrypted: boolean,
 	passwordRequired: boolean,
+	usesDefaultDestination: boolean,
 	entries: ArchiveEntryDto_Deserialize[],
 	nextCursor?: string | null,
 };
@@ -265,6 +275,7 @@ export type ArchiveListingDto_Serialize = {
 	archiveName: string,
 	encrypted: boolean,
 	passwordRequired: boolean,
+	usesDefaultDestination: boolean,
 	entries: ArchiveEntryDto_Serialize[],
 	nextCursor: string | null,
 };
@@ -275,7 +286,7 @@ export type ArchiveStartInputDto_Deserialize = {
 	expectedSessionId: string,
 	operationId: string,
 	archiveFileId: string,
-	targetFolderId: string,
+	targetFolderId?: string | null,
 	selectedPaths: string[],
 	password?: string | null,
 };
@@ -284,7 +295,7 @@ export type ArchiveStartInputDto_Serialize = {
 	expectedSessionId: string,
 	operationId: string,
 	archiveFileId: string,
-	targetFolderId: string,
+	targetFolderId: string | null,
 	selectedPaths: string[],
 	password: string | null,
 };

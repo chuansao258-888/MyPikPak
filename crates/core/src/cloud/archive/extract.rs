@@ -21,7 +21,8 @@ impl CloudService {
         expected: &str,
         input: ArchiveIssueInput,
     ) -> Result<OperationId, DomainError> {
-        if !valid_token(&input.archive_file_id) || !valid_token(&input.target_folder_id) {
+        if !valid_token(&input.archive_file_id) || !valid_target(input.target_folder_id.as_deref())
+        {
             return Err(DomainError::InvalidInput);
         }
         let paths = selection(&input.selected_paths)?;
@@ -29,8 +30,11 @@ impl CloudService {
         let ledger = self.ledger()?;
         let account = self.account(expected, epoch)?;
         let now = self.clock.now_ms();
-        let request_digest =
-            extract_digest(&input.archive_file_id, &input.target_folder_id, &paths);
+        let request_digest = extract_digest(
+            &input.archive_file_id,
+            input.target_folder_id.as_deref(),
+            &paths,
+        );
         let operation_id = OperationId(format!(
             "extract-{}",
             random_tag(&[expected, &input.archive_file_id, &now.to_string()])
@@ -62,13 +66,16 @@ impl CloudService {
     ) -> Result<ExtractStart, DomainError> {
         if !valid_token(&input.operation_id.0)
             || !valid_token(&input.archive_file_id)
-            || !valid_token(&input.target_folder_id)
+            || !valid_target(input.target_folder_id.as_deref())
         {
             return Err(DomainError::InvalidInput);
         }
         let paths = selection(&input.selected_paths)?;
-        let request_digest =
-            extract_digest(&input.archive_file_id, &input.target_folder_id, &paths);
+        let request_digest = extract_digest(
+            &input.archive_file_id,
+            input.target_folder_id.as_deref(),
+            &paths,
+        );
         let epoch = self.require_archive(expected, ARCHIVE_EXTRACT_OPERATION)?;
         let ledger = self.ledger()?;
         let remote = self.archive_remote()?;
@@ -176,13 +183,24 @@ pub(in crate::cloud) fn selection(paths: &[String]) -> Result<Vec<String>, Domai
     Ok(out)
 }
 
-pub(in crate::cloud) fn extract_digest(archive: &str, target: &str, paths: &[String]) -> String {
+fn valid_target(target: Option<&str>) -> bool {
+    target.is_none_or(valid_token)
+}
+
+/// The default destination has its own prefix: the joined selection shares
+/// the digest separator, so omitting the target part alone could collide.
+pub(in crate::cloud) fn extract_digest(
+    archive: &str,
+    target: Option<&str>,
+    paths: &[String],
+) -> String {
     let mut sorted: Vec<&str> = paths.iter().map(String::as_str).collect();
     sorted.sort_unstable();
-    format!(
-        "extract:{}",
-        digest(&[archive, target, &sorted.join("\u{1f}")])
-    )
+    let joined = sorted.join("\u{1f}");
+    match target {
+        Some(target) => format!("extract:{}", digest(&[archive, target, &joined])),
+        None => format!("extract-default:{}", digest(&[archive, &joined])),
+    }
 }
 
 #[cfg(test)]
@@ -196,5 +214,18 @@ mod tests {
         assert!(selection(&["a\\\\b".into()]).is_err());
         let paths = selection(&["a/b".into(), "a/b".into(), "c".into()]).unwrap();
         assert_eq!(paths, vec!["a/b".to_string(), "c".to_string()]);
+    }
+
+    #[test]
+    fn digest_binds_destination_and_keeps_the_targeted_form() {
+        let paths: Vec<String> = vec!["a".into(), "b".into()];
+        assert_eq!(
+            extract_digest("zip", Some("dir"), &paths),
+            format!("extract:{}", digest(&["zip", "dir", "a\u{1f}b"]))
+        );
+        assert_ne!(
+            extract_digest("zip", None, &paths),
+            extract_digest("zip", Some("a"), &["b".to_string()])
+        );
     }
 }

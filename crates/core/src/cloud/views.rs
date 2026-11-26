@@ -116,6 +116,7 @@ pub struct ArchiveListInput {
 pub struct ArchiveListing {
     pub archive_name: String,
     pub encrypted: bool,
+    pub uses_default_destination: bool,
     pub entries: Vec<mypikpak_domain::cloud::ArchiveEntry>,
     pub next_cursor: Option<String>,
 }
@@ -123,7 +124,7 @@ pub struct ArchiveListing {
 #[derive(Clone, Debug)]
 pub struct ArchiveIssueInput {
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
 }
 
@@ -131,7 +132,7 @@ pub struct ArchiveIssueInput {
 pub struct ExtractInput {
     pub operation_id: OperationId,
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
     pub password: Option<SecretPassword>,
 }

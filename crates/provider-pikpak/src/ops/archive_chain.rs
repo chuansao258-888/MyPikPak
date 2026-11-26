@@ -1,7 +1,8 @@
-//! Archive virtual-directory chain (ARC-B1..B3) shared by listing and
-//! extraction: metadata read, virtual-root resolution, a folder scanner that
-//! lists each folder at most once per operation, bounded segment walk and
-//! the per-(archive, token) in-memory chain cache. The unzip password is
+//! Archive virtual-directory chain (ARC-B1, ARC-B3) shared by listing and
+//! extraction: the per-(archive, token) in-memory chain cache, seeded with
+//! the unchanged `params.global_file_root` as the virtual root folder id
+//! (as the official desktop client does), plus the token-expiry
+//! classification and the token-carrying read. The unzip password is
 //! passed through per request and never kept in the cache (PV-12/API-I18);
 //! `x-global-file-token` travels as a `SecretText` header.
 //!
@@ -13,10 +14,9 @@ use std::collections::VecDeque;
 
 use mypikpak_domain::error::DomainError;
 
-use crate::ops::client::{Client, request};
-use crate::transport::{ApiRequest, ApiTransport, SecretText, Sleeper};
+use crate::ops::client::request;
+use crate::transport::{ApiRequest, SecretText};
 use crate::wire::error::token_invalid;
-use crate::wire::{decode_file, decode_page};
 
 /// Named cap of cached archive chains; the oldest entry is evicted first.
 pub(crate) const CHAIN_CACHE_CAP: usize = 16;
@@ -48,7 +48,8 @@ pub(crate) fn classify(failure: (DomainError, Option<crate::wire::WireError>)) -
     }
 }
 
-/// ARC-B1 result: everything the chain needs beyond the request itself.
+/// ARC-B1 result (`archive_route`): everything the chain needs beyond the
+/// request itself, read from the object and never constructed.
 pub(crate) struct ChainMeta {
     pub(crate) archive_name: String,
     pub(crate) token: SecretText,
@@ -195,76 +196,6 @@ impl ChainCache {
     pub(crate) fn drop_archive(&mut self, archive_id: &str) {
         self.chains.retain(|chain| chain.archive_id != archive_id);
     }
-}
-
-/// ARC-B1: metadata read; the chain cannot proceed without the object's own
-/// `params.global_file_token` / `params.global_file_root` (never guessed,
-/// no `G__` prefix assumption per spec §2.8).
-pub(crate) async fn read_chain_meta<T: ApiTransport, S: Sleeper>(
-    client: &Client<T, S>,
-    archive_id: &str,
-    password: &str,
-) -> Result<ChainMeta, ChainError> {
-    let query = vec![
-        ("usage".to_owned(), "ALL".to_owned()),
-        (PASSWORD_QUERY.to_owned(), password.to_owned()),
-    ];
-    let mut request = request("GET", "/drive/v1/files", query, None);
-    request.push_segment(archive_id);
-    let response = client.read_detailed(request).await.map_err(classify)?;
-    let file = decode_file(&response.body)
-        .map_err(|_| ChainError::Domain(DomainError::DriveInvalidResponse))?;
-    let param = |key: &str| {
-        file.params
-            .as_ref()
-            .and_then(|params| params.get(key))
-            .and_then(serde_json::Value::as_str)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-    };
-    let token =
-        param("global_file_token").ok_or(ChainError::Domain(DomainError::UnsupportedCapability))?;
-    let root_param =
-        param("global_file_root").ok_or(ChainError::Domain(DomainError::UnsupportedCapability))?;
-    Ok(ChainMeta {
-        archive_name: file.name.unwrap_or_default(),
-        token: SecretText::new(token),
-        root_param,
-    })
-}
-
-/// ARC-B2: resolve the virtual root folder through `filters.id.in` — the id
-/// comes from the archive object itself, never from a constructed prefix.
-/// The observed request keeps the explicit empty `thumbnail_size=`.
-pub(crate) async fn resolve_root_folder<T: ApiTransport, S: Sleeper>(
-    client: &Client<T, S>,
-    meta: &ChainMeta,
-    password: &str,
-) -> Result<String, ChainError> {
-    let query = vec![
-        ("parent_id".to_owned(), "*".to_owned()),
-        ("limit".to_owned(), "100".to_owned()),
-        ("thumbnail_size".to_owned(), String::new()),
-        (
-            "filters".to_owned(),
-            serde_json::json!({"id": {"in": meta.root_param}}).to_string(),
-        ),
-        (PASSWORD_QUERY.to_owned(), password.to_owned()),
-    ];
-    let request = chain_request("GET", "/drive/v1/files", query, &meta.token);
-    let response = client.read_detailed(request).await.map_err(classify)?;
-    let page = decode_page(&response.body)
-        .map_err(|_| ChainError::Domain(DomainError::DriveInvalidResponse))?;
-    let root = page
-        .files
-        .unwrap_or_default()
-        .into_iter()
-        .find(|file| {
-            file.kind.as_deref() == Some("drive#folder")
-                && file.id.as_deref().is_some_and(|id| !id.is_empty())
-        })
-        .ok_or(ChainError::Domain(DomainError::DriveInvalidResponse))?;
-    Ok(root.id.unwrap_or_default())
 }
 
 /// A drive read carrying the chain's `SecretText` token header (PV-12).

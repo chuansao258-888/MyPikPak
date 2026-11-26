@@ -49,6 +49,22 @@ fn text(value: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The GCID of a file object: `params.gcid`, else the top-level `hash`.
+pub(crate) fn content_id(value: &Value) -> Option<String> {
+    value
+        .get("params")
+        .and_then(|params| params.get("gcid"))
+        .and_then(Value::as_str)
+        .filter(|gcid| !gcid.is_empty())
+        .or_else(|| {
+            value
+                .get("hash")
+                .and_then(Value::as_str)
+                .filter(|hash| !hash.is_empty())
+        })
+        .map(str::to_owned)
+}
+
 /// PV-19: `links["application/octet-stream"]` first, `web_content_link`
 /// as fallback, `medias` never (transcoded streams are not the original
 /// file). Returns `Ok(None)`-shaped `link_url` when neither is usable.
@@ -75,25 +91,13 @@ pub fn parse_download(value: &Value) -> Result<DownloadWire, WireDecodeError> {
         .and_then(Value::as_str)
         .filter(|expire| !expire.is_empty())
         .map(str::to_owned);
-    let content_id = value
-        .get("params")
-        .and_then(|params| params.get("gcid"))
-        .and_then(Value::as_str)
-        .filter(|gcid| !gcid.is_empty())
-        .or_else(|| {
-            value
-                .get("hash")
-                .and_then(Value::as_str)
-                .filter(|h| !h.is_empty())
-        })
-        .map(str::to_owned);
     Ok(DownloadWire {
         id,
         folder,
         name: text(value, "name").unwrap_or_default(),
         size: value.get("size").and_then(number_opt),
         modified_time: text(value, "modified_time"),
-        content_id,
+        content_id: content_id(value),
         link_url,
         expire,
     })

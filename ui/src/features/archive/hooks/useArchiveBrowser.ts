@@ -38,7 +38,7 @@ export function useArchiveBrowser({
   const [status, setStatus] = useState<PageStatus>("loading");
   const [append, setAppend] = useState<AppendStatus>("idle");
   const [error, setError] = useState<ArchivePortError | null>(null);
-  const [meta, setMeta] = useState<{ name: string; encrypted: boolean }>({ name: archiveName, encrypted: false });
+  const [meta, setMeta] = useState({ name: archiveName, encrypted: false, usesDefaultDestination: false });
   const [password, setPassword] = useState<string | null>(null);
   const [unlockEpoch, setUnlockEpoch] = useState(0);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -69,7 +69,7 @@ export function useArchiveBrowser({
     }).then(
       (page) => {
         if (epoch.current !== scope) return;
-        setMeta({ name: page.archiveName, encrypted: page.encrypted });
+        setMeta({ name: page.archiveName, encrypted: page.encrypted, usesDefaultDestination: page.usesDefaultDestination });
         const safe = page.entries.filter((entry) => isSafeArchivePath(entry.path));
         if (safe.length !== page.entries.length) {
           setNotice({ tone: "warning", message: labels.hostileIgnored });

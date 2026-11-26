@@ -16,6 +16,7 @@ export function createArchiveAdapter(
       archiveName: dto.archiveName,
       encrypted: dto.encrypted,
       passwordRequired: dto.passwordRequired,
+      usesDefaultDestination: dto.usesDefaultDestination,
       entries: dto.entries.map((entry) => ({
         path: entry.path,
         isDirectory: entry.isDirectory,

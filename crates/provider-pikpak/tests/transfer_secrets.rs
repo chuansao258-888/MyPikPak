@@ -29,6 +29,25 @@ const MARKERS: [&str; 7] = [
     "OBJECT-KEY-SECRET",
 ];
 
+#[test]
+fn resumable_probe_accepts_cname_flags_as_strings_or_booleans() {
+    for (value, expected) in [
+        (json!("true"), "true"),
+        (json!(true), "true"),
+        (json!(false), "false"),
+        (json!(""), ""),
+    ] {
+        let mut body = probe_resumable_body("task-1");
+        body["resumable"]["params"]["cname"] = value;
+        let wire::resumable::ProbeWire::Resumable { credentials, .. } =
+            wire::resumable::parse_probe(&body).expect("valid resumable response")
+        else {
+            panic!("expected resumable credentials");
+        };
+        assert_eq!(credentials.cname, expected);
+    }
+}
+
 fn assert_clean(label: &str, rendered: &str) {
     for marker in MARKERS {
         assert!(!rendered.contains(marker), "{label} leaks {marker:?}");

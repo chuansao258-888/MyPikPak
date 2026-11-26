@@ -18,7 +18,7 @@ const listFolders = vi.fn().mockResolvedValue({
 function basePort(overrides: Partial<ArchivePort>): ArchivePort {
   return {
     listEntries: vi.fn().mockResolvedValue({
-      archiveName: "归档包.zip", encrypted: false, passwordRequired: false, entries, nextCursor: null,
+      archiveName: "归档包.zip", encrypted: false, passwordRequired: false, usesDefaultDestination: false, entries, nextCursor: null,
     }),
     issueOperationId: vi.fn().mockResolvedValue("op-7"),
     startExtract: vi.fn(),
@@ -41,6 +41,44 @@ async function startExtraction(port: ArchivePort) {
   await user.click(await screen.findByRole("button", { name: "确认解压" }));
   return user;
 }
+
+it("confirms PikPak's default destination without opening the folder picker", async () => {
+  const listDefault = vi.fn().mockResolvedValue({
+    archiveName: "归档包.zip",
+    encrypted: false,
+    passwordRequired: false,
+    usesDefaultDestination: true,
+    entries,
+    nextCursor: null,
+  });
+  const folders = vi.fn();
+  const port = basePort({
+    listEntries: listDefault,
+    startExtract: vi.fn().mockResolvedValue({ operationId: "op-7", extractId: "job-7", state: "extracting" }),
+    getStatus: vi.fn().mockResolvedValue({ state: "completed", completedCount: 2, totalCount: 2, extractId: "job-7" }),
+  });
+  render(
+    <ArchivePreviewPage sessionId={sessionId} archiveFileId="fixture-archive-1" archiveName="归档包.zip"
+      port={port} canExtract listFolders={folders} onBack={vi.fn()} onOpenFolder={vi.fn()}
+      onSessionChanged={vi.fn()} />,
+  );
+
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  expect(screen.getByText("本次解压位置由 PikPak 决定。")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "选择解压位置" })).toBeNull();
+  expect(folders).not.toHaveBeenCalled();
+  expect(port.startExtract).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "确认解压" }));
+  expect(port.issueOperationId).toHaveBeenCalledWith(expect.objectContaining({ targetFolderId: null }));
+  expect(port.startExtract).toHaveBeenCalledWith(expect.objectContaining({
+    operationId: "op-7",
+    targetFolderId: null,
+  }));
+  expect(await screen.findByText("解压完成", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "查看处理结果" })).toBeNull();
+});
 
 it("never resubmits a lost extract receipt and reconciles only by the original operationId", async () => {
   const startExtract = vi.fn().mockRejectedValue({

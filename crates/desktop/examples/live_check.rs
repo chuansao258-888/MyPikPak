@@ -28,6 +28,20 @@ use mypikpak_provider_pikpak::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "live_check/archive.rs"]
+mod archive;
+#[path = "live_check/purge.rs"]
+mod purge;
+#[path = "live_check/upload.rs"]
+mod upload;
+
+enum LiveMode {
+    Legacy,
+    Upload,
+    Archive(Vec<u8>),
+    Purge,
+}
+
 fn data_dir() -> PathBuf {
     env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -39,32 +53,65 @@ fn verdict(op: &str, result: &str) {
     println!("LIVE {op}: {result}");
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
     if env::var("MYPIKPAK_LIVE").as_deref() != Ok("1") {
         println!("live check skipped (set MYPIKPAK_LIVE=1)");
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
+    let upload_only = env::var("MYPIKPAK_LIVE_UPLOAD").as_deref() == Ok("1");
+    let archive_only = env::var("MYPIKPAK_LIVE_ARCHIVE").as_deref() == Ok("1");
+    let purge_only = env::var("MYPIKPAK_LIVE_PURGE").as_deref() == Ok("1");
+    if [upload_only, archive_only, purge_only]
+        .into_iter()
+        .filter(|enabled| *enabled)
+        .count()
+        > 1
+    {
+        verdict(
+            "bootstrap",
+            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE)",
+        );
+        return std::process::ExitCode::FAILURE;
+    }
+    let mode = if purge_only {
+        LiveMode::Purge
+    } else if upload_only {
+        LiveMode::Upload
+    } else if archive_only {
+        match archive::prepare_zip_input() {
+            Some(bytes) => LiveMode::Archive(bytes),
+            None => return std::process::ExitCode::FAILURE,
+        }
+    } else {
+        LiveMode::Legacy
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("tokio runtime");
-    runtime.block_on(run());
+    if runtime.block_on(run(mode)) {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
 }
 
-async fn run() {
+async fn run(mode: LiveMode) -> bool {
+    let isolated = !matches!(mode, LiveMode::Legacy);
     let subject = match identity::load() {
         Ok(identity) => Arc::new(identity),
         Err(_) => {
             verdict("bootstrap", "BLOCKED (identity unavailable)");
-            return;
+            return !isolated;
         }
     };
-    let store = mypikpak_desktop::platform::credentials::WindowsCredentialStore::new(data_dir());
-    let record = match CredentialStore::load(&store).await {
+    let store: Arc<dyn CredentialStore> =
+        Arc::new(mypikpak_desktop::platform::credentials::WindowsCredentialStore::new(data_dir()));
+    let record = match store.load().await {
         Ok(Some(record)) => record,
         _ => {
             verdict("bootstrap", "BLOCKED (no stored session; log in first)");
-            return;
+            return !isolated;
         }
     };
     let http: Arc<dyn HttpPort> = Arc::new(ReqwestHttpPort::new().unwrap());
@@ -77,7 +124,7 @@ async fn run() {
             identity: Arc::clone(&subject),
             device_id: device.clone(),
         },
-        None,
+        isolated.then(|| Arc::clone(&store)),
         Arc::new(SystemClock),
     ));
     match hub
@@ -87,14 +134,20 @@ async fn run() {
         Ok(refreshed) => {
             // PikPak rotates refresh_token on every grant; persist it so the
             // stored session stays valid for the app and later probe runs.
-            match CredentialStore::save(&store, &refreshed).await {
+            match store.save(&refreshed).await {
                 Ok(()) => verdict("auth.refresh", "PASS"),
-                Err(error) => verdict("auth.refresh", &format!("PASS save-failed ({error:?})")),
+                Err(error) => {
+                    if isolated {
+                        verdict("auth.refresh", &format!("FAIL save-failed ({error:?})"));
+                        return false;
+                    }
+                    verdict("auth.refresh", &format!("PASS save-failed ({error:?})"));
+                }
             }
         }
         Err(error) => {
             verdict("auth.refresh", &format!("FAIL ({error:?})"));
-            return;
+            return !isolated;
         }
     }
     let captcha = Arc::new(CaptchaService::new(
@@ -112,6 +165,17 @@ async fn run() {
     ));
     let scope = record.account_scope.clone();
     let drive = PikPakDrive::new(transport.clone());
+    match mode {
+        LiveMode::Upload => {
+            return upload::run_upload_check(&scope, &drive, Arc::clone(&transport)).await;
+        }
+        LiveMode::Archive(zip_bytes) => {
+            return archive::run_archive_check(&scope, &drive, Arc::clone(&transport), zip_bytes)
+                .await;
+        }
+        LiveMode::Purge => return purge::run_purge_check(&scope, &drive).await,
+        LiveMode::Legacy => {}
+    }
     let cloud = PikPakCloud::new(transport.clone());
 
     match drive
@@ -261,7 +325,7 @@ async fn run() {
         Ok(page) => page,
         Err(error) => {
             verdict("media.pick-entry", &format!("FAIL list ({error:?})"));
-            return;
+            return true;
         }
     };
     let sample = page
@@ -516,4 +580,5 @@ async fn run() {
             Err(error) => verdict("cleanup.trash", &format!("FAIL ({error:?})")),
         }
     }
+    true
 }

@@ -16,7 +16,7 @@ export interface ExtractJob {
   state: ArchiveExtractState;
   completedCount: number;
   totalCount: number;
-  targetFolderId: string;
+  targetFolderId: string | null;
   targetName: string;
   extractId: string | null;
 }
@@ -43,13 +43,13 @@ export function useExtractJob({
   showToast: (message: string, icon?: IconName) => void;
   selected: Set<string>;
   password: string | null;
-  meta: { name: string; encrypted: boolean };
+  meta: { encrypted: boolean; usesDefaultDestination: boolean };
   listFolders?: FolderPickerDialogProps["listFolders"];
   openWithPassword: () => void;
   extractOperation: RefObject<string | null>;
 }) {
   const [choosing, setChoosing] = useState(false);
-  const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
+  const [target, setTarget] = useState<{ id: string | null; name: string } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<ExtractJob | null>(null);
@@ -93,6 +93,12 @@ export function useExtractJob({
     }
     if (meta.encrypted && password === null) {
       openWithPassword();
+      return;
+    }
+    if (meta.usesDefaultDestination) {
+      extractOperation.current = null;
+      setTarget({ id: null, name: labels.defaultDestination });
+      setConfirmOpen(true);
       return;
     }
     if (!listFolders) {

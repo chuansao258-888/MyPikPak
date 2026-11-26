@@ -30,6 +30,7 @@ export const archive = {
   confirmTitle: "在线解压",
   confirmSelection: (count: number) => `已选 ${count} 项`,
   confirmTarget: (name: string) => `将解压到「${name}」。`,
+  defaultDestination: "本次解压位置由 PikPak 决定。",
   cancel: "取消",
   confirmExtract: "确认解压",
   loadingTitle: "正在读取压缩包",

@@ -19,7 +19,7 @@ export interface StartExtractInput {
   expectedSessionId: string;
   operationId: string;
   archiveFileId: string;
-  targetFolderId: string;
+  targetFolderId: string | null;
   selectedPaths: string[];
   password: string | null;
 }
@@ -29,7 +29,7 @@ export interface ArchivePort {
   issueOperationId(input: {
     expectedSessionId: string;
     archiveFileId: string;
-    targetFolderId: string;
+    targetFolderId: string | null;
     selectedPaths: string[];
   }): Promise<string>;
   startExtract(input: StartExtractInput): Promise<ExtractStartResult>;

@@ -68,7 +68,8 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-provider-fake",
             "mypikpak-provider-pikpak",
             "mypikpak-storage-sqlite",
-            "mypikpak-desktop"
+            "mypikpak-desktop",
+            "mypikpak-probe"
         ])
     );
     for package in packages {
@@ -114,6 +115,16 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "tempfile",
                 "getrandom",
                 "sha1",
+            ],
+            "mypikpak-probe" => &[
+                "getrandom",
+                "keyring",
+                "md5",
+                "reqwest",
+                "rpassword",
+                "serde",
+                "serde_json",
+                "tokio",
             ],
             _ => unreachable!(),
         };

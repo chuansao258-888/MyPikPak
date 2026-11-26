@@ -129,6 +129,8 @@ pub struct ArchiveListRequest {
 pub struct ArchivePage {
     pub archive_name: String,
     pub encrypted: bool,
+    /// The provider chooses where extraction lands; no target may be sent.
+    pub uses_default_destination: bool,
     pub entries: Vec<ArchiveEntry>,
     pub next_cursor: Option<String>,
 }
@@ -137,7 +139,8 @@ pub struct ArchivePage {
 pub struct ExtractRequest {
     pub operation: OperationId,
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    /// `None` exactly when the listing used the default destination.
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
     pub password: Option<SecretPassword>,
 }

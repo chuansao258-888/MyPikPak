@@ -140,6 +140,7 @@ export interface ArchivePage {
   archiveName: string;
   encrypted: boolean;
   passwordRequired: boolean;
+  usesDefaultDestination: boolean;
   entries: ArchiveEntry[];
   nextCursor: string | null;
 }

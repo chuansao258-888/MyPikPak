@@ -13,6 +13,7 @@ pub struct PeerState {
     pub archive_entries: Vec<ArchiveEntry>,
     pub archive_name: String,
     pub archive_encrypted: bool,
+    pub archive_default_destination: bool,
     pub archive_password: Option<String>,
     pub archive_error: Option<DomainError>,
     pub extract_error: Option<DomainError>,
@@ -286,6 +287,7 @@ impl CloudPeer {
                 state.archive_name.clone()
             },
             encrypted: state.archive_encrypted,
+            uses_default_destination: state.archive_default_destination,
             entries: state
                 .archive_entries
                 .iter()
@@ -302,6 +304,9 @@ impl CloudPeer {
         let mut state = self.state.lock().unwrap();
         if let Some(error) = state.extract_error {
             return Err(error);
+        }
+        if request.target_folder_id.is_none() != state.archive_default_destination {
+            return Err(DomainError::RequestConflict);
         }
         if state.archive_encrypted {
             let expected = state

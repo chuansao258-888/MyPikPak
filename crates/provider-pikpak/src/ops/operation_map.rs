@@ -1,5 +1,5 @@
-//! Bounded in-memory `operation -> task id` map shared by the cloud and
-//! archive adapters: the PikPak server has no idempotency key, so a create
+//! Bounded in-memory `operation -> task id` map of the cloud adapter (the
+//! archive adapter shares its cap): the PikPak server has no idempotency key, so a create
 //! receipt can only be re-claimed through this process-local mapping
 //! (unknown operations must stay `Unknown`, never `Absent`).
 

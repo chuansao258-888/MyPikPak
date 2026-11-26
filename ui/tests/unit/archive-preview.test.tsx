@@ -11,7 +11,7 @@ const entry = (path: string, isDirectory = false, sizeBytes = 128): ArchiveEntry
 });
 
 function page(entries: ArchiveEntry[], nextCursor: string | null = null, encrypted = false) {
-  return { archiveName: "归档包.zip", encrypted, passwordRequired: encrypted, entries, nextCursor };
+  return { archiveName: "归档包.zip", encrypted, passwordRequired: encrypted, usesDefaultDestination: false, entries, nextCursor };
 }
 
 function fakeArchive(overrides: Partial<ArchivePort> = {}): ArchivePort {

@@ -1,0 +1,10 @@
+{
+  "id": "synthetic-private-id",
+  "nested": {
+    "url": "https://synthetic.invalid/private",
+    "ok": true
+  },
+  "files": [
+    { "name": "synthetic-private-name" }
+  ]
+}

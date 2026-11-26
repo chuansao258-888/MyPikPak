@@ -11,7 +11,7 @@ export function ArchiveTargetPickerDialog({ choosing, listFolders, sessionId,
   listFolders?: FolderPickerDialogProps["listFolders"];
   sessionId: string;
   setChoosing: (value: boolean) => void;
-  setTarget: Dispatch<SetStateAction<{ id: string; name: string } | null>>;
+  setTarget: (target: { id: string; name: string }) => void;
   setConfirmOpen: (value: boolean) => void;
   setNotice: Dispatch<SetStateAction<{ tone: "info" | "warning" | "error"; message: string } | null>>;
   extractOperation: RefObject<string | null>;

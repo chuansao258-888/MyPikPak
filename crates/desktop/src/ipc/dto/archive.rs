@@ -33,6 +33,7 @@ pub struct ArchiveListingDto {
     pub archive_name: String,
     pub encrypted: bool,
     pub password_required: bool,
+    pub uses_default_destination: bool,
     pub entries: Vec<ArchiveEntryDto>,
     pub next_cursor: Option<String>,
 }
@@ -45,6 +46,7 @@ impl TryFrom<mypikpak_core::cloud::ArchiveListing> for ArchiveListingDto {
             archive_name: listing.archive_name,
             encrypted: listing.encrypted,
             password_required: listing.encrypted,
+            uses_default_destination: listing.uses_default_destination,
             entries: listing
                 .entries
                 .into_iter()
@@ -71,7 +73,7 @@ impl TryFrom<mypikpak_core::cloud::ArchiveListing> for ArchiveListingDto {
 pub struct ArchiveIssueInputDto {
     pub expected_session_id: String,
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
 }
 
@@ -87,7 +89,7 @@ pub struct ArchiveStartInputDto {
     pub expected_session_id: String,
     pub operation_id: String,
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
     #[serde(default)]
     pub password: Option<String>,

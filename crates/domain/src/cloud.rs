@@ -128,7 +128,7 @@ pub enum ArchiveExtractState {
 pub struct ArchiveExtractTask {
     pub operation_id: OperationId,
     pub archive_file_id: String,
-    pub target_folder_id: String,
+    pub target_folder_id: Option<String>,
     pub selected_paths: Vec<String>,
     pub state: ArchiveExtractState,
     pub extract_id: Option<String>,

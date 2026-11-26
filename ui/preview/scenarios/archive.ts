@@ -45,7 +45,7 @@ const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry
 
 interface ExtractRecord {
   archiveFileId: string;
-  targetFolderId: string;
+  targetFolderId: string | null;
   selectedPaths: string[];
   polls: number;
 }
@@ -82,6 +82,7 @@ export function createSyntheticArchive(accountFor: (sessionId: string) => string
         archiveName: rows[0]!.archiveName,
         encrypted,
         passwordRequired: encrypted,
+        usesDefaultDestination: false,
         entries,
         nextCursor: end < children.length ? String(end) : null,
       };

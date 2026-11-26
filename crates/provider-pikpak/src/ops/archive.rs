@@ -1,11 +1,10 @@
 //! Archive browsing and extraction on the core `ArchiveRemote` port.
 //!
-//! Listing walks the ARC-B1..B3 chain (drive reads against the archive's own
-//! virtual directory); extraction is a single `files:batchCopy` (ARC-B5) —
-//! `/decompress/v1/*` is deliberately not implemented (spec §2.8 decision).
-//! The batchCopy task id is polled through CLD-03 like every async write;
-//! that CLD-03 readability of a batchCopy id is itself NOT_PROVEN (ARC-B5
-//! gap, reported).
+//! `archive_route` picks one of two routes (spec §2.8). With a virtual root,
+//! listing reads ARC-B1 then walks ARC-B3 from that root and extraction is a single
+//! `files:batchCopy` (ARC-B5) into the chosen folder, polled through CLD-03
+//! (CLD-03 readability of a batchCopy id is NOT_PROVEN, reported). Without
+//! one, `archive_decompress` runs ARC-01..03 with the default destination.
 //!
 //! `global_file_token_invalid` on a chain read drops the chain, re-reads
 //! ARC-B1 and repeats the read exactly once; a second expiry is an invalid
@@ -27,22 +26,24 @@ use mypikpak_domain::{
 use serde_json::{Value, json};
 
 use crate::ops::archive_chain::{
-    ChainCache, ChainError, ChainMeta, PASSWORD_QUERY, TOKEN_HEADER, read_chain_meta,
-    resolve_root_folder,
+    ChainCache, ChainError, ChainMeta, ChainSnapshot, PASSWORD_QUERY, TOKEN_HEADER,
+};
+use crate::ops::archive_decompress::{self as decompress, DecompressTarget, ambiguous_as_unknown};
+use crate::ops::archive_route::{
+    ArchiveMeta, ArchiveTask, ArchiveTaskMap, DecompressMeta, ExtractRoute, read_archive_meta,
 };
 use crate::ops::archive_scan::{
     ChainScanner, SelectionContext, is_safe_member_name, list_children, resolve_folder_path,
     selection_ids,
 };
 use crate::ops::client::{Client, WRITE_BATCH_IDS_MAX, request};
-use crate::ops::operation_map::OperationTaskMap;
-use crate::transport::{ApiTransport, TokioSleeper};
+use crate::transport::{ApiTransport, SecretText, TokioSleeper};
 use crate::wire::{TaskPhase, decode_task};
 
 pub struct PikPakArchive<T: ApiTransport> {
     client: Client<T, TokioSleeper>,
     chains: Mutex<ChainCache>,
-    operations: Mutex<OperationTaskMap>,
+    operations: Mutex<ArchiveTaskMap>,
 }
 
 impl<T: ApiTransport> PikPakArchive<T> {
@@ -50,7 +51,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         Self {
             client: Client::new(transport),
             chains: Mutex::new(ChainCache::default()),
-            operations: Mutex::new(OperationTaskMap::default()),
+            operations: Mutex::new(ArchiveTaskMap::default()),
         }
     }
 }
@@ -81,25 +82,27 @@ fn drops_chain(error: &DomainError) -> bool {
 }
 
 impl<T: ApiTransport> PikPakArchive<T> {
-    /// ARC-B1 read plus the cached-or-ARC-B2 virtual root.
-    async fn open_chain(&self, archive_id: &str, password: &str) -> Result<ChainMeta, ChainError> {
-        let meta = read_chain_meta(&self.client, archive_id, password).await?;
-        let cached = self
-            .chains
-            .lock()
-            .unwrap()
-            .snapshot(archive_id, &meta.token)
-            .is_some();
-        if !cached {
-            let root = resolve_root_folder(&self.client, &meta, password).await?;
-            self.chains.lock().unwrap().put_root(
+    /// The cached chain of a freshly read detail, or a new one rooted at its
+    /// unchanged `params.global_file_root`. No request is sent.
+    fn open_chain(
+        &self,
+        archive_id: &str,
+        meta: ChainMeta,
+    ) -> Result<(SecretText, ChainSnapshot), ChainError> {
+        let mut chains = self.chains.lock().unwrap();
+        if chains.snapshot(archive_id, &meta.token).is_none() {
+            chains.put_root(
                 archive_id,
                 &meta.token,
-                &root,
+                &meta.root_param,
                 &meta.archive_name,
             );
         }
-        Ok(meta)
+        let snapshot = chains
+            .snapshot(archive_id, &meta.token)
+            .ok_or(ChainError::Domain(DomainError::DriveInvalidResponse))?;
+        drop(chains);
+        Ok((meta.token, snapshot))
     }
 
     async fn list(&self, req: ArchiveListRequest) -> Result<ArchivePage, DomainError> {
@@ -140,22 +143,18 @@ impl<T: ApiTransport> PikPakArchive<T> {
     ) -> Result<ArchivePage, ChainError> {
         // PV4-05: a paged listing continues on the cached chain of this
         // archive when one exists; only the ARC-B3 page is sent.
-        let (token, snapshot) = match req
+        let cached = req
             .cursor
             .as_deref()
-            .and_then(|_| self.chains.lock().unwrap().newest_for(&req.archive_file_id))
-        {
+            .and_then(|_| self.chains.lock().unwrap().newest_for(&req.archive_file_id));
+        let (token, snapshot) = match cached {
             Some(cached) => cached,
-            None => {
-                let meta = self.open_chain(&req.archive_file_id, password).await?;
-                let snapshot = self
-                    .chains
-                    .lock()
-                    .unwrap()
-                    .snapshot(&req.archive_file_id, &meta.token)
-                    .ok_or(ChainError::Domain(DomainError::DriveInvalidResponse))?;
-                (meta.token, snapshot)
-            }
+            None => match read_archive_meta(&self.client, &req.archive_file_id).await? {
+                ArchiveMeta::Chain(meta) => self.open_chain(&req.archive_file_id, meta)?,
+                ArchiveMeta::Decompress(meta) => {
+                    return Ok(self.list_decompress(req, &meta, password).await?);
+                }
+            },
         };
         let mut scanner = ChainScanner::new(&token, password);
         let folder_id = resolve_folder_path(
@@ -204,13 +203,54 @@ impl<T: ApiTransport> PikPakArchive<T> {
             // Encryption is not a proven field of the B-chain response
             // (reported gap); the flag only reflects a carried password.
             encrypted: !password.is_empty(),
+            uses_default_destination: false,
             entries,
             next_cursor: next,
         })
     }
 
-    async fn extract(&self, req: ExtractRequest) -> Result<ExtractReceipt, DomainError> {
-        if req.selected_paths.len() > WRITE_BATCH_IDS_MAX {
+    async fn list_decompress(
+        &self,
+        req: &ArchiveListRequest,
+        meta: &DecompressMeta,
+        password: &str,
+    ) -> Result<ArchivePage, DomainError> {
+        // ARC-01 has no paging, so no cursor of this route can exist.
+        if req.cursor.is_some() {
+            return Err(DomainError::InvalidInput);
+        }
+        let target = DecompressTarget {
+            archive_id: &req.archive_file_id,
+            meta,
+            password,
+        };
+        let rows =
+            decompress::list_folder(&self.client, &target, req.inner_path.trim_end_matches('/'))
+                .await?;
+        Ok(ArchivePage {
+            archive_name: meta.archive_name.clone(),
+            encrypted: !password.is_empty(),
+            uses_default_destination: true,
+            entries: rows
+                .into_iter()
+                .map(|row| ArchiveEntry {
+                    path: row.path,
+                    is_directory: row.is_directory,
+                    size_bytes: row.size_bytes,
+                    modified_at_unix_ms: None,
+                })
+                .collect(),
+            next_cursor: None,
+        })
+    }
+
+    async fn extract(
+        &self,
+        account: &str,
+        req: ExtractRequest,
+    ) -> Result<ExtractReceipt, DomainError> {
+        // Only a chain extraction names a target folder.
+        if req.target_folder_id.is_some() && req.selected_paths.len() > WRITE_BATCH_IDS_MAX {
             // One batchCopy yields exactly one task receipt and PV-16
             // chunking is impossible for a single receipt, so oversized
             // selections are rejected before any request (reported gap).
@@ -218,11 +258,20 @@ impl<T: ApiTransport> PikPakArchive<T> {
         }
         let password = password_text(req.password.as_ref());
         // Renew-once applies to the reads before the write only; the
-        // batchCopy itself is sent exactly once (PV-09, PV4-10).
+        // write itself is sent exactly once (PV-09, PV4-10).
         let mut attempts = 0;
         loop {
             match self.extract_inner(&req, &password).await {
-                Ok(receipt) => return Ok(receipt),
+                Ok(task) => {
+                    let receipt = ExtractReceipt {
+                        extract_id: task.task_id.clone(),
+                    };
+                    self.operations
+                        .lock()
+                        .unwrap()
+                        .insert(account, &req.operation.0, task);
+                    return Ok(receipt);
+                }
                 Err(ChainError::TokenExpired) => {
                     self.chains
                         .lock()
@@ -246,19 +295,44 @@ impl<T: ApiTransport> PikPakArchive<T> {
         }
     }
 
+    /// The route is re-read before any write: a destination chosen for the
+    /// other route (e.g. a root created since the listing) is a conflict.
     async fn extract_inner(
         &self,
         req: &ExtractRequest,
         password: &str,
-    ) -> Result<ExtractReceipt, ChainError> {
-        let meta = self.open_chain(&req.archive_file_id, password).await?;
-        let snapshot = self
-            .chains
-            .lock()
-            .unwrap()
-            .snapshot(&req.archive_file_id, &meta.token)
-            .ok_or(ChainError::Domain(DomainError::DriveInvalidResponse))?;
-        let mut scanner = ChainScanner::new(&meta.token, password);
+    ) -> Result<ArchiveTask, ChainError> {
+        let meta = read_archive_meta(&self.client, &req.archive_file_id).await?;
+        match (meta, req.target_folder_id.as_deref()) {
+            (ArchiveMeta::Chain(meta), Some(target)) => {
+                self.extract_chain(req, meta, target, password).await
+            }
+            (ArchiveMeta::Decompress(meta), None) => {
+                let target = DecompressTarget {
+                    archive_id: &req.archive_file_id,
+                    meta: &meta,
+                    password,
+                };
+                let task_id =
+                    decompress::submit(&self.client, &target, &req.selected_paths).await?;
+                Ok(ArchiveTask {
+                    route: ExtractRoute::Decompress,
+                    task_id,
+                })
+            }
+            _ => Err(DomainError::RequestConflict.into()),
+        }
+    }
+
+    async fn extract_chain(
+        &self,
+        req: &ExtractRequest,
+        meta: ChainMeta,
+        target_folder_id: &str,
+        password: &str,
+    ) -> Result<ArchiveTask, ChainError> {
+        let (token, snapshot) = self.open_chain(&req.archive_file_id, meta)?;
+        let mut scanner = ChainScanner::new(&token, password);
         // Parent folders are grouped; each is listed at most once (PV4-04).
         let ids = selection_ids(
             &self.client,
@@ -266,7 +340,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
             &mut scanner,
             &snapshot,
             &SelectionContext {
-                token: &meta.token,
+                token: &token,
                 password,
                 archive_id: &req.archive_file_id,
                 selected_paths: &req.selected_paths,
@@ -275,7 +349,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         .await?;
         let body = json!({
             "ids": ids,
-            "to": { "parent_id": req.target_folder_id },
+            "to": { "parent_id": target_folder_id },
             "with": [],
         });
         let mut request = request(
@@ -286,7 +360,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         );
         request
             .headers
-            .push((TOKEN_HEADER.to_owned(), meta.token.clone()));
+            .push((TOKEN_HEADER.to_owned(), token.clone()));
         // PV-17 via `send_write`: transport loss, 408 and any 5xx stay
         // ambiguous, sent exactly once; a pre-execution 4xx (including an
         // expired token, PV4-10) is the definite `InvalidInput` of the
@@ -295,33 +369,34 @@ impl<T: ApiTransport> PikPakArchive<T> {
             .client
             .send_write(request)
             .await
-            .map_err(ChainError::Domain)?;
-        let task = response
+            .map_err(|error| ChainError::Domain(ambiguous_as_unknown(error)))?;
+        let task_id = response
             .body
             .get("task_id")
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty())
-            .ok_or(ChainError::Domain(DomainError::MutationUnknown))?
+            .ok_or(ChainError::Domain(DomainError::OutcomeUnknown))?
             .to_owned();
-        self.operations
-            .lock()
-            .unwrap()
-            .insert(req.operation.0.clone(), task.clone());
-        Ok(ExtractReceipt { extract_id: task })
+        Ok(ArchiveTask {
+            route: ExtractRoute::Chain,
+            task_id,
+        })
     }
 
-    async fn status(&self, operation: &OperationId) -> Result<ExtractStatus, DomainError> {
-        let known = self
-            .operations
-            .lock()
-            .unwrap()
-            .get(&operation.0)
-            .map(str::to_owned);
+    async fn status(
+        &self,
+        account: &str,
+        operation: &OperationId,
+    ) -> Result<ExtractStatus, DomainError> {
+        let known = self.operations.lock().unwrap().get(account, &operation.0);
         // Unknown operation: the port's reference answer is `TaskNotFound`,
         // which core settles as `OutcomeUnknown` (never a proven absence).
-        let task_id = known.ok_or(DomainError::TaskNotFound)?;
+        let task = known.ok_or(DomainError::TaskNotFound)?;
+        if task.route == ExtractRoute::Decompress {
+            return decompress::progress(&self.client, &task.task_id).await;
+        }
         let mut request = request("GET", "/drive/v1/tasks", vec![], None);
-        request.push_segment(&task_id);
+        request.push_segment(&task.task_id);
         let response = match self.client.read(request).await {
             Ok(response) => response,
             // 404 on a receipted copy task also settles as the port's
@@ -372,17 +447,17 @@ impl<T: ApiTransport> ArchiveRemote for PikPakArchive<T> {
 
     fn start_extract<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         request: ExtractRequest,
     ) -> CloudFuture<'a, ExtractReceipt> {
-        Box::pin(async move { self.extract(request).await })
+        Box::pin(async move { self.extract(account, request).await })
     }
 
     fn get_extract_status<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         operation: &'a OperationId,
     ) -> CloudFuture<'a, ExtractStatus> {
-        Box::pin(async move { self.status(operation).await })
+        Box::pin(async move { self.status(account, operation).await })
     }
 }

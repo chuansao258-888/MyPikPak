@@ -1,6 +1,8 @@
 pub mod account;
 pub mod archive;
 pub mod archive_chain;
+mod archive_decompress;
+mod archive_route;
 pub mod archive_scan;
 pub mod client;
 pub mod cloud;
