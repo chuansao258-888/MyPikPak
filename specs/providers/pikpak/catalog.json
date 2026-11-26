@@ -36,9 +36,9 @@
     {
       "operationId": "drive.list.facet",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
       "implementedInModule": "M7"
     },
     {
@@ -60,9 +60,9 @@
     {
       "operationId": "drive.entry.star",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
@@ -76,9 +76,9 @@
     {
       "operationId": "drive.entry.copy",
       "capabilityFamily": "PK-DRIVE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
@@ -92,41 +92,41 @@
     {
       "operationId": "trash.entry.remove",
       "capabilityFamily": "PK-TRASH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
       "operationId": "trash.entry.restore",
       "capabilityFamily": "PK-TRASH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
       "operationId": "trash.entry.purge",
       "capabilityFamily": "PK-TRASH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
       "operationId": "trash.empty",
       "capabilityFamily": "PK-TRASH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M4"
     },
     {
       "operationId": "search.query",
       "capabilityFamily": "PK-SEARCH",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "LOCAL",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "NOT_AVAILABLE",
       "implementedInModule": "M7"
     },
     {
@@ -140,9 +140,9 @@
     {
       "operationId": "transfer.upload.enqueue",
       "capabilityFamily": "PK-UP",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
@@ -172,9 +172,9 @@
     {
       "operationId": "transfer.upload.result",
       "capabilityFamily": "PK-UP",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
@@ -204,41 +204,41 @@
     {
       "operationId": "share.update",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
       "operationId": "share.revoke",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
       "operationId": "share.resolve",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
       "operationId": "share.save",
       "capabilityFamily": "PK-SHARE",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M6"
     },
     {
       "operationId": "cloud.task.create",
       "capabilityFamily": "PK-CLOUD",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
@@ -260,9 +260,9 @@
     {
       "operationId": "cloud.task.remove",
       "capabilityFamily": "PK-CLOUD",
-      "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
       "implementedInModule": "M5"
     },
     {
@@ -270,7 +270,7 @@
       "capabilityFamily": "PK-TAR",
       "surface": "UNDECIDED",
       "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "status": "BLOCKED",
       "implementedInModule": "M5c"
     },
     {
@@ -278,7 +278,7 @@
       "capabilityFamily": "PK-TAR",
       "surface": "UNDECIDED",
       "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "status": "BLOCKED",
       "implementedInModule": "M5c"
     },
     {
@@ -317,7 +317,7 @@
       "operationId": "media.stream.refresh",
       "capabilityFamily": "PK-MEDIA",
       "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
+      "evidenceLevel": "LIVE_OBSERVED",
       "status": "NOT_RUN",
       "implementedInModule": "M8"
     },
@@ -325,7 +325,7 @@
       "operationId": "media.subtitle.fetch",
       "capabilityFamily": "PK-MEDIA",
       "surface": "UNDECIDED",
-      "evidenceLevel": "SOURCE_CANDIDATE",
+      "evidenceLevel": "LIVE_OBSERVED",
       "status": "NOT_RUN",
       "implementedInModule": "M8"
     },
@@ -334,7 +334,7 @@
       "capabilityFamily": "PK-DESKTOP",
       "surface": "UNDECIDED",
       "evidenceLevel": "SOURCE_CANDIDATE",
-      "status": "NOT_RUN",
+      "status": "NOT_AVAILABLE",
       "implementedInModule": "M7"
     }
   ]
