@@ -270,7 +270,7 @@
       "capabilityFamily": "PK-TAR",
       "surface": "HTTP",
       "evidenceLevel": "LIVE_REPRODUCED",
-      "status": "NOT_RUN",
+      "status": "CONFIRMED",
       "implementedInModule": "M5c"
     },
     {
@@ -278,7 +278,7 @@
       "capabilityFamily": "PK-TAR",
       "surface": "HTTP",
       "evidenceLevel": "LIVE_REPRODUCED",
-      "status": "NOT_RUN",
+      "status": "CONFIRMED",
       "implementedInModule": "M5c"
     },
     {
