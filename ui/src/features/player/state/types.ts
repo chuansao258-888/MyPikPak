@@ -58,6 +58,13 @@ export interface ExternalPlayer {
   name: string;
 }
 
+/** A server subtitle library hit. `matchId` is valid for one session generation. */
+export interface ServerSubtitle {
+  matchId: string;
+  name: string;
+  ext: string;
+}
+
 export interface SubtitleStyle {
   position: "bottom" | "top";
   size: "small" | "medium" | "large";
@@ -147,6 +154,16 @@ export interface PlayerPort {
     key: PlaybackSessionKey;
     expectedSessionId: string;
   }): Promise<{ grantId: string; fileName: string; trackId: string } | null>;
+  /** Absent on ports without server subtitle matching; the section stays hidden. */
+  listServerSubtitles?(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<ServerSubtitle[]>;
+  loadServerSubtitle?(input: {
+    key: PlaybackSessionKey;
+    matchId: string;
+    expectedSessionId: string;
+  }): Promise<{ grantId: string; fileName: string; trackId: string }>;
   refreshStream(input: {
     key: PlaybackSessionKey;
     expectedSessionId: string;

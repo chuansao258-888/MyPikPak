@@ -8,6 +8,7 @@ pub mod notifications;
 pub mod pickers;
 pub mod power;
 pub mod secrets;
+pub mod server_subtitle;
 pub mod subtitle_picker;
 pub mod token;
 pub mod transfer_fs;

@@ -55,6 +55,7 @@ async fn build_development_like_app() -> (
             host_sink: None,
             viewer_windows: Some(viewer_windows),
             subtitle_picker: Some(fake_pb.clone()),
+            subtitle_fetcher: None,
             external_launcher: Some(fake_pb.clone()),
             grant_resolver: None,
             allow_file_in_debug: true,

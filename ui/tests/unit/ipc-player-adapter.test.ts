@@ -411,3 +411,29 @@ describe("playerAdapter & viewer player integration", () => {
     expect(r2).toHaveLength(1);
   });
 });
+
+describe("server subtitle port mapping", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("passes the session key and match id and maps the grant to a track", async () => {
+    const list = vi.spyOn(commands, "playbackListServerSubtitles").mockResolvedValue({
+      matches: [{ matchId: "match-1", name: "movie.chs", ext: "ass" }],
+    });
+    const load = vi.spyOn(commands, "playbackLoadServerSubtitle").mockResolvedValue({
+      grantId: "sub-7",
+      fileName: "movie.chs.ass",
+      format: "ass",
+    });
+    const { playerPort } = createViewerPlaybackAdapter();
+    const key = { playbackId: "pb-1", windowId: "viewer-a", generation: 1 };
+
+    await expect(playerPort!.listServerSubtitles!({ key, expectedSessionId: "s1" })).resolves.toEqual([
+      { matchId: "match-1", name: "movie.chs", ext: "ass" },
+    ]);
+    await expect(
+      playerPort!.loadServerSubtitle!({ key, matchId: "match-1", expectedSessionId: "s1" }),
+    ).resolves.toEqual({ grantId: "sub-7", fileName: "movie.chs.ass", trackId: "sub-7" });
+    expect(list).toHaveBeenCalledWith({ ...key, expectedSessionId: "s1" });
+    expect(load).toHaveBeenCalledWith({ ...key, matchId: "match-1", expectedSessionId: "s1" });
+  });
+});

@@ -5,7 +5,7 @@ use mypikpak_core::{
     playback::{
         DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink,
         MediaContent, MediaSessionController, PinFuture, PlayHistoryStore, PlaybackClock,
-        PlaybackRemote, PlaybackService, SubtitlePicker,
+        PlaybackRemote, PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
     },
     session::SessionService,
     trash::TokenSource,
@@ -35,6 +35,7 @@ pub struct PlaybackAssembly {
     pub host_sink: Option<Arc<dyn HostActionSink>>,
     pub viewer_windows: Option<Arc<dyn ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
+    pub subtitle_fetcher: Option<Arc<dyn ServerSubtitleFetcher>>,
     pub external_launcher: Option<Arc<dyn ExternalLauncher>>,
     pub grant_resolver: Option<Arc<dyn crate::platform::mpv::GrantResolver>>,
     pub allow_file_in_debug: bool,
@@ -55,6 +56,7 @@ impl PlaybackAssembly {
             host_sink: None,
             viewer_windows,
             subtitle_picker: None,
+            subtitle_fetcher: None,
             external_launcher: None,
             grant_resolver: None,
             allow_file_in_debug: false,
@@ -314,6 +316,9 @@ pub fn build_playback_services(
     }
     if let Some(subtitle_picker) = assembly.subtitle_picker {
         service = service.with_subtitle_picker(subtitle_picker);
+    }
+    if let Some(subtitle_fetcher) = assembly.subtitle_fetcher {
+        service = service.with_subtitle_fetcher(subtitle_fetcher);
     }
     if let Some(external_launcher) = assembly.external_launcher {
         service = service.with_external_launcher(external_launcher);

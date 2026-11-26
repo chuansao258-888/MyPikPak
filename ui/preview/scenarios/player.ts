@@ -21,6 +21,9 @@ export type PreviewPlayerScenario =
   | "player-quality"
   | "player-rate"
   | "player-subtitle-tab"
+  | "player-server-subtitles"
+  | "player-server-subtitles-empty"
+  | "player-server-subtitles-error"
   | "player-sound-tab"
   | "player-link-expired"
   | "player-reconnecting"
@@ -37,6 +40,9 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-quality",
   "player-rate",
   "player-subtitle-tab",
+  "player-server-subtitles",
+  "player-server-subtitles-empty",
+  "player-server-subtitles-error",
   "player-sound-tab",
   "player-link-expired",
   "player-reconnecting",
@@ -251,6 +257,24 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
       return { fullscreen };
     },
   };
+
+  if (scenario.startsWith("player-server-subtitles")) {
+    playerPort.listServerSubtitles = async () => {
+      if (scenario === "player-server-subtitles-error") throw { code: "network_failed" };
+      if (scenario === "player-server-subtitles-empty") return [];
+      return [
+        { matchId: "match-1", name: "展览记录_1.简体", ext: "ass" },
+        { matchId: "match-2", name: "展览记录_1.双语", ext: "srt" },
+      ];
+    };
+    playerPort.loadServerSubtitle = async ({ matchId }) => {
+      const trackId = `sub-server-${matchId}`;
+      const fileName = "在线字幕.ass";
+      const track = { trackId, kind: "subtitle" as const, label: fileName, embedded: false };
+      state = { ...state, tracks: [...state.tracks, track], subtitleTrackId: trackId };
+      return { grantId: trackId, fileName, trackId };
+    };
+  }
 
   return {
     playbackPort,

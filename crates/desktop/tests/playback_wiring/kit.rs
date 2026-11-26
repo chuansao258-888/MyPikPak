@@ -146,6 +146,7 @@ pub async fn build_playback_app_with_media(
             host_sink: None,
             viewer_windows: Some(viewer_windows.clone()),
             subtitle_picker: Some(fake_pb.clone()),
+            subtitle_fetcher: Some(fake_pb.clone()),
             external_launcher: Some(fake_pb.clone()),
             grant_resolver: None,
             allow_file_in_debug: false,

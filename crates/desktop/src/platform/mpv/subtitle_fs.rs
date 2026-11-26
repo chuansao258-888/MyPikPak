@@ -6,16 +6,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use mypikpak_core::playback::SubtitleSource;
-use mypikpak_domain::{error::DomainError, playback::SubtitleFormat};
+use mypikpak_domain::error::DomainError;
 
-const SUBTITLE_TEMP_PREFIX: &str = "mypikpak-sub-";
+pub(crate) const SUBTITLE_TEMP_PREFIX: &str = "mypikpak-sub-";
 const STALE_SUBTITLE_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub(crate) fn write_private_subtitle_file(source: &SubtitleSource) -> Result<PathBuf, DomainError> {
-    let ext = match source.format {
-        SubtitleFormat::Srt => "srt",
-        SubtitleFormat::Vtt => "vtt",
-    };
+    let ext = source.format.extension();
     let dir = std::env::temp_dir();
     for _ in 0..8 {
         let Some(token) = crate::platform::token::confirmation_token() else {

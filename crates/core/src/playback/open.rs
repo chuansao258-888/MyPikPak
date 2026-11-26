@@ -214,6 +214,7 @@ impl PlaybackService {
                 resume_from_ms,
                 last_tick_emit_ms: None,
                 subtitle_grants: VecDeque::new(),
+                server_subtitles: Vec::new(),
                 subscriber: None,
                 pending_key: None,
                 pending_events: Vec::new(),

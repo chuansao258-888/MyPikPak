@@ -7,6 +7,7 @@ pub mod play_history;
 pub mod playback;
 pub mod player;
 pub mod search;
+pub mod server_subtitle;
 pub mod session;
 pub mod settings;
 pub mod share;

@@ -277,6 +277,11 @@ html.mp-player-transparent #root {
 .mp-player-field-value { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
 .mp-player-radio-group { display: flex; flex-direction: column; gap: 8px; }
 .mp-player-subtitle-actions { display: flex; align-items: center; }
+.mp-player-server-subtitles { display: flex; flex-direction: column; gap: 8px; }
+.mp-player-server-subtitle-note { margin: 0; font-size: 12px; color: var(--color-ink-secondary); }
+.mp-player-server-subtitle-list { margin: 0; padding: 0; list-style: none; max-height: 148px; overflow-y: auto; }
+.mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.mp-player-server-subtitle-ext { font-size: 12px; color: var(--color-ink-secondary); }
 .mp-player-subtitle-style, .mp-player-audio-tracks { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 /* 30 Resume notice pill (glass-el) */
 .mp-player-resume-pill {

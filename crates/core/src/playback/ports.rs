@@ -3,7 +3,8 @@ use mypikpak_domain::{
     playback::{
         EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryEntry, HistoryFilter,
         HistoryWriteVerdict, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
-        PlaybackState, SessionKey, StreamGrant, SubtitleFormat, TrackKind, ViewerHostAction,
+        PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant, SubtitleFormat, TrackKind,
+        ViewerHostAction,
     },
 };
 use std::{fmt, future::Future, pin::Pin};
@@ -90,6 +91,28 @@ pub trait PlaybackRemote: Send + Sync {
         entry: &'a EntryId,
         variant_id: &'a str,
     ) -> PinFuture<'a, Result<StreamGrant, DomainError>>;
+
+    /// The GCID of the entry's file content, the key of the server subtitle
+    /// query. Adapters without that query keep the unsupported default.
+    fn content_id<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<String, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    /// MED-01 server subtitle matching (`media.subtitle.fetch`). An empty
+    /// list is a normal answer.
+    fn server_subtitles<'a>(
+        &'a self,
+        _account: &'a str,
+        _gcid: &'a str,
+        _name: &'a str,
+        _duration_ms: u64,
+    ) -> PinFuture<'a, Result<Vec<ServerSubtitleMatch>, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,6 +224,15 @@ pub trait SubtitlePicker: Send + Sync {
         &'a self,
         window_label: &'a str,
     ) -> PinFuture<'a, Result<Option<PickedSubtitle>, DomainError>>;
+}
+
+/// Fetches the bytes of one server subtitle match. The implementation owns
+/// the signed link and any local file it creates.
+pub trait ServerSubtitleFetcher: Send + Sync {
+    fn fetch<'a>(
+        &'a self,
+        subtitle: &'a ServerSubtitleMatch,
+    ) -> PinFuture<'a, Result<PickedSubtitle, DomainError>>;
 }
 
 pub trait ExternalLauncher: Send + Sync {

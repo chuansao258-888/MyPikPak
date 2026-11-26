@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Button, Icon, Radio, Select, Slider, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
+import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
+import { ServerSubtitleSection } from "./ServerSubtitleSection";
 import { getRateLabel, getVariantLabel, PLAYBACK_RATES_DESC } from "../state/format";
 import type {
   PlaybackRate,
@@ -26,6 +28,9 @@ export interface PlayerPopoversProps {
   onSetRate: (rate: PlaybackRate) => void;
   onSelectTrack: (kind: "audio" | "subtitle", trackId: string | null) => void;
   onPickSubtitle: () => void;
+  serverSubtitles: ServerSubtitleView;
+  onSelectServerSubtitle: (matchId: string) => void;
+  onRetryServerSubtitles: () => void;
   onSetVolume: (volume: number, muted: boolean) => void;
   onUpdateSubtitleStyle: (style: SubtitleStyle) => void;
 }
@@ -46,6 +51,9 @@ export function PlayerPopovers({
   onSetRate,
   onSelectTrack,
   onPickSubtitle,
+  serverSubtitles,
+  onSelectServerSubtitle,
+  onRetryServerSubtitles,
   onSetVolume,
   onUpdateSubtitleStyle,
 }: PlayerPopoversProps) {
@@ -261,6 +269,11 @@ export function PlayerPopovers({
               />
             ))}
           </div>
+          <ServerSubtitleSection
+            view={serverSubtitles}
+            onSelect={onSelectServerSubtitle}
+            onRetry={onRetryServerSubtitles}
+          />
           <div className="mp-player-subtitle-actions">
             <Button variant="secondary" size="sm" onClick={onPickSubtitle}>
               {zhCN.player.subtitlePickLocal}

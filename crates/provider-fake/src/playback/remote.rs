@@ -16,14 +16,15 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{
         EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
-        SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
+        ServerSubtitleMatch, SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 
 use crate::drive::{Node, Tree};
 
 use super::{
-    Counts, PlaybackCounters, PlaybackFixture, PlaybackScenario, fixtures::FixtureHistory,
+    Counts, PlaybackCounters, PlaybackFixture, PlaybackScenario, SYNTHETIC_GCID,
+    fixtures::FixtureHistory, subtitle::server_matches,
 };
 
 pub const SYNTHETIC_ACCOUNT: &str = "synthetic-account";
@@ -209,6 +210,34 @@ impl PlaybackRemote for FakePlayback {
             }
             Ok(StreamGrant::new("synthetic-refresh-grant".into()))
         })
+    }
+
+    fn content_id<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<String, DomainError>> {
+        self.counters.content_id.fetch_add(1, Ordering::Relaxed);
+        let found = self.find_entry(account, entry).is_some();
+        Box::pin(async move {
+            found
+                .then(|| SYNTHETIC_GCID.to_owned())
+                .ok_or(DomainError::DriveNotFound)
+        })
+    }
+
+    fn server_subtitles<'a>(
+        &'a self,
+        _account: &'a str,
+        gcid: &'a str,
+        _name: &'a str,
+        _duration_ms: u64,
+    ) -> PinFuture<'a, Result<Vec<ServerSubtitleMatch>, DomainError>> {
+        self.counters
+            .server_subtitles
+            .fetch_add(1, Ordering::Relaxed);
+        let result = server_matches(self.scenario, gcid);
+        Box::pin(async move { result })
     }
 }
 

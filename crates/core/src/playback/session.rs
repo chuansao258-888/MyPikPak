@@ -8,7 +8,7 @@ use std::{
 
 use mypikpak_domain::playback::{
     FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase, PlaybackRate,
-    PlaybackState, SessionKey, WindowLabel,
+    PlaybackState, ServerSubtitleMatch, SessionKey, WindowLabel,
 };
 use tokio::{sync::Mutex as AsyncMutex, sync::mpsc};
 
@@ -25,6 +25,8 @@ pub(super) struct SessionCore {
     pub(super) resume_from_ms: Option<u64>,
     pub(super) last_tick_emit_ms: Option<i64>,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
+    /// Latest server match list of the current generation, by match id.
+    pub(super) server_subtitles: Vec<(String, ServerSubtitleMatch)>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
     pub(super) pending_key: Option<SessionKey>,
     pub(super) pending_events: Vec<PlaybackEvent>,
@@ -100,6 +102,7 @@ impl SessionRecord {
     pub(super) fn apply_reconnect_locked(core: &mut SessionCore, generation: u64) {
         core.generation = generation;
         core.subtitle_grants.clear();
+        core.server_subtitles.clear();
         core.last_tick_emit_ms = None;
         core.state.phase = PlaybackPhase::Playing;
     }
@@ -184,7 +187,23 @@ impl SessionRecord {
     }
 
     pub(super) fn clear_subtitle_grants(&self) {
-        self.core.lock().unwrap().subtitle_grants.clear();
+        let mut core = self.core.lock().unwrap();
+        core.subtitle_grants.clear();
+        core.server_subtitles.clear();
+    }
+
+    pub(super) fn set_server_subtitles(&self, matches: Vec<(String, ServerSubtitleMatch)>) {
+        self.core.lock().unwrap().server_subtitles = matches;
+    }
+
+    pub(super) fn server_subtitle(&self, match_id: &str) -> Option<ServerSubtitleMatch> {
+        self.core
+            .lock()
+            .unwrap()
+            .server_subtitles
+            .iter()
+            .find(|(id, _)| id == match_id)
+            .map(|(_, found)| found.clone())
     }
 
     pub(super) fn current_film(&self) -> FilmQueue {
@@ -212,6 +231,7 @@ impl SessionRecord {
         core.resume_from_ms = resume_from_ms;
         core.last_tick_emit_ms = None;
         core.subtitle_grants.clear();
+        core.server_subtitles.clear();
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,
             position_ms: resume_from_ms.unwrap_or(0),

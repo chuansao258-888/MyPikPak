@@ -7,6 +7,7 @@ pub mod media;
 pub mod page;
 pub mod resumable;
 pub mod share;
+pub mod subtitle;
 pub mod task;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

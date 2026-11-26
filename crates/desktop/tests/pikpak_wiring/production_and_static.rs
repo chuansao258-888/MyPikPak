@@ -181,16 +181,22 @@ fn assembly_has_no_runtime_switch() {
                 "{rel} must not construct PikPakPorts literal"
             );
         }
-        for trait_name in [
-            "impl AuthRemote for",
-            "impl ApiTransport for",
-            "impl ContentTransport for",
-            "impl ObjectStorage for",
-        ] {
-            assert!(
-                !src.contains(trait_name),
-                "{rel} must not contain `{trait_name}`"
-            );
+        // Test-only wiring modules (declared #[cfg(test)] at their #[path] site,
+        // named *_tests.rs) may contain fake port impls; they never compile into
+        // the production assembly. All other production checks still apply.
+        let test_only = rel.starts_with("wiring/") && rel.ends_with("_tests.rs");
+        if !test_only {
+            for trait_name in [
+                "impl AuthRemote for",
+                "impl ApiTransport for",
+                "impl ContentTransport for",
+                "impl ObjectStorage for",
+            ] {
+                assert!(
+                    !src.contains(trait_name),
+                    "{rel} must not contain `{trait_name}`"
+                );
+            }
         }
     }
     // 1 definition (`fn build_pikpak_state_with_catalog(`) + 1 call inside build_pikpak_state

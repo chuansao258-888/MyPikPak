@@ -110,6 +110,65 @@ pub struct MediaTrack {
 pub enum SubtitleFormat {
     Srt,
     Vtt,
+    Ass,
+    Ssa,
+}
+
+impl SubtitleFormat {
+    /// MED-02: a subtitle is recognised by its extension only; server MIME
+    /// types are unreliable. `extension` carries no leading dot.
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        [Self::Srt, Self::Vtt, Self::Ass, Self::Ssa]
+            .into_iter()
+            .find(|format| extension.eq_ignore_ascii_case(format.extension()))
+    }
+
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Srt => "srt",
+            Self::Vtt => "vtt",
+            Self::Ass => "ass",
+            Self::Ssa => "ssa",
+        }
+    }
+}
+
+/// One hit of the server subtitle library (MED-01), field names as on the
+/// wire; `fingerprintf_score` is the server's own misspelling. `url` is a
+/// presigned direct link: the type is deliberately not serializable and
+/// `Debug` redacts it. `gcid`/`cid` identify the subtitle file and
+/// `duration` is the subtitle's own length in ms. `languages` is observed as
+/// `[""]` and must never drive a UI label.
+#[derive(Clone, PartialEq)]
+pub struct ServerSubtitleMatch {
+    pub gcid: String,
+    pub cid: String,
+    pub url: String,
+    pub ext: String,
+    pub name: String,
+    pub duration: Option<u64>,
+    pub languages: Vec<String>,
+    pub source: Option<i64>,
+    pub score: Option<f64>,
+    pub fingerprintf_score: Option<f64>,
+}
+
+impl fmt::Debug for ServerSubtitleMatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerSubtitleMatch")
+            .field("ext", &self.ext)
+            .field("url", &"[REDACTED]")
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the viewer may see of a server match: a session-bound handle plus the
+/// display fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerSubtitleInfo {
+    pub match_id: String,
+    pub name: String,
+    pub ext: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -345,6 +404,7 @@ mod tests {
         <StreamGrant as not_serializable::AmbiguousIfSerialize<_>>::assert();
         <HistoryClearToken as not_serializable::AmbiguousIfSerialize<_>>::assert();
         <Option<StreamGrant> as not_serializable::AmbiguousIfSerialize<_>>::assert();
+        <ServerSubtitleMatch as not_serializable::AmbiguousIfSerialize<_>>::assert();
     }
 
     #[test]

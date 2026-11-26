@@ -16,6 +16,7 @@ import type {
 } from "../state/types";
 import { usePlayerActions } from "./usePlayerActions";
 import { usePlayerSubscriptions } from "./usePlayerSubscriptions";
+import { useServerSubtitles } from "./useServerSubtitles";
 
 export interface UsePlayerSessionOptions {
   port: PlaybackPort;
@@ -27,6 +28,7 @@ export interface UsePlayerSessionOptions {
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
   onCloseActiveMenu?: () => void;
+  subtitleTabVisible?: boolean;
 }
 
 function mapOpenedToPlayerState(opened: OpenedPlayback, prev?: PlayerState): PlayerState {
@@ -55,6 +57,7 @@ export function usePlayerSession({
   onClose,
   onSessionChanged,
   onCloseActiveMenu,
+  subtitleTabVisible = false,
 }: UsePlayerSessionOptions) {
   const [opened, setOpened] = useState<OpenedPlayback | null>(initialOpened ?? null);
   const [playerState, dispatch] = useReducer(
@@ -274,6 +277,23 @@ export function usePlayerSession({
     handleSessionError,
   });
 
+  const serverSubtitles = useServerSubtitles({
+    visible: subtitleTabVisible,
+    currentKey,
+    playerPortRef,
+    mountedRef,
+    activeSessionIdRef,
+    activeKeyRef,
+    staleResyncAttemptedRef,
+    dispatch,
+    onSelectLoaded: (trackId) => void actions.selectTrack("subtitle", trackId),
+    onLoadFailed: () => {
+      closeActiveMenuStable();
+      setSubtitleFailedOpen(true);
+    },
+    handleSessionError,
+  });
+
   const updateSubtitleStyle = useCallback(async (next: SubtitleStyle) => {
     setSubtitleStyleState(next);
     const key = activeKeyRef.current;
@@ -378,5 +398,6 @@ export function usePlayerSession({
     subtitleFailedOpen, setSubtitleFailedOpen, externalPlayers, sessionClosedCode,
     subtitleStyle, updateSubtitleStyle, isDraggingRef, ...actions,
     stepPrev, stepNext, selectEntry, closeViewer, triggerHostAction, dismissResumeNotice,
+    serverSubtitles,
   };
 }
