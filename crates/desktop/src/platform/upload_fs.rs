@@ -20,6 +20,67 @@ use mypikpak_domain::{
         PrivatePath, SourceFingerprint, SourceGrantId, UploadCandidate, UploadCandidateKind,
     },
 };
+use sha1::{Digest, Sha1};
+
+/// GCID content hash (api.md §2.7 / TRN-10): the `hash` PikPak stores for
+/// instant-upload dedup, and the `gcid` reused by the media links and the
+/// decompress `file_id` association. Implemented here (the only place that
+/// computes it — the provider just forwards `write.hash`), streamed so a
+/// gigabyte file never buffers whole, cancellable, and progress-bearing.
+///
+/// Block size starts at 256 KiB and doubles while the file spans >512 blocks
+/// and the block is still <2 MiB; GCID is `SHA1` over the binary concatenation
+/// of every block's `SHA1`. The chain applies uniformly — a single-block file is
+/// `SHA1(SHA1(data))`, NOT `SHA1(data)` (the 2026-11-26 wave fixed this; a
+/// rclone-style early return mis-hashes every file <= 256 KiB, so 秒传 never
+/// hits). Output is 40 uppercase hex.
+struct Gcid {
+    block: usize,
+    current: Vec<u8>,
+    digests: Vec<u8>,
+}
+
+fn sha1_block(bytes: &[u8]) -> [u8; 20] {
+    let mut hasher = Sha1::new();
+    hasher.update(bytes);
+    hasher.finalize().into()
+}
+
+impl Gcid {
+    fn new(size: u64) -> Self {
+        let mut block = 256 * 1024;
+        while size / (block as u64) > 512 && block < 2 * 1024 * 1024 {
+            block *= 2;
+        }
+        Self {
+            block,
+            current: Vec::with_capacity(block),
+            digests: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, mut data: &[u8]) {
+        while !data.is_empty() {
+            let take = (self.block - self.current.len()).min(data.len());
+            self.current.extend_from_slice(&data[..take]);
+            data = &data[take..];
+            if self.current.len() == self.block {
+                self.digests.extend_from_slice(&sha1_block(&self.current));
+                self.current.clear();
+            }
+        }
+    }
+
+    fn finish(mut self) -> String {
+        if !self.current.is_empty() {
+            self.digests.extend_from_slice(&sha1_block(&self.current));
+        }
+        sha1_block(&self.digests)
+            .iter()
+            .map(|byte| format!("{byte:02X}"))
+            .collect()
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct Selection {
@@ -366,9 +427,15 @@ impl SourceGrants for NativeSources {
     ) -> TransferFuture<'a, String> {
         let path = path.clone();
         blocking(move || {
-            // Synthetic hash contract. A real protocol hash requires P01 evidence.
+            // GCID over the private file, streamed so the read stays cancellable
+            // and progress-bearing; `Gcid` slices the bytes into its own blocks.
             let mut reader = BufReader::new(open_checked(Path::new(&path.0))?);
-            let mut hash = 0xcbf29ce484222325_u64;
+            let size = reader
+                .get_ref()
+                .metadata()
+                .map_err(|_| DomainError::SourceUnreadable)?
+                .len();
+            let mut gcid = Gcid::new(size);
             let mut buffer = [0_u8; 64 * 1024];
             let mut hashed_bytes = 0_u64;
             loop {
@@ -381,13 +448,11 @@ impl SourceGrants for NativeSources {
                 if n == 0 {
                     break;
                 }
-                for byte in &buffer[..n] {
-                    hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
-                }
+                gcid.push(&buffer[..n]);
                 hashed_bytes += n as u64;
                 on_progress(hashed_bytes);
             }
-            Ok(format!("{hash:016x}"))
+            Ok(gcid.finish())
         })
     }
 
@@ -419,6 +484,47 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::sync::Mutex;
+
+    fn hex_upper(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02X}")).collect()
+    }
+
+    #[test]
+    fn gcid_single_block_is_sha1_of_sha1_no_shortcut() {
+        for data in [b"mypikpak".to_vec(), vec![0x42_u8; 4096], vec![7_u8; 1]] {
+            let mut gcid = Gcid::new(data.len() as u64);
+            gcid.push(&data);
+            // NOT SHA1(data): the chain applies uniformly (api.md 4096 B -> 91DE2984…).
+            assert_eq!(gcid.finish(), hex_upper(&sha1_block(&sha1_block(&data))));
+        }
+    }
+
+    #[test]
+    fn gcid_multi_block_chains_and_ignores_chunking() {
+        let data: Vec<u8> = (0..300_000).map(|index| (index % 251) as u8).collect();
+        let mut expected_digests: Vec<u8> = Vec::new();
+        for chunk in data.chunks(256 * 1024) {
+            expected_digests.extend_from_slice(&sha1_block(chunk));
+        }
+        let expected = hex_upper(&sha1_block(&expected_digests));
+        for step in [1usize, 7_000, 300_000] {
+            let mut gcid = Gcid::new(data.len() as u64);
+            for slice in data.chunks(step) {
+                gcid.push(slice);
+            }
+            assert_eq!(gcid.finish(), expected, "push step {step}");
+        }
+    }
+
+    #[test]
+    fn gcid_block_size_ladder() {
+        // `size / block > 512` is integer division (matches the official rclone
+        // calcGcid): 512 whole blocks is NOT >512, so doubling starts at 513.
+        assert_eq!(Gcid::new(20 * 1024 * 1024).block, 256 * 1024); // 80 blocks
+        assert_eq!(Gcid::new(128 * 1024 * 1024).block, 256 * 1024); // exactly 512
+        assert_eq!(Gcid::new(513 * 256 * 1024).block, 512 * 1024); // 513 -> double
+        assert_eq!(Gcid::new(2 * 1024 * 1024 * 1024).block, 2 * 1024 * 1024); // cap
+    }
 
     #[tokio::test]
     async fn native_hash_with_control_cancels_mid_hash_and_reports_monotonic_progress() {

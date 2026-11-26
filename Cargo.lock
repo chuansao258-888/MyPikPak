@@ -2327,6 +2327,7 @@ dependencies = [
  "mypikpak-storage-sqlite",
  "serde",
  "serde_json",
+ "sha1",
  "specta",
  "specta-typescript",
  "syn 2.0.119",

@@ -32,6 +32,7 @@ mypikpak-provider-pikpak.workspace = true
 mypikpak-storage-sqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 specta = { workspace = true, features = ["function"] }
 specta-typescript = "=0.0.15"
 tauri = { version = "=2.12.7", features = ["test"] }

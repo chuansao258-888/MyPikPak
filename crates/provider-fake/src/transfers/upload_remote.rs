@@ -155,7 +155,9 @@ impl UploadRemote for FakeUpload {
     ) -> TransferFuture<'a, UploadPlan> {
         Box::pin(async move {
             self.probes.fetch_add(1, Relaxed);
-            if request.hash.len() != 16
+            // A GCID is 40 uppercase hex; reject a malformed hash like the
+            // server does (this is format-only, the value is not recomputed).
+            if request.hash.len() != 40
                 || !request.hash.bytes().all(|digit| digit.is_ascii_hexdigit())
             {
                 return Err(DomainError::InvalidInput);
@@ -197,12 +199,12 @@ impl UploadRemote for FakeUpload {
             if bytes.len() as u64 != request.size {
                 return Err(DomainError::InvalidInput);
             }
-            let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
-                (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-            });
-            if format!("{hash:016x}") != request.hash {
-                return Err(DomainError::SourceChanged);
-            }
+            // The content `hash` is a GCID (an identity used for instant-hit),
+            // not a byte-integrity check: the real client detects a changed
+            // source from the stat fingerprint + short reads, never from this
+            // value. So the fake completes without recomputing the hash — the
+            // `SourceChangedBeforePart` scenario drives that outcome through the
+            // core fingerprint path, not through the fake's bytes.
             self.complete(&mut self.state.lock().unwrap(), account, request)
         })
     }

@@ -84,7 +84,7 @@ async fn upload_probe_plans_and_counters_are_deterministic() {
         operation: &operation,
         target: &target,
         size: 16,
-        hash: "0123456789abcdef",
+        hash: "0123456789abcdef0123456789abcdef01234567",
     };
     assert_eq!(api.counts(), (0, 0, 0, 0));
     assert!(matches!(
@@ -112,20 +112,15 @@ async fn upload_probe_plans_and_counters_are_deterministic() {
 async fn upload_creates_relative_folders_and_numbers_conflicting_names() {
     use mypikpak_core::transfers::ports::{UploadTarget, UploadWrite};
 
-    fn digest(bytes: &[u8]) -> String {
-        let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-        });
-        format!("{hash:016x}")
-    }
-
     let api = FakeUpload::new(
         crate::drive::FakeDrive::new_shared_tree(),
         UploadScenario::InstantMissWhole,
     );
     let account = "synthetic-a".to_string();
     let bytes = b"same".to_vec();
-    let hash = digest(&bytes);
+    // A GCID-shaped hash; the fake completes a whole upload without recomputing
+    // it (source-change is a stat-fingerprint concern, not this value).
+    let hash = "0123456789abcdef0123456789abcdef01234567";
     let target = UploadTarget {
         folder: None,
         folder_group: "batch".into(),
@@ -140,7 +135,7 @@ async fn upload_creates_relative_folders_and_numbers_conflicting_names() {
                 operation: &first,
                 target: &target,
                 size: 4,
-                hash: &hash,
+                hash,
             },
             bytes.clone(),
         )
@@ -156,7 +151,7 @@ async fn upload_creates_relative_folders_and_numbers_conflicting_names() {
                 operation: &second,
                 target: &target,
                 size: 4,
-                hash: &hash,
+                hash,
             },
             bytes,
         )
