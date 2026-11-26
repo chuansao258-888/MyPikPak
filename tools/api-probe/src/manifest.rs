@@ -41,6 +41,8 @@ fn is_write_allowed(method: &str, path: &str) -> bool {
             | ("POST", "/drive/v1/files:batchTrash")
             | ("POST", "/drive/v1/files:batchUntrash")
             | ("POST", "/drive/v1/files:batchDelete")
+            | ("POST", "/drive/v1/files/pack")
+            | ("POST", "/drive/v1/files/unpack")
             | ("PATCH", "/drive/v1/files/trash:empty")
             | ("POST", "/drive/v1/share")
             | ("PATCH", "/drive/v1/share")
