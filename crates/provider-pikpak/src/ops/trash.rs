@@ -10,9 +10,7 @@ use mypikpak_domain::{
 };
 use serde_json::{Value, json};
 
-use crate::ops::client::{
-    ROOT_LABEL, filters, matches_category, request, unknown_item,
-};
+use crate::ops::client::{ROOT_LABEL, filters, matches_category, request, unknown_item};
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{FileWire, WireDecodeError, decode_entry};

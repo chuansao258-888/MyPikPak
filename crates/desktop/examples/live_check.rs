@@ -352,14 +352,12 @@ async fn run() {
                                 ),
                             );
                             if let Some(variant) = desc.variants.iter().find(|x| x.selectable) {
-                                match playback
-                                    .refresh(&scope, &v.id, &variant.variant_id)
-                                    .await
-                                {
+                                match playback.refresh(&scope, &v.id, &variant.variant_id).await {
                                     Ok(_) => verdict("media.stream.refresh", "PASS grant"),
-                                    Err(error) => {
-                                        verdict("media.stream.refresh", &format!("FAIL ({error:?})"))
-                                    }
+                                    Err(error) => verdict(
+                                        "media.stream.refresh",
+                                        &format!("FAIL ({error:?})"),
+                                    ),
                                 }
                             }
                         }
@@ -392,9 +390,14 @@ async fn run() {
         }
     };
     if let Some(id) = &id_a {
-        match drive.rename_entry(&scope, id, &format!("P02-a-{stamp}-r")).await {
+        match drive
+            .rename_entry(&scope, id, &format!("P02-a-{stamp}-r"))
+            .await
+        {
             Ok(RenameOutcome::Renamed(_)) => verdict("drive.entry.rename", "PASS"),
-            Ok(RenameOutcome::NameConflict { .. }) => verdict("drive.entry.rename", "PASS conflict"),
+            Ok(RenameOutcome::NameConflict { .. }) => {
+                verdict("drive.entry.rename", "PASS conflict")
+            }
             Err(error) => verdict("drive.entry.rename", &format!("FAIL ({error:?})")),
         }
         let id_b = match drive.create_folder(&scope, None, &name_b).await {
@@ -402,14 +405,18 @@ async fn run() {
             _ => None,
         };
         if let Some(b) = &id_b {
-            match drive.move_entries(&scope, std::slice::from_ref(id), Some(b)).await {
+            match drive
+                .move_entries(&scope, std::slice::from_ref(id), Some(b))
+                .await
+            {
                 Ok(results) => verdict(
                     "drive.entry.move",
                     &format!(
                         "PASS items={} all_ok={}",
                         results.len(),
-                        results.iter().all(|r| r.outcome
-                            == mypikpak_domain::drive::MutationOutcome::Succeeded)
+                        results.iter().all(
+                            |r| r.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+                        )
                     ),
                 ),
                 Err(error) => verdict("drive.entry.move", &format!("FAIL ({error:?})")),
@@ -418,7 +425,12 @@ async fn run() {
             verdict("drive.entry.move", "BLOCKED (no container created)");
         }
         match drive
-            .create(&scope, std::slice::from_ref(id), &ShareExpiration::Forever, false)
+            .create(
+                &scope,
+                std::slice::from_ref(id),
+                &ShareExpiration::Forever,
+                false,
+            )
             .await
         {
             Ok(_) => verdict("share.create", "PASS"),
@@ -437,17 +449,15 @@ async fn run() {
         _ => None,
     };
     if let Some(id) = &id_t {
-        match drive
-            .move_to_trash(&scope, std::slice::from_ref(id))
-            .await
-        {
+        match drive.move_to_trash(&scope, std::slice::from_ref(id)).await {
             Ok(results) => verdict(
                 "trash.entry.remove",
                 &format!(
                     "PASS items={} all_ok={}",
                     results.len(),
-                    results.iter().all(|r| r.outcome
-                        == mypikpak_domain::drive::MutationOutcome::Succeeded)
+                    results
+                        .iter()
+                        .all(|r| r.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded)
                 ),
             ),
             Err(error) => verdict("trash.entry.remove", &format!("FAIL ({error:?})")),
@@ -492,17 +502,16 @@ async fn run() {
             Ok(share) => {
                 let sid = share.record.id;
                 match drive.revoke(&scope, std::slice::from_ref(&sid)).await {
-                    Ok(results) => verdict("share.revoke", &format!("PASS items={}", results.len())),
+                    Ok(results) => {
+                        verdict("share.revoke", &format!("PASS items={}", results.len()))
+                    }
                     Err(error) => verdict("share.revoke", &format!("FAIL ({error:?})")),
                 }
             }
             Err(error) => verdict("share.revoke", &format!("BLOCKED share-create ({error:?})")),
         }
         // Recoverable cleanup: move the test folder back to trash (NOT purged).
-        match drive
-            .move_to_trash(&scope, std::slice::from_ref(id))
-            .await
-        {
+        match drive.move_to_trash(&scope, std::slice::from_ref(id)).await {
             Ok(_) => verdict("cleanup.trash", &format!("PASS {name_t} -> trash")),
             Err(error) => verdict("cleanup.trash", &format!("FAIL ({error:?})")),
         }

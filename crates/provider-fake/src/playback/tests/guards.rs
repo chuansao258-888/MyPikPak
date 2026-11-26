@@ -78,7 +78,11 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
         let confirmed = id == "media.stream.resolve";
         assert_eq!(
             operation.surface,
-            if confirmed { Surface::Http } else { Surface::Undecided },
+            if confirmed {
+                Surface::Http
+            } else {
+                Surface::Undecided
+            },
             "{id}"
         );
         assert_eq!(
@@ -92,7 +96,11 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
         );
         assert_eq!(
             operation.status,
-            if confirmed { Status::Confirmed } else { Status::NotRun },
+            if confirmed {
+                Status::Confirmed
+            } else {
+                Status::NotRun
+            },
             "{id}"
         );
         assert_eq!(operation.implemented_in_module, Module::M8, "{id}");
