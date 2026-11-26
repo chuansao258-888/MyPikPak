@@ -8,8 +8,6 @@ pub mod notifications;
 pub mod pickers;
 pub mod power;
 pub mod secrets;
-#[cfg(test)]
-pub(crate) mod subtitle_test_fakes;
 pub mod server_subtitle;
 pub mod subtitle_picker;
 pub mod token;
