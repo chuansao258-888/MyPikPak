@@ -105,9 +105,7 @@ mod tests {
         for disabled in ["drive.item.get", "transfer.download.enqueue", "unknown"] {
             let mut calls = 0;
             assert_eq!(
-                service
-                    .require_enabled(disabled)
-                    .map(|()| calls += 1),
+                service.require_enabled(disabled).map(|()| calls += 1),
                 Err(DomainError::UnsupportedCapability)
             );
             assert_eq!(calls, 0);
