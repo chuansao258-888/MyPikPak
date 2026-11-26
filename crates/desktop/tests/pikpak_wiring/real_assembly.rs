@@ -19,7 +19,7 @@ use mypikpak_desktop::{
 };
 use mypikpak_domain::{error::DomainError, session::AttemptId};
 use mypikpak_provider_pikpak::{
-    ContentTransport,
+    ContentTransport, ObjectStorage, UnavailableObjectStorage,
     auth::{LoginBrowser, LoginBrowserEvent, LoginBrowserRequest},
     http_port::{HttpFuture, HttpPort, HttpRequest, HttpResponse},
     identity::Identity,
@@ -133,6 +133,7 @@ fn assembled_real_ports_pass_the_capability_gate() {
             Arc::new(FakeCredentialStore::new(None)),
             Arc::new(NeverOpensBrowser) as Arc<dyn LoginBrowser>,
             Arc::new(DeadContent) as Arc<dyn ContentTransport>,
+            Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
         );
         let ports: PikPakPorts = real.ports;
         let catalog = confirm_operations(&["auth.session.login", "drive.list.children"]);

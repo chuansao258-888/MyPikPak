@@ -22,6 +22,8 @@ pub use ops::{Client, PikPakDrive, TaskOutcome, WRITE_BATCH_IDS_MAX};
 pub use ops::{GRANT_MAP_CAP, PikPakAccount, PikPakPlayback};
 pub use transport::content_http::HttpContentTransport;
 pub use transport::http::HttpApiTransport;
+pub use transport::oss::{OssHttpPort, OssObjectStorage};
+pub use transport::oss_http::ReqwestOssHttpPort;
 pub use transport::unavailable::UnavailableObjectStorage;
 pub use transport::{
     ApiHost, ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,

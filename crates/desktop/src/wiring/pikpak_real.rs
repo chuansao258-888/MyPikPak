@@ -5,8 +5,8 @@ use std::{
 
 use mypikpak_core::session::{AuthRemote, CredentialStore};
 use mypikpak_provider_pikpak::{
-    ApiTransport, ContentTransport, HttpApiTransport, HttpContentTransport,
-    UnavailableObjectStorage,
+    ApiTransport, ContentTransport, HttpApiTransport, HttpContentTransport, ObjectStorage,
+    OssHttpPort, OssObjectStorage, ReqwestOssHttpPort,
     auth::{
         CaptchaService, ClockSec, LoginBrowser, PikPakAuth, RefreshContext, SystemClock, TokenHub,
     },
@@ -52,6 +52,7 @@ pub fn assemble_ports(
     credentials: Arc<dyn CredentialStore>,
     browser: Arc<dyn LoginBrowser>,
     content: Arc<dyn ContentTransport>,
+    objects: Arc<dyn ObjectStorage>,
 ) -> RealPorts {
     let clock: Arc<dyn ClockSec> = Arc::new(SystemClock);
     let hub = Arc::new(TokenHub::new(
@@ -86,7 +87,7 @@ pub fn assemble_ports(
             auth: auth_remote,
             api,
             content,
-            objects: Arc::new(UnavailableObjectStorage),
+            objects,
         },
         auth,
     }
@@ -145,6 +146,11 @@ pub fn real_ports<R: Runtime>(
     let browser: Arc<dyn LoginBrowser> = Arc::new(TauriLoginBrowser::new(handle.clone()));
     let content: Arc<dyn ContentTransport> =
         Arc::new(HttpContentTransport::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    // PV-23: the real object plane is the Aliyun OSS V1 storage over its own
+    // raw-byte port; it replaces the pre-real `UnavailableObjectStorage` stub.
+    let oss_http: Arc<dyn OssHttpPort> =
+        Arc::new(ReqwestOssHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    let objects: Arc<dyn ObjectStorage> = Arc::new(OssObjectStorage::new(oss_http));
     Ok(assemble_ports(
         http,
         identity,
@@ -152,5 +158,6 @@ pub fn real_ports<R: Runtime>(
         credentials,
         browser,
         content,
+        objects,
     ))
 }
