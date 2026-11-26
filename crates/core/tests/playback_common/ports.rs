@@ -6,8 +6,8 @@ use mypikpak_core::playback::{
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate, SessionKey, StreamGrant,
-        TrackKind, VariantLabel, ViewerHostAction,
+        EntryId, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate, ServerSubtitleMatch,
+        SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 use std::sync::{
@@ -96,6 +96,7 @@ pub struct TestPorts {
     pub opened: AtomicUsize,
     pub host_requests: Mutex<Vec<(ViewerHostAction, EntryId, SessionKey)>>,
     pub m8b: Arc<super::M8bRecorder>,
+    pub subtitles: Arc<super::SubtitleRecorder>,
 }
 
 impl TestPorts {
@@ -168,6 +169,24 @@ impl TestPorts {
 }
 
 impl PlaybackRemote for TestPorts {
+    fn content_id<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<String, DomainError>> {
+        Box::pin(async move { Ok(format!("gcid-{}", entry.0)) })
+    }
+
+    fn server_subtitles<'a>(
+        &'a self,
+        _account: &'a str,
+        gcid: &'a str,
+        name: &'a str,
+        duration_ms: u64,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<Vec<ServerSubtitleMatch>, DomainError>> {
+        Box::pin(self.subtitles.query(gcid, name, duration_ms))
+    }
+
     fn resolve<'a>(
         &'a self,
         _account: &'a str,

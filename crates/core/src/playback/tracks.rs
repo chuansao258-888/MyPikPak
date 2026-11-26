@@ -95,8 +95,23 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         let (format, text) = validate_and_decode_subtitle(&picked)?;
+        self.attach_subtitle(&record, key, picked.file_name, format, text)
+            .await
+            .map(Some)
+    }
+
+    /// Shared tail of every external subtitle source: hands decoded text to
+    /// the controller and registers the session grant under the command lock.
+    pub(super) async fn attach_subtitle(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        file_name: String,
+        format: SubtitleFormat,
+        text: String,
+    ) -> Result<PickedSubtitleInfo, DomainError> {
         let _command = record.command_lock.lock().await;
-        self.still_owned(&record)
+        self.still_owned(record)
             .map_err(DomainErrorKind::into_error)?;
         if !record.holds(key) {
             return Err(DomainError::StaleSession);
@@ -107,7 +122,7 @@ impl PlaybackService {
         );
         let source = SubtitleSource {
             grant_id: grant_id.clone(),
-            file_name: picked.file_name.clone(),
+            file_name: file_name.clone(),
             format,
             text,
         };
@@ -118,18 +133,18 @@ impl PlaybackService {
                 DomainError::StaleSession | DomainError::SessionChanged => err,
                 _ => DomainError::SubtitleUnavailable,
             })?;
-        self.still_owned(&record)
+        self.still_owned(record)
             .map_err(DomainErrorKind::into_error)?;
         if !record.holds(key) {
             return Err(DomainError::StaleSession);
         }
         record.register_subtitle_grant(source);
         record.set_subtitle_track(Some(grant_id.clone()));
-        Ok(Some(PickedSubtitleInfo {
+        Ok(PickedSubtitleInfo {
             grant_id,
-            file_name: picked.file_name,
+            file_name,
             format,
-        }))
+        })
     }
 }
 
@@ -144,11 +159,16 @@ pub(crate) fn validate_and_decode_subtitle(
     } else {
         return Err(DomainError::SubtitleUnavailable);
     };
-    if picked.bytes.is_empty() || picked.bytes.len() > SUBTITLE_MAX_BYTES {
+    let text = decode_limited_subtitle(&picked.bytes)?;
+    Ok((format, text))
+}
+
+/// Size limit and text decoding shared by local and server subtitles.
+pub(super) fn decode_limited_subtitle(bytes: &[u8]) -> Result<String, DomainError> {
+    if bytes.is_empty() || bytes.len() > SUBTITLE_MAX_BYTES {
         return Err(DomainError::SubtitleUnavailable);
     }
-    let text = decode_subtitle_text(&picked.bytes).ok_or(DomainError::SubtitleUnavailable)?;
-    Ok((format, text))
+    decode_subtitle_text(bytes).ok_or(DomainError::SubtitleUnavailable)
 }
 
 fn decode_subtitle_text(bytes: &[u8]) -> Option<String> {

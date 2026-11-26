@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use mypikpak_core::playback::STREAM_RESOLVE_OPERATION;
+use mypikpak_core::playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION};
 use mypikpak_domain::error::DomainError;
 use tauri::{Runtime, State, WebviewWindow};
 
@@ -19,7 +19,7 @@ use crate::{
     wiring::AppState,
 };
 
-fn require_matching_viewer<R: Runtime>(
+pub(super) fn require_matching_viewer<R: Runtime>(
     window: &WebviewWindow<R>,
     input_window_id: &str,
     operation: &'static str,
@@ -164,7 +164,7 @@ pub async fn playback_refresh_stream<R: Runtime>(
     let started = Instant::now();
     require_matching_viewer(&window, &input.window_id, "playback_refresh_stream")?;
     state
-        .require_capability(STREAM_RESOLVE_OPERATION)
+        .require_capability(STREAM_REFRESH_OPERATION)
         .map_err(|error| IpcError::playback(error, "playback_refresh_stream"))?;
     let key = input.clone().into_key();
     let result = state

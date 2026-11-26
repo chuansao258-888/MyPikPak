@@ -9,7 +9,7 @@ use mypikpak_domain::{
 };
 
 use super::{
-    MediaStart, OpenedPlayback, PlaybackService,
+    MediaStart, OpenedPlayback, PlaybackService, STREAM_REFRESH_OPERATION,
     events::PendingKeyGuard,
     service::uses_controller,
     session::{DomainErrorKind, SessionRecord},
@@ -23,6 +23,7 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<OpenedPlayback, DomainError> {
+        self.capability.require_enabled(STREAM_REFRESH_OPERATION)?;
         let (account, _) = self.fence(expected_session_id)?;
         let Some(record) = self.slot(&key.window_label.0) else {
             return Err(DomainError::StaleSession);

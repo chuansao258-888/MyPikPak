@@ -11,7 +11,8 @@ use crate::playback::{FakePlayback, PlaybackScenario, SYNTHETIC_ACCOUNT};
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     playback::{
-        HistoryService, OpenedPlayback, PlaybackRemote, PlaybackService, STREAM_RESOLVE_OPERATION,
+        HistoryService, OpenedPlayback, PlaybackRemote, PlaybackService, STREAM_REFRESH_OPERATION,
+        STREAM_RESOLVE_OPERATION,
         ports::{PlayHistoryStore, PlaybackClock},
     },
     session::{
@@ -135,6 +136,7 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
             &[
                 (LOGIN_OPERATION, AdapterKind::Fake),
                 (STREAM_RESOLVE_OPERATION, AdapterKind::Fake),
+                (STREAM_REFRESH_OPERATION, AdapterKind::Fake),
             ],
         )
         .expect("catalog parses"),

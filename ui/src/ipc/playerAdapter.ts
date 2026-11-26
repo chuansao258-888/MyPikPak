@@ -205,6 +205,20 @@ export function createPlayerPort({
       const res = await callIpc(() => commands.playbackPickSubtitle({ ...key, expectedSessionId }));
       return res ? { grantId: res.grantId, fileName: res.fileName, trackId: res.grantId } : null;
     },
+    async listServerSubtitles({ key, expectedSessionId }) {
+      setSessionId?.(expectedSessionId);
+      const res = await callIpc(() =>
+        commands.playbackListServerSubtitles({ ...key, expectedSessionId }),
+      );
+      return res.matches.map(({ matchId, name, ext }) => ({ matchId, name, ext }));
+    },
+    async loadServerSubtitle({ key, matchId, expectedSessionId }) {
+      setSessionId?.(expectedSessionId);
+      const res = await callIpc(() =>
+        commands.playbackLoadServerSubtitle({ ...key, matchId, expectedSessionId }),
+      );
+      return { grantId: res.grantId, fileName: res.fileName, trackId: res.grantId };
+    },
     async refreshStream({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
       const dto = await callIpc(() => commands.playbackRefreshStream({ ...key, expectedSessionId }));

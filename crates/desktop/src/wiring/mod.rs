@@ -19,6 +19,7 @@ pub mod settings;
 mod setup;
 mod state;
 mod streams;
+mod subtitle_link;
 
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{

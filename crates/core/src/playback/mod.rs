@@ -9,6 +9,7 @@ mod open;
 pub mod ports;
 mod refresh;
 mod seek_rate;
+mod server_subtitle;
 mod service;
 mod session;
 mod tracks;
@@ -22,7 +23,11 @@ pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, HostActionSink,
     IMAGE_MAX_BYTES, MediaBytes, MediaContent, MediaDescriptor, MediaSessionController, MediaStart,
     OpenedPlayback, PickedSubtitle, PinFuture, PlayHistoryStore, PlayHistoryStoreError,
-    PlaybackClock, PlaybackRemote, SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, SiblingsPage,
-    SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult, THUMB_MAX_BYTES,
+    PlaybackClock, PlaybackRemote, SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher,
+    SiblingsPage, SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult,
+    THUMB_MAX_BYTES,
 };
-pub use service::{PlaybackService, STREAM_RESOLVE_OPERATION};
+pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
+pub use service::{
+    PlaybackService, STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
+};

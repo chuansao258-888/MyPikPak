@@ -11,6 +11,7 @@ use mypikpak_core::{
         ports::{ArchiveRemote, CloudRemote},
     },
     drive::{DriveRemote, DriveService},
+    playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION},
     search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     settings::UPDATE_OPERATION,
@@ -389,10 +390,11 @@ impl AppState {
             wired.push((SUMMARY_OPERATION, adapter_kind));
         }
         if playback.remote.is_some() {
-            wired.push((
-                mypikpak_core::playback::STREAM_RESOLVE_OPERATION,
-                adapter_kind,
-            ));
+            wired.push((STREAM_RESOLVE_OPERATION, adapter_kind));
+            wired.push((STREAM_REFRESH_OPERATION, adapter_kind));
+        }
+        if playback.remote.is_some() && playback.subtitle_fetcher.is_some() {
+            wired.push((SUBTITLE_FETCH_OPERATION, adapter_kind));
         }
         let capability = Arc::new(CapabilityService::new(catalog, &wired)?);
         let remote = gate_port(&capability, adapter_kind, remote, &[LOGIN_OPERATION]);
@@ -422,8 +424,23 @@ impl AppState {
             account_remote,
             &[SUMMARY_OPERATION],
         );
-        let stream_op = &[mypikpak_core::playback::STREAM_RESOLVE_OPERATION];
-        playback.remote = gate_port(&capability, adapter_kind, playback.remote, stream_op);
+        let stream_op = &[STREAM_RESOLVE_OPERATION];
+        playback.remote = gate_port(
+            &capability,
+            adapter_kind,
+            playback.remote,
+            &[
+                STREAM_RESOLVE_OPERATION,
+                STREAM_REFRESH_OPERATION,
+                SUBTITLE_FETCH_OPERATION,
+            ],
+        );
+        playback.subtitle_fetcher = gate_port(
+            &capability,
+            adapter_kind,
+            playback.subtitle_fetcher,
+            &[SUBTITLE_FETCH_OPERATION],
+        );
         playback.film_source =
             gate_port(&capability, adapter_kind, playback.film_source, stream_op);
         playback.media_content =

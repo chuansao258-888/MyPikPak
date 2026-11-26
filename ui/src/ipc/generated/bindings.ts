@@ -101,6 +101,8 @@ export const commands = {
 	playbackSwitchVariant: (input: PlaybackSwitchVariantInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSwitchVariantResultDto_Serialize>("playback_switch_variant", { input }, options),
 	playbackSelectTrack: (input: PlaybackSelectTrackInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_select_track", { input }, options),
 	playbackPickSubtitle: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto | null>("playback_pick_subtitle", { input }, options),
+	playbackListServerSubtitles: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackServerSubtitlesResultDto>("playback_list_server_subtitles", { input }, options),
+	playbackLoadServerSubtitle: (input: PlaybackLoadServerSubtitleInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto>("playback_load_server_subtitle", { input }, options),
 	playbackRefreshStream: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
 	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
 	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
@@ -1246,6 +1248,14 @@ export type PlaybackLaunchExternalResultDto = {
 	launched: boolean,
 };
 
+export type PlaybackLoadServerSubtitleInputDto = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	matchId: string,
+	expectedSessionId: string,
+};
+
 export type PlaybackOpenInputDto = {
 	entryId: string,
 	expectedSessionId: string,
@@ -1298,6 +1308,10 @@ export type PlaybackSelectTrackInputDto_Serialize = {
 	kind: TrackKind,
 	trackId: string | null,
 	expectedSessionId: string,
+};
+
+export type PlaybackServerSubtitlesResultDto = {
+	matches: ServerSubtitleDto[],
 };
 
 export type PlaybackSessionKeyInputDto = {
@@ -1607,6 +1621,13 @@ export type SearchQueryInputDto_Serialize = {
 
 export type SearchSessionInputDto = {
 	expectedSessionId: string,
+};
+
+/**  A server match as the viewer sees it: no link, GCID or language list. */
+export type ServerSubtitleDto = {
+	matchId: string,
+	name: string,
+	ext: string,
 };
 
 export type SessionCancelInput = {
@@ -1986,7 +2007,7 @@ export type StartedLoginDto = {
 
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
-export type SubtitleFormat = "srt" | "vtt";
+export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa";
 
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
 

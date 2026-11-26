@@ -218,12 +218,7 @@ fn disabled_commands_send_no_request() {
     });
 }
 
-const UNWIRED_OPERATIONS: &[&str] = &[
-    "search.query",
-    "media.stream.refresh",
-    "media.subtitle.fetch",
-    "desktop.update.check",
-];
+const UNWIRED_OPERATIONS: &[&str] = &["search.query", "desktop.update.check"];
 
 #[test]
 fn one_confirmed_operation_enables_only_itself() {

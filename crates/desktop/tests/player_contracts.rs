@@ -64,6 +64,7 @@ fn external_list_is_empty_in_production() {
                 host_sink: None,
                 viewer_windows: Some(vw),
                 subtitle_picker: None,
+                subtitle_fetcher: None,
                 external_launcher: None,
                 grant_resolver: None,
                 allow_file_in_debug: false,

@@ -21,6 +21,10 @@ pub enum PlaybackScenario {
     VariantAllUnselectable,
     /// Picking/loading a local subtitle fails -> SubtitleUnavailable.
     SubtitleReadFail,
+    /// The server subtitle library has no match for the video.
+    ServerSubtitleEmpty,
+    /// The server subtitle query fails.
+    ServerSubtitleError,
     /// TracksChanged scenario: controller reports embedded audio/subtitle tracks.
     TracksChanged,
     /// A seeded resumable history row exists: opening restores its position (30).

@@ -91,6 +91,7 @@ export function PlayerPage({
     closeViewer,
     triggerHostAction,
     dismissResumeNotice,
+    serverSubtitles,
   } = usePlayerSession({
     port,
     playerPort,
@@ -101,6 +102,7 @@ export function PlayerPage({
     onClose,
     onSessionChanged,
     onCloseActiveMenu: closeActiveMenu,
+    subtitleTabVisible: activeMenu === "settings" && settingsTab === "subtitle",
   });
 
   const rootRef = useRef<HTMLElement>(null);
@@ -277,6 +279,9 @@ export function PlayerPage({
           onSetRate={(rate) => void setRate(rate)}
           onSelectTrack={(kind, id) => void selectTrack(kind, id)}
           onPickSubtitle={() => void pickSubtitle()}
+          serverSubtitles={serverSubtitles.view}
+          onSelectServerSubtitle={(matchId) => void serverSubtitles.load(matchId)}
+          onRetryServerSubtitles={() => void serverSubtitles.retry()}
           onSetVolume={(vol, muted) => void setVolume(vol, muted)}
           onUpdateSubtitleStyle={(style) => void updateSubtitleStyle(style)}
         />

@@ -221,6 +221,7 @@ fn failed_reconnect_can_be_retried() {
                 &[
                     ("auth.session.login", AdapterKind::Fake),
                     ("media.stream.resolve", AdapterKind::Fake),
+                    ("media.stream.refresh", AdapterKind::Fake),
                 ],
             )
             .unwrap(),

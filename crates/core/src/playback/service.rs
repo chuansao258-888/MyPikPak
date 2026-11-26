@@ -10,13 +10,18 @@ use mypikpak_domain::{
 
 use super::{
     DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink, MediaContent,
-    MediaSessionController, MediaStart, OpenedPlayback, PlaybackRemote, SubtitlePicker,
+    MediaSessionController, MediaStart, OpenedPlayback, PlaybackRemote, ServerSubtitleFetcher,
+    SubtitlePicker,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
 };
 use crate::{capability::CapabilityService, session::SessionService};
 
 pub const STREAM_RESOLVE_OPERATION: &str = "media.stream.resolve";
+/// Gates the user-requested stream refresh. Grants issued as part of open,
+/// step and variant switch belong to `media.stream.resolve`.
+pub const STREAM_REFRESH_OPERATION: &str = "media.stream.refresh";
+pub const SUBTITLE_FETCH_OPERATION: &str = "media.subtitle.fetch";
 
 /// M8-R51: the media controller serves video and audio only; image sessions
 /// never start, drive, or release a controller.
@@ -43,6 +48,7 @@ pub struct PlaybackService {
     pub(super) media_content: Option<Arc<dyn MediaContent>>,
     pub(super) subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
     pub(super) external_launcher: Option<Arc<dyn ExternalLauncher>>,
+    pub(super) subtitle_fetcher: Option<Arc<dyn ServerSubtitleFetcher>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
     pub(super) next_playback_id: AtomicU64,
@@ -74,6 +80,7 @@ impl PlaybackService {
             media_content: None,
             subtitle_picker: None,
             external_launcher: None,
+            subtitle_fetcher: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
             next_playback_id: AtomicU64::new(1),
@@ -89,6 +96,11 @@ impl PlaybackService {
 
     pub fn with_subtitle_picker(mut self, subtitle_picker: Arc<dyn SubtitlePicker>) -> Self {
         self.subtitle_picker = Some(subtitle_picker);
+        self
+    }
+
+    pub fn with_subtitle_fetcher(mut self, fetcher: Arc<dyn ServerSubtitleFetcher>) -> Self {
+        self.subtitle_fetcher = Some(fetcher);
         self
     }
 

@@ -16,7 +16,9 @@ use super::{
     playback::PlaybackAssembly,
     setup::HostServices,
     state::AppState,
+    subtitle_link::ContentLinkReader,
 };
+use crate::platform::server_subtitle::DownloadingSubtitleFetcher;
 
 #[derive(Clone)]
 pub struct PikPakPorts {
@@ -87,6 +89,9 @@ pub fn build_pikpak_state_with_catalog(
     let cloud = Arc::new(PikPakCloud::new(ports.api.clone()));
     let archive = Arc::new(PikPakArchive::new(ports.api.clone()));
     let account = Arc::new(PikPakAccount::new(ports.api.clone()));
+    let subtitle_fetcher = Arc::new(DownloadingSubtitleFetcher::new(Arc::new(
+        ContentLinkReader(ports.content.clone()),
+    )));
     let media_content = Arc::new(PikPakMediaContent::new(ports.api.clone(), ports.content));
     let playback = Arc::new(PikPakPlayback::new(ports.api, token_source.clone()));
 
@@ -127,6 +132,7 @@ pub fn build_pikpak_state_with_catalog(
             host_sink: None,
             viewer_windows: host.viewer_windows,
             subtitle_picker: host.subtitle_picker,
+            subtitle_fetcher: Some(subtitle_fetcher),
             external_launcher: None,
             grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
             allow_file_in_debug: false,

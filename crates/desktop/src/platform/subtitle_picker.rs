@@ -18,6 +18,12 @@ pub fn read_limited_subtitle_file(path: &Path) -> Result<PickedSubtitle, DomainE
         .filter(|name| !name.trim().is_empty())
         .ok_or(DomainError::SubtitleUnavailable)?
         .to_owned();
+    let bytes = read_limited_bytes(path)?;
+    Ok(PickedSubtitle { file_name, bytes })
+}
+
+/// The bounded read shared by picked and downloaded subtitle files.
+pub(crate) fn read_limited_bytes(path: &Path) -> Result<Vec<u8>, DomainError> {
     let file = File::open(path).map_err(|_| DomainError::SubtitleUnavailable)?;
     let mut bytes = Vec::new();
     file.take((SUBTITLE_MAX_BYTES as u64) + 1)
@@ -26,7 +32,7 @@ pub fn read_limited_subtitle_file(path: &Path) -> Result<PickedSubtitle, DomainE
     if bytes.is_empty() || bytes.len() > SUBTITLE_MAX_BYTES {
         return Err(DomainError::SubtitleUnavailable);
     }
-    Ok(PickedSubtitle { file_name, bytes })
+    Ok(bytes)
 }
 
 #[cfg(windows)]

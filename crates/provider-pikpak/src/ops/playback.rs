@@ -10,13 +10,16 @@ use mypikpak_core::{
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     error::DomainError,
-    playback::{MediaCategory, MediaEntryRef, StreamGrant},
+    playback::{MediaCategory, MediaEntryRef, ServerSubtitleMatch, StreamGrant},
 };
 
 use crate::{
-    ops::client::{Client, filters, request},
+    ops::{
+        client::{Client, filters, request},
+        subtitle,
+    },
     transport::{ApiTransport, Sleeper, TokioSleeper},
-    wire::{FileWire, decode_entry, decode_file, decode_media},
+    wire::{FileWire, decode_entry, decode_file, decode_media, links},
 };
 
 pub const GRANT_MAP_CAP: usize = 1_024;
@@ -171,6 +174,26 @@ impl<T: ApiTransport, S: Sleeper> PlaybackRemote for PikPakPlayback<T, S> {
         variant_id: &'a str,
     ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
         Box::pin(async move { self.refresh_inner(account, entry, variant_id).await })
+    }
+    fn content_id<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<String, DomainError>> {
+        Box::pin(async move {
+            let value = self.fetch(entry, None).await?;
+            // A file without a content hash has nothing to match against.
+            links::content_id(&value).ok_or(DomainError::SubtitleUnavailable)
+        })
+    }
+    fn server_subtitles<'a>(
+        &'a self,
+        _account: &'a str,
+        gcid: &'a str,
+        name: &'a str,
+        duration_ms: u64,
+    ) -> PinFuture<'a, Result<Vec<ServerSubtitleMatch>, DomainError>> {
+        Box::pin(subtitle::query(&self.client, gcid, name, duration_ms))
     }
 }
 

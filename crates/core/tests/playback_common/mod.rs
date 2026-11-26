@@ -6,6 +6,7 @@ mod m8b_ports;
 mod ports;
 mod session;
 mod store;
+mod subtitle_port;
 
 #[allow(unused_imports)]
 pub use clock::FakeClock;
@@ -19,3 +20,5 @@ pub use ports::{FilmMode, Latch, TestPorts};
 pub use session::Identity;
 #[allow(unused_imports)]
 pub use store::{MemoryStore, entry, resumable_row};
+#[allow(unused_imports)]
+pub use subtitle_port::{SubtitleRecorder, server_match};

@@ -7,7 +7,8 @@ use std::{
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     playback::{
-        HistoryService, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION,
+        HistoryService, OpenedPlayback, PlaybackService, STREAM_REFRESH_OPERATION,
+        STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
         ports::{
             DefaultAppOpener, FilmSource, HostActionSink, MediaDescriptor, MediaSessionController,
             PlayHistoryStore, PlaybackClock, PlaybackRemote,
@@ -71,22 +72,30 @@ pub struct Harness {
 
 impl Harness {
     pub async fn new() -> Self {
-        Self::with_media(true, false).await
+        Self::with_media(true, false, &[]).await
     }
 
     pub async fn with_m8b_aux() -> Self {
-        Self::with_media(true, true).await
+        Self::with_media(true, true, &[]).await
     }
 
     pub async fn without_media_capability() -> Self {
-        Self::with_media(false, false).await
+        Self::with_media(false, false, &[]).await
     }
 
-    async fn with_media(media_capability: bool, attach_m8b_aux: bool) -> Self {
+    /// Media capability on, except for the listed operation ids.
+    pub async fn omitting(operations: &[&str]) -> Self {
+        Self::with_media(true, true, operations).await
+    }
+
+    async fn with_media(media_capability: bool, attach_m8b_aux: bool, omitted: &[&str]) -> Self {
         let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
         if media_capability {
             wiring.push((STREAM_RESOLVE_OPERATION, AdapterKind::Fake));
+            wiring.push((STREAM_REFRESH_OPERATION, AdapterKind::Fake));
+            wiring.push((SUBTITLE_FETCH_OPERATION, AdapterKind::Fake));
         }
+        wiring.retain(|(operation, _)| !omitted.contains(operation));
         let capabilities = Arc::new(
             CapabilityService::new(
                 include_str!("../../../../specs/providers/pikpak/catalog.json"),
@@ -126,7 +135,9 @@ impl Harness {
                 .with_subtitle_picker(
                     Arc::clone(&aux) as Arc<dyn mypikpak_core::playback::SubtitlePicker>
                 )
-                .with_external_launcher(aux as Arc<dyn mypikpak_core::playback::ExternalLauncher>);
+                .with_external_launcher(aux as Arc<dyn mypikpak_core::playback::ExternalLauncher>)
+                .with_subtitle_fetcher(Arc::clone(&ports.subtitles)
+                    as Arc<dyn mypikpak_core::playback::ServerSubtitleFetcher>);
         }
         let service = Arc::new(service);
         Self {

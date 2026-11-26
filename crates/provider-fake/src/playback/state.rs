@@ -24,6 +24,9 @@ pub struct PlaybackCounters {
     pub pick_subtitle: AtomicUsize,
     pub list_external: AtomicUsize,
     pub launch_external: AtomicUsize,
+    pub content_id: AtomicUsize,
+    pub server_subtitles: AtomicUsize,
+    pub fetch_subtitle: AtomicUsize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +52,9 @@ pub struct Counts {
     pub pick_subtitle: usize,
     pub list_external: usize,
     pub launch_external: usize,
+    pub content_id: usize,
+    pub server_subtitles: usize,
+    pub fetch_subtitle: usize,
 }
 
 impl PlaybackCounters {
@@ -75,6 +81,9 @@ impl PlaybackCounters {
             pick_subtitle: self.pick_subtitle.load(Ordering::Relaxed),
             list_external: self.list_external.load(Ordering::Relaxed),
             launch_external: self.launch_external.load(Ordering::Relaxed),
+            content_id: self.content_id.load(Ordering::Relaxed),
+            server_subtitles: self.server_subtitles.load(Ordering::Relaxed),
+            fetch_subtitle: self.fetch_subtitle.load(Ordering::Relaxed),
         }
     }
 }

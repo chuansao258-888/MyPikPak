@@ -8,6 +8,7 @@ pub mod play_history;
 pub mod playback;
 pub mod player;
 pub mod search;
+pub mod server_subtitle;
 pub mod session;
 pub mod settings;
 pub mod share;
@@ -69,6 +70,9 @@ pub use player::{
 pub use search::{
     SearchCoverageDto, SearchHistoryRemoveInputDto, SearchHitDto, SearchIndexStatusDto,
     SearchKeywordsDto, SearchPageDto, SearchQueryInputDto, SearchSessionInputDto,
+};
+pub use server_subtitle::{
+    PlaybackLoadServerSubtitleInputDto, PlaybackServerSubtitlesResultDto, ServerSubtitleDto,
 };
 pub use session::{
     LoginAttemptEvent, LoginResultDto, LogoutFailureDto, SessionCancelInput, SessionEventDto,

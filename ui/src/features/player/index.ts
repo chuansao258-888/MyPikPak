@@ -14,6 +14,7 @@ export type {
   PlayerPort,
   PlayerSettingsTab,
   PlayerState,
+  ServerSubtitle,
   SubtitleStyle,
   TrackKind,
   VariantLabel,

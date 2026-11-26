@@ -15,6 +15,7 @@ pub mod operation_map;
 pub mod playback;
 pub mod share;
 pub mod share_external;
+mod subtitle;
 pub mod task_wait;
 pub mod trash;
 pub mod upload;

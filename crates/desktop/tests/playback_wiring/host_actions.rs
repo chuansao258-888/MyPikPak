@@ -192,6 +192,7 @@ fn host_actions_follow_capabilities() {
                     host_sink: None,
                     viewer_windows: Some(viewer_windows),
                     subtitle_picker: None,
+                    subtitle_fetcher: None,
                     external_launcher: None,
                     grant_resolver: None,
                     allow_file_in_debug: false,
