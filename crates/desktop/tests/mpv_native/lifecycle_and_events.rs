@@ -18,6 +18,7 @@ use mypikpak_domain::playback::{
 use tokio::sync::mpsc;
 
 use super::fake_ffi::{FakeMpvApi, QueuedEvent};
+use super::waiting::{lock_ok, wait_until};
 
 struct StaticResolver;
 impl GrantResolver for StaticResolver {
@@ -98,7 +99,7 @@ fn release_is_exactly_once_and_joins_the_thread() {
 fn terminate_is_never_called_inside_the_event_wait() {
     let api = Arc::new(FakeMpvApi::default());
     let player = Player::new(api.clone(), &fixed_options(false), 0x3333, Arc::new(|_| {})).unwrap();
-    std::thread::sleep(Duration::from_millis(20));
+    wait_until("event thread entered wait_event", || player.in_wait_event());
     player.close().unwrap();
     assert!(!api.terminate_while_waiting.load(Ordering::SeqCst));
     assert!(!player.in_wait_event());
@@ -115,8 +116,10 @@ fn async_arguments_live_until_the_reply() {
     let handle = std::thread::spawn(move || {
         p2.command_async(&["seek", "5.000", "absolute+exact"], Duration::from_secs(2))
     });
-    std::thread::sleep(Duration::from_millis(30));
-    let ud = api.handle(0).lock().unwrap().async_commands[0].0;
+    wait_until("async command submitted", || {
+        api.snapshot(0, |g| !g.async_commands.is_empty())
+    });
+    let ud = api.snapshot(0, |g| g.async_commands[0].0);
     api.push_event(
         0,
         QueuedEvent::CommandReply {
@@ -126,7 +129,7 @@ fn async_arguments_live_until_the_reply() {
     );
     handle.join().unwrap().unwrap();
     assert_eq!(
-        api.captured_async_args.lock().unwrap()[0],
+        lock_ok(&api.captured_async_args)[0],
         vec!["seek", "5.000", "absolute+exact"]
     );
     player.close().unwrap();

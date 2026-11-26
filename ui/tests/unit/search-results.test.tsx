@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   SearchResultsPage,
   createSearchState,
@@ -219,5 +220,134 @@ describe("search results page (M7-AC-06)", () => {
     const card = await screen.findByText("相册文件夹");
     fireEvent.doubleClick(card);
     await waitFor(() => expect(onOpenFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "f1" })));
+  });
+
+  it("opens image, video, and audio via onOpenMedia while routing folders and documents unchanged", async () => {
+    const originalWidth = window.innerWidth;
+    window.innerWidth = 1440;
+    onTestFinished(() => { window.innerWidth = originalWidth; });
+    const user = userEvent.setup();
+    const onOpenMedia = vi.fn();
+    const onOpenFolder = vi.fn();
+    const getEntry = vi.fn(async ({ entryId }: { entryId: string }) => ({
+      id: entryId,
+      name: entryId === "d1" ? "拍摄清单.pdf" : "海边日记.mp4",
+      kind: "file" as const,
+      category: entryId === "d1" ? ("doc" as const) : ("video" as const),
+      sizeBytes: 100,
+      modifiedAt: "2026-11-22T10:00:00.000Z",
+      createdAt: null,
+      starred: false,
+      locationPath: [{ id: null, name: "全部文件" }],
+      folderStats: null,
+    }));
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [
+          hit("v1", "海边日记.mp4", { category: "video" }),
+          hit("a1", "海浪环境声.mp3", { category: "audio" }),
+          hit("i1", "海岸日出.jpg", { category: "image" }),
+          hit("d1", "拍摄清单.pdf", { category: "doc" }),
+          hit("f1", "相册文件夹", { kind: "folder", category: "folder", sizeBytes: null, locationLabel: "全部文件" }),
+        ],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+
+    render(
+      <SearchResultsPage
+        sessionId="s1"
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn(), getEntry }}
+        query={{ keyword: "海", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={onOpenFolder}
+        onOpenMedia={onOpenMedia}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    const video = await screen.findByRole("option", { name: /海边日记\.mp4/ });
+    await user.dblClick(video);
+    expect(onOpenMedia).toHaveBeenNthCalledWith(1, { id: "v1", name: "海边日记.mp4", category: "video" });
+
+    const audio = screen.getByRole("option", { name: /海浪环境声\.mp3/ });
+    audio.focus();
+    await user.keyboard("{Enter}");
+    expect(onOpenMedia).toHaveBeenNthCalledWith(2, { id: "a1", name: "海浪环境声.mp3", category: "audio" });
+
+    const image = screen.getByRole("option", { name: /海岸日出\.jpg/ });
+    await user.dblClick(image);
+    expect(onOpenMedia).toHaveBeenNthCalledWith(3, { id: "i1", name: "海岸日出.jpg", category: "image" });
+
+    const folder = screen.getByRole("option", { name: /相册文件夹/ });
+    await user.dblClick(folder);
+    expect(onOpenFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "f1" }));
+    expect(onOpenMedia).toHaveBeenCalledTimes(3);
+
+    const doc = screen.getByRole("option", { name: /拍摄清单\.pdf/ });
+    await user.dblClick(doc);
+    await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "d1", expectedSessionId: "s1" }));
+    expect(onOpenMedia).toHaveBeenCalledTimes(3);
+    await user.click(await screen.findByRole("button", { name: "关闭详细信息" }));
+
+    // Media details remain reachable through the existing selection details action.
+    await user.click(video);
+    const detailsBtn = await screen.findByRole("button", { name: "详细信息" });
+    await user.click(detailsBtn);
+    await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "v1", expectedSessionId: "s1" }));
+    expect(onOpenMedia).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps opening details on double click when onOpenMedia is absent", async () => {
+    const user = userEvent.setup();
+    const getEntry = vi.fn(async () => ({
+      id: "v1",
+      name: "海边日记.mp4",
+      kind: "file" as const,
+      category: "video" as const,
+      sizeBytes: 100,
+      modifiedAt: "2026-11-22T10:00:00.000Z",
+      createdAt: null,
+      starred: false,
+      locationPath: [{ id: null, name: "全部文件" }],
+      folderStats: null,
+    }));
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [hit("v1", "海边日记.mp4", { category: "video" })],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+
+    render(
+      <SearchResultsPage
+        sessionId="s1"
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn(), getEntry }}
+        query={{ keyword: "海边", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    const video = await screen.findByRole("option", { name: /海边日记\.mp4/ });
+    await user.dblClick(video);
+    await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "v1", expectedSessionId: "s1" }));
   });
 });

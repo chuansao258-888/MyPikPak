@@ -271,6 +271,7 @@ export function App({
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
           filesNav.handleOpenExtractFolder(folderId);
         }}
+        onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false) : undefined}
         onDownload={transfers.handleDownload}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}

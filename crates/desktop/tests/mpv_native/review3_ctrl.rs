@@ -23,6 +23,7 @@ use mypikpak_provider_fake::auth::{Account, FakeAuth};
 use tokio::sync::{Notify, mpsc};
 
 use super::fake_ffi::{FakeMpvApi, QueuedEvent};
+use super::waiting::wait_until_async;
 
 struct StaticResolver;
 impl GrantResolver for StaticResolver {
@@ -60,6 +61,7 @@ fn make_start(grant: &str, paused: bool) -> MediaStart {
 struct FakePauseClock {
     now: AtomicI64,
     wake: Notify,
+    armed: AtomicUsize,
 }
 
 impl FakePauseClock {
@@ -67,11 +69,16 @@ impl FakePauseClock {
         Self {
             now: AtomicI64::new(1_000_000),
             wake: Notify::new(),
+            armed: AtomicUsize::new(0),
         }
     }
     fn advance(&self, ms: i64) {
         self.now.fetch_add(ms, Ordering::SeqCst);
         self.wake.notify_waiters();
+    }
+    /// Number of created (target already captured) 10-minute sleep futures.
+    fn armed(&self) -> usize {
+        self.armed.load(Ordering::SeqCst)
     }
 }
 
@@ -84,6 +91,7 @@ impl PlaybackClock for FakePauseClock {
 impl PauseClock for FakePauseClock {
     fn sleep(&self, dur: Duration) -> PinFuture<'_, ()> {
         let target = self.now.load(Ordering::SeqCst) + dur.as_millis() as i64;
+        self.armed.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
             while self.now.load(Ordering::SeqCst) < target {
                 self.wake.notified().await;
@@ -269,7 +277,13 @@ fn failed_reconnect_can_be_retried() {
                 error: -13,
             },
         );
-        tokio::time::sleep(Duration::from_millis(60)).await;
+        // The automatic reconnect attempt calls `initialize` a second time
+        // and fails; wait for exactly that before retrying manually, instead
+        // of guessing a fixed sleep.
+        wait_until_async("automatic reconnect attempted (init call 2)", || {
+            api.init_calls.load(Ordering::SeqCst) >= 2
+        })
+        .await;
         // First reconnect failed; manual refresh retries with the same generation+1 key and succeeds.
         let ok = svc.refresh_stream(&op.key, &sid).await.unwrap();
         svc.close(&ok.key, &sid).await.unwrap();
@@ -354,15 +368,12 @@ fn silence_stops_after_ended() {
                 val: true,
             },
         );
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        wait_until_async("ended pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let props = api.handle(0).lock().unwrap().options_set.clone();
-        assert!(
-            props
-                .iter()
-                .any(|(k, v)| k == "audio-stream-silence" && v == "no")
-        );
+        wait_until_async("silence stopped after ten minutes ended", || {
+            api.prop_set_seen(0, "audio-stream-silence", "no")
+        })
+        .await;
         ctrl.release_once(&key).await.unwrap();
     });
 }
@@ -387,18 +398,16 @@ fn silence_stops_after_variant_switch_while_paused() {
         );
         let key = make_key("pb-sw", 1);
         ctrl.start(&key, make_start("g1", true)).await.unwrap();
+        wait_until_async("first pause timer armed", || clock.armed() >= 1).await;
         ctrl.switch_variant(&key, make_start("g2", true))
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_until_async("re-armed pause timer", || clock.armed() >= 2).await;
         clock.advance(10 * 60 * 1000 + 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let props = api.handle(1).lock().unwrap().options_set.clone();
-        assert!(
-            props
-                .iter()
-                .any(|(k, v)| k == "audio-stream-silence" && v == "no")
-        );
+        wait_until_async("silence stopped on the swapped-in handle", || {
+            api.prop_set_seen(1, "audio-stream-silence", "no")
+        })
+        .await;
         ctrl.release_once(&key).await.unwrap();
     });
 }
@@ -418,14 +427,20 @@ fn only_one_timer_per_slot() {
             Arc::new(StaticResolver),
             Arc::new(|_| Some(0x907)),
             false,
-            clock,
+            clock.clone(),
             tx,
         );
         let key = make_key("pb-one", 1);
         ctrl.start(&key, make_start("g1", true)).await.unwrap();
         ctrl.pause(&key).await.unwrap();
         ctrl.pause(&key).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_until_async("pause timer armed", || {
+            ctrl.active_timer_count() >= 1 && clock.armed() >= 1
+        })
+        .await;
+        // Settle sleep proving a negative: a second timer for the same slot
+        // must NOT appear even after the duplicate pauses had time to act.
+        tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(ctrl.active_timer_count(), 1);
         ctrl.release_once(&key).await.unwrap();
     });

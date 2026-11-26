@@ -17,6 +17,7 @@ interface SearchShellProps {
   canDownload: boolean;
   onNavigate: (page: "files" | "search" | "external") => void;
   onOpenFolder: (folderId: string | null) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   now?: () => Date;
@@ -39,6 +40,7 @@ export function SearchShell({
   canDownload,
   onNavigate,
   onOpenFolder,
+  onOpenMedia,
   onDownload,
   onSessionChanged,
   now,
@@ -90,6 +92,7 @@ export function SearchShell({
         onCancelRebuild={workspace.runSearchCancelRebuild}
         onFilterChange={workspace.changeSearchFilter}
         onOpenFolder={workspace.openSearchFolder}
+        onOpenMedia={onOpenMedia}
         onDownload={canDownload ? onDownload : undefined}
         viewMode={workspace.searchViewMode}
         onChannelViewMode={workspace.setSearchViewMode}
