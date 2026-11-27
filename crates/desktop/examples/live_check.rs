@@ -30,12 +30,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "live_check/archive.rs"]
 mod archive;
+#[path = "live_check/copy.rs"]
+mod copy;
+#[path = "live_check/p03_diag.rs"]
+mod p03_diag;
 #[path = "live_check/purge.rs"]
 mod purge;
 #[path = "live_check/tar.rs"]
 mod tar;
 #[path = "live_check/upload.rs"]
 mod upload;
+#[path = "live_check/verify_p03.rs"]
+mod verify_p03;
 
 enum LiveMode {
     Legacy,
@@ -43,6 +49,9 @@ enum LiveMode {
     Archive(Vec<u8>),
     Purge,
     Tar,
+    Copy,
+    P03,
+    P03Diag,
 }
 
 fn data_dir() -> PathBuf {
@@ -61,33 +70,43 @@ fn main() -> std::process::ExitCode {
         println!("live check skipped (set MYPIKPAK_LIVE=1)");
         return std::process::ExitCode::SUCCESS;
     }
-    let upload_only = env::var("MYPIKPAK_LIVE_UPLOAD").as_deref() == Ok("1");
-    let archive_only = env::var("MYPIKPAK_LIVE_ARCHIVE").as_deref() == Ok("1");
-    let purge_only = env::var("MYPIKPAK_LIVE_PURGE").as_deref() == Ok("1");
-    let tar_only = env::var("MYPIKPAK_LIVE_TAR").as_deref() == Ok("1");
-    if [upload_only, archive_only, purge_only, tar_only]
-        .into_iter()
-        .filter(|enabled| *enabled)
-        .count()
-        > 1
-    {
+    let count_enabled = [
+        "MYPIKPAK_LIVE_UPLOAD",
+        "MYPIKPAK_LIVE_ARCHIVE",
+        "MYPIKPAK_LIVE_PURGE",
+        "MYPIKPAK_LIVE_TAR",
+        "MYPIKPAK_LIVE_COPY",
+        "MYPIKPAK_LIVE_P03",
+        "MYPIKPAK_LIVE_P03D",
+    ]
+    .into_iter()
+    .filter(|k| env::var(k).as_deref() == Ok("1"))
+    .count();
+    if count_enabled > 1 {
         verdict(
             "bootstrap",
-            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE/TAR)",
+            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE/TAR/COPY/P03/P03D)",
         );
         return std::process::ExitCode::FAILURE;
     }
-    let mode = if tar_only {
+    let is_set = |k: &str| env::var(k).as_deref() == Ok("1");
+    let mode = if is_set("MYPIKPAK_LIVE_TAR") {
         LiveMode::Tar
-    } else if purge_only {
+    } else if is_set("MYPIKPAK_LIVE_P03D") {
+        LiveMode::P03Diag
+    } else if is_set("MYPIKPAK_LIVE_P03") {
+        LiveMode::P03
+    } else if is_set("MYPIKPAK_LIVE_COPY") {
+        LiveMode::Copy
+    } else if is_set("MYPIKPAK_LIVE_PURGE") {
         LiveMode::Purge
-    } else if upload_only {
+    } else if is_set("MYPIKPAK_LIVE_UPLOAD") {
         LiveMode::Upload
-    } else if archive_only {
-        match archive::prepare_zip_input() {
-            Some(bytes) => LiveMode::Archive(bytes),
-            None => return std::process::ExitCode::FAILURE,
-        }
+    } else if is_set("MYPIKPAK_LIVE_ARCHIVE") {
+        let Some(bytes) = archive::prepare_zip_input() else {
+            return std::process::ExitCode::FAILURE;
+        };
+        LiveMode::Archive(bytes)
     } else {
         LiveMode::Legacy
     };
@@ -175,27 +194,30 @@ async fn run(mode: LiveMode) -> bool {
         LiveMode::Upload => {
             return upload::run_upload_check(&scope, &drive, Arc::clone(&transport)).await;
         }
-        LiveMode::Archive(zip_bytes) => {
-            return archive::run_archive_check(&scope, &drive, Arc::clone(&transport), zip_bytes)
-                .await;
+        LiveMode::Archive(zip) => {
+            return archive::run_archive_check(&scope, &drive, Arc::clone(&transport), zip).await;
         }
         LiveMode::Purge => return purge::run_purge_check(&scope, &drive).await,
         LiveMode::Tar => return tar::run_tar_check(&scope, &drive, Arc::clone(&transport)).await,
+        LiveMode::Copy => {
+            return copy::run_copy_check(&scope, &drive, Arc::clone(&transport)).await;
+        }
+        LiveMode::P03 => {
+            return verify_p03::run_p03_check(&scope, &drive, Arc::clone(&transport)).await;
+        }
+        LiveMode::P03Diag => {
+            return p03_diag::run_p03_diag(&scope, &drive, Arc::clone(&transport)).await;
+        }
         LiveMode::Legacy => {}
     }
     let cloud = PikPakCloud::new(transport.clone());
 
-    match drive
-        .list_trash(
-            &scope,
-            &TrashListQuery {
-                cursor: None,
-                filter_category: FilterCategory::All,
-                sort_direction: Default::default(),
-            },
-        )
-        .await
-    {
+    let trash_q = TrashListQuery {
+        cursor: None,
+        filter_category: FilterCategory::All,
+        sort_direction: Default::default(),
+    };
+    match drive.list_trash(&scope, &trash_q).await {
         Ok(page) => {
             verdict(
                 "trash.list",
@@ -207,18 +229,16 @@ async fn run(mode: LiveMode) -> bool {
             );
             // C1 read-only confirm: is a trashed entry fetchable via DRV-04?
             if let Some(entry) = page.items.first() {
-                let resp = transport
-                    .send(ApiRequest {
-                        method: "GET".into(),
-                        host: ApiHost::Drive,
-                        path: "/drive/v1/files".into(),
-                        segments: vec![entry.id.0.clone()],
-                        query: vec![],
-                        headers: vec![],
-                        body: None,
-                    })
-                    .await;
-                match resp {
+                let req = ApiRequest {
+                    method: "GET".into(),
+                    host: ApiHost::Drive,
+                    path: "/drive/v1/files".into(),
+                    segments: vec![entry.id.0.clone()],
+                    query: vec![],
+                    headers: vec![],
+                    body: None,
+                };
+                match transport.send(req).await {
                     Ok(r) => {
                         let (kept, _) = error_text(&r.body);
                         verdict(
@@ -233,7 +253,7 @@ async fn run(mode: LiveMode) -> bool {
         Err(error) => verdict("trash.list", &format!("FAIL ({error:?})")),
     }
 
-    let mut share_id = None;
+    let (mut share_id, mut task_id) = (None, None);
     match drive
         .list(
             &scope,
@@ -258,7 +278,6 @@ async fn run(mode: LiveMode) -> bool {
         }
         Err(error) => verdict("share.list", &format!("FAIL ({error:?})")),
     }
-
     match share_id {
         Some(id) => match drive.get(&scope, &id).await {
             Ok(_) => verdict("share.get", "PASS"),
@@ -266,8 +285,6 @@ async fn run(mode: LiveMode) -> bool {
         },
         None => verdict("share.get", "EMPTY (no share to sample)"),
     }
-
-    let mut task_id = None;
     match cloud
         .list_tasks(
             &scope,
@@ -291,7 +308,6 @@ async fn run(mode: LiveMode) -> bool {
         }
         Err(error) => verdict("cloud.task.list", &format!("FAIL ({error:?})")),
     }
-
     match task_id {
         Some(id) => match cloud.get_task(&scope, &id).await {
             Ok(_) => verdict("cloud.task.status", "PASS"),
@@ -319,12 +335,10 @@ async fn run(mode: LiveMode) -> bool {
         .list_directory(
             &scope,
             &DriveListQuery {
-                parent_id: None,
                 sort_field: SortField::Name,
                 sort_direction: SortDirection::Asc,
                 folders_first: false,
-                filter_category: FilterCategory::All,
-                cursor: None,
+                ..Default::default()
             },
         )
         .await
@@ -533,17 +547,7 @@ async fn run(mode: LiveMode) -> bool {
             ),
             Err(error) => verdict("trash.entry.remove", &format!("FAIL ({error:?})")),
         }
-        match drive
-            .list_trash(
-                &scope,
-                &TrashListQuery {
-                    cursor: None,
-                    filter_category: FilterCategory::All,
-                    sort_direction: Default::default(),
-                },
-            )
-            .await
-        {
+        match drive.list_trash(&scope, &trash_q).await {
             Ok(page) => verdict(
                 "trash.list.after-remove",
                 &format!(
