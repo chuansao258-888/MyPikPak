@@ -11,6 +11,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .commands(collect_commands![
             crate::commands::capability::capability_get::<tauri::Wry>,
             crate::commands::drive::drive_list::<tauri::Wry>,
+            crate::commands::drive::drive_thumbnail_handles::<tauri::Wry>,
+            crate::commands::drive::drive_cancel_thumbnails::<tauri::Wry>,
             crate::commands::drive::drive_force_sync::<tauri::Wry>,
             crate::commands::drive::drive_list_facet::<tauri::Wry>,
             crate::commands::drive::drive_get::<tauri::Wry>,

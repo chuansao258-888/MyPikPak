@@ -3,6 +3,8 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "capability_get",
             "drive_list",
+            "drive_thumbnail_handles",
+            "drive_cancel_thumbnails",
             "drive_get",
             "drive_create_folder",
             "drive_rename",

@@ -112,6 +112,14 @@ export interface DrivePort {
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;
+  requestThumbnailHandles?(input: {
+    expectedSessionId: string;
+    entries: { entryId: string; modifiedAt?: string | null }[];
+  }): Promise<{ entryId: string; url: string }[]>;
+  cancelThumbnails?(input: {
+    expectedSessionId: string;
+    entryIds: string[];
+  }): Promise<void>;
   createFolder?(input: DriveCreateFolderInput): Promise<FolderCreateOutcome>;
   renameEntry?(input: DriveRenameInput): Promise<RenameOutcome>;
   setStarred?(input: DriveSetStarredInput): Promise<BatchItemResult[]>;

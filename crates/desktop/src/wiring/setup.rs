@@ -53,6 +53,7 @@ pub struct HostServices {
     pub history_store: Option<Arc<dyn PlayHistoryStore>>,
     pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn mypikpak_core::playback::SubtitlePicker>>,
+    pub data_dir: Option<PathBuf>,
 }
 
 pub(super) type PersistedStores = (
@@ -161,6 +162,7 @@ pub fn production_host_services<R: Runtime>(
                 handle.clone(),
             ))),
             subtitle_picker: Some(subtitle_picker),
+            data_dir: Some(data_dir.to_path_buf()),
         }
     }
     #[cfg(not(windows))]
@@ -196,6 +198,7 @@ pub fn production_host_services<R: Runtime>(
                 handle.clone(),
             ))),
             subtitle_picker: None,
+            data_dir: Some(data_dir.to_path_buf()),
         }
     }
 }
@@ -248,6 +251,8 @@ pub fn production_state<R: Runtime>(
                     host.history_store,
                     host.viewer_windows,
                 ),
+                thumbnail_remote: None,
+                thumbnail_data_dir: host.data_dir,
             },
         )
     }

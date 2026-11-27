@@ -7,6 +7,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
+	driveCancelThumbnails: (input: DriveCancelThumbnailsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_cancel_thumbnails", { input }, options),
 	driveForceSync: (input: DriveForceSyncInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_force_sync", { input }, options),
 	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
 	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
@@ -703,6 +705,11 @@ export type DriveBatchResultDto_Serialize = {
 	targetLabel: string,
 };
 
+export type DriveCancelThumbnailsInputDto = {
+	expectedSessionId: string,
+	entryIds: string[],
+};
+
 export type DriveCreateFolderInputDto = DriveCreateFolderInputDto_Serialize | DriveCreateFolderInputDto_Deserialize;
 
 export type DriveCreateFolderInputDto_Deserialize = {
@@ -743,6 +750,7 @@ export type DriveEntryDto_Deserialize = {
 	sizeBytes?: number | null,
 	modifiedAt?: string | null,
 	starred: boolean,
+	previewChildren?: DrivePreviewChildDto_Deserialize[],
 };
 
 export type DriveEntryDto_Serialize = {
@@ -753,6 +761,7 @@ export type DriveEntryDto_Serialize = {
 	sizeBytes: number | null,
 	modifiedAt: string | null,
 	starred: boolean,
+	previewChildren?: DrivePreviewChildDto_Serialize[],
 };
 
 /**  Read-only continuous-browse facets (M7-D02); share all file views and gates. */
@@ -847,6 +856,20 @@ export type DrivePageDto_Serialize = {
 	nextCursor: string | null,
 };
 
+export type DrivePreviewChildDto = DrivePreviewChildDto_Serialize | DrivePreviewChildDto_Deserialize;
+
+export type DrivePreviewChildDto_Deserialize = {
+	id: string,
+	category: EntryCategory,
+	modifiedAt?: string | null,
+};
+
+export type DrivePreviewChildDto_Serialize = {
+	id: string,
+	category: EntryCategory,
+	modifiedAt: string | null,
+};
+
 export type DriveRenameInputDto = {
 	entryId: string,
 	newName: string,
@@ -859,6 +882,35 @@ export type DriveSetStarredInputDto = {
 	starred: boolean,
 	expectedSessionId: string,
 	requestId: string,
+};
+
+export type DriveThumbnailHandleDto = {
+	entryId: string,
+	url: string,
+};
+
+export type DriveThumbnailHandlesInputDto = DriveThumbnailHandlesInputDto_Serialize | DriveThumbnailHandlesInputDto_Deserialize;
+
+export type DriveThumbnailHandlesInputDto_Deserialize = {
+	expectedSessionId: string,
+	entries: DriveThumbnailRequestItemDto_Deserialize[],
+};
+
+export type DriveThumbnailHandlesInputDto_Serialize = {
+	expectedSessionId: string,
+	entries: DriveThumbnailRequestItemDto_Serialize[],
+};
+
+export type DriveThumbnailRequestItemDto = DriveThumbnailRequestItemDto_Serialize | DriveThumbnailRequestItemDto_Deserialize;
+
+export type DriveThumbnailRequestItemDto_Deserialize = {
+	entryId: string,
+	modifiedAt?: string | null,
+};
+
+export type DriveThumbnailRequestItemDto_Serialize = {
+	entryId: string,
+	modifiedAt: string | null,
 };
 
 export type EnqueueResultDto = EnqueueResultDto_Serialize | EnqueueResultDto_Deserialize;

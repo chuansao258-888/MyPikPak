@@ -28,6 +28,16 @@ pub trait ThumbnailContentRemote: Send + Sync {
         account: &'a AccountScope,
         entry_id: &'a EntryId,
     ) -> DriveFuture<'a, Vec<u8>>;
+
+    /// Batch-refresh missing or expired thumbnail links (e.g. via DRV-05
+    /// `files:batchGet`) before concurrent CDN byte fetches.
+    fn refresh_thumbnail_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 pub trait DriveRemote: Send + Sync {

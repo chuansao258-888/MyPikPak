@@ -1,7 +1,13 @@
-import { memo, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
+
+export interface CollectionPreviewChild {
+  id: string;
+  category: EntryCategory;
+  modifiedAt?: string | null;
+}
 
 export interface CollectionEntry {
   id: string;
@@ -10,11 +16,14 @@ export interface CollectionEntry {
   category: EntryCategory;
   sizeLabel: string;
   modifiedLabel: string;
+  modifiedAt?: string | null;
   secondaryLabel?: string;
   /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
   starred?: boolean;
   /** M7 search hits only: <mark> segments; text and order are never changed. */
   highlight?: { text: string; matched: boolean }[];
+  thumbnailUrl?: string | null;
+  previewChildren?: readonly CollectionPreviewChild[];
 }
 
 export interface FileCardProps {
@@ -22,6 +31,8 @@ export interface FileCardProps {
   selected: boolean;
   metaText: string;
   starredLabel: string;
+  thumbnailUrl?: string | null;
+  previewUrls?: readonly string[];
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, additive: boolean) => void;
@@ -35,6 +46,8 @@ export const FileCard = memo(function FileCard({
   selected,
   metaText,
   starredLabel,
+  thumbnailUrl,
+  previewUrls,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -43,6 +56,21 @@ export const FileCard = memo(function FileCard({
   itemRef,
 }: FileCardProps) {
   const iconName: IconName = entry.category;
+  const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
+  const [thumbLoaded, setThumbLoaded] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
+  const [loadedPreviewUrls, setLoadedPreviewUrls] = useState<Record<string, true>>({});
+
+  useEffect(() => {
+    setThumbLoaded(false);
+    setThumbFailed(false);
+  }, [resolvedThumbUrl]);
+
+  const activePreviewUrls =
+    entry.kind === "folder" && previewUrls && previewUrls.length > 0
+      ? previewUrls.filter((url) => !failedPreviewUrls[url]).slice(0, 3)
+      : [];
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, event.ctrlKey || event.metaKey);
@@ -82,7 +110,40 @@ export const FileCard = memo(function FileCard({
         <span className="mp-file-card-check" aria-hidden="true">
           <Icon name="check" size={14} />
         </span>
-        <Icon name={iconName} size={24} />
+        {activePreviewUrls.length > 0 ? (
+          <div
+            className={`mp-folder-preview mp-folder-preview--${activePreviewUrls.length}`}
+            data-testid="folder-preview-tiles"
+          >
+            {activePreviewUrls.map((url, idx) => (
+              <img
+                key={`${url}-${idx}`}
+                className={`mp-folder-preview-tile${loadedPreviewUrls[url] ? " is-loaded" : ""}`}
+                src={url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onLoad={() => setLoadedPreviewUrls((prev) => ({ ...prev, [url]: true }))}
+                onError={() => setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }))}
+              />
+            ))}
+          </div>
+        ) : (
+          <>
+            <Icon name={iconName} size={24} />
+            {entry.kind === "file" && resolvedThumbUrl && !thumbFailed ? (
+              <img
+                className={`mp-file-card-thumb-img${thumbLoaded ? " is-loaded" : ""}`}
+                src={resolvedThumbUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onLoad={() => setThumbLoaded(true)}
+                onError={() => setThumbFailed(true)}
+              />
+            ) : null}
+          </>
+        )}
         {entry.starred ? (
           <span className="mp-star-mark" role="img" aria-label={starredLabel}><Icon name="star" size={14} /></span>
         ) : null}

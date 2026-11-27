@@ -1,5 +1,11 @@
 export type DriveCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
 
+export interface DrivePreviewChild {
+  id: string;
+  category: DriveCategory;
+  modifiedAt?: string | null;
+}
+
 export interface DriveEntry {
   id: string;
   name: string;
@@ -8,6 +14,7 @@ export interface DriveEntry {
   sizeBytes: number | null;
   modifiedAt: string | null;
   starred: boolean;
+  previewChildren?: DrivePreviewChild[];
 }
 
 export type MutationOutcome = "succeeded" | "failed" | "unknown";

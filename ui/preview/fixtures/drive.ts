@@ -21,7 +21,19 @@ const compare = <T extends string | number>(left: T | null, right: T | null, des
 export function directoryEntries(account: string, query: DriveListInput, geometry: boolean, records = driveFixtures) {
   const rows = records.filter((record) => record.account === account);
   if (query.parentId !== null && !rows.some(({ entry }) => entry.id === query.parentId && entry.kind === "folder")) return null;
-  const entries = rows.filter((row) => row.parent === query.parentId).map((row) => row.entry);
+  const entries = rows.filter((row) => row.parent === query.parentId).map((row) => {
+    if (row.entry.kind !== "folder") return row.entry;
+    const previewChildren = rows
+      .filter((child) => child.parent === row.entry.id && child.entry.kind === "file"
+        && (child.entry.category === "image" || child.entry.category === "video"))
+      .slice(0, 3)
+      .map((child) => ({
+        id: child.entry.id,
+        category: child.entry.category,
+        modifiedAt: child.entry.modifiedAt,
+      }));
+    return previewChildren.length > 0 ? { ...row.entry, previewChildren } : row.entry;
+  });
   if (geometry && (query.filterCategory ?? "all") === "all" && query.sortField === "modifiedAt"
     && query.sortDirection === "desc" && query.foldersFirst
     && (query.parentId === null || query.parentId === "fixture-folder-travel")) {

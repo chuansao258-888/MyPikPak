@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use super::common::{BatchItemResultDto, required_nullable, safe_integer};
+use mypikpak_core::search::FolderPreviewItem;
 use mypikpak_domain::drive::{
     DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
     DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
@@ -56,15 +59,54 @@ pub struct DriveGetInputDto {
 
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct DrivePreviewChildDto {
+    pub id: String,
+    pub category: EntryCategory,
+    pub modified_at: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveThumbnailRequestItemDto {
+    pub entry_id: String,
+    #[serde(default)]
+    pub modified_at: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveThumbnailHandlesInputDto {
+    pub expected_session_id: String,
+    pub entries: Vec<DriveThumbnailRequestItemDto>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveThumbnailHandleDto {
+    pub entry_id: String,
+    pub url: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveCancelThumbnailsInputDto {
+    pub expected_session_id: String,
+    pub entry_ids: Vec<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct DriveEntryDto {
-    id: String,
+    pub id: String,
     name: String,
-    kind: EntryKind,
+    pub kind: EntryKind,
     category: EntryCategory,
     #[specta(type = Option<Number>)]
     size_bytes: Option<u64>,
     modified_at: Option<String>,
     starred: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview_children: Vec<DrivePreviewChildDto>,
 }
 
 impl TryFrom<DriveEntry> for DriveEntryDto {
@@ -79,6 +121,7 @@ impl TryFrom<DriveEntry> for DriveEntryDto {
             size_bytes: entry.size_bytes.map(safe_integer).transpose()?,
             modified_at: entry.modified_at,
             starred: entry.starred,
+            preview_children: Vec::new(),
         })
     }
 }
@@ -86,8 +129,27 @@ impl TryFrom<DriveEntry> for DriveEntryDto {
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DrivePageDto {
-    items: Vec<DriveEntryDto>,
+    pub items: Vec<DriveEntryDto>,
     next_cursor: Option<String>,
+}
+
+impl DrivePageDto {
+    pub fn apply_folder_previews(&mut self, previews: &HashMap<String, Vec<FolderPreviewItem>>) {
+        for item in &mut self.items {
+            if item.kind == EntryKind::Folder
+                && let Some(children) = previews.get(&item.id)
+            {
+                item.preview_children = children
+                    .iter()
+                    .map(|child| DrivePreviewChildDto {
+                        id: child.entry_id.clone(),
+                        category: child.category,
+                        modified_at: child.modified_at.clone(),
+                    })
+                    .collect();
+            }
+        }
+    }
 }
 
 impl TryFrom<DrivePage> for DrivePageDto {

@@ -41,10 +41,12 @@ pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,
 };
 pub use drive::{
-    CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCreateFolderInputDto,
-    DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto,
-    DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
-    DriveRenameInputDto, DriveSetStarredInputDto, RenameResultDto,
+    CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCancelThumbnailsInputDto,
+    DriveCreateFolderInputDto, DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto,
+    DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto, DriveListFoldersInputDto,
+    DriveListInputDto, DrivePageDto, DrivePreviewChildDto, DriveRenameInputDto,
+    DriveSetStarredInputDto, DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto,
+    DriveThumbnailRequestItemDto, RenameResultDto,
 };
 pub use play_history::{
     HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto, PlayHistoryClearTokenDto,

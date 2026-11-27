@@ -13,6 +13,7 @@ mod service;
 
 pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
+pub use local_drive::FolderPreviewItem;
 pub use ports::{
     ActiveGeneration, AllPage, ChildPage, FolderCoverage, GenerationRecord, GenerationState,
     IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry, IndexedRow, ListedEntry,

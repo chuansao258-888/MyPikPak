@@ -311,6 +311,26 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         decode_file(&response.body).map_err(|_| DomainError::DriveInvalidResponse)
     }
 
+    pub(crate) async fn batch_get_files(
+        &self,
+        ids: &[EntryId],
+    ) -> Result<Vec<FileWire>, DomainError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = Vec::with_capacity(ids.len() + 1);
+        for id in ids {
+            add_query(&mut query, "ids", &id.0);
+        }
+        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
+        let response = self
+            .read(request("GET", "/drive/v1/files:batchGet", query, None))
+            .await?;
+        let page =
+            wire::decode_page(&response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
+        Ok(page.files.unwrap_or_default())
+    }
+
     /// Splits a batch at `WRITE_BATCH_IDS_MAX`, sending chunks in order.
     /// An ambiguous chunk marks its items `Unknown` and the remaining chunks
     /// are not sent (`Failed("not_sent")`). PV-16: a definite error in the

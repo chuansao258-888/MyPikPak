@@ -21,7 +21,7 @@ use mypikpak_domain::{
 use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
 use crate::ops::share::{LocalOffset, UtcOffset};
-use crate::transport::{ApiTransport, SecretText, Sleeper, TokioSleeper};
+use crate::transport::{ApiTransport, ContentTransport, SecretText, Sleeper, TokioSleeper};
 use crate::wire::{FileWire, decode_detail, decode_entry};
 
 const DIRECTORY_FIRST_PAGE_SIZE: u32 = 100;
@@ -36,12 +36,13 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
     pub(crate) clock: Arc<dyn ClockSec>,
     pub(crate) local_offset: Arc<dyn LocalOffset>,
-    thumbnail_links: Mutex<HashMap<String, CachedThumbnailLink>>,
+    pub(crate) content: Option<Arc<dyn ContentTransport>>,
+    pub(crate) thumbnail_links: Mutex<HashMap<String, CachedThumbnailLink>>,
 }
 
-struct CachedThumbnailLink {
-    _url: SecretText,
-    expires_at: Option<String>,
+pub(crate) struct CachedThumbnailLink {
+    pub(crate) url: SecretText,
+    pub(crate) expires_at: Option<String>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
@@ -50,6 +51,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             client: Client::new(transport),
             clock: Arc::new(SystemClock),
             local_offset: Arc::new(UtcOffset),
+            content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
         }
     }
@@ -65,6 +67,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             client: Client::with_sleeper(transport, sleeper),
             clock,
             local_offset: Arc::new(UtcOffset),
+            content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
         }
     }
@@ -74,7 +77,12 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self
     }
 
-    fn harvest_thumbnail_links(&self, files: &[FileWire]) {
+    pub fn with_content(mut self, content: Arc<dyn ContentTransport>) -> Self {
+        self.content = Some(content);
+        self
+    }
+
+    pub(crate) fn harvest_thumbnail_links(&self, files: &[FileWire]) {
         const LINK_CAP: usize = 2_048;
         let mut cache = self.thumbnail_links.lock().unwrap();
         for file in files {
@@ -94,7 +102,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             cache.insert(
                 id.clone(),
                 CachedThumbnailLink {
-                    _url: SecretText::new(url),
+                    url: SecretText::new(url),
                     expires_at,
                 },
             );

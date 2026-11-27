@@ -84,8 +84,11 @@ pub fn build_pikpak_state_with_catalog(
 ) -> Result<AppState, CatalogError> {
     let (session_slot, api) = super::restore_gate::wrap_api_transport(ports.api);
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
-    let drive =
-        Arc::new(PikPakDrive::new(api.clone()).with_local_offset(Arc::new(PikPakLocalOffset)));
+    let drive = Arc::new(
+        PikPakDrive::new(api.clone())
+            .with_local_offset(Arc::new(PikPakLocalOffset))
+            .with_content(ports.content.clone()),
+    );
     let download = Arc::new(PikPakDownload::new(
         api.clone(),
         ports.content.clone(),
@@ -153,6 +156,8 @@ pub fn build_pikpak_state_with_catalog(
             grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
             allow_file_in_debug: false,
         },
+        thumbnail_remote: Some(drive.clone()),
+        thumbnail_data_dir: host.data_dir,
     };
 
     let mut state = AppState::with_all_services_with_catalog(

@@ -1,13 +1,22 @@
+use std::collections::HashMap;
+
 use mypikpak_domain::{
     drive::{
         DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryId, FilterCategory,
+        DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
     },
     drive_sort::sort_entries,
     error::DomainError,
     session::AccountScope,
     time::format_rfc3339_utc_ms,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPreviewItem {
+    pub entry_id: String,
+    pub category: EntryCategory,
+    pub modified_at: Option<String>,
+}
 
 use super::{
     SearchService,
@@ -226,6 +235,55 @@ impl SearchService {
             created_at,
             folder_stats: None,
         }))
+    }
+
+    /// Returns up to 3 media children per folder from the local index only
+    /// (zero network calls). Folders absent from the index or without media
+    /// children are omitted so callers fall back to the folder icon.
+    pub fn folder_previews(
+        &self,
+        expected_session_id: &str,
+        folder_ids: &[EntryId],
+    ) -> HashMap<String, Vec<FolderPreviewItem>> {
+        const MAX_PREVIEW_TILES: usize = 3;
+        let mut out = HashMap::new();
+        if folder_ids.is_empty() {
+            return out;
+        }
+        let Ok(account) =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, account| {
+                    Ok(account.to_owned())
+                })
+        else {
+            return out;
+        };
+        let Ok(store) = self.store_ref() else {
+            return out;
+        };
+        for folder_id in folder_ids {
+            let Ok(children) = store.children(&account, Some(&folder_id.0)) else {
+                continue;
+            };
+            let mut media: Vec<FolderPreviewItem> = children
+                .into_iter()
+                .filter(|row| {
+                    row.entry_kind == EntryKind::File
+                        && matches!(row.category, EntryCategory::Image | EntryCategory::Video)
+                })
+                .take(MAX_PREVIEW_TILES)
+                .map(|row| FolderPreviewItem {
+                    entry_id: row.entry_id,
+                    category: row.category,
+                    modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+                })
+                .collect();
+            if !media.is_empty() {
+                media.truncate(MAX_PREVIEW_TILES);
+                out.insert(folder_id.0.clone(), media);
+            }
+        }
+        out
     }
 }
 

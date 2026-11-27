@@ -8,6 +8,7 @@ pub mod client;
 pub mod cloud;
 pub mod download;
 pub mod drive_read;
+mod drive_thumbs;
 pub mod drive_write;
 pub mod folder_path;
 pub mod media_content;

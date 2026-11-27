@@ -309,6 +309,7 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         history_store: Some(db),
         viewer_windows: None,
         subtitle_picker: None,
+        data_dir: None,
     };
     let state = Arc::new(
         build_pikpak_state_with_catalog("opt-startup".into(), host, ports, CATALOG).unwrap(),

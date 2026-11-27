@@ -10,6 +10,7 @@ pub mod power;
 pub mod secrets;
 pub mod server_subtitle;
 pub mod subtitle_picker;
+pub mod thumbnail_cache;
 pub mod token;
 pub mod transfer_fs;
 pub(crate) mod upload_fs;

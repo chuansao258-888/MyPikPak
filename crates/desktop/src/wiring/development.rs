@@ -298,12 +298,13 @@ pub(super) fn development_state<R: Runtime>(
     } else {
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))
     };
+    let fake_drive = Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario));
     let state = AppState::with_all_services(
         instance,
         Some(auth),
         store,
         true,
-        Some(Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario))),
+        Some(fake_drive.clone()),
         TransferAssembly {
             remote: Some(fake),
             store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
@@ -345,6 +346,8 @@ pub(super) fn development_state<R: Runtime>(
             wallpaper_store: Some(wallpaper_store),
             account_remote: Some(account_remote),
             playback: playback_assembly,
+            thumbnail_remote: Some(fake_drive),
+            thumbnail_data_dir: Some(data_dir.to_path_buf()),
         },
     )?;
     state

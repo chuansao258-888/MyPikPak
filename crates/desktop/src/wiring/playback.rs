@@ -393,6 +393,8 @@ impl super::state::AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback,
+                thumbnail_remote: None,
+                thumbnail_data_dir: None,
             },
         )
     }
@@ -435,6 +437,8 @@ impl super::state::AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback,
+                thumbnail_remote: None,
+                thumbnail_data_dir: None,
             },
         )
     }

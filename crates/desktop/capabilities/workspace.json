@@ -6,6 +6,8 @@
   "permissions": [
     "allow-capability-get",
     "allow-drive-list",
+    "allow-drive-thumbnail-handles",
+    "allow-drive-cancel-thumbnails",
     "allow-drive-get",
     "allow-drive-create-folder",
     "allow-drive-rename",

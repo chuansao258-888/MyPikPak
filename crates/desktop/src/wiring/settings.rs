@@ -174,21 +174,40 @@ impl DirectoryGrantPort for DesktopDirectoryGrantPort {
 
 pub struct DesktopSearchCachePort {
     search: Arc<SearchService>,
+    thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>,
 }
 
 impl DesktopSearchCachePort {
-    pub fn new(search: Arc<SearchService>) -> Self {
-        Self { search }
+    pub fn new(
+        search: Arc<SearchService>,
+        thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>,
+    ) -> Self {
+        Self { search, thumbnails }
     }
 }
 
 impl SearchCachePort for DesktopSearchCachePort {
     fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
-        Box::pin(async move { self.search.clear_account(expected_session_id) })
+        Box::pin(async move {
+            let search_remaining = self.search.clear_account(expected_session_id)?;
+            let _ = self
+                .thumbnails
+                .clear_account_for_session(expected_session_id)?;
+            let thumb_remaining = self
+                .thumbnails
+                .cache_bytes_for_session(expected_session_id)?;
+            Ok(search_remaining.saturating_add(thumb_remaining))
+        })
     }
 
     fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
-        Box::pin(async move { self.search.cache_bytes(expected_session_id) })
+        Box::pin(async move {
+            let search_bytes = self.search.cache_bytes(expected_session_id)?;
+            let thumb_bytes = self
+                .thumbnails
+                .cache_bytes_for_session(expected_session_id)?;
+            Ok(search_bytes.saturating_add(thumb_bytes))
+        })
     }
 }
 
@@ -237,6 +256,7 @@ pub fn build_settings_service(
     session: Arc<SessionService>,
     transfer: Arc<TransferService>,
     search: Arc<SearchService>,
+    thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>,
     destinations: Arc<DestinationRegistry>,
     default_directory: Option<(PathBuf, String)>,
     clipboard_magnet_enabled: Arc<AtomicBool>,
@@ -252,7 +272,7 @@ pub fn build_settings_service(
         destinations,
         default_directory,
     ));
-    let search_cache = Arc::new(DesktopSearchCachePort::new(search));
+    let search_cache = Arc::new(DesktopSearchCachePort::new(search, thumbnails));
     Arc::new(SettingsService::new(SettingsPorts {
         capability,
         session,
@@ -422,6 +442,8 @@ impl super::state::AppState {
                 wallpaper_store,
                 account_remote,
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
+                thumbnail_remote: None,
+                thumbnail_data_dir: None,
             },
         )
     }

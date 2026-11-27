@@ -103,6 +103,52 @@ pub fn media_http_response(
     }
 }
 
+pub async fn thumb_http_response_async(
+    state: &wiring::AppState,
+    requester_window: &str,
+    uri: &tauri::http::Uri,
+) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+    let Some(handle) = wiring::extract_thumb_handle(uri) else {
+        return builder
+            .status(400)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    let Some(target) = state
+        .thumbnail_handles
+        .get_for_window(handle, requester_window)
+    else {
+        return builder
+            .status(404)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+    };
+    match state
+        .thumbnails
+        .fetch_thumbnail_for_session(
+            &target.session_id,
+            &target.entry_id,
+            target.modified_at.as_deref(),
+            Some(&target.cancel_token),
+        )
+        .await
+    {
+        Ok(bytes) => {
+            let mime = wiring::sniff_thumbnail_mime(&bytes);
+            builder
+                .status(200)
+                .header("Content-Type", mime)
+                .body(bytes)
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        }
+        Err(_) => builder
+            .status(404)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+    }
+}
+
 pub fn run() {
     bootstrap::apply_webview2_args();
     let commands = ipc::export::builder();
@@ -129,6 +175,15 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<wiring::AppState>();
                 responder.respond(media_http_response(&state, &requester_window, &uri));
+            });
+        })
+        .register_asynchronous_uri_scheme_protocol("mypikpak-thumb", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let requester_window = ctx.webview_label().to_owned();
+            let uri = request.uri().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<wiring::AppState>();
+                responder.respond(thumb_http_response_async(&state, &requester_window, &uri).await);
             });
         })
         .invoke_handler(commands.invoke_handler())

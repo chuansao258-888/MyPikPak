@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicUsize},
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize},
+    },
 };
 
 use mypikpak_core::{
@@ -10,12 +13,13 @@ use mypikpak_core::{
         CloudService,
         ports::{ArchiveRemote, CloudRemote},
     },
-    drive::{DriveRemote, DriveService},
+    drive::{DriveRemote, DriveService, ThumbnailContentRemote},
     playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION},
     search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
     settings::UPDATE_OPERATION,
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
+    thumbnails::{DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailService},
     transfers::{ENQUEUE_OPERATION, TransferService, UploadAssembly},
     trash::{TokenSource, TrashRemote, TrashService},
 };
@@ -59,6 +63,8 @@ pub(super) struct ServiceAssemblies {
     pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub(super) account_remote: Option<Arc<dyn AccountRemote>>,
     pub(super) playback: super::playback::PlaybackAssembly,
+    pub(super) thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>,
+    pub(super) thumbnail_data_dir: Option<PathBuf>,
 }
 
 impl AppState {
@@ -300,6 +306,8 @@ impl AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
+                thumbnail_remote: None,
+                thumbnail_data_dir: None,
             },
         )
     }
@@ -349,6 +357,8 @@ impl AppState {
             wallpaper_store,
             account_remote,
             mut playback,
+            thumbnail_remote,
+            thumbnail_data_dir,
         } = services;
         let viewer_windows =
             super::playback::default_viewer_windows(playback.viewer_windows.take());
@@ -526,11 +536,24 @@ impl AppState {
             .clone()
             .unwrap_or_else(|| Arc::new(WindowsNotificationPort::new()));
         let notifications = Arc::new(NotificationBridge::new(notification_port));
+        let disk_cache = thumbnail_data_dir.map(|dir| {
+            Arc::new(crate::platform::thumbnail_cache::DiskThumbnailCache::new(
+                dir,
+                DEFAULT_THUMBNAIL_DISK_CAP_BYTES,
+            )) as Arc<dyn ThumbnailCacheStore>
+        });
+        let thumbnails = Arc::new(ThumbnailService::new(
+            capability.clone(),
+            session.clone(),
+            thumbnail_remote,
+            disk_cache,
+        ));
         let settings = build_settings_service(
             capability.clone(),
             session.clone(),
             transfer.clone(),
             search_service.clone(),
+            thumbnails.clone(),
             destinations.clone(),
             default_directory,
             clipboard_magnet_enabled.clone(),
@@ -563,6 +586,10 @@ impl AppState {
             playback,
             play_history,
             media_handles: Arc::new(super::media_handles::MediaHandleRegistry::default()),
+            thumbnails,
+            thumbnail_handles: Arc::new(
+                super::thumbnail_handles::ThumbnailHandleRegistry::default(),
+            ),
             feedback_hub,
             viewer_windows,
             mpv_controller,

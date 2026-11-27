@@ -24,6 +24,8 @@ interface FilesBodyProps {
   onLoadMore: () => void;
   onContext: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
   onBlankContext: (anchor: HTMLElement, x: number, y: number) => void;
+  thumbnailUrls?: ReadonlyMap<string, string>;
+  onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
 }
 
 export function FilesBody({
@@ -39,6 +41,8 @@ export function FilesBody({
   onLoadMore,
   onContext,
   onBlankContext,
+  thumbnailUrls,
+  onVisibleEntriesChange,
 }: FilesBodyProps) {
   if (!canList) {
     return <EmptyState icon="alert" title={zhCN.files.loadErrorTitle} description={resolveMessage("ipc.unsupported_capability")} />;
@@ -122,6 +126,8 @@ export function FilesBody({
         onTailFocus={onLoadMore}
         onContext={onContext}
         onBlankContext={onBlankContext}
+        thumbnailUrls={thumbnailUrls}
+        onVisibleEntriesChange={onVisibleEntriesChange}
       />
 
       <div ref={tailRef} data-pagination-status={state.paginationStatus}>

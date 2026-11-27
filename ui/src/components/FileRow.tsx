@@ -1,4 +1,4 @@
-import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { renderEntryName, type CollectionEntry } from "./FileCard";
 
@@ -6,6 +6,7 @@ export interface FileRowProps {
   entry: CollectionEntry;
   selected: boolean;
   starredLabel: string;
+  thumbnailUrl?: string | null;
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, additive: boolean) => void;
@@ -24,6 +25,7 @@ export const FileRow = memo(function FileRow({
   entry,
   selected,
   starredLabel,
+  thumbnailUrl,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -32,6 +34,14 @@ export const FileRow = memo(function FileRow({
   itemRef,
   actions,
 }: FileRowProps) {
+  const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
+  const [thumbLoaded, setThumbLoaded] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
+
+  useEffect(() => {
+    setThumbLoaded(false);
+    setThumbFailed(false);
+  }, [resolvedThumbUrl]);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, event.ctrlKey || event.metaKey);
   };
@@ -70,6 +80,17 @@ export const FileRow = memo(function FileRow({
       <div className="mp-file-row-name-cell">
         <span className={`mp-type-tile mp-tile-${entry.category}`} aria-hidden="true">
           <Icon name={entry.category} size={18} />
+          {entry.kind === "file" && resolvedThumbUrl && !thumbFailed ? (
+            <img
+              className={`mp-file-row-thumb-img${thumbLoaded ? " is-loaded" : ""}`}
+              src={resolvedThumbUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setThumbLoaded(true)}
+              onError={() => setThumbFailed(true)}
+            />
+          ) : null}
           {selected ? (
             <span className="mp-type-check-badge">
               <Icon name="check" size={10} />

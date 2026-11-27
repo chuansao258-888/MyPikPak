@@ -40,6 +40,8 @@ export interface FileListProps {
   onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void;
   /** Trailing per-row actions for list view (e.g. trash restore/permanent delete). */
   rowActions?: (entry: CollectionEntry) => ReactNode;
+  thumbnailUrls?: ReadonlyMap<string, string>;
+  onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
 }
 
 export function FileList({
@@ -53,6 +55,8 @@ export function FileList({
   onContext,
   onBlankContext,
   rowActions,
+  thumbnailUrls,
+  onVisibleEntriesChange,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const listBodyRef = useRef<HTMLDivElement>(null);
@@ -293,7 +297,14 @@ export function FileList({
     onBlankContext,
   });
 
-  const visibleItems = endIndex >= startIndex ? items.slice(startIndex, endIndex + 1) : [];
+  const visibleItems = useMemo(
+    () => (endIndex >= startIndex ? items.slice(startIndex, endIndex + 1) : []),
+    [endIndex, items, startIndex],
+  );
+
+  useEffect(() => {
+    onVisibleEntriesChange?.(visibleItems);
+  }, [onVisibleEntriesChange, visibleItems]);
 
   if (viewMode === "grid") {
     return (
@@ -309,6 +320,13 @@ export function FileList({
       >
         {visibleItems.map((entry, offset) => {
           const primaryMeta = entry.kind === "folder" ? labels.folderKindLabel : entry.sizeLabel;
+          const previewUrls =
+            entry.kind === "folder" && entry.previewChildren
+              ? entry.previewChildren
+                  .slice(0, 3)
+                  .map((child) => thumbnailUrls?.get(child.id))
+                  .filter((url): url is string => Boolean(url))
+              : undefined;
           return (
             <FileCard
               key={entry.id}
@@ -318,6 +336,8 @@ export function FileList({
                 .filter(Boolean)
                 .join("  ·  ")}
               starredLabel={labels.starredLabel}
+              thumbnailUrl={thumbnailUrls?.get(entry.id)}
+              previewUrls={previewUrls}
               ariaPosInSet={startIndex + offset + 1}
               ariaSetSize={items.length}
               onSelect={stableOnSelect}
@@ -357,6 +377,7 @@ export function FileList({
             entry={entry}
             selected={selectedSet.has(entry.id)}
             starredLabel={labels.starredLabel}
+            thumbnailUrl={thumbnailUrls?.get(entry.id)}
             ariaPosInSet={startIndex + offset + 1}
             ariaSetSize={items.length}
             onSelect={stableOnSelect}

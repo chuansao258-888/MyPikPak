@@ -113,6 +113,7 @@ fn host() -> HostServices {
         history_store: None,
         viewer_windows: None,
         subtitle_picker: None,
+        data_dir: None,
     }
 }
 

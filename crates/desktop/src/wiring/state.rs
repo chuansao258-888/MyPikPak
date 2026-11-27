@@ -17,6 +17,7 @@ use mypikpak_core::{
     session::SessionService,
     settings::SettingsService,
     share::ShareService,
+    thumbnails::ThumbnailService,
     transfers::{Destination, TransferService, UPLOAD_ENQUEUE_OPERATION},
     trash::TrashService,
 };
@@ -26,6 +27,7 @@ use tauri::Runtime;
 use super::{
     assemblies::UploadPicker, media_handles::MediaHandleRegistry,
     notifications::NotificationBridge, playback::WorkspaceFeedbackHub, streams::WindowStreams,
+    thumbnail_handles::ThumbnailHandleRegistry,
 };
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
@@ -66,6 +68,8 @@ pub struct AppState {
     pub playback: Arc<PlaybackService>,
     pub play_history: Arc<HistoryService>,
     pub media_handles: Arc<MediaHandleRegistry>,
+    pub thumbnails: Arc<ThumbnailService>,
+    pub thumbnail_handles: Arc<ThumbnailHandleRegistry>,
     pub feedback_hub: Arc<WorkspaceFeedbackHub>,
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
     pub mpv_controller: Option<Arc<crate::platform::mpv::MpvController>>,

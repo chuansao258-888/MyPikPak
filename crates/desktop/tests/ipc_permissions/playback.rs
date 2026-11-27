@@ -254,6 +254,8 @@ fn capabilities_files_match_the_command_list() {
         "allow-play-history-issue-clear-token",
         "allow-play-history-clear",
         "allow-workspace-feedback",
+        "allow-drive-thumbnail-handles",
+        "allow-drive-cancel-thumbnails",
     ] {
         assert!(workspace_perms.contains(required), "missing {required}");
     }
@@ -265,6 +267,8 @@ fn capabilities_files_match_the_command_list() {
     let csp = tauri_conf["app"]["security"]["csp"].as_str().unwrap();
     assert!(csp.contains("http://mypikpak-media.localhost"));
     assert!(csp.contains("mypikpak-media:"));
+    assert!(csp.contains("http://mypikpak-thumb.localhost"));
+    assert!(csp.contains("mypikpak-thumb:"));
 }
 
 #[test]

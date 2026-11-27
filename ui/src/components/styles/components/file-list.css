@@ -173,3 +173,36 @@
 }
 
 /* TD-UI-01: .mp-type-tile border-radius merged into the base rule above; the .mp-task-tile member was merged in features/transfers.css. */
+.mp-type-tile {
+  overflow: visible;
+}
+
+.mp-type-check-badge {
+  z-index: 2;
+}
+
+.mp-file-row-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 140ms var(--motion-ease-standard);
+  pointer-events: none;
+}
+
+.mp-file-row-thumb-img.is-loaded {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-file-row-thumb-img {
+    transition: none;
+  }
+}
+
+:root[data-reduced-motion="true"] .mp-file-row-thumb-img {
+  transition: none;
+}

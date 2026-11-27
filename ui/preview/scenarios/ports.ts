@@ -321,6 +321,16 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       if (!detail) throw notFound;
       return detail;
     },
+    async requestThumbnailHandles(input) {
+      const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      return input.entries.map((item) => ({
+        entryId: item.entryId,
+        url: item.entryId === "thumb-fail" ? "invalid://broken" : tinyPng,
+      }));
+    },
+    async cancelThumbnails() {
+      // No-op in preview mode.
+    },
   };
   if (options.scenario === "m7a" || options.scenario === "m7b") {
     // M7a only: facet nav must stay hidden in every other golden scenario.

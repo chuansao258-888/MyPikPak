@@ -1,0 +1,202 @@
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use bytes::Bytes;
+use mypikpak_core::drive::{DriveRemote, ThumbnailContentRemote};
+use mypikpak_domain::{
+    drive::{DriveListQuery, EntryId},
+    session::AccountScope,
+};
+use mypikpak_provider_pikpak::{
+    ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,
+    ContentResponse, ContentTransport, PikPakDrive, SecretText, TokioSleeper, TransportError,
+    auth::ClockSec,
+};
+use serde_json::json;
+
+struct FixedClock(u64);
+impl ClockSec for FixedClock {
+    fn now_secs(&self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Default)]
+struct RecordingApi {
+    responses: Mutex<VecDeque<ApiResponse>>,
+    requests: Mutex<Vec<ApiRequest>>,
+}
+
+impl RecordingApi {
+    fn push(&self, body: serde_json::Value) {
+        self.responses
+            .lock()
+            .unwrap()
+            .push_back(ApiResponse { status: 200, body });
+    }
+    fn requests(&self) -> Vec<ApiRequest> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+#[derive(Clone)]
+struct ApiHandle(Arc<RecordingApi>);
+
+impl ApiTransport for ApiHandle {
+    fn send(
+        &self,
+        request: ApiRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<ApiResponse, TransportError>> + Send + '_>,
+    > {
+        Box::pin(async move {
+            self.0.requests.lock().unwrap().push(request);
+            Ok(self
+                .0
+                .responses
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(ApiResponse {
+                    status: 200,
+                    body: json!({ "files": [] }),
+                }))
+        })
+    }
+}
+
+struct VecBody(Option<Bytes>);
+impl ContentBody for VecBody {
+    fn next(&mut self, _max_bytes: usize) -> ContentBodyFuture<'_> {
+        let chunk = self.0.take();
+        Box::pin(async move { Ok(chunk) })
+    }
+}
+
+struct RecordingContent {
+    calls: AtomicUsize,
+}
+
+impl ContentTransport for RecordingContent {
+    fn get_range<'a>(
+        &'a self,
+        _url: &'a SecretText,
+        _start: u64,
+        _end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(ContentResponse {
+                status: 200,
+                content_length: Some(4),
+                content_range: None,
+                body: Box::new(VecBody(Some(Bytes::from_static(b"PNG!")))),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn batch_get_refreshes_missing_and_expired_links_with_zero_drv04_calls() {
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(RecordingContent {
+        calls: AtomicUsize::new(0),
+    });
+    // First DRV-01 list returns f1 with valid link and f2 with expired link.
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": "https://cdn.invalid/f1?expire=2000"
+            },
+            {
+                "id": "f2",
+                "name": "b.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": "https://cdn.invalid/f2?expire=900"
+            }
+        ],
+        "next_page_token": ""
+    }));
+    // Next DRV-05 files:batchGet returns fresh links for f2 (expired) and f3 (missing).
+    api.push(json!({
+        "files": [
+            {
+                "id": "f2",
+                "name": "b.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/f2-fresh?expire=2000"
+            },
+            {
+                "id": "f3",
+                "name": "c.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/f3-fresh?expire=2000"
+            }
+        ]
+    }));
+
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        TokioSleeper,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    let acct = AccountScope::from("acct-1");
+
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    drive
+        .refresh_thumbnail_links(
+            &acct,
+            &[
+                EntryId("f1".into()),
+                EntryId("f2".into()),
+                EntryId("f3".into()),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let reqs = api.requests();
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[1].path, "/drive/v1/files:batchGet");
+    assert!(
+        reqs[1].segments.is_empty(),
+        "must never call per-file DRV-04"
+    );
+    let ids: Vec<&str> = reqs[1]
+        .query
+        .iter()
+        .filter(|(k, _)| k == "ids")
+        .map(|(_, v)| v.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["f2", "f3"],
+        "valid harvested f1 must not be re-queried"
+    );
+
+    let bytes = drive
+        .thumbnail_bytes(&acct, &EntryId("f3".into()))
+        .await
+        .unwrap();
+    assert_eq!(bytes, b"PNG!");
+    assert_eq!(content.calls.load(Ordering::SeqCst), 1);
+}

@@ -16,6 +16,7 @@ import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
 import { useFilesNavigation } from "./hooks/useFilesNavigation";
+import { useThumbnails } from "./hooks/useThumbnails";
 import { useBatchOperations, type TrashUndoResult } from "./hooks/useBatchOperations";
 import { useNameDialog } from "./hooks/useNameDialog";
 import { useTarPack } from "./hooks/useTarPack";
@@ -109,6 +110,7 @@ export function FilesPage({
     pageRef: page, tailRef: tail, onSessionChanged, onDirectoryKeyChange: handleDirectoryKeyChange,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
+  const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
 
   const nav = useFilesNavigation({
     sessionId, state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef,
@@ -228,6 +230,7 @@ export function FilesPage({
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
+          thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {

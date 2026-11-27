@@ -1,8 +1,11 @@
-use mypikpak_core::drive::{
-    COPY_OPERATION, CREATE_FOLDER_OPERATION, FACET_OPERATION, GET_OPERATION, LIST_OPERATION,
-    MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
+use mypikpak_core::{
+    drive::{
+        COPY_OPERATION, CREATE_FOLDER_OPERATION, FACET_OPERATION, GET_OPERATION, LIST_OPERATION,
+        MOVE_OPERATION, RENAME_OPERATION, STAR_OPERATION,
+    },
+    thumbnails::ThumbnailCancelToken,
 };
-use mypikpak_domain::drive::{EntryId, MutationReceiptId};
+use mypikpak_domain::drive::{EntryId, EntryKind, MutationReceiptId};
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
@@ -10,14 +13,15 @@ use crate::{
         access,
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
-            DriveCreateFolderInputDto, DriveEntryDetailDto, DriveFoldersDto,
-            DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
+            DriveCancelThumbnailsInputDto, DriveCreateFolderInputDto, DriveEntryDetailDto,
+            DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
             DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
-            DriveSetStarredInputDto, ReconcileInputDto, ReconcileResultDto, RenameResultDto,
+            DriveSetStarredInputDto, DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto,
+            ReconcileInputDto, ReconcileResultDto, RenameResultDto,
         },
         error::{DriveContext, IpcError},
     },
-    wiring::AppState,
+    wiring::{AppState, thumb_handle_url},
 };
 
 const ROOT_LABEL: &str = "全部文件";
@@ -87,12 +91,14 @@ pub async fn drive_list<R: Runtime>(
         DriveContext::Initial
     };
     let expected = input.expected_session_id.clone();
-    state
+    let mut page = state
         .drive
         .list_directory(&expected, input.into())
         .await
         .and_then(DrivePageDto::try_from)
-        .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))
+        .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
+    attach_folder_previews(&state, &expected, &mut page);
+    Ok(page)
 }
 
 #[tauri::command]
@@ -109,12 +115,87 @@ pub async fn drive_list_facet<R: Runtime>(
         DriveContext::Initial
     };
     let expected = input.expected_session_id.clone();
-    state
+    let mut page = state
         .drive
         .list_facet(&expected, input.into())
         .await
         .and_then(DrivePageDto::try_from)
-        .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))
+        .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
+    attach_folder_previews(&state, &expected, &mut page);
+    Ok(page)
+}
+
+fn attach_folder_previews(state: &AppState, expected_session_id: &str, page: &mut DrivePageDto) {
+    let folder_ids: Vec<EntryId> = page
+        .items
+        .iter()
+        .filter(|item| item.kind == EntryKind::Folder)
+        .map(|item| EntryId(item.id.clone()))
+        .collect();
+    if folder_ids.is_empty() {
+        return;
+    }
+    let previews = state
+        .search
+        .folder_previews(expected_session_id, &folder_ids);
+    page.apply_folder_previews(&previews);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_thumbnail_handles<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveThumbnailHandlesInputDto,
+) -> Result<Vec<DriveThumbnailHandleDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    if !state.thumbnails.has_remote() {
+        return Ok(Vec::new());
+    }
+    let items: Vec<(EntryId, Option<String>)> = input
+        .entries
+        .iter()
+        .map(|item| (EntryId(item.entry_id.clone()), item.modified_at.clone()))
+        .collect();
+    let account = state
+        .thumbnails
+        .prepare_batch(&input.expected_session_id, &items)
+        .await
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
+    let mut out = Vec::with_capacity(items.len());
+    for (entry_id, modified_at) in items {
+        let cancel_token = ThumbnailCancelToken::default();
+        if let Some(handle) = state.thumbnail_handles.insert(
+            window.label(),
+            &input.expected_session_id,
+            account.clone(),
+            entry_id.clone(),
+            modified_at,
+            cancel_token,
+        ) {
+            out.push(DriveThumbnailHandleDto {
+                entry_id: entry_id.0,
+                url: thumb_handle_url(&handle),
+            });
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_cancel_thumbnails<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveCancelThumbnailsInputDto,
+) -> Result<(), IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
+    state.thumbnail_handles.cancel_entries(window.label(), &ids);
+    state
+        .thumbnails
+        .cancel_entries(&input.expected_session_id, &ids)
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
 }
 
 #[tauri::command]

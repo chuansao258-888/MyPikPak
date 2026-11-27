@@ -21,6 +21,7 @@ mod setup;
 mod state;
 mod streams;
 mod subtitle_link;
+mod thumbnail_handles;
 
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
@@ -42,3 +43,6 @@ pub use setup::{
 };
 pub use state::AppState;
 pub use streams::{StreamKind, WindowStreams};
+pub use thumbnail_handles::{
+    ThumbnailHandleRegistry, extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
+};
