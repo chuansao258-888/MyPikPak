@@ -114,6 +114,40 @@ fn fetch_fts_candidates(
         .map_err(|_| storage_error())
 }
 
+// PERF-F14: `INDEXED BY` forces the covering name index; a LIKE '%kw%' probe
+// cannot seek it, but scanning the (account_scope, generation) index range
+// beats a full table scan when the keyword is 1-2 characters (below the FTS5
+// trigram token length).
+const NAME_INDEX_CANDIDATE_SQL: &str = r#"
+    SELECT rowid FROM search_index_entries INDEXED BY search_index_entries_name
+    WHERE account_scope = ?1 AND generation = ?2
+      AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\'
+    LIMIT ?4"#;
+
+fn fetch_name_index_candidates(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    escaped_pattern: &str,
+) -> Result<Vec<i64>, DomainError> {
+    let mut statement = conn
+        .prepare(NAME_INDEX_CANDIDATE_SQL)
+        .map_err(|_| storage_error())?;
+    let rows = statement
+        .query_map(
+            params![
+                account,
+                generation,
+                escaped_pattern,
+                (FTS_CANDIDATE_LIMIT + 1) as i64
+            ],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|_| storage_error())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|_| storage_error())
+}
+
 fn build_query_sql(
     candidate_rowids: Option<&[i64]>,
     exclude_generations: &[i64],
@@ -226,8 +260,25 @@ impl SqliteTransferStore {
         }
         let escaped_pattern = escape_like_pattern(folded_keyword);
 
-        let candidate_rowids = if folded_keyword.chars().count() >= 3 {
+        let kw_chars = folded_keyword.chars().count();
+        let candidate_rowids = if kw_chars >= 3 {
             let candidates = fetch_fts_candidates(conn, account, generation, folded_keyword)?;
+            if candidates.is_empty() {
+                return Ok(Vec::new());
+            }
+            if candidates.len() <= FTS_CANDIDATE_LIMIT {
+                Some(candidates)
+            } else {
+                // Dense keyword (> 5000 candidates): fall back to ordered scan.
+                None
+            }
+        } else if kw_chars >= 1 {
+            // PERF-F14: 1-2 character keywords collect candidate rowids with a
+            // LIKE scan over the covering search_index_entries_name index.
+            // Same predicate as build_query_sql's LIKE filter, so the candidate
+            // set is exactly the keyword-matching rows of this generation.
+            let candidates =
+                fetch_name_index_candidates(conn, account, generation, &escaped_pattern)?;
             if candidates.is_empty() {
                 return Ok(Vec::new());
             }
@@ -355,7 +406,56 @@ mod tests {
 
     use crate::migrations;
 
-    use super::build_query_sql;
+    use super::{NAME_INDEX_CANDIDATE_SQL, build_query_sql};
+
+    #[test]
+    fn name_index_candidate_query_uses_covering_name_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope, generation, state, coverage, started_at)
+             VALUES ('acc', 1, 'active', 'complete', 1)",
+            [],
+        )
+        .unwrap();
+        let tx = conn.transaction().unwrap();
+        let mut stmt = tx
+            .prepare(
+                "INSERT INTO search_index_entries(account_scope, generation, entry_id,
+                   display_name, folded_name, entry_kind, category, modified_at)
+                 VALUES ('acc', 1, ?1, ?2, ?2, 'file', 'doc', ?3)",
+            )
+            .unwrap();
+        for i in 0..1_000i64 {
+            stmt.execute(params![format!("id-{i:04}"), format!("名称-{i:04}"), i])
+                .unwrap();
+        }
+        drop(stmt);
+        tx.commit().unwrap();
+        conn.execute_batch("ANALYZE;").unwrap();
+
+        let details: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {NAME_INDEX_CANDIDATE_SQL}"))
+            .unwrap()
+            .query_map(
+                params!["acc", 1i64, "名", (super::FTS_CANDIDATE_LIMIT + 1) as i64],
+                |row| row.get::<_, String>(3),
+            )
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let joined = details.join(" | ");
+        assert!(
+            joined.contains("search_index_entries_name"),
+            "expected search_index_entries_name in candidate plan, got: {joined}"
+        );
+        assert!(
+            !joined
+                .to_ascii_uppercase()
+                .contains("SCAN TABLE SEARCH_INDEX_ENTRIES "),
+            "candidate plan must not scan the table: {joined}"
+        );
+    }
 
     #[test]
     fn explain_real_build_query_sql_uses_sort_index_range_for_cursor() {

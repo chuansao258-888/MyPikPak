@@ -127,7 +127,8 @@ fn fts_and_scan_paths_match_literals_and_short_keywords_identically() {
     assert_eq!(collect_all_pages(&store, g, "e\"f", 10), vec!["quo"]);
     assert_eq!(collect_all_pages(&store, g, "海边日", 10), vec!["zh2"]);
 
-    // 1 and 2 chars (including Chinese 2-char): ordered scan path
+    // 1 and 2 chars (including Chinese 2-char): covering name-index candidate
+    // path, identical results to the ordered scan
     assert_eq!(collect_all_pages(&store, g, "%", 10), vec!["pct"]);
     assert_eq!(collect_all_pages(&store, g, "_", 10), vec!["und"]);
     assert_eq!(collect_all_pages(&store, g, "\\", 10), vec!["bsl"]);
@@ -177,7 +178,7 @@ fn keyset_paging_has_no_duplicates_or_gaps_across_fts_and_scan() {
 
     // FTS path (>= 3 chars)
     assert_eq!(collect_all_pages(&store, g, "pagekey", 2), expected);
-    // Scan path (< 3 chars)
+    // Short-keyword candidate path (< 3 chars)
     assert_eq!(collect_all_pages(&store, g, "pk", 2), expected);
 }
 
