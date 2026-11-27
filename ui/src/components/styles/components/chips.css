@@ -23,7 +23,7 @@
 
 .mp-filter-chip {
   width: 52px;
-  border-radius: 15px;
+  border-radius: var(--radius-pill);
   font-size: 13px;
 }
 
@@ -38,7 +38,7 @@
   position: absolute;
   top: 0;
   height: 30px;
-  border-radius: 15px;
+  border-radius: var(--radius-pill);
   background: var(--color-accent-tint);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
   opacity: 0;
@@ -52,7 +52,7 @@
   width: 174px;
   height: 36px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   flex: none;
 }

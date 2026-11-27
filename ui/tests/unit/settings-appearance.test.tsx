@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 import { usePreferences } from "../../src/app/hooks/usePreferences";
 import { SettingsModal, useSettings, type LiveAppearance, type SettingsApplyStatus, type SettingsPort } from "../../src/features/settings";
+import { transparencyToGlassAlphaScale } from "../../src/features/settings/state/helpers";
 import { createSyntheticSettingsPort } from "../../preview/scenarios/settings";
 
 function Harness({ port, onLive }: { port: SettingsPort; onLive?: (a: LiveAppearance) => void }) {
@@ -94,5 +95,47 @@ describe("Settings appearance section", () => {
     fireEvent.click(screen.getByText("blur"));
     expect(screen.getByTestId("src")).not.toHaveTextContent("broken://img");
     expect(publishFeedback).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps transparency 0..100 to --glass-alpha-scale with clamping", () => {
+    expect(transparencyToGlassAlphaScale(0)).toBe(1.6);
+    expect(transparencyToGlassAlphaScale(50)).toBe(1);
+    expect(transparencyToGlassAlphaScale(100)).toBe(0.35);
+    expect(transparencyToGlassAlphaScale(-20)).toBe(1.6);
+    expect(transparencyToGlassAlphaScale(150)).toBe(0.35);
+    expect(transparencyToGlassAlphaScale(Number.NaN)).toBe(1);
+  });
+
+  it("previews, commits, and reloads appearance.transparency, and disables slider under reduced transparency", async () => {
+    const onLive = vi.fn();
+    const port = createSyntheticSettingsPort("default");
+    const { unmount } = render(<Harness port={port} onLive={onLive} />);
+    fireEvent.click(await screen.findByRole("button", { name: "外观" }));
+
+    const slider = await screen.findByRole("slider", { name: "界面透明度" });
+    expect(slider).toHaveValue("50");
+    expect(slider).not.toBeDisabled();
+
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(onLive).toHaveBeenLastCalledWith(expect.objectContaining({ transparency: 100 }));
+
+    fireEvent.pointerUp(slider, { target: { value: "100" } });
+    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    unmount();
+
+    // Reload with the same synthetic port and verify persisted value
+    render(<Harness port={port} onLive={onLive} />);
+    fireEvent.click(await screen.findByRole("button", { name: "外观" }));
+    const reloadedSlider = await screen.findByRole("slider", { name: "界面透明度" });
+    expect(reloadedSlider).toHaveValue("100");
+
+    // Reduced transparency disables the slider and shows the caption
+    await act(async () => {
+      document.documentElement.setAttribute("data-reduced-transparency", "true");
+    });
+    await waitFor(() => expect(reloadedSlider).toBeDisabled());
+    expect(screen.getByText("已开启系统“降低透明度”，界面透明度不可调整")).toBeInTheDocument();
+    document.documentElement.removeAttribute("data-reduced-transparency");
   });
 });

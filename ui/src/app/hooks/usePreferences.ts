@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import defaultWallpaperImg from "../../assets/wallpaper";
 import type { IconName } from "../../components";
 import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
+import { transparencyToGlassAlphaScale } from "../../features/settings/state/helpers";
 import type { AccountPort } from "../../features/account";
 import { zhCN } from "../../locales/zh-CN";
 
@@ -28,6 +29,7 @@ export function usePreferences({
     wallpaper: { kind: "default" },
     blur: 0,
     brightness: 100,
+    transparency: 50,
   });
 
   const prevWallpaperRef = useRef<string>("default");
@@ -38,8 +40,23 @@ export function usePreferences({
     setAskBeforeDownload(true);
     setWallpaperFallback(false);
     prevWallpaperRef.current = "default";
-    setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100 });
+    setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50 });
   }, [sessionId]);
+
+  useEffect(() => {
+    const scale = transparencyToGlassAlphaScale(liveAppearance.transparency);
+    const root = document.documentElement;
+    root.style.setProperty("--glass-alpha-scale", String(scale));
+    if (scale < 0.6) {
+      root.setAttribute("data-glass-thin", "true");
+    } else {
+      root.removeAttribute("data-glass-thin");
+    }
+    return () => {
+      root.style.removeProperty("--glass-alpha-scale");
+      root.removeAttribute("data-glass-thin");
+    };
+  }, [liveAppearance.transparency]);
 
   const handleLiveAppearance = useCallback((next: LiveAppearance) => {
     const key =

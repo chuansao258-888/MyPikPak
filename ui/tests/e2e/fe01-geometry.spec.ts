@@ -42,6 +42,18 @@ async function shellBoxes(page: Page, compact: boolean) {
   await expect(logout).toHaveCSS("border-radius", "12px");
   await expect(account).toHaveCSS("font-size", "14px");
   await expect(account).toHaveCSS("font-weight", "400");
+  const expectedShellRadius = compact ? "20px" : "24px";
+  const sidebar = page.locator(".mp-sidebar");
+  const toolbar = page.locator(".mp-toolbar");
+  await expect(sidebar).toHaveCSS("border-top-left-radius", "0px");
+  await expect(sidebar).toHaveCSS("border-top-right-radius", "0px");
+  await expect(sidebar).toHaveCSS("border-bottom-left-radius", "0px");
+  await expect(sidebar).toHaveCSS("border-bottom-right-radius", expectedShellRadius);
+  await expect(toolbar).toHaveCSS("border-top-left-radius", "0px");
+  await expect(toolbar).toHaveCSS("border-top-right-radius", "0px");
+  await expect(toolbar).toHaveCSS("border-bottom-left-radius", expectedShellRadius);
+  await expect(toolbar).toHaveCSS("border-bottom-right-radius", expectedShellRadius);
+  await expect(page.locator(".mp-nav-item").first()).toHaveCSS("border-radius", "8px");
   await expectSurface(page.locator(".mp-sidebar, .mp-toolbar"), glass);
   const boxes = [
     measure(page.locator(".mp-sidebar"), "侧栏", compact ? [0, 0, 64, 700] : [0, 0, 248, 900], "隐藏延期导航和配额"),

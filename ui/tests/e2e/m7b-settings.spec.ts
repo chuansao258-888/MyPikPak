@@ -57,3 +57,70 @@ test("SettingsModal handles write-fail rollback, os-denied, restart-required, an
   await page.getByRole("button", { name: "测试并保存" }).click();
   await expect(page.getByText(/代理连接测试失败，已保留当前生效配置/)).toBeVisible();
 });
+
+function parseRgbaAlpha(color: string): number {
+  const parts = color.match(/[\d.]+/g);
+  if (!parts || parts.length < 3) return 1;
+  return parts.length >= 4 ? Number(parts[3]) : 1;
+}
+
+test("Interface transparency slider scales glass alphas, enforces floor & contrast, and respects reduced transparency", async ({ page }) => {
+  await signInM7b(page);
+  await page.getByRole("button", { name: "设置" }).click();
+  const dialog = page.getByRole("dialog", { name: "设置" });
+  await dialog.getByRole("button", { name: "外观" }).click();
+
+  const slider = dialog.getByRole("slider", { name: "界面透明度" });
+  await expect(slider).toHaveValue("50");
+  await expect(slider).toBeEnabled();
+
+  const card = page.locator(".mp-file-card").first();
+  const sidebar = page.locator(".mp-sidebar");
+  const baseBackdrop = await sidebar.evaluate((el) => getComputedStyle(el).backdropFilter);
+
+  // At 50 (default): scale = 1.0, card alpha = 0.86
+  const alpha50 = parseRgbaAlpha(await card.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(alpha50).toBeCloseTo(0.86, 2);
+  await expect(page.locator("html")).not.toHaveAttribute("data-glass-thin", "true");
+
+  // At 0 (more opaque): scale = 1.6, card alpha clamped to 0.98
+  await slider.fill("0");
+  await slider.dispatchEvent("change");
+  await expect(page.locator("html")).toHaveCSS("--glass-alpha-scale", "1.6");
+  const alpha0 = parseRgbaAlpha(await card.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(alpha0).toBeCloseTo(0.98, 2);
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe(baseBackdrop);
+
+  // At 100 (more transparent): scale = 0.35 < 0.6 -> data-glass-thin="true", card alpha >= 0.30
+  await slider.fill("100");
+  await slider.dispatchEvent("change");
+  await expect(page.locator("html")).toHaveCSS("--glass-alpha-scale", "0.35");
+  await expect(page.locator("html")).toHaveAttribute("data-glass-thin", "true");
+  const alpha100 = parseRgbaAlpha(await card.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(alpha100).toBeGreaterThanOrEqual(0.30);
+  expect(alpha100).toBeCloseTo(0.301, 2);
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe(baseBackdrop);
+
+  // Contrast check at transparency = 100 on default wallpaper (glass-floor ink >= 4.5:1)
+  const cardContrast = await card.locator(".mp-file-card-name").evaluate((textEl, surfaceEl) => {
+    const rgb = (v: string) => v.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+    const lum = ([r, g, b]: number[]) => {
+      const lin = (c: number) => {
+        const s = c / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+    };
+    const fg = lum(rgb(getComputedStyle(textEl).color));
+    const bg = lum(rgb(getComputedStyle(surfaceEl as Element).backgroundColor));
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  }, await card.elementHandle());
+  expect(cardContrast).toBeGreaterThanOrEqual(4.5);
+
+  // Reduced transparency disables the slider, shows caption, and keeps surfaces opaque
+  await page.evaluate(() => document.documentElement.setAttribute("data-reduced-transparency", "true"));
+  await expect(slider).toBeDisabled();
+  await expect(dialog.getByText("已开启系统“降低透明度”，界面透明度不可调整")).toBeVisible();
+  await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(sidebar).toHaveCSS("background-color", "rgb(244, 246, 249)");
+});

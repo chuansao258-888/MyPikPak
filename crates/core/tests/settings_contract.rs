@@ -176,6 +176,16 @@ async fn restart_and_immediate_preference_rows_cover_success_and_storage_failure
     assert_eq!(
         with_timeout(f.service.update(
             &sid,
+            PreferenceKey::AppearanceTransparency,
+            PreferenceValue::Int(80),
+        ))
+        .await
+        .unwrap(),
+        SettingsApplyStatus::Applied
+    );
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
             PreferenceKey::TransferAskBeforeDownload,
             PreferenceValue::Bool(false),
         ))
@@ -204,6 +214,14 @@ async fn registry_validation_rejects_bad_ranges_steps_and_mismatched_types() {
         (
             PreferenceKey::AppearanceBrightness,
             PreferenceValue::Int(125),
+        ),
+        (
+            PreferenceKey::AppearanceTransparency,
+            PreferenceValue::Int(-1),
+        ),
+        (
+            PreferenceKey::AppearanceTransparency,
+            PreferenceValue::Int(101),
         ),
         (
             PreferenceKey::TransferMaxConcurrent,

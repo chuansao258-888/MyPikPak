@@ -20,6 +20,7 @@ export const settings = {
     "appearance.wallpaper": "背景壁纸",
     "appearance.blur": "背景模糊",
     "appearance.brightness": "背景亮度",
+    "appearance.transparency": "界面透明度",
     "transfer.max_concurrent": "同时传输任务数",
     "transfer.global_rate_limit_kib": "全局下载限速",
     "download.default_directory": "默认下载目录",
@@ -69,6 +70,10 @@ export const settings = {
     brightnessTitle: "背景亮度",
     brightnessDesc: "调整工作区背景壁纸的明暗程度（60%–120%）。",
     brightnessValue: (pct: number) => `${pct}%`,
+    transparencyTitle: "界面透明度",
+    transparencyDesc: "调整侧栏、顶栏、卡片与浮层的玻璃透明度（0%–100%）。",
+    transparencyValue: (pct: number) => `${pct}%`,
+    transparencyReducedNotice: "已开启系统“降低透明度”，界面透明度不可调整",
   },
   transfer: {
     sectionQueue: "队列并发",

@@ -4,7 +4,7 @@
   width: min(520px, calc(100vw - 32px));
   height: min(343.6px, calc(100vh - 32px));
   padding: 0;
-  border-radius: 20px;
+  border-radius: var(--radius-shell);
   overflow: hidden;
   color: var(--color-ink-primary);
 }
@@ -44,7 +44,7 @@
   min-width: 0;
   min-height: 0;
   max-height: calc(100vh - 32px);
-  border-radius: 20px;
+  border-radius: var(--radius-shell);
   overflow: hidden;
   color: var(--color-ink-primary);
 }
@@ -115,7 +115,7 @@
 
 .mp-dialog-footer .mp-btn {
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 
 .mp-dialog-back {
@@ -125,7 +125,7 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-ink-primary);
   cursor: pointer;
@@ -192,7 +192,7 @@
   flex: 0 0 auto;
   min-height: 54px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   user-select: none;
 }
@@ -233,7 +233,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-ink-secondary);
   cursor: pointer;
@@ -288,7 +288,7 @@
   width: min(620px, calc(100vw - 40px));
   max-width: none;
   box-sizing: border-box;
-  border-radius: 20px;
+  border-radius: var(--radius-shell);
   padding: 24px 29px 20px;
 }
 
@@ -306,7 +306,7 @@
   min-height: 60px;
   padding: 8px 10px 8px 15px;
   border: 1px solid rgba(81, 106, 129, 0.2);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.46);
 }
 
@@ -406,7 +406,7 @@
 
 /* ---------- dialogs (prototype .dialog) ---------- */
 .mp-dialog-panel {
-  border-radius: 24px;
+  border-radius: var(--radius-shell);
 }
 
 /* Header with a close button: title left, ghost X right (fixes the X wrapping below the title).
@@ -429,7 +429,7 @@
   padding: 0;
   border: 0;
   margin-right: -6px;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-ink-secondary);
   font-size: 20px;
@@ -472,7 +472,7 @@
   min-height: 40px;
   padding: 0 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: #ffffff;
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
   color: var(--color-ink-primary);

@@ -6,7 +6,7 @@
   gap: 8px;
   min-height: 0;
   height: 100%;
-  border-radius: 0 28px 28px 0;
+  border-radius: 0 0 var(--radius-shell) 0;
   padding: calc(16px - var(--surface-border-width));
   overflow: hidden;
 }
@@ -28,7 +28,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   /* The Figma mark sits 4 px below the adopted logo slot. */
   transform: translateY(4px);
 }
@@ -58,7 +58,7 @@
   width: 100%;
   height: 44px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-inner);
   border: 0;
   background: transparent;
   color: var(--color-ink-primary);
@@ -97,7 +97,7 @@
   width: 100%;
   padding: 10px 10px 12px 12px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: rgb(255 255 255 / 55%);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);
   color: var(--color-ink-primary);
@@ -114,12 +114,12 @@
 .mp-avatar--44 { width: 44px; height: 44px; font-size: 17px; }
 .mp-sidebar-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .mp-sidebar-account-restoring { display: block; margin-top: 6px; color: var(--color-ink-muted); font-size: 11px; line-height: 16px; }
-.mp-sidebar-account-settings { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink-secondary); cursor: pointer; }
+.mp-sidebar-account-settings { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--color-ink-secondary); cursor: pointer; }
 .mp-sidebar-account-settings:hover { background: var(--color-accent-tint); color: var(--color-accent-link); }
 .mp-sidebar-account .mp-sidebar-quota-value { display: block; margin-top: 10px; color: var(--color-ink-secondary); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .mp-sidebar-account .mp-sidebar-quota-value strong { color: var(--color-ink-primary); font-weight: 500; }
 .mp-sidebar-account .mp-sidebar-quota-value--muted { color: var(--color-ink-muted); }
-.mp-sidebar-account .mp-sidebar-quota-track { display: block; height: 5px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: rgb(64 84 98 / 18%); }
+.mp-sidebar-account .mp-sidebar-quota-track { display: block; height: 5px; margin-top: 7px; overflow: hidden; border-radius: var(--radius-pill); background: rgb(64 84 98 / 18%); }
 .mp-sidebar-account .mp-sidebar-quota-fill { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: inherit; background: var(--color-accent); transition: transform var(--motion-duration-normal) var(--motion-ease-standard); }
 @media (prefers-reduced-motion: reduce) {
   .mp-sidebar-account .mp-sidebar-quota-fill { transition: none; }
@@ -130,7 +130,6 @@
 @media (max-width: 1120px) {
   .mp-sidebar {
     padding: 14px 12px;
-    border-radius: 0 20px 20px 0;
     align-items: center;
   }
 
@@ -177,10 +176,6 @@
 }
 
 /* ---------- sidebar & top bar ---------- */
-.mp-sidebar {
-  border-radius: 0 24px 24px 0;
-}
-
 /* TD-UI-01: .mp-nav-item border-radius merged into the base rule; the [aria-current]/hover restyles below stay overrides (equal-specificity @media competitors keep their original order). */
 .mp-nav-item[aria-current="page"] {
   background: rgba(0, 122, 255, 0.12);
@@ -199,7 +194,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary-bg);
   color: var(--color-primary-fg);
   font-size: 11px;
@@ -216,7 +211,7 @@
   left: 0;
   right: 0;
   top: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-inner);
   background: rgba(0, 122, 255, 0.12);
   box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
   pointer-events: none;

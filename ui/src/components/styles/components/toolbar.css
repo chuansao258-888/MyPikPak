@@ -5,7 +5,7 @@
   z-index: 3;
   flex: 0 0 auto;
   height: var(--topbar-height);
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 var(--radius-shell) var(--radius-shell);
   background: var(--surface-toolbar-bg);
   display: flex;
   align-items: center;
@@ -33,7 +33,7 @@
   flex: none;
   width: 136px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   border-color: var(--surface-toolbar-action-border);
   background: #ffffff;
   color: var(--color-ink-primary);
@@ -48,7 +48,7 @@
 .mp-toolbar-more {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 
 @media (max-width: 1120px) {
@@ -59,7 +59,7 @@
    quiet white button — buttons.md › "Keep the number of prominent buttons to one or two per view" (AD-04) */
 .mp-toolbar .mp-toolbar-action {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: #ffffff;
   color: var(--color-ink-primary);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
