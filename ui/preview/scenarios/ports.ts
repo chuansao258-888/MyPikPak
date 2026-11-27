@@ -1,4 +1,4 @@
-import type { DriveEntry, DriveListInput, DriveListOutput, DrivePort } from "../../src/features/files";
+import type { DriveListInput, DriveListOutput, DrivePort, FolderDisplayMode } from "../../src/features/files";
 import type { SessionPort, SessionStartCallbacks } from "../../src/features/login";
 import type { TransferEvent, TransferPort, TransferTask } from "../../src/features/transfers";
 import type { UploadAdmission, UploadCandidate, UploadPort } from "../../src/features/uploads";
@@ -16,6 +16,14 @@ import { createSyntheticSettingsPort, type PreviewSettingsMode } from "./setting
 import type { SettingsPort } from "../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountMode } from "./account";
 import type { AccountPort } from "../../src/features/account";
+import {
+  createDriveFaultState,
+  detailFaultAnswer,
+  facetFaultAnswer,
+  folderFaultAnswer,
+  loadPersistedDisplayModes,
+  savePersistedDisplayModes,
+} from "./driveFaults";
 
 export type PreviewScenarioId =
   | "normal"
@@ -70,14 +78,20 @@ export interface PreviewPortsOptions {
   accountMode?: PreviewAccountMode;
   webManagement?: boolean;
   activeTransfers?: boolean;
-  driveTest?: { beforeList: (input: DriveListInput) => Promise<void>; gets: { entryId: string; localOnly: boolean }[] };
+  appendError?: "network" | "decode" | "session_changed";
+  facetFail?: "initial" | "append";
+  facetPaging?: "contract";
+  persistDisplayModes?: boolean;
+  driveTest?: {
+    beforeList: (input: DriveListInput) => Promise<void>;
+    gets: { entryId: string; localOnly: boolean }[];
+    facets?: { facet: string; cursor: string | null; itemCount: number }[];
+  };
 }
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-const LONG_FOLDER_NAME = "这是一个用于验证单行省略号和完整标题提示的超长文件夹名称并且继续延伸以确保页面标题也会按可用宽度正确截断";
 
 export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
@@ -103,17 +117,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
   let authAttempts = 0;
-  let rootFailedOnce = false;
-  let appendFailedOnce = false;
-  let errorDirFailedOnce = false;
-  let detailFailedOnce = false;
-  let evictedOnce = false;
+  const faultState = createDriveFaultState();
   let activeSessionId: string | null = null;
   // Preview data is deliberately session-local. Product persistence belongs
   // to the Rust display-mode store; preview must not mutate browser storage.
-  const displayModes = new Map<string, import("../../src/features/files").FolderDisplayMode[]>();
+  const displayModes = new Map<string, FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
-  let newDirectoryFailed = false;
 
   const baseDelay = options.baseDelayMs ?? 60;
 
@@ -194,6 +203,14 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     return attemptCounter % 2 === 1 ? "synthetic-a" : "synthetic-b";
   }
 
+  const readDisplayModes = (key: string): FolderDisplayMode[] => {
+    if (options.persistDisplayModes && !displayModes.has(key)) {
+      const persisted = loadPersistedDisplayModes(key);
+      if (persisted) displayModes.set(key, persisted);
+    }
+    return displayModes.get(key) ?? [];
+  };
+
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
   const drivePort: DrivePort = {
     async listDirectory(input: DriveListInput): Promise<DriveListOutput> {
@@ -207,86 +224,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
 
       const account = accountFor(input.expectedSessionId);
 
-      if (
-        options.scenario === "root-fail-once" &&
-        input.parentId === null &&
-        !input.cursor &&
-        !rootFailedOnce
-      ) {
-        rootFailedOnce = true;
-        throw {
-          code: "network_failed",
-          messageKey: "drive.load_failed",
-          retry: "manual",
-        };
-      }
-
-      if (
-        options.scenario === "append-fail-once" &&
-        input.parentId === null &&
-        input.cursor != null &&
-        !appendFailedOnce
-      ) {
-        appendFailedOnce = true;
-        throw {
-          code: "network_failed",
-          messageKey: "drive.append_failed",
-          retry: "manual",
-        };
-      }
-
-      if (input.parentId === "fixture-folder-error" && !errorDirFailedOnce) {
-        errorDirFailedOnce = true;
-        throw {
-          code: "network_failed",
-          messageKey: "drive.load_failed",
-          retry: "manual",
-        };
-      }
-
-      if (options.scenario === "pagination-evicted" && input.cursor && !evictedOnce) {
-        evictedOnce = true;
-        throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
-      }
-      if (options.scenario === "m4-create-load-fail" && input.parentId?.startsWith("preview-new-") && !newDirectoryFailed) {
-        newDirectoryFailed = true;
-        throw { code: "network_failed", messageKey: "drive.load_failed", retry: "manual" };
-      }
-      if (options.scenario === "large-folder" && input.parentId === null) {
-        const categories = ["folder", "video", "image", "doc", "audio", "archive", "other"] as const;
-        const syntheticItems: DriveEntry[] = Array.from({ length: 1000 }, (_, index) => {
-          const category = categories[index % categories.length]!;
-          const isFolder = category === "folder";
-          return {
-            id: `large-item-${index}`,
-            name: index === 0 ? LONG_FOLDER_NAME
-              : `${isFolder ? "合成目录" : "合成文件"}-${String(index + 1).padStart(4, "0")}${isFolder ? "" : ".mp4"}`,
-            kind: isFolder ? "folder" : "file",
-            category,
-            sizeBytes: isFolder ? null : 1024 * 1024 * ((index % 50) + 1),
-            modifiedAt: "2026-11-22T18:12:00+08:00",
-            starred: index % 17 === 0,
-          };
-        });
-        return {
-          items: syntheticItems,
-          nextCursor: null,
-        };
-      }
-      if (options.scenario === "large-folder" && /^large-item-\d+$/.test(input.parentId ?? "")) {
-        return {
-          items: Array.from({ length: 24 }, (_, index) => ({
-            id: `large-child-${index}`,
-            name: `子目录文件-${String(index + 1).padStart(2, "0")}.txt`,
-            kind: "file" as const,
-            category: "doc" as const,
-            sizeBytes: 1024 * (index + 1),
-            modifiedAt: "2026-11-22T18:12:00+08:00",
-            starred: false,
-          })),
-          nextCursor: null,
-        };
-      }
+      const fault = folderFaultAnswer(options, faultState, input);
+      if (fault) return fault;
       const entries = directoryEntries(account, input, Boolean(options.geometry), records);
       if (!entries) throw notFound;
       const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
@@ -302,29 +241,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       options.driveTest?.gets.push({ entryId: input.entryId, localOnly: input.localOnly === true });
       await wait(baseDelay);
       const account = accountFor(input.expectedSessionId);
-      const largeFolderMatch = /^large-item-(\d+)$/.exec(input.entryId);
-      if (options.scenario === "large-folder" && largeFolderMatch && Number(largeFolderMatch[1]) % 7 === 0) {
-        const folderIndex = Number(largeFolderMatch[1]);
-        const folderName = folderIndex === 0 ? LONG_FOLDER_NAME : `合成目录-${String(folderIndex + 1).padStart(4, "0")}`;
-        return {
-          id: input.entryId,
-          name: folderName,
-          kind: "folder" as const,
-          category: "folder" as const,
-          sizeBytes: null,
-          modifiedAt: "2026-11-22T18:12:00+08:00",
-          starred: true,
-          locationPath: [{ id: null, name: "全部文件" }],
-          createdAt: null,
-          folderStats: { folderCount: 0, fileCount: 24, totalSizeBytes: 0, partial: false },
-          addSource: null,
-          sourceLink: null,
-        };
-      }
-      if (options.scenario === "details-fail-once" && !detailFailedOnce) {
-        detailFailedOnce = true;
-        throw { code: "network_failed", messageKey: "drive.details_failed", retry: "manual" };
-      }
+      const faultDetail = detailFaultAnswer(options, faultState, input.entryId);
+      if (faultDetail) return faultDetail;
       const detail = entryDetails(account, input.entryId, records);
       if (!detail) throw notFound;
       return detail;
@@ -341,16 +259,15 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     },
     async displayList(input) {
       const account = accountFor(input.expectedSessionId);
-      const key = `${options.scenario}:${account}`;
-      return { entries: displayModes.get(key) ?? [] };
+      return { entries: readDisplayModes(`${options.scenario}:${account}`) };
     },
     async displaySet(input) {
       const account = accountFor(input.expectedSessionId);
       const key = `${options.scenario}:${account}`;
-      const entries = displayModes.get(key) ?? [];
+      const entries = readDisplayModes(key);
       const isGlobal = input.folderKey === "global";
       const prev = entries.find((e) => e.folderKey === input.folderKey);
-      const merged: import("../../src/features/files").FolderDisplayMode = {
+      const merged: FolderDisplayMode = {
         folderKey: input.folderKey,
         sortField: input.sortField ?? prev?.sortField ?? null,
         sortDirection: input.sortDirection ?? prev?.sortDirection ?? null,
@@ -363,14 +280,17 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       const next = entries.filter((e) => e.folderKey !== input.folderKey);
       next.push(merged);
       displayModes.set(key, next);
+      if (options.persistDisplayModes) savePersistedDisplayModes(key, next);
       return merged;
     },
   };
-  if (options.scenario === "m7a" || options.scenario === "m7b") {
+  if (options.scenario === "m7a" || options.scenario === "m7b" || options.facetFail || options.facetPaging === "contract") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
     drivePort.listFacet = async (input) => {
       await wait(baseDelay);
       const account = accountFor(input.expectedSessionId);
+      const fault = facetFaultAnswer(options, faultState, input, records, account);
+      if (fault) return fault;
       const rows = records.filter((record) => record.account === account);
       const entries = rows
         .filter((record) => (input.facet === "starred" ? record.entry.starred : true))

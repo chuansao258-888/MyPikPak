@@ -49,7 +49,10 @@ function buildItems(count: number, portrait: boolean): FilmItem[] {
   }));
 }
 
-export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
+export function createSyntheticPlaybackPort(
+  scenario: PreviewViewerScenario,
+  options?: { imageDelayMs?: number },
+): {
   port: PlaybackPort;
   initialEntryId: string;
   portrait: boolean;
@@ -148,6 +151,9 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
       };
     },
     async readImage() {
+      if (options?.imageDelayMs && options.imageDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, options.imageDelayMs));
+      }
       if (failRemaining > 0) {
         failRemaining -= 1;
         throw { code: "network_failed", retry: "manual" };
@@ -203,7 +209,7 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
   };
 }
 
-export function createPreviewPlayback(failOpen = false) {
+export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0) {
   const opens: { entryId: string; expectedSessionId: string }[] = [];
   const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
   return {
@@ -211,6 +217,12 @@ export function createPreviewPlayback(failOpen = false) {
     defaultAppOpens,
     async openMedia(input: { entryId: string; expectedSessionId: string }) {
       opens.push(input);
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      if (failOpen === "timeout") {
+        throw { code: "playback_open_timeout", retry: "none" };
+      }
       if (failOpen) {
         throw { code: "media_unavailable", retry: "none" };
       }

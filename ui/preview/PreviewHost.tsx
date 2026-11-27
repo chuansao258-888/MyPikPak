@@ -82,6 +82,22 @@ function parseInitialParams() {
   const rt = params.get("rt") === "1";
   const hc = params.get("hc") === "1";
   const rm = params.get("rm") === "1";
+  const imageDelayRaw = Number(params.get("imageDelayMs") ?? "0");
+  const imageDelayMs = Number.isFinite(imageDelayRaw) && imageDelayRaw > 0 ? imageDelayRaw : 0;
+  const mediaDelayRaw = Number(params.get("mediaDelayMs") ?? "0");
+  const mediaDelayMs = Number.isFinite(mediaDelayRaw) && mediaDelayRaw > 0 ? mediaDelayRaw : 0;
+  const appendErrorRaw = params.get("appendError");
+  const appendError: "network" | "decode" | "session_changed" | undefined =
+    appendErrorRaw === "network" || appendErrorRaw === "decode" || appendErrorRaw === "session_changed"
+      ? appendErrorRaw
+      : undefined;
+  const facetFailRaw = params.get("facetFail");
+  const facetFail: "initial" | "append" | undefined =
+    facetFailRaw === "initial" || facetFailRaw === "append" ? facetFailRaw : undefined;
+  const facetPaging = params.get("facetPaging") === "contract" ? "contract" as const : undefined;
+  const persistDisplayModes = params.get("persistDisplayModes") === "1";
+  const mediaFailParam = params.get("mediaFail");
+  const mediaFail: boolean | "timeout" = mediaFailParam === "timeout" ? "timeout" : mediaFailParam === "1";
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
     uploadMenu: params.get("uploadMenu") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
@@ -92,18 +108,26 @@ function parseInitialParams() {
     activeTransfers: params.get("activeTransfers") === "1",
     mediaResolve: params.get("mediaResolve") !== "0",
     mediaPlayback: params.get("mediaPlayback") === "1",
-    mediaFail: params.get("mediaFail") === "1",
+    mediaFail,
+    imageDelayMs,
+    mediaDelayMs,
+    appendError,
+    facetFail,
+    facetPaging,
+    persistDisplayModes,
   };
 }
 
 function createDriveTest() {
   const calls: DriveListInput[] = [];
   const gets: { entryId: string; localOnly: boolean }[] = [];
+  const facets: { facet: string; cursor: string | null; itemCount: number }[] = [];
   let resume: (() => void) | undefined;
   let holdNext = false;
   return {
     calls,
     gets,
+    facets,
     hold: () => { holdNext = true; },
     release: () => { resume?.(); resume = undefined; },
     async beforeList(input: DriveListInput) {
@@ -183,8 +207,12 @@ export function PreviewHost() {
       accountMode: initial.accountMode,
       webManagement: initial.webManagement,
       activeTransfers: initial.activeTransfers,
+      appendError: initial.appendError,
+      facetFail: initial.facetFail,
+      facetPaging: initial.facetPaging,
+      persistDisplayModes: initial.persistDisplayModes,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;
@@ -236,8 +264,8 @@ export function PreviewHost() {
   const isPlayer = isPlayerScenario(initial.shareScenario);
   const isHistory = HISTORY_SCENARIOS.includes(scenario as PreviewHistoryMode);
   const viewerSetup = useMemo(
-    () => (isViewer ? createSyntheticPlaybackPort(scenario as PreviewViewerScenario) : null),
-    [isViewer, scenario, resetTick],
+    () => (isViewer ? createSyntheticPlaybackPort(scenario as PreviewViewerScenario, { imageDelayMs: initial.imageDelayMs }) : null),
+    [isViewer, scenario, resetTick, initial.imageDelayMs],
   );
   const playerSetup = useMemo(
     () => (isPlayer && isPlayerScenario(initial.shareScenario) ? createSyntheticPlayerPorts(initial.shareScenario) : null),
@@ -249,8 +277,8 @@ export function PreviewHost() {
   );
   const previewPlayback = useMemo(() => {
     if ((!isHistory && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
-    return createPreviewPlayback(initial.mediaFail);
-  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, resetTick]);
+    return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs);
+  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick]);
 
   useEffect(() => {
     if (previewPlayback) {
