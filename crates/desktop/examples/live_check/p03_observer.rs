@@ -8,15 +8,20 @@ use mypikpak_provider_pikpak::{
 };
 use serde_json::Value;
 
-use super::super::copy::status_class;
+use super::copy::status_class;
 
 #[derive(Default)]
 pub(super) struct ObservedWire {
     pub(super) share_create_statuses: Vec<&'static str>,
+    pub(super) share_update_statuses: Vec<&'static str>,
+    pub(super) share_revoke_statuses: Vec<&'static str>,
+    pub(super) share_list_statuses: Vec<&'static str>,
     pub(super) share_list_rows: Vec<(String, Option<i64>, Option<String>)>,
     pub(super) cloud_create_status: Option<&'static str>,
+    pub(super) cloud_create_has_params: Option<bool>,
     pub(super) recent_statuses: Vec<&'static str>,
     pub(super) recent_created_times: Vec<Option<String>>,
+    pub(super) decompress_statuses: Vec<String>,
     pub(super) media_expiries: Vec<MediaExpiry>,
 }
 
@@ -51,7 +56,12 @@ impl<T: ApiTransport> Observer<T> {
         let segs = req.segments.len();
         if req.method == "POST" && req.path == "/drive/v1/share" && segs == 0 {
             obs.share_create_statuses.push(class);
+        } else if req.method == "PATCH" && req.path == "/drive/v1/share" && segs == 0 {
+            obs.share_update_statuses.push(class);
+        } else if req.method == "POST" && req.path == "/drive/v1/share:batchDelete" && segs == 0 {
+            obs.share_revoke_statuses.push(class);
         } else if req.method == "GET" && req.path == "/drive/v1/share/list" && segs == 0 {
+            obs.share_list_statuses.push(class);
             for row in resp
                 .body
                 .get("data")
@@ -83,6 +93,12 @@ impl<T: ApiTransport> Observer<T> {
                 == Some("UPLOAD_TYPE_URL");
             if is_url {
                 obs.cloud_create_status = Some(class);
+                let has_params = req
+                    .body
+                    .as_ref()
+                    .and_then(|b| b.get("params"))
+                    .is_some_and(|p| p.get("with_thumbnail").is_some() && p.get("from").is_some());
+                obs.cloud_create_has_params = Some(has_params);
             }
         } else if req.method == "GET"
             && req.path == "/drive/v1/files"
@@ -135,6 +151,11 @@ impl<T: ApiTransport> Observer<T> {
                     expire_secs,
                 });
             }
+        } else if req.method == "POST" && req.path == "/decompress/v1/list" && segs == 0 {
+            // Pairs: [http class, sanitized body status] per request.
+            obs.decompress_statuses.push(class.to_owned());
+            obs.decompress_statuses
+                .push(sanitize_decompress_status(resp.body.get("status")));
         }
     }
 }
@@ -208,4 +229,13 @@ pub(super) fn days_class(days: Option<i64>) -> &'static str {
         Some(_) => "other",
         None => "missing",
     }
+}
+
+fn sanitize_decompress_status(raw: Option<&Value>) -> String {
+    raw.and_then(Value::as_str)
+        .filter(|s| {
+            (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
+        })
+        .unwrap_or("redacted")
+        .to_owned()
 }

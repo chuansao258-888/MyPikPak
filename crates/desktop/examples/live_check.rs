@@ -2,6 +2,8 @@
 // account using the persisted session and prints ONLY sanitized verdicts
 // (PASS/FAIL/EMPTY + counts) — never tokens, ids, names or links. Gated by
 // MYPIKPAK_LIVE=1; without it the binary does nothing (safe in CI).
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, path::PathBuf, sync::Arc};
 
 use mypikpak_core::cloud::ports::{CloudListRequest, CloudListScope, CloudRemote};
@@ -25,8 +27,6 @@ use mypikpak_provider_pikpak::{
     identity,
     redact::error_text,
 };
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "live_check/archive.rs"]
 mod archive;
@@ -34,6 +34,8 @@ mod archive;
 mod copy;
 #[path = "live_check/p03_diag.rs"]
 mod p03_diag;
+#[path = "live_check/p03_observer.rs"]
+mod p03_observer;
 #[path = "live_check/purge.rs"]
 mod purge;
 #[path = "live_check/tar.rs"]
@@ -42,6 +44,8 @@ mod tar;
 mod upload;
 #[path = "live_check/verify_p03.rs"]
 mod verify_p03;
+#[path = "live_check/verify_p04.rs"]
+mod verify_p04;
 
 enum LiveMode {
     Legacy,
@@ -52,15 +56,12 @@ enum LiveMode {
     Copy,
     P03,
     P03Diag,
+    P04,
 }
 
 fn data_dir() -> PathBuf {
-    env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .expect("APPDATA")
-        .join("com.mypikpak.dev")
+    PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("com.mypikpak.dev")
 }
-
 fn verdict(op: &str, result: &str) {
     println!("LIVE {op}: {result}");
 }
@@ -78,6 +79,7 @@ fn main() -> std::process::ExitCode {
         "MYPIKPAK_LIVE_COPY",
         "MYPIKPAK_LIVE_P03",
         "MYPIKPAK_LIVE_P03D",
+        "MYPIKPAK_LIVE_P04",
     ]
     .into_iter()
     .filter(|k| env::var(k).as_deref() == Ok("1"))
@@ -85,13 +87,15 @@ fn main() -> std::process::ExitCode {
     if count_enabled > 1 {
         verdict(
             "bootstrap",
-            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE/TAR/COPY/P03/P03D)",
+            "FAIL (conflicting-modes: set only one of MYPIKPAK_LIVE_UPLOAD/ARCHIVE/PURGE/TAR/COPY/P03/P03D/P04)",
         );
         return std::process::ExitCode::FAILURE;
     }
     let is_set = |k: &str| env::var(k).as_deref() == Ok("1");
     let mode = if is_set("MYPIKPAK_LIVE_TAR") {
         LiveMode::Tar
+    } else if is_set("MYPIKPAK_LIVE_P04") {
+        LiveMode::P04
     } else if is_set("MYPIKPAK_LIVE_P03D") {
         LiveMode::P03Diag
     } else if is_set("MYPIKPAK_LIVE_P03") {
@@ -208,6 +212,9 @@ async fn run(mode: LiveMode) -> bool {
         LiveMode::P03Diag => {
             return p03_diag::run_p03_diag(&scope, &drive, Arc::clone(&transport)).await;
         }
+        LiveMode::P04 => {
+            return verify_p04::run_p04_check(&scope, &drive, Arc::clone(&transport)).await;
+        }
         LiveMode::Legacy => {}
     }
     let cloud = PikPakCloud::new(transport.clone());
@@ -252,7 +259,6 @@ async fn run(mode: LiveMode) -> bool {
         }
         Err(error) => verdict("trash.list", &format!("FAIL ({error:?})")),
     }
-
     let (mut share_id, mut task_id) = (None, None);
     match drive
         .list(
@@ -315,7 +321,6 @@ async fn run(mode: LiveMode) -> bool {
         },
         None => verdict("cloud.task.status", "EMPTY (no task to sample)"),
     }
-
     // ---- phase 2: media content + download (content plane live) ----
     let content: Arc<dyn mypikpak_provider_pikpak::ContentTransport> =
         Arc::new(HttpContentTransport::new().unwrap());
@@ -526,7 +531,6 @@ async fn run(mode: LiveMode) -> bool {
             &format!("left test folders P02-a-{stamp}/P02-b-{stamp} + a share for phase-5 cleanup"),
         );
     }
-
     // ---- phase 5 recoverable: trash remove / list / restore + share revoke ----
     let name_t = format!("P02-trash-{stamp}");
     let id_t = match drive.create_folder(&scope, None, &name_t).await {

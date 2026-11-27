@@ -38,9 +38,7 @@ use mypikpak_provider_pikpak::{
 use super::copy::{create_fixture, fixture_payload, random_nonce};
 use super::upload::{CONTROL_TIMEOUT, build_live_upload, run_bounded, run_whole, trash_folder};
 
-#[path = "p03_observer.rs"]
-mod p03_observer;
-use p03_observer::{Observer, days_class};
+use super::p03_observer::{Observer, days_class};
 
 const FIXTURE_FILE_NAME: &str = "p03-fixture.txt";
 const POLL_INTERVAL: Duration = Duration::from_secs(2);

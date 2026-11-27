@@ -112,54 +112,107 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-async fn recent_probe<T: ApiTransport>(transport: &Arc<T>, name: &str, filter: Value) -> bool {
-    let request = raw_request(
-        "GET",
-        "/drive/v1/files",
-        vec![
-            ("parent_id".to_owned(), "*".to_owned()),
-            ("limit".to_owned(), "100".to_owned()),
-            ("filters".to_owned(), filter.to_string()),
-        ],
-        None,
-    );
-    let Some(response) = send_raw(transport, name, request).await else {
-        return false;
-    };
-    print_response(name, &response, "");
-    (200..300).contains(&response.status)
+fn merge_extra(body: &mut Value, extra: Value) {
+    if let (Some(map), Some(items)) = (body.as_object_mut(), extra.as_object()) {
+        for (key, value) in items {
+            map.insert(key.clone(), value.clone());
+        }
+    }
 }
 
-async fn share_probe<T: ApiTransport>(
+async fn create_share<T: ApiTransport>(
     transport: &Arc<T>,
     name: &str,
-    body: Value,
+    fixture: &str,
+    extra: Value,
     shares: &mut Vec<String>,
-) -> bool {
-    let Some(response) = send_raw(
-        transport,
-        name,
-        raw_request("POST", "/drive/v1/share", vec![], Some(body)),
-    )
-    .await
-    else {
-        return false;
-    };
+) -> Option<String> {
+    let mut body = json!({
+        "file_ids": [fixture],
+        "share_to": "publiclink",
+        "pass_code_option": "NOT_REQUIRED",
+    });
+    merge_extra(&mut body, extra);
+    let request = raw_request("POST", "/drive/v1/share", vec![], Some(body));
+    let response = send_raw(transport, name, request).await?;
     let share_id = response
         .body
         .get("share_id")
         .and_then(Value::as_str)
-        .filter(|id| !id.is_empty());
-    if let Some(id) = share_id {
-        shares.push(id.to_owned());
-    }
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
     println!(
         "LIVE diag.{name}: status_class={} error_code={} share_id_present={}",
         status_class(response.status),
         error_code(&response.body),
         share_id.is_some(),
     );
+    if let Some(id) = &share_id {
+        shares.push(id.clone());
+    }
+    share_id
+}
+
+async fn patch_share<T: ApiTransport>(
+    transport: &Arc<T>,
+    name: &str,
+    share_id: &str,
+    extra: Value,
+) -> bool {
+    let mut body = json!({ "share_id": share_id, "pass_code_option": "NOT_REQUIRED" });
+    merge_extra(&mut body, extra);
+    let request = raw_request("PATCH", "/drive/v1/share", vec![], Some(body));
+    let Some(response) = send_raw(transport, name, request).await else {
+        return false;
+    };
+    println!(
+        "LIVE diag.{name}: status_class={} error_code={}",
+        status_class(response.status),
+        error_code(&response.body),
+    );
     (200..300).contains(&response.status)
+}
+
+async fn readback_share<T: ApiTransport>(transport: &Arc<T>, name: &str, share_id: &str) {
+    let request = raw_request(
+        "GET",
+        "/drive/v1/share/list",
+        vec![
+            ("limit".to_owned(), "100".to_owned()),
+            ("thumbnail_size".to_owned(), "SIZE_SMALL".to_owned()),
+        ],
+        None,
+    );
+    let Some(response) = send_raw(transport, name, request).await else {
+        return;
+    };
+    let row = response
+        .body
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|row| row.get("share_id").and_then(Value::as_str) == Some(share_id));
+    let days_raw = match row.as_ref().and_then(|row| row.get("expiration_days")) {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "none".to_owned()),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<i64>()
+            .map(|v| v.to_string())
+            .unwrap_or_else(|_| "none".to_owned()),
+        _ => "none".to_owned(),
+    };
+    let expiration_at_present = row
+        .as_ref()
+        .and_then(|row| row.get("expiration_at"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.is_empty());
+    println!(
+        "LIVE diag.{name}.readback: days_raw={days_raw} expiration_at_present={expiration_at_present}"
+    );
 }
 
 async fn cleanup<T: ApiTransport>(transport: &Arc<T>, shares: &[String]) -> bool {
@@ -187,12 +240,6 @@ pub(crate) async fn run_p03_diag<T: ApiTransport + 'static>(
     drive: &PikPakDrive<Arc<T>>,
     transport: Arc<T>,
 ) -> bool {
-    let recent_ok = recent_probe(
-        &transport,
-        "r6",
-        json!({ "trashed": { "eq": false }, "phase": { "eq": "PHASE_TYPE_COMPLETE" } }),
-    )
-    .await;
     let Some(nonce) = random_nonce() else {
         super::verdict("diag.fixtures", "FAIL (random-source)");
         return false;
@@ -227,18 +274,142 @@ pub(crate) async fn run_p03_diag<T: ApiTransport + 'static>(
             seconds,
             SystemLocalOffset.offset_secs(utc_today),
         );
-        let custom_date = CalendarDate::from_epoch_days(today.to_epoch_days() + 3);
-        let local_expiration =
-            custom_date.format_end_of_day_ms(SystemLocalOffset.offset_secs(custom_date));
-        let share = |include_expiration_days: bool| {
-            let mut body = json!({ "file_ids": [fixture.clone()], "share_to": "publiclink", "pass_code_option": "NOT_REQUIRED", "expiration_at": local_expiration.clone() });
-            if include_expiration_days {
-                body["expiration_days"] = json!(1);
-            }
-            body
+        let end = |offset_days: i64| {
+            let date = CalendarDate::from_epoch_days(today.to_epoch_days() + offset_days);
+            date.format_end_of_day_ms(SystemLocalOffset.offset_secs(date))
         };
-        probes_ok &= share_probe(&transport, "s8", share(false), &mut shares).await;
-        probes_ok &= share_probe(&transport, "s9", share(true), &mut shares).await;
+
+        // u0: integer expiration_days at create, then integer expiration_days via PATCH.
+        if let Some(id) = create_share(
+            &transport,
+            "u0.create",
+            &fixture,
+            json!({ "expiration_days": 7 }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u0.patch",
+                &id,
+                json!({ "expiration_days": 14 }),
+            )
+            .await;
+            readback_share(&transport, "u0", &id).await;
+        } else {
+            probes_ok = false;
+        }
+
+        // u1: custom expiration_at at create, integer expiration_days via PATCH.
+        if let Some(id) = create_share(
+            &transport,
+            "u1.create",
+            &fixture,
+            json!({ "expiration_at": end(5) }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u1.patch",
+                &id,
+                json!({ "expiration_days": 14 }),
+            )
+            .await;
+            readback_share(&transport, "u1", &id).await;
+        } else {
+            probes_ok = false;
+        }
+
+        // u2: same as u1 but expiration_days sent as a string number.
+        if let Some(id) = create_share(
+            &transport,
+            "u2.create",
+            &fixture,
+            json!({ "expiration_at": end(5) }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u2.patch",
+                &id,
+                json!({ "expiration_days": "14" }),
+            )
+            .await;
+            readback_share(&transport, "u2", &id).await;
+        } else {
+            probes_ok = false;
+        }
+
+        // u3: integer expiration_days plus an empty expiration_at in one PATCH.
+        if let Some(id) = create_share(
+            &transport,
+            "u3.create",
+            &fixture,
+            json!({ "expiration_at": end(5) }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u3.patch",
+                &id,
+                json!({ "expiration_days": 14, "expiration_at": "" }),
+            )
+            .await;
+            readback_share(&transport, "u3", &id).await;
+        } else {
+            probes_ok = false;
+        }
+
+        // u4: pure custom-to-custom move via a new expiration_at.
+        if let Some(id) = create_share(
+            &transport,
+            "u4.create",
+            &fixture,
+            json!({ "expiration_at": end(5) }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u4.patch",
+                &id,
+                json!({ "expiration_at": end(14) }),
+            )
+            .await;
+            readback_share(&transport, "u4", &id).await;
+        } else {
+            probes_ok = false;
+        }
+
+        // u5: custom expiration_at converted to Forever via expiration_days: -1.
+        if let Some(id) = create_share(
+            &transport,
+            "u5.create",
+            &fixture,
+            json!({ "expiration_at": end(5) }),
+            &mut shares,
+        )
+        .await
+        {
+            patch_share(
+                &transport,
+                "u5.patch",
+                &id,
+                json!({ "expiration_days": -1 }),
+            )
+            .await;
+            readback_share(&transport, "u5", &id).await;
+        } else {
+            probes_ok = false;
+        }
     } else {
         super::verdict("diag.probes", "BLOCKED (fixture-upload-failed)");
         probes_ok = false;
@@ -246,5 +417,5 @@ pub(crate) async fn run_p03_diag<T: ApiTransport + 'static>(
 
     let cleanup_ok = cleanup(&transport, &shares).await;
     let trash_ok = trash_folder(drive, scope, &root.id, "diag.cleanup.trash").await;
-    recent_ok && probes_ok && cleanup_ok && trash_ok
+    probes_ok && cleanup_ok && trash_ok
 }
