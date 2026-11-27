@@ -133,7 +133,7 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   expect(selection).not.toBeNull();
   // Choose a visible row whose right-click position leaves the menu's final item over the bar.
   const options = page.getByRole("option");
-  const targetY = selection!.y - 258;
+  const targetY = selection!.y - 220;
   const targetIndex = await options.evaluateAll((nodes, y) => nodes.reduce((closest, node, index) => {
     const rect = node.getBoundingClientRect();
     return Math.abs(rect.top + rect.height / 2 - y) < closest.distance
@@ -187,4 +187,30 @@ test("account and cloud dialogs share rendered header metrics", async ({ page })
   expect(Math.abs(accountHeader.height - cloudHeader.height)).toBeLessThanOrEqual(1);
   expect(accountHeader.title).toBe(cloudHeader.title);
   await capture(page, "r6-cloud-dialog.png");
+});
+
+test("toast center x aligns with main column and selection bar at 1440 and 980 px", async ({ page }) => {
+  await openM4(page);
+  for (const width of [1440, 980] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const item = page.getByRole("option").first();
+    await expect(item).toBeVisible();
+    await item.click();
+    const bar = page.locator(".mp-selection-bar[data-open='true']");
+    await expect(bar).toBeVisible();
+    await bar.evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map((animation) => animation.finished));
+    });
+    const barBox = (await bar.boundingBox())!;
+    const mainColBox = (await page.locator(".mp-main-col").boundingBox())!;
+    await item.press("Delete");
+    const toast = page.locator(".mp-toast");
+    await expect(toast).toBeVisible();
+    const toastBox = (await toast.boundingBox())!;
+    const toastCenterX = toastBox.x + toastBox.width / 2;
+    const mainColCenterX = mainColBox.x + mainColBox.width / 2;
+    const barCenterX = barBox.x + barBox.width / 2;
+    expect(Math.abs(toastCenterX - mainColCenterX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(toastCenterX - barCenterX)).toBeLessThanOrEqual(2);
+  }
 });

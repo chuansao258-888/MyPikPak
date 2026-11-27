@@ -15,7 +15,7 @@ export function PageHeader({ title, meta, controls, rightSlot, className = "", c
     <header className={`mp-content-header ${className}`.trim()}>
       <div className="mp-content-title-row">
         <div className="mp-content-title-group">
-          <h1 className="mp-page-title" tabIndex={-1}>{title}</h1>
+          <h1 className="mp-page-title" tabIndex={-1} title={title}>{title}</h1>
           {controls}
         </div>
         {rightSlot}

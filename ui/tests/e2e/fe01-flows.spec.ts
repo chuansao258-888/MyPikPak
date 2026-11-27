@@ -293,6 +293,7 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   await page.getByRole("option", { name: /待修图/ }).dblclick();
   await expect(page.getByRole("option", { name: /导出样张/ })).toBeVisible();
 
+  await page.setViewportSize({ width: 980, height: 700 });
   const overflowBtn = page.getByRole("button", { name: "展开上级目录" });
   await overflowBtn.focus();
   await page.keyboard.press("Enter");

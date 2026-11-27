@@ -128,7 +128,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   const loginToast = page.locator(".mp-login-toast");
   await expect(loginToast).toHaveCSS("height", "44px");
   await expect(loginToast).toHaveCSS("pointer-events", "none");
-  await box(loginToast, [794, 808.4, 104, 44]);
+  await box(loginToast, [807, 808.4, 104, 44]);
   await page.getByRole("button", { name: "排序", exact: true }).click();
   const sortMenu = page.locator(".mp-sort-popover");
   await expect(sortMenu).toBeVisible();
@@ -138,8 +138,8 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.locator(".mp-toggle")).toHaveCSS("height", "24px");
   // U5: menus are local surfaces and must not dim or blur the workspace.
   await expect(page.locator(".mp-backdrop-cutout")).toHaveCount(0);
-  await box(page.locator(".mp-filter-chip").first(), [298, 173, 52, 30]);
-  await box(page.getByRole("option").first(), [298, 215, 259, 192]);
+  await box(page.locator(".mp-filter-chip").first(), [278, 153, 52, 30]);
+  await box(page.getByRole("option").first(), [278, 195, 264, 192]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
   const folder = page.getByRole("option", { name: /旅行照片/ });
@@ -171,11 +171,11 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await box(loginToast, [476, 608.4, 104, 44]);
   const more = page.getByRole("button", { name: "更多操作" });
   await more.click();
-  await box(page.locator(".mp-more-popover"), [640, 75, 160, 48.4], 3);
+  await box(page.locator(".mp-more-popover"), [656, 59, 160, 48.4], 3);
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await page.getByRole("menuitem", { name: "排序" }).click();
-  await box(page.locator(".mp-sort-popover"), [552, 75, 248, 266]);
-  await box(page.locator(".mp-filter-chip").first(), [92, 176, 52, 30]);
+  await box(page.locator(".mp-sort-popover"), [568, 59, 248, 266]);
+  await box(page.locator(".mp-filter-chip").first(), [76, 160, 52, 30]);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   const file = page.getByRole("option").first();

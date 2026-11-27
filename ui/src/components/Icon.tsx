@@ -69,6 +69,7 @@ export function Icon({ name, size = 20, className }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-icon={name}
       className={className}
     >
       {renderIconPaths(name)}

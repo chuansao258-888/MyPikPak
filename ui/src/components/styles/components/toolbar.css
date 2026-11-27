@@ -5,7 +5,7 @@
   z-index: 3;
   flex: 0 0 auto;
   height: var(--topbar-height);
-  border-radius: 22px;
+  border-radius: 0 0 22px 22px;
   background: var(--surface-toolbar-bg);
   display: flex;
   align-items: center;

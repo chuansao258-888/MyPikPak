@@ -52,7 +52,7 @@ export interface WorkspacePagesProps {
   upload: ReturnType<typeof useUploadFlow>;
   filesNav: ReturnType<typeof useFilesNavigationRequest>;
   onActivePageChange: (page: AppRoute) => void;
-  onDirectoryKeyChange: (key: string) => void;
+  onDirectoryKeyChange: (key: string, direction: "forward" | "back") => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision: () => void;
   onPublishFeedback: (

@@ -437,15 +437,18 @@ it("M-05 commits the in-flight opacity on A→B→C instead of restarting from z
   expect(calls).toHaveLength(0);
   view.rerender(shell("b", <button type="button">B</button>));
   expect(calls).toHaveLength(1);
-  expect(calls[0]!.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+  expect(calls[0]!.keyframes).toEqual([
+    { opacity: 0, transform: "translateX(8px)" },
+    { opacity: 1, transform: "translateX(0)" },
+  ]);
   expect(calls[0]!.options.duration).toBe(140);
   view.rerender(shell("c", <h1>页面 C</h1>));
   expect(calls[0]!.anim.commitStyles).toHaveBeenCalledTimes(1);
   expect(calls[0]!.anim.cancel).toHaveBeenCalled();
-  expect(calls[1]!.keyframes).toEqual([{ opacity: 1 }]);
+  expect(calls[1]!.keyframes).toEqual([{ opacity: 1, transform: "translateX(0)" }]);
   view.rerender(shell("a", <h1>页面 A</h1>));
   expect(calls[1]!.anim.commitStyles).toHaveBeenCalledTimes(1);
-  expect(calls[2]!.keyframes).toEqual([{ opacity: 1 }]);
+  expect(calls[2]!.keyframes).toEqual([{ opacity: 1, transform: "translateX(0)" }]);
   view.unmount();
 });
 

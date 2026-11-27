@@ -31,6 +31,7 @@ export interface AppShellProps {
   toolbarTrailing?: ReactNode;
   /** Key identifying active directory/route for M-05 content-slot transition */
   transitionKey: string;
+  transitionDirection?: "forward" | "back";
   children: ReactNode;
 }
 
@@ -54,6 +55,7 @@ export function AppShell({
   toolbarLeading,
   toolbarTrailing,
   transitionKey,
+  transitionDirection = "forward",
   children,
 }: AppShellProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -67,9 +69,6 @@ export function AppShell({
       return;
     }
     prevKeyRef.current = transitionKey;
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
     setScrolled(false);
     // M-05: focus in a hidden or unmounted subtree hands over to the new page heading/primary region.
     const active = document.activeElement;
@@ -88,12 +87,11 @@ export function AppShell({
     runInterruptibleAnimation(
       slotRef.current,
       animRef,
-      // M-05 (AD-07): page switches are frequent, so only a 140 ms opacity crossfade — no slide or scale.
-      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0, transform: `translateX(${transitionDirection === "back" ? -8 : 8}px)` }, { opacity: 1, transform: "translateX(0)" }],
       [{ opacity: 0 }, { opacity: 1 }],
       { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
-  }, [transitionKey]);
+  }, [transitionDirection, transitionKey]);
 
   useEffect(() => {
     return () => {

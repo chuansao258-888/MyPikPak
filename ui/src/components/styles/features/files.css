@@ -77,10 +77,11 @@
 /* M4: per-item batch result notice (Figma 167) */
 .mp-batch-result {
   position: fixed;
-  right: 24px;
+  left: var(--main-col-center);
   bottom: 24px;
+  translate: -50% 0;
   z-index: 25;
-  width: min(400px, calc(100vw - 48px));
+  width: min(400px, calc(100vw - var(--sidebar-width) - var(--content-gap) - 48px));
   max-height: 60vh;
   overflow-y: auto;
   display: flex;
@@ -88,6 +89,10 @@
   gap: 10px;
   border-radius: 16px;
   padding: 14px 16px;
+}
+
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-batch-result {
+  bottom: 112px;
 }
 
 .mp-batch-groups {

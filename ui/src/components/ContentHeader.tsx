@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
 
@@ -65,14 +65,17 @@ export function ContentHeader({
   onToggleSelectAll,
 }: ContentHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [breadcrumbOverflow, setBreadcrumbOverflow] = useState(false);
   const menuId = useId();
+  const breadcrumbRef = useRef<HTMLElement>(null);
+  const measureRef = useRef<HTMLOListElement>(null);
   const overflowWrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuItemsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const wasOpenRef = useRef(false);
 
-  const collapseThreshold = compactBreadcrumbs ? 2 : 3;
-  const shouldCollapse = rootSummary === undefined && breadcrumbs.length > collapseThreshold;
+  const shouldCollapse = rootSummary === undefined && breadcrumbs.length > 2
+    && (compactBreadcrumbs || breadcrumbOverflow);
   const hiddenAncestors = shouldCollapse
     ? breadcrumbs.slice(0, compactBreadcrumbs ? -1 : -2)
     : [];
@@ -83,6 +86,17 @@ export function ContentHeader({
   useEffect(() => {
     setMenuOpen(false);
   }, [breadcrumbs]);
+
+  useLayoutEffect(() => {
+    const nav = breadcrumbRef.current;
+    const measure = measureRef.current;
+    if (!nav || !measure || rootSummary !== undefined) return;
+    const update = () => setBreadcrumbOverflow(measure.scrollWidth > nav.clientWidth + 1);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(nav);
+    return () => observer?.disconnect();
+  }, [breadcrumbs, rootSummary]);
 
   useEffect(() => {
     if (menuOpen) {
@@ -208,7 +222,15 @@ export function ContentHeader({
       {meta ? null : rootSummary !== undefined ? (
         <div className="mp-breadcrumb-row">{rootSummary}</div>
       ) : (
-        <nav className="mp-breadcrumb-row" aria-label={labels.breadcrumbNavLabel}>
+        <>
+          <ol ref={measureRef} className="mp-crumb-list mp-crumb-measure" aria-hidden="true">
+            {breadcrumbs.map((segment, index) => (
+              <li key={`${segment.id ?? "__root__"}-measure`} className="mp-crumb-item">
+                {index > 0 ? <span>/</span> : null}<span className="mp-crumb-current">{segment.name}</span>
+              </li>
+            ))}
+          </ol>
+          <nav ref={breadcrumbRef} className="mp-breadcrumb-row" aria-label={labels.breadcrumbNavLabel}>
           {hiddenAncestors.length > 0 ? (
             <div className="mp-crumb-overflow-wrap" ref={overflowWrapRef}>
               <button
@@ -247,7 +269,7 @@ export function ContentHeader({
                       }}
                     >
                       <Icon name="folder" size={16} />
-                      <span>{ancestor.name}</span>
+                      <span title={ancestor.name}>{ancestor.name}</span>
                     </button>
                   ))}
                 </div>
@@ -262,13 +284,14 @@ export function ContentHeader({
                 <li key={segment.id ?? "__root__"} className="mp-crumb-item">
                   {index > 0 ? <span aria-hidden="true">/</span> : null}
                   {isCurrent ? (
-                    <span className="mp-crumb-current" aria-current="location">
+                    <span className="mp-crumb-current" aria-current="location" title={segment.name}>
                       {segment.name}
                     </span>
                   ) : (
                     <button
                       type="button"
                       className="mp-crumb-btn"
+                      title={segment.name}
                       onClick={() => onNavigateCrumb(segment)}
                     >
                       {segment.name}
@@ -280,6 +303,7 @@ export function ContentHeader({
           </ol>
 
         </nav>
+        </>
       )}
     </PageHeader>
   );

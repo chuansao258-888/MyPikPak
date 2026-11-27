@@ -42,7 +42,7 @@ export function SelectionBar({
   const group1: SelectionAction[] = [];
   if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, document.activeElement as HTMLElement) });
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
-  if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="doc" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });
+  if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });
   const group2: SelectionAction[] = [];
   if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(items.filter((item) => selectedIds.includes(item.id))) });
   if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(document.activeElement as HTMLElement) });

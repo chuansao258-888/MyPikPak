@@ -496,6 +496,29 @@
 .mp-form-field textarea,
 .mp-dialog-panel textarea {
   padding: 10px 12px;
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(26 26 26 / 32%) transparent;
+}
+
+.mp-form-field textarea::-webkit-scrollbar,
+.mp-dialog-panel textarea::-webkit-scrollbar {
+  width: 8px;
+}
+
+.mp-form-field textarea::-webkit-scrollbar-button,
+.mp-dialog-panel textarea::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.mp-form-field textarea::-webkit-scrollbar-thumb,
+.mp-dialog-panel textarea::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: rgb(26 26 26 / 32%);
+  background-clip: padding-box;
 }
 
 .mp-form-field input:focus-visible,

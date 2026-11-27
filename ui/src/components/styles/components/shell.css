@@ -20,7 +20,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -247,7 +248,7 @@ a:focus-visible,
   grid-template-rows: minmax(0, 1fr);
   gap: var(--content-gap);
   height: 100%;
-  padding: var(--shell-pad) var(--shell-right) var(--shell-pad) var(--shell-pad);
+  padding: 0;
 }
 
 .mp-main-col {

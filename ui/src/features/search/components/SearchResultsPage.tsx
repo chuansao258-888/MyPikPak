@@ -364,7 +364,7 @@ export function SearchResultsPage({
         <div className="mp-search-result-actions" role="toolbar" aria-label={zhCN.search.resultActionsAriaLabel}>
           {singleHit.kind === "file" && drivePort.getEntry ? (
             <Button variant="secondary" size="sm" onClick={(event) => openDetails(singleHit.id, event.currentTarget)}>
-              <Icon name="doc" size={16} />
+              <Icon name="info" size={16} />
               <span>{zhCN.files.details}</span>
             </Button>
           ) : null}

@@ -3,7 +3,7 @@
 /* M4: toast (DESIGN-PREF-33 ✓ capsule) */
 .mp-toast {
   position: fixed;
-  left: 50%;
+  left: var(--main-col-center);
   bottom: 48px;
   translate: -50% 0;
   z-index: 40;
@@ -29,7 +29,6 @@
 }
 
 .mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
-  left: calc((100% + var(--shell-pad) + var(--sidebar-width) + var(--content-gap) - var(--shell-right)) / 2);
   bottom: 118px;
 }
 

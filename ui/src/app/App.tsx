@@ -74,6 +74,7 @@ export function App({
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
   const [transitionKey, setTransitionKey] = useState<string>("root");
+  const [transitionDirection, setTransitionDirection] = useState<"forward" | "back">("forward");
   const [compactToolbar, setCompactToolbar] = useState<HTMLDivElement | null>(null);
   const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
   const [trashRevision, setTrashRevision] = useState<number>(0);
@@ -271,6 +272,7 @@ export function App({
       </>}
       transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external", "history"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
+      transitionDirection={transitionDirection}
     >
       <SearchShell
         activePage={activePage}
@@ -339,7 +341,10 @@ export function App({
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           tarNameManagedByServer={tarNameManagedByServer}
-          onActivePageChange={setActivePage} onDirectoryKeyChange={setTransitionKey}
+          onActivePageChange={setActivePage} onDirectoryKeyChange={(key, direction) => {
+            setTransitionDirection(direction);
+            setTransitionKey(key);
+          }}
           onSessionChanged={sessionLife.handleSessionChanged}
           onContentRevision={() => setContentRevision((n) => n + 1)}
           onPublishFeedback={feedback.publishFeedback}

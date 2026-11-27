@@ -1,4 +1,5 @@
 .mp-login-screen {
+  --main-col-center: 50%;
   position: relative;
   min-height: 100vh;
   display: grid;

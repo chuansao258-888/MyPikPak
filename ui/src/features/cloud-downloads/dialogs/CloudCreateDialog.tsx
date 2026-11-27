@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, FolderPickerDialog, Icon, InlineNotice } from "../../../components";
+import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
 import type { PickerFolder } from "../../../components";
 import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
@@ -70,6 +71,8 @@ export function CloudCreateDialog({
   onSessionChanged,
 }: CloudCreateDialogProps) {
   const [text, setText] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrowTextarea(textareaRef, text);
   const [grants, setGrants] = useState<GrantRow[]>([]);
   const [checks, setChecks] = useState<LineCheck[]>([]);
   const [checking, setChecking] = useState(false);
@@ -313,10 +316,11 @@ export function CloudCreateDialog({
         <label className="mp-cloud-lines">
           <span>{labels.linesLabel}</span>
           <textarea
+            ref={textareaRef}
             className="mp-input mp-cloud-textarea"
             value={text}
             readOnly={locked}
-            rows={4}
+            rows={1}
             placeholder={labels.placeholder}
             disabled={busy}
             onChange={(event) => setText(event.currentTarget.value)}

@@ -128,7 +128,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
         <span className="mp-type-tile mp-tile-doc" aria-hidden="true"><Icon name="doc" size={18} /></span>
         <span className="mp-file-row-name-text">
-          <span className="mp-file-row-name">{record.name}</span>
+          <span className="mp-file-row-name" title={record.name}>{record.name}</span>
           {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
         </span>
       </button>,

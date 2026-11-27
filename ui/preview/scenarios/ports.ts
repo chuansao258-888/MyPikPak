@@ -76,6 +76,8 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const LONG_FOLDER_NAME = "这是一个用于验证单行省略号和完整标题提示的超长文件夹名称并且继续延伸以确保页面标题也会按可用宽度正确截断";
+
 export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
   drivePort: DrivePort;
@@ -252,7 +254,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
           const isFolder = category === "folder";
           return {
             id: `large-item-${index}`,
-            name: `${isFolder ? "合成目录" : "合成文件"}-${String(index + 1).padStart(4, "0")}${isFolder ? "" : ".mp4"}`,
+            name: index === 0 ? LONG_FOLDER_NAME
+              : `${isFolder ? "合成目录" : "合成文件"}-${String(index + 1).padStart(4, "0")}${isFolder ? "" : ".mp4"}`,
             kind: isFolder ? "folder" : "file",
             category,
             sizeBytes: isFolder ? null : 1024 * 1024 * ((index % 50) + 1),
@@ -262,6 +265,20 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         });
         return {
           items: syntheticItems,
+          nextCursor: null,
+        };
+      }
+      if (options.scenario === "large-folder" && /^large-item-\d+$/.test(input.parentId ?? "")) {
+        return {
+          items: Array.from({ length: 24 }, (_, index) => ({
+            id: `large-child-${index}`,
+            name: `子目录文件-${String(index + 1).padStart(2, "0")}.txt`,
+            kind: "file" as const,
+            category: "doc" as const,
+            sizeBytes: 1024 * (index + 1),
+            modifiedAt: "2026-11-22T18:12:00+08:00",
+            starred: false,
+          })),
           nextCursor: null,
         };
       }
@@ -279,6 +296,23 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     async getEntry(input) {
       await wait(baseDelay);
       const account = accountFor(input.expectedSessionId);
+      const largeFolderMatch = /^large-item-(\d+)$/.exec(input.entryId);
+      if (options.scenario === "large-folder" && largeFolderMatch && Number(largeFolderMatch[1]) % 7 === 0) {
+        const folderIndex = Number(largeFolderMatch[1]);
+        const folderName = folderIndex === 0 ? LONG_FOLDER_NAME : `合成目录-${String(folderIndex + 1).padStart(4, "0")}`;
+        return {
+          id: input.entryId,
+          name: folderName,
+          kind: "folder" as const,
+          category: "folder" as const,
+          sizeBytes: null,
+          modifiedAt: "2026-11-22T18:12:00+08:00",
+          starred: true,
+          locationPath: [{ id: null, name: "全部文件" }],
+          createdAt: null,
+          folderStats: { folderCount: 0, fileCount: 24 },
+        };
+      }
       if (options.scenario === "details-fail-once" && !detailFailedOnce) {
         detailFailedOnce = true;
         throw { code: "network_failed", messageKey: "drive.details_failed", retry: "manual" };

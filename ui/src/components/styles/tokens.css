@@ -93,6 +93,7 @@
   --content-gap: 30px;
   --topbar-height: 64px;
   --grid-gap: 20px;
+  --main-col-center: calc((100% + var(--sidebar-width) + var(--content-gap)) / 2);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

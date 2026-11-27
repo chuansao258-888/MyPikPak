@@ -55,8 +55,9 @@
 .mp-cloud-textarea {
   width: 100%;
   box-sizing: border-box;
-  min-height: 96px;
-  resize: vertical;
+  min-height: 41px;
+  max-height: 146px;
+  resize: none;
   line-height: 1.5;
 }
 

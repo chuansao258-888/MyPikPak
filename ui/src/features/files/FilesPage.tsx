@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FilterChips } from "../../components/FilterChips";
 import { DriveDetails } from "./DriveDetails";
@@ -54,7 +54,7 @@ export interface FilesPageProps {
   moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<BatchItemResult[]>;
   reconcileTrashMutation?: DrivePort["reconcileMutation"];
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
-  onDirectoryKeyChange?: (transitionKey: string) => void;
+  onDirectoryKeyChange?: (transitionKey: string, direction: "forward" | "back") => void;
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
@@ -86,6 +86,10 @@ export function FilesPage({
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
+  const navigationDirectionRef = useRef<"forward" | "back">("forward");
+  const handleDirectoryKeyChange = useCallback((key: string) => {
+    onDirectoryKeyChange?.(key, navigationDirectionRef.current);
+  }, [onDirectoryKeyChange]);
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
   );
@@ -102,13 +106,14 @@ export function FilesPage({
   const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback });
   const listing = useDirectoryListing({
     sessionId, drivePort, canList, facet, rootResetSignal, contentRevision,
-    pageRef: page, tailRef: tail, onSessionChanged, onDirectoryKeyChange,
+    pageRef: page, tailRef: tail, onSessionChanged, onDirectoryKeyChange: handleDirectoryKeyChange,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
 
   const nav = useFilesNavigation({
     sessionId, state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef,
-    pageRef: page, updateFiles, navigateRequest, onNavigateConsumed, onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia,
+    pageRef: page, navigationDirectionRef, updateFiles, navigateRequest, onNavigateConsumed,
+    onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
@@ -272,7 +277,7 @@ export function FilesPage({
           {drivePort.getEntry && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               nav.setContext(null); nav.requestDetails(openContext.entry.id, openContext.anchor);
-            }}><Icon name="doc" size={16} />{zhCN.files.details}</button>
+            }}><Icon name="info" size={16} />{zhCN.files.details}</button>
           ) : null}
           {onShare ? (
             <button type="button" role="menuitem" onClick={() => {

@@ -44,29 +44,29 @@ async function shellBoxes(page: Page, compact: boolean) {
   await expect(account).toHaveCSS("font-weight", "400");
   await expectSurface(page.locator(".mp-sidebar, .mp-toolbar"), glass);
   const boxes = [
-    measure(page.locator(".mp-sidebar"), "侧栏", compact ? [16, 16, 64, 668] : [20, 20, 248, 860], "隐藏延期导航和配额"),
-    measure(page.locator(".mp-toolbar"), "顶栏", compact ? [92, 16, 872, 64] : [298, 20, 1096, 64], "裁剪延期操作"),
-    measure(account, "账号", compact ? [108, 38, textWidth, 20] : [318, 42, textWidth, 20], "替换搜索槽"),
-    measure(logout, "退出", compact ? [812, 30, 136, 36] : [1238, 34, 136, 36], "替换尾动作"),
+    measure(page.locator(".mp-sidebar"), "侧栏", compact ? [0, 0, 64, 700] : [0, 0, 248, 900], "隐藏延期导航和配额"),
+    measure(page.locator(".mp-toolbar"), "顶栏", compact ? [76, 0, 904, 64] : [278, 0, 1162, 64], "裁剪延期操作"),
+    measure(account, "账号", compact ? [92, 22, textWidth, 20] : [298, 22, textWidth, 20], "替换搜索槽"),
+    measure(logout, "退出", compact ? [828, 14, 136, 36] : [1284, 14, 136, 36], "替换尾动作"),
   ];
   if (compact) {
     boxes.push(
-      measure(page.locator(".mp-page-slot"), "内容槽", [92, 100, 872, 584]),
-      measure(page.locator(".mp-toolbar-more"), "更多操作", [760, 28, 40, 40]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [172, 102, 76, 32]),
+      measure(page.locator(".mp-page-slot"), "内容槽", [76, 84, 888, 616]),
+      measure(page.locator(".mp-toolbar-more"), "更多操作", [776, 12, 40, 40]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [156, 86, 76, 32]),
     );
   } else {
     boxes.push(
-      measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [36, 36, 44, 44]),
-      measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [36, 104, 216, 44]),
-      measure(page.locator(".mp-content-header"), "标题区", [298, 97, 1096, 64]),
-      measure(page.locator(".mp-breadcrumb-row"), "位置行", [298, 141, 1096, 20]),
-      measure(page.locator(".mp-sort-trigger"), "排序", [378, 97, 174, 36]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [564, 99, 76, 32]),
+      measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [16, 16, 44, 44]),
+      measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [16, 84, 216, 44]),
+      measure(page.locator(".mp-content-header"), "标题区", [278, 77, 1116, 64]),
+      measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]),
+      measure(page.locator(".mp-sort-trigger"), "排序", [358, 77, 174, 36]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [544, 79, 76, 32]),
     );
   }
-  const chipX = compact ? 92 : 298;
-  const chipY = compact ? 176 : 173;
+  const chipX = compact ? 76 : 278;
+  const chipY = compact ? 160 : 153;
   const chips = page.locator(".mp-filter-chip");
   boxes.push(
     measure(chips.nth(0), "全部芯片", [chipX, chipY, 52, 30]),
@@ -79,12 +79,13 @@ async function gridBoxes(page: Page, compact: boolean) {
   const cards = page.locator(".mp-file-card");
   await expectSurface(cards, contentSolid);
   const count = compact ? 3 : 4;
-  const x0 = compact ? 92 : 298;
-  const width = compact ? (872 - 40) / 3 : 259;
+  const x0 = compact ? 76 : 278;
+  const y0 = compact ? 199 : 195;
+  const width = compact ? (888 - 40) / 3 : 264;
   const boxes: Measurement[] = [];
   for (let i = 0; i < 4; i++) {
     const x = x0 + (i % count) * (width + 20);
-    const y = 215 + Math.floor(i / count) * 212;
+    const y = y0 + Math.floor(i / count) * 212;
     const card = cards.nth(i);
     boxes.push(
       await measure(card, `卡片 ${i + 1}`, [x, y, width, 192]),
@@ -95,20 +96,21 @@ async function gridBoxes(page: Page, compact: boolean) {
 }
 
 async function listBoxes(page: Page, compact: boolean) {
-  const x = compact ? 92 : 298;
-  const width = compact ? 872 : 1096;
+  const x = compact ? 76 : 278;
+  const y = compact ? 199 : 195;
+  const width = compact ? 888 : 1116;
   const panel = page.locator(".mp-list-panel");
   const header = page.locator(".mp-list-header");
   const rows = page.locator(".mp-file-row");
   await expectSurface(panel, contentPanel);
-  const panelBox = await measure(panel, "列表面板", [x, 215, width, 260], "主组件行高 51→56");
+  const panelBox = await measure(panel, "列表面板", [x, y, width, 260], "主组件行高 51→56");
   const bottom = panelBox.measured[1] + panelBox.measured[3];
-  expect(Math.abs(bottom - 475)).toBeLessThanOrEqual(tolerance);
+  expect(Math.abs(bottom - (y + 260))).toBeLessThanOrEqual(tolerance);
   const boxes = [
     panelBox,
     { name: "面板底边", measured: [panelBox.measured[0], bottom, panelBox.measured[2], 0] as Box,
-      adopted: [x, 475, width, 0] as Box, crop: "随四行累计增高 20" },
-    await measure(header, "表头", [x, 215, width + 2, 36]),
+      adopted: [x, y + 260, width, 0] as Box, crop: "随四行累计增高 20" },
+    await measure(header, "表头", [x, y, width + 2, 36]),
   ];
   await expect(header).toHaveCSS("color", "rgb(89, 89, 89)");
   await expect(header).toHaveCSS("font-size", "13px");
@@ -119,7 +121,7 @@ async function listBoxes(page: Page, compact: boolean) {
   }
   for (let i = 0; i < 4; i++) {
     const row = rows.nth(i);
-    boxes.push(await measure(row, `文件行 ${i + 1}`, [x, 251 + 56 * i, width + 2, 56], "主组件行高 51→56"));
+    boxes.push(await measure(row, `文件行 ${i + 1}`, [x, y + 36 + 56 * i, width + 2, 56], "主组件行高 51→56"));
     await expect(row.locator(".mp-file-row-name")).toBeVisible();
     await expect(row.locator(".mp-list-size")).toBeVisible();
     await expect(row.locator(".mp-file-row-cell").last()).toBeVisible();
@@ -151,7 +153,7 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     await settle(page);
     const boxes = await shellBoxes(page, compact);
     if (!compact) {
-      boxes.push(await measure(page.locator(".mp-page-title"), "标题文本", [298, 105, 68, 20]));
+      boxes.push(await measure(page.locator(".mp-page-title"), "标题文本", [278, 85, 68, 20]));
     }
     boxes.push(...(list ? await listBoxes(page, compact) : await gridBoxes(page, compact)));
     await record(page, scene, boxes, ".mp-toolbar-account");
@@ -192,7 +194,7 @@ test("list and shell switch at the adopted breakpoint edges", async ({ page }) =
   }
   const sidebar = page.locator(".mp-sidebar");
   const toolbar = page.locator(".mp-toolbar");
-  for (const [width, sidebarWidth, toolbarX, inset] of [[1119, 64, 92, 16], [1120, 64, 92, 16], [1121, 248, 298, 46]] as const) {
+  for (const [width, sidebarWidth, toolbarX, inset] of [[1119, 64, 76, 16], [1120, 64, 76, 16], [1121, 248, 278, 46]] as const) {
     await page.setViewportSize({ width, height: 700 });
     expect((await sidebar.boundingBox())?.width).toBe(sidebarWidth);
     expect((await toolbar.boundingBox())?.x).toBe(toolbarX);
@@ -206,7 +208,7 @@ test("the collection tolerance rejects a displaced start and a shortened right e
   await signIn(page);
   await settle(page);
   const collection = page.locator(".mp-file-grid");
-  const adopted: Box = [298, 215, 1096, 192];
+  const adopted: Box = [278, 195, 1116, 192];
   await measure(collection, "集合", adopted);
 
   const displaced = await page.addStyleTag({ content: ".mp-file-grid { position: relative; top: 3px; }" });

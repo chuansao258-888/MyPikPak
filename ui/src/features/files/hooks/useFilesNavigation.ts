@@ -11,6 +11,7 @@ import {
   toggleSelectAllLoaded,
 } from "../state/reducer";
 import { canOpenMediaEntry } from "../state/selectors";
+import { FolderScrollMemory } from "../state/folderScrollMemory";
 import type { DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 interface UseFilesNavigationOptions {
@@ -22,6 +23,7 @@ interface UseFilesNavigationOptions {
   drivePortRef: MutableRefObject<DrivePort>;
   onSessionChangedRef: MutableRefObject<(error: DrivePortError, expectedSessionId: string) => void>;
   pageRef: MutableRefObject<HTMLDivElement | null>;
+  navigationDirectionRef: MutableRefObject<"forward" | "back">;
   updateFiles: (updater: (prev: FilesState) => FilesState) => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
@@ -39,6 +41,7 @@ export function useFilesNavigation({
   drivePortRef,
   onSessionChangedRef,
   pageRef,
+  navigationDirectionRef,
   updateFiles,
   navigateRequest,
   onNavigateConsumed,
@@ -49,6 +52,25 @@ export function useFilesNavigation({
   const focusAfterNavigation = useRef(false);
   const lastNavigateToken = useRef<number>(0);
   const detailRequest = useRef(0);
+  const restoredEpoch = useRef(0);
+  const scrollMemory = useRef(new FolderScrollMemory(sessionId));
+  scrollMemory.current.switchSession(sessionId);
+
+  const rememberCurrentFolder = useCallback(() => {
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    const focusedEntry = document.activeElement instanceof HTMLElement
+      ? document.activeElement.closest<HTMLElement>("[data-entry-id]")?.dataset.entryId ?? null
+      : null;
+    scrollMemory.current.remember(stateRef.current.parentId, {
+      scrollTop: scroll?.scrollTop ?? 0,
+      selectionAnchorId: focusedEntry ?? stateRef.current.selectedIds.at(-1) ?? null,
+    });
+  }, [pageRef, stateRef]);
+
+  const prepareNavigation = useCallback((direction: "forward" | "back") => {
+    rememberCurrentFolder();
+    navigationDirectionRef.current = direction;
+  }, [navigationDirectionRef, rememberCurrentFolder]);
 
   const [details, setDetails] = useState<{
     entryId: string; sessionId: string; epoch: number; anchor: HTMLElement; result: DetailResult | null;
@@ -62,6 +84,7 @@ export function useFilesNavigation({
 
   const navigateToFolder = useCallback((targetId: string | null) => {
     if (targetId === null) {
+      prepareNavigation("back");
       focusAfterNavigation.current = true;
       updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: null,
@@ -71,6 +94,7 @@ export function useFilesNavigation({
     }
     const port = drivePortRef.current;
     if (!port.getEntry) return;
+    prepareNavigation("back");
     const expected = sessionId;
     void port.getEntry({ entryId: targetId, expectedSessionId: expected }).then((detail) => {
       if (stateRef.current.sessionId !== expected) return;
@@ -80,9 +104,10 @@ export function useFilesNavigation({
         breadcrumbs: [...detail.locationPath, { id: targetId, name: detail.name }],
       }));
     }, () => undefined);
-  }, [drivePortRef, sessionId, stateRef, updateFiles]);
+  }, [drivePortRef, prepareNavigation, sessionId, stateRef, updateFiles]);
 
   const handleNavigateCrumb = useCallback((segment: BreadcrumbItem) => {
+    prepareNavigation("back");
     updateFiles((prev) => {
       const idx = prev.breadcrumbs.findIndex((b) => b.id === segment.id);
       if (idx === -1 || idx === prev.breadcrumbs.length - 1) {
@@ -93,13 +118,14 @@ export function useFilesNavigation({
         breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
       });
     });
-  }, [updateFiles]);
+  }, [prepareNavigation, updateFiles]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
     lastNavigateToken.current = navigateRequest.token;
     const target = navigateRequest.path.at(-1);
     if (target) {
+      prepareNavigation(navigateRequest.path.length > stateRef.current.breadcrumbs.length ? "forward" : "back");
       focusAfterNavigation.current = true;
       updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: target.id,
@@ -107,7 +133,7 @@ export function useFilesNavigation({
       }));
     }
     onNavigateConsumed?.();
-  }, [navigateRequest, onNavigateConsumed, updateFiles]);
+  }, [navigateRequest, onNavigateConsumed, prepareNavigation, stateRef, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
     if (stateRef.current.facet && entry.kind === "folder") {
@@ -118,6 +144,7 @@ export function useFilesNavigation({
       return;
     }
     if (entry.kind === "folder") {
+      prepareNavigation("forward");
       updateFiles((prev) =>
         beginDirectoryNavigation(prev, {
           parentId: entry.id,
@@ -131,7 +158,7 @@ export function useFilesNavigation({
       return;
     }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, stateRef, updateFiles]);
+  }, [onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, prepareNavigation, stateRef, updateFiles]);
 
   const handleSelectEntry = useCallback((entryId: string, additive: boolean) => {
     updateFiles((prev) => selectFilesEntry(prev, entryId, additive));
@@ -147,12 +174,32 @@ export function useFilesNavigation({
 
   useLayoutEffect(() => {
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
-    if (scroll) scroll.scrollTop = 0;
     if (focusAfterNavigation.current) {
       pageRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
       focusAfterNavigation.current = false;
     }
-  }, [pageRef, state.collectionEpoch]);
+    if (!scroll || restoredEpoch.current === state.collectionEpoch) return;
+    if (state.loadStatus !== "ready" && state.loadStatus !== "empty") {
+      scroll.scrollTop = 0;
+      return;
+    }
+
+    restoredEpoch.current = state.collectionEpoch;
+    const memory = scrollMemory.current.read(state.parentId);
+    const restoredTop = memory?.scrollTop ?? 0;
+    scroll.scrollTop = restoredTop;
+    const epoch = state.collectionEpoch;
+    requestAnimationFrame(() => {
+      if (stateRef.current.collectionEpoch !== epoch || !scroll.isConnected) return;
+      scroll.scrollTop = restoredTop;
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    if (memory?.selectionAnchorId && state.items.some((item) => item.id === memory.selectionAnchorId)) {
+      updateFiles((prev) => prev.collectionEpoch === state.collectionEpoch
+        ? selectFilesEntry(prev, memory.selectionAnchorId!, false)
+        : prev);
+    }
+  }, [pageRef, state.collectionEpoch, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
 
   const detail = details?.sessionId === sessionId && details.epoch === state.collectionEpoch ? details : null;
   const openContext = context?.sessionId === sessionId && context.epoch === state.collectionEpoch ? context : null;
