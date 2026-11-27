@@ -14,6 +14,7 @@ import type {
   PlaybackPort,
   PlaybackSessionKey,
   ViewerHostAction,
+  ViewerLoadStatus,
 } from "../state/types";
 
 export { isSamePlaybackKey };
@@ -39,7 +40,7 @@ export function useViewerSession({
   onSessionChanged,
 }: UseViewerSessionOptions) {
   const [opened, setOpened] = useState<OpenedPlayback | null>(null);
-  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadStatus, setLoadStatus] = useState<ViewerLoadStatus>("loading");
   const [image, setImage] = useState<PlaybackImageResult | null>(null);
   const [thumbPreviewUrl, setThumbPreviewUrl] = useState<string | null>(null);
   const [boundary, setBoundary] = useState<"first" | "last" | null>(null);
@@ -182,6 +183,11 @@ export function useViewerSession({
         if (code === "session_changed") {
           setSessionClosedCode("session_changed");
           onSessionChanged?.(err, reqSessionId);
+          return;
+        }
+        if (code === "preview_unsupported") {
+          setLoadStatus("unsupported");
+          setRecovered(false);
           return;
         }
         setLoadStatus("failed");

@@ -27,7 +27,7 @@ import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
   "viewer-image-ok", "viewer-load-fail", "viewer-single", "viewer-portrait", "viewer-boundary",
-  "viewer-text-ok", "viewer-text-truncated",
+  "viewer-preview-unsupported", "viewer-text-ok", "viewer-text-truncated",
 ];
 
 const HISTORY_SCENARIOS: PreviewHistoryMode[] = [
@@ -375,6 +375,7 @@ export function PreviewHost() {
               <option value="viewer-single">查看器 · 单项</option>
               <option value="viewer-portrait">查看器 · 竖屏</option>
               <option value="viewer-boundary">查看器 · 边界</option>
+              <option value="viewer-preview-unsupported">查看器 · 格式不支持</option>
               <option value="viewer-text-ok">查看器 · 文本阅读</option>
               <option value="viewer-text-truncated">查看器 · 文本截断</option>
               <option value="history-list">播放历史 · 列表</option>

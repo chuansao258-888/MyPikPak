@@ -141,6 +141,7 @@ impl FilmSource for StubFilm {
                 entry_name: "v.mp4".into(),
                 category: MediaCategory::Video,
                 parent_id: None,
+                size_bytes: None,
             })
         })
     }

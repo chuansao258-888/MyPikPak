@@ -62,4 +62,5 @@ pub enum DomainError {
     SearchCursorExpired,
     NoDefaultApp,
     SubtitleUnavailable,
+    PreviewUnsupported,
 }

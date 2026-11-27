@@ -168,6 +168,7 @@ fn failed_reconnect_can_be_retried() {
                     entry_name: "v.mp4".into(),
                     category: MediaCategory::Video,
                     parent_id: None,
+                    size_bytes: None,
                 })
             })
         }

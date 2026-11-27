@@ -267,9 +267,37 @@ async fn image_limit_and_mime_mismatch_are_rejected() {
             false,
         ),
         (
-            "unsupported_svg",
-            b"<svg></svg>".to_vec(),
+            "valid_svg",
+            b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".to_vec(),
             "image/svg+xml",
+            true,
+            true,
+        ),
+        (
+            "valid_avif",
+            b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1miaf".to_vec(),
+            "image/avif",
+            true,
+            true,
+        ),
+        (
+            "valid_ico",
+            b"\x00\x00\x01\x00\x01\x00\x10\x10".to_vec(),
+            "image/x-icon",
+            true,
+            true,
+        ),
+        (
+            "mime_mismatch_svg",
+            b"\x89PNG\r\n\x1a\n".to_vec(),
+            "image/svg+xml",
+            false,
+            false,
+        ),
+        (
+            "mime_mismatch_avif",
+            b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1".to_vec(),
+            "image/avif",
             false,
             false,
         ),
@@ -325,7 +353,7 @@ async fn image_limit_and_mime_mismatch_are_rejected() {
 }
 
 #[tokio::test]
-async fn heic_entry_uses_large_thumbnail_while_jpeg_uses_original_image() {
+async fn image_format_routing_table_original_vs_large_thumbnail() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct CountingMediaContent {
@@ -376,48 +404,103 @@ async fn heic_entry_uses_large_thumbnail_while_jpeg_uses_original_image() {
         }
     }
 
+    // R58-D: WebView2-native formats read the original bytes; every other
+    // image format reads the server-rendered large thumbnail.
+    let original = [
+        "a.jpg", "a.jpeg", "a.png", "a.gif", "a.webp", "a.bmp", "a.avif", "a.svg", "a.ico",
+        "A.JPG", "A.SVG",
+    ];
+    let thumbnail = [
+        "a.heic", "a.heif", "a.tif", "a.tiff", "a.dng", "a.cr2", "a.cr3", "a.nef", "a.arw",
+        "a.raf", "a.orf", "a.rw2", "a.psd", "a.jxl", "A.HEIC",
+    ];
+
     let h = Harness::new().await;
     let content = Arc::new(CountingMediaContent {
         image_calls: AtomicUsize::new(0),
         large_thumb_calls: AtomicUsize::new(0),
     });
     let service = build_service(&h, content.clone());
-    *h.ports.entries.lock().unwrap() = vec![
-        mypikpak_domain::playback::MediaEntryRef {
-            entry_id: EntryId("heic-1".into()),
-            entry_name: "IMG_0001.HEIC".into(),
+
+    for (idx, (name, expect_thumbnail)) in original
+        .iter()
+        .map(|name| (*name, false))
+        .chain(thumbnail.iter().map(|name| (*name, true)))
+        .enumerate()
+    {
+        let entry_id = format!("e-{idx}");
+        let window = format!("viewer-{idx}");
+        *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+            entry_id: EntryId(entry_id.clone()),
+            entry_name: name.to_owned(),
             category: mypikpak_domain::playback::MediaCategory::Image,
             parent_id: Some(EntryId("root".into())),
-        },
-        mypikpak_domain::playback::MediaEntryRef {
-            entry_id: EntryId("jpg-1".into()),
-            entry_name: "IMG_0002.jpg".into(),
-            category: mypikpak_domain::playback::MediaCategory::Image,
-            parent_id: Some(EntryId("root".into())),
-        },
-    ];
+            size_bytes: Some(4096),
+        }];
+        let before_image = content.image_calls.load(Ordering::SeqCst);
+        let before_thumb = content.large_thumb_calls.load(Ordering::SeqCst);
+        let opened = service
+            .open(&h.session_id, &window, EntryId(entry_id))
+            .await
+            .unwrap();
+        let bytes = service
+            .read_image(&opened.key, &h.session_id)
+            .await
+            .unwrap_or_else(|err| panic!("{name}: {err:?}"));
+        assert_eq!(bytes.mime, "image/jpeg", "{name}");
+        let image_delta = content.image_calls.load(Ordering::SeqCst) - before_image;
+        let thumb_delta = content.large_thumb_calls.load(Ordering::SeqCst) - before_thumb;
+        assert_eq!(
+            (image_delta, thumb_delta),
+            if expect_thumbnail { (0, 1) } else { (1, 0) },
+            "{name}: expected thumbnail={expect_thumbnail}"
+        );
+        service.close_window(&window).await;
+    }
+}
 
-    let opened_heic = service
-        .open(&h.session_id, "viewer-heic", EntryId("heic-1".into()))
-        .await
-        .unwrap();
-    let heic_bytes = service
-        .read_image(&opened_heic.key, &h.session_id)
-        .await
-        .unwrap();
-    assert_eq!(heic_bytes.mime, "image/jpeg");
-    assert_eq!(content.large_thumb_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(content.image_calls.load(Ordering::SeqCst), 0);
+#[tokio::test]
+async fn missing_large_thumbnail_reports_preview_unsupported() {
+    struct NoThumbnailContent;
 
-    let opened_jpg = service
-        .open(&h.session_id, "viewer-jpg", EntryId("jpg-1".into()))
+    impl MediaContent for NoThumbnailContent {
+        fn image<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes {
+                    bytes: vec![0xFF, 0xD8, 0xFF, 0xE0],
+                    mime: "image/jpeg".to_owned(),
+                })
+            })
+        }
+
+        fn thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move { Err(DomainError::PreviewUnsupported) })
+        }
+    }
+
+    let h = Harness::new().await;
+    let service = build_service(&h, Arc::new(NoThumbnailContent));
+    *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+        entry_id: EntryId("raw-1".into()),
+        entry_name: "shoot.CR3".into(),
+        category: mypikpak_domain::playback::MediaCategory::Image,
+        parent_id: Some(EntryId("root".into())),
+        size_bytes: Some(30_000_000),
+    }];
+    let opened = service
+        .open(&h.session_id, "viewer-raw", EntryId("raw-1".into()))
         .await
         .unwrap();
-    let jpg_bytes = service
-        .read_image(&opened_jpg.key, &h.session_id)
-        .await
-        .unwrap();
-    assert_eq!(jpg_bytes.mime, "image/jpeg");
-    assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(content.large_thumb_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        service.read_image(&opened.key, &h.session_id).await,
+        Err(DomainError::PreviewUnsupported)
+    );
 }

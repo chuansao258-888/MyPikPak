@@ -213,3 +213,54 @@ fn handle_contains_no_entry_or_link() {
     assert!(!url.contains("viewer-1"));
     assert!(!url.contains("p-1"));
 }
+
+#[tokio::test]
+async fn protocol_serves_svg_avif_and_ico_with_their_sniffed_content_type() {
+    // R58-D: the sniffed mime travels with the handle; an SVG must be served
+    // as image/svg+xml so WebView2 renders it sandboxed inside <img>.
+    let state = state_with_handles();
+    let cases: [(&[u8], &str); 3] = [
+        (
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+            "image/svg+xml",
+        ),
+        (
+            b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1miaf",
+            "image/avif",
+        ),
+        (b"\x00\x00\x01\x00\x01\x00", "image/x-icon"),
+    ];
+    for (bytes, mime) in cases {
+        let handle = state
+            .media_handles
+            .insert(
+                "viewer-1",
+                sample_key("viewer-1"),
+                bytes.to_vec(),
+                mime.to_owned(),
+            )
+            .unwrap();
+        let uri: tauri::http::Uri = format!("http://mypikpak-media.localhost/{handle}")
+            .parse()
+            .unwrap();
+        let resp = media_http_response(&state, "viewer-1", &uri);
+        assert_eq!(resp.status(), 200, "{mime}");
+        assert_eq!(resp.headers().get("Content-Type").unwrap(), mime);
+        assert_eq!(resp.body(), bytes);
+    }
+}
+
+#[test]
+fn preview_unsupported_is_a_distinct_non_retryable_ipc_code() {
+    use mypikpak_desktop::ipc::error::IpcError;
+    use mypikpak_domain::error::{DomainError, RetryPolicy};
+
+    let err = IpcError::playback(DomainError::PreviewUnsupported, "playback_read_image");
+    assert_eq!(err.code, "preview_unsupported");
+    assert_eq!(err.message_key, "playback.preview_unsupported");
+    assert_eq!(err.retry, RetryPolicy::None);
+    assert_eq!(err.operation_id.as_deref(), Some("playback_read_image"));
+
+    let transient = IpcError::playback(DomainError::SourceUnreadable, "playback_read_image");
+    assert_ne!(transient.code, err.code);
+}

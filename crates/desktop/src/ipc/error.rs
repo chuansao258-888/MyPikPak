@@ -309,6 +309,9 @@ impl From<DomainError> for IpcError {
                 "playback.subtitle_unavailable",
                 None,
             ),
+            DomainError::PreviewUnsupported => {
+                ("preview_unsupported", "playback.preview_unsupported", None)
+            }
         };
         Self {
             code,

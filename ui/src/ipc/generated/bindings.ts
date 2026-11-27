@@ -1070,6 +1070,7 @@ export type MediaEntryRef_Deserialize = {
 	entryName: string,
 	category: MediaCategory,
 	parentId?: EntryId | null,
+	sizeBytes?: number | null,
 };
 
 export type MediaEntryRef_Serialize = {
@@ -1077,6 +1078,7 @@ export type MediaEntryRef_Serialize = {
 	entryName: string,
 	category: MediaCategory,
 	parentId: EntryId | null,
+	sizeBytes: number | null,
 };
 
 export type MediaHandleUrlDto = {
@@ -2510,9 +2512,9 @@ export type UploadReconcileResultDto_Serialize = {
 
 export type VariantLabel = "原画" | "720p" | "480p";
 
-export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | { keepLongEdge: boolean };
+export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | { keepLongEdge: boolean };
 
-export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "keepLongEdge";
+export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "keepLongEdge";
 
 export type WallpaperSelection = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string };
 

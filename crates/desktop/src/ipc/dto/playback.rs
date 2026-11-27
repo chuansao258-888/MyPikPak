@@ -26,6 +26,7 @@ pub enum ViewerHostActionNameDto {
     Copy,
     Rename,
     MoveToTrash,
+    OpenDefaultApp,
     KeepLongEdge,
 }
 

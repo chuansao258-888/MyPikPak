@@ -39,6 +39,7 @@ impl PlaybackFixture {
                     entry_name: name.to_owned(),
                     category,
                     parent_id: (parent != "root").then(|| EntryId(parent.to_owned())),
+                    size_bytes: None,
                 })
             })
             .collect()

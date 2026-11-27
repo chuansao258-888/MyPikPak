@@ -57,7 +57,7 @@ export function mapFilmQueueDto(
       entryId: item.entryId,
       name: item.entryName,
       category: item.category,
-      sizeBytes: null,
+      sizeBytes: item.sizeBytes ?? null,
     })),
     currentIndex: film.index,
     truncated: film.truncated,
@@ -188,6 +188,7 @@ const ALL_VIEWER_HOST_ACTIONS: readonly ViewerHostAction[] = [
   "copy",
   "rename",
   "trash",
+  "openDefaultApp",
   "keepLongEdge",
 ];
 
@@ -370,6 +371,7 @@ export type WorkspaceFeedbackEvent = WorkspaceFeedbackDto_Deserialize;
 
 export interface WorkspacePlaybackPort {
   openMedia(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  openDefaultApp(input: { entryId: string; expectedSessionId: string }): Promise<{ opened: boolean }>;
   subscribeFeedback(
     expectedSessionId: string,
     listener: (event: WorkspaceFeedbackEvent) => void,
@@ -395,6 +397,9 @@ export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotD
       async openMedia(input) {
         const dto = await callIpc(() => commands.playbackOpen(input));
         return mapOpenedPlayback(dto);
+      },
+      async openDefaultApp(input) {
+        return callIpc(() => commands.mediaOpenDefaultApp(input));
       },
       subscribeFeedback(expectedSessionId, listener, onError) {
         let unsubscribed = false;

@@ -262,6 +262,7 @@ describe("useWorkspaceFeedback", () => {
       openMedia: vi.fn(async () => {
         throw { code: "media_unavailable" };
       }),
+      openDefaultApp: vi.fn(async () => ({ opened: true })),
       subscribeFeedback: vi.fn((_sid, cb) => {
         listener = cb;
         return unsub;
@@ -324,6 +325,18 @@ describe("useWorkspaceFeedback", () => {
     });
     await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
 
+    // R58-D: openDefaultApp goes straight to the workspace command, no getEntry.
+    await act(async () => {
+      listener!({ workspaceWindowId: "workspace", expectedSessionId: "s-1", kind: "host_action_requested", action: "openDefaultApp", entryId: "e-1" });
+    });
+    await waitFor(() =>
+      expect(workspacePlayback.openDefaultApp).toHaveBeenCalledWith({
+        entryId: "e-1",
+        expectedSessionId: "s-1",
+      }),
+    );
+    expect(getEntry).toHaveBeenCalledTimes(2);
+
     // details/move/copy/rename/trash/star route to files with hostActionRequest
     const actionPairs = [
       ["showDetails", "details"],
@@ -357,6 +370,7 @@ describe("useWorkspaceFeedback", () => {
     let feedbackErrorCb: ((err: unknown) => void) | undefined;
     const workspacePlayback: WorkspacePlaybackPort = {
       openMedia: vi.fn(),
+      openDefaultApp: vi.fn(async () => ({ opened: true })),
       subscribeFeedback: vi.fn((_sid, _cb, onError) => {
         feedbackErrorCb = onError;
         return () => undefined;

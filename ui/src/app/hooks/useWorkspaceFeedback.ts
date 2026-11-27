@@ -91,7 +91,25 @@ export function useWorkspaceFeedback({
           const rawAction = event.action;
           const action = rawAction ? mapIpcHostActionToUi(rawAction) : null;
           const entryId = event.entryId;
-          if (!action || !entryId || !drivePortRef.current.getEntry) {
+          if (!action || !entryId) {
+            publishRef.current(zhCN.viewer.hostEntryMissingNotice, "alert");
+            return;
+          }
+          if (action === "openDefaultApp") {
+            void workspacePlayback
+              .openDefaultApp({ entryId, expectedSessionId: reqSessionId })
+              .catch((err: unknown) => {
+                if (activeSessionIdRef.current !== reqSessionId) return;
+                const code = (err as { code?: string })?.code;
+                if (code === "session_changed") {
+                  onSessionChangedRef.current(err as DrivePortError, reqSessionId);
+                  return;
+                }
+                publishRef.current(zhCN.viewer.openDefaultAppFailedNotice, "alert");
+              });
+            return;
+          }
+          if (!drivePortRef.current.getEntry) {
             publishRef.current(zhCN.viewer.hostEntryMissingNotice, "alert");
             return;
           }

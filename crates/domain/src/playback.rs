@@ -25,6 +25,9 @@ pub struct MediaEntryRef {
     pub entry_name: String,
     pub category: MediaCategory,
     pub parent_id: Option<EntryId>,
+    #[serde(default)]
+    #[specta(type = Option<f64>)]
+    pub size_bytes: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -370,6 +373,7 @@ pub enum ViewerHostAction {
     Copy,
     Rename,
     MoveToTrash,
+    OpenDefaultApp,
     KeepLongEdge(bool),
 }
 

@@ -98,12 +98,17 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
 
     /// PV-39: an expired link is resolved again exactly once; a second
     /// expiry is reported and no link is carried between attempts.
+    /// A large thumbnail that is not generated yet gets the same single
+    /// DRV-04 refresh before the format counts as unsupported (R58-D).
     async fn read(&self, entry: &EntryId, purpose: Purpose) -> Result<MediaBytes, DomainError> {
         let first = self.read_once(entry, purpose).await;
-        if matches!(first, Err(DomainError::TransferSourceExpired)) {
-            return self.read_once(entry, purpose).await;
+        match first {
+            Err(DomainError::TransferSourceExpired) => self.read_once(entry, purpose).await,
+            Err(DomainError::PreviewUnsupported) if purpose == Purpose::LargeThumbnail => {
+                self.read_once(entry, purpose).await
+            }
+            _ => first,
         }
-        first
     }
 
     async fn read_once(
@@ -184,7 +189,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         let response = self.client.read(request).await?;
         match purpose {
             Purpose::Image => image_link(&response.body),
-            Purpose::Thumbnail | Purpose::LargeThumbnail => thumbnail_link(&response.body),
+            Purpose::Thumbnail | Purpose::LargeThumbnail => thumbnail_link(&response.body, purpose),
             Purpose::Text => text_link(&response.body),
         }
     }
@@ -343,9 +348,15 @@ fn image_link(body: &Value) -> Result<ContentLink, DomainError> {
 }
 
 /// PV-38: `thumbnail_link` only; a missing link is an unreadable source and
-/// must never fall back to the original image.
-fn thumbnail_link(body: &Value) -> Result<ContentLink, DomainError> {
-    let link = links::thumbnail_url(body).ok_or(DomainError::SourceUnreadable)?;
+/// must never fall back to the original image. For the viewer's large
+/// thumbnail a missing link means the server cannot render this format at
+/// all — a distinct, non-transient code (R58-D).
+fn thumbnail_link(body: &Value, purpose: Purpose) -> Result<ContentLink, DomainError> {
+    let missing = match purpose {
+        Purpose::LargeThumbnail => DomainError::PreviewUnsupported,
+        _ => DomainError::SourceUnreadable,
+    };
+    let link = links::thumbnail_url(body).ok_or(missing)?;
     Ok(ContentLink {
         url: https_link(link)?,
         declared_size: None,
@@ -520,8 +531,34 @@ fn sniff_mime(bytes: &[u8]) -> Result<String, DomainError> {
         "image/gif"
     } else if bytes.starts_with(b"BM") {
         "image/bmp"
+    } else if has_avif_brand(bytes) {
+        "image/avif"
+    } else if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        "image/x-icon"
+    } else if is_svg_markup(bytes) {
+        "image/svg+xml"
     } else {
         return Err(DomainError::SourceUnreadable);
     };
     Ok(mime.to_owned())
+}
+
+fn has_avif_brand(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let box_len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let end = box_len.min(bytes.len()).max(12);
+    let (brands, _) = bytes[8..end].as_chunks::<4>();
+    brands
+        .iter()
+        .any(|brand| brand == b"avif" || brand == b"avis")
+}
+
+fn is_svg_markup(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let head = text.trim_start_matches('\u{feff}').trim_start();
+    head.starts_with("<svg") || (head.starts_with("<?xml") && text.contains("<svg"))
 }

@@ -202,6 +202,7 @@ fn host_action_message_key(action: &ViewerHostAction) -> &'static str {
         ViewerHostAction::Copy => "playback.host_action.copy",
         ViewerHostAction::Rename => "playback.host_action.rename",
         ViewerHostAction::MoveToTrash => "playback.host_action.trash",
+        ViewerHostAction::OpenDefaultApp => "playback.host_action.open_default_app",
         ViewerHostAction::KeepLongEdge(_) => "playback.host_action.keep_long_edge",
     }
 }

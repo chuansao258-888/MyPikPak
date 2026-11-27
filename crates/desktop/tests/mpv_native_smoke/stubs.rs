@@ -99,6 +99,7 @@ impl FilmSource for SmokeFilms {
                 entry_name: name.into(),
                 category: MediaCategory::Video,
                 parent_id: None,
+                size_bytes: None,
             })
         })
     }
@@ -114,6 +115,7 @@ impl FilmSource for SmokeFilms {
             entry_name: name.into(),
             category: MediaCategory::Video,
             parent_id: None,
+            size_bytes: None,
         };
         Box::pin(async move {
             Ok(SiblingsPage {
