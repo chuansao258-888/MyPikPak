@@ -39,6 +39,8 @@ pub struct CloudPeer {
     pub archive_statuses: AtomicUsize,
     pub tar_creates: AtomicUsize,
     pub tar_statuses: AtomicUsize,
+    pub tar_status_in_flight: AtomicUsize,
+    pub tar_status_peak: AtomicUsize,
     tar_create_release: Mutex<Option<Arc<tokio::sync::Notify>>>,
     pub tar_create_entered: tokio::sync::Notify,
     tar_status_release: Mutex<Option<Arc<tokio::sync::Notify>>>,
@@ -76,6 +78,12 @@ impl CloudPeer {
         release
     }
 
+    pub fn release_tar_status(&self) {
+        if let Some(release) = self.tar_status_release.lock().unwrap().take() {
+            release.notify_waiters();
+        }
+    }
+
     async fn tar_create(
         &self,
         request: &TarPackRequest,
@@ -109,10 +117,13 @@ impl CloudPeer {
     async fn tar_status(&self, operation: &OperationId) -> Result<TarTaskSnapshot, DomainError> {
         self.tar_statuses.fetch_add(1, Relaxed);
         self.tar_status_entered.notify_waiters();
-        let release = self.tar_status_release.lock().unwrap().take();
+        let in_flight = self.tar_status_in_flight.fetch_add(1, Relaxed) + 1;
+        self.tar_status_peak.fetch_max(in_flight, Relaxed);
+        let release = self.tar_status_release.lock().unwrap().clone();
         if let Some(release) = release {
             release.notified().await;
         }
+        self.tar_status_in_flight.fetch_sub(1, Relaxed);
         let state = self.state.lock().unwrap();
         if let Some(error) = state.tar_status_error {
             return Err(error);

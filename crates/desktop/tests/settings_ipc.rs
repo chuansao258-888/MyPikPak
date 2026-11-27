@@ -35,6 +35,9 @@ fn build_app(state: AppState) -> tauri::App<MockRuntime> {
     WebviewWindowBuilder::new(&app, "login", Default::default())
         .build()
         .unwrap();
+    WebviewWindowBuilder::new(&app, "third", Default::default())
+        .build()
+        .unwrap();
     app
 }
 
@@ -118,15 +121,45 @@ fn settings_ipc_commands_enforce_window_and_redact_passwords_and_paths() {
     let app = build_app(state);
     let workspace = app.get_webview_window("workspace").unwrap();
     let login = app.get_webview_window("login").unwrap();
+    let third = app.get_webview_window("third").unwrap();
 
-    // Login window is rejected for settings_get.
-    let denied = invoke(
-        &login,
-        "settings_get",
-        json!({ "input": { "expectedSessionId": sid } }),
-    )
-    .unwrap_err();
-    assert_eq!(denied["code"], "permission_denied");
+    // Every settings command is workspace-only, and every command fences a stale session.
+    let commands = [
+        (
+            "settings_get",
+            json!({ "input": { "expectedSessionId": sid } }),
+        ),
+        (
+            "settings_pick_wallpaper",
+            json!({ "input": { "expectedSessionId": sid } }),
+        ),
+        (
+            "settings_clear_cache",
+            json!({ "input": { "expectedSessionId": sid } }),
+        ),
+        (
+            "desktop_check_update",
+            json!({ "input": { "expectedSessionId": sid } }),
+        ),
+        (
+            "settings_update",
+            json!({ "input": { "expectedSessionId": sid, "key": "network.proxy", "value": { "kind": "proxy", "value": { "mode": "system", "custom": null, "password": null, "clearPassword": false } } } }),
+        ),
+        (
+            "settings_test_proxy",
+            json!({ "input": { "expectedSessionId": sid, "proxy": { "mode": "system", "custom": null, "password": null, "clearPassword": false } } }),
+        ),
+    ];
+    for (command, payload) in &commands {
+        for denied_window in [&login, &third] {
+            let denied = invoke(denied_window, command, payload.clone()).unwrap_err();
+            assert_eq!(denied["code"], "permission_denied", "{command}");
+        }
+        let mut stale = payload.clone();
+        stale["input"]["expectedSessionId"] = json!("stale-session");
+        let denied = invoke(&workspace, command, stale).unwrap_err();
+        assert_eq!(denied["code"], "session_changed", "{command}");
+    }
 
     // Proxy test & save with password: password never echoed outbound.
     let test_res = invoke(

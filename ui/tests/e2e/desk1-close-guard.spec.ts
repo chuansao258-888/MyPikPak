@@ -5,6 +5,9 @@ test("opens, cancels, and confirms the close dialog", async ({ page }) => {
   await page.goto("/?scenario=ui-active-transfers&chrome=hidden&delayMs=0");
   await page.getByRole("button", { name: "发起授权登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
+  await page.evaluate(() => window.previewWindowCloseTest!.trigger(0));
+  await expect(page.getByRole("dialog", { name: "退出 MyPikPak？" })).toHaveCount(0);
+  await page.evaluate(() => window.previewWindowCloseTest!.trigger(1));
   await page.evaluate(() => window.previewWindowCloseTest!.trigger(1));
   const dialog = page.getByRole("dialog", { name: "退出 MyPikPak？" });
   await expect(dialog).toBeVisible();
@@ -14,5 +17,5 @@ test("opens, cancels, and confirms the close dialog", async ({ page }) => {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "退出" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.previewWindowCloseTest!.calls.confirm)).toEqual([2]);
+  await expect.poll(() => page.evaluate(() => window.previewWindowCloseTest!.calls.confirm)).toEqual([4]);
 });

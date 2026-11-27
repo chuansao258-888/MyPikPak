@@ -48,7 +48,15 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         }),
         DomainError::DriveNotFound
     );
-    for status in [429, 500, 502, 503, 504, 509] {
+    assert_eq!(
+        map_error(&WireError {
+            status: 429,
+            code: None,
+            description: None,
+        }),
+        DomainError::RateLimited
+    );
+    for status in [500, 502, 503, 504, 509] {
         assert_eq!(
             map_error(&WireError {
                 status,

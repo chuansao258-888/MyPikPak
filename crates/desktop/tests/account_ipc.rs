@@ -116,6 +116,14 @@ fn account_ipc_returns_masked_summary_and_signed_out_reason_on_logout() {
     assert!(!summary.to_string().contains("synthetic@example.com"));
     assert!(!summary.to_string().contains("+8613800138042"));
 
+    let stale = invoke(
+        &workspace,
+        "account_get_security_summary",
+        json!({ "input": { "expectedSessionId": "stale-session" } }),
+    )
+    .unwrap_err();
+    assert_eq!(stale["code"], "session_changed");
+
     // Explicit logout sets signedOutReason = "explicit_logout" in SessionProjectionDto.
     invoke(
         &workspace,

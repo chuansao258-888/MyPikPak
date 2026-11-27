@@ -139,13 +139,26 @@ async fn tar_status_reads_use_bounded_concurrency_in_same_tick() {
         .is_ok()
     {}
 
+    fixture.peer.pause_tar_status();
     let before = fixture.peer.tar_statuses.load(Relaxed);
     fixture.clock.advance(POLL_INTERVAL_MS);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while fixture.peer.tar_status_in_flight.load(Relaxed) < TAR_STATUS_CONCURRENCY {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("all tar status slots must be occupied before the gate opens");
+    assert_eq!(
+        fixture.peer.tar_status_peak.load(Relaxed),
+        TAR_STATUS_CONCURRENCY
+    );
+    fixture.peer.release_tar_status();
     let tick = next_snapshot(&mut events).await;
     let after = fixture.peer.tar_statuses.load(Relaxed);
     assert_eq!(tick.tar_tasks.len(), 8);
     assert_eq!(after - before, 8);
-    const { assert!(TAR_STATUS_CONCURRENCY >= 1 && TAR_STATUS_CONCURRENCY <= 8) };
+    const { assert!(TAR_STATUS_CONCURRENCY <= 8) };
 }
 
 #[tokio::test]

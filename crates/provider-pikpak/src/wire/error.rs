@@ -63,7 +63,10 @@ pub fn map_error(error: &WireError) -> DomainError {
     {
         return DomainError::DriveNotFound;
     }
-    if matches!(error.status, 429 | 500 | 502 | 503 | 504 | 509) {
+    if error.status == 429 {
+        return DomainError::RateLimited;
+    }
+    if matches!(error.status, 500 | 502 | 503 | 504 | 509) {
         return DomainError::NetworkFailed;
     }
     if error.code.as_deref() == Some("file_space_not_enough") {

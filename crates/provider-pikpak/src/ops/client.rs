@@ -10,8 +10,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
-use crate::transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper};
 use crate::wire::{self, FileWire, WireError, decode_file};
+use crate::{
+    http_port::RETRY_AFTER_MS_FIELD,
+    transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper},
+};
 
 /// Registered batch limit (PV-08 rule set): larger id batches are split in
 /// order and the remaining chunks are not sent after an ambiguous chunk.
@@ -227,7 +230,12 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     Err((wire::map_error(&wire), Some(wire)))
                 };
             }
-            self.sleeper.sleep(delay).await;
+            let retry_after = response
+                .body
+                .get(RETRY_AFTER_MS_FIELD)
+                .and_then(Value::as_u64)
+                .unwrap_or_default();
+            self.sleeper.sleep(delay.max(retry_after)).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
         Err((DomainError::NetworkFailed, None))

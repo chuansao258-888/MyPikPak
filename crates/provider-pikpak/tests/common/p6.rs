@@ -117,6 +117,14 @@ pub fn account_steps() -> Vec<Step> {
             status: 200,
             body: json!({"base":{"download":{"assets":17,"total_assets":170}},"transfer":{"download":{"assets":7,"total_assets":70}}}),
         },
+        Step {
+            host: ApiHost::Drive,
+            path: "/vip/v1/space/list",
+            segments: vec![],
+            query: vec![("type", "space")],
+            status: 200,
+            body: json!({"base":{"assets":"100"},"space":[]}),
+        },
     ]
 }
 pub fn media_body() -> serde_json::Value {

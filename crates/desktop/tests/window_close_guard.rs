@@ -493,12 +493,21 @@ fn power_wiring_emits_false_and_exits_when_last_service_arc_drops() {
         .await
         .expect("initial power state was not recorded");
 
+        transfer.set_prevent_sleep(true);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while port.0.lock().unwrap().as_slice() != [false, true] {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("power wiring did not publish the active transition");
+        transfer.set_prevent_sleep(false);
         drop(transfer);
         tokio::time::timeout(Duration::from_secs(2), handle)
             .await
             .expect("wire_power task did not exit after TransferService drop")
             .unwrap();
 
-        assert_eq!(*port.0.lock().unwrap(), vec![false]);
+        assert_eq!(*port.0.lock().unwrap(), vec![false, true, false]);
     });
 }

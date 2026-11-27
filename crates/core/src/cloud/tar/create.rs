@@ -12,7 +12,7 @@ use crate::ledger::{IssueOutcome, OperationKind, Submission, SubmissionStatus};
 
 use crate::cloud::{
     runtime::{emit_snapshot, runtime_locked},
-    state::{MAX_TAR_ENTRIES, digest, random_tag, tar_file_name, valid_request_id, valid_token},
+    state::{MAX_TAR_ENTRIES, digest, tar_file_name, valid_request_id, valid_token},
 };
 
 use crate::cloud::service::CloudService;
@@ -56,7 +56,10 @@ impl CloudService {
         let ledger = self.ledger()?;
         let remote = self.cloud_remote()?;
         let account = self.account(expected, epoch)?;
-        let operation_id = OperationId(random_tag(&[expected, &input.request_id, &file_name]));
+        // The operation id is the ledger key for request-idempotency.  It must
+        // be stable for a replay so the ledger can return the original row or
+        // reject a same-request-id different intent as a conflict.
+        let operation_id = OperationId(digest(&["tar-operation:1", expected, &input.request_id]));
         let now = self.clock.now_ms();
         let row = Submission {
             account: account.clone(),

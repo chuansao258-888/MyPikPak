@@ -8,7 +8,7 @@ use mypikpak_domain::{error::DomainError, session::AttemptId};
 use mypikpak_provider_pikpak::{
     auth::{
         ClockSec, LoginBrowser, LoginBrowserEvent, LoginBrowserRequest, PikPakAuth, RefreshContext,
-        TokenHub,
+        TokenHub, parse_callback,
     },
     http_port::{HttpFuture, HttpPort, HttpRequest, HttpResponse},
     identity::Identity,
@@ -376,6 +376,54 @@ async fn refresh_and_revoke_ports_use_the_live_shapes() {
             .as_deref(),
         Some("Bearer access-xyz")
     );
+}
+
+#[test]
+fn callback_rejects_mismatched_state_redirect_and_provider_error() {
+    let redirect = "https://local.example.invalid/auth";
+    assert!(matches!(
+        parse_callback(
+            &format!("{redirect}?state=wrong&code=code"),
+            redirect,
+            "expected"
+        ),
+        Err(DomainError::AuthDenied)
+    ));
+    assert!(matches!(
+        parse_callback(
+            "https://other.example.invalid/auth?state=expected&code=code",
+            redirect,
+            "expected"
+        ),
+        Err(DomainError::AuthDenied)
+    ));
+    assert!(matches!(
+        parse_callback(
+            &format!("{redirect}?state=expected&error=access_denied"),
+            redirect,
+            "expected"
+        ),
+        Err(DomainError::AuthDenied)
+    ));
+}
+
+#[tokio::test]
+async fn refresh_tokens_maps_expired_and_network_failures() {
+    for (status, expected) in [
+        (400, DomainError::AuthExpired),
+        (500, DomainError::NetworkFailed),
+    ] {
+        let h = harness(move |url| {
+            if url.contains("/v1/auth/token") {
+                return status_body(status, json!({"error":"refresh_failed"}));
+            }
+            success(url)
+        });
+        assert!(matches!(
+            h.auth.refresh_tokens(&"user-1".into(), "stored-refresh").await,
+            Err(error) if error == expected
+        ));
+    }
 }
 
 #[tokio::test]
