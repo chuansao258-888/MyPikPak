@@ -4,12 +4,12 @@ import { SharesPage } from "../../src/features/shares";
 import type { SharePage } from "../../src/features/shares/state/types";
 import { detail, record, sharePort } from "./share-fixture";
 
-it("displays exactly eight columns and no invented counts; second select opens details", async () => {
+it("displays the aligned action column and no invented counts; second select opens details", async () => {
   const list = vi.fn().mockResolvedValue({ items: [record], counts: null, nextCursor: null });
   const get = vi.fn().mockResolvedValue(detail);
   render(<SharesPage sessionId="session" port={sharePort({ list, get })} contentRevision={0} onSessionChanged={vi.fn()} />);
   expect((await screen.findAllByRole("columnheader")).map((header) => header.textContent))
-    .toEqual(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"]);
+    .toEqual(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间", "操作"]);
   expect(screen.getByRole("button", { name: "全部" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /全部 \d/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();

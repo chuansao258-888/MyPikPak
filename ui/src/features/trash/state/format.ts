@@ -37,6 +37,5 @@ export function toTrashCollectionEntry(entry: TrashEntry, now: Date): Collection
     category: entry.category,
     sizeLabel: formatTrashSize(entry),
     modifiedLabel: formatTrashDeletedAt(entry, now),
-    secondaryLabel: entry.retentionLabel ?? zhCN.trash.retentionUnknownLabel,
   };
 }

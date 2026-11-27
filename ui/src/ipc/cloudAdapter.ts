@@ -80,6 +80,7 @@ export interface CloudAdapter {
   canRemoveCloud: boolean;
   canCreateTar: boolean;
   canReadTar: boolean;
+  tarNameManagedByServer: boolean;
 }
 
 export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAdapter {
@@ -92,7 +93,7 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
   const canCreateTar = enabled("cloud.tar.create");
   const canReadTar = enabled("cloud.tar.status");
   if (!canCreateCloud && !canListCloud) {
-    return { canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar };
+    return { canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar, tarNameManagedByServer: canCreateTar };
   }
 
   const cloudPort: CloudPort = {
@@ -162,5 +163,5 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
     ),
   };
 
-  return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar };
+  return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar, tarNameManagedByServer: canCreateTar };
 }

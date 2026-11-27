@@ -65,7 +65,8 @@ it("retains drafts on picker cancellation, dedupes only grant IDs, and submits t
   expect(await screen.findByText("云盘 / 会议纪要")).toBeVisible();
   expect(enqueue).not.toHaveBeenCalled();
   await user.click(within(confirm()).getByRole("button", { name: "开始上传 3 个文件" }));
-  expect(await screen.findByRole("heading", { name: "传输 · 本地上传" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText(/failed\.txt/)).toBeVisible();
   expect(enqueue).toHaveBeenCalledExactlyOnceWith({
     expectedSessionId: session.sessionId, requestId: expect.any(String), targetFolderId: "folder-1", sourceGrantIds: ["b", "c"],

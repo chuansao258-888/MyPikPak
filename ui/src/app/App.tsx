@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, Toast } from "../components";
+import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
 import { type DriveEntry, type DrivePort } from "../features/files";
 import type { TransferPort } from "../features/transfers";
@@ -11,7 +11,7 @@ import { isZipFileName, type ArchivePort } from "../features/archive";
 import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
-import type { AccountPort } from "../features/account";
+import { formatBytesCompact, useAccountSummary, type AccountPort } from "../features/account";
 import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
@@ -58,6 +58,7 @@ export interface AppProps {
   windowClosePort?: WindowClosePort;
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  tarNameManagedByServer?: boolean;
   historyPort?: HistoryPort;
   workspacePlayback?: WorkspacePlaybackPort;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
@@ -68,7 +69,7 @@ export function App({
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
-  windowClosePort, settingsPort, accountPort, historyPort, workspacePlayback, onPlayHistoryEntry,
+  windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -98,6 +99,7 @@ export function App({
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
   const { session, sessionId, workspace, activeSessionIdRef } = sessionLife;
+  const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId));
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
 
   const trash = useTrashUndo({
@@ -218,7 +220,18 @@ export function App({
       toolsAriaLabel={zhCN.shell.toolsAriaLabel}
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
       badgeDescription={zhCN.shell.activeCount}
-      footerItems={prefs.sidebarFooterItems}
+      footerItems={accountPort ? undefined : prefs.sidebarFooterItems}
+      storageQuota={accountPort ? <AccountCard
+        storage={sidebarAccount.summary?.quota?.storage ?? null}
+        storageLabel={zhCN.account.storageQuotaLabel}
+        usedLabel={sidebarAccount.summary?.quota?.storage ? formatBytesCompact(sidebarAccount.summary.quota.storage.usedBytes) : ""}
+        totalLabel={sidebarAccount.summary?.quota?.storage ? formatBytesCompact(sidebarAccount.summary.quota.storage.totalBytes) : ""}
+        usedSuffix={zhCN.account.usedSuffix}
+        settingsLabel={zhCN.account.settingsLabel}
+        placeholderLabel={zhCN.account.quotaPlaceholder} accountLabel={zhCN.account.accountCardLabel}
+        displayName={sidebarAccount.summary?.accountLabel ?? session.accountLabel}
+        onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined}
+      /> : undefined}
       navItems={createSidebarNavItems({
         activePage,
         canListFacet: Boolean(drivePort.listFacet),
@@ -325,6 +338,7 @@ export function App({
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
+          tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage} onDirectoryKeyChange={setTransitionKey}
           onSessionChanged={sessionLife.handleSessionChanged}
           onContentRevision={() => setContentRevision((n) => n + 1)}

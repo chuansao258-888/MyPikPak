@@ -48,7 +48,6 @@ export function createSidebarNavItems({
     ...(hasTransfers ? [{
       id: "transfers",
       label: zhCN.shell.navTransfers,
-      subtitle: zhCN.shell.navTransfersSubtitle,
       icon: "download" as const,
       badge: transferBadge,
       active: activePage === "transfers",

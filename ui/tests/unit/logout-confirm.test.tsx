@@ -79,7 +79,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     await screen.findByRole("heading", { name: "全部文件" });
 
     expect(screen.queryByRole("button", { name: "退出登录" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "账号" }));
+    fireEvent.click(screen.getByRole("button", { name: /账号与存储空间：/ }));
 
     const logoutBtn = await screen.findByRole("button", { name: "退出当前账号" });
     fireEvent.click(logoutBtn);
@@ -88,7 +88,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(logoutSpy).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "账号" }));
+    fireEvent.click(screen.getByRole("button", { name: /账号与存储空间：/ }));
     fireEvent.click(await screen.findByRole("button", { name: "退出当前账号" }));
     fireEvent.click(await screen.findByRole("button", { name: "退出登录" }));
 
@@ -122,7 +122,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "发起授权登录" }));
     await screen.findByRole("heading", { name: "全部文件" });
 
-    fireEvent.click(screen.getByRole("button", { name: "账号" }));
+    fireEvent.click(screen.getByRole("button", { name: /账号与存储空间：/ }));
     fireEvent.click(await screen.findByRole("button", { name: "退出当前账号" }));
     await screen.findByText(/退出后将暂停 1 个本地传输/);
   });

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { Button, EmptyState, Icon, InlineNotice, TaskRow } from "../../components";
+import { Button, EmptyState, Icon, InlineNotice, PageHeader, SelectionCount, TaskRow } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
@@ -151,11 +151,35 @@ export function TransfersPage({
 
   return (
     <div ref={page} className="mp-transfers-page">
-      <div className="mp-content-header">
-        <div className="mp-content-title-row">
-          <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1}>{upload ? uploadLabels.queueTitle : zhCN.transfers.title}</h1>
-            <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
+      <PageHeader
+        title={zhCN.transfers.title}
+        meta={undefined}
+        controls={canUpload && onQueueChange ? (
+          <div className="mp-view-toggle mp-transfer-scope mp-lit" role="group" aria-label="传输队列">
+            {(["download", "upload"] as const).map((kind) => (
+              <button type="button" key={kind} className="mp-view-toggle-btn" aria-pressed={queueKind === kind}
+                onClick={() => onQueueChange(kind)}>{kind === "upload" ? uploadLabels.title : uploadLabels.downloadTab}</button>
+            ))}
+          </div>
+        ) : undefined}
+        rightSlot={state.selectedIds.length > 0 ? (
+          <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
+            <div className="mp-selection-header">
+              <SelectionCount count={state.selectedIds.length} text={zhCN.transfers.selectionCountText(state.selectedIds.length)} />
+              <button type="button" className="mp-selection-toggle mp-press"
+                aria-label={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
+                title={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
+                onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
+                <Icon name="minus-circle" size={20} />
+              </button>
+            </div>
+            <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
+              onClick={(event) => setDeleteSelection({ tasks: selectedTasks, origin: event.currentTarget })}>
+              <Icon name="trash" size={14} /><span>{upload ? uploadLabels.remove : zhCN.transfers.deleteSelected}</span>
+            </Button>
+          </div>
+        ) : (
+          <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
               <Button variant="secondary" size="sm" disabled={visible.length === 0}
                 onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
                 {zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
@@ -172,40 +196,11 @@ export function TransfersPage({
                   <span>{zhCN.transfers.resumeAll}</span>
                 </Button>
               ) : null}
-              {selectedTasks.length > 0 ? (
-                <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
-                  onClick={(event) => setDeleteSelection({ tasks: selectedTasks, origin: event.currentTarget })}>
-                  <Icon name="trash" size={14} />
-                  <span>{upload ? uploadLabels.remove : zhCN.transfers.deleteSelected}</span>
-                </Button>
-              ) : null}
-            </div>
           </div>
-          {state.selectedIds.length > 0 ? (
-            <div className="mp-selection-header">
-              <span>{zhCN.transfers.selectionCountText(state.selectedIds.length)}</span>
-              <button type="button" className="mp-selection-toggle mp-press"
-                aria-label={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
-                title={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
-                onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
-                <Icon name="minus-circle" size={20} />
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <div className="mp-breadcrumb-row">{upload ? uploadLabels.queuePath : zhCN.transfers.subtitle}</div>
-      </div>
+        )}
+      />
 
-      {canUpload && onQueueChange ? (
-        <FilterChips ariaLabel="传输队列" className="mp-queue-tabs">
-          {(["download", "upload"] as const).map((kind) => (
-            <button type="button" key={kind} className="mp-filter-chip mp-press"
-              aria-pressed={queueKind === kind} onClick={() => onQueueChange(kind)}>
-              {kind === "upload" ? uploadLabels.title : uploadLabels.downloadTab}
-            </button>
-          ))}
-        </FilterChips>
-      ) : null}
+      <div className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
         {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
           <button type="button" key={filter} className="mp-filter-chip mp-press"
@@ -276,6 +271,7 @@ export function TransfersPage({
           ))}
         </div>
       )}
+      </div>
 
       {upload && canRun && retryCandidates.length > 0 ? (
         <Button variant="primary" onClick={() => runControl(retryCandidates.map((task) => task.transferId), "retry")}>

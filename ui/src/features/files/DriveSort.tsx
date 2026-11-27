@@ -22,9 +22,6 @@ export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
 }) {
   const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; level: "more" | "sort" | "upload" } | null>(null);
   const anchorBox = menu?.anchor.getBoundingClientRect();
-  const cutout = menu?.level === "sort"
-    ? menu.anchor.closest(".mp-shell")?.querySelector(".mp-content-header")?.getBoundingClientRect()
-    : undefined;
   const title = SORTS.find(([field, direction]) => query.sortField === field && query.sortDirection === direction)?.[2];
   const close = (restore: boolean) => {
     if (restore) menu?.anchor.focus({ preventScroll: true });
@@ -48,7 +45,7 @@ export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
         position={{
           left: compact ? Math.max(8, anchorBox.right - (menu.level === "sort" ? 248 : 160)) : anchorBox.left,
           top: anchorBox.bottom + 7,
-        }} cutout={cutout} transformOrigin={compact ? "top right" : "top left"} onClose={close}>
+        }} transformOrigin={compact ? "top right" : "top left"} onClose={close}>
         {menu.level === "more" ? <>
           {onCreate ? (
             <button type="button" role="menuitem" onClick={() => { close(true); onCreate(menu.anchor); }}>

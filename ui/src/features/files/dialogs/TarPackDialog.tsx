@@ -11,8 +11,8 @@ export function validateTarFileName(value: string): string | null {
   return [...finalName].reduce((units, char) => units + char.length, 0) > 200 ? zhCN.files.tarNameInvalid : null;
 }
 
-export function TarPackDialog({ open, busy, originElement, onClose, onSubmit }: {
-  open: boolean; busy: boolean; originElement: HTMLElement | null; onClose: () => void; onSubmit: (fileName: string) => void;
+export function TarPackDialog({ open, busy, originElement, nameEditable = true, onClose, onSubmit }: {
+  open: boolean; busy: boolean; originElement: HTMLElement | null; nameEditable?: boolean; onClose: () => void; onSubmit: (fileName: string) => void;
 }) {
   const [draft, setDraft] = useState<string>(zhCN.files.tarDefaultName);
   const [touched, setTouched] = useState(false);
@@ -20,11 +20,11 @@ export function TarPackDialog({ open, busy, originElement, onClose, onSubmit }: 
   const error = validateTarFileName(draft);
   return <Dialog open={open} closeDisabled={busy} dismissOnMask={!busy} labelledBy="tar-pack-title" className="mp-name-dialog-create" originElement={originElement} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="tar-pack-title">{zhCN.files.tarDialogTitle}</h2></header>
-    <div className="mp-dialog-body"><FormField label={zhCN.files.tarFileNameLabel} value={draft} autoFocus error={touched ? error : null}
-      onChange={(value) => { setDraft(value); setTouched(true); }} /></div>
+    <div className="mp-dialog-body">{nameEditable ? <FormField label={zhCN.files.tarFileNameLabel} value={draft} autoFocus error={touched ? error : null}
+      onChange={(value) => { setDraft(value); setTouched(true); }} /> : <p className="mp-dialog-desc mp-tar-server-name-hint">{zhCN.files.tarServerNameHint}</p>}</div>
     <footer className="mp-dialog-footer">
       <Button variant="secondary" data-dialog-cancel disabled={busy}>{zhCN.files.cancelLabel}</Button>
-      <Button variant="primary" disabled={busy || error !== null} onClick={() => onSubmit(draft.trim())}>{zhCN.files.tarConfirm}</Button>
+      <Button variant="primary" disabled={busy || (nameEditable && error !== null)} onClick={() => onSubmit(nameEditable ? draft.trim() : "")}>{zhCN.files.tarConfirm}</Button>
     </footer>
   </Dialog>;
 }

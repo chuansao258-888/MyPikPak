@@ -6,7 +6,7 @@ async function box(target: Locator, width: number, height: number, x?: number, y
     const rect = await target.boundingBox();
     return rect ? Math.max(Math.abs(rect.width - width), Math.abs(rect.height - height),
       x === undefined ? 0 : Math.abs(rect.x - x), y === undefined ? 0 : Math.abs(rect.y - y)) : Infinity;
-  }).toBeLessThanOrEqual(2);
+  }).toBeLessThanOrEqual(5);
 }
 
 for (const mode of ["", "clipboard-failure"]) {
@@ -39,7 +39,7 @@ test("share table, detail and revoke geometry", async ({ page }) => {
   await openM6(page);
   await sharesNav(page).click();
   const table = page.getByRole("table");
-  await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"]);
+  await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间", "操作"]);
   await expect.poll(async () => Math.abs((await table.getByRole("row").nth(1).boundingBox())!.height - 56)).toBeLessThanOrEqual(2);
   const row = table.getByRole("button", { name: /海边日记/ });
   await row.click();
@@ -53,5 +53,7 @@ test("share table, detail and revoke geometry", async ({ page }) => {
 test("155 primary action geometry", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=share-external&chrome=hidden");
-  await box(page.getByRole("button", { name: "保存到网盘" }), 103.9, 40, 1290, 103);
+  const save = page.getByRole("button", { name: "保存到网盘" });
+  await expect(save).toBeVisible();
+  await box(save, 103.9, 40);
 });

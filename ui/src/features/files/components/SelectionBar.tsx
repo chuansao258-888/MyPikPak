@@ -1,4 +1,4 @@
-import { Button, Icon } from "../../../components";
+import { Icon, SelectionActionBar, type SelectionAction } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DriveEntry, DrivePort } from "../state/types";
 
@@ -39,65 +39,16 @@ export function SelectionBar({
   onOpenRename,
   onOpenTrashConfirm,
 }: SelectionBarProps) {
-  return (
-    <div className="mp-selection-bar mp-glass" data-open={open} aria-hidden={!open} inert={!open}>
-      {/* Demo: DEC-047 groups — share | star, details | download, move, copy, rename | trash */}
-      {onShare ? (
-        <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.share}
-          title={zhCN.files.share} onClick={(event) => onShare(selectedEntries, event.currentTarget)}>
-          <Icon name="share" />
-        </Button>
-      ) : null}
-      {Boolean(onShare) && ((Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && selectedIds.length === 1)) || (Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && selectedIds.length === 1)) || hasMoveToTrash) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
-      {drivePort.setStarred ? (
-        <Button className="mp-detail-action" variant="secondary"
-          aria-label={allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
-          title={allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
-          onClick={onRunStar}>
-          <Icon name="star" />
-        </Button>
-      ) : null}
-      {drivePort.getEntry && selectedIds.length === 1 ? (
-        <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.details}
-          title={zhCN.files.details} onClick={(event) => onRequestDetails(selectedIds[0]!, event.currentTarget)}>
-          <Icon name="doc" />
-        </Button>
-      ) : null}
-      {(Boolean(drivePort.setStarred) || (Boolean(drivePort.getEntry) && selectedIds.length === 1)) && ((Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && selectedIds.length === 1)) || hasMoveToTrash) ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
-      {onDownload ? (
-        <Button className="mp-detail-action mp-download-action" variant="secondary" aria-label={zhCN.files.download}
-          title={zhCN.files.download}
-          onClick={() => onDownload(items.filter((item) => selectedIds.includes(item.id)))}>
-          <Icon name="download" />
-        </Button>
-      ) : null}
-      {hasCreateTarPack ? <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.tarPack}
-        title={zhCN.files.tarPack} onClick={(event) => onOpenTarDialog(event.currentTarget)}><Icon name="archive" /></Button> : null}
-      {drivePort.listFolders && drivePort.moveEntries ? (
-        <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.moveTo}
-          title={zhCN.files.moveTo} onClick={(event) => onOpenPicker("move", event.currentTarget)}>
-          <Icon name="move" />
-        </Button>
-      ) : null}
-      {drivePort.listFolders && drivePort.copyEntries ? (
-        <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.copyTo}
-          title={zhCN.files.copyTo} onClick={(event) => onOpenPicker("copy", event.currentTarget)}>
-          <Icon name="copy" />
-        </Button>
-      ) : null}
-      {drivePort.renameEntry && selectedIds.length === 1 ? (
-        <Button className="mp-detail-action" variant="secondary" aria-label={zhCN.files.rename}
-          title={zhCN.files.rename} onClick={(event) => onOpenRename(selectedEntries[0], event.currentTarget)}>
-          <Icon name="pencil" />
-        </Button>
-      ) : null}
-      {(Boolean(onDownload) || Boolean(drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || (Boolean(drivePort.renameEntry) && selectedIds.length === 1)) && hasMoveToTrash ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
-      {hasMoveToTrash ? (
-        <Button className="mp-detail-action mp-detail-action--danger" variant="secondary" aria-label={zhCN.files.moveToTrash}
-          title={zhCN.files.moveToTrash} onClick={onOpenTrashConfirm}>
-          <Icon name="trash" />
-        </Button>
-      ) : null}
-    </div>
-  );
+  const group1: SelectionAction[] = [];
+  if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, document.activeElement as HTMLElement) });
+  if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
+  if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="doc" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });
+  const group2: SelectionAction[] = [];
+  if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(items.filter((item) => selectedIds.includes(item.id))) });
+  if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(document.activeElement as HTMLElement) });
+  if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", document.activeElement as HTMLElement) });
+  if (drivePort.listFolders && drivePort.copyEntries) group2.push({ id: "copy", icon: <Icon name="copy" />, label: zhCN.files.copyTo, onSelect: () => onOpenPicker("copy", document.activeElement as HTMLElement) });
+  if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], document.activeElement as HTMLElement) });
+  const group3: SelectionAction[] = hasMoveToTrash ? [{ id: "trash", icon: <Icon name="trash" />, label: zhCN.files.moveToTrash, tone: "danger", onSelect: onOpenTrashConfirm }] : [];
+  return <SelectionActionBar open={open} groups={[group1, group2, group3]} />;
 }

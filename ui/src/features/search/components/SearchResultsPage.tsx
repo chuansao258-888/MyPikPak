@@ -214,11 +214,7 @@ export function SearchResultsPage({
   };
 
   const coverage = state.coverage;
-  const coverageLabel = coverage.source === "local"
-    ? coverage.completeness === "partial"
-      ? zhCN.search.coverageLocalPartial
-      : zhCN.search.coverageLocal
-    : coverage.source === "server"
+  const coverageLabel = coverage.source === "server"
       ? zhCN.search.coverageServer
       : null;
   const indexUnusable = indexStatus !== null
@@ -236,6 +232,7 @@ export function SearchResultsPage({
         selectedCount={state.selectedIds.length}
         allSelected={false}
         totalLoadedCount={items.length}
+        meta={`本地索引 · ${items.length} 个结果`}
         labels={{
           title: zhCN.search.resultsTitle(state.keyword),
           breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
@@ -259,6 +256,7 @@ export function SearchResultsPage({
           </span>
         ) : null}
       </div>
+      <div className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
         <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
           onClick={() => onFilterChange(null)}>
@@ -342,6 +340,7 @@ export function SearchResultsPage({
           </div>
         </>
       )}
+      </div>
 
       {/* Selection actions: results reuse existing details/download capability only. */}
       {singleHit ? (

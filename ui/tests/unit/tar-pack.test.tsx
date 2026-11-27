@@ -4,6 +4,7 @@ import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
 import type { CloudPort, CloudSnapshot } from "../../src/features/cloud-downloads/state/types";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
+import { TarPackDialog } from "../../src/features/files/dialogs/TarPackDialog";
 
 const entry: DriveEntry = { id: "one", name: "报告.pdf", kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false };
 const port: DrivePort = { listDirectory: async () => ({ items: [entry], nextCursor: null }) };
@@ -21,6 +22,15 @@ it("validates the tar dialog and submits a frozen selection", async () => {
   fireEvent.change(input, { target: { value: "资料" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
   await waitFor(() => expect(createTarPack).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["one"], originFolderId: null, fileName: "资料", expectedSessionId: "s" })));
+});
+
+it("uses the server-owned name hint on the real adapter path while preserving fake input", () => {
+  const submit = vi.fn();
+  render(<TarPackDialog open busy={false} originElement={null} nameEditable={false} onClose={vi.fn()} onSubmit={submit} />);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByText("产物名称由服务端决定")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "打包" }));
+  expect(submit).toHaveBeenCalledWith("");
 });
 
 it("hides tar affordance without the complete adapter capability and projects task states", async () => {

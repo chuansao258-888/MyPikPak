@@ -23,6 +23,7 @@ export interface AppShellProps {
   toolbarAriaLabel: string;
   navItems: SidebarNavEntry[];
   footerItems?: SidebarToolEntry[];
+  storageQuota?: ReactNode;
   wallpaperStyle?: CSSProperties;
   onWallpaperError?: () => void;
   badgeDescription?: (count: number) => string;
@@ -46,6 +47,7 @@ export function AppShell({
   toolbarAriaLabel,
   navItems,
   footerItems,
+  storageQuota,
   wallpaperStyle,
   onWallpaperError,
   badgeDescription,
@@ -118,6 +120,7 @@ export function AppShell({
           toolsAriaLabel={toolsAriaLabel}
           items={navItems}
           footerItems={footerItems}
+          storageQuota={storageQuota}
           badgeDescription={badgeDescription}
         />
 

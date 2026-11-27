@@ -32,6 +32,7 @@ export interface WorkspacePagesProps {
   canListCloud: boolean;
   canReconcileCloud: boolean;
   canRemoveCloud: boolean;
+  tarNameManagedByServer: boolean;
   archivePort?: ArchivePort;
   canExtractArchive: boolean;
   historyPort?: HistoryPort;
@@ -85,6 +86,7 @@ export function WorkspacePages({
   canListCloud,
   canReconcileCloud,
   canRemoveCloud,
+  tarNameManagedByServer,
   archivePort,
   canExtractArchive,
   historyPort,
@@ -183,6 +185,7 @@ export function WorkspacePages({
             onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
             tarTasks={cloud.visibleTarTasks}
             createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud ? cloudPort.createTarPack : undefined}
+            tarNameManagedByServer={tarNameManagedByServer}
             getTarStatus={cloudPort?.getTarStatus}
             onTarStatusResolved={(operationId, snapshot) => {
               if (snapshot.operationId !== operationId) return;

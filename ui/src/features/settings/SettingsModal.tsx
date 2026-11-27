@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice } from "../../components";
+import { useEffect, useRef, useState } from "react";
+import { Button, Dialog, Icon, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
+import { runInterruptibleAnimation } from "../../components/motion";
 import { zhCN } from "../../locales/zh-CN";
 import type { useSettings } from "./hooks/useSettings";
 import { AboutSection } from "./sections/AboutSection";
@@ -29,12 +30,42 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>("basic");
   const { categories, snapshot, values, loading, loadError } = settings;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const fadeAnimRef = useRef<Animation | null>(null);
+  const prevCategoryRef = useRef<SettingsCategoryId>(activeCategory);
+  const { listRef: settingsNavRef, indicatorRef } = useNavIndicator({
+    activeKey: activeCategory,
+    itemCount: categories.length,
+    activeSelector: '[aria-current="true"]',
+  });
 
   useEffect(() => {
     if (categories.length > 0 && !categories.includes(activeCategory)) {
       setActiveCategory(categories[0]!);
     }
   }, [categories, activeCategory]);
+
+  useEffect(() => {
+    if (prevCategoryRef.current === activeCategory) {
+      return;
+    }
+    prevCategoryRef.current = activeCategory;
+    // M-05 (same contract as AppShell's content slot): 140 ms opacity fade-in,
+    // interruptible from the current opacity; reduced motion handled by the shared helper.
+    runInterruptibleAnimation(
+      contentRef.current,
+      fadeAnimRef,
+      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+  }, [activeCategory]);
+
+  useEffect(() => {
+    return () => {
+      fadeAnimRef.current?.cancel();
+    };
+  }, []);
 
   const t = zhCN.settings;
 
@@ -151,7 +182,8 @@ export function SettingsModal({
           <div className="mp-settings-nav-header">
             <h2 id="mp-settings-title" className="mp-settings-title">{t.title}</h2>
           </div>
-          <nav className="mp-settings-nav" aria-label={t.navAriaLabel}>
+          <nav ref={settingsNavRef} className="mp-settings-nav" aria-label={t.navAriaLabel}>
+            <NavIndicator indicatorRef={indicatorRef} className="mp-settings-nav-indicator" />
             {categories.map((cat) => {
               const active = cat === activeCategory;
               return (
@@ -181,7 +213,7 @@ export function SettingsModal({
               <Icon name="x" size={18} />
             </button>
           </header>
-          <div className="mp-settings-scroll">
+          <div className="mp-settings-scroll" ref={contentRef}>
             {snapshot && snapshot.recoveredKeys.length > 0 ? (
               <div className="mp-settings-top-notice">
                 <InlineNotice tone="warning" message={t.recoveredNotice(snapshot.recoveredKeys)} />

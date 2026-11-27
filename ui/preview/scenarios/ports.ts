@@ -46,6 +46,8 @@ export type PreviewScenarioId =
   | "large-folder"
   | "m7a"
   | "m7b"
+  | "quota-normal"
+  | "quota-near-full"
   | "viewer-image-ok"
   | "viewer-load-fail"
   | "viewer-single"
@@ -90,6 +92,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   searchPort?: SearchPort;
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  tarNameManagedByServer: boolean;
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -321,7 +324,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
 
   const uploadPreview = options.scenario.startsWith("m5a-");
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
-  const m7bPreview = options.scenario === "m7b";
+  const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
   const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
@@ -336,13 +339,14 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
   const accountPort = m7bPreview
-    ? createSyntheticAccountPort(options.accountMode, options.webManagement)
+    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
     : undefined;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort } : {}),
+    tarNameManagedByServer: false,
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),
     canCreateCloud: Boolean(cloudPort),

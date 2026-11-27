@@ -4,7 +4,6 @@
 .mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
 .mp-share-details { left: clamp(0px, calc((100vw - 1000px) / 2), 126px); height: min(623.6px, calc(100vh - 32px)); }
 .mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
-.mp-share-dialog .mp-dialog-header { min-height: 64px; }
 .mp-share-dialog .mp-dialog-footer { min-height: 77px; }
 .mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: 14px; padding-inline: 28px 48px; }
 .mp-share-create .mp-share-body { padding-bottom: 0; }
@@ -69,31 +68,49 @@
 .mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; }
 .mp-share-value .mp-btn { width: 40px; min-width: 0; padding-inline: 0; }
 .mp-share-link { text-overflow: ellipsis; }
-.mp-share-page-header { display: flex; justify-content: space-between; align-items: flex-start; min-height: 78px; gap: 16px; }
-.mp-share-page-header h1 { margin: 0; font-size: 26px; line-height: 1.3; }
-.mp-share-page-header p { margin: 6px 0; color: var(--color-ink-secondary); font-size: 14px; }
+.mp-share-page-header { min-height: 0; }
+.mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 .mp-shares-page .mp-filter-chip { width: auto; min-width: 62px; padding-inline: 10px; }
+/* Shares list = files LIST visual language (header/row geometry mirrored from file-list.css). */
 .mp-share-table-wrap { overflow-x: auto; }
-.mp-share-table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 13px; }
-.mp-share-table th, .mp-share-table td { text-align: left; padding-inline: 8px; }
-.mp-share-table th { font-size: 13px; height: 38px; color: var(--color-ink-secondary); }
-.mp-share-table tbody tr { height: 56px; cursor: pointer; }
-.mp-share-table tbody tr[data-selected=true], .mp-external-items button[aria-pressed=true] { background: rgb(0 122 255 / 8%); }
-.mp-share-table tbody tr:hover, .mp-external-items button:hover { background: rgb(0 122 255 / 12%); }
+.mp-share-table { width: 100%; min-width: 932px; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 14px; }
+.mp-share-table th, .mp-share-table td { box-sizing: border-box; text-align: left; padding-inline: 8px; }
+.mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 16px; }
+.mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 16px; }
+.mp-share-table .mp-share-table-align--start { text-align: left; }
+.mp-share-table .mp-share-table-align--center { text-align: center; }
+.mp-share-table .mp-share-table-align--end { text-align: right; }
+.mp-share-table .mp-share-table-pad-end { padding-right: 24px; }
+.mp-share-table-numeric { font-variant-numeric: tabular-nums; }
+.mp-share-table thead tr { background: rgb(255 255 255 / 9.41%); }
+.mp-share-table th { font-size: 13px; font-weight: 400; height: 36px; color: var(--color-ink-subtle); }
+.mp-share-table td {
+  font-size: 14px; color: var(--color-ink-subtle);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mp-share-table tbody tr {
+  height: 56px; cursor: pointer; user-select: none;
+  /* top inset separator, 16px side insets — same as .mp-file-row::before */
+  background-image: linear-gradient(var(--surface-row-separator), var(--surface-row-separator));
+  background-position: 16px 0;
+  background-size: calc(100% - 32px) 1px;
+  background-repeat: no-repeat;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.mp-share-table tbody tr[data-selected=true] { background-color: var(--color-accent-tint-row); }
+.mp-share-table tbody tr:hover { background-color: rgba(15, 23, 42, 0.04); }
+.mp-external-items button[aria-pressed=true] { background: rgb(0 122 255 / 8%); }
+.mp-external-items button:hover { background: rgb(0 122 255 / 12%); }
 .mp-share-row-name {
   display: flex; align-items: center; gap: 8px; border: 0; background: transparent;
-  text-align: left; color: inherit; font: inherit; padding: 4px; cursor: pointer; min-height: 40px;
+  text-align: left; color: inherit; font: inherit; padding: 4px 0; cursor: pointer;
+  min-height: 40px; min-width: 0;
 }
-.mp-share-row-name span { min-width: 0; }
-.mp-share-row-name strong, .mp-share-row-name small {
-  display: block; max-width: min(30vw, 370px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.mp-share-row-name small { color: var(--color-ink-secondary); margin-top: 4px; }
-.mp-share-row-status { display: flex; align-items: center; gap: 6px; }
-.mp-share-row-status .mp-share-destructive { min-width: 92px; min-height: 32px; }
-.mp-share-row-status [data-status=active] { color: var(--color-ink-primary); }
-.mp-share-row-status [data-status=expired], .mp-share-row-status [data-status=revoked] { color: var(--color-ink-secondary); }
-.mp-btn.mp-share-destructive { color: var(--color-danger); white-space: nowrap; }
+.mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
+.mp-share-status-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12.5px; }
+.mp-share-status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mp-share-status-pill[data-status=active] { color: var(--color-success); background: var(--color-success-tint); }
+.mp-share-status-pill[data-status=expired], .mp-share-status-pill[data-status=revoked] { color: var(--color-ink-secondary); background: rgb(64 84 98 / 8%); }
 .mp-btn.mp-share-danger { background: var(--color-danger); }
 .mp-share-tail { min-height: 1px; }
 .mp-share-back { padding-inline: 0; }
@@ -106,20 +123,18 @@
 
 /* Stage I surface ownership: share revoke action. */
 .mp-shares-page .mp-share-destructive {
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-danger);
-  font-size: 12.5px;
+  border-radius: 999px;
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  font: inherit;
+  font-size: 12px;
   font-weight: 500;
 }
 
-.mp-shares-page .mp-share-destructive:hover {
-  background: rgba(204, 51, 48, 0.08);
-}
+.mp-shares-page .mp-share-destructive:hover { background: rgba(255, 59, 48, 0.16); }
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: 14px; }
   .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }

@@ -37,6 +37,7 @@ export function UploadMenu({ disabled, onPick }: {
       <Icon name="plus" size={16} /><span>{labels.toolbar}</span>
     </Button>
     {rect ? createPortal(
+      <>
       <div ref={menu} className="mp-drive-menu mp-glass mp-glass-menu mp-upload-menu"
         role="menu" aria-label={labels.title} style={{ left: Math.max(8, rect.right - 240), top: rect.bottom + 7 }}
         onKeyDown={(event) => {
@@ -52,15 +53,19 @@ export function UploadMenu({ disabled, onPick }: {
             items[next]?.focus();
           }
         }}>
-        <div className="mp-upload-menu-heading">{labels.title}</div>
+        <div className="mp-sort-heading mp-upload-menu-heading">{labels.title}</div>
         {(["files", "folder"] as const).map((mode) => (
-          <button type="button" role="menuitem" key={mode} aria-label={labels.pick[mode]}
+          <button type="button" role="menuitem" key={mode}
             aria-describedby={`upload-hint-${mode}`} onClick={() => { close(); onPick(mode); }}>
-            <Icon name={mode === "files" ? "doc" : "folder"} size={18} />
-            <span>{labels.pick[mode]}<small id={`upload-hint-${mode}`}>{labels.pickHint[mode]}</small></span>
+            <Icon name={mode === "files" ? "doc" : "folder"} size={16} />
+            <span>{labels.pick[mode]}</span>
           </button>
         ))}
-      </div>, document.body,
+        {(["files", "folder"] as const).map((mode) => (
+          <span key={mode} id={`upload-hint-${mode}`} className="mp-sr-only">{labels.pickHint[mode]}</span>
+        ))}
+      </div>
+      </>, document.body,
     ) : null}
   </>;
 }

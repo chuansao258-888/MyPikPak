@@ -10,8 +10,9 @@ test("trash row and header tools match the adopted shared component geometry", a
   const rowBounds = (await row.boundingBox())!;
   const toolsBounds = (await tools.boundingBox())!;
   expect(Math.abs(rowBounds.height - 56)).toBeLessThanOrEqual(2);
-  expect(Math.abs(toolsBounds.width - 388)).toBeLessThanOrEqual(2);
-  expect(Math.abs(toolsBounds.height - 40)).toBeLessThanOrEqual(2);
+  expect(Math.abs(toolsBounds.height - 32)).toBeLessThanOrEqual(2);
+  await expect(tools.locator(".mp-trash-refresh")).toHaveCSS("height", "32px");
+  await expect(tools.locator(".mp-trash-empty-btn")).toHaveCSS("height", "32px");
 });
 
 test("create and picker use the adopted dialog and row dimensions", async ({ page }) => {

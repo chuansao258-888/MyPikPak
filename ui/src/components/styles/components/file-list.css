@@ -119,12 +119,20 @@
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
+
+.mp-file-row:hover .mp-file-row-actions,
+.mp-file-row[aria-selected="true"] .mp-file-row-actions,
+.mp-file-row:focus-within .mp-file-row-actions { opacity: 1; }
 
 .mp-file-row-name-text {
   display: grid;
   min-width: 0;
 }
+
+.mp-file-row-name-line { display: flex; align-items: center; min-width: 0; }
 
 .mp-file-row-secondary {
   font-size: 12px;

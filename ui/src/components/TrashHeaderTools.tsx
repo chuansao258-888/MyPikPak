@@ -1,4 +1,3 @@
-import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 export interface TrashHeaderToolsProps {
@@ -23,24 +22,18 @@ export function TrashHeaderTools({
 }: TrashHeaderToolsProps) {
   return (
     <div className="mp-trash-header-tools">
-      <span className="mp-trash-count">{countText}</span>
-      <button
-        type="button"
-        className="mp-trash-refresh mp-press"
-        aria-label={refreshLabel}
-        title={refreshLabel}
-        onClick={onRefresh}
-      >
-        <Icon name="refresh" size={16} />
-      </button>
-      {onEmpty ? <Button
-        variant="secondary"
-        className="mp-btn-danger"
-        disabled={emptyDisabled}
-        onClick={(event) => onEmpty(event.currentTarget)}
-      >
-        {emptyLabel}
-      </Button> : null}
+      <div className="mp-trash-header-tools-group">
+        <span className="mp-trash-count">{countText}</span>
+        <button type="button" className="mp-trash-refresh mp-press" aria-label={refreshLabel}
+          title={refreshLabel} onClick={onRefresh}>
+          <Icon name="refresh" size={16} />
+        </button>
+      </div>
+      {onEmpty ? <>
+        <span className="mp-trash-tools-separator" aria-hidden="true" />
+        <button type="button" className="mp-trash-empty-btn mp-press" disabled={emptyDisabled}
+          onClick={(event) => onEmpty(event.currentTarget)}>{emptyLabel}</button>
+      </> : null}
     </div>
   );
 }

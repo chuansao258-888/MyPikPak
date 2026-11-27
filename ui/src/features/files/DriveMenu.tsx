@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isReducedMotionActive, runInterruptibleAnimation } from "../../components/motion";
 
@@ -7,13 +7,12 @@ interface DriveMenuProps {
   label: string;
   anchor: HTMLElement;
   position: { left: number; top: number };
-  cutout?: DOMRect;
   transformOrigin?: string;
   onClose: (restoreFocus: boolean) => void;
   children: ReactNode;
 }
 
-export function DriveMenu({ className, label, anchor, position, cutout, transformOrigin = "top left", onClose, children }: DriveMenuProps) {
+export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", onClose, children }: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
   const close = useRef(onClose);
@@ -55,15 +54,7 @@ export function DriveMenu({ className, label, anchor, position, cutout, transfor
     };
   }, [anchor, className, label]);
 
-  const masks: CSSProperties[] = cutout ? [
-    { left: 0, width: cutout.left, top: 0, bottom: 0 },
-    { left: cutout.right, right: 0, top: 0, bottom: 0 },
-    { left: cutout.left, width: cutout.width, top: 0, height: cutout.top },
-    { left: cutout.left, width: cutout.width, top: cutout.bottom, bottom: 0 },
-  ] : [];
-
   return createPortal(<>
-    {masks.map((style, index) => <div key={index} className="mp-backdrop-cutout" style={style} aria-hidden="true" />)}
     <div ref={menu} role="menu" aria-label={label} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
       style={{ ...position, transformOrigin }}
       onKeyDown={(event) => {

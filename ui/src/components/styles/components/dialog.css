@@ -47,7 +47,7 @@
 .mp-dialog-mask {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--z-dialog);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -73,13 +73,16 @@
   flex-direction: column;
   gap: 6px;
   flex: 0 0 auto;
-  padding: 18px 20px 12px;
+  min-height: 60px;
+  padding: 0 20px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  justify-content: center;
 }
 
 .mp-dialog-header h2 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+  font-size: var(--font-size-title);
+  font-weight: 600;
   line-height: 24px;
 }
 
@@ -126,6 +129,11 @@
   gap: 10px;
   flex: 0 0 auto;
   padding: 12px 20px 18px;
+}
+
+.mp-dialog-footer .mp-btn {
+  height: 36px;
+  border-radius: 10px;
 }
 
 .mp-dialog-back {
@@ -309,21 +317,6 @@
   gap: 12px;
 }
 
-.mp-upload-confirm .mp-dialog-header {
-  margin-bottom: 8px;
-}
-
-.mp-upload-confirm .mp-dialog-header,
-.mp-upload-remove .mp-dialog-header {
-  padding: 4px 0 2px;
-}
-
-.mp-upload-confirm .mp-dialog-header h2,
-.mp-upload-remove .mp-dialog-header h2 {
-  font-size: 22px;
-  line-height: 31px;
-}
-
 .mp-upload-target {
   display: flex;
   align-items: center;
@@ -443,14 +436,14 @@
 }
 
 .mp-dialog-header h2 {
-  font-size: 18px;
+  font-size: var(--font-size-title);
 }
 
 .mp-detail-close {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   margin-right: -6px;
   border-radius: 10px;
   color: var(--color-ink-secondary);

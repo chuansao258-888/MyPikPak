@@ -114,7 +114,7 @@ describe("search reducer (M7-D01/D03)", () => {
 });
 
 describe("search results page (M7-AC-06)", () => {
-  it("renders hits with <mark> highlighting, the coverage tag and location labels", async () => {
+  it("renders hits with <mark> highlighting, header meta and location labels", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({
         items: [hit("v1", "海边日记.mp4", { matchedRanges: [{ start: 0, end: 2 }] })],
@@ -126,11 +126,12 @@ describe("search results page (M7-AC-06)", () => {
     await screen.findByText("日记.mp4");
     const mark = document.querySelector("mark.mp-search-mark");
     expect(mark?.textContent).toBe("海边");
-    expect(screen.getByText("本地索引 · 部分结果")).toBeInTheDocument();
+    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+    expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
     expect(screen.getByText(/全部文件 \/ 旅行照片/)).toBeInTheDocument();
   });
 
-  it("keeps the partial-coverage tag even for zero results", async () => {
+  it("uses header meta instead of a duplicate local-index tag for zero results", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({
         items: [], nextCursor: null,
@@ -139,7 +140,8 @@ describe("search results page (M7-AC-06)", () => {
     });
     renderPage(searchPort, { keyword: "不存在", filter: null, token: 7 });
     await screen.findByText("没有匹配结果");
-    expect(screen.getByText("本地索引 · 部分结果")).toBeInTheDocument();
+    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 0 个结果");
+    expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
   });
 
   it("shows the not-built empty state with a rebuild entry when the first generation is pending", async () => {

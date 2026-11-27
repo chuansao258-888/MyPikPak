@@ -1,18 +1,15 @@
 /* Menus and popovers: drive menu, backdrop cutout, sort popover, more/context menus (REF-1c). */
 
-.mp-backdrop-cutout {
-  position: fixed;
-  z-index: 19;
-  background: rgb(25 42 65 / 10%);
-  backdrop-filter: blur(8px);
-}
-
 .mp-drive-menu {
   position: fixed;
-  z-index: 20;
+  /* Body-portal menus must win over the in-shell selection bar, including when
+     backdrop-filter gives either surface its own stacking context. */
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
+  border-radius: 14px;
+  padding: 6px;
+  background: rgb(248 249 252 / 96%);
 }
 
 .mp-drive-menu button {
@@ -20,7 +17,7 @@
   align-items: center;
   justify-content: space-between;
   flex: none;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   border: 0;
   border-radius: 6px;
@@ -40,23 +37,47 @@
 
 .mp-sort-popover {
   width: 248px;
-  height: 316px;
-  padding: 16px 17px 10px;
+  height: auto;
 }
 
-.mp-sort-heading {
-  line-height: 28px;
-  font-size: 14px;
+.mp-sort-heading, .mp-upload-menu-heading {
+  line-height: 22px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
 .mp-sort-popover .mp-folders-first {
-  margin-top: auto;
-  margin-bottom: 2px;
-  padding: 0;
+  margin-top: 6px;
+  border-top: 1px solid var(--surface-row-separator);
+  border-radius: 0;
+  padding: 6px 10px 0;
 }
 
-.mp-more-popover { width: 160px; padding: 6px; }
+.mp-more-popover { width: 160px; }
+
+/* Upload menu: standard drive-menu item geometry (34px single-line items, icon 16, 13px label);
+   the pick hints live in sr-only aria-describedby text, heading mirrors .mp-sort-heading. */
+.mp-upload-menu {
+  width: 240px;
+}
+
+.mp-upload-menu-heading {
+  padding: 0 10px 6px;
+}
+
+.mp-upload-menu [role="menuitem"] {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.mp-upload-menu [role="menuitem"] svg {
+  color: var(--color-ink-secondary);
+}
+
+.mp-upload-menu [role="menuitem"]:hover,
+.mp-upload-menu [role="menuitem"]:focus-visible {
+  background: var(--color-accent-tint);
+}
 
 .mp-context-menu {
   width: 222.4px;
@@ -78,15 +99,10 @@
 }
 
 /* Context menu: icon + label left aligned (fixes the split icon/label bug) — prototype .ctx */
-.mp-drive-menu {
-  padding: 6px;
-  border-radius: 16px;
-}
-
 .mp-context-menu button {
   justify-content: flex-start;
   gap: 10px;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   border-radius: 9px;
   font-size: 13.5px;

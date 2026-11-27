@@ -1,6 +1,6 @@
 import type { AccountPort, AccountSecuritySummary } from "../../src/features/account";
 
-export type PreviewAccountMode = "default" | "partial" | "unavailable" | "quota-unavailable";
+export type PreviewAccountMode = "default" | "partial" | "unavailable" | "quota-unavailable" | "near-full";
 
 export function createSyntheticAccountPort(
   mode: PreviewAccountMode = "default",
@@ -67,6 +67,9 @@ export function createSyntheticAccountPort(
           summaryAvailable: true,
         };
       }
+      const storage = mode === "near-full"
+        ? { usedBytes: 940 * 1024 ** 3, totalBytes: 1000 * 1024 ** 3 }
+        : { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 };
       return {
         accountLabel: "测试账号",
         tierLabel: "高级会员",
@@ -81,7 +84,7 @@ export function createSyntheticAccountPort(
           accessTokens: "2 个有效令牌",
         },
         quota: {
-          storage: { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 },
+            storage,
           transfer: { usedBytes: 42 * 1024 ** 3, totalBytes: 500 * 1024 ** 3 },
           cloudDownloadCount: { used: 12, total: 100 },
           offlineSpace: { usedBytes: 64 * 1024 ** 3, totalBytes: 512 * 1024 ** 3 },

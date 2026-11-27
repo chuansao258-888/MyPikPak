@@ -1,6 +1,7 @@
 import { Button, Dialog, Icon, InlineNotice, ProgressBar } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { AccountQuotaSummary, QuotaUsage } from "../state/types";
+import { formatBytesCompact, quotaFraction } from "../format";
 
 export interface QuotaDialogProps {
   open: boolean;
@@ -9,21 +10,8 @@ export interface QuotaDialogProps {
   onClose: () => void;
 }
 
-export function formatBytesCompact(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let idx = 0;
-  while (value >= 1024 && idx < units.length - 1) {
-    value /= 1024;
-    idx += 1;
-  }
-  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[idx]}`;
-}
-
 function usageFraction(usage: QuotaUsage): number {
-  if (usage.totalBytes <= 0) return 0;
-  return Math.min(1, Math.max(0, usage.usedBytes / usage.totalBytes));
+  return quotaFraction(usage.usedBytes, usage.totalBytes);
 }
 
 export function QuotaDialog({ open, quota, originElement, onClose }: QuotaDialogProps) {

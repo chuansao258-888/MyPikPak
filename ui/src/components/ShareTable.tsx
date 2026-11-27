@@ -1,14 +1,24 @@
 import type { ReactNode } from "react";
 
-export function ShareTable({ headings, rows }: {
-  headings: readonly string[];
+export interface ShareTableColumn { heading: string; align: "start" | "center" | "end"; width?: number; numeric?: boolean; padEnd?: number; }
+
+export function ShareTable({ columns, rows }: {
+  columns: readonly ShareTableColumn[];
   rows: readonly { id: string; cells: ReactNode[]; selected: boolean; onSelect: (origin: HTMLElement) => void }[];
 }) {
   return <div className="mp-share-table-wrap">
     <table className="mp-share-table" aria-label="分享列表">
-      <thead><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+      <colgroup>
+        {columns.map((column) => <col key={column.heading} style={column.width ? { width: column.width } : undefined} />)}
+      </colgroup>
+      <thead><tr>{columns.map((column) => <th key={column.heading} scope="col" className={`mp-share-table-align--${column.align}${column.numeric ? " mp-share-table-numeric" : ""}${column.padEnd ? " mp-share-table-pad-end" : ""}`}>
+        {column.heading || <span className="mp-sr-only">操作</span>}
+      </th>)}</tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id} data-selected={row.selected} onClick={(event) => row.onSelect(event.currentTarget)}>
-        {row.cells.map((cell, index) => <td key={headings[index]}>{cell}</td>)}
+        {row.cells.map((cell, index) => {
+          const column = columns[index]!;
+          return <td key={column.heading || "actions"} className={`mp-share-table-align--${column.align}${column.numeric ? " mp-share-table-numeric" : ""}${column.padEnd ? " mp-share-table-pad-end" : ""}`}>{cell}</td>;
+        })}
       </tr>)}</tbody>
     </table>
   </div>;

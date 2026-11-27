@@ -6,7 +6,9 @@ import {
   FileList,
   Icon,
   InlineNotice,
+  SelectionActionBar,
   SelectionCount,
+  PageHeader,
   TrashHeaderTools,
 } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -108,10 +110,9 @@ export function TrashPage({
 
   return (
     <div ref={page} className="mp-page">
-      <div className="mp-content-header">
-        <div className="mp-content-title-row">
-          <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1}>{zhCN.trash.title}</h1>
+      <PageHeader
+        title={zhCN.trash.title}
+        controls={<>
             <div
               className="mp-view-toggle mp-lit"
               role="group"
@@ -137,43 +138,23 @@ export function TrashPage({
                 <Icon name="list" size={20} />
               </button>
             </div>
-          </div>
-
-          {state.selectedIds.length > 0 && state.items.length > 0 ? (
+          </>}
+        rightSlot={state.selectedIds.length > 0 && state.items.length > 0 ? (
             <div className="mp-selection-header">
               <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
-              <button
-                type="button"
-                className="mp-selection-toggle mp-press"
-                aria-label={zhCN.files.toggleAllSelectionLabel(
-                  state.selectedIds.length === state.items.length &&
-                    state.items.every((item) => state.selectedIds.includes(item.id)),
-                )}
-                title={zhCN.files.toggleAllSelectionLabel(
-                  state.selectedIds.length === state.items.length &&
-                    state.items.every((item) => state.selectedIds.includes(item.id)),
-                )}
-                onClick={handleToggleSelectAll}
-              >
+              <button type="button" className="mp-selection-toggle mp-press"
+                aria-label={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
+                title={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
+                onClick={handleToggleSelectAll}>
                 <Icon name="minus-circle" size={20} />
               </button>
             </div>
-          ) : null}
-        </div>
-      </div>
-
-      {canList ? (
-        <div className="mp-trash-tools-row">
-          <TrashHeaderTools
-            countText={zhCN.trash.countText(state.discoveredTotalCount)}
-            refreshLabel={zhCN.trash.refreshLabel}
-            emptyLabel={zhCN.trash.emptyTrashLabel}
-            emptyDisabled={!canEmptyNow}
-            onRefresh={handleRetryInitial}
+          ) : canList ? <TrashHeaderTools
+            countText={zhCN.trash.countText(state.discoveredTotalCount)} refreshLabel={zhCN.trash.refreshLabel}
+            emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRetryInitial}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
-          />
-        </div>
-      ) : null}
+          /> : undefined}
+      />
 
       {canList ? (
         <>
@@ -241,18 +222,20 @@ export function TrashPage({
                         <button
                           type="button"
                           className="mp-trash-inline-btn"
+                          aria-label={`${zhCN.trash.restoreLabel} ${item.name}`}
                           onClick={() => runRestore([item.id], null)}
                         >
-                          {zhCN.trash.restoreThisFileLabel}
+                          {zhCN.trash.restoreLabel}
                         </button>
                       ) : null}
                       {canDelete ? (
                         <button
                           type="button"
                           className="mp-trash-inline-btn mp-trash-inline-btn--danger"
+                          aria-label={`${zhCN.trash.deleteLabel} ${item.name}`}
                           onClick={(event) => startPermanentDelete([item.id], event.currentTarget)}
                         >
-                          {zhCN.trash.deleteThisItemLabel}
+                          {zhCN.trash.deleteLabel}
                         </button>
                       ) : null}
                     </>
@@ -292,29 +275,12 @@ export function TrashPage({
           : ""}
       </div>
 
-      <div className="mp-selection-bar mp-glass" data-open={selectionBarOpen}
-        aria-hidden={!selectionBarOpen} inert={!selectionBarOpen}>
-          {canRestore ? (
-            <Button
-              className="mp-detail-action"
-              variant="secondary"
-              onClick={() => runRestore(state.selectedIds, null)}
-            >
-              <Icon name="restore" size={18} />
-              <span>{zhCN.trash.restoreLabel}</span>
-            </Button>
-          ) : null}
-          {canDelete ? (
-            <Button
-              className="mp-detail-action"
-              variant="secondary"
-              onClick={(event) => startPermanentDelete(state.selectedIds, event.currentTarget)}
-            >
-              <Icon name="trash" size={18} />
-              <span>{zhCN.trash.deletePermanentlyLabel}</span>
-            </Button>
-          ) : null}
-      </div>
+      <SelectionActionBar open={selectionBarOpen} groups={[
+        canRestore ? [{ id: "restore", icon: <Icon name="restore" size={18} />, label: zhCN.trash.restoreLabel,
+          onSelect: () => runRestore(state.selectedIds, null) }] : [],
+        canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
+          tone: "danger", onSelect: () => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement) }] : [],
+      ]} />
 
       {repick && listFolders ? (
         <TrashRepickDialog

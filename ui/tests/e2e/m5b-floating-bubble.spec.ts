@@ -64,7 +64,8 @@ test("full transfers opens the upload queue from the upload tab", async ({ page 
   await expect(panel).toBeVisible();
   await panel.getByRole("tab", { name: "本地上传", exact: true }).click();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "传输 · 本地上传", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("reduced motion removes the panel animation and ball hover transform", async ({ page }) => {

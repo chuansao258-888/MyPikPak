@@ -36,6 +36,7 @@
 }
 
 .mp-settings-nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -66,8 +67,25 @@
 }
 
 .mp-settings-nav-item--active {
-  background: var(--color-accent-tint);
   color: var(--color-accent-link);
+}
+
+.mp-settings-nav .mp-nav-indicator {
+  left: 0;
+  right: 0;
+  border-radius: 10px;
+  background: var(--color-accent-tint);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
+.mp-settings-nav .mp-settings-nav-item {
+  position: relative;
+}
+
+.mp-settings-nav .mp-settings-nav-item[aria-current="true"] {
+  background: transparent;
 }
 
 .mp-settings-content-col {

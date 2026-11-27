@@ -77,10 +77,9 @@ export const FileRow = memo(function FileRow({
           ) : null}
         </span>
         <div className="mp-file-row-name-text">
-          <span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
-          {entry.starred ? (
-            <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span>
-          ) : null}
+          <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
+            {entry.starred ? <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span> : null}
+          </span>
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>
       </div>

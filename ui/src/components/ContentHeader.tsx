@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { PageHeader } from "./PageHeader";
 
 export interface BreadcrumbItem {
   id: string | null;
@@ -35,6 +36,7 @@ export function SelectionCount({ count, text }: { count: number; text: string })
 export interface ContentHeaderProps {
   breadcrumbs: readonly BreadcrumbItem[];
   rootSummary?: string;
+  meta?: ReactNode;
   sortControl?: ReactNode;
   viewMode: CollectionViewMode;
   selectedCount: number;
@@ -50,6 +52,7 @@ export interface ContentHeaderProps {
 export function ContentHeader({
   breadcrumbs,
   rootSummary,
+  meta,
   sortControl,
   viewMode,
   selectedCount,
@@ -155,10 +158,10 @@ export function ContentHeader({
   };
 
   return (
-    <div className="mp-content-header">
-      <div className="mp-content-title-row">
-        <div className="mp-content-title-group">
-          <h1 className="mp-page-title" tabIndex={-1}>{labels.title}</h1>
+    <PageHeader
+      title={labels.title}
+      meta={meta}
+      controls={<>
           {sortControl}
           <div
             className="mp-view-toggle mp-lit"
@@ -185,9 +188,8 @@ export function ContentHeader({
               <Icon name="list" size={20} />
             </button>
           </div>
-        </div>
-
-        {selectedCount > 0 && totalLoadedCount > 0 ? (
+      </>}
+      rightSlot={selectedCount > 0 && totalLoadedCount > 0 ? (
           <div className="mp-selection-header">
             <SelectionCount count={selectedCount} text={labels.selectionCountText(selectedCount)} />
             <button
@@ -200,10 +202,10 @@ export function ContentHeader({
               <Icon name="minus-circle" size={20} />
             </button>
           </div>
-        ) : null}
-      </div>
+        ) : undefined}
+    >
 
-      {rootSummary !== undefined ? (
+      {meta ? null : rootSummary !== undefined ? (
         <div className="mp-breadcrumb-row">{rootSummary}</div>
       ) : (
         <nav className="mp-breadcrumb-row" aria-label={labels.breadcrumbNavLabel}>
@@ -279,6 +281,6 @@ export function ContentHeader({
 
         </nav>
       )}
-    </div>
+    </PageHeader>
   );
 }

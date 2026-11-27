@@ -50,7 +50,8 @@ test("source reselect, unknown reconciliation and local-only removal", async ({ 
   await signIn(page, "m5a-upload-recovery");
   const initial = await chooseFiles(page);
   await initial.getByRole("button", { name: "开始上传 3 个文件" }).click();
-  await expect(page.getByRole("heading", { name: "传输 · 本地上传" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
   const changed = page.getByRole("option").filter({ hasText: "本地源已变更" });
   const unknown = page.getByRole("option").filter({ hasText: "上传结果待核对" });
   await expect(changed).toBeVisible();
@@ -85,7 +86,8 @@ test("§9 upload accepted: transfers page shows, no success capsule or batch res
   await signIn(page);
   const dialog = await chooseFiles(page);
   await dialog.getByRole("button", { name: "开始上传 3 个文件" }).click();
-  await expect(page.getByRole("heading", { name: "传输 · 本地上传" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".mp-toast")).toHaveCount(0);
   await expect(page.locator(".mp-batch-result")).toHaveCount(0);
 });

@@ -98,19 +98,20 @@ export function usePreferences({
         },
       });
     }
-    if (accountPort) {
-      items.push({
-        id: "account",
-        label: zhCN.shell.navAccount,
-        icon: "user",
-        onSelect: (origin) => {
-          setAccountOrigin(origin);
-          setAccountOpen(true);
-        },
-      });
-    }
     return items;
-  }, [settingsPort, accountPort]);
+  }, [settingsPort]);
+
+  const openSettings = useCallback((origin: HTMLElement | null) => {
+    if (!settingsPort) return;
+    setSettingsOrigin(origin);
+    setSettingsOpen(true);
+  }, [settingsPort]);
+
+  const openAccount = useCallback((origin: HTMLElement | null) => {
+    if (!accountPort) return;
+    setAccountOrigin(origin);
+    setAccountOpen(true);
+  }, [accountPort]);
 
   return {
     settings,
@@ -120,6 +121,8 @@ export function usePreferences({
     accountOpen,
     setAccountOpen,
     accountOrigin,
+    openAccount,
+    openSettings,
     askBeforeDownload,
     wallpaperSrc,
     wallpaperStyle,

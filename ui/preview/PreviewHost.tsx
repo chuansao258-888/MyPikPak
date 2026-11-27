@@ -62,6 +62,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "large-folder",
   "m7a",
   "m7b",
+  "quota-normal", "quota-near-full",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
 ];
@@ -81,6 +82,7 @@ function parseInitialParams() {
   const hc = params.get("hc") === "1";
   const rm = params.get("rm") === "1";
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
+    uploadMenu: params.get("uploadMenu") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
     searchPhase: params.get("searchState") ?? "",
     settingsMode: (params.get("settingsMode") ?? "default") as PreviewSettingsMode,
@@ -180,6 +182,23 @@ export function PreviewHost() {
     }),
     [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers],
   );
+  // Demo aid (?uploadMenu=1): open the upload menu once the workspace toolbar has mounted.
+  useEffect(() => {
+    if (!initial.uploadMenu) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const tryOpen = () => {
+      if (cancelled) return;
+      const trigger = document.querySelector<HTMLButtonElement>(".mp-upload-trigger:not([disabled])");
+      if (trigger) {
+        trigger.click();
+        return;
+      }
+      timer = window.setTimeout(tryOpen, 100);
+    };
+    tryOpen();
+    return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [initial.uploadMenu, scenario, resetTick]);
   const windowClose = useMemo(() => scenario === "ui-active-transfers" ? createSyntheticWindowClosePort() : undefined, [scenario, resetTick]);
   useEffect(() => {
     if (!windowClose) return;
@@ -286,6 +305,7 @@ export function PreviewHost() {
         searchPort={ports.searchPort}
         settingsPort={ports.settingsPort}
         accountPort={ports.accountPort}
+        tarNameManagedByServer={ports.tarNameManagedByServer}
         historyPort={historyPort}
         workspacePlayback={previewPlayback}
         now={geometry || shareLifecycle || isHistory ? geometryClock : undefined}
@@ -336,6 +356,8 @@ export function PreviewHost() {
               <option value="m5c-tar">打包为 tar</option>
               <option value="large-folder">大目录（1000 项）</option>
               <option value="m7b">设置与账号</option>
+              <option value="quota-normal">容量指示器 · 正常</option>
+              <option value="quota-near-full">容量指示器 · 接近上限</option>
               <option value="viewer-image-ok">查看器 · 图片正常</option>
               <option value="viewer-load-fail">查看器 · 读取失败</option>
               <option value="viewer-single">查看器 · 单项</option>
@@ -389,6 +411,7 @@ export function PreviewHost() {
       )}
       <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
         sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
+        tarNameManagedByServer={ports.tarNameManagedByServer}
         historyPort={historyPort}
         now={shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port} />

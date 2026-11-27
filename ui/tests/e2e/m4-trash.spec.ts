@@ -9,18 +9,18 @@ test("grid, original restore, missing-parent reselect, and one permanent delete"
   await page.getByRole("button", { name: "列表视图" }).click();
 
   const row = (name: string) => page.getByRole("option", { name: new RegExp(name) });
-  await row("拍摄清单").getByRole("button", { name: "恢复此文件" }).click();
+  await row("拍摄清单").getByRole("button", { name: /恢复 拍摄清单/ }).click();
   await expect(row("拍摄清单")).toHaveCount(0);
   await page.getByRole("navigation").getByRole("button", { name: "全部文件" }).click();
   await page.getByRole("option").first().press("End");
   await expect(row("拍摄清单\\(1\\)")).toBeVisible();
   await trashNav(page).click();
-  await row("海边日记").getByRole("button", { name: "恢复此文件" }).click();
+  await row("海边日记").getByRole("button", { name: /恢复 海边日记/ }).click();
   await page.getByRole("button", { name: "重新选择位置" }).click();
   await page.getByRole("dialog").getByRole("option", { name: /旅行照片/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "恢复到此处" }).click();
   await expect(row("海边日记")).toHaveCount(0);
-  await row("旧项目").getByRole("button", { name: "永久删除此项" }).click();
+  await row("旧项目").getByRole("button", { name: /删除 旧项目/ }).click();
   await page.getByRole("dialog", { name: "永久删除" }).getByRole("button", { name: "永久删除" }).click();
   await expect(row("旧项目")).toHaveCount(0);
 });

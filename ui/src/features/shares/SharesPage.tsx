@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, Toast, type IconName } from "../../components";
-import { ShareTable } from "../../components/ShareTable";
+import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
+import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
 import { formatByteSize } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
@@ -10,7 +10,13 @@ import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { useSharePages } from "./hooks/useSharePages";
 import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
-const headings = ["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间"];
+const columns = [
+  { heading: "名称", align: "start" }, { heading: "浏览", align: "center", width: 64, numeric: true },
+  { heading: "保存", align: "center", width: 64, numeric: true }, { heading: "关注人数", align: "center", width: 84, numeric: true },
+  { heading: "分享时间", align: "start", width: 108, numeric: true }, { heading: "分享状态", align: "start", width: 104 },
+  { heading: "大小", align: "end", width: 96, numeric: true, padEnd: 24 }, { heading: "修改时间", align: "start", width: 108, numeric: true },
+  { heading: "", align: "end", width: 100 },
+] satisfies readonly ShareTableColumn[];
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
 const statuses = { active: "有效", expired: "已过期", revoked: "已撤销" };
 const statistic = (value: number | null) => value ?? "—";
@@ -120,26 +126,24 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       <button type="button" className="mp-share-row-name" title={record.name}
         aria-pressed={selected === record.id}
         onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
-        <Icon name="doc" />
-        <span><strong>{record.name}</strong><small>{[
-          record.createdAt ? `创建于 ${displayTime(record.createdAt)}` : null,
-          record.fileCount !== null ? `分享 ${record.fileCount} 个文件` : null,
-          `浏览 ${statistic(record.viewCount)}`, `保存 ${statistic(record.saveCount)}`, `关注 ${statistic(record.followerCount)}`,
-        ].filter(Boolean).join(" · ")}</small></span>
+        <span className="mp-type-tile mp-tile-doc" aria-hidden="true"><Icon name="doc" size={18} /></span>
+        <span className="mp-file-row-name-text">
+          <span className="mp-file-row-name">{record.name}</span>
+          {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
+        </span>
       </button>,
       statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
       displayTime(record.createdAt),
-      <div className="mp-share-row-status">
-        {canRevoke && record.status === "active" ? <Button variant="secondary" size="sm" className="mp-share-destructive"
-          onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>撤销分享</Button> : null}
-        <span data-status={record.status}>{statuses[record.status]}</span>
-      </div>,
+      <span className="mp-share-status-pill" data-status={record.status}>{statuses[record.status]}</span>,
       formatByteSize(record.sizeBytes, "file", "—"), displayTime(record.modifiedAt),
+      canRevoke && record.status === "active" ? <button type="button" className="mp-share-destructive"
+        onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>撤销分享</button> : null,
     ],
   }));
 
   return <div className="mp-shares-page" ref={page}>
-    <header className="mp-share-page-header"><div><h1>我的分享</h1><p>管理已创建的分享链接</p></div></header>
+    <PageHeader className="mp-share-page-header" title="我的分享" meta={`${rows.length} 个分享链接`} />
+    <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
         aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); setSelected(null); }}>
@@ -147,7 +151,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       </button>)}
     </FilterChips>
     {load.status === "loading" ? <p role="status">正在读取分享…</p> : null}
-    {load.page ? <ShareTable headings={headings} rows={rows} /> : null}
+    {load.page ? <ShareTable columns={columns} rows={rows} /> : null}
     {load.status === "ready" && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
     <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
       {load.status === "appending" ? <p role="status">正在加载更多…</p> : null}
@@ -163,6 +167,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         <button type="button" className="mp-sr-only mp-share-tail-button" onFocus={() => void fetch(load.page!.nextCursor)}
           onClick={() => void fetch(load.page!.nextCursor)}>加载更多分享</button>
       ) : null}
+    </div>
     </div>
     {detail ? <ShareDetailDialog key={detail.id} id={detail.id} sessionId={sessionId} port={port} now={now}
       originElement={detail.origin}

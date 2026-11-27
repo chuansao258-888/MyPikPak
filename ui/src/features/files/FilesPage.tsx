@@ -65,6 +65,7 @@ export interface FilesPageProps {
   onNavigateConsumed?: () => void;
   tarTasks?: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
+  tarNameManagedByServer?: boolean;
   getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
   onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
   onRemoveTarTask?: (operationId: string) => void;
@@ -80,7 +81,7 @@ export function FilesPage({
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged, onDirectoryKeyChange,
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
-  tarTasks = [], createTarPack, getTarStatus, onTarStatusResolved, onRemoveTarTask,
+  tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, onOpenFolderOutsideFacet,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
@@ -197,7 +198,8 @@ export function FilesPage({
       ) : null}
       <ContentHeader
         sortControl={!compact && canList ? <DriveSort compact={false} query={state.query} onChange={listing.changeQuery} /> : undefined}
-        breadcrumbs={state.breadcrumbs} rootSummary={rootSummary} viewMode={state.viewMode}
+        breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
+        meta={state.facet ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
         selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
         compactBreadcrumbs={isCompactViewport}
         labels={{
@@ -208,28 +210,30 @@ export function FilesPage({
         }}
         onNavigateCrumb={nav.handleNavigateCrumb} onChangeViewMode={nav.handleChangeViewMode} onToggleSelectAll={nav.handleToggleSelectAll}
       />
-      {canList ? <FilterChips ariaLabel="筛选类别">
-        {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
-          aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
-          {zhCN.files.filter[filter]}
-        </button>)}
-      </FilterChips> : null}
-      <FilesBody
-        canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
-        onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
-        onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
-        onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
-        onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
-          if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
-          if (hasWritePort && !state.selectedIds.includes(entry.id)) {
-            updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
-          }
-          nav.setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
-        }}
-        onBlankContext={(anchor: HTMLElement, x: number, y: number) => {
-          if (drivePort.createFolder || canList) nav.setBlankContext({ sessionId, anchor, x, y });
-        }}
-      />
+      <div className="mp-page-canvas">
+        {canList ? <FilterChips ariaLabel="筛选类别">
+          {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
+            aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
+            {zhCN.files.filter[filter]}
+          </button>)}
+        </FilterChips> : null}
+        <FilesBody
+          canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
+          onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
+          onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
+          onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
+          onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
+            if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
+            if (hasWritePort && !state.selectedIds.includes(entry.id)) {
+              updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
+            }
+            nav.setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
+          }}
+          onBlankContext={(anchor: HTMLElement, x: number, y: number) => {
+            if (drivePort.createFolder || canList) nav.setBlankContext({ sessionId, anchor, x, y });
+          }}
+        />
+      </div>
       <div className="mp-sr-only" aria-live="polite">
         {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}
       </div>
@@ -341,6 +345,7 @@ export function FilesPage({
         onClose={() => nameDlg.setNameDialog(null)} onSubmit={nameDlg.submitName}
       />
       <TarPackDialog open={tar.tarDialog !== null} busy={tar.tarBusy} originElement={tar.tarDialog?.origin ?? null}
+        nameEditable={!tarNameManagedByServer}
         onClose={() => tar.setTarDialog(null)} onSubmit={tar.submitTar} />
       <BatchDialogs
         sessionId={sessionId} drivePort={drivePort} picker={batchOps.picker} confirm={batchOps.confirm} batch={batchOps.batch}

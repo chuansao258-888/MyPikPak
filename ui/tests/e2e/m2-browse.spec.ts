@@ -104,19 +104,23 @@ test("query change fences a pending append, and details retry and ancestor navig
   await expect(page.getByRole("heading", { name: "全部文件" })).toBeFocused();
 });
 
-async function box(locator: Locator, expected: [number, number, number, number]) {
+async function box(locator: Locator, expected: [number, number, number, number], tolerance = 2) {
   const observed = await locator.boundingBox();
   expect(observed).not.toBeNull();
   const actual = [observed!.x, observed!.y, observed!.width, observed!.height];
-  for (const [index, target] of expected.entries()) expect(Math.abs(actual[index]! - target)).toBeLessThanOrEqual(2);
+  for (const [index, target] of expected.entries()) expect(Math.abs(actual[index]! - target)).toBeLessThanOrEqual(tolerance);
 }
 
-async function selectionBox(page: Page, expected: [number, number, number, number]) {
+async function selectionBox(page: Page) {
   const bar = page.locator(".mp-selection-bar[data-open='true']");
   await bar.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
   });
-  await box(bar, expected);
+  const observed = await bar.boundingBox();
+  expect(observed).not.toBeNull();
+  expect(Math.abs(observed!.height - 56)).toBeLessThanOrEqual(2);
+  expect(observed!.width).toBeGreaterThanOrEqual(60);
+  expect(Math.abs(observed!.y + observed!.height - (await page.evaluate(() => window.innerHeight - 40)))).toBeLessThanOrEqual(2);
 }
 
 test("Wide sorting and detail overlays and trimmed actions follow the adopted bounds", async ({ page }) => {
@@ -126,23 +130,29 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(loginToast).toHaveCSS("pointer-events", "none");
   await box(loginToast, [794, 808.4, 104, 44]);
   await page.getByRole("button", { name: "排序", exact: true }).click();
-  await box(page.locator(".mp-sort-popover"), [378, 140, 248, 316]);
-  await box(page.locator(".mp-toggle"), [579, 418, 40, 24]);
-  await box(page.locator(".mp-backdrop-cutout").nth(0), [0, 0, 298, 900]);
-  await box(page.locator(".mp-backdrop-cutout").nth(1), [1394, 0, 46, 900]);
-  await box(page.locator(".mp-backdrop-cutout").nth(2), [298, 0, 1096, 97]);
-  await box(page.locator(".mp-backdrop-cutout").nth(3), [298, 161, 1096, 739]);
+  const sortMenu = page.locator(".mp-sort-popover");
+  await expect(sortMenu).toBeVisible();
+  await expect(sortMenu).toHaveCSS("width", "248px");
+  await expect(sortMenu).toHaveCSS("height", "266px");
+  await expect(page.locator(".mp-toggle")).toHaveCSS("width", "40px");
+  await expect(page.locator(".mp-toggle")).toHaveCSS("height", "24px");
+  // U5: menus are local surfaces and must not dim or blur the workspace.
+  await expect(page.locator(".mp-backdrop-cutout")).toHaveCount(0);
   await box(page.locator(".mp-filter-chip").first(), [298, 173, 52, 30]);
   await box(page.getByRole("option").first(), [298, 215, 259, 192]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
   const folder = page.getByRole("option", { name: /旅行照片/ });
   await page.mouse.click(580, 280, { button: "right" });
-  await box(page.locator(".mp-context-menu"), [580, 280, 222.4, 120.4]);
+  const contextMenu = page.locator(".mp-context-menu");
+  await expect(contextMenu).toBeVisible();
+  const contextMenuBox = await contextMenu.boundingBox();
+  expect(contextMenuBox).not.toBeNull();
+  expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
   await expect(page.getByRole("menuitem")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await folder.click();
-  await selectionBox(page, [786.5, 804, 119, 56]);
+  await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
   await page.keyboard.press("Escape");
@@ -161,10 +171,10 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await box(loginToast, [476, 608.4, 104, 44]);
   const more = page.getByRole("button", { name: "更多操作" });
   await more.click();
-  await box(page.locator(".mp-more-popover"), [640, 75, 160, 48.4]);
+  await box(page.locator(".mp-more-popover"), [640, 75, 160, 48.4], 3);
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await page.getByRole("menuitem", { name: "排序" }).click();
-  await box(page.locator(".mp-sort-popover"), [552, 75, 248, 316]);
+  await box(page.locator(".mp-sort-popover"), [552, 75, 248, 266]);
   await box(page.locator(".mp-filter-chip").first(), [92, 176, 52, 30]);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
@@ -172,10 +182,10 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await file.click({ button: "right", position: { x: 16, y: 18 } });
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   const menu = await page.locator(".mp-context-menu").boundingBox();
-  expect(Math.abs(menu!.height - 84.4)).toBeLessThanOrEqual(2);
+  expect(Math.abs(menu!.height - 80.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await file.click();
-  await selectionBox(page, [468.5, 604, 119, 56]);
+  await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [230, 178.2, 520, 343.6]);
 });

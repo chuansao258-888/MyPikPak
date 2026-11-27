@@ -16,9 +16,8 @@ export const trash = {
   deletedTodayLabel: (time: string) => `今天 ${time}`,
   deletedYesterdayLabel: "昨天",
   restoreLabel: "恢复",
-  restoreThisFileLabel: "恢复此文件",
+  deleteLabel: "删除",
   deletePermanentlyLabel: "永久删除",
-  deleteThisItemLabel: "永久删除此项",
   pickerTitle: "选择恢复位置",
   originalParentMissingTitle: "原目录已不存在",
   originalParentMissingDesc: (pathLabel: string) =>
@@ -35,5 +34,4 @@ export const trash = {
   restoredToast: (count: number) => `已恢复 ${count} 项`,
   deletedToast: (count: number) => `已永久删除 ${count} 项`,
   emptiedToast: (count: number) => `已清空回收站，共 ${count} 项`,
-  retentionUnknownLabel: "可在回收站管理",
 } as const;

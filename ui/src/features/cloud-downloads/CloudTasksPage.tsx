@@ -6,6 +6,7 @@ import {
   EmptyState,
   Icon,
   InlineNotice,
+  PageHeader,
   ProgressBar,
   Toast,
   type IconName,
@@ -169,11 +170,10 @@ export function CloudTasksPage({
 
   return (
     <div className="mp-cloud-page">
-      <div className="mp-content-header">
-        <div className="mp-content-title-row">
-          <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1}>{labels.tasksTitle}</h1>
-            <div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
+      <PageHeader
+        title={labels.tasksTitle}
+        meta={labels.tasksSubtitle}
+        controls={<div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
               {canCreate ? (
                 <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
@@ -188,11 +188,8 @@ export function CloudTasksPage({
               ) : snapshot && !snapshot.polling ? (
                 <Button variant="secondary" size="sm" onClick={() => void resumeWatching()}>{labels.resumeWatching}</Button>
               ) : null}
-            </div>
-          </div>
-        </div>
-        <div className="mp-breadcrumb-row">{labels.tasksSubtitle}</div>
-      </div>
+            </div>}
+      />
 
       {snapshot?.unavailable ? (
         <InlineNotice tone="warning" message={labels.pollingUnavailable}
@@ -246,6 +243,7 @@ export function CloudTasksPage({
         </section>
       ) : null}
 
+      <div className="mp-page-canvas">
       <FilterChips ariaLabel={labels.filterGroupLabel}>
         {(["active", "completed", "failed"] as const).map((item) => (
           <button type="button" key={item} className="mp-filter-chip mp-press"
@@ -306,6 +304,7 @@ export function CloudTasksPage({
           ))}
         </div>
       )}
+      </div>
 
       {status === "ready" && nextCursor !== null ? (
         <div className="mp-cloud-load-more">

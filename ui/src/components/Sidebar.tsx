@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
+import { NavIndicator, useNavIndicator } from "./NavIndicator";
 import { NavigationItem } from "./NavigationItem";
-import { INDICATOR_DURATION_MS, isReducedMotionActive, SPRING_INDICATOR_EASING } from "./motion";
 
 export interface SidebarNavEntry {
   id: string;
@@ -28,6 +28,7 @@ export interface SidebarProps {
   toolsAriaLabel?: string;
   items: SidebarNavEntry[];
   footerItems?: SidebarToolEntry[];
+  storageQuota?: ReactNode;
   badgeDescription?: (count: number) => string;
 }
 
@@ -38,36 +39,11 @@ export function Sidebar({
   toolsAriaLabel,
   items,
   footerItems,
+  storageQuota,
   badgeDescription,
 }: SidebarProps) {
-  const listRef = useRef<HTMLElement>(null);
-  const indicatorRef = useRef<HTMLSpanElement>(null);
-  const lastTop = useRef<number | null>(null);
   const activeId = items.find((item) => item.active)?.id ?? null;
-
-  // M-04: one shared selection plate slides between items (decorative; aria-current stays on the item).
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    const plate = indicatorRef.current;
-    if (!list || !plate) return;
-    const active = list.querySelector<HTMLElement>('.mp-nav-item[aria-current="page"]');
-    if (!active) {
-      plate.style.opacity = "0";
-      lastTop.current = null;
-      return;
-    }
-    const top = active.offsetTop;
-    plate.style.opacity = "1";
-    plate.style.height = `${active.offsetHeight}px`;
-    plate.style.transform = `translateY(${top}px)`;
-    const from = lastTop.current;
-    lastTop.current = top;
-    if (from === null || from === top || isReducedMotionActive()) return;
-    plate.animate?.(
-      [{ transform: `translateY(${from}px)` }, { transform: `translateY(${top}px)` }],
-      { duration: INDICATOR_DURATION_MS, easing: SPRING_INDICATOR_EASING },
-    );
-  }, [activeId, items.length]);
+  const { listRef, indicatorRef } = useNavIndicator({ activeKey: activeId, itemCount: items.length, activeSelector: '[aria-current="page"]' });
 
   return (
     <aside className="mp-sidebar mp-glass" aria-label={navAriaLabel}>
@@ -78,7 +54,7 @@ export function Sidebar({
         <p className="mp-brand-name">{brandName}</p>
       </div>
       <nav ref={listRef} className="mp-nav-list" aria-label={navAriaLabel}>
-        <span ref={indicatorRef} className="mp-nav-indicator" aria-hidden="true" />
+        <NavIndicator indicatorRef={indicatorRef} />
         {items.map((item) => (
           <NavigationItem
             key={item.id}
@@ -92,6 +68,7 @@ export function Sidebar({
           />
         ))}
       </nav>
+      {storageQuota}
       {footerItems && footerItems.length > 0 ? (
         <div className="mp-sidebar-footer" role="group" aria-label={toolsAriaLabel}>
           {footerItems.map((item) => (

@@ -4,6 +4,14 @@
   /* Typography — local font stack only, zero remote font requests */
   --font-sans: "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  --font-size-title: 17px;
+  --font-size-body: 14px;
+  --font-size-control: 13px;
+  --font-size-meta: 12px;
+  --z-selection-bar: 20;
+  --z-menu: 30;
+  --z-dialog: 40;
+  --z-toast: 50;
 
   /* Colors — verified >= 4.5:1 for normal text on light glass and solid surfaces */
   --color-wall-solid: #e7ecf1;
@@ -27,6 +35,7 @@
   --color-accent-ring: rgba(0, 122, 255, 0.72);
 
   --color-danger: #cc3330;
+  --color-danger-text: #b02b28;
   --color-danger-tint: rgba(255, 59, 48, 0.1);
   --color-danger-border: rgba(255, 59, 48, 0.28);
   --color-warning: #8f5700;
@@ -34,6 +43,8 @@
   --color-warning-border: rgba(255, 149, 0, 0.28);
   --color-info-tint: rgba(0, 122, 255, 0.1);
   --color-info-border: rgba(0, 122, 255, 0.24);
+  --color-success: #17663a;
+  --color-success-tint: rgba(31, 138, 76, 0.11);
 
   /* Liquid Glass surface tokens (HTML prototype + Figma baseline) */
   --surface-wall-image-opacity: 1;

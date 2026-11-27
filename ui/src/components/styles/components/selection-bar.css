@@ -3,7 +3,7 @@
 .mp-selection-bar,
 .mp-login-toast {
   position: fixed;
-  z-index: 5;
+  z-index: var(--z-selection-bar);
   left: calc((100% + var(--shell-pad) + var(--sidebar-width) + var(--content-gap) - var(--shell-right)) / 2);
   transform: translateX(-50%);
   display: flex;
@@ -23,6 +23,7 @@
 }
 
 .mp-selection-bar .mp-detail-action { width: 40px; height: 40px; padding: 0; }
+.mp-selection-action-group { display: inline-flex; align-items: center; gap: 2px; }
 .mp-selection-bar:has(> .mp-detail-action + .mp-download-action:last-child) {
   width: 106.4px;
   gap: 4px;

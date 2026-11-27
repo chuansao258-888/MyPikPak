@@ -160,6 +160,5 @@ mark.mp-search-mark {
 .mp-search-result-actions { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
 
 .mp-share-code { width: min(620px, calc(100vw - 32px)); }
-.mp-share-code .mp-dialog-header { min-height: 64px; }
 .mp-share-code .mp-dialog-footer { min-height: 77px; }
 .mp-share-code .mp-dialog-body { display: flex; flex-direction: column; gap: 12px; }

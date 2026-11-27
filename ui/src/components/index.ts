@@ -11,6 +11,7 @@ export {
   type ContentHeaderLabels,
   type ContentHeaderProps,
 } from "./ContentHeader";
+export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { FileCard, type CollectionEntry, type EntryCategory, type FileCardProps } from "./FileCard";
@@ -33,6 +34,10 @@ export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { Radio, type RadioProps } from "./Radio";
 export { Select } from "./Select";
 export { Sidebar, type SidebarNavEntry, type SidebarProps, type SidebarToolEntry } from "./Sidebar";
+export { NavIndicator, useNavIndicator, type NavIndicatorRefs } from "./NavIndicator";
+export { AccountCard, type AccountCardProps } from "./AccountCard";
+export { Avatar } from "./Avatar";
+export { SelectionActionBar, type SelectionAction } from "./SelectionActionBar";
 export { Slider, type SliderProps } from "./Slider";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";

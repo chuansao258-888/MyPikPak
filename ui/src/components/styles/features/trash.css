@@ -19,36 +19,29 @@
   background: var(--color-accent-tint-strong);
 }
 
-.mp-trash-inline-btn--danger {
-  color: #b02b28;
-  background: rgb(204 51 48 / 12%);
-}
-
-.mp-trash-inline-btn--danger:hover {
-  background: rgb(204 51 48 / 18%);
-}
-
-/* M4: trash header tools (Figma 348:8086) */
-.mp-trash-tools-row {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .mp-trash-header-tools {
-  width: min(100%, 388px);
-  min-height: 40px;
-  justify-content: flex-end;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  flex: 0 1 auto;
+}
+
+.mp-content-header:has(.mp-trash-header-tools) { margin-bottom: 14px; }
+
+
+.mp-trash-header-tools-group {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
 }
 
 .mp-trash-count {
   font-size: 13px;
   line-height: 20px;
   color: var(--color-ink-secondary);
-  margin-right: 2px;
+  margin-right: 0;
 }
 
 .mp-trash-refresh {
@@ -69,10 +62,38 @@
   color: var(--color-accent-link);
 }
 
+.mp-trash-tools-separator {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: rgb(64 84 98 / 18%);
+}
+
+.mp-trash-empty-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mp-trash-empty-btn:hover:not(:disabled) { background: rgba(255, 59, 48, 0.16); }
+.mp-trash-empty-btn:disabled { cursor: default; opacity: .45; }
+
 @media (width < 900px) {
   .mp-trash-inline-btn {
     padding: 2px 8px;
   }
+}
+
+@media (width < 720px) {
+  .mp-trash-header-tools { order: 3; width: 100%; margin-left: 0; justify-content: flex-end; }
 }
 
 /* Row-level actions (trash, transfers, shares): quiet text buttons; only destructive ones turn red.
@@ -81,8 +102,8 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 999px;
+  background: var(--color-accent-tint);
   box-shadow: none;
   color: var(--color-accent-text);
   font-size: 12.5px;
@@ -90,11 +111,12 @@
 }
 
 .mp-trash-inline-btn:hover {
-  background: rgba(0, 122, 255, 0.08);
+  background: rgba(0, 122, 255, 0.16);
 }
 
 .mp-trash-inline-btn--danger {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
+  background: var(--color-danger-tint);
 }
 
 .mp-trash-inline-btn--danger:hover {

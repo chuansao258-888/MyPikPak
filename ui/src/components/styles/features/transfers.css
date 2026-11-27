@@ -15,6 +15,11 @@
 
 .mp-transfers-actions { flex-wrap: wrap; }
 .mp-transfers-page .mp-content-title-group { flex: 1 1 auto; justify-content: space-between; }
+.mp-transfer-scope { width: auto; }
+.mp-transfer-scope .mp-view-toggle-btn { width: auto; padding: 0 10px; font-size: var(--font-size-control); }
+.mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
+.mp-transfers-page .mp-page-canvas { margin-top: 0; }
+.mp-transfers-page .mp-transfers-actions .mp-btn--secondary:not(:disabled) { color: var(--color-ink-primary); }
 .mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
 .mp-task-list { overflow: hidden; border-radius: 14px; }
 .mp-task-row {
@@ -100,7 +105,7 @@
 }
 .mp-download-header { padding: 22px 20px 2px 28px; }
 .mp-download-header .mp-detail-close { width: 40px; height: 40px; border-radius: 10px; }
-.mp-download-header h2, .mp-delete-header h2 { margin: 0; font-size: 20px; }
+.mp-download-header h2, .mp-delete-header h2 { margin: 0; font-size: var(--font-size-title); font-weight: 600; }
 .mp-download-summary {
   display: flex;
   padding: 12px 40px 0;
@@ -141,7 +146,6 @@
   border-top: 1px solid #516a8133;
 }
 .mp-delete-content { display: grid; gap: 16px; padding: 31px 33px 24px; }
-.mp-delete-header h2 { font-size: 22px; }
 .mp-delete-desc { margin: 0; font-size: 14px; }
 .mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
 .mp-delete-item {
@@ -170,13 +174,6 @@
   }
 }
 
-.mp-upload-menu {
-  width: 240px;
-  padding: 10px 14px;
-}
-
-.mp-upload-menu-heading,
-.mp-upload-menu small,
 .mp-upload-source-name small,
 .mp-upload-target small,
 .mp-upload-hint {
@@ -184,16 +181,6 @@
   font-size: 12px;
 }
 
-.mp-upload-menu [role="menuitem"] {
-  height: 46px;
-  gap: 12px;
-}
-
-.mp-upload-menu [role="menuitem"] + [role="menuitem"] {
-  border-top: 1px solid rgba(81, 106, 129, 0.14);
-}
-
-.mp-upload-menu small,
 .mp-upload-source-name small,
 .mp-upload-target small {
   display: block;

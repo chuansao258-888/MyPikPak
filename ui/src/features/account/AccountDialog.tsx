@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Icon, InlineNotice, type IconName } from "../../components";
+import { Avatar } from "../../components/Avatar";
 import { zhCN } from "../../locales/zh-CN";
 import { QuotaDialog } from "./dialogs/QuotaDialog";
 import { WebDavDialog } from "./dialogs/WebDavDialog";
-import type { AccountPort, AccountSecuritySummary } from "./state/types";
+import type { AccountPort } from "./state/types";
+import { useAccountSummary } from "./hooks/useAccountSummary";
 
 export interface AccountDialogProps {
   open: boolean;
@@ -38,50 +40,20 @@ export function AccountDialog({
   onClose,
   onRequestLogout,
 }: AccountDialogProps) {
-  const [summary, setSummary] = useState<AccountSecuritySummary | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
   const [quotaOpen, setQuotaOpen] = useState(false);
   const [webdavOpen, setWebdavOpen] = useState(false);
   const quotaBtnRef = useRef<HTMLButtonElement | null>(null);
   const webdavBtnRef = useRef<HTMLButtonElement | null>(null);
-  const activeSessionRef = useRef(sessionId);
-  activeSessionRef.current = sessionId;
-
-  const loadSummary = useCallback(async () => {
-    const expected = sessionId;
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await port.getSecuritySummary({ expectedSessionId: expected });
-      if (activeSessionRef.current !== expected) return;
-      setSummary(res);
-    } catch {
-      if (activeSessionRef.current !== expected) return;
-      setError(true);
-    } finally {
-      if (activeSessionRef.current === expected) {
-        setLoading(false);
-      }
-    }
-  }, [port, sessionId]);
+  const { summary, loading, error, loadSummary } = useAccountSummary(port, sessionId, open);
 
   useEffect(() => {
-    setSummary(null);
     setQuotaOpen(false);
     setWebdavOpen(false);
   }, [sessionId]);
 
-  useEffect(() => {
-    if (open) {
-      void loadSummary();
-    }
-  }, [open, loadSummary]);
-
   const t = zhCN.account;
   const fallback = t.unavailableValue;
   const displayName = summary?.accountLabel ?? accountLabel;
-  const initial = displayName.trim().charAt(0).toUpperCase() || "P";
   const tierText = summary?.tierLabel ?? fallback;
   const passwordText =
     summary?.passwordSet === true
@@ -109,7 +81,7 @@ export function AccountDialog({
         <div className="mp-account-body">
           <section className="mp-account-col" aria-label={t.loginMethodsHeading}>
             <div className="mp-account-profile-row">
-              <div className="mp-account-avatar" aria-hidden="true">{initial}</div>
+              <Avatar label={displayName} size={44} />
               <div className="mp-account-profile-meta">
                 <div className="mp-account-name">{displayName}</div>
                 <span className="mp-account-badge">{tierText}</span>

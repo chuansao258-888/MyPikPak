@@ -686,7 +686,8 @@ it("§9 announces an accepted upload politely and shows no success capsule", asy
   await user.click(screen.getByRole("menuitem", { name: /^上传文件$/ }));
   const confirm = await screen.findByRole("dialog", { name: "确认上传" });
   await user.click(within(confirm).getByRole("button", { name: /^开始上传 1 个文件$/ }));
-  expect(await screen.findByRole("heading", { name: "传输 · 本地上传" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "传输" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
   expect(announcementSpan("已加入上传队列 1 项")).toBeInTheDocument();
   expect(document.querySelector(".mp-toast")).toBeNull();
   expect(document.querySelector(".mp-batch-result")).toBeNull();
