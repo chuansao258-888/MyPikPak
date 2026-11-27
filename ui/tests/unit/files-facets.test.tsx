@@ -208,6 +208,201 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     expect(listFacet.mock.calls[1]?.[0]).toMatchObject({ facet: "starred", cursor: undefined });
   });
 
+  it("BRW-B10: re-clicking 全部文件, 最近添加, or 已加星标 re-requests page 1, including after a page-1 error", async () => {
+    userEvent.setup({ pointerEventsCheck: 0 });
+    const entries = [recentEntry("v1", "海边日记.mp4")];
+    let dirCalls = 0;
+    const listDirectory = vi.fn(async () => {
+      dirCalls += 1;
+      if (dirCalls === 1) {
+        throw { code: "network_failed", messageKey: "drive.network_failed", retry: "manual" };
+      }
+      return { items: entries, nextCursor: null };
+    });
+    const facetAttempt = new Map<string, number>();
+    const listFacet = vi.fn(async ({ facet }: { facet: string }) => {
+      const next = (facetAttempt.get(facet) ?? 0) + 1;
+      facetAttempt.set(facet, next);
+      if (next === 1) {
+        throw { code: "network_failed", messageKey: "drive.network_failed", retry: "manual" };
+      }
+      return {
+        items: entries.map((entry) => ({ ...entry, name: `${facet}-${entry.name}` })),
+        nextCursor: null,
+      };
+    });
+    const drivePort: DrivePort = {
+      listDirectory: listDirectory as never,
+      listFacet: listFacet as never,
+    };
+    let projection!: (next: { phase?: string; session: unknown }) => void;
+    const sessionControl = {
+      attach: (receive: typeof projection) => { projection = receive; return () => {}; },
+      retryLogout: vi.fn(),
+    };
+    render(
+      <App sessionPort={sessionPort as never} drivePort={drivePort} windowLabel="workspace"
+        sessionControl={sessionControl as never} />,
+    );
+    act(() => projection({ session: { sessionId: "session-reclick", accountLabel: "演示账号" } }));
+
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    const allFilesBtn = within(nav).getByRole("button", { name: /全部文件/ });
+    const recentBtn = within(nav).getByRole("button", { name: /最近添加/ });
+    const starredBtn = within(nav).getByRole("button", { name: /已加星标/ });
+
+    // 1. 全部文件: page-1 error -> re-click 全部文件 -> re-requests page 1 and succeeds; re-click again -> re-requests.
+    await screen.findByRole("button", { name: "重试加载" });
+    expect(listDirectory).toHaveBeenCalledTimes(1);
+    fireEvent.click(allFilesBtn);
+    await screen.findByText("海边日记.mp4");
+    expect(listDirectory).toHaveBeenCalledTimes(2);
+    fireEvent.click(allFilesBtn);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalledTimes(3));
+
+    // 2. 最近添加: page-1 error -> re-click 最近添加 -> re-requests page 1 and succeeds; re-click again -> re-requests.
+    fireEvent.click(recentBtn);
+    await screen.findByRole("button", { name: "重试加载" });
+    fireEvent.click(recentBtn);
+    await screen.findByText("recent-海边日记.mp4");
+    fireEvent.click(recentBtn);
+    await waitFor(() => {
+      const recentCalls = listFacet.mock.calls.filter((c) => c[0].facet === "recent");
+      expect(recentCalls).toHaveLength(3);
+      expect(recentCalls[1]?.[0]).toMatchObject({ facet: "recent", cursor: undefined });
+    });
+
+    // 3. 已加星标: page-1 error -> re-click 已加星标 -> re-requests page 1 and succeeds.
+    fireEvent.click(starredBtn);
+    await screen.findByRole("button", { name: "重试加载" });
+    fireEvent.click(starredBtn);
+    await screen.findByText("starred-海边日记.mp4");
+    const starredCalls = listFacet.mock.calls.filter((c) => c[0].facet === "starred");
+    expect(starredCalls).toHaveLength(2);
+    expect(starredCalls[1]?.[0]).toMatchObject({ facet: "starred", cursor: undefined });
+  });
+
+  it("BRW-B11: breadcrumb is built from local ancestors without awaiting delayed DRV-04 getEntry", async () => {
+    userEvent.setup({ pointerEventsCheck: 0 });
+    let resolveDelayedDrv04!: (value: unknown) => void;
+    const delayedDrv04 = new Promise((resolve) => { resolveDelayedDrv04 = resolve; });
+    const rootFolder: DriveEntry = {
+      id: "sub-local-1",
+      name: "本地子目录",
+      kind: "folder",
+      category: "folder",
+      sizeBytes: null,
+      modifiedAt: "2026-11-28T00:00:00Z",
+      starred: false,
+    };
+    const childFile = recentEntry("child-1", "子目录文件.mp4");
+    const getEntry = vi.fn(async (input: { entryId: string; localOnly?: boolean }) => {
+      if (input.localOnly) {
+        throw { code: "not_found", messageKey: "drive.not_found", retry: "none" };
+      }
+      return delayedDrv04;
+    });
+    const drivePort: DrivePort = {
+      listDirectory: vi.fn(async ({ parentId }) => ({
+        items: parentId === "sub-local-1" ? [childFile] : [rootFolder],
+        nextCursor: null,
+      })),
+      getEntry: getEntry as never,
+    };
+    let projection!: (next: { phase?: string; session: unknown }) => void;
+    const sessionControl = {
+      attach: (receive: typeof projection) => { projection = receive; return () => {}; },
+      retryLogout: vi.fn(),
+    };
+    render(
+      <App sessionPort={sessionPort as never} drivePort={drivePort} windowLabel="workspace"
+        sessionControl={sessionControl as never} />,
+    );
+    act(() => projection({ session: { sessionId: "session-b11", accountLabel: "演示账号" } }));
+
+    const folderOption = await screen.findByRole("option", { name: /本地子目录/ });
+    fireEvent.dblClick(folderOption);
+
+    // Subfolder heading and local-ancestor breadcrumb appear BEFORE the delayed DRV-04 resolves.
+    await screen.findByRole("heading", { name: "本地子目录" });
+    const breadcrumbNav = screen.getByRole("navigation", { name: "目录路径" });
+    expect(within(breadcrumbNav).getByRole("button", { name: "全部文件" })).toBeInTheDocument();
+    expect(within(breadcrumbNav).getByText("本地子目录")).toBeInTheDocument();
+    await screen.findByText("子目录文件.mp4");
+
+    // Clean up pending promise.
+    resolveDelayedDrv04({ ...rootFolder, locationPath: [{ id: null, name: "全部文件" }] });
+  });
+
+  it("BRW-B03: local-first reconcile patches changed/added/removed rows in place while preserving scroll position and surviving selection", async () => {
+    userEvent.setup({ pointerEventsCheck: 0 });
+    const initialItems: DriveEntry[] = Array.from({ length: 12 }, (_, idx) => ({
+      id: `item-${idx}`,
+      name: `文件-${idx}.mp4`,
+      kind: "file",
+      category: "video",
+      sizeBytes: 1024 + idx,
+      modifiedAt: "2026-11-28T00:00:00Z",
+      starred: false,
+    }));
+    let releaseReconcile!: () => void;
+    const reconcileGate = new Promise<void>((resolve) => { releaseReconcile = resolve; });
+    const listDirectory = vi.fn(async ({ cursor }: { cursor?: string }) => {
+      if (!cursor) {
+        return { items: initialItems, nextCursor: "lr1:1" };
+      }
+      await reconcileGate;
+      const changed = { ...initialItems[1]!, name: "文件-1-已改名.mp4", sizeBytes: 4096 };
+      const added: DriveEntry = {
+        id: "item-new",
+        name: "新增文件.mp4",
+        kind: "file",
+        category: "video",
+        sizeBytes: 2048,
+        modifiedAt: "2026-11-28T01:00:00Z",
+        starred: false,
+      };
+      // item-0 kept, item-1 changed, item-2..10 kept, item-11 removed, item-new added.
+      return {
+        items: [initialItems[0]!, changed, ...initialItems.slice(2, 11), added],
+        nextCursor: null,
+      };
+    });
+    let projection!: (next: { phase?: string; session: unknown }) => void;
+    const sessionControl = {
+      attach: (receive: typeof projection) => { projection = receive; return () => {}; },
+      retryLogout: vi.fn(),
+    };
+    const { container } = render(
+      <App sessionPort={sessionPort as never} drivePort={{ listDirectory: listDirectory as never }}
+        windowLabel="workspace" sessionControl={sessionControl as never} />,
+    );
+    act(() => projection({ session: { sessionId: "session-reconcile", accountLabel: "演示账号" } }));
+
+    await screen.findByText("文件-0.mp4");
+    await new Promise((r) => setTimeout(r, 30));
+    const scrollEl = container.querySelector(".mp-content-scroll") as HTMLElement;
+    expect(scrollEl).toBeTruthy();
+    scrollEl.scrollTop = 240;
+
+    // Select surviving item-0 and item-1 before reconcile settles.
+    fireEvent.click(screen.getByRole("option", { name: /文件-0\.mp4/ }));
+    fireEvent.click(screen.getByRole("option", { name: /文件-1\.mp4/ }), { ctrlKey: true });
+    expect(screen.getByRole("option", { name: /文件-0\.mp4/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /文件-1\.mp4/ })).toHaveAttribute("aria-selected", "true");
+
+    await act(async () => {
+      releaseReconcile();
+    });
+
+    await screen.findByText("文件-1-已改名.mp4");
+    expect(screen.getByText("新增文件.mp4")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("文件-11.mp4")).not.toBeInTheDocument());
+    expect(scrollEl.scrollTop).toBe(240);
+    expect(screen.getByRole("option", { name: /文件-0\.mp4/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /文件-1-已改名\.mp4/ })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("hides facet navigation when the drive port has no listFacet", async () => {
     let projection!: (next: { phase?: string; session: unknown }) => void;
     const sessionControl = {

@@ -1,5 +1,6 @@
-import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
+import { useThumbImageState } from "./useThumbImageState";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
 
@@ -57,15 +58,11 @@ export const FileCard = memo(function FileCard({
 }: FileCardProps) {
   const iconName: IconName = entry.category;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
-  const [thumbLoaded, setThumbLoaded] = useState(false);
-  const [thumbFailed, setThumbFailed] = useState(false);
+  const thumb = useThumbImageState(resolvedThumbUrl);
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
-  const [loadedPreviewUrls, setLoadedPreviewUrls] = useState<Record<string, true>>({});
-
-  useEffect(() => {
-    setThumbLoaded(false);
-    setThumbFailed(false);
-  }, [resolvedThumbUrl]);
+  const handlePreviewFail = useCallback((url: string) => {
+    setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }));
+  }, []);
 
   const activePreviewUrls =
     entry.kind === "folder" && previewUrls && previewUrls.length > 0
@@ -116,30 +113,22 @@ export const FileCard = memo(function FileCard({
             data-testid="folder-preview-tiles"
           >
             {activePreviewUrls.map((url, idx) => (
-              <img
-                key={`${url}-${idx}`}
-                className={`mp-folder-preview-tile${loadedPreviewUrls[url] ? " is-loaded" : ""}`}
-                src={url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onLoad={() => setLoadedPreviewUrls((prev) => ({ ...prev, [url]: true }))}
-                onError={() => setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }))}
-              />
+              <FolderPreviewTile key={`${url}-${idx}`} url={url} onFail={handlePreviewFail} />
             ))}
           </div>
         ) : (
           <>
             <Icon name={iconName} size={24} />
-            {entry.kind === "file" && resolvedThumbUrl && !thumbFailed ? (
+            {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
               <img
-                className={`mp-file-card-thumb-img${thumbLoaded ? " is-loaded" : ""}`}
+                ref={thumb.imgRef}
+                className={`mp-file-card-thumb-img${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
                 src={resolvedThumbUrl}
                 alt=""
                 loading="lazy"
                 decoding="async"
-                onLoad={() => setThumbLoaded(true)}
-                onError={() => setThumbFailed(true)}
+                onLoad={thumb.onLoad}
+                onError={thumb.onError}
               />
             ) : null}
           </>
@@ -155,6 +144,22 @@ export const FileCard = memo(function FileCard({
     </div>
   );
 });
+
+function FolderPreviewTile({ url, onFail }: { url: string; onFail: (url: string) => void }) {
+  const thumb = useThumbImageState(url);
+  return (
+    <img
+      ref={thumb.imgRef}
+      className={`mp-folder-preview-tile${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onLoad={thumb.onLoad}
+      onError={() => onFail(url)}
+    />
+  );
+}
 
 export function renderEntryName(entry: CollectionEntry) {
   if (!entry.highlight) return entry.name;

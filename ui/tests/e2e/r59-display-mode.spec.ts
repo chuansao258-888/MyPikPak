@@ -49,3 +49,43 @@ test("R59-D: per-folder sort and view memory persists across navigation and relo
   await expect(page.locator(".mp-sort-trigger")).toContainText("名称（升序）");
   await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("DSP-B05: search uses the search display row and navigating search -> folder -> search never changes any folder row", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+  // Set root folder to list view; wait > 300ms debounce.
+  await page.getByRole("button", { name: "列表视图" }).click();
+  await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(450);
+
+  // Search for "海岸与灯塔": search uses its own 'search' row (defaults to grid view).
+  const searchField = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+  await searchField.fill("海岸与灯塔");
+  await searchField.press("Enter");
+  await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+
+  // Open the folder hit from search -> folder defaults to grid view, then switch folder to list view.
+  await page.getByRole("option", { name: /海岸与灯塔/ }).first().dblclick();
+  await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "列表视图" }).click();
+  await page.waitForTimeout(450);
+
+  // Return to search via the title-row back button: search stays in grid view (unaffected by folder).
+  await page.getByRole("button", { name: "返回搜索结果" }).click();
+  await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+
+  // Navigate back to 全部文件 root: first click switches from search to files, then breadcrumb/second click returns to root.
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件" }).click();
+  await page.getByRole("navigation", { name: "目录路径" }).getByRole("button", { name: "全部文件" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+});

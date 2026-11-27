@@ -205,6 +205,10 @@
   opacity: 1;
 }
 
+.mp-file-card-thumb-img.is-cached {
+  transition: none;
+}
+
 .mp-folder-preview {
   position: absolute;
   inset: 6px;
@@ -245,6 +249,10 @@
 
 .mp-folder-preview-tile.is-loaded {
   opacity: 1;
+}
+
+.mp-folder-preview-tile.is-cached {
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

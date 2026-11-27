@@ -1,10 +1,12 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, renderHook, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FileCard, type CollectionEntry } from "../../src/components/FileCard";
 import { FileRow } from "../../src/components/FileRow";
 import { FileList } from "../../src/components/FileList";
 import { parseDriveListOutput } from "../../src/features/files/state/reducer";
 import { toCollectionEntry } from "../../src/features/files/format";
+import { useThumbnails } from "../../src/features/files/hooks/useThumbnails";
+import type { DrivePort } from "../../src/features/files/state/types";
 
 const labels = {
   collectionAriaLabel: "文件列表",
@@ -56,8 +58,10 @@ describe("Thumbnails & folder previews", () => {
     const img = container.querySelector("img.mp-file-card-thumb-img") as HTMLImageElement;
     expect(img).toBeTruthy();
     expect(img.classList.contains("is-loaded")).toBe(false);
+    expect(img.classList.contains("is-cached")).toBe(false);
     fireEvent.load(img);
     expect(img.classList.contains("is-loaded")).toBe(true);
+    expect(img.classList.contains("is-cached")).toBe(false);
 
     // Error falls back to type icon (unmounts img).
     fireEvent.error(img);
@@ -83,6 +87,48 @@ describe("Thumbnails & folder previews", () => {
     expect(img.classList.contains("is-loaded")).toBe(true);
     fireEvent.error(img);
     expect(container.querySelector("img.mp-file-row-thumb-img")).toBeNull();
+  });
+
+  it("THC-B05: cached thumbnail (complete && naturalWidth > 0 on mount) renders without fade in FileCard and FileRow", () => {
+    const completeSpy = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    const widthSpy = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(64);
+    try {
+      const card = render(
+        <FileCard
+          entry={imageEntry}
+          selected={false}
+          metaText="1.2 MB"
+          starredLabel="已星标"
+          thumbnailUrl="http://mypikpak-thumb.localhost/cached"
+          onSelect={vi.fn()}
+          onOpen={vi.fn()}
+          onArrowNav={vi.fn()}
+        />,
+      );
+      const cardImg = card.container.querySelector("img.mp-file-card-thumb-img") as HTMLImageElement;
+      expect(cardImg).toBeTruthy();
+      expect(cardImg.classList.contains("is-loaded")).toBe(true);
+      expect(cardImg.classList.contains("is-cached")).toBe(true);
+
+      const row = render(
+        <FileRow
+          entry={imageEntry}
+          selected={false}
+          starredLabel="已星标"
+          thumbnailUrl="http://mypikpak-thumb.localhost/cached"
+          onSelect={vi.fn()}
+          onOpen={vi.fn()}
+          onArrowNav={vi.fn()}
+        />,
+      );
+      const rowImg = row.container.querySelector("img.mp-file-row-thumb-img") as HTMLImageElement;
+      expect(rowImg).toBeTruthy();
+      expect(rowImg.classList.contains("is-loaded")).toBe(true);
+      expect(rowImg.classList.contains("is-cached")).toBe(true);
+    } finally {
+      completeSpy.mockRestore();
+      widthSpy.mockRestore();
+    }
   });
 
   it("renders up to 3 preview tiles for folders from local previewChildren", () => {
@@ -179,5 +225,85 @@ describe("Thumbnails & folder previews", () => {
     );
     const tiles = screen.getByTestId("folder-preview-tiles").querySelectorAll("img.mp-folder-preview-tile");
     expect(tiles).toHaveLength(3);
+  });
+
+  it("THC-B03: useThumbnails requests only image/video rows and folder preview children, and scroll-away cancels pending", async () => {
+    const videoEntry: CollectionEntry = {
+      id: "vid-1",
+      name: "clip.mp4",
+      kind: "file",
+      category: "video",
+      sizeLabel: "10 MB",
+      modifiedLabel: "2026/11/27",
+      modifiedAt: "2026-11-27T10:00:00Z",
+    };
+    const docEntry: CollectionEntry = {
+      id: "doc-1",
+      name: "notes.pdf",
+      kind: "file",
+      category: "doc",
+      sizeLabel: "100 KB",
+      modifiedLabel: "2026/11/27",
+      modifiedAt: "2026-11-27T10:00:00Z",
+    };
+    const audioEntry: CollectionEntry = {
+      id: "aud-1",
+      name: "song.mp3",
+      kind: "file",
+      category: "audio",
+      sizeLabel: "4 MB",
+      modifiedLabel: "2026/11/27",
+      modifiedAt: "2026-11-27T10:00:00Z",
+    };
+
+    let resolveBatch!: (handles: { entryId: string; url: string | null }[]) => void;
+    const requestThumbnailHandles = vi.fn(
+      (_input: { expectedSessionId: string; entries: { entryId: string; modifiedAt?: string | null }[] }) =>
+        new Promise<{ entryId: string; url: string | null }[]>((resolve) => {
+          resolveBatch = resolve;
+        }),
+    );
+    const cancelThumbnails = vi.fn(async () => {});
+    const drivePort = {
+      listDirectory: vi.fn(),
+      requestThumbnailHandles,
+      cancelThumbnails,
+    } as unknown as DrivePort;
+
+    const { result } = renderHook(() => useThumbnails({ sessionId: "s-thc", drivePort }));
+
+    act(() => {
+      result.current.onVisibleEntriesChange([
+        imageEntry,
+        videoEntry,
+        docEntry,
+        audioEntry,
+        folderWithPreviews,
+      ]);
+    });
+
+    expect(requestThumbnailHandles).toHaveBeenCalledTimes(1);
+    const requestedIds = requestThumbnailHandles.mock.calls[0]![0].entries
+      .map((e) => e.entryId);
+    expect(requestedIds).toEqual(["img-1", "vid-1", "c1", "c2", "c3"]);
+    expect(requestedIds).not.toContain("doc-1");
+    expect(requestedIds).not.toContain("aud-1");
+    expect(requestedIds).not.toContain("folder-1");
+
+    // Scroll away while still pending: vid-1 and folder preview children c1..c3 are cancelled; img-1 stays visible.
+    act(() => {
+      result.current.onVisibleEntriesChange([imageEntry]);
+    });
+    expect(cancelThumbnails).toHaveBeenCalledTimes(1);
+    expect(cancelThumbnails).toHaveBeenCalledWith({
+      expectedSessionId: "s-thc",
+      entryIds: ["vid-1", "c1", "c2", "c3"],
+    });
+
+    await act(async () => {
+      resolveBatch([{ entryId: "img-1", url: "http://mypikpak-thumb.localhost/img-1" }]);
+      await Promise.resolve();
+    });
+    expect(result.current.thumbnailUrls.get("img-1")).toBe("http://mypikpak-thumb.localhost/img-1");
   });
 });
