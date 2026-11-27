@@ -81,55 +81,7 @@ async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree(
 }
 
 #[tokio::test]
-async fn aborting_navigation_cancels_reconcile() {
-    let source = Arc::new(ProgrammableSource::default());
-    source.entries.lock().unwrap().push(ListedEntry {
-        entry: make_entry("folder", "Folder", EntryKind::Folder, None),
-        parent_id: None,
-        created_at: None,
-        shared: false,
-        uploaded: false,
-        trashed: false,
-    });
-    let h = Harness::new(source);
-    let sid = h.login("acc-abort").await;
-    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
-    let inner = Arc::new(StubDriveRemote::default());
-    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
-    let account = "acc-abort".to_owned();
-    let first = observed
-        .list_directory(&account, &DriveListQuery::default())
-        .await
-        .unwrap();
-    let stale_cursor = first.next_cursor.expect("reconcile cursor");
-
-    // Navigate to another folder before the reconcile runs.
-    let _ = observed
-        .list_directory(
-            &account,
-            &DriveListQuery {
-                parent_id: Some(EntryId("folder".into())),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-
-    let aborted = observed
-        .list_directory(
-            &account,
-            &DriveListQuery {
-                cursor: Some(stale_cursor),
-                ..Default::default()
-            },
-        )
-        .await;
-    assert_eq!(aborted, Err(DomainError::SessionChanged));
-    assert_eq!(inner.list_calls.load(Relaxed), 0);
-}
-
-#[tokio::test]
-async fn starred_facet_served_locally_then_reconciles() {
+async fn starred_page_one_is_local_and_the_remote_reconcile_runs_after_it() {
     use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, SortDirection, SortField};
 
     let source = Arc::new(ProgrammableSource::default());
@@ -159,10 +111,13 @@ async fn starred_facet_served_locally_then_reconciles() {
     let inner = Arc::new(StubDriveRemote::default());
     let mut new_star = make_entry("plain-1", "Plain.txt", EntryKind::File, None);
     new_star.starred = true;
-    inner.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
-        items: vec![new_star],
-        next_cursor: None,
-    }));
+    // Every crawl sees the same remote state, so a repeat run is a no-op.
+    for _ in 0..2 {
+        inner.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
+            items: vec![new_star.clone()],
+            next_cursor: None,
+        }));
+    }
     let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
     let account = "acc-starred".to_owned();
     let query = DriveFacetQuery {
@@ -172,22 +127,112 @@ async fn starred_facet_served_locally_then_reconciles() {
         sort_direction: SortDirection::Asc,
         cursor: None,
     };
+
+    // R59-B-F1: the Starred page is the complete local list; no remote call and
+    // no continuation cursor are spent on the paint.
     let first = observed.list_facet(&account, &query).await.unwrap();
     assert_eq!(inner.facet_calls.load(Relaxed), 0);
-    assert_eq!(first.items.len(), 1);
-    assert_eq!(first.items[0].id.0, "star-1");
-    let second = observed
-        .list_facet(
+    assert!(first.next_cursor.is_none(), "the local list is complete");
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .map(|entry| entry.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["star-1"]
+    );
+
+    // The reconcile runs afterwards and repairs the index without a second read.
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(inner.facet_calls.load(Relaxed), 1);
+    assert!(h.clock.sleeps.lock().unwrap().contains(&1_000));
+    assert!(h.store.entry(&account, "plain-1").unwrap().unwrap().starred);
+    assert!(!h.store.entry(&account, "star-1").unwrap().unwrap().starred);
+    let second = observed.list_facet(&account, &query).await.unwrap();
+    assert_eq!(second.items[0].id.0, "plain-1");
+}
+
+#[tokio::test]
+async fn starred_reconcile_is_single_flight_and_never_breaks_navigation() {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, SortDirection, SortField};
+    use tokio::sync::oneshot;
+
+    let source = Arc::new(ProgrammableSource::default());
+    let mut starred_entry = make_entry("star-1", "Starred.txt", EntryKind::File, None);
+    starred_entry.starred = true;
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: starred_entry,
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("plain-1", "Plain.txt", EntryKind::File, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-starred-bg").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let mut new_star = make_entry("plain-1", "Plain.txt", EntryKind::File, None);
+    new_star.starred = true;
+    // Both crawls see the same remote state so the second (post-refresh) run is a no-op.
+    for _ in 0..2 {
+        inner.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
+            items: vec![new_star.clone()],
+            next_cursor: None,
+        }));
+    }
+    let (release_tx, release_rx) = oneshot::channel();
+    *inner.facet_gate.lock().unwrap() = Some(release_rx);
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-starred-bg".to_owned();
+    let query = DriveFacetQuery {
+        facet: DriveFacet::Starred,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: None,
+    };
+    let first = observed.list_facet(&account, &query).await.unwrap();
+    assert!(first.next_cursor.is_none());
+
+    // Run the background crawl up to its gated remote page, then keep browsing.
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(inner.facet_calls.load(Relaxed), 1);
+    let again = observed.list_facet(&account, &query).await.unwrap();
+    assert_eq!(again.items.len(), 1, "the running crawl is not duplicated");
+    let _ = observed
+        .list_directory(
             &account,
-            &DriveFacetQuery {
-                cursor: first.next_cursor,
-                ..query
+            &DriveListQuery {
+                parent_id: Some(EntryId("plain-1".into())),
+                ..Default::default()
             },
         )
         .await
-        .unwrap();
-    assert_eq!(inner.facet_calls.load(Relaxed), 1);
-    assert_eq!(second.items[0].id.0, "plain-1");
+        .expect("navigation while the background reconcile runs must not error");
+    let _ = release_tx.send(());
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        inner.facet_calls.load(Relaxed),
+        1,
+        "one reconcile per account"
+    );
     assert!(h.store.entry(&account, "plain-1").unwrap().unwrap().starred);
     assert!(!h.store.entry(&account, "star-1").unwrap().unwrap().starred);
 }

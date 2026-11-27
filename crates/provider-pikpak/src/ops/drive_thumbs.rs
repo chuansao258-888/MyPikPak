@@ -2,7 +2,7 @@ use mypikpak_core::drive::{DriveFuture, ThumbnailContentRemote};
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
 use crate::ops::download::expired_status;
-use crate::ops::drive_read::PikPakDrive;
+use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 
 const BATCH_GET_MAX_IDS: usize = 50;
@@ -37,7 +37,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             return Ok(());
         }
         for chunk in missing.chunks(BATCH_GET_MAX_IDS) {
-            let files = self.client.batch_get_files(chunk).await?;
+            let (files, rejected) = self.client.batch_get_rows(chunk).await?;
+            self.row_skips.record(OP_BATCH_GET, &rejected);
             self.harvest_thumbnail_links(&files);
         }
         Ok(())

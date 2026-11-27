@@ -41,6 +41,26 @@ where
     }
 }
 
+/// Lenient byte-size read (R59-B-F3): JSON number (integer or whole float),
+/// numeric string, or nothing at all. Unlike `u64_opt` an unexpected shape
+/// degrades to `None` instead of failing the row, because one odd `size` must
+/// never cost the user an entire list page.
+pub fn u64_lenient<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.as_ref().and_then(|value| match value {
+        Value::Number(n) => n.as_u64().or_else(|| {
+            n.as_f64()
+                .filter(|number| number.is_finite() && number >= &0.0)
+                .map(|number| number.floor() as u64)
+        }),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }))
+}
+
 /// Lenient string read of an already-decoded `Value` (PV-02): a string is
 /// taken as-is, a number/bool is stringified, anything else (null, object,
 /// array, missing) is `None`. One unexpected scalar must never fail an entire
