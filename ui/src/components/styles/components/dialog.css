@@ -24,17 +24,6 @@
   padding: 16px 20px 18px;
 }
 
-.mp-detail-content dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 12px 24px;
-  font-size: 14px;
-}
-
-.mp-detail-content dt { color: var(--color-ink-secondary); }
-.mp-detail-content dd { margin: 0; overflow-wrap: anywhere; }
-.mp-detail-path { display: flex; flex-wrap: wrap; gap: 4px 8px; }
-
 /* ===== M4: shared dialog shell (M-02) ===== */
 .mp-dialog-mask {
   position: fixed;

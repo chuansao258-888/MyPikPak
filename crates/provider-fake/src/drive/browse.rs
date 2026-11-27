@@ -218,14 +218,31 @@ impl FakeDrive {
             let mut stats = FolderStats {
                 folder_count: 0,
                 file_count: 0,
+                total_size_bytes: 0,
+                partial: false,
             };
-            for child in nodes
-                .values()
-                .filter(|node| node.parent.as_deref() == Some(id.0.as_str()))
-            {
-                match child.entry.kind {
-                    EntryKind::Folder => stats.folder_count += 1,
-                    EntryKind::File => stats.file_count += 1,
+            let mut stack = vec![id.0.as_str()];
+            let mut visited = std::collections::HashSet::from([id.0.as_str()]);
+            while let Some(current_id) = stack.pop() {
+                for child in nodes
+                    .values()
+                    .filter(|node| node.parent.as_deref() == Some(current_id))
+                {
+                    match child.entry.kind {
+                        EntryKind::Folder => {
+                            stats.folder_count += 1;
+                            if visited.insert(child.entry.id.0.as_str()) {
+                                stack.push(child.entry.id.0.as_str());
+                            }
+                        }
+                        EntryKind::File => {
+                            stats.file_count += 1;
+                            if let Some(size) = child.entry.size_bytes {
+                                stats.total_size_bytes =
+                                    stats.total_size_bytes.saturating_add(size);
+                            }
+                        }
+                    }
                 }
             }
             stats
@@ -235,6 +252,8 @@ impl FakeDrive {
             location_path,
             created_at: None,
             folder_stats,
+            add_source: None,
+            source_link: None,
         })
     }
 }

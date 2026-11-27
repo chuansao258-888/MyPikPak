@@ -163,15 +163,32 @@ pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
     })
 }
 
+fn extract_detail_params(params: Option<&Value>) -> (Option<String>, Option<String>) {
+    let Some(map) = params.and_then(Value::as_object) else {
+        return (None, None);
+    };
+    let read = |key: &str| {
+        map.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    (read("platform"), read("url"))
+}
+
 pub fn decode_detail(value: &Value) -> Result<DriveEntryDetail, WireDecodeError> {
     let wire: FileWire =
         serde_json::from_value(value.clone()).map_err(|_| WireDecodeError::Invalid)?;
     let entry = decode_entry(&wire)?;
+    let (add_source, source_link) = extract_detail_params(wire.params.as_ref());
     Ok(DriveEntryDetail {
         entry,
         location_path: Vec::<DriveAncestor>::new(),
         created_at: wire.created_time,
         folder_stats: None,
+        add_source,
+        source_link,
     })
 }
 

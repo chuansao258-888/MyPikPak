@@ -151,14 +151,34 @@ pub struct DriveAncestor {
 pub struct FolderStats {
     pub folder_count: u64,
     pub file_count: u64,
+    pub total_size_bytes: u64,
+    pub partial: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DriveEntryDetail {
     pub entry: DriveEntry,
     pub location_path: Vec<DriveAncestor>,
     pub created_at: Option<String>,
     pub folder_stats: Option<FolderStats>,
+    pub add_source: Option<String>,
+    pub source_link: Option<String>,
+}
+
+impl std::fmt::Debug for DriveEntryDetail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DriveEntryDetail")
+            .field("entry", &self.entry)
+            .field("location_path", &self.location_path)
+            .field("created_at", &self.created_at)
+            .field("folder_stats", &self.folder_stats)
+            .field("add_source", &self.add_source)
+            .field(
+                "source_link",
+                &self.source_link.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
+    }
 }
 
 #[cfg(test)]

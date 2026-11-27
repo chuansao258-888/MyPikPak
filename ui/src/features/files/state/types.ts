@@ -44,10 +44,19 @@ export interface DriveListOutput {
   nextCursor: string | null;
 }
 
+export interface FolderStats {
+  folderCount: number;
+  fileCount: number;
+  totalSizeBytes: number;
+  partial: boolean;
+}
+
 export interface DriveEntryDetail extends DriveEntry {
   locationPath: BreadcrumbItem[];
   createdAt: string | null;
-  folderStats: { folderCount: number; fileCount: number } | null;
+  folderStats: FolderStats | null;
+  addSource?: string | null;
+  sourceLink?: string | null;
 }
 
 export interface DriveGetInput {

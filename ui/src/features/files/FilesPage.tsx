@@ -345,7 +345,18 @@ export function FilesPage({
         </DriveMenu>
       ) : null}
       {detail ? (
-        <DriveDetails result={detail.result} now={now} close={() => nav.closeDetails(true)}
+        <DriveDetails
+          result={detail.result}
+          initialEntry={detail.initialEntry}
+          thumbnailUrl={detail.initialEntry?.kind === "file" ? thumbnailUrls.get(detail.entryId) ?? null : null}
+          previewUrl={
+            detail.initialEntry?.kind === "folder" && detail.initialEntry.previewChildren?.[0]
+              ? thumbnailUrls.get(detail.initialEntry.previewChildren[0].id) ?? null
+              : null
+          }
+          onNotify={showToast}
+          now={now}
+          close={() => nav.closeDetails(true)}
           retry={() => nav.requestDetails(detail.entryId, detail.anchor)}
           navigate={(path) => {
             nav.closeDetails(false); nav.focusAfterNavigation.current = true;

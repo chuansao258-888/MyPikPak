@@ -210,7 +210,11 @@ impl DriveRemote for Spy {
                 folder_stats: Some(FolderStats {
                     folder_count: 0,
                     file_count: 0,
+                    total_size_bytes: 0,
+                    partial: false,
                 }),
+                add_source: None,
+                source_link: None,
             })
         })
     }

@@ -176,6 +176,92 @@ impl SqliteTransferStore {
         })
     }
 
+    pub(super) fn store_folder_stats(
+        &self,
+        account: &str,
+        folder_id: &str,
+        max_rows: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<mypikpak_domain::drive::FolderStats>, DomainError> {
+        use rusqlite::OptionalExtension;
+        use std::time::{Duration, Instant};
+
+        let account = account.to_owned();
+        let folder_id = folder_id.to_owned();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(None);
+            };
+            let exists: Option<i64> = conn
+                .query_row(
+                    "SELECT 1 FROM search_index_entries
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![account, generation, folder_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| storage_error())?;
+            if exists.is_none() {
+                return Ok(None);
+            }
+
+            let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+
+            let limit = max_rows.min((i64::MAX - 1) as u64).saturating_add(1) as i64;
+            let mut statement = conn
+                .prepare(
+                    "WITH RECURSIVE tree(entry_id, entry_kind, size_bytes, depth) AS (
+                       SELECT entry_id, entry_kind, size_bytes, 1
+                       FROM search_index_entries INDEXED BY idx_search_entries_parent
+                       WHERE account_scope = ?1 AND generation = ?2 AND parent_id = ?3
+                       UNION ALL
+                       SELECT c.entry_id, c.entry_kind, c.size_bytes, t.depth + 1
+                       FROM search_index_entries c INDEXED BY idx_search_entries_parent
+                       JOIN tree t ON c.parent_id = t.entry_id
+                       WHERE c.account_scope = ?1 AND c.generation = ?2 AND t.depth < 128
+                       LIMIT ?4
+                     )
+                     SELECT entry_kind, size_bytes FROM tree",
+                )
+                .map_err(|_| storage_error())?;
+
+            let mut rows = statement
+                .query(params![account, generation, folder_id, limit])
+                .map_err(|_| storage_error())?;
+
+            let mut folder_count: u64 = 0;
+            let mut file_count: u64 = 0;
+            let mut total_size_bytes: u64 = 0;
+            let mut visited: u64 = 0;
+            let mut partial = false;
+
+            while let Some(row) = rows.next().map_err(|_| storage_error())? {
+                if visited >= max_rows || Instant::now() >= deadline {
+                    partial = true;
+                    break;
+                }
+                visited += 1;
+                let kind: String = row.get(0).map_err(|_| storage_error())?;
+                let size_bytes: Option<i64> = row.get(1).map_err(|_| storage_error())?;
+                if kind == "folder" {
+                    folder_count += 1;
+                } else {
+                    file_count += 1;
+                    if let Some(size) = size_bytes {
+                        total_size_bytes = total_size_bytes.saturating_add(size.max(0) as u64);
+                    }
+                }
+            }
+
+            Ok(Some(mypikpak_domain::drive::FolderStats {
+                folder_count,
+                file_count,
+                total_size_bytes,
+                partial,
+            }))
+        })
+    }
+
     pub(super) fn store_folder_coverage(
         &self,
         account: &str,

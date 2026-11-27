@@ -10,6 +10,7 @@
 @import "./components/chips.css";
 @import "./components/selection-bar.css";
 @import "./components/dialog.css";
+@import "./components/details-dialog.css";
 @import "./features/login.css";
 @import "./components/toast.css";
 @import "./features/files.css";
