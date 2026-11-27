@@ -78,7 +78,7 @@ pub fn user_id_from_access_token(access_token: &str) -> String {
         .to_string()
 }
 
-fn decode_base64url(input: &str) -> Option<Vec<u8>> {
+pub(crate) fn decode_base64url(input: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(input.len() * 3 / 4);
     let mut buf: u32 = 0;
     let mut bits: u8 = 0;

@@ -170,6 +170,10 @@ fn list_request(scope: CloudListScope, cursor: Option<&str>) -> ApiRequest {
     }
 }
 
+fn is_bare_cid(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 impl<T: ApiTransport> PikPakCloud<T> {
     async fn fetch_task_wire(&self, task_id: &str) -> Result<TaskWire, DomainError> {
         let mut request = request("GET", "/drive/v1/tasks", vec![], None);
@@ -192,10 +196,19 @@ impl<T: ApiTransport> PikPakCloud<T> {
         else {
             return Err(DomainError::InvalidInput);
         };
+        let submitted_url = if is_bare_cid(url) {
+            format!("magnet:?xt=urn:btih:{url}")
+        } else {
+            url.to_owned()
+        };
         let mut body = json!({
             "kind": "drive#file",
             "upload_type": "UPLOAD_TYPE_URL",
-            "url": { "url": url },
+            "url": { "url": submitted_url },
+            "params": {
+                "with_thumbnail": "true",
+                "from": "manual",
+            },
         });
         // CLD-01: an explicit folder places the task; without one the task
         // lands in the server's DOWNLOAD folder type.

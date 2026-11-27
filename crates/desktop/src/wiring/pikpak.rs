@@ -15,7 +15,7 @@ use super::{
     assembly::{CATALOG, ServiceAssemblies},
     playback::PlaybackAssembly,
     setup::HostServices,
-    state::AppState,
+    state::{AppState, PostLogoutHook},
     subtitle_link::ContentLinkReader,
 };
 use crate::platform::server_subtitle::DownloadingSubtitleFetcher;
@@ -26,6 +26,7 @@ pub struct PikPakPorts {
     pub api: Arc<dyn ApiTransport>,
     pub content: Arc<dyn ContentTransport>,
     pub objects: Arc<dyn ObjectStorage>,
+    pub post_logout: Option<PostLogoutHook>,
 }
 
 impl std::fmt::Debug for PikPakPorts {
@@ -35,6 +36,10 @@ impl std::fmt::Debug for PikPakPorts {
             .field("api", &"[ApiTransport]")
             .field("content", &"[ContentTransport]")
             .field("objects", &"[ObjectStorage]")
+            .field(
+                "post_logout",
+                &self.post_logout.as_ref().map(|_| "[PostLogoutHook]"),
+            )
             .finish()
     }
 }
@@ -139,7 +144,7 @@ pub fn build_pikpak_state_with_catalog(
         },
     };
 
-    AppState::with_all_services_with_catalog(
+    let mut state = AppState::with_all_services_with_catalog(
         instance,
         Some(ports.auth),
         host.credentials,
@@ -148,5 +153,9 @@ pub fn build_pikpak_state_with_catalog(
         transfers,
         services,
         catalog,
-    )
+    )?;
+    if let Some(hook) = ports.post_logout {
+        state.set_post_logout(hook);
+    }
+    Ok(state)
 }

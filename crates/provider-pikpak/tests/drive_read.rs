@@ -346,3 +346,131 @@ async fn token_scope_cache_drops_oldest_after_named_cap() {
     .unwrap();
     assert_eq!(fake.0.requests.lock().unwrap().len(), 4_099);
 }
+
+struct FixedClockSec(u64);
+impl mypikpak_provider_pikpak::auth::ClockSec for FixedClockSec {
+    fn now_secs(&self) -> u64 {
+        self.0
+    }
+}
+
+#[tokio::test]
+async fn recent_facet_sends_created_time_gt_filter_while_starred_omits_it() {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+
+    // 2026-01-31T00:00:00Z = 1_769_817_600 s; minus 30 days = 2026-01-01T00:00:00Z.
+    let fake = Fake::make(vec![page(vec![], None), page(vec![], None)]);
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        fake.clone(),
+        Clock(Arc::new(Mutex::new(Vec::new()))),
+        Arc::new(FixedClockSec(1_769_817_600)),
+    );
+    let recent_query = DriveFacetQuery {
+        facet: DriveFacet::Recent,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::ModifiedAt,
+        sort_direction: SortDirection::Desc,
+        cursor: None,
+    };
+    drive
+        .list_facet(&"acct".into(), &recent_query)
+        .await
+        .unwrap();
+
+    let starred_query = DriveFacetQuery {
+        facet: DriveFacet::Starred,
+        ..recent_query
+    };
+    drive
+        .list_facet(&"acct".into(), &starred_query)
+        .await
+        .unwrap();
+
+    let requests = fake.0.requests.lock().unwrap();
+    let recent_filters: serde_json::Value = serde_json::from_str(
+        &requests[0]
+            .query
+            .iter()
+            .find(|(k, _)| k == "filters")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(
+        recent_filters["created_time"]["gt"],
+        json!("2026-01-01T00:00:00.000Z")
+    );
+    assert!(recent_filters.get("system_tag").is_none());
+
+    let starred_filters: serde_json::Value = serde_json::from_str(
+        &requests[1]
+            .query
+            .iter()
+            .find(|(k, _)| k == "filters")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(starred_filters["system_tag"]["in"], json!("STAR"));
+    assert!(starred_filters.get("created_time").is_none());
+}
+
+#[tokio::test]
+async fn recent_facet_walks_multiple_pages_and_sorts_locally() {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+
+    let fake = Fake::make(vec![
+        page(vec![file("2", "z", json!("2"))], Some("p2")),
+        page(vec![file("1", "a", json!("1"))], None),
+    ]);
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        fake.clone(),
+        Clock(Arc::new(Mutex::new(Vec::new()))),
+        Arc::new(FixedClockSec(1_769_817_600)),
+    );
+    let query = DriveFacetQuery {
+        facet: DriveFacet::Recent,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: None,
+    };
+    let result = drive.list_facet(&"acct".into(), &query).await.unwrap();
+    assert_eq!(result.items.len(), 2);
+    assert_eq!(result.items[0].id.0, "1");
+    assert_eq!(result.items[1].id.0, "2");
+    assert_eq!(result.next_cursor, None);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn recent_facet_respects_directory_item_cap() {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+
+    let batch = |prefix: &str, count: usize| {
+        (0..count)
+            .map(|i| file(&format!("{prefix}-{i}"), "f", json!("1")))
+            .collect::<Vec<_>>()
+    };
+    let fake = Fake::make(vec![
+        page(batch("a", 5_000), Some("next-1")),
+        page(batch("b", 5_000), Some("next-2")),
+        page(batch("c", 10), None),
+    ]);
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        fake.clone(),
+        Clock(Arc::new(Mutex::new(Vec::new()))),
+        Arc::new(FixedClockSec(1_769_817_600)),
+    );
+    let query = DriveFacetQuery {
+        facet: DriveFacet::Recent,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: None,
+    };
+    let result = drive.list_facet(&"acct".into(), &query).await.unwrap();
+    assert_eq!(result.items.len(), 10_000);
+    assert_eq!(result.next_cursor.as_deref(), Some("next-2"));
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+}

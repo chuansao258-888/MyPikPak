@@ -119,6 +119,7 @@ impl std::fmt::Debug for SecretPassword {
 pub enum ArchiveExtractState {
     Extracting,
     Completed,
+    Failed,
     FailedWrongPassword,
     FailedCorrupted,
     OutcomeUnknown,

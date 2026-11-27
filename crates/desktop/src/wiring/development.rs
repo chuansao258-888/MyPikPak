@@ -60,13 +60,7 @@ pub(super) fn development_state<R: Runtime>(
     if std::env::var("MYPIKPAK_REAL_PORTS").as_deref() == Ok("1") {
         let real = super::pikpak_real::real_ports(handle, data_dir).map_err(|_| CatalogError)?;
         let host = super::setup::production_host_services(data_dir, handle);
-        let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
-        let auth = real.auth;
-        state.set_post_logout(Arc::new(move || {
-            let auth = Arc::clone(&auth);
-            Box::pin(async move { auth.revoke_and_clear().await })
-        }));
-        return Ok(state);
+        return super::pikpak::build_pikpak_state(instance, host, real.ports);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
     let seed = match scenario.as_str() {

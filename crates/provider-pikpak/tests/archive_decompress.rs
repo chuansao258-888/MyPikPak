@@ -392,3 +392,28 @@ async fn progress_follows_the_recorded_route_and_account() {
         assert_eq!(query_value(request, "task_id"), Some("unzip-2"));
     }
 }
+
+#[tokio::test]
+async fn progress_maps_error_phase_to_failed_and_unknown_to_outcome_unknown() {
+    let (fake, archive) = build(vec![
+        detail(),
+        listed("", vec![row("a.txt", "a.txt", "drive#file", "1")]),
+        accepted("unzip-err"),
+        resp(200, json!({ "phase": "PHASE_TYPE_ERROR", "progress": 10 })),
+        resp(200, json!({ "phase": "PHASE_TYPE_UNKNOW", "progress": 10 })),
+    ]);
+    timed(archive.start_extract(&"acct".into(), extraction("op-err", &["a.txt"])))
+        .await
+        .unwrap();
+    let operation = OperationId("op-err".into());
+    for expected in [
+        ArchiveExtractState::Failed,
+        ArchiveExtractState::OutcomeUnknown,
+    ] {
+        let status = timed(archive.get_extract_status(&"acct".into(), &operation))
+            .await
+            .unwrap();
+        assert_eq!(status.state, expected);
+    }
+    assert_eq!(fake.count(), 5);
+}

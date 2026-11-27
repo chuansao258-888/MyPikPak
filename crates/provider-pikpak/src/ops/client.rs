@@ -57,12 +57,23 @@ struct FileFilters<'a> {
     system_tag: Option<In<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     modified_time: Option<Gt<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created_time: Option<Gt<'a>>,
 }
 
 pub(crate) fn filters(
     trashed: Option<bool>,
     facet: Option<DriveFacet>,
     sync_time: Option<&str>,
+) -> String {
+    filters_with_created(trashed, facet, sync_time, None)
+}
+
+pub(crate) fn filters_with_created(
+    trashed: Option<bool>,
+    facet: Option<DriveFacet>,
+    sync_time: Option<&str>,
+    created_after: Option<&str>,
 ) -> String {
     serde_json::to_string(&FileFilters {
         trashed: trashed.map(|value| Eq { eq: value }),
@@ -71,6 +82,7 @@ pub(crate) fn filters(
         },
         system_tag: (facet == Some(DriveFacet::Starred)).then_some(In { r#in: "STAR" }),
         modified_time: sync_time.map(|value| Gt { gt: value }),
+        created_time: created_after.map(|value| Gt { gt: value }),
     })
     .expect("filter DTO is serializable")
 }

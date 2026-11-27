@@ -1,17 +1,21 @@
+use std::sync::Arc;
+
 use mypikpak_core::{
     drive::DriveRemote,
     search::{AllPage, ChildPage, IndexedChild, ListedEntry, SearchFuture, SearchIndexSource},
 };
 use mypikpak_domain::{
     drive::{
-        DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId, FolderCreateOutcome,
-        RenameOutcome,
+        DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage,
+        EntryId, FilterCategory, FolderCreateOutcome, RenameOutcome, SortDirection, SortField,
     },
     error::DomainError,
     session::AccountScope,
+    time::format_rfc3339_utc_ms,
 };
 
-use crate::ops::client::{Client, ROOT_LABEL, filters, matches_category};
+use crate::auth::{ClockSec, SystemClock};
+use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
 use crate::sort::sort_entries;
 use crate::transport::{ApiTransport, Sleeper, TokioSleeper};
 use crate::wire::{FileWire, decode_detail, decode_entry};
@@ -20,33 +24,47 @@ const DIRECTORY_PAGE_SIZE: u32 = 100;
 const FULL_SCAN_PAGE_SIZE: u32 = 500;
 const DIRECTORY_ITEM_CAP: usize = 10_000;
 const ANCESTOR_DEPTH_CAP: usize = 32;
+const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
 
 pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
+    clock: Arc<dyn ClockSec>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
     pub fn new(transport: T) -> Self {
         Self {
             client: Client::new(transport),
+            clock: Arc::new(SystemClock),
         }
     }
 }
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     pub fn with_sleeper(transport: T, sleeper: S) -> Self {
+        Self::with_sleeper_and_clock(transport, sleeper, Arc::new(SystemClock))
+    }
+
+    pub fn with_sleeper_and_clock(transport: T, sleeper: S, clock: Arc<dyn ClockSec>) -> Self {
         Self {
             client: Client::with_sleeper(transport, sleeper),
+            clock,
         }
     }
 
-    async fn complete_directory(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
-        let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
-        let filter_json = filters(Some(false), None, None);
+    async fn collect_all_pages(
+        &self,
+        parent: &str,
+        filter_json: String,
+        filter_category: FilterCategory,
+        sort_field: SortField,
+        sort_direction: SortDirection,
+        folders_first: bool,
+    ) -> Result<DrivePage, DomainError> {
         let mut token = None;
         let mut seen = std::collections::BTreeSet::new();
         let mut raw_count = 0usize;
-        let mut items = Vec::new();
+        let mut items: Vec<DriveEntry> = Vec::new();
         loop {
             let (files, next, _) = self
                 .client
@@ -60,7 +78,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             raw_count += files.len();
             for file in files {
                 let entry = decode_entry(&file).map_err(|_| DomainError::DriveInvalidResponse)?;
-                if matches_category(entry.category, query.filter_category) {
+                if matches_category(entry.category, filter_category) {
                     items.push(entry);
                 }
             }
@@ -81,16 +99,24 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 Some(next_token) => token = Some(next_token),
             }
         }
-        sort_entries(
-            &mut items,
-            query.sort_field,
-            query.sort_direction,
-            query.folders_first,
-        );
+        sort_entries(&mut items, sort_field, sort_direction, folders_first);
         Ok(DrivePage {
             items,
             next_cursor: None,
         })
+    }
+
+    async fn complete_directory(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
+        let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
+        self.collect_all_pages(
+            parent,
+            filters(Some(false), None, None),
+            query.filter_category,
+            query.sort_field,
+            query.sort_direction,
+            query.folders_first,
+        )
+        .await
     }
 
     async fn one_directory_page(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
@@ -120,12 +146,34 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     }
 
     async fn facet_page(&self, query: &DriveFacetQuery) -> Result<DrivePage, DomainError> {
+        let created_after = (query.facet == DriveFacet::Recent).then(|| {
+            let cutoff_secs = self.clock.now_secs().saturating_sub(RECENT_WINDOW_SECS);
+            format_rfc3339_utc_ms((cutoff_secs as i64).saturating_mul(1_000))
+        });
+        let filter_json = filters_with_created(
+            Some(false),
+            Some(query.facet),
+            None,
+            created_after.as_deref(),
+        );
+        if query.facet == DriveFacet::Recent && query.cursor.is_none() {
+            return self
+                .collect_all_pages(
+                    "*",
+                    filter_json,
+                    query.filter_category,
+                    query.sort_field,
+                    query.sort_direction,
+                    true,
+                )
+                .await;
+        }
         let (files, next, _) = self
             .client
             .list_files(
                 "*",
                 DIRECTORY_PAGE_SIZE,
-                filters(Some(false), Some(query.facet), None),
+                filter_json,
                 query.cursor.as_deref(),
             )
             .await?;

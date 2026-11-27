@@ -82,12 +82,18 @@ pub fn assemble_ports(
         http, &identity, device_id, hub, captcha,
     ));
     let auth_remote: Arc<dyn AuthRemote> = auth.clone();
+    let revoke_auth = Arc::clone(&auth);
+    let post_logout: super::state::PostLogoutHook = Arc::new(move || {
+        let auth = Arc::clone(&revoke_auth);
+        Box::pin(async move { auth.revoke_and_clear().await })
+    });
     RealPorts {
         ports: PikPakPorts {
             auth: auth_remote,
             api,
             content,
             objects,
+            post_logout: Some(post_logout),
         },
         auth,
     }

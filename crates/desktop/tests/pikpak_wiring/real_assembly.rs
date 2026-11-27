@@ -186,3 +186,61 @@ fn assembled_real_ports_pass_the_capability_gate() {
         );
     });
 }
+
+#[test]
+fn real_wiring_wires_post_logout_and_clears_local_credentials_when_revoke_fails() {
+    use mypikpak_core::session::CredentialStore;
+    use mypikpak_provider_fake::auth::Account;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        // NoNetworkHttp returns HTTP 500 for POST /v1/auth/revoke.
+        let http = Arc::new(NoNetworkHttp {
+            calls: AtomicUsize::new(0),
+        });
+        let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+        let real = assemble_ports(
+            http.clone() as Arc<dyn HttpPort>,
+            identity(),
+            "device-1".into(),
+            creds.clone(),
+            Arc::new(NeverOpensBrowser) as Arc<dyn LoginBrowser>,
+            Arc::new(DeadContent) as Arc<dyn ContentTransport>,
+            Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
+        );
+        // Seed the TokenHub so revoke_and_clear attempts the server revoke call
+        // before clearing local state.
+        real.auth
+            .hub()
+            .adopt(
+                mypikpak_provider_pikpak::auth::Tokens {
+                    access: "tok".into(),
+                    refresh: "ref".into(),
+                    access_expires_at: u64::MAX,
+                    refresh_expires_at: None,
+                },
+                "a".into(),
+            )
+            .await;
+        let catalog = confirm_operations(&["auth.session.login"]);
+        let state = build_pikpak_state_with_catalog(
+            "real-post-logout-test".into(),
+            host(),
+            real.ports,
+            &catalog,
+        )
+        .unwrap();
+
+        let hook = state
+            .take_post_logout()
+            .expect("build_pikpak_state must wire post_logout");
+        timed(hook).await;
+
+        assert_eq!(http.calls.load(Ordering::SeqCst), 1);
+        assert!(real.auth.hub().snapshot().await.is_none());
+        assert!(creds.load().await.unwrap().is_none());
+    });
+}

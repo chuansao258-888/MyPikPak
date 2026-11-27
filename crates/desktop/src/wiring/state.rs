@@ -80,7 +80,8 @@ impl AppState {
         self.post_logout = Some(hook);
     }
 
-    pub(crate) fn take_post_logout(
+    #[doc(hidden)]
+    pub fn take_post_logout(
         &self,
     ) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
         self.post_logout.as_ref().map(|hook| hook())

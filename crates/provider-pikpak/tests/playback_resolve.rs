@@ -411,3 +411,164 @@ async fn grant_map_is_bounded() {
     assert!(p.resolve_grant(&last_account, &last_handle).is_ok());
     script.done();
 }
+
+struct MutableClock(Arc<std::sync::atomic::AtomicU64>);
+impl mypikpak_provider_pikpak::auth::ClockSec for MutableClock {
+    fn now_secs(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+fn base64url_encode_no_pad(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = bytes[i];
+        let b1 = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
+        let b2 = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
+        let triple = (u32::from(b0) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if i + 1 < bytes.len() {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        }
+        if i + 2 < bytes.len() {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        }
+        i += 3;
+    }
+    out
+}
+
+fn make_jwt_with_exp(exp: u64) -> String {
+    let header = base64url_encode_no_pad(br#"{"alg":"HS256","typ":"JWT"}"#);
+    let payload = base64url_encode_no_pad(format!(r#"{{"exp":{exp}}}"#).as_bytes());
+    format!("{header}.{payload}.sig")
+}
+
+#[test]
+fn jwt_exp_earlier_than_link_expire_wins() {
+    use mypikpak_domain::drive::EntryCategory;
+    use mypikpak_provider_pikpak::wire::decode_media;
+
+    // 2030-01-01T00:00:00Z = 1_893_456_000 s; JWT exp is 12h earlier (1_893_412_800).
+    let token = make_jwt_with_exp(1_893_412_800);
+    let body = json!({
+        "medias": [{
+            "media_id": "orig",
+            "is_origin": true,
+            "link": {
+                "url": "https://media.invalid/v",
+                "token": token,
+                "expire": "2030-01-01T00:00:00Z"
+            }
+        }]
+    });
+    let (_, links) = decode_media(&body, EntryCategory::Video).unwrap();
+    assert_eq!(links[0].expires_at_secs, Some(1_893_412_800));
+    let debug = format!("{:?}", links[0]);
+    assert!(!debug.contains(&token));
+}
+
+#[test]
+fn malformed_jwt_token_falls_back_to_link_expire() {
+    use mypikpak_domain::drive::EntryCategory;
+    use mypikpak_provider_pikpak::wire::decode_media;
+
+    let body = json!({
+        "medias": [{
+            "media_id": "orig",
+            "is_origin": true,
+            "link": {
+                "url": "https://media.invalid/v",
+                "token": "not-a-valid-jwt.!!!",
+                "expire": "2030-01-01T00:00:00Z"
+            }
+        }]
+    });
+    let (_, links) = decode_media(&body, EntryCategory::Video).unwrap();
+    assert_eq!(links[0].expires_at_secs, Some(1_893_456_000));
+}
+
+#[tokio::test]
+async fn near_expiry_grant_is_rejected_and_refreshed_via_med03() {
+    use std::sync::atomic::AtomicU64;
+
+    let clock_val = Arc::new(AtomicU64::new(1_000));
+    let counter = Arc::new(AtomicUsize::new(0));
+    let token_source = {
+        let counter = counter.clone();
+        Arc::new(move || Some(format!("h{}", counter.fetch_add(1, Ordering::Relaxed))))
+    };
+
+    // First grant expires at 1_200 (JWT exp earlier than 2099 link.expire).
+    let first_body = json!({
+        "id": "media-1",
+        "name": "x.mp4",
+        "kind": "drive#file",
+        "mime_type": "video/mp4",
+        "medias": [{
+            "media_id": "orig",
+            "is_origin": true,
+            "link": {
+                "url": "https://media.invalid/v1",
+                "token": make_jwt_with_exp(1_200),
+                "expire": "2099-01-01T00:00:00Z"
+            }
+        }]
+    });
+    let second_body = json!({
+        "id": "media-1",
+        "name": "x.mp4",
+        "kind": "drive#file",
+        "mime_type": "video/mp4",
+        "medias": [{
+            "media_id": "orig",
+            "is_origin": true,
+            "link": {
+                "url": "https://media.invalid/v2",
+                "token": make_jwt_with_exp(2_000),
+                "expire": "2099-01-01T00:00:00Z"
+            }
+        }]
+    });
+    let script = Script::new(vec![
+        media_step_body("media-1", vec![("usage", "ALL")], first_body),
+        media_step_body("media-1", vec![("usage", "ALL")], second_body),
+    ]);
+    let p = PikPakPlayback::with_sleeper_token_and_clock(
+        script.clone(),
+        ZeroSleeper,
+        token_source,
+        Arc::new(MutableClock(clock_val.clone())),
+    );
+    let h1 = p
+        .refresh("a", &EntryId("media-1".into()), "orig")
+        .await
+        .unwrap();
+    // At t = 1_139 (61 s before exp 1_200), grant is still valid.
+    clock_val.store(1_139, Ordering::Relaxed);
+    assert_eq!(
+        p.resolve_grant("a", &h1).unwrap().expose(),
+        "https://media.invalid/v1"
+    );
+    assert_eq!(
+        p.refresh_if_expired("a", &h1).await.unwrap().expose(),
+        h1.expose()
+    );
+
+    // At t = 1_140 (60 s before exp 1_200), grant counts as expired and refreshes via MED-03.
+    clock_val.store(1_140, Ordering::Relaxed);
+    assert_eq!(
+        p.resolve_grant("a", &h1),
+        Err(DomainError::TransferSourceExpired)
+    );
+    let h2 = p.refresh_if_expired("a", &h1).await.unwrap();
+    assert_ne!(h2.expose(), h1.expose());
+    assert_eq!(
+        p.resolve_grant("a", &h2).unwrap().expose(),
+        "https://media.invalid/v2"
+    );
+    script.done();
+}

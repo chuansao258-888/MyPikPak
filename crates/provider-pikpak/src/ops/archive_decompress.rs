@@ -232,8 +232,8 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
         Some(TaskPhase::Pending) | Some(TaskPhase::Running) | Some(TaskPhase::Paused) => {
             ArchiveExtractState::Extracting
         }
-        // No proven failure classification (PV-03 forbids message parsing).
-        Some(TaskPhase::Error) | Some(TaskPhase::Unknow) | Some(TaskPhase::Unknown) | None => {
+        Some(TaskPhase::Error) => ArchiveExtractState::Failed,
+        Some(TaskPhase::Unknow) | Some(TaskPhase::Unknown) | None => {
             ArchiveExtractState::OutcomeUnknown
         }
     };

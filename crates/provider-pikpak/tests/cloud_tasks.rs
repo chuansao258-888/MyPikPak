@@ -72,6 +72,7 @@ async fn create_url_request_shape() {
             "kind": "drive#file",
             "upload_type": "UPLOAD_TYPE_URL",
             "url": { "url": LINK },
+            "params": { "with_thumbnail": "true", "from": "manual" },
             "parent_id": "folder-1",
         })
     );
@@ -102,7 +103,39 @@ async fn create_magnet_request_shape() {
             "kind": "drive#file",
             "upload_type": "UPLOAD_TYPE_URL",
             "url": { "url": magnet },
+            "params": { "with_thumbnail": "true", "from": "manual" },
             "parent_id": "folder-1",
+        })
+    );
+}
+
+#[tokio::test]
+async fn create_bare_cid_normalizes_to_magnet_and_includes_params() {
+    let cid = "DeAdBeEf0123456789AbCdEf0123456789aBcDeF";
+    let (fake, cloud) = cloud_ok(vec![created("t-cid")]).await;
+    let receipt = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request(
+            "op-cid",
+            CloudTaskKind::Magnet,
+            Some(&format!("  {cid}  ")),
+            None,
+        ),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(receipt.task_id, CloudTaskId("t-cid".into()));
+    let sent = &fake.requests()[0];
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.path, "/drive/v1/files");
+    assert_eq!(
+        sent.body.clone().unwrap(),
+        json!({
+            "kind": "drive#file",
+            "upload_type": "UPLOAD_TYPE_URL",
+            "url": { "url": format!("magnet:?xt=urn:btih:{cid}") },
+            "params": { "with_thumbnail": "true", "from": "manual" },
+            "folder_type": "DOWNLOAD",
         })
     );
 }

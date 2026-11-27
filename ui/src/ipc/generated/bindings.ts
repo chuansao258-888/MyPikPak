@@ -206,7 +206,7 @@ export type ArchiveExtractStartDto_Serialize = {
 	state: ArchiveExtractStateDto,
 };
 
-export type ArchiveExtractStateDto = "extracting" | "completed" | "failed_wrong_password" | "failed_corrupted" | "outcome_unknown";
+export type ArchiveExtractStateDto = "extracting" | "completed" | "failed" | "failed_wrong_password" | "failed_corrupted" | "outcome_unknown";
 
 export type ArchiveExtractStatusDto = ArchiveExtractStatusDto_Serialize | ArchiveExtractStatusDto_Deserialize;
 

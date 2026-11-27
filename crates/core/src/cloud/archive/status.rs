@@ -53,9 +53,9 @@ impl CloudService {
             ArchiveExtractState::Extracting | ArchiveExtractState::Completed => {
                 Some(SubmissionStatus::Confirmed)
             }
-            ArchiveExtractState::FailedWrongPassword | ArchiveExtractState::FailedCorrupted => {
-                Some(SubmissionStatus::Failed)
-            }
+            ArchiveExtractState::Failed
+            | ArchiveExtractState::FailedWrongPassword
+            | ArchiveExtractState::FailedCorrupted => Some(SubmissionStatus::Failed),
             ArchiveExtractState::OutcomeUnknown => Some(SubmissionStatus::OutcomeUnknown),
         };
         if let Some(status) = next_status

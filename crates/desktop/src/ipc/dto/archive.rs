@@ -100,6 +100,7 @@ pub struct ArchiveStartInputDto {
 pub enum ArchiveExtractStateDto {
     Extracting,
     Completed,
+    Failed,
     FailedWrongPassword,
     FailedCorrupted,
     OutcomeUnknown,
@@ -111,6 +112,7 @@ impl From<mypikpak_domain::cloud::ArchiveExtractState> for ArchiveExtractStateDt
         match state {
             ArchiveExtractState::Extracting => Self::Extracting,
             ArchiveExtractState::Completed => Self::Completed,
+            ArchiveExtractState::Failed => Self::Failed,
             ArchiveExtractState::FailedWrongPassword => Self::FailedWrongPassword,
             ArchiveExtractState::FailedCorrupted => Self::FailedCorrupted,
             ArchiveExtractState::OutcomeUnknown => Self::OutcomeUnknown,

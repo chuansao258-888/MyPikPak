@@ -237,6 +237,7 @@ async fn secrets_never_in_debug_or_errors() {
         label: VariantLabel::Original,
         selectable: true,
         url: SecretText::new(link_secret),
+        expires_at_secs: None,
     };
     let descriptor = MediaDescriptor {
         duration_ms: 12,

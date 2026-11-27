@@ -314,6 +314,7 @@ pub fn make_ports(
         api,
         content: content.clone(),
         objects: objects.clone(),
+        post_logout: None,
     };
     (ports, auth, content, objects)
 }

@@ -1,4 +1,7 @@
-use std::{collections::VecDeque, sync::Mutex};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
 
 use mypikpak_core::{
     playback::{
@@ -14,6 +17,7 @@ use mypikpak_domain::{
 };
 
 use crate::{
+    auth::{ClockSec, SystemClock},
     ops::{
         client::{Client, filters, request},
         subtitle,
@@ -23,16 +27,20 @@ use crate::{
 };
 
 pub const GRANT_MAP_CAP: usize = 1_024;
+pub const STREAM_EXPIRY_MARGIN_SECS: u64 = 60;
 
 struct Grant {
     handle: String,
     account: String,
     entry: EntryId,
+    variant_id: String,
     link: crate::transport::SecretText,
+    expires_at_secs: Option<u64>,
 }
 pub struct PikPakPlayback<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
     token_source: TokenSource,
+    clock: Arc<dyn ClockSec>,
     grants: Mutex<VecDeque<Grant>>,
 }
 
@@ -41,6 +49,7 @@ impl<T: ApiTransport> PikPakPlayback<T, TokioSleeper> {
         Self {
             client: Client::new(transport),
             token_source,
+            clock: Arc::new(SystemClock),
             grants: Mutex::default(),
         }
     }
@@ -51,24 +60,67 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         sleeper: S,
         token_source: TokenSource,
     ) -> Self {
+        Self::with_sleeper_token_and_clock(transport, sleeper, token_source, Arc::new(SystemClock))
+    }
+
+    pub fn with_sleeper_token_and_clock(
+        transport: T,
+        sleeper: S,
+        token_source: TokenSource,
+        clock: Arc<dyn ClockSec>,
+    ) -> Self {
         Self {
             client: Client::with_sleeper(transport, sleeper),
             token_source,
+            clock,
             grants: Mutex::default(),
         }
     }
+
+    fn is_expiring(&self, expires_at_secs: Option<u64>) -> bool {
+        expires_at_secs.is_some_and(|exp| {
+            self.clock
+                .now_secs()
+                .saturating_add(STREAM_EXPIRY_MARGIN_SECS)
+                >= exp
+        })
+    }
+
     pub fn resolve_grant(
         &self,
         account: &str,
         handle: &StreamGrant,
     ) -> Result<crate::transport::SecretText, DomainError> {
-        self.grants
-            .lock()
-            .map_err(|_| DomainError::NetworkFailed)?
+        let grants = self.grants.lock().map_err(|_| DomainError::NetworkFailed)?;
+        let grant = grants
             .iter()
             .find(|grant| grant.account == account && grant.handle == handle.expose())
-            .map(|grant| crate::transport::SecretText::new(grant.link.expose()))
-            .ok_or(DomainError::SourceUnreadable)
+            .ok_or(DomainError::SourceUnreadable)?;
+        if self.is_expiring(grant.expires_at_secs) {
+            return Err(DomainError::TransferSourceExpired);
+        }
+        Ok(crate::transport::SecretText::new(grant.link.expose()))
+    }
+
+    /// Refreshes the grant through the MED-03 path when it is within 60 s of
+    /// its earlier expiry instant; returns the existing handle otherwise.
+    pub async fn refresh_if_expired(
+        &self,
+        account: &str,
+        handle: &StreamGrant,
+    ) -> Result<StreamGrant, DomainError> {
+        let target = {
+            let grants = self.grants.lock().map_err(|_| DomainError::NetworkFailed)?;
+            let grant = grants
+                .iter()
+                .find(|grant| grant.account == account && grant.handle == handle.expose())
+                .ok_or(DomainError::SourceUnreadable)?;
+            if !self.is_expiring(grant.expires_at_secs) {
+                return Ok(handle.clone());
+            }
+            (grant.entry.clone(), grant.variant_id.clone())
+        };
+        self.refresh_inner(account, &target.0, &target.1).await
     }
 
     async fn fetch(
@@ -150,7 +202,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
             handle: handle.clone(),
             account: account.to_owned(),
             entry: entry.clone(),
+            variant_id: variant.to_owned(),
             link: crate::transport::SecretText::new(link.url.expose()),
+            expires_at_secs: link.expires_at_secs,
         });
         Ok(StreamGrant::new(handle))
     }

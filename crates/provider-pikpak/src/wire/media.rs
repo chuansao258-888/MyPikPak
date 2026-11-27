@@ -5,9 +5,11 @@ use mypikpak_domain::{
     drive::EntryCategory,
     error::DomainError,
     playback::{MediaVariant, VariantLabel},
+    time::parse_rfc3339_utc_ms,
 };
 
 use super::links::is_downloadable;
+use crate::auth::tokens::decode_base64url;
 use crate::transport::SecretText;
 
 use super::flex::number_opt;
@@ -18,6 +20,37 @@ pub struct MediaLink {
     pub label: VariantLabel,
     pub selectable: bool,
     pub url: SecretText,
+    pub expires_at_secs: Option<u64>,
+}
+
+fn parse_jwt_exp_secs(token: &str) -> Option<u64> {
+    let mut parts = token.split('.');
+    let _header = parts.next()?;
+    let payload = parts.next()?;
+    let _signature = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let bytes = decode_base64url(payload)?;
+    let doc = serde_json::from_slice::<Value>(&bytes).ok()?;
+    doc.get("exp").and_then(number_opt)
+}
+
+fn earlier_expiry_secs(link: &Value) -> Option<u64> {
+    let jwt_exp = link
+        .get("token")
+        .and_then(Value::as_str)
+        .and_then(parse_jwt_exp_secs);
+    let link_expire = link
+        .get("expire")
+        .and_then(Value::as_str)
+        .and_then(|value| parse_rfc3339_utc_ms(Some(value)))
+        .and_then(|ms| u64::try_from(ms.div_euclid(1_000)).ok());
+    match (jwt_exp, link_expire) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (Some(a), None) | (None, Some(a)) => Some(a),
+        (None, None) => None,
+    }
 }
 
 impl std::fmt::Debug for MediaLink {
@@ -113,14 +146,17 @@ pub fn decode_media(
                 .get("vip_types")
                 .and_then(Value::as_array)
                 .is_none_or(Vec::is_empty);
-        let Some(url) = media
-            .get("link")
-            .and_then(|v| v.get("url"))
+        let Some(link_obj) = media.get("link") else {
+            continue;
+        };
+        let Some(url) = link_obj
+            .get("url")
             .and_then(Value::as_str)
             .filter(|v| is_downloadable(v))
         else {
             continue;
         };
+        let expires_at_secs = earlier_expiry_secs(link_obj);
         variants.push(MediaVariant {
             variant_id: variant_id.to_owned(),
             label,
@@ -131,6 +167,7 @@ pub fn decode_media(
             label,
             selectable,
             url: SecretText::new(url),
+            expires_at_secs,
         });
     }
     if links.is_empty() {
