@@ -142,6 +142,39 @@ async fn retries_only_retryable_reads_with_injected_delays() {
 }
 
 #[test]
+fn retry_after_accepts_delta_seconds_caps_and_ignores_http_dates() {
+    use mypikpak_provider_pikpak::http_port::{RETRY_AFTER_MAX_MS, retry_after_ms};
+    use std::time::UNIX_EPOCH;
+
+    assert_eq!(retry_after_ms("3", UNIX_EPOCH), Some(3_000));
+    assert_eq!(retry_after_ms(" 7 ", UNIX_EPOCH), Some(7_000));
+    assert_eq!(retry_after_ms("3600", UNIX_EPOCH), Some(RETRY_AFTER_MAX_MS));
+    assert_eq!(
+        retry_after_ms("Thu, 01 Jan 1970 00:00:05 GMT", UNIX_EPOCH),
+        None
+    );
+    assert_eq!(retry_after_ms("-1", UNIX_EPOCH), None);
+}
+
+#[tokio::test]
+async fn rate_limited_read_honours_retry_after_as_a_minimum_delay() {
+    let fake = Fake::make(vec![
+        ApiResponse {
+            status: 429,
+            body: json!({"_mypikpak_retry_after_ms": 750}),
+        },
+        page(vec![], None),
+    ]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake, Clock(delays.clone()));
+    drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(&*delays.lock().unwrap(), &[750]);
+}
+
+#[test]
 fn maps_all_stable_error_classes_and_redacts_secrets() {
     assert_eq!(
         map_error(&WireError {

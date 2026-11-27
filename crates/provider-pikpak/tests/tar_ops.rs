@@ -98,7 +98,7 @@ async fn definite_rejections_keep_the_sibling_error_mapping() {
         (401, "unauthenticated", DomainError::AuthExpired),
         (403, "permission_denied", DomainError::PermissionDenied),
         (404, "file_not_found", DomainError::DriveNotFound),
-        (429, "too_many_requests", DomainError::NetworkFailed),
+        (429, "too_many_requests", DomainError::RateLimited),
     ] {
         let (fake, cloud) = build(vec![rejected(code, wire_code)]);
         let error = pack(&cloud, "op", &["d1"]).await.unwrap_err();

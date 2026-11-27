@@ -26,6 +26,146 @@ fn request(id: &str) -> TarCreateInput {
 }
 
 #[tokio::test]
+async fn tar_create_validates_name_ids_and_canonical_v4_request_id() {
+    let fixture = CloudFixture::new().await;
+    for (request_id, name) in [
+        ("123e4567-e89b-42d3-a456-426614174101", "bundle.TAR"),
+        ("123e4567-e89b-42d3-a456-426614174102", &"a".repeat(196)),
+    ] {
+        let mut input = request(request_id);
+        input.request.file_name = name.into();
+        assert!(
+            fixture
+                .service
+                .create_tar_pack(&fixture.sid, input)
+                .await
+                .is_ok()
+        );
+    }
+    for name in ["bad/name", &"a".repeat(197)] {
+        let mut input = request("123e4567-e89b-42d3-a456-426614174103");
+        input.request.file_name = name.into();
+        assert_eq!(
+            fixture.service.create_tar_pack(&fixture.sid, input).await,
+            Err(DomainError::TarNameInvalid)
+        );
+    }
+    for (request_id, count) in [
+        ("123e4567-e89b-42d3-a456-426614174103", 1),
+        ("123e4567-e89b-42d3-a456-426614174104", 1_001),
+        ("123E4567-e89b-42d3-a456-426614174105", 1),
+    ] {
+        let mut input = request(request_id);
+        input.request.entry_ids = (0..count).map(|index| format!("entry-{index}")).collect();
+        let result = fixture.service.create_tar_pack(&fixture.sid, input).await;
+        if count == 1 && request_id.as_bytes()[14] == b'4' && !request_id.contains('E') {
+            assert!(result.is_ok());
+        } else {
+            assert_eq!(result, Err(DomainError::InvalidInput));
+        }
+    }
+}
+
+#[tokio::test]
+async fn tar_create_replays_conflicts_and_preserves_unknown_receipts() {
+    let fixture = CloudFixture::new().await;
+    let input = request("123e4567-e89b-42d3-a456-426614174106");
+    let first = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input.clone())
+        .await
+        .unwrap();
+    let replay = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input)
+        .await
+        .unwrap();
+    assert_eq!(replay.operation_id, first.operation_id);
+    assert!(replay.replayed);
+
+    let mut conflict = request("123e4567-e89b-42d3-a456-426614174106");
+    conflict.request.file_name = "another".into();
+    assert_eq!(
+        fixture
+            .service
+            .create_tar_pack(&fixture.sid, conflict)
+            .await,
+        Err(DomainError::RequestConflict)
+    );
+
+    fixture.peer.state.lock().unwrap().tar_create_error = Some(DomainError::OutcomeUnknown);
+    let unknown = fixture
+        .service
+        .create_tar_pack(
+            &fixture.sid,
+            request("123e4567-e89b-42d3-a456-426614174107"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unknown.state, TarTaskState::OutcomeUnknown);
+    assert_eq!(
+        fixture.row(&unknown.operation_id.0).unwrap().status,
+        SubmissionStatus::OutcomeUnknown
+    );
+}
+
+#[tokio::test]
+async fn tar_create_requires_capability_and_ledger_and_sanitizes_status_fields() {
+    let no_capability =
+        CloudFixture::build(false, true, true, cloud_common::TestClock::manual()).await;
+    assert_eq!(
+        no_capability
+            .service
+            .create_tar_pack(
+                &no_capability.sid,
+                request("123e4567-e89b-42d3-a456-426614174108")
+            )
+            .await,
+        Err(DomainError::UnsupportedCapability)
+    );
+    let no_ledger = CloudFixture::build(true, true, false, cloud_common::TestClock::manual()).await;
+    assert_eq!(
+        no_ledger
+            .service
+            .create_tar_pack(
+                &no_ledger.sid,
+                request("123e4567-e89b-42d3-a456-426614174109")
+            )
+            .await,
+        Err(DomainError::UnsupportedCapability)
+    );
+
+    let fixture = CloudFixture::new().await;
+    let operation = fixture
+        .service
+        .create_tar_pack(
+            &fixture.sid,
+            request("123e4567-e89b-42d3-a456-426614174110"),
+        )
+        .await
+        .unwrap()
+        .operation_id;
+    fixture.peer.state.lock().unwrap().tar.insert(
+        operation.0.clone(),
+        TarTaskSnapshot {
+            operation_id: operation.clone(),
+            state: TarTaskState::Failed,
+            file_name: Some("data:text/plain,private".into()),
+            origin_label: Some("mailto:private@example.test".into()),
+            error_code: Some("internal-token-123".into()),
+        },
+    );
+    let view = fixture
+        .service
+        .get_tar_status(&fixture.sid, &operation)
+        .await
+        .unwrap();
+    assert_eq!(view.file_name, None);
+    assert_eq!(view.origin_label, None);
+    assert_eq!(view.error_code.as_deref(), Some("tar_pack_failed"));
+}
+
+#[tokio::test]
 async fn tar_recovery_native_first_frame_precedes_any_provider_status_read() {
     let fixture = CloudFixture::new().await;
     let operation = OperationId("recovered-tar".into());

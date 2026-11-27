@@ -36,6 +36,13 @@ export function useCloseGuard({
     const expectedSession = sessionId;
     const onRequest = (request: CloseRequest) => {
       if (activeSessionIdRef.current !== expectedSession) return;
+      // The native close guard normally permits an idle window directly.  If a
+      // late/duplicate bridge event still reaches the UI, acknowledge it but
+      // never manufacture a zero-task confirmation dialog.
+      if (request.activeCount === 0) {
+        void windowClosePort.ack(request.generation).catch(() => undefined);
+        return;
+      }
       if (generationRef.current === request.generation) {
         void windowClosePort.ack(request.generation).catch(() => undefined);
         return;

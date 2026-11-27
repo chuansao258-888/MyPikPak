@@ -1,8 +1,25 @@
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, time::SystemTime};
 
 use serde_json::Value;
 
 use crate::transport::{SecretText, TransportError};
+
+/// Reserved transport metadata kept inside the private adapter seam.  It is
+/// never decoded into a provider wire type or exposed beyond retry policy.
+pub const RETRY_AFTER_MS_FIELD: &str = "_mypikpak_retry_after_ms";
+
+/// Upper bound for a server-requested delay: a misbehaving `Retry-After` must
+/// never park a request for minutes.
+pub const RETRY_AFTER_MAX_MS: u64 = 60_000;
+
+/// `Retry-After` in delta-seconds form (the form PikPak and its CDN send).
+/// The HTTP-date form is ignored (the caller's own backoff applies) so the
+/// crate needs no date-parsing dependency; the value is capped at 60 s.
+#[doc(hidden)]
+pub fn retry_after_ms(value: &str, _now: SystemTime) -> Option<u64> {
+    let seconds = value.trim().parse::<u64>().ok()?;
+    Some(seconds.saturating_mul(1_000).min(RETRY_AFTER_MAX_MS))
+}
 
 /// One outbound HTTP call. The only network seam of this crate: every account
 /// request (auth exchanges, refresh, revoke, captcha init, API plane) goes
@@ -103,11 +120,21 @@ impl HttpPort for ReqwestHttpPort {
             // Parse JSON from the raw bytes regardless of the declared
             // content type (the P01 probe is LIVE-verified tolerant here;
             // `Response::json` would reject non-standard type headers).
-            let body = response
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| retry_after_ms(value, SystemTime::now()));
+            let mut body = response
                 .bytes()
                 .await
                 .map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
                 .unwrap_or(Value::Null);
+            if let Some(retry_after) = retry_after
+                && let Some(object) = body.as_object_mut()
+            {
+                object.insert(RETRY_AFTER_MS_FIELD.into(), Value::from(retry_after));
+            }
             Ok(HttpResponse {
                 status,
                 body,

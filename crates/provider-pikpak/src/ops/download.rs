@@ -238,6 +238,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> TransferRemote
                 return Err(DomainError::TransferSourceExpired);
             }
             match response.status {
+                429 => Err(DomainError::RateLimited),
                 206 => {
                     let (start, end, total) = check_content_range(
                         response.content_range.as_deref(),

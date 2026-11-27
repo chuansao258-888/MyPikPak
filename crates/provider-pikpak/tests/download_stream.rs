@@ -204,6 +204,28 @@ async fn open_stream_5xx_and_transport_error_are_network_failed() {
 }
 
 #[tokio::test]
+async fn open_stream_429_is_rate_limited_and_keeps_the_handle() {
+    let (dl, _api, _content) = downloader(
+        vec![file_body()],
+        ContentFake::scripts(vec![
+            content_status(429),
+            content206(Some("bytes 0-99/4096"), 100),
+        ]),
+    );
+    let source = resolve(&dl, "f-1").await.unwrap();
+    let token = source.token.clone().unwrap();
+    assert_eq!(
+        open_err(timed(dl.open_stream(&account(), &token, 0, 1024)).await),
+        DomainError::RateLimited
+    );
+    assert!(
+        timed(dl.open_stream(&account(), &token, 0, 1024))
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
 async fn open_stream_sends_no_account_headers() {
     // PV-20: the link fetch runs on the separate content plane. The
     // port itself carries no header argument, and the drive API must

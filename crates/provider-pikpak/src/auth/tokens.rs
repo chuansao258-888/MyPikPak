@@ -158,7 +158,8 @@ pub fn parse_refresh_response(
 ) -> Result<Tokens, DomainError> {
     if !(200..300).contains(&status) {
         return Err(match status {
-            408 | 425 | 429 | 500..=599 => DomainError::NetworkFailed,
+            429 => DomainError::RateLimited,
+            408 | 425 | 500..=599 => DomainError::NetworkFailed,
             _ => DomainError::AuthExpired,
         });
     }
