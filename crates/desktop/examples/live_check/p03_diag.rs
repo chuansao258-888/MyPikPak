@@ -228,9 +228,8 @@ pub(crate) async fn run_p03_diag<T: ApiTransport + 'static>(
             SystemLocalOffset.offset_secs(utc_today),
         );
         let custom_date = CalendarDate::from_epoch_days(today.to_epoch_days() + 3);
-        let local_expiration = custom_date
-            .format_rfc3339_end_of_day(SystemLocalOffset.offset_secs(custom_date))
-            .replace("T23:59:59", "T23:59:59.000");
+        let local_expiration =
+            custom_date.format_end_of_day_ms(SystemLocalOffset.offset_secs(custom_date));
         let share = |include_expiration_days: bool| {
             let mut body = json!({ "file_ids": [fixture.clone()], "share_to": "publiclink", "pass_code_option": "NOT_REQUIRED", "expiration_at": local_expiration.clone() });
             if include_expiration_days {
