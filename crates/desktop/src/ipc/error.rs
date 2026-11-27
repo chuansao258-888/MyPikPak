@@ -312,6 +312,9 @@ impl From<DomainError> for IpcError {
             DomainError::PreviewUnsupported => {
                 ("preview_unsupported", "playback.preview_unsupported", None)
             }
+            DomainError::PlaybackOpenTimeout => {
+                ("playback_open_timeout", "playback.open_timeout", Manual)
+            }
         };
         Self {
             code,

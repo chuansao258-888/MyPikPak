@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::{sync::atomic::Ordering, time::Instant};
 
 use mypikpak_domain::{
     error::DomainError,
@@ -41,6 +41,9 @@ pub async fn playback_open<R: Runtime>(
         state.diag_report("playback_open", started, &res);
         return res;
     }
+    // VWR-B02: a later workspace click owns presentation. The completed
+    // session from an older request is closed before it can create a viewer.
+    let request_token = state.workspace_open_seq.fetch_add(1, Ordering::AcqRel) + 1;
     let viewer_windows = state.viewer_windows.clone();
     let seq = &state.viewer_window_seq;
     let opened = state
@@ -60,6 +63,12 @@ pub async fn playback_open<R: Runtime>(
     let result = match opened {
         Ok(opened) => {
             let viewer_label = opened.key.window_label.0.clone();
+            if state.workspace_open_seq.load(Ordering::Acquire) != request_token {
+                state.playback.close_window(&viewer_label).await;
+                let result = Err(IpcError::stale_request());
+                state.diag_report("playback_open", started, &result);
+                return result;
+            }
             let current = &opened.film.items[opened.film.index as usize];
             let transparent = matches!(
                 current.category,

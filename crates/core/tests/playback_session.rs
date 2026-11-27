@@ -84,6 +84,45 @@ async fn open_with_capability_off_is_unsupported_and_creates_nothing() {
     assert!(harness.store.rows.lock().unwrap().is_empty());
 }
 
+#[tokio::test(start_paused = true)]
+async fn open_timeout_releases_the_gate_and_rolls_back_the_half_open_session() {
+    let harness = Harness::new().await;
+    let gate = Latch::new();
+    harness.ports.gate_next_start(gate.clone());
+    let service = harness.service.clone();
+    let session_id = harness.session_id.clone();
+
+    let timed_out = tokio::spawn(async move {
+        service
+            .open(
+                &session_id,
+                "viewer-a",
+                mypikpak_domain::playback::EntryId("v1".into()),
+            )
+            .await
+    });
+    gate.entered().await;
+    tokio::time::advance(std::time::Duration::from_secs(15)).await;
+
+    assert_eq!(
+        timed_out.await.expect("open task"),
+        Err(DomainError::PlaybackOpenTimeout)
+    );
+    assert!(!harness.service.has_window("viewer-a"));
+    assert_eq!(harness.service.open_gate_count(), 0);
+
+    let reopened = harness
+        .service
+        .open(
+            &harness.session_id,
+            "viewer-a",
+            mypikpak_domain::playback::EntryId("v1".into()),
+        )
+        .await
+        .expect("next open must not wait on the timed-out gate");
+    assert_eq!(reopened.key.window_label.0, "viewer-a");
+}
+
 #[tokio::test]
 async fn open_of_missing_entry_is_media_unavailable_and_marks_history_unavailable() {
     let harness = Harness::new().await;

@@ -366,6 +366,44 @@ describe("useWorkspaceFeedback", () => {
     expect(result.current.hostActionRequest).toBeNull();
   });
 
+  it("coalesces duplicate opens, keeps only the last rapid entry, and toasts an open timeout", async () => {
+    const openMedia = vi.fn(async () => ({
+      playbackId: "p-1", windowId: "viewer-1", generation: 1, entryId: "image-3",
+      state: "playing" as const, film: { items: [], currentIndex: 0, truncated: false }, resumeFromMs: null,
+    }));
+    const workspacePlayback: WorkspacePlaybackPort = {
+      openMedia,
+      openDefaultApp: vi.fn(async () => ({ opened: true })),
+      subscribeFeedback: vi.fn(() => () => undefined),
+    };
+    const publishFeedback = vi.fn();
+    const activeSessionIdRef = { current: "s-1" as string | null };
+    const { result } = renderHook(() => useWorkspaceFeedback({
+      sessionId: "s-1", activeSessionIdRef, workspacePlayback,
+      drivePort: {} as DrivePort, setActivePage: vi.fn(), onShare: vi.fn(), onDownload: vi.fn(),
+      publishFeedback, onSessionChanged: vi.fn(),
+    }));
+
+    await act(async () => {
+      await Promise.all([
+        result.current.openMediaEntry("image-1"),
+        result.current.openMediaEntry("image-2"),
+        result.current.openMediaEntry("image-3"),
+      ]);
+    });
+    expect(openMedia).toHaveBeenCalledExactlyOnceWith({ entryId: "image-3", expectedSessionId: "s-1" });
+
+    const first = result.current.openMediaEntry("image-3");
+    const duplicate = result.current.openMediaEntry("image-3");
+    expect(duplicate).toBe(first);
+    await act(async () => { await first; });
+    expect(openMedia).toHaveBeenCalledTimes(2);
+
+    openMedia.mockRejectedValueOnce({ code: "playback_open_timeout" });
+    await act(async () => { await result.current.openMediaEntry("image-4"); });
+    expect(publishFeedback).toHaveBeenCalledWith("打开超时，请重试", "alert");
+  });
+
   it("handles subscribeFeedback errors without swallowing them (VI-05)", async () => {
     let feedbackErrorCb: ((err: unknown) => void) | undefined;
     const workspacePlayback: WorkspacePlaybackPort = {
