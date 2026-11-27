@@ -59,6 +59,8 @@ desktop.ini
 # Rust/Tauri and web UI generated outputs
 /target/
 /ui/node_modules/
+# Stray tool caches created when npx/vitest run from the repo root (seen repeatedly in executor worktrees).
+/node_modules/
 /ui/dist/
 /.env
 /.env.local
