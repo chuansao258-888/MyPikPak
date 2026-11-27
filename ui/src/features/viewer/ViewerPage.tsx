@@ -242,6 +242,7 @@ export function ViewerPage({
   const effectiveScale = getEffectiveScale(transform, dims);
   const zoomPercent = Math.round(effectiveScale * 100);
   const zoomText = hasReadyImage ? `${zoomPercent}%` : "—";
+  const pageText = zhCN.viewer.pageLabel(items.length > 0 ? currentIndex + 1 : 0, items.length);
   if (sessionClosedCode) {
     return <ViewerClosedCard onClose={() => void closeViewer()} />;
   }
@@ -385,68 +386,83 @@ export function ViewerPage({
         ) : null}
       </div>
 
-      <div className="mp-viewer-floating-toolbar" role="toolbar" aria-label={zhCN.viewer.imageToolbarLabel}>
-          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomOut}
-            disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_out", ...dims })}>
-            <span aria-hidden="true">−</span>
-          </button>
-          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomIn}
-            disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_in", ...dims })}>
-            <span aria-hidden="true">+</span>
-          </button>
-          <button
-            type="button"
-            className="mp-viewer-zoom-label"
-            aria-label={zoomText}
-            title={zhCN.viewer.actualSize}
-            disabled={!hasReadyImage}
-            onClick={() => dispatchTransform({ type: "set_actual_size" })}
-          >
-            {zoomText}
-          </button>
-          <button
-            type="button"
-            className="mp-viewer-fit-btn"
-            disabled={!hasReadyImage}
-            onClick={() => dispatchTransform({ type: "set_fit" })}
-          >
-            {zhCN.viewer.fitWindow}
-          </button>
-          <button
-            type="button"
-            className="mp-viewer-rotate-btn"
-            aria-label={zhCN.viewer.rotateRight}
-            disabled={!hasReadyImage}
-            onClick={() => dispatchTransform({ type: "rotate_cw", ...getDims() })}
-          >
-            <Icon name="rotate-cw" size={18} />
-          </button>
-          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.prevItem} onClick={stepPrev}>
-            <Icon name="chevron-left" size={18} />
-          </button>
-          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.nextItem} onClick={stepNext}>
-            <Icon name="chevron-right" size={18} />
-          </button>
-          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.menuDownload}
-            onClick={() => void handleMoreSelect("download")}>
-            <Icon name="download" size={18} />
-          </button>
-          <span className="mp-viewer-resolution">
-            {hasReadyImage && image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
-          </span>
-      </div>
+      <section
+        aria-label={zhCN.viewer.filmstripLabel}
+        className={`mp-viewer-bottom-band${filmstripCollapsed ? " mp-viewer-bottom-band--collapsed" : ""}`}
+      >
+        <div className="mp-viewer-bottom-band-row1">
+          <div className="mp-viewer-floating-toolbar" role="toolbar" aria-label={zhCN.viewer.imageToolbarLabel}>
+            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomOut}
+              disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_out", ...dims })}>
+              <span aria-hidden="true">−</span>
+            </button>
+            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomIn}
+              disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_in", ...dims })}>
+              <span aria-hidden="true">+</span>
+            </button>
+            <button
+              type="button"
+              className="mp-viewer-zoom-label"
+              aria-label={zoomText}
+              title={zhCN.viewer.actualSize}
+              disabled={!hasReadyImage}
+              onClick={() => dispatchTransform({ type: "set_actual_size" })}
+            >
+              {zoomText}
+            </button>
+            <button
+              type="button"
+              className="mp-viewer-fit-btn"
+              disabled={!hasReadyImage}
+              onClick={() => dispatchTransform({ type: "set_fit" })}
+            >
+              {zhCN.viewer.fitWindow}
+            </button>
+            <button
+              type="button"
+              className="mp-viewer-rotate-btn"
+              aria-label={zhCN.viewer.rotateRight}
+              disabled={!hasReadyImage}
+              onClick={() => dispatchTransform({ type: "rotate_cw", ...getDims() })}
+            >
+              <Icon name="rotate-cw" size={18} />
+            </button>
+            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.menuDownload}
+              onClick={() => void handleMoreSelect("download")}>
+              <Icon name="download" size={18} />
+            </button>
+            <span className="mp-viewer-resolution">
+              {hasReadyImage && image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
+            </span>
+          </div>
 
-      <Filmstrip
-        items={items}
-        currentIndex={currentIndex}
-        sessionId={sessionId}
-        sessionKey={currentKey}
-        port={port}
-        portrait={portrait}
-        collapsed={filmstripCollapsed}
-        onToggleCollapse={() => setFilmstripCollapsed((c) => !c)}
-        onSelectEntry={selectEntry}
-      />
+          <div className="mp-viewer-bottom-counter">
+            <span className="mp-viewer-filmstrip-page">{pageText}</span>
+            <button
+              type="button"
+              className="mp-viewer-filmstrip-toggle"
+              aria-label={filmstripCollapsed ? zhCN.viewer.expandFilmstrip : zhCN.viewer.collapseFilmstrip}
+              aria-expanded={!filmstripCollapsed}
+              onClick={() => setFilmstripCollapsed((c) => !c)}
+            >
+              <Icon name={filmstripCollapsed ? "chevron-up" : "chevron-down"} size={16} />
+            </button>
+          </div>
+        </div>
+
+        <Filmstrip
+          hideHeader
+          items={items}
+          currentIndex={currentIndex}
+          sessionId={sessionId}
+          sessionKey={currentKey}
+          port={port}
+          portrait={portrait}
+          collapsed={filmstripCollapsed}
+          onToggleCollapse={() => setFilmstripCollapsed((c) => !c)}
+          onSelectEntry={selectEntry}
+        />
+      </section>
     </main>
   );
 }

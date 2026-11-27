@@ -416,3 +416,47 @@ describe("search results page (M7-AC-06)", () => {
     await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "v1", expectedSessionId: "s1" }));
   });
 });
+
+import { renderHook, act } from "@testing-library/react";
+import { useSearchWorkspace } from "../../src/features/search/hooks/useSearchWorkspace";
+
+describe("useSearchWorkspace folder navigation (E1)", () => {
+  it("opens the folder itself for folder hits and the parent folder for file hits", () => {
+    const onNavigate = vi.fn();
+    const onOpenFolder = vi.fn();
+    const { result } = renderHook(() =>
+      useSearchWorkspace({
+        activePage: "search",
+        onNavigate,
+        onOpenFolder,
+        searchPort: port(),
+        sessionId: "s1",
+      }),
+    );
+
+    // Folder hit with parentId: must open hit.id, not hit.parentId.
+    act(() => {
+      result.current.openSearchFolder({ id: "folder-child", kind: "folder", parentId: "folder-parent" });
+    });
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-child");
+
+    // Folder hit at root (parentId: null): must open hit.id, not root.
+    act(() => {
+      result.current.openSearchFolder({ id: "folder-root-child", kind: "folder", parentId: null });
+    });
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-root-child");
+
+    // File hit in subfolder: opens its parent folder.
+    act(() => {
+      result.current.openSearchFolder({ id: "file-1", kind: "file", parentId: "folder-parent" });
+    });
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-parent");
+
+    // File hit at root: navigates to root Files view.
+    act(() => {
+      result.current.openSearchFolder({ id: "file-root", kind: "file", parentId: null });
+    });
+    expect(onOpenFolder).toHaveBeenLastCalledWith(null);
+    expect(onNavigate).toHaveBeenCalledWith("files");
+  });
+});

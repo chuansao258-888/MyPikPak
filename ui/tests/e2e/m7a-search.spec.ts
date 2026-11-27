@@ -94,3 +94,33 @@ test("chips are exclusive, gated by supportedFilters and re-query the keyword", 
   await page.getByRole("button", { name: "图片", exact: true }).click();
   await expect(page.getByRole("option", { name: /海边日记/ }).first()).toBeVisible();
 });
+
+test("E1: double-clicking or pressing Enter on a folder hit opens the folder itself with its real breadcrumb", async ({ page }) => {
+  await signIn(page);
+  await field(page).fill("海岸与灯塔");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
+
+  const folderHit = page.getByRole("option", { name: /海岸与灯塔/ }).first();
+  await expect(folderHit).toBeVisible();
+  await folderHit.dblclick();
+
+  await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toBeVisible();
+  const breadcrumb = page.getByRole("navigation", { name: "目录路径" });
+  await expect(breadcrumb).toContainText("全部文件");
+  await expect(breadcrumb).toContainText("旅行照片");
+  await expect(breadcrumb).toContainText("海岸与灯塔");
+  await expect(page.getByRole("option", { name: /灯塔晨光\.jpg/ })).toBeVisible();
+  const scrollTop = await page.getByTestId("content-scroll").evaluate((el) => el.scrollTop);
+  expect(scrollTop).toBe(0);
+
+  // Enter key on a folder hit also opens the folder itself.
+  await field(page).fill("旅行照片");
+  await page.keyboard.press("Enter");
+  const travelHit = page.getByRole("option", { name: /旅行照片/ }).first();
+  await expect(travelHit).toBeVisible();
+  await travelHit.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /海湾清晨\.jpg/ })).toBeVisible();
+});

@@ -81,8 +81,9 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   const stageBox = await page.locator(".mp-viewer-stage").boundingBox();
   const toolbarBox = await page.getByRole("toolbar", { name: "图片工具" }).boundingBox();
   const filmBox = await page.getByRole("region", { name: "缩略图胶片" }).boundingBox();
-  expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(toolbarBox!.y + 0.5);
-  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
+  expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
+  expect(toolbarBox!.y).toBeGreaterThanOrEqual(filmBox!.y - 0.5);
+  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + filmBox!.height + 0.5);
 
   await page.setViewportSize({ width: 980, height: 640 });
   await expect.poll(() => page.locator(".mp-viewer-zoom-label").innerText()).not.toBe(zoomBefore);
