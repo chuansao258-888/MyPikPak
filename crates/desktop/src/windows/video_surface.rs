@@ -63,11 +63,11 @@ mod win32 {
 
     /// Child HWND owned by the viewer window's UI thread and kept at `HWND_BOTTOM`
     /// so WebView2's transparent UI composites on top of libmpv's swapchain.
-    pub struct MpvChildSurface {
+    pub struct VideoChildSurface {
         hwnd: u64,
     }
 
-    impl MpvChildSurface {
+    impl VideoChildSurface {
         pub fn attach(parent_hwnd: u64, width: i32, height: i32) -> Result<Self, IpcError> {
             if parent_hwnd == 0 {
                 return Err(IpcError::window_failed());
@@ -137,7 +137,7 @@ mod win32 {
         }
     }
 
-    impl Drop for MpvChildSurface {
+    impl Drop for VideoChildSurface {
         fn drop(&mut self) {
             if self.hwnd != 0 {
                 // SAFETY: `self.hwnd` is uniquely owned and destroyed once.
@@ -154,11 +154,11 @@ mod win32 {
 mod win32 {
     use crate::ipc::error::IpcError;
 
-    pub struct MpvChildSurface {
+    pub struct VideoChildSurface {
         hwnd: u64,
     }
 
-    impl MpvChildSurface {
+    impl VideoChildSurface {
         pub fn attach(parent_hwnd: u64, _width: i32, _height: i32) -> Result<Self, IpcError> {
             Ok(Self { hwnd: parent_hwnd })
         }
@@ -171,18 +171,18 @@ mod win32 {
     }
 }
 
-pub use win32::MpvChildSurface;
+pub use win32::VideoChildSurface;
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::MpvChildSurface;
+    use super::VideoChildSurface;
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
     #[test]
     fn rejects_zero_parent_hwnd() {
-        assert!(MpvChildSurface::attach(0, 640, 360).is_err());
+        assert!(VideoChildSurface::attach(0, 640, 360).is_err());
     }
 
     #[test]
@@ -210,7 +210,7 @@ mod tests {
         assert!(!parent.is_null());
 
         let child_wid = {
-            let surface = MpvChildSurface::attach(parent as u64, 800, 600)
+            let surface = VideoChildSurface::attach(parent as u64, 800, 600)
                 .expect("child mpv surface should attach to hidden parent");
             let wid = surface.wid();
             assert_ne!(wid, 0);

@@ -146,7 +146,7 @@ pub trait ViewerWindows: Send + Sync {
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
     warm: Mutex<WarmSlots>,
-    mpv_surfaces: Mutex<HashMap<String, super::mpv_surface::MpvChildSurface>>,
+    video_surfaces: Mutex<HashMap<String, super::video_surface::VideoChildSurface>>,
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
@@ -154,12 +154,12 @@ impl<R: Runtime> TauriViewerWindows<R> {
         Self {
             app,
             warm: Mutex::default(),
-            mpv_surfaces: Mutex::default(),
+            video_surfaces: Mutex::default(),
         }
     }
 
-    fn ensure_mpv_surface(&self, label: &str) -> Result<(), IpcError> {
-        if self.mpv_surfaces.lock().unwrap().contains_key(label) {
+    fn ensure_video_surface(&self, label: &str) -> Result<(), IpcError> {
+        if self.video_surfaces.lock().unwrap().contains_key(label) {
             return Ok(());
         }
         let window = self
@@ -181,7 +181,7 @@ impl<R: Runtime> TauriViewerWindows<R> {
                     let size = win_clone
                         .inner_size()
                         .map_err(|_| IpcError::window_failed())?;
-                    super::mpv_surface::MpvChildSurface::attach(
+                    super::video_surface::VideoChildSurface::attach(
                         parent_hwnd,
                         size.width as i32,
                         size.height as i32,
@@ -191,7 +191,7 @@ impl<R: Runtime> TauriViewerWindows<R> {
             })
             .map_err(|_| IpcError::window_failed())?;
         let surface = rx.recv().map_err(|_| IpcError::window_failed())??;
-        self.mpv_surfaces
+        self.video_surfaces
             .lock()
             .unwrap()
             .insert(label.to_owned(), surface);
@@ -213,7 +213,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.insert(label.to_owned(), kind);
         }
         if let Some(existing) = self.app.get_webview_window(label) {
-            if transparent && let Err(err) = self.ensure_mpv_surface(label) {
+            if transparent && let Err(err) = self.ensure_video_surface(label) {
                 self.warm.lock().unwrap().active_kinds.remove(label);
                 return Err(err);
             }
@@ -235,7 +235,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
                     self.warm.lock().unwrap().active_kinds.remove(label);
                     IpcError::window_failed()
                 })?;
-        if transparent && let Err(err) = self.ensure_mpv_surface(label) {
+        if transparent && let Err(err) = self.ensure_video_surface(label) {
             self.warm.lock().unwrap().active_kinds.remove(label);
             let _ = built.destroy();
             return Err(err);
@@ -292,7 +292,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn hwnd(&self, label: &str) -> Option<u64> {
-        if let Some(surface) = self.mpv_surfaces.lock().unwrap().get(label) {
+        if let Some(surface) = self.video_surfaces.lock().unwrap().get(label) {
             return Some(surface.wid());
         }
         #[cfg(windows)]
@@ -310,13 +310,13 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn sync_surface_size(&self, label: &str, width: u32, height: u32) {
-        if let Some(surface) = self.mpv_surfaces.lock().unwrap().get(label) {
+        if let Some(surface) = self.video_surfaces.lock().unwrap().get(label) {
             surface.resize(width as i32, height as i32);
         }
     }
 
     fn close(&self, label: &str) {
-        self.mpv_surfaces.lock().unwrap().remove(label);
+        self.video_surfaces.lock().unwrap().remove(label);
         {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -328,7 +328,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn destroy_all(&self) {
-        self.mpv_surfaces.lock().unwrap().clear();
+        self.video_surfaces.lock().unwrap().clear();
         let labels: Vec<String> = {
             let mut warm = self.warm.lock().unwrap();
             let mut labels: Vec<String> = warm.active_kinds.keys().cloned().collect();
