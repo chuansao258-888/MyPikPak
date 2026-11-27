@@ -29,7 +29,7 @@ fn appends_0004_to_a_populated_older_database_idempotently() {
     )
     .unwrap();
     for _ in 0..2 {
-        migrations::apply(&mut db, MIGRATIONS).unwrap();
+        migrations::apply(&mut db, &MIGRATIONS[..5]).unwrap();
         let version: u32 = db
             .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
                 row.get(0)

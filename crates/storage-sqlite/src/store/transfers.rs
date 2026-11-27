@@ -1,7 +1,7 @@
 use rusqlite::{ErrorCode, OptionalExtension, TransactionBehavior, params};
 
 use mypikpak_core::transfers::ports::{
-    InsertOutcome, SegmentCheckpoint, StorageError, TransferStore,
+    InsertOutcome, SegmentCheckpoint, StorageError, TransferStore, UploadMultipartCheckpoint,
 };
 use mypikpak_domain::transfers::{
     CommitIntent, FinalFile, RequestItemOutcome, StagingFile, TransferId, TransferRequestRecord,
@@ -17,6 +17,37 @@ impl TransferStore for SqliteTransferStore {
         account: &str,
     ) -> Result<Vec<mypikpak_domain::transfers::UploadTaskRecord>, StorageError> {
         self.read_uploads(account)
+    }
+
+    fn load_upload_multipart_checkpoint(
+        &self,
+        id: &TransferId,
+    ) -> Result<Option<UploadMultipartCheckpoint>, StorageError> {
+        self.read_upload_multipart_checkpoint(id)
+    }
+
+    fn save_upload_multipart_session(
+        &self,
+        id: &TransferId,
+        upload_id: &str,
+        remote_file_id: &str,
+        part_bytes: usize,
+    ) -> Result<(), StorageError> {
+        self.write_upload_multipart_session(id, upload_id, remote_file_id, part_bytes)
+    }
+
+    fn record_upload_multipart_part(
+        &self,
+        id: &TransferId,
+        part_number: u32,
+        etag: &str,
+        total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        self.write_upload_multipart_part(id, part_number, etag, total_transferred_bytes)
+    }
+
+    fn clear_upload_multipart_checkpoint(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.delete_upload_multipart_checkpoint(id)
     }
 
     fn replay_upload(

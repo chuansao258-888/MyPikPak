@@ -3,16 +3,17 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use bytes::Bytes;
 use mypikpak_domain::{
     error::DomainError,
     transfers::{UploadReceipt, UploadTaskRecord},
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 
 use super::admission::target_label;
 use super::ports::{
-    UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint, UploadPart, UploadPlan,
-    UploadResult, UploadTarget, UploadWrite,
+    UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint, UploadMultipartCheckpoint,
+    UploadPart, UploadPlan, UploadResult, UploadTarget, UploadWrite,
 };
 use crate::{
     capability::CapabilityService,
@@ -20,7 +21,8 @@ use crate::{
     transfers::{
         engine::core::WorkerReport,
         ports::TransferFuture,
-        state::{sanitize_segment, valid_key},
+        rate::RateLimiter,
+        state::{OSS_PART_MAX_BYTES, sanitize_segment, valid_key},
     },
 };
 
@@ -64,6 +66,10 @@ pub(super) struct UploadWorker {
     pub(super) reports: mpsc::UnboundedSender<WorkerReport>,
     pub(super) stop: mpsc::Receiver<()>,
     pub(super) checkpoint: Option<UploadCheckpoint>,
+    pub(super) multipart_checkpoint: Option<UploadMultipartCheckpoint>,
+    pub(super) upload_connections: Arc<Semaphore>,
+    pub(super) upload_byte_budget: Arc<Semaphore>,
+    pub(super) rate: Arc<RateLimiter>,
 }
 
 impl UploadWorker {
@@ -132,34 +138,56 @@ impl UploadWorker {
             hash: &hash,
         };
         let account = &record.account;
-        let plan = match &self.checkpoint {
-            Some(checkpoint) => UploadPlan::Parts {
+        let plan = if let Some(checkpoint) = &self.checkpoint {
+            UploadPlan::Parts {
                 part_bytes: checkpoint.part_bytes,
-            },
-            None => {
-                let plan = self
-                    .fence
-                    .call(
-                        "transfer.upload.probe",
-                        remote.probe_instant(account, &write),
-                    )
-                    .await?;
-                if record.needs_reprobe {
-                    match self
-                        .fence
+            }
+        } else if let Some(mp_cp) = &self.multipart_checkpoint
+            && remote.supports_parallel_parts()
+        {
+            match self
+                .fence
+                .call(
+                    "transfer.upload.probe",
+                    remote.resume_multipart(account, &write, mp_cp),
+                )
+                .await
+            {
+                Ok(plan) => plan,
+                Err(DomainError::CheckpointRejected) => {
+                    self.multipart_checkpoint = None;
+                    self.fence
                         .call(
-                            UPLOAD_RESULT_OPERATION,
-                            remote.get_upload_result(account, &record.operation),
+                            "transfer.upload.probe",
+                            remote.probe_instant(account, &write),
                         )
                         .await?
-                    {
-                        UploadResult::Confirmed(receipt) => return validate_receipt(receipt),
-                        UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
-                        UploadResult::Failed { .. } | UploadResult::Absent => {}
-                    }
                 }
-                plan
+                Err(error) => return Err(error),
             }
+        } else {
+            let plan = self
+                .fence
+                .call(
+                    "transfer.upload.probe",
+                    remote.probe_instant(account, &write),
+                )
+                .await?;
+            if record.needs_reprobe {
+                match self
+                    .fence
+                    .call(
+                        UPLOAD_RESULT_OPERATION,
+                        remote.get_upload_result(account, &record.operation),
+                    )
+                    .await?
+                {
+                    UploadResult::Confirmed(receipt) => return validate_receipt(receipt),
+                    UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
+                    UploadResult::Failed { .. } | UploadResult::Absent => {}
+                }
+            }
+            plan
         };
         self.check_stop()?;
         match plan {
@@ -181,6 +209,7 @@ impl UploadWorker {
                 if len > 8 * 1024 * 1024 {
                     return Err(DomainError::DriveInvalidResponse);
                 }
+                self.acquire_rate(len as u64).await?;
                 let bytes = self.read_checked(0, len).await?;
                 self.fence
                     .capability
@@ -195,8 +224,11 @@ impl UploadWorker {
                 )
             }
             UploadPlan::Parts { part_bytes } => {
-                if part_bytes == 0 || part_bytes > 8 * 1024 * 1024 || write.size == 0 {
+                if part_bytes == 0 || part_bytes as u64 > OSS_PART_MAX_BYTES || write.size == 0 {
                     return Err(DomainError::DriveInvalidResponse);
+                }
+                if remote.supports_parallel_parts() {
+                    return self.run_parallel_multipart(&write, part_bytes).await;
                 }
                 let mut offset = self
                     .checkpoint
@@ -204,6 +236,7 @@ impl UploadWorker {
                     .map_or(0, |value| value.next_offset);
                 while offset < write.size {
                     let len = (write.size - offset).min(part_bytes as u64) as usize;
+                    self.acquire_rate(len as u64).await?;
                     let bytes = self.read_checked(offset, len).await?;
                     let end = offset + len as u64;
                     if end == write.size {
@@ -211,11 +244,14 @@ impl UploadWorker {
                             .capability
                             .require_enabled("transfer.upload.complete")?;
                     }
+                    let part_number = u32::try_from(offset / (part_bytes as u64) + 1)
+                        .map_err(|_| DomainError::UploadLimitExceeded)?;
                     let part = UploadPart {
                         offset,
-                        bytes,
+                        bytes: Bytes::from(bytes),
                         last: end == write.size,
                         session: self.checkpoint.as_ref().map(|item| item.session.as_str()),
+                        part_number: Some(part_number),
                     };
                     let (session, next_offset, receipt) = self
                         .fence

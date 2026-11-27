@@ -25,7 +25,10 @@ use crate::{
         power::PowerSignal,
         rate::RateLimiter,
         scheduler::Scheduler,
-        state::{MAX_ACTIVE_DOWNLOADS, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, valid_key},
+        state::{
+            MAX_ACTIVE_DOWNLOADS, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, MAX_GLOBAL_UPLOAD_CONNECTIONS,
+            MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES, valid_key,
+        },
         store_call::NullStore,
         upload::UploadAssembly,
         views::{
@@ -127,6 +130,12 @@ impl TransferService {
             workers: Arc::clone(&workers),
             reports: report_tx,
             connections: Arc::new(tokio::sync::Semaphore::new(MAX_GLOBAL_DOWNLOAD_CONNECTIONS)),
+            upload_connections: Arc::new(tokio::sync::Semaphore::new(
+                MAX_GLOBAL_UPLOAD_CONNECTIONS,
+            )),
+            upload_byte_budget: Arc::new(tokio::sync::Semaphore::new(
+                MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES,
+            )),
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
             power: power.clone(),

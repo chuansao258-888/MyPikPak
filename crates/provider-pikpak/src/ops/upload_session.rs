@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
 
 use mypikpak_core::transfers::ports::{UploadPlan, UploadWrite};
@@ -50,9 +50,10 @@ pub(crate) struct UploadSession {
     pub instant_receipt: Option<UploadReceipt>,
     pub credentials: Option<ObjectCredentials>,
     pub task_id: Option<String>,
+    pub remote_file_id: Option<String>,
     pub upload_id: Option<String>,
     pub next_offset: u64,
-    pub parts: Vec<ObjectPart>,
+    pub parts: BTreeMap<u32, ObjectPart>,
     /// The most recent completed segment: replaying exactly this offset
     /// and length returns this recorded result (PV-24).
     pub last_segment: Option<(u64, u64, Option<UploadReceipt>)>,
@@ -66,15 +67,21 @@ pub(crate) struct UploadSession {
 }
 
 impl UploadSession {
-    pub fn resumable(plan: UploadPlan, credentials: ObjectCredentials, task_id: String) -> Self {
+    pub fn resumable(
+        plan: UploadPlan,
+        credentials: ObjectCredentials,
+        task_id: String,
+        remote_file_id: Option<String>,
+    ) -> Self {
         Self {
             plan,
             instant_receipt: None,
             credentials: Some(credentials),
             task_id: Some(task_id),
+            remote_file_id,
             upload_id: None,
             next_offset: 0,
-            parts: Vec::new(),
+            parts: BTreeMap::new(),
             last_segment: None,
             complete_sent: false,
             put_attempted: false,
@@ -88,9 +95,10 @@ impl UploadSession {
             instant_receipt: Some(receipt),
             credentials: None,
             task_id: None,
+            remote_file_id: None,
             upload_id: None,
             next_offset: 0,
-            parts: Vec::new(),
+            parts: BTreeMap::new(),
             last_segment: None,
             complete_sent: false,
             put_attempted: false,
@@ -235,8 +243,27 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
 }
 
 /// TRN-10 request body (WEB_OBSERVED shape; no account text beyond the
-/// picker-supplied name and hash).
-pub(crate) fn probe_request(parent_id: &str, write: &UploadWrite<'_>) -> ApiRequest {
+/// picker-supplied name and hash). When resuming an existing remote file,
+/// `remote_file_id` is sent as `id` so PikPak refreshes STS credentials
+/// without creating a duplicate file.
+pub(crate) fn probe_request(
+    parent_id: &str,
+    write: &UploadWrite<'_>,
+    remote_file_id: Option<&str>,
+) -> ApiRequest {
+    let mut body = serde_json::json!({
+        "kind": "drive#file",
+        "name": write.target.name,
+        "size": write.size,
+        "hash": write.hash,
+        "parent_id": parent_id,
+        "upload_type": "UPLOAD_TYPE_RESUMABLE",
+        "folder_type": "NORMAL",
+        "resumable": { "provider": "PROVIDER_ALIYUN" },
+    });
+    if let Some(id) = remote_file_id.filter(|id| !id.is_empty()) {
+        body["id"] = serde_json::Value::String(id.to_owned());
+    }
     ApiRequest {
         method: "POST".to_owned(),
         host: ApiHost::Drive,
@@ -244,16 +271,7 @@ pub(crate) fn probe_request(parent_id: &str, write: &UploadWrite<'_>) -> ApiRequ
         segments: vec![],
         query: vec![],
         headers: vec![],
-        body: Some(serde_json::json!({
-            "kind": "drive#file",
-            "name": write.target.name,
-            "size": write.size,
-            "hash": write.hash,
-            "parent_id": parent_id,
-            "upload_type": "UPLOAD_TYPE_RESUMABLE",
-            "folder_type": "NORMAL",
-            "resumable": { "provider": "PROVIDER_ALIYUN" },
-        })),
+        body: Some(body),
     }
 }
 

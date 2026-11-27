@@ -20,6 +20,9 @@ impl super::core::Engine {
         let stale = self.session_stale();
         let (id, attempt) = match &report {
             WorkerReport::UploadCheckpoint { id, attempt, .. }
+            | WorkerReport::UploadMultipartSession { id, attempt, .. }
+            | WorkerReport::UploadMultipartPartDone { id, attempt, .. }
+            | WorkerReport::UploadMultipartClear { id, attempt, .. }
             | WorkerReport::UploadSettled { id, attempt, .. }
             | WorkerReport::Progress { id, attempt, .. }
             | WorkerReport::SegmentsInitialized { id, attempt, .. }
@@ -62,6 +65,40 @@ impl super::core::Engine {
                     self.fail_runtime(&id, error).await;
                     self.pump().await;
                 }
+            }
+            WorkerReport::UploadMultipartSession {
+                upload_id,
+                remote_file_id,
+                part_bytes,
+                reply,
+                ..
+            } => {
+                let result = self
+                    .save_upload_multipart_session(&id, upload_id, remote_file_id, part_bytes)
+                    .await;
+                let _ = reply.send(result.is_ok());
+                if let Err(error) = result {
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                }
+            }
+            WorkerReport::UploadMultipartPartDone {
+                part_number,
+                etag,
+                total_transferred_bytes,
+                ..
+            } => {
+                if let Err(error) = self
+                    .record_upload_multipart_part(&id, part_number, etag, total_transferred_bytes)
+                    .await
+                {
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                }
+            }
+            WorkerReport::UploadMultipartClear { reply, .. } => {
+                let result = self.clear_upload_multipart_checkpoint(&id).await;
+                let _ = reply.send(result.is_ok());
             }
             WorkerReport::UploadSettled { status, .. } => self.settle_upload(&id, status).await,
             WorkerReport::Progress { bytes, .. } => self.report_progress(id, bytes, now).await,

@@ -225,9 +225,10 @@ async fn run_multipart<T: ApiTransport>(
         };
         let part = UploadPart {
             offset,
-            bytes: chunk.to_vec(),
+            bytes: chunk.to_vec().into(),
             session: session.as_deref(),
             last,
+            part_number: None,
         };
         match run_bounded(timeout, upload.upload_part(scope, &write, part)).await {
             Ok(Ok((handle, next_offset, maybe_receipt))) => {

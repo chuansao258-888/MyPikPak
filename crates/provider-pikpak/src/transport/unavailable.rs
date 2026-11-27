@@ -10,7 +10,7 @@ impl ObjectStorage for UnavailableObjectStorage {
     fn put<'a>(
         &'a self,
         _credentials: &'a ObjectCredentials,
-        _body: Vec<u8>,
+        _body: bytes::Bytes,
     ) -> ObjectFuture<'a, ()> {
         Box::pin(async { Err(ObjectError::NoResponse) })
     }
@@ -22,7 +22,7 @@ impl ObjectStorage for UnavailableObjectStorage {
         _credentials: &'a ObjectCredentials,
         _upload_id: &'a str,
         _part_number: u32,
-        _body: Vec<u8>,
+        _body: bytes::Bytes,
     ) -> ObjectFuture<'a, String> {
         Box::pin(async { Err(ObjectError::NoResponse) })
     }

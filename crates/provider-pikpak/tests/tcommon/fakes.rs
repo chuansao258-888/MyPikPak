@@ -261,7 +261,7 @@ impl ObjectStorage for ObjectFake {
     fn put<'a>(
         &'a self,
         credentials: &'a ObjectCredentials,
-        body: Vec<u8>,
+        body: bytes::Bytes,
     ) -> ObjectFuture<'a, ()> {
         let len = body.len();
         self.0.events.lock().unwrap().push(ObjectEvent::Put {
@@ -287,7 +287,7 @@ impl ObjectStorage for ObjectFake {
         _credentials: &'a ObjectCredentials,
         upload_id: &'a str,
         part_number: u32,
-        body: Vec<u8>,
+        body: bytes::Bytes,
     ) -> ObjectFuture<'a, String> {
         let len = body.len();
         self.0.events.lock().unwrap().push(ObjectEvent::Part {

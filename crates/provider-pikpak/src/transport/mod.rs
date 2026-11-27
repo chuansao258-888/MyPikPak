@@ -4,6 +4,8 @@ pub mod oss;
 pub mod oss_http;
 pub mod unavailable;
 
+pub use bytes::Bytes;
+
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use serde_json::Value;
@@ -218,6 +220,8 @@ impl std::fmt::Debug for ObjectCredentials {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectError {
     Status(u16),
+    InvalidPartOrder,
+    NoSuchUpload,
     NoResponse,
 }
 
@@ -234,15 +238,18 @@ pub type ObjectFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, ObjectError
 /// implementation; the adapter only sequences `put`/`initiate`/`put_part`
 /// /`complete`/`abort` against the injected credentials.
 pub trait ObjectStorage: Send + Sync {
-    fn put<'a>(&'a self, credentials: &'a ObjectCredentials, body: Vec<u8>)
-    -> ObjectFuture<'a, ()>;
+    fn put<'a>(
+        &'a self,
+        credentials: &'a ObjectCredentials,
+        body: bytes::Bytes,
+    ) -> ObjectFuture<'a, ()>;
     fn initiate<'a>(&'a self, credentials: &'a ObjectCredentials) -> ObjectFuture<'a, String>;
     fn put_part<'a>(
         &'a self,
         credentials: &'a ObjectCredentials,
         upload_id: &'a str,
         part_number: u32,
-        body: Vec<u8>,
+        body: bytes::Bytes,
     ) -> ObjectFuture<'a, String>;
     fn complete<'a>(
         &'a self,

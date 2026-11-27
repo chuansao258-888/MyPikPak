@@ -18,7 +18,7 @@ fn migration_0005_applies_on_a_populated_0004_database_idempotently() {
     db.execute("INSERT INTO transfer_requests VALUES ('a','r','d',1)", [])
         .unwrap();
     for _ in 0..2 {
-        migrations::apply(&mut db, MIGRATIONS).unwrap();
+        migrations::apply(&mut db, &MIGRATIONS[..5]).unwrap();
     }
     assert_eq!(
         db.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r

@@ -147,9 +147,10 @@ async fn secrets_never_in_debug_errors_or_checkpoints() {
         &write,
         UploadPart {
             offset: 0,
-            bytes: bytes(4 * 1024 * 1024),
+            bytes: bytes(4 * 1024 * 1024).into(),
             session: None,
             last: false,
+            part_number: None,
         },
     ))
     .await

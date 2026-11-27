@@ -16,6 +16,7 @@ pub enum ProbeWire {
     Resumable {
         credentials: ObjectCredentials,
         task_id: String,
+        remote_file_id: Option<String>,
     },
 }
 
@@ -76,8 +77,10 @@ pub fn parse_probe(value: &Value) -> Result<ProbeWire, WireDecodeError> {
         .filter(|id| !id.is_empty())
         .ok_or(WireDecodeError::Invalid)?
         .to_owned();
+    let remote_file_id = text(file, "id");
     Ok(ProbeWire::Resumable {
         credentials,
         task_id,
+        remote_file_id,
     })
 }

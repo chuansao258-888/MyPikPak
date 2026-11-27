@@ -1,7 +1,9 @@
 use std::sync::{Arc, Mutex};
 
+use bytes::Bytes;
 use mypikpak_core::transfers::ports::{
-    TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadWrite,
+    MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint, UploadPart,
+    UploadPlan, UploadRemote, UploadResult, UploadWrite,
 };
 use mypikpak_domain::{
     drive::EntryId,
@@ -22,7 +24,7 @@ use crate::wire::{ProbeWire, TaskPhase, decode_task, resumable};
 
 /// PV-30: the transfer engine only knows `OutcomeUnknown` for ambiguous
 /// results; the write-side `MutationUnknown` is converted at this port.
-fn ambiguous(error: DomainError) -> DomainError {
+pub(super) fn ambiguous(error: DomainError) -> DomainError {
     match error {
         DomainError::MutationUnknown => DomainError::OutcomeUnknown,
         other => other,
@@ -31,16 +33,16 @@ fn ambiguous(error: DomainError) -> DomainError {
 
 /// PV-25 status helper: an object-storage 403 means the session's
 /// temporary credentials are no longer accepted.
-fn credentials_expired(error: &ObjectError) -> bool {
+pub(super) fn credentials_expired(error: &ObjectError) -> bool {
     matches!(error, ObjectError::Status(403))
 }
 
 pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper = TokioSleeper> {
-    client: Client<T, S>,
-    object: Arc<O>,
-    sessions: Arc<Mutex<SessionStore>>,
-    paths: Arc<FolderPaths>,
-    probe_locks: upload_session::OperationLocks,
+    pub(super) client: Client<T, S>,
+    pub(super) object: Arc<O>,
+    pub(super) sessions: Arc<Mutex<SessionStore>>,
+    pub(super) paths: Arc<FolderPaths>,
+    pub(super) probe_locks: upload_session::OperationLocks,
     handle_source: HandleSource,
 }
 
@@ -75,7 +77,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         self.paths.len()
     }
 
-    fn session_key(account: &AccountScope, operation: &OperationId) -> SessionKey {
+    pub(super) fn session_key(account: &AccountScope, operation: &OperationId) -> SessionKey {
         (account.clone(), operation.0.clone())
     }
 
@@ -85,7 +87,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         (self.handle_source)().ok_or(DomainError::OutcomeUnknown)
     }
 
-    fn store_session(&self, key: SessionKey, session: UploadSession) -> Result<(), DomainError> {
+    pub(super) fn store_session(
+        &self,
+        key: SessionKey,
+        session: UploadSession,
+    ) -> Result<(), DomainError> {
         let plan = session.plan;
         let handle = self.next_handle()?;
         let mut sessions = self.sessions.lock().unwrap();
@@ -98,9 +104,26 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         Ok(())
     }
 
+    pub(super) fn lookup_session(
+        &self,
+        key: &SessionKey,
+        handle: Option<&str>,
+    ) -> Option<(String, upload_session::Session)> {
+        let sessions = self.sessions.lock().unwrap();
+        match handle {
+            Some(handle) => sessions.handle(handle).and_then(|(owner, session)| {
+                // PV-31: a handle owned by another account+operation is refused.
+                (owner == *key).then(|| (handle.to_owned(), session))
+            }),
+            None => sessions
+                .get(key)
+                .map(|(handle, session, _)| (handle, session)),
+        }
+    }
+
     /// PV-24/PV-25: burn the session (best-effort multipart abort);
     /// core restarts the operation from a fresh probe.
-    async fn burn_session(&self, key: &SessionKey, state: &mut UploadSession) {
+    pub(super) async fn burn_session(&self, key: &SessionKey, state: &mut UploadSession) {
         let aborted = match (state.credentials.take(), state.upload_id.take()) {
             (Some(credentials), Some(upload_id)) => Some((credentials, upload_id)),
             (credentials, _) => {
@@ -157,7 +180,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // cannot prove what the server did (ERR-02): ambiguous.
             let response = self
                 .client
-                .send_write(upload_session::probe_request(&parent_id, request))
+                .send_write(upload_session::probe_request(&parent_id, request, None))
                 .await
                 .map_err(ambiguous)?;
             let probe =
@@ -182,8 +205,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 ProbeWire::Resumable {
                     credentials,
                     task_id,
+                    remote_file_id,
                 } => {
-                    self.store_session(key, UploadSession::resumable(plan, credentials, task_id))?;
+                    self.store_session(
+                        key,
+                        UploadSession::resumable(plan, credentials, task_id, remote_file_id),
+                    )?;
                     drop(probe_guard);
                     Ok(plan)
                 }
@@ -245,7 +272,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             };
             // PV-30: once the PUT is issued its fate is unverifiable.
             state.put_attempted = true;
-            match self.object.put(&credentials, bytes).await {
+            match self.object.put(&credentials, Bytes::from(bytes)).await {
                 // A definite 4xx proves nothing landed: clear the flag
                 // and hand core a retryable error (PV-25/PV-30).
                 Err(ObjectError::Status(400..=499)) => {
@@ -277,7 +304,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         })
     }
 
-    /// PV-24 / TRN-11: ordered multipart upload.
+    /// PV-24 / TRN-11: ordered multipart upload (session lock is never held across OSS I/O).
     fn upload_part<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -286,103 +313,99 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     ) -> TransferFuture<'a, (String, u64, Option<UploadReceipt>)> {
         Box::pin(async move {
             let key = Self::session_key(account, request.operation);
-            let found = {
-                let sessions = self.sessions.lock().unwrap();
-                match part.session {
-                    Some(handle) => sessions.handle(handle).and_then(|(owner, session)| {
-                        // PV-31: a handle owned by another
-                        // account+operation is refused; the foreign
-                        // session stays untouched.
-                        (owner == key).then(|| (handle.to_owned(), session))
-                    }),
-                    None => sessions
-                        .get(&key)
-                        .map(|(handle, session, _)| (handle, session)),
-                }
-            };
-            let Some((handle, session)) = found else {
+            let Some((handle, session)) = self.lookup_session(&key, part.session) else {
                 // PV-24: an unknown handle (restart or burned session)
                 // makes the checkpoint unusable; core starts fresh.
                 return Err(DomainError::CheckpointRejected);
             };
-            let mut state = session.lock().await;
-            if matches!(state.plan, UploadPlan::InstantHit) {
-                return Err(DomainError::InvalidInput);
-            }
             let end = part
                 .offset
                 .checked_add(part.bytes.len() as u64)
                 .ok_or(DomainError::InvalidInput)?;
-            // PV-24: replaying the last completed segment returns the
-            // recorded result without touching object storage.
-            if let Some((done_start, done_end, receipt)) = &state.last_segment
-                && *done_start == part.offset
-                && *done_end == end
-            {
-                return Ok((handle, end, receipt.clone()));
-            }
-            if part.offset != state.next_offset {
-                self.burn_session(&key, &mut state).await;
-                return Err(DomainError::CheckpointRejected);
-            }
-            if part.bytes.is_empty() || end > request.size || part.last != (end == request.size) {
-                return Err(DomainError::InvalidInput);
-            }
-            let Some(credentials) = state.credentials.clone() else {
-                return Err(DomainError::InvalidInput);
+            let (credentials, task_id, existing_upload_id, part_number) = {
+                let mut state = session.lock().await;
+                if matches!(state.plan, UploadPlan::InstantHit) {
+                    return Err(DomainError::InvalidInput);
+                }
+                // PV-24: replaying the last completed segment returns the
+                // recorded result without touching object storage.
+                if let Some((done_start, done_end, receipt)) = &state.last_segment
+                    && *done_start == part.offset
+                    && *done_end == end
+                {
+                    return Ok((handle, end, receipt.clone()));
+                }
+                if part.offset != state.next_offset {
+                    self.burn_session(&key, &mut state).await;
+                    return Err(DomainError::CheckpointRejected);
+                }
+                if part.bytes.is_empty() || end > request.size || part.last != (end == request.size)
+                {
+                    return Err(DomainError::InvalidInput);
+                }
+                let Some(credentials) = state.credentials.clone() else {
+                    return Err(DomainError::InvalidInput);
+                };
+                let Some(task_id) = state.task_id.clone() else {
+                    return Err(DomainError::InvalidInput);
+                };
+                if state.parts.len() as u64 >= UPLOAD_PARTS_MAX {
+                    return Err(DomainError::UploadLimitExceeded);
+                }
+                let completed: u32 = state
+                    .parts
+                    .len()
+                    .try_into()
+                    .map_err(|_| DomainError::UploadLimitExceeded)?;
+                let part_number = part.part_number.unwrap_or(completed + 1);
+                (credentials, task_id, state.upload_id.clone(), part_number)
             };
-            let Some(task_id) = state.task_id.clone() else {
-                return Err(DomainError::InvalidInput);
-            };
-            if state.upload_id.is_none() {
-                match self.object.initiate(&credentials).await {
-                    Ok(upload_id) => state.upload_id = Some(upload_id),
+            let upload_id = match existing_upload_id {
+                Some(id) => id,
+                None => match self.object.initiate(&credentials).await {
+                    Ok(upload_id) => {
+                        let mut state = session.lock().await;
+                        state.upload_id.get_or_insert(upload_id).clone()
+                    }
                     Err(error) if credentials_expired(&error) => {
+                        let mut state = session.lock().await;
                         self.burn_session(&key, &mut state).await;
                         return Err(DomainError::CheckpointRejected);
                     }
-                    // PV-25: `initiate` never committed anything, so its
-                    // failure is definite and core may retry.
                     Err(_) => return Err(DomainError::NetworkFailed),
-                }
-            }
-            let Some(upload_id) = state.upload_id.clone() else {
-                return Err(DomainError::InvalidInput);
+                },
             };
-            if state.parts.len() as u64 >= UPLOAD_PARTS_MAX {
-                return Err(DomainError::UploadLimitExceeded);
-            }
-            let completed: u32 = state
-                .parts
-                .len()
-                .try_into()
-                .map_err(|_| DomainError::UploadLimitExceeded)?;
-            let part_number = completed + 1;
             let etag = match self
                 .object
                 .put_part(&credentials, &upload_id, part_number, part.bytes)
                 .await
             {
                 Ok(etag) => etag,
-                Err(error) if credentials_expired(&error) => {
-                    // PV-24: expired temporary credentials burn the
-                    // session; core restarts from a fresh probe.
+                Err(error)
+                    if credentials_expired(&error)
+                        || matches!(error, ObjectError::NoSuchUpload) =>
+                {
+                    let mut state = session.lock().await;
                     self.burn_session(&key, &mut state).await;
                     return Err(DomainError::CheckpointRejected);
                 }
-                // Other part failures are retryable at the same offset.
                 Err(_) => return Err(DomainError::NetworkFailed),
             };
-            state.parts.push(ObjectPart { part_number, etag });
-            state.next_offset = end;
-            state.last_segment = Some((part.offset, end, None));
-            if !part.last {
-                return Ok((handle, end, None));
-            }
-            // PV-25/PV-26: from the moment `complete` is sent, every
-            // failure is the ambiguous outcome.
-            state.complete_sent = true;
-            let parts = state.parts.clone();
+            let parts = {
+                let mut state = session.lock().await;
+                state
+                    .parts
+                    .insert(part_number, ObjectPart { part_number, etag });
+                state.next_offset = end;
+                state.last_segment = Some((part.offset, end, None));
+                if !part.last {
+                    return Ok((handle, end, None));
+                }
+                // PV-25/PV-26: from the moment `complete` is sent, every
+                // failure is the ambiguous outcome.
+                state.complete_sent = true;
+                state.parts.values().cloned().collect::<Vec<_>>()
+            };
             self.object
                 .complete(&credentials, &upload_id, parts)
                 .await
@@ -394,16 +417,66 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     else {
                         return Err(DomainError::OutcomeUnknown);
                     };
+                    let mut state = session.lock().await;
                     state.receipt = Some(receipt.clone());
                     state.last_segment = Some((part.offset, end, Some(receipt.clone())));
-                    // PV-31: credentials and uploadId do not
-                    // outlive the receipt.
                     state.forget_credentials();
                     Ok((handle, end, Some(receipt)))
                 }
                 PollAnswer::Failed | PollAnswer::TimedOut => Err(DomainError::OutcomeUnknown),
             }
         })
+    }
+
+    fn supports_parallel_parts(&self) -> bool {
+        true
+    }
+
+    fn resume_multipart<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        checkpoint: &'a UploadMultipartCheckpoint,
+    ) -> TransferFuture<'a, UploadPlan> {
+        Box::pin(self.resume_multipart_op(account, request, checkpoint))
+    }
+
+    fn init_multipart<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, MultipartSessionInfo> {
+        Box::pin(self.init_multipart_op(account, request))
+    }
+
+    fn put_multipart_part<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        session_handle: &'a str,
+        part_number: u32,
+        bytes: Bytes,
+    ) -> TransferFuture<'a, MultipartDonePart> {
+        Box::pin(self.put_multipart_part_op(account, request, session_handle, part_number, bytes))
+    }
+
+    fn complete_multipart<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        session_handle: &'a str,
+        parts: &'a [MultipartDonePart],
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(self.complete_multipart_op(account, request, session_handle, parts))
+    }
+
+    fn abort_multipart<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+        session_handle: &'a str,
+    ) -> TransferFuture<'a, ()> {
+        Box::pin(self.abort_multipart_op(account, request, session_handle))
     }
 
     /// PV-26: reconcile answer for one upload operation.

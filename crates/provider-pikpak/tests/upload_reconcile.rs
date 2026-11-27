@@ -102,9 +102,10 @@ async fn result_after_complete_polls_once() {
                 &write,
                 UploadPart {
                     offset,
-                    bytes: tcommon::harness::bytes(len),
+                    bytes: tcommon::harness::bytes(len).into(),
                     session,
                     last,
+                    part_number: None,
                 },
             ))
             .await;

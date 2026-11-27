@@ -244,7 +244,7 @@ impl ObjectStorage for CountingObjects {
     fn put<'a>(
         &'a self,
         _credentials: &'a ObjectCredentials,
-        _body: Vec<u8>,
+        _body: mypikpak_provider_pikpak::transport::Bytes,
     ) -> ObjectFuture<'a, ()> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Err(ObjectError::NoResponse) })
@@ -260,7 +260,7 @@ impl ObjectStorage for CountingObjects {
         _credentials: &'a ObjectCredentials,
         _upload_id: &'a str,
         _part_number: u32,
-        _body: Vec<u8>,
+        _body: mypikpak_provider_pikpak::transport::Bytes,
     ) -> ObjectFuture<'a, String> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Err(ObjectError::NoResponse) })

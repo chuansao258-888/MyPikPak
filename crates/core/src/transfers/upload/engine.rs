@@ -157,6 +157,13 @@ impl Engine {
             self.fail_runtime(id, error).await;
             return;
         }
+        let multipart_checkpoint = store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.load_upload_multipart_checkpoint(&id)
+        })
+        .await
+        .ok()
+        .flatten();
         let (tx, stop) = mpsc::channel(1);
         let runtime = self.tasks.get_mut(id).unwrap();
         runtime.attempt = attempt;
@@ -173,6 +180,10 @@ impl Engine {
             reports: self.reports.clone(),
             stop,
             checkpoint,
+            multipart_checkpoint,
+            upload_connections: std::sync::Arc::clone(&self.upload_connections),
+            upload_byte_budget: std::sync::Arc::clone(&self.upload_byte_budget),
+            rate: std::sync::Arc::clone(&self.rate),
         };
         let handle = tokio::spawn(worker.run());
         self.workers.lock().unwrap().insert(attempt, handle);
@@ -230,6 +241,11 @@ impl Engine {
         let runtime = self.tasks.get_mut(id).unwrap();
         if reset_checkpoint {
             runtime.upload_checkpoint = None;
+            let _ = store_call(&self.store, {
+                let id = id.clone();
+                move |store| store.clear_upload_multipart_checkpoint(&id)
+            })
+            .await;
         }
         if state == Pausing {
             runtime.cancel_pending = action == Cancel;
@@ -343,6 +359,17 @@ impl Engine {
             self.pump().await;
             return;
         }
+        let clear_multipart = matches!(
+            self.tasks[id].task.state,
+            TransferState::Completed | TransferState::Removed
+        );
+        if clear_multipart {
+            let _ = store_call(&self.store, {
+                let id = id.clone();
+                move |store| store.clear_upload_multipart_checkpoint(&id)
+            })
+            .await;
+        }
         let runtime = self.tasks.get_mut(id).unwrap();
         runtime.attempt = 0;
         runtime.stop = None;
@@ -356,5 +383,89 @@ impl Engine {
         self.emit(update);
         self.scheduler.release_slot();
         self.pump().await;
+    }
+
+    pub(in crate::transfers) async fn save_upload_multipart_session(
+        &mut self,
+        id: &TransferId,
+        upload_id: String,
+        remote_file_id: String,
+        part_bytes: usize,
+    ) -> Result<(), DomainError> {
+        store_call(&self.store, {
+            let id = id.clone();
+            move |store| {
+                store.save_upload_multipart_session(&id, &upload_id, &remote_file_id, part_bytes)
+            }
+        })
+        .await
+    }
+
+    pub(in crate::transfers) async fn record_upload_multipart_part(
+        &mut self,
+        id: &TransferId,
+        part_number: u32,
+        etag: String,
+        total_transferred_bytes: u64,
+    ) -> Result<(), DomainError> {
+        let total_transferred = {
+            let runtime = self.tasks.get(id).ok_or(DomainError::TransferNotFound)?;
+            let max_bytes = runtime.task.total_bytes.unwrap_or(u64::MAX);
+            runtime
+                .task
+                .transferred_bytes
+                .max(total_transferred_bytes)
+                .min(max_bytes)
+        };
+        store_call(&self.store, {
+            let id = id.clone();
+            move |store| {
+                store.record_upload_multipart_part(&id, part_number, &etag, total_transferred)
+            }
+        })
+        .await?;
+        let runtime = self
+            .tasks
+            .get_mut(id)
+            .ok_or(DomainError::TransferNotFound)?;
+        runtime.task.transferred_bytes = total_transferred;
+        if let Some(upload) = runtime.upload.as_mut() {
+            upload.bytes = total_transferred;
+            upload.needs_reprobe = false;
+        }
+        let now = self.clock.now_ms();
+        let (from, bytes) = runtime.speed_window;
+        if now.saturating_sub(from) >= 1000 {
+            runtime.speed = Some(
+                runtime
+                    .task
+                    .transferred_bytes
+                    .saturating_sub(bytes)
+                    .saturating_mul(1000)
+                    / (now - from),
+            );
+            runtime.speed_window = (now, runtime.task.transferred_bytes);
+        }
+        if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
+            runtime.last_tick_ms = now;
+            let view = runtime.view();
+            self.emit(TransferUpdate::Task(view));
+        }
+        Ok(())
+    }
+
+    pub(in crate::transfers) async fn clear_upload_multipart_checkpoint(
+        &mut self,
+        id: &TransferId,
+    ) -> Result<(), DomainError> {
+        store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.clear_upload_multipart_checkpoint(&id)
+        })
+        .await?;
+        if let Some(runtime) = self.tasks.get_mut(id) {
+            runtime.upload_checkpoint = None;
+        }
+        Ok(())
     }
 }

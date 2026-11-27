@@ -28,6 +28,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: include_str!("../migrations/0005_play_history.sql"),
     },
+    Migration {
+        version: 7,
+        sql: include_str!("../migrations/0007_upload_multipart_checkpoints.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {

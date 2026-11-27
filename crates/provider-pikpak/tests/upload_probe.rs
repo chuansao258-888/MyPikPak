@@ -145,18 +145,18 @@ async fn probe_request_shape() {
 
 #[tokio::test]
 async fn plan_sizes() {
-    // TRN-11 (resolve-to-official): <= 5 MiB whole; parts use the OSS policy
-    // (1 MiB, growing to ceil(size / 10000) only past the ~10.49 GB ten-thousand-
-    // part ceiling). No size is refused up front (the server owns the per-file cap).
+    // P7 / PERF-F04: <= 5 MiB whole; parts use max(8 MiB, ceil(size / 10000))
+    // rounded up to 1 MiB.
     use mypikpak_core::transfers::ports::UploadPlan;
     let cases: Vec<(u64, Option<u64>)> = vec![
         (0, None),
         (WHOLE, None),
-        (WHOLE + 1, Some(MIB)),
-        (40 * MIB, Some(MIB)),
-        (10_000 * MIB, Some(MIB)),
-        (10_001 * MIB, Some(1_048_681)),
-        (60 * MIB * 1024, Some(6_442_451)),
+        (WHOLE + 1, Some(8 * MIB)),
+        (40 * MIB, Some(8 * MIB)),
+        (10_000 * MIB, Some(8 * MIB)),
+        (80_000 * MIB, Some(8 * MIB)),
+        (80_001 * MIB, Some(9 * MIB)),
+        (100 * 1024 * MIB, Some(11 * MIB)),
     ];
     for (size, expected) in cases {
         let h = harness(vec![probe_resumable_body("task-1")]);

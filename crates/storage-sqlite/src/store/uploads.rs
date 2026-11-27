@@ -1,7 +1,9 @@
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
 
 use mypikpak_core::ledger::{IssueOutcome, OperationKind, Submission, SubmissionStatus};
-use mypikpak_core::transfers::ports::{InsertOutcome, StorageError};
+use mypikpak_core::transfers::ports::{
+    InsertOutcome, MultipartDonePart, StorageError, UploadMultipartCheckpoint,
+};
 use mypikpak_domain::{
     drive::EntryId,
     transfers::{
@@ -204,6 +206,155 @@ impl SqliteTransferStore {
                     state_str(previous), signed(attempt)?, record.operation.0])
                 .map_err(|_| StorageError::Failed)?)?;
             tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
+    pub(super) fn read_upload_multipart_checkpoint(
+        &self,
+        id: &TransferId,
+    ) -> Result<Option<UploadMultipartCheckpoint>, StorageError> {
+        let transfer_id = id.0.clone();
+        self.call(move |conn| {
+            let row = conn
+                .query_row(
+                    "SELECT upload_id, remote_file_id, part_bytes
+                     FROM upload_multipart_checkpoints WHERE transfer_id = ?1",
+                    [&transfer_id],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            unsigned(row, 2)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|_| StorageError::Failed)?;
+            let Some((upload_id, remote_file_id, part_bytes)) = row else {
+                return Ok(None);
+            };
+            let part_bytes = usize::try_from(part_bytes).map_err(|_| StorageError::Failed)?;
+            let mut stmt = conn
+                .prepare(
+                    "SELECT part_number, etag FROM upload_multipart_done_parts
+                     WHERE transfer_id = ?1 ORDER BY part_number ASC",
+                )
+                .map_err(|_| StorageError::Failed)?;
+            let done_parts = stmt
+                .query_map([&transfer_id], |row| {
+                    Ok(MultipartDonePart {
+                        part_number: row.get(0)?,
+                        etag: row.get(1)?,
+                    })
+                })
+                .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+                .map_err(|_| StorageError::Failed)?;
+            Ok(Some(UploadMultipartCheckpoint {
+                transfer_id: TransferId(transfer_id),
+                upload_id,
+                remote_file_id,
+                part_bytes,
+                done_parts,
+            }))
+        })
+    }
+
+    pub(super) fn write_upload_multipart_session(
+        &self,
+        id: &TransferId,
+        upload_id: &str,
+        remote_file_id: &str,
+        part_bytes: usize,
+    ) -> Result<(), StorageError> {
+        let transfer_id = id.0.clone();
+        let upload_id = upload_id.to_owned();
+        let remote_file_id = remote_file_id.to_owned();
+        let part_bytes = signed(part_bytes as u64)?;
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            let updated_at = signed(now_ms())?;
+            let existing: Option<String> = tx
+                .query_row(
+                    "SELECT upload_id FROM upload_multipart_checkpoints WHERE transfer_id = ?1",
+                    [&transfer_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| StorageError::Failed)?;
+            if existing.as_deref() != Some(upload_id.as_str()) {
+                tx.execute(
+                    "DELETE FROM upload_multipart_done_parts WHERE transfer_id = ?1",
+                    [&transfer_id],
+                )
+                .map_err(|_| StorageError::Failed)?;
+            }
+            tx.execute(
+                "INSERT INTO upload_multipart_checkpoints(transfer_id, upload_id, remote_file_id, part_bytes, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(transfer_id) DO UPDATE SET
+                   upload_id = excluded.upload_id,
+                   remote_file_id = excluded.remote_file_id,
+                   part_bytes = excluded.part_bytes,
+                   updated_at = excluded.updated_at",
+                params![transfer_id, upload_id, remote_file_id, part_bytes, updated_at],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
+    pub(super) fn write_upload_multipart_part(
+        &self,
+        id: &TransferId,
+        part_number: u32,
+        etag: &str,
+        total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        let transfer_id = id.0.clone();
+        let etag = etag.to_owned();
+        let total = signed(total_transferred_bytes)?;
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            let updated_at = signed(now_ms())?;
+            tx.execute(
+                "INSERT OR REPLACE INTO upload_multipart_done_parts(transfer_id, part_number, etag)
+                 VALUES (?1, ?2, ?3)",
+                params![transfer_id, part_number, etag],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            tx.execute(
+                "UPDATE upload_multipart_checkpoints SET updated_at = ?2 WHERE transfer_id = ?1",
+                params![transfer_id, updated_at],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            tx.execute(
+                "UPDATE upload_tasks
+                 SET transferred_bytes = MIN(total_bytes, MAX(transferred_bytes, ?2)),
+                     updated_at = ?3
+                 WHERE upload_id = ?1",
+                params![transfer_id, total, updated_at],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
+    pub(super) fn delete_upload_multipart_checkpoint(
+        &self,
+        id: &TransferId,
+    ) -> Result<(), StorageError> {
+        let transfer_id = id.0.clone();
+        self.call(move |conn| {
+            conn.execute(
+                "DELETE FROM upload_multipart_checkpoints WHERE transfer_id = ?1",
+                [&transfer_id],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            Ok(())
         })
     }
 }

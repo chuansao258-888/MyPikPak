@@ -129,15 +129,46 @@ fn rfc1123_dates_match_known_instants() {
 }
 
 #[test]
-fn part_size_policy_follows_the_web_client() {
+fn part_size_policy_table_and_over_78_gib_regression() {
     const MIB: u64 = 1 << 20;
-    assert_eq!(oss::oss_part_size(0), MIB);
-    assert_eq!(oss::oss_part_size(5 * MIB), MIB);
-    // Exactly 10 000 parts of 1 MiB stays at 1 MiB.
-    assert_eq!(oss::oss_part_size(10_000 * MIB), MIB);
-    // Past the ceiling the part grows to ceil(size / 10000) (>= 1 MiB).
-    assert_eq!(oss::oss_part_size(10_000 * MIB + 1), MIB + 1);
-    assert_eq!(oss::oss_part_size(10_001 * MIB), 1_048_681);
+    const GIB: u64 = 1 << 30;
+    const TIB: u64 = 1 << 40;
+    // 5 MiB -> 8 MiB floor
+    assert_eq!(oss::oss_part_size(5 * MIB), 8 * MIB);
+    // 1 GiB -> 8 MiB floor
+    assert_eq!(oss::oss_part_size(GIB), 8 * MIB);
+    // >78 GiB regression (80 GiB = 81920 MiB -> ceil(81920/10000) = 9 MiB)
+    assert_eq!(oss::oss_part_size(80 * GIB), 9 * MIB);
+    assert!(oss::oss_part_size(80 * GIB) > 8 * MIB);
+    // 100 GiB -> ceil(102400 MiB / 10000) = 11 MiB
+    assert_eq!(oss::oss_part_size(100 * GIB), 11 * MIB);
+    assert!(100 * GIB <= 10_000 * oss::oss_part_size(100 * GIB));
+    // 1 TiB -> ceil(1048576 MiB / 10000) = 105 MiB
+    assert_eq!(oss::oss_part_size(TIB), 105 * MIB);
+    assert!(TIB <= 10_000 * oss::oss_part_size(TIB));
+}
+
+#[test]
+fn complete_xml_sorts_out_of_order_parts_ascending() {
+    let parts = vec![
+        ObjectPart {
+            part_number: 3,
+            etag: "\"etag-3\"".to_owned(),
+        },
+        ObjectPart {
+            part_number: 1,
+            etag: "\"etag-1\"".to_owned(),
+        },
+        ObjectPart {
+            part_number: 2,
+            etag: "\"etag-2\"".to_owned(),
+        },
+    ];
+    let xml = complete_xml(&parts);
+    let p1 = xml.find("<PartNumber>1</PartNumber>").unwrap();
+    let p2 = xml.find("<PartNumber>2</PartNumber>").unwrap();
+    let p3 = xml.find("<PartNumber>3</PartNumber>").unwrap();
+    assert!(p1 < p2 && p2 < p3);
 }
 
 #[test]
@@ -331,7 +362,7 @@ async fn put_part_sends_the_raw_body_and_returns_the_etag() {
             &credentials(),
             "synthetic-upload-id",
             2,
-            b"synthetic-part-bytes".to_vec(),
+            b"synthetic-part-bytes".to_vec().into(),
         )
         .await
         .expect("etag");
@@ -409,7 +440,7 @@ async fn abort_uses_delete_and_whole_put_uses_bare_put_with_md5() {
         .await
         .expect("abort");
     storage
-        .put(&credentials(), b"synthetic-whole-body".to_vec())
+        .put(&credentials(), b"synthetic-whole-body".to_vec().into())
         .await
         .expect("put");
 
@@ -463,7 +494,10 @@ async fn cname_flags_select_addressing_for_the_endpoint() {
     credentials.object_key = SecretText::new("upload_tmp/safe-key");
     for flag in ["true", "false", ""] {
         credentials.cname = flag.to_owned();
-        storage.put(&credentials, b"x".to_vec()).await.expect("put");
+        storage
+            .put(&credentials, b"x".to_vec().into())
+            .await
+            .expect("put");
     }
     let requests = port.drain();
     assert_eq!(
@@ -502,7 +536,7 @@ async fn missing_probe_cname_parses_to_virtual_host_addressing() {
 
     let port = ScriptedPort::new(vec![ok(200, &[], "")]);
     storage_with(port.clone())
-        .put(&credentials, b"x".to_vec())
+        .put(&credentials, b"x".to_vec().into())
         .await
         .expect("put");
     assert_eq!(
@@ -545,7 +579,7 @@ fn debug_views_redact_every_secret() {
                 SecretText::new(SYNTHETIC_TOKEN),
             ),
         ],
-        body: Some(b"synthetic".to_vec()),
+        body: Some(b"synthetic".to_vec().into()),
     };
     let rendered = format!("{request:?}");
     assert!(rendered.contains("[REDACTED]"));

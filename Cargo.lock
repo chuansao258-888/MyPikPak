@@ -2331,6 +2331,7 @@ dependencies = [
 name = "mypikpak-core"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "encoding_rs",
  "mypikpak-domain",
  "serde_json",

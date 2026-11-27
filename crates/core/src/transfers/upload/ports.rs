@@ -1,11 +1,13 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
+use bytes::Bytes;
 use mypikpak_domain::{
     drive::EntryId,
     error::DomainError,
     session::AccountScope,
     transfers::{
-        OperationId, PrivatePath, SourceFingerprint, SourceGrantId, UploadCandidate, UploadReceipt,
+        OperationId, PrivatePath, SourceFingerprint, SourceGrantId, TransferId, UploadCandidate,
+        UploadReceipt,
     },
 };
 
@@ -77,6 +79,28 @@ pub struct UploadCheckpoint {
     pub session: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultipartDonePart {
+    pub part_number: u32,
+    pub etag: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultipartSessionInfo {
+    pub session: String,
+    pub upload_id: String,
+    pub remote_file_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadMultipartCheckpoint {
+    pub transfer_id: TransferId,
+    pub upload_id: String,
+    pub remote_file_id: String,
+    pub part_bytes: usize,
+    pub done_parts: Vec<MultipartDonePart>,
+}
+
 pub struct UploadWrite<'a> {
     pub operation: &'a OperationId,
     pub target: &'a UploadTarget,
@@ -86,9 +110,10 @@ pub struct UploadWrite<'a> {
 
 pub struct UploadPart<'a> {
     pub offset: u64,
-    pub bytes: Vec<u8>,
+    pub bytes: Bytes,
     pub session: Option<&'a str>,
     pub last: bool,
+    pub part_number: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,6 +155,51 @@ pub trait UploadRemote: Send + Sync {
         account: &'a AccountScope,
         operation: &'a OperationId,
     ) -> TransferFuture<'a, UploadResult>;
+    fn supports_parallel_parts(&self) -> bool {
+        false
+    }
+    fn resume_multipart<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+        _checkpoint: &'a UploadMultipartCheckpoint,
+    ) -> TransferFuture<'a, UploadPlan> {
+        Box::pin(async { Err(DomainError::CheckpointRejected) })
+    }
+    fn init_multipart<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, MultipartSessionInfo> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn put_multipart_part<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+        _session: &'a str,
+        _part_number: u32,
+        _bytes: Bytes,
+    ) -> TransferFuture<'a, MultipartDonePart> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn complete_multipart<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+        _session: &'a str,
+        _parts: &'a [MultipartDonePart],
+    ) -> TransferFuture<'a, UploadReceipt> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    fn abort_multipart<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+        _session: &'a str,
+    ) -> TransferFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 #[derive(Clone)]

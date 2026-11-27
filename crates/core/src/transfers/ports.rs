@@ -83,6 +83,33 @@ pub trait TransferStore: Send + Sync {
     fn load_uploads(&self, _account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
         Ok(Vec::new())
     }
+    fn load_upload_multipart_checkpoint(
+        &self,
+        _id: &TransferId,
+    ) -> Result<Option<UploadMultipartCheckpoint>, StorageError> {
+        Ok(None)
+    }
+    fn save_upload_multipart_session(
+        &self,
+        _id: &TransferId,
+        _upload_id: &str,
+        _remote_file_id: &str,
+        _part_bytes: usize,
+    ) -> Result<(), StorageError> {
+        Ok(())
+    }
+    fn record_upload_multipart_part(
+        &self,
+        _id: &TransferId,
+        _part_number: u32,
+        _etag: &str,
+        _total_transferred_bytes: u64,
+    ) -> Result<(), StorageError> {
+        Ok(())
+    }
+    fn clear_upload_multipart_checkpoint(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Ok(())
+    }
     fn replay_upload(
         &self,
         _account: &str,
@@ -152,8 +179,9 @@ pub trait TransferStore: Send + Sync {
 }
 
 pub use super::upload::{
-    ResolvedUpload, SourceGrants, UploadCheckpoint, UploadPart, UploadPlan, UploadRemote,
-    UploadResult, UploadTarget, UploadWrite,
+    MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, UploadCheckpoint,
+    UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadTarget,
+    UploadWrite,
 };
 
 #[derive(Clone, Debug)]

@@ -201,9 +201,10 @@ pub async fn part(
         &write(&operation, tgt, size),
         UploadPart {
             offset,
-            bytes: bytes(len),
+            bytes: bytes(len).into(),
             session,
             last,
+            part_number: None,
         },
     ))
     .await
