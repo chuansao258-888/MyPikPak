@@ -128,7 +128,11 @@ async fn incomplete_local_detail_fetches_exactly_one_remote_detail_and_backfills
         folder_stats: Some(FolderStats {
             folder_count: 2,
             file_count: 7,
+            total_size_bytes: 1234,
+            partial: false,
         }),
+        add_source: None,
+        source_link: None,
     }));
     let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
     let detail = observed
@@ -218,4 +222,96 @@ async fn indexed_uncovered_folder_returns_local_page_before_slow_remote_reconcil
     );
     let _ = release.send(());
     reconcile.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn complete_local_folder_detail_computes_stats_without_remote_and_file_fetches_source() {
+    let source = Arc::new(ProgrammableSource::default());
+    let mut f1 = make_entry("f1", "a.bin", EntryKind::File, Some("2026-11-28T00:00:00Z"));
+    f1.size_bytes = Some(300);
+    let mut f2 = make_entry("f2", "b.bin", EntryKind::File, Some("2026-11-28T00:00:00Z"));
+    f2.size_bytes = Some(700);
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry(
+                "dir-a",
+                "DirA",
+                EntryKind::Folder,
+                Some("2026-11-28T00:00:00Z"),
+            ),
+            parent_id: None,
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry(
+                "dir-b",
+                "DirB",
+                EntryKind::Folder,
+                Some("2026-11-28T00:00:00Z"),
+            ),
+            parent_id: Some(EntryId("dir-a".into())),
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: f1,
+            parent_id: Some(EntryId("dir-a".into())),
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: f2,
+            parent_id: Some(EntryId("dir-b".into())),
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-stats").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let folder_detail = observed
+        .get_entry(&"acc-stats".into(), &EntryId("dir-a".into()))
+        .await
+        .unwrap();
+    assert_eq!(inner.get_calls.load(Relaxed), 0);
+    assert_eq!(
+        folder_detail.folder_stats,
+        Some(FolderStats {
+            folder_count: 1,
+            file_count: 2,
+            total_size_bytes: 1_000,
+            partial: false,
+        })
+    );
+
+    *inner.get_result.lock().unwrap() = Some(Ok(DriveEntryDetail {
+        entry: make_entry("f1", "a.bin", EntryKind::File, Some("2026-11-28T00:00:00Z")),
+        location_path: Vec::new(),
+        created_at: Some("2026-11-28T00:00:00Z".into()),
+        folder_stats: None,
+        add_source: Some("Share".into()),
+        source_link: Some("https://mypikpak.com/s/test".into()),
+    }));
+    let file_detail = observed
+        .get_entry(&"acc-stats".into(), &EntryId("f1".into()))
+        .await
+        .unwrap();
+    assert_eq!(inner.get_calls.load(Relaxed), 1);
+    assert_eq!(file_detail.add_source.as_deref(), Some("Share"));
+    assert_eq!(
+        file_detail.source_link.as_deref(),
+        Some("https://mypikpak.com/s/test")
+    );
 }

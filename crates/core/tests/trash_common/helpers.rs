@@ -75,5 +75,7 @@ pub fn drive_detail(id: &str, name: &str, parent: Option<&str>) -> DriveEntryDet
             .collect(),
         created_at: None,
         folder_stats: None,
+        add_source: None,
+        source_link: None,
     }
 }

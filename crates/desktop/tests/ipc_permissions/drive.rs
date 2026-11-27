@@ -181,7 +181,12 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
         DriveEntryDto::try_from(entry(MAX + 1)).err(),
         Some(DomainError::DriveInvalidResponse)
     );
-    for (folders, files) in [(MAX, MAX), (MAX + 1, 0), (0, MAX + 1)] {
+    for (folders, files, size) in [
+        (MAX, MAX, MAX),
+        (MAX + 1, 0, 0),
+        (0, MAX + 1, 0),
+        (0, 0, MAX + 1),
+    ] {
         let dto = DriveEntryDetailDto::try_from(DriveEntryDetail {
             entry: entry(0),
             location_path: vec![],
@@ -189,12 +194,16 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
             folder_stats: Some(FolderStats {
                 folder_count: folders,
                 file_count: files,
+                total_size_bytes: size,
+                partial: false,
             }),
+            add_source: None,
+            source_link: None,
         });
         if folders == MAX {
             assert_eq!(
                 serde_json::to_value(dto.unwrap()).unwrap()["folderStats"],
-                json!({"folderCount":MAX,"fileCount":MAX})
+                json!({"folderCount":MAX,"fileCount":MAX,"totalSizeBytes":MAX,"partial":false})
             );
         } else {
             assert_eq!(dto.err(), Some(DomainError::DriveInvalidResponse));

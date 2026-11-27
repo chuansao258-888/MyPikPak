@@ -3,13 +3,16 @@ use std::collections::HashMap;
 use mypikpak_domain::{
     drive::{
         DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryCategory, EntryId, FilterCategory,
+        DrivePage, EntryCategory, EntryId, FilterCategory, FolderStats,
     },
     drive_sort::sort_entries,
     error::DomainError,
     session::AccountScope,
     time::format_rfc3339_utc_ms,
 };
+
+const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;
+const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderPreviewItem {
@@ -241,7 +244,29 @@ impl SearchService {
             location_path: ancestors,
             created_at,
             folder_stats: None,
+            add_source: None,
+            source_link: None,
         }))
+    }
+
+    pub(crate) async fn local_folder_stats(
+        &self,
+        account: &AccountScope,
+        folder_id: &EntryId,
+    ) -> Result<Option<FolderStats>, DomainError> {
+        let store = self.store_ref()?.clone();
+        let account = account.clone();
+        let folder_id = folder_id.0.clone();
+        tokio::task::spawn_blocking(move || {
+            store.folder_stats(
+                &account,
+                &folder_id,
+                DEFAULT_FOLDER_STATS_MAX_ROWS,
+                DEFAULT_FOLDER_STATS_TIMEOUT_MS,
+            )
+        })
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
     }
 
     /// Returns up to 3 media children per folder from the local index only

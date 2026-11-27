@@ -174,13 +174,25 @@ export function parseDriveDetail(raw: unknown): DriveEntryDetail | null {
   let folderStats = null;
   if (raw.folderStats !== null) {
     if (!isRecord(raw.folderStats)) return null;
-    const { folderCount, fileCount } = raw.folderStats;
+    const { folderCount, fileCount, totalSizeBytes, partial } = raw.folderStats;
     if (typeof folderCount !== "number" || typeof fileCount !== "number"
       || !Number.isSafeInteger(folderCount) || !Number.isSafeInteger(fileCount)
       || folderCount < 0 || fileCount < 0) return null;
-    folderStats = { folderCount, fileCount };
+    const resolvedSize = totalSizeBytes === undefined ? 0 : totalSizeBytes;
+    if (typeof resolvedSize !== "number" || !Number.isSafeInteger(resolvedSize) || resolvedSize < 0) return null;
+    if (partial !== undefined && typeof partial !== "boolean") return null;
+    folderStats = { folderCount, fileCount, totalSizeBytes: resolvedSize, partial: Boolean(partial) };
   }
-  return { ...entry, locationPath, createdAt: raw.createdAt, folderStats };
+  if (raw.addSource !== undefined && raw.addSource !== null && typeof raw.addSource !== "string") return null;
+  if (raw.sourceLink !== undefined && raw.sourceLink !== null && typeof raw.sourceLink !== "string") return null;
+  return {
+    ...entry,
+    locationPath,
+    createdAt: raw.createdAt,
+    folderStats,
+    addSource: typeof raw.addSource === "string" ? raw.addSource : null,
+    sourceLink: typeof raw.sourceLink === "string" ? raw.sourceLink : null,
+  };
 }
 
 function categoryRank(category: DriveEntry["category"]): number {

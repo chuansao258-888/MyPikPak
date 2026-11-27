@@ -73,7 +73,7 @@ export function useFilesNavigation({
   }, [navigationDirectionRef, rememberCurrentFolder]);
 
   const [details, setDetails] = useState<{
-    entryId: string; sessionId: string; epoch: number; anchor: HTMLElement; result: DetailResult | null;
+    entryId: string; sessionId: string; epoch: number; anchor: HTMLElement; initialEntry: DriveEntry | null; result: DetailResult | null;
   } | null>(null);
   const [context, setContext] = useState<{
     entry: CollectionEntry; sessionId: string; epoch: number; anchor: HTMLElement; x: number; y: number;
@@ -210,13 +210,14 @@ export function useFilesNavigation({
     if (!port.getEntry) return;
     const request = ++detailRequest.current;
     const epoch = stateRef.current.collectionEpoch;
-    setDetails({ entryId, sessionId, anchor, epoch, result: null });
+    const initialEntry = stateRef.current.items.find((item) => item.id === entryId) ?? null;
+    setDetails({ entryId, sessionId, anchor, epoch, initialEntry, result: null });
     const current = () => mountedRef.current && detailRequest.current === request
       && collectionScope.current.sessionId === sessionId && collectionScope.current.epoch === epoch;
     const fail = (error: unknown) => {
       if (!current()) return;
       const parsed = parseDrivePortError(error);
-      setDetails({ entryId, sessionId, anchor, epoch, result: { error: parsed } });
+      setDetails({ entryId, sessionId, anchor, epoch, initialEntry, result: { error: parsed } });
       if (parsed.code === "session_changed") onSessionChangedRef.current(parsed, sessionId);
     };
     void port.getEntry({ entryId, expectedSessionId: sessionId }).then((output) => {
@@ -226,7 +227,7 @@ export function useFilesNavigation({
         fail({ code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none" });
         return;
       }
-      setDetails({ entryId, sessionId, anchor, epoch, result: { data } });
+      setDetails({ entryId, sessionId, anchor, epoch, initialEntry, result: { data } });
     }, fail);
   }, [collectionScope, drivePortRef, mountedRef, onSessionChangedRef, sessionId, stateRef]);
 

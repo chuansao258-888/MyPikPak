@@ -1,0 +1,163 @@
+/* R58 details dialog (official FileDetailInfo layout): content-sized, scoped to this dialog only. */
+.mp-dialog.mp-dialog--details {
+  width: min(460px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 32px);
+}
+
+.mp-dialog.mp-dialog--details[open] {
+  height: fit-content;
+}
+
+.mp-dialog--details .mp-dialog-surface {
+  min-height: 0;
+  max-height: calc(100vh - 32px);
+}
+
+.mp-dialog--details .mp-dialog-surface .mp-dialog-body {
+  padding: 16px 22px 22px;
+  overflow-y: auto;
+}
+
+.mp-detail-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 0 18px;
+}
+
+.mp-detail-thumb {
+  width: 232px;
+  height: 130px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--glass-surface-subtle, rgba(15, 23, 42, 0.05));
+  border: 1px solid var(--glass-border-subtle, rgba(15, 23, 42, 0.08));
+}
+
+.mp-detail-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mp-detail-folder-art {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.mp-detail-folder-preview {
+  position: absolute;
+  right: 50%;
+  bottom: 18px;
+  transform: translateX(calc(50% + 22px));
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.mp-detail-name {
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.mp-detail-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-ink-secondary);
+}
+
+.mp-detail-content dl.mp-detail-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 24px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 13.5px;
+  align-items: baseline;
+}
+
+.mp-detail-content dt { color: var(--color-ink-secondary); }
+.mp-detail-content dd { margin: 0; overflow-wrap: anywhere; }
+.mp-detail-path { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+
+.mp-detail-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.mp-detail-link:hover,
+.mp-detail-source-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mp-detail-source-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mp-detail-source-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.mp-detail-copy-btn {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-detail-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.mp-detail-local-status {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--color-ink-secondary);
+  text-align: center;
+}
+
+.mp-detail-folder-art > svg,
+.mp-detail-thumb > svg {
+  width: 56px;
+  height: 56px;
+}

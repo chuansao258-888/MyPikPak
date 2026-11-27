@@ -190,6 +190,9 @@ struct FolderStatsDto {
     folder_count: u64,
     #[specta(type = Number)]
     file_count: u64,
+    #[specta(type = Number)]
+    total_size_bytes: u64,
+    partial: bool,
 }
 
 impl TryFrom<FolderStats> for FolderStatsDto {
@@ -199,6 +202,8 @@ impl TryFrom<FolderStats> for FolderStatsDto {
         Ok(Self {
             folder_count: safe_integer(stats.folder_count)?,
             file_count: safe_integer(stats.file_count)?,
+            total_size_bytes: safe_integer(stats.total_size_bytes)?,
+            partial: stats.partial,
         })
     }
 }
@@ -211,6 +216,8 @@ pub struct DriveEntryDetailDto {
     location_path: Vec<DriveAncestorDto>,
     created_at: Option<String>,
     folder_stats: Option<FolderStatsDto>,
+    add_source: Option<String>,
+    source_link: Option<String>,
 }
 
 impl TryFrom<DriveEntryDetail> for DriveEntryDetailDto {
@@ -229,6 +236,8 @@ impl TryFrom<DriveEntryDetail> for DriveEntryDetailDto {
                 .folder_stats
                 .map(FolderStatsDto::try_from)
                 .transpose()?,
+            add_source: detail.add_source,
+            source_link: detail.source_link,
         })
     }
 }

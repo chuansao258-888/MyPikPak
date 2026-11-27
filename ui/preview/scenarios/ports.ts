@@ -310,7 +310,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
           starred: true,
           locationPath: [{ id: null, name: "全部文件" }],
           createdAt: null,
-          folderStats: { folderCount: 0, fileCount: 24 },
+          folderStats: { folderCount: 0, fileCount: 24, totalSizeBytes: 0, partial: false },
+          addSource: null,
+          sourceLink: null,
         };
       }
       if (options.scenario === "details-fail-once" && !detailFailedOnce) {

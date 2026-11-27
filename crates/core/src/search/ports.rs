@@ -1,7 +1,7 @@
 use std::{future::Future, pin::Pin};
 
 use mypikpak_domain::{
-    drive::{DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind},
+    drive::{DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind, FolderStats},
     error::DomainError,
     search::{SearchCoverage, SearchFilter},
     session::AccountScope,
@@ -345,6 +345,20 @@ pub trait SearchIndexStore: Send + Sync {
     }
 
     fn entry(&self, _account: &str, _entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
+        Ok(None)
+    }
+
+    /// Computes recursive descendant stats (`folder_count`, `file_count`,
+    /// `total_size_bytes`, `partial`) for `folder_id` in the selected
+    /// generation using `idx_search_entries_parent`. Returns `Ok(None)` when
+    /// the folder or active generation is absent from the local index.
+    fn folder_stats(
+        &self,
+        _account: &str,
+        _folder_id: &str,
+        _max_rows: u64,
+        _timeout_ms: u64,
+    ) -> Result<Option<FolderStats>, DomainError> {
         Ok(None)
     }
 

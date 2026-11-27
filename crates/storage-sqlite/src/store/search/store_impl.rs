@@ -150,6 +150,16 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_entry(account, entry_id)
     }
 
+    fn folder_stats(
+        &self,
+        account: &str,
+        folder_id: &str,
+        max_rows: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<mypikpak_domain::drive::FolderStats>, DomainError> {
+        self.store_folder_stats(account, folder_id, max_rows, timeout_ms)
+    }
+
     fn facet_entries(
         &self,
         account: &str,

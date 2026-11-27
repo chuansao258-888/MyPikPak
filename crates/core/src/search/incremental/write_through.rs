@@ -239,15 +239,47 @@ impl DriveRemote for ObservedDriveRemote {
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move {
-            if let Ok(Some(detail)) = self.search.local_detail(account, id) {
-                let complete = detail.created_at.is_some()
-                    && (detail.entry.kind != mypikpak_domain::drive::EntryKind::Folder
-                        || detail.folder_stats.is_some());
-                if complete {
-                    return Ok(detail);
+            if let Ok(Some(mut detail)) = self.search.local_detail(account, id) {
+                if detail.entry.kind == mypikpak_domain::drive::EntryKind::Folder {
+                    let stats = self
+                        .search
+                        .local_folder_stats(account, id)
+                        .await
+                        .ok()
+                        .flatten();
+                    if detail.created_at.is_some() {
+                        detail.folder_stats = stats;
+                        return Ok(detail);
+                    }
+                    let mut remote = self.inner.get_entry(account, id).await?;
+                    if let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref())
+                    {
+                        self.search.apply_changes(
+                            account,
+                            vec![IndexPatch::SetCreatedAt {
+                                entry_id: id.0.clone(),
+                                created_at_ms,
+                            }],
+                        );
+                    }
+                    if remote.folder_stats.is_none() {
+                        remote.folder_stats = stats;
+                    }
+                    return Ok(remote);
                 }
-                let remote = self.inner.get_entry(account, id).await?;
-                if let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref()) {
+                // For files, fetch DRV-04 so add_source / source_link (params.platform / params.url)
+                // are populated when opening details; backfill created_at if missing.
+                let remote = match self.inner.get_entry(account, id).await {
+                    Ok(remote) => remote,
+                    Err(DomainError::DriveNotFound) => {
+                        self.search.repair_missing_entry(account, &id.0);
+                        return Err(DomainError::DriveNotFound);
+                    }
+                    Err(error) => return Err(error),
+                };
+                if detail.created_at.is_none()
+                    && let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref())
+                {
                     self.search.apply_changes(
                         account,
                         vec![IndexPatch::SetCreatedAt {

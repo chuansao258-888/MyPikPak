@@ -39,6 +39,8 @@ pub fn detail(
             .collect(),
         created_at: None,
         folder_stats: None,
+        add_source: None,
+        source_link: None,
     }
 }
 

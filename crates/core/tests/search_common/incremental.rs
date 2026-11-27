@@ -373,6 +373,8 @@ impl DriveRemote for StubDriveRemote {
                 location_path: Vec::new(),
                 created_at: None,
                 folder_stats: None,
+                add_source: None,
+                source_link: None,
             })
         })
     }

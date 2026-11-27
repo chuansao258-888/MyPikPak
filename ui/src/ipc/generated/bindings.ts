@@ -732,12 +732,16 @@ export type DriveEntryDetailDto_Deserialize = {
 	locationPath: DriveAncestorDto_Deserialize[],
 	createdAt?: string | null,
 	folderStats?: FolderStatsDto | null,
+	addSource?: string | null,
+	sourceLink?: string | null,
 } & DriveEntryDto_Deserialize;
 
 export type DriveEntryDetailDto_Serialize = {
 	locationPath: DriveAncestorDto_Serialize[],
 	createdAt: string | null,
 	folderStats: FolderStatsDto | null,
+	addSource: string | null,
+	sourceLink: string | null,
 } & DriveEntryDto_Serialize;
 
 export type DriveEntryDto = DriveEntryDto_Serialize | DriveEntryDto_Deserialize;
@@ -981,6 +985,8 @@ export type FilterCategory = "all" | "folder" | "video" | "file";
 export type FolderStatsDto = {
 	folderCount: number,
 	fileCount: number,
+	totalSizeBytes: number,
+	partial: boolean,
 };
 
 export type HistoryClearScope = { entry: EntryId } | "all";

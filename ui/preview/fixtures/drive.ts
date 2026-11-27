@@ -90,8 +90,16 @@ export function entryDetails(account: string, id: string, records = driveFixture
   locationPath.unshift({ id: null, name: "全部文件" });
   const children = rows.filter((row) => row.parent === id);
   const folderCount = children.filter((row) => row.entry.kind === "folder").length;
+  const totalSizeBytes = children.reduce(
+    (sum, row) => sum + (row.entry.kind === "file" ? (row.entry.sizeBytes ?? 0) : 0),
+    0,
+  );
   return {
     ...match.entry, locationPath, createdAt: null,
-    folderStats: match.entry.kind === "folder" ? { folderCount, fileCount: children.length - folderCount } : null,
+    folderStats: match.entry.kind === "folder"
+      ? { folderCount, fileCount: children.length - folderCount, totalSizeBytes, partial: false }
+      : null,
+    addSource: null,
+    sourceLink: null,
   };
 }
