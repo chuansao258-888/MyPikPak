@@ -97,18 +97,9 @@
 }
 .mp-download-dialog { width: 520px; }
 .mp-delete-dialog { width: 620px; }
-.mp-download-header, .mp-delete-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.mp-download-header { padding: 22px 20px 2px 28px; }
-.mp-download-header .mp-detail-close { width: 40px; height: 40px; border-radius: 10px; }
-.mp-download-header h2, .mp-delete-header h2 { margin: 0; font-size: var(--font-size-title); font-weight: 600; }
 .mp-download-summary {
   display: flex;
-  padding: 12px 40px 0;
+  padding: 0;
   align-items: center;
   gap: 16px;
 }
@@ -121,7 +112,7 @@
   background: #007aff1f;
 }
 .mp-download-name { font-size: 15px; font-weight: 500; }
-.mp-download-form { display: grid; gap: 10px; padding: 20px 40px 24px; }
+.mp-download-form { display: grid; gap: 10px; padding: 16px 0 0; }
 .mp-download-caption, .mp-download-change { font-size: 14px; }
 .mp-download-dest {
   flex: 1;
@@ -140,12 +131,7 @@
   background: transparent;
   color: #0066cc;
 }
-.mp-download-footer {
-  justify-content: flex-end;
-  padding: 16px 24px 20px 28px;
-  border-top: 1px solid #516a8133;
-}
-.mp-delete-content { display: grid; gap: 16px; padding: 31px 33px 24px; }
+.mp-delete-body { display: grid; gap: 12px; }
 .mp-delete-desc { margin: 0; font-size: 14px; }
 .mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
 .mp-delete-item {
@@ -156,11 +142,6 @@
   min-height: 44px;
 }
 .mp-delete-divider { border-top: 1px solid #516a8133; }
-.mp-delete-footer {
-  justify-content: flex-end;
-  padding-top: 12px;
-  border-top: 1px solid #516a8133;
-}
 
 @media (max-width: 1100px) {
   .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }

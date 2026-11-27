@@ -104,7 +104,7 @@
 .mp-share-row-name {
   display: flex; align-items: center; gap: 8px; border: 0; background: transparent;
   text-align: left; color: inherit; font: inherit; padding: 4px 0; cursor: pointer;
-  min-height: 40px; min-width: 0;
+  min-height: 40px; min-width: 0; max-width: 100%;
 }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
 .mp-share-status-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12.5px; }
@@ -114,12 +114,19 @@
 .mp-btn.mp-share-danger { background: var(--color-danger); }
 .mp-share-tail { min-height: 1px; }
 .mp-share-back { padding-inline: 0; }
-.mp-external-save { width: 104px; height: 40px; white-space: nowrap; }
+.mp-external-save { width: 104px; height: 32px; white-space: nowrap; }
 .mp-external-share .mp-share-page-header { padding-top: 6px; }
 .mp-external-passcode { max-width: 340px; display: grid; gap: 8px; }
-.mp-external-items { list-style: none; padding: 0; }
-.mp-external-items button { width: 100%; min-height: 56px; }
+.mp-external-items { list-style: none; margin: 16px 0 0; padding: 0; }
+.mp-external-items li { position: relative; }
+.mp-external-items li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--surface-row-separator); }
+.mp-external-items button { width: 100%; height: 56px; padding: 0 16px; }
 .mp-external-items button .mp-external-item-status { margin-inline-start: auto; }
+
+@media (max-width: 1180px) {
+  .mp-share-table { min-width: 0; }
+  .mp-share-table .mp-share-table-col--compact-hidden { display: none; }
+}
 
 /* Stage I surface ownership: share revoke action. */
 .mp-shares-page .mp-share-destructive {

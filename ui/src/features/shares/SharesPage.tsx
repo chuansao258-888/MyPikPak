@@ -12,9 +12,9 @@ import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./stat
 
 const columns = [
   { heading: "名称", align: "start" }, { heading: "浏览", align: "center", width: 64, numeric: true },
-  { heading: "保存", align: "center", width: 64, numeric: true }, { heading: "关注人数", align: "center", width: 84, numeric: true },
+  { heading: "保存", align: "center", width: 64, numeric: true }, { heading: "关注人数", align: "center", width: 84, numeric: true, compactHidden: true },
   { heading: "分享时间", align: "start", width: 108, numeric: true }, { heading: "分享状态", align: "start", width: 104 },
-  { heading: "大小", align: "end", width: 96, numeric: true, padEnd: 24 }, { heading: "修改时间", align: "start", width: 108, numeric: true },
+  { heading: "大小", align: "end", width: 96, numeric: true, padEnd: 24 }, { heading: "修改时间", align: "start", width: 108, numeric: true, compactHidden: true },
   { heading: "", align: "end", width: 100 },
 ] satisfies readonly ShareTableColumn[];
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;

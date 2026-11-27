@@ -55,5 +55,5 @@ test("155 primary action geometry", async ({ page }) => {
   await page.goto("/?scenario=share-external&chrome=hidden");
   const save = page.getByRole("button", { name: "保存到网盘" });
   await expect(save).toBeVisible();
-  await box(save, 103.9, 40);
+  await box(save, 103.9, 32);
 });

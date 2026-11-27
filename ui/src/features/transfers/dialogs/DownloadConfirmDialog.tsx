@@ -173,46 +173,48 @@ export function DownloadConfirmDialog({
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
-      <div ref={content} className="mp-download-content">
-        <header className="mp-download-header">
+      <div ref={content} className="mp-dialog-surface mp-download-content">
+        <header className="mp-dialog-header">
           <h2 id="download-confirm-title">{labels.title}</h2>
           <button ref={closeButton} type="button" aria-label={labels.close} className="mp-detail-close"
             disabled={busy} onClick={requestClose}>×</button>
         </header>
-        <div className="mp-download-summary">
-          <span className={`mp-download-thumb mp-cat-${first?.category ?? "other"}`} aria-hidden="true">
-            <Icon name={first?.category ?? "other"} size={40} />
-          </span>
-          <span className="mp-download-summary-text">
-            <span className="mp-download-name" title={summary}>{summary}</span>
-            <span className="mp-download-meta">{summaryMeta}</span>
-          </span>
-        </div>
-        <div className="mp-download-form">
-          <span className="mp-download-caption">{labels.destinationCaption}</span>
-          <div className="mp-download-field">
-            <span className="mp-download-dest" role="status">
-              {picking ? labels.picking : destination ? destination.destinationLabel : preparing ? labels.preparing : "—"}
+        <div className="mp-dialog-body mp-download-body">
+          <div className="mp-download-summary">
+            <span className={`mp-download-thumb mp-cat-${first?.category ?? "other"}`} aria-hidden="true">
+              <Icon name={first?.category ?? "other"} size={40} />
             </span>
-            <button type="button" className="mp-download-change" disabled={preparing || picking || busy}
-              onClick={handleChangeDestination}>{labels.change}</button>
+            <span className="mp-download-summary-text">
+              <span className="mp-download-name" title={summary}>{summary}</span>
+              <span className="mp-download-meta">{summaryMeta}</span>
+            </span>
           </div>
-          {destError ? (
-            <InlineNotice tone="error" message={resolveMessage(destError.messageKey)}
-              action={<Button variant="secondary" size="sm" disabled={picking} onClick={handleChangeDestination}>{labels.pickDirectory}</Button>} />
-          ) : null}
-          {enqueueError ? (
-            <InlineNotice tone="error" message={resolveMessage(enqueueError.messageKey)} />
-          ) : null}
-          {failures ? (
-            <InlineNotice tone="error" message={
-              failures.length === 0
-                ? labels.emptyFolderReason
-                : `${labels.zeroAccepted}${failures.map((failure) => `${failure.name}（${resolveMessage(transferFailureMessageKey(failure.code))}）`).join("、")}`
-            } />
-          ) : null}
+          <div className="mp-download-form">
+            <span className="mp-download-caption">{labels.destinationCaption}</span>
+            <div className="mp-download-field">
+              <span className="mp-download-dest" role="status">
+                {picking ? labels.picking : destination ? destination.destinationLabel : preparing ? labels.preparing : "—"}
+              </span>
+              <button type="button" className="mp-download-change" disabled={preparing || picking || busy}
+                onClick={handleChangeDestination}>{labels.change}</button>
+            </div>
+            {destError ? (
+              <InlineNotice tone="error" message={resolveMessage(destError.messageKey)}
+                action={<Button variant="secondary" size="sm" disabled={picking} onClick={handleChangeDestination}>{labels.pickDirectory}</Button>} />
+            ) : null}
+            {enqueueError ? (
+              <InlineNotice tone="error" message={resolveMessage(enqueueError.messageKey)} />
+            ) : null}
+            {failures ? (
+              <InlineNotice tone="error" message={
+                failures.length === 0
+                  ? labels.emptyFolderReason
+                  : `${labels.zeroAccepted}${failures.map((failure) => `${failure.name}（${resolveMessage(transferFailureMessageKey(failure.code))}）`).join("、")}`
+              } />
+            ) : null}
+          </div>
         </div>
-        <footer className="mp-download-footer">
+        <footer className="mp-dialog-footer">
           <Button variant="secondary" disabled={busy} onClick={requestClose}>{labels.cancel}</Button>
           <Button variant="primary" disabled={!destination || busy || picking} onClick={handleConfirm}>
             {busy ? labels.enqueueing : labels.confirm}

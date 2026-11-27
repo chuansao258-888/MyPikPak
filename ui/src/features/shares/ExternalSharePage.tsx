@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon } from "../../components";
+import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, PageHeader } from "../../components";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -152,14 +152,17 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
   };
 
   return <div className="mp-external-share">
-    <header className="mp-share-page-header">
-      <div>
-        <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />返回文件列表</Button>
-        <h1>来自分享的文件</h1><p>分享链接 · 预览，不会自动转存</p>
-      </div>
-      {resolved?.status === "ok" && listFolders && port.save ? <Button variant="primary" className="mp-external-save"
-        disabled={!selected.length || pending || Boolean(batch)} onClick={(event) => setPicker({ origin: event.currentTarget })}>保存到网盘</Button> : null}
-    </header>
+    <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />返回文件列表</Button>
+    <PageHeader
+      className="mp-share-page-header"
+      title="来自分享的文件"
+      meta="分享链接 · 预览，不会自动转存"
+      rightSlot={resolved?.status === "ok" && listFolders && port.save ? (
+        <Button variant="primary" className="mp-external-save"
+          disabled={!selected.length || pending || Boolean(batch)}
+          onClick={(event) => setPicker({ origin: event.currentTarget })}>保存到网盘</Button>
+      ) : null}
+    />
     {!resolved && !error ? <p role="status">正在读取分享…</p> : null}
     {resolved?.status === "passcode_required" ? <form className="mp-external-passcode" onSubmit={(event) => {
       event.preventDefault(); void unlock();

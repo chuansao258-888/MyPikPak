@@ -190,38 +190,40 @@ export function TransferDeleteDialog({
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
-      <div ref={content} className="mp-delete-content">
-        <header className="mp-delete-header">
+      <div ref={content} className="mp-dialog-surface mp-delete-content">
+        <header className="mp-dialog-header">
           <h2 id="transfer-delete-title">{title}</h2>
           <button ref={closeButton} type="button" aria-label={closeLabel} className="mp-detail-close"
             disabled={busy} onClick={requestClose}>×</button>
         </header>
-        <p className="mp-delete-desc">{desc}</p>
-        <ul className="mp-delete-items">
-          {tasks.map((task) => (
-            <li key={task.transferId} className="mp-delete-item">
-              <span className={`mp-task-tile mp-tile-${task.category}`} aria-hidden="true">
-                <Icon name={task.category} size={16} />
-              </span>
-              <span className="mp-delete-item-name" title={task.name}>{task.name}</span>
-              <span className="mp-delete-item-state">{zhCN.transfers.state[task.state]}</span>
-            </li>
-          ))}
-        </ul>
-        {mode !== "cancel" ? (
-          <>
-            <div className="mp-delete-divider" aria-hidden="true" />
-            <Checkbox
-              checked={canDeleteFiles && deleteFiles}
-              onChange={setDeleteFiles}
-              disabled={!canDeleteFiles}
-              label={zhCN.transfers.removeDialog.deleteFiles}
-              hint={canDeleteFiles ? undefined : zhCN.transfers.removeDialog.deleteFilesDisabledHint}
-            />
-          </>
-        ) : null}
-        {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
-        <footer className="mp-delete-footer">
+        <div className="mp-dialog-body mp-delete-body">
+          <p className="mp-delete-desc">{desc}</p>
+          <ul className="mp-delete-items">
+            {tasks.map((task) => (
+              <li key={task.transferId} className="mp-delete-item">
+                <span className={`mp-task-tile mp-tile-${task.category}`} aria-hidden="true">
+                  <Icon name={task.category} size={16} />
+                </span>
+                <span className="mp-delete-item-name" title={task.name}>{task.name}</span>
+                <span className="mp-delete-item-state">{zhCN.transfers.state[task.state]}</span>
+              </li>
+            ))}
+          </ul>
+          {mode !== "cancel" ? (
+            <>
+              <div className="mp-delete-divider" aria-hidden="true" />
+              <Checkbox
+                checked={canDeleteFiles && deleteFiles}
+                onChange={setDeleteFiles}
+                disabled={!canDeleteFiles}
+                label={zhCN.transfers.removeDialog.deleteFiles}
+                hint={canDeleteFiles ? undefined : zhCN.transfers.removeDialog.deleteFilesDisabledHint}
+              />
+            </>
+          ) : null}
+          {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
+        </div>
+        <footer className="mp-dialog-footer">
           <Button variant="secondary" disabled={busy} onClick={requestClose}>
             {mode === "cancel" ? zhCN.transfers.cancelDialog.keep : zhCN.transfers.removeDialog.cancel}
           </Button>

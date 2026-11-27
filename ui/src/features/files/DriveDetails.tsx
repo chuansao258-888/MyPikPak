@@ -54,28 +54,30 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
-      <div ref={content} className="mp-detail-content">
-        <header>
+      <div ref={content} className="mp-dialog-surface mp-detail-content">
+        <header className="mp-dialog-header">
           <h2 id="drive-detail-title">{zhCN.files.details}</h2>
           <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={requestClose}>×</button>
         </header>
-        {!result ? <p role="status">正在读取详细信息…</p> : null}
-        {result && "error" in result ? <InlineNotice tone="error" message={resolveMessage(result.error.messageKey)}
-          action={result.error.retry === "manual"
-            ? <Button variant="secondary" size="sm" onClick={retry}>重试</Button> : undefined} /> : null}
-        {data ? <dl>
-          <dt>名称</dt><dd>{data.name}</dd>
-          <dt>位置</dt><dd className="mp-detail-path">{data.locationPath.map((crumb, index) => (
-            <button key={crumb.id ?? "root"} type="button" className="mp-crumb-btn"
-              onClick={() => navigate(data.locationPath.slice(0, index + 1))}>{crumb.name}</button>
-          ))}</dd>
-          <dt>大小</dt><dd>{formatEntrySize(data)}</dd>
-          <dt>修改时间</dt><dd>{formatEntryModified(data, now())}</dd>
-          <dt>创建时间</dt><dd>{formatEntryModified({ ...data, modifiedAt: data.createdAt }, now())}</dd>
-          {data.kind === "folder" ? <>
-            <dt>包含</dt><dd>{data.folderStats ? `${data.folderStats.folderCount} 个文件夹 · ${data.folderStats.fileCount} 个文件` : zhCN.unknownMeta}</dd>
-          </> : null}
-        </dl> : null}
+        <div className="mp-dialog-body">
+          {!result ? <p role="status">正在读取详细信息…</p> : null}
+          {result && "error" in result ? <InlineNotice tone="error" message={resolveMessage(result.error.messageKey)}
+            action={result.error.retry === "manual"
+              ? <Button variant="secondary" size="sm" onClick={retry}>重试</Button> : undefined} /> : null}
+          {data ? <dl>
+            <dt>名称</dt><dd>{data.name}</dd>
+            <dt>位置</dt><dd className="mp-detail-path">{data.locationPath.map((crumb, index) => (
+              <button key={crumb.id ?? "root"} type="button" className="mp-crumb-btn"
+                onClick={() => navigate(data.locationPath.slice(0, index + 1))}>{crumb.name}</button>
+            ))}</dd>
+            <dt>大小</dt><dd>{formatEntrySize(data)}</dd>
+            <dt>修改时间</dt><dd>{formatEntryModified(data, now())}</dd>
+            <dt>创建时间</dt><dd>{formatEntryModified({ ...data, modifiedAt: data.createdAt }, now())}</dd>
+            {data.kind === "folder" ? <>
+              <dt>包含</dt><dd>{data.folderStats ? `${data.folderStats.folderCount} 个文件夹 · ${data.folderStats.fileCount} 个文件` : zhCN.unknownMeta}</dd>
+            </> : null}
+          </dl> : null}
+        </div>
       </div>
     </dialog>, document.body,
   );

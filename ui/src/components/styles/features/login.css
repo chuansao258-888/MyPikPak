@@ -50,8 +50,4 @@
 /* OQ-04 logout confirmation: alert-sized dialog */
 .mp-dialog-panel.mp-logout-confirm {
   width: min(420px, calc(100vw - 32px));
-  padding: 22px 24px 18px;
 }
-.mp-logout-confirm .mp-dialog-header,
-.mp-logout-confirm .mp-dialog-body { padding: 0 0 10px; }
-.mp-logout-confirm .mp-dialog-footer { padding: 14px 0 0; display: flex; justify-content: flex-end; gap: 10px; }

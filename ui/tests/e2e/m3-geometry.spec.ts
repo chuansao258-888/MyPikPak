@@ -38,7 +38,7 @@ test("download and removal dialogs use their adopted shared widths", async ({ pa
   };
   await check(download, 520);
   await check(download.locator(".mp-download-thumb"), 128, 88);
-  await check(download.getByRole("button", { name: "关闭下载确认" }), 40, 40);
+  await check(download.getByRole("button", { name: "关闭下载确认" }), 28, 28);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
