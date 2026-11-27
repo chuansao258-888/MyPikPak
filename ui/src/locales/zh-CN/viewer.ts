@@ -6,6 +6,8 @@ export const viewer = {
   maximizeWindow: "最大化或还原窗口",
   prevItem: "上一项",
   nextItem: "下一项",
+  prevImage: "上一张",
+  nextImage: "下一张",
   zoomOut: "缩小",
   zoomIn: "放大",
   zoomPercent: (percent: number) => `${percent}%`,

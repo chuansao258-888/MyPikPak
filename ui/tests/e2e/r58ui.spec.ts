@@ -1,0 +1,252 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// R58-B live-app feedback: viewer nav/filmstrip, Files back button, folder details, layout flash,
+// search results page. Preview scenarios only; headless. Reduced motion is exercised where relevant.
+
+const VIEWER = "viewer-image-ok";
+
+async function signInFiles(page: Page, scenario = "normal", reduce = true) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (reduce) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+}
+
+async function openViewer(page: Page, scenario: string, width = 1440, height = 900) {
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+}
+
+test.describe("B1 — image viewer edge navigation", () => {
+  test("44px round glass prev/next, 16px inset, vertically centred, hidden until stage hover (reduced motion)", async ({ page }) => {
+    await openViewer(page, VIEWER);
+    await expect(page.getByText("4032 × 3024")).toBeVisible(); // landscape item loaded
+
+    const stage = page.locator(".mp-viewer-stage");
+    const stageBox = (await stage.boundingBox())!;
+    const prev = page.getByRole("button", { name: "上一张" });
+    const next = page.getByRole("button", { name: "下一张" });
+    await expect(prev).toHaveCount(1);
+    await expect(next).toHaveCount(1);
+
+    const prevBox = (await prev.boundingBox())!;
+    const nextBox = (await next.boundingBox())!;
+    expect(Math.round(prevBox.width)).toBe(44);
+    expect(Math.round(prevBox.height)).toBe(44);
+    // 16px inset from the stage edges.
+    expect(Math.abs(prevBox.x - (stageBox.x + 16))).toBeLessThanOrEqual(1);
+    expect(Math.abs(nextBox.x + nextBox.width - (stageBox.x + stageBox.width - 16))).toBeLessThanOrEqual(1);
+    // Vertically centred on the stage.
+    expect(Math.abs(prevBox.y + prevBox.height / 2 - (stageBox.y + stageBox.height / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(nextBox.y + nextBox.height / 2 - (stageBox.y + stageBox.height / 2))).toBeLessThanOrEqual(1);
+
+    // Hidden until the stage is hovered; revealed on hover even with reduced motion.
+    await expect(prev).toHaveCSS("opacity", "0");
+    await stage.hover();
+    await expect(prev).toHaveCSS("opacity", "1");
+    await expect(next).toHaveCSS("opacity", "1");
+  });
+
+  test("edge buttons step and hide at the boundaries", async ({ page }) => {
+    await openViewer(page, VIEWER);
+    await expect(page.getByText("4032 × 3024")).toBeVisible();
+    const stage = page.locator(".mp-viewer-stage");
+    await stage.hover();
+    // viewer-image-ok starts at item 3 of 16; step to the last.
+    for (let i = 0; i < 13; i += 1) {
+      await page.getByRole("button", { name: "下一张" }).click();
+    }
+    await expect(page.getByText("16 / 16")).toBeVisible();
+    await expect(page.getByRole("button", { name: "下一张" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "上一张" })).toHaveCount(1);
+  });
+
+  test("single-item viewer shows no edge buttons; last boundary hides only next", async ({ page }) => {
+    await openViewer(page, "viewer-single");
+    await expect(page.getByRole("button", { name: "上一张" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "下一张" })).toHaveCount(0);
+
+    await openViewer(page, "viewer-boundary");
+    await expect(page.getByRole("button", { name: "下一张" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "上一张" })).toHaveCount(1);
+  });
+});
+
+test.describe("B2 — filmstrip horizontal scroll", () => {
+  test("wheel scrolls horizontally, drag scrolls, click still selects, current stays in view", async ({ page }) => {
+    await openViewer(page, VIEWER, 900, 700); // narrow enough that the windowed strip overflows
+    await expect(page.getByText("4032 × 3024")).toBeVisible();
+
+    const track = page.locator(".mp-viewer-filmstrip-items");
+    const overflow = await track.evaluate((n) => ({ sw: n.scrollWidth, cw: n.clientWidth }));
+    expect(overflow.sw).toBeGreaterThan(overflow.cw + 20);
+
+    // Vertical wheel → horizontal scroll.
+    await track.evaluate((n) => { n.scrollLeft = 0; });
+    await track.hover();
+    await page.mouse.wheel(0, 180);
+    await expect.poll(() => track.evaluate((n) => n.scrollLeft)).toBeGreaterThan(0);
+
+    // Pointer drag scrolls past the 4px threshold.
+    await track.evaluate((n) => { n.scrollLeft = 0; });
+    const box = (await track.boundingBox())!;
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => track.evaluate((n) => n.scrollLeft)).toBeGreaterThan(0);
+
+    // The current thumbnail is kept scrolled into view.
+    const trackBox = (await track.boundingBox())!;
+    const activeBox = (await page.locator('[data-film-current="true"]').boundingBox())!;
+    expect(activeBox.x).toBeGreaterThanOrEqual(trackBox.x - 1);
+    expect(activeBox.x + activeBox.width).toBeLessThanOrEqual(trackBox.x + trackBox.width + 1);
+  });
+
+  test("a plain click on a thumbnail still selects (no drag)", async ({ page }) => {
+    await openViewer(page, VIEWER, 900, 700);
+    await expect(page.getByText("4032 × 3024")).toBeVisible();
+    // viewer-image-ok starts at item 3; clicking the first thumbnail selects item 1.
+    await page.getByRole("listitem").first().click();
+    await expect(page.getByText("1 / 16")).toBeVisible();
+    await expect(page.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  });
+});
+
+test.describe("B3 — Files floating 返回上一级", () => {
+  test("hidden at root, shown inside a folder with 44px/24px geometry, click returns to parent", async ({ page }) => {
+    await signInFiles(page, "normal");
+
+    // At the root there is no back button.
+    await expect(page.getByRole("button", { name: "返回上一级" })).toHaveCount(0);
+
+    await page.getByRole("option", { name: /旅行照片/ }).dblclick();
+    await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
+
+    const back = page.getByRole("button", { name: "返回上一级" });
+    await expect(back).toBeVisible();
+    const bb = (await back.boundingBox())!;
+    const vp = page.viewportSize()!;
+    expect(Math.round(bb.width)).toBe(44);
+    expect(Math.round(bb.height)).toBe(44);
+    expect(Math.abs(vp.height - (bb.y + bb.height) - 24)).toBeLessThanOrEqual(1);
+
+    const insetLeft = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return parseFloat(cs.getPropertyValue("--sidebar-width")) + parseFloat(cs.getPropertyValue("--content-gap")) + 24;
+    });
+    expect(Math.abs(bb.x - insetLeft)).toBeLessThanOrEqual(1);
+
+    // Click navigates to the parent, exactly like the breadcrumb parent.
+    await back.click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    await expect(back).toHaveCount(0);
+  });
+});
+
+test.describe("B4 — folder details rows", () => {
+  async function openDetailsFor(page: Page, nameRegex: RegExp) {
+    await page.getByRole("option", { name: nameRegex }).press("Shift+F10");
+    await page.getByRole("menuitem", { name: "详细信息" }).click();
+    await expect(page.locator("dialog[data-dialog='file-detail']")).toBeVisible();
+  }
+
+  test("folder hides 大小 and 创建时间 (server provides neither), keeps 修改时间", async ({ page }) => {
+    await signInFiles(page, "m4-writes");
+    await openDetailsFor(page, /旅行照片/);
+    const dialog = page.locator("dialog[data-dialog='file-detail']");
+    await expect(dialog.getByText("修改时间")).toBeVisible();
+    await expect(dialog.getByText("大小", { exact: true })).toHaveCount(0);
+    await expect(dialog.getByText("创建时间")).toHaveCount(0);
+  });
+
+  test("file keeps 大小 and has no 包含 row", async ({ page }) => {
+    await signInFiles(page, "m4-writes");
+    // Open a folder first so a file is in view, then open the file's details.
+    await page.getByRole("option", { name: /旅行照片/ }).dblclick();
+    await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
+    await openDetailsFor(page, /灯塔远眺/);
+    const dialog = page.locator("dialog[data-dialog='file-detail']");
+    await expect(dialog.getByText("大小", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("包含")).toHaveCount(0);
+  });
+});
+
+test.describe("B5 — details-close layout flash", () => {
+  test("content width never changes across the details dialog close (sampled every frame)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?scenario=m4-writes&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    await page.getByRole("option").first().press("Shift+F10");
+    await page.getByRole("menuitem", { name: "详细信息" }).click();
+    const dialog = page.locator("dialog[data-dialog='file-detail']");
+    await expect(dialog).toBeVisible();
+
+    const widthBefore = await page.locator(".mp-content-scroll").evaluate((n) => n.getBoundingClientRect().width);
+    const samples = await page.evaluate(async () => {
+      const el = document.querySelector(".mp-content-scroll")!;
+      const closeBtn = document.querySelector("dialog[data-dialog='file-detail'] .mp-detail-close") as HTMLButtonElement | null;
+      const out: number[] = [];
+      let stop = false;
+      const record = () => {
+        out.push(el.getBoundingClientRect().width);
+        if (!stop) requestAnimationFrame(record);
+      };
+      requestAnimationFrame(record);
+      await new Promise((r) => requestAnimationFrame(r));
+      closeBtn?.click();
+      await new Promise((r) => setTimeout(r, 500));
+      stop = true;
+      return out;
+    });
+
+    await expect(dialog).toBeHidden();
+    expect(samples.length).toBeGreaterThan(10);
+    const spread = Math.max(...samples) - Math.min(...samples);
+    expect(spread).toBeLessThan(1);
+    expect(Math.abs(samples[0]! - widthBefore)).toBeLessThan(1);
+  });
+});
+
+test.describe("B6 — search results page", () => {
+  const field = (page: Page) => page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+
+  async function runSearch(page: Page, keyword: string) {
+    await field(page).fill(keyword);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: `“${keyword}” 的搜索结果` })).toBeVisible();
+  }
+
+  test("B6a: a complete local query drops the empty results-meta slot and sits the chips at normal spacing", async ({ page }) => {
+    await signInFiles(page, "m7a");
+    await runSearch(page, "海边");
+    await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();
+    await expect(page.locator(".mp-search-results-meta")).toHaveCount(0);
+
+    const gap = await page.evaluate(() => {
+      const meta = document.querySelector(".mp-page-meta");
+      const chip = document.querySelector(".mp-search-results .mp-filter-chip");
+      if (!meta || !chip) return Number.NaN;
+      return chip.getBoundingClientRect().top - meta.getBoundingClientRect().bottom;
+    });
+    // Without the reserved 24px slot the chips sit within the normal header→content spacing.
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(28);
+  });
+
+  test("B6b: image and video hits show thumbnails like the Files page", async ({ page }) => {
+    await signInFiles(page, "m7a");
+    await runSearch(page, "海岸日出");
+    const card = page.getByRole("option", { name: /海岸日出/ });
+    await expect(card).toBeVisible();
+    await expect(card.locator("img.mp-file-card-thumb-img")).toHaveCount(1);
+
+    await runSearch(page, "海边日记");
+    const videoCard = page.getByRole("option", { name: /海边日记/ });
+    await expect(videoCard.locator("img.mp-file-card-thumb-img")).toHaveCount(1);
+  });
+});

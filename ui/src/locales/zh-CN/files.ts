@@ -25,6 +25,7 @@ export const files = {
   loadErrorTitle: "暂时无法读取此目录",
   retryLoad: "重试加载",
   backToRoot: "返回全部文件",
+  backToParent: "返回上一级",
   loadingMore: "正在加载下一页…",
   retryAppend: "重试下一页",
   reloadInitial: "重新载入首屏",

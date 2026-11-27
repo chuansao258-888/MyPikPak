@@ -447,4 +447,36 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(screen.queryByRole("button", { name: "上一组" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "下一组" })).not.toBeInTheDocument();
   });
+
+  it("UI-R58-B1: edge previous/next show for interior items, step on click, and hide at first/last", async () => {
+    const { port } = createTestPlaybackPort();
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
+
+    // Interior item: both edge buttons present, distinct from the toolbar's 上一项/下一项.
+    const prev = screen.getByRole("button", { name: "上一张" });
+    const next = screen.getByRole("button", { name: "下一张" });
+    expect(prev).toBeInTheDocument();
+    expect(next).toBeInTheDocument();
+
+    fireEvent.click(next);
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+
+    // At the last item the 下一张 edge button is hidden; 上一张 stays.
+    expect(screen.queryByRole("button", { name: "下一张" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "上一张" })).toBeInTheDocument();
+  });
+
+  it("UI-R58-B1: at the first item the 上一张 edge button is hidden and ←/→ keys still step", async () => {
+    const { port } = createTestPlaybackPort();
+    render(<ViewerPage port={port} entryId="e-1" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: "上一张" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下一张" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "上一张" })).toBeInTheDocument();
+  });
 });

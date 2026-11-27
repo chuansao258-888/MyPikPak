@@ -131,6 +131,21 @@ describe("search results page (M7-AC-06)", () => {
     expect(screen.getByText(/全部文件 \/ 旅行照片/)).toBeInTheDocument();
   });
 
+  it("UI-R58-B6a: a complete local query renders no empty results-meta slot between header and chips", async () => {
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [hit("v1", "海边日记.mp4")],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+    renderPage(searchPort);
+    await screen.findByText("海边日记.mp4");
+    expect(document.querySelector(".mp-search-results-meta")).toBeNull();
+    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+    expect(document.querySelector(".mp-filter-chip")).not.toBeNull();
+  });
+
   it("uses header meta instead of a duplicate local-index tag for zero results", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({

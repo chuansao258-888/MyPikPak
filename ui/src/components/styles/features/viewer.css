@@ -190,6 +190,24 @@
 .mp-viewer-side-nav:hover,
 .mp-viewer-side-nav:focus-visible { background: rgba(20, 24, 32, 0.78); }
 
+/* UI-R58-B1: image-viewer edge nav is 44px and revealed only on stage hover or keyboard focus.
+   Scoped to .mp-image-viewer-root so the shared base class (also used by the player, 42px with its own
+   chrome) is untouched. Reduced motion collapses the fade to an instant toggle. */
+.mp-image-viewer-root .mp-viewer-stage .mp-viewer-side-nav {
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.mp-image-viewer-root .mp-viewer-stage:hover .mp-viewer-side-nav,
+.mp-image-viewer-root .mp-viewer-stage .mp-viewer-side-nav:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* MU-24: >= 86% dark surface over bright images without backdrop dependence */
 .mp-viewer-overlay-card {
   position: absolute;
@@ -484,9 +502,17 @@
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  justify-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  justify-content: flex-start;
+  cursor: grab;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+
+/* UI-R58-B2: wheel + drag drive the strip, so the horizontal bar is hidden to keep the glass band clean. */
+.mp-viewer-filmstrip-items::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .mp-viewer-thumb-btn {
   flex: 0 0 auto;

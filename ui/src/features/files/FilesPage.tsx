@@ -10,6 +10,7 @@ import { BatchDialogs } from "./dialogs/BatchDialogs";
 import { SelectionBar } from "./components/SelectionBar";
 import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
+import { BackUpButton } from "./components/BackUpButton";
 import { Button, ContentHeader, Icon, type BreadcrumbItem, type CollectionEntry } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
@@ -161,6 +162,9 @@ export function FilesPage({
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
   const isRoot = state.parentId === null;
+  // UI-R58-B3: the floating back control mirrors the breadcrumb parent. Hidden at root and in
+  // Recent/Starred facets; the search results are a separate page.
+  const parentCrumb = canList && !state.facet && !isRoot ? state.breadcrumbs.at(-2) ?? null : null;
   const title = getFilesPageTitle({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
@@ -249,6 +253,7 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
       </div>
+      {parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : null}
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar
         open={selectionBarOpen} drivePort={drivePort} selectedIds={state.selectedIds}

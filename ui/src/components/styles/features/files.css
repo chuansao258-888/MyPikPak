@@ -185,3 +185,36 @@
 }
 
 :root[data-reduced-motion="true"] .mp-files-loading-placeholder { animation: none; }
+
+/* UI-R58-B3: floating 返回上一级 control at the bottom-left of the main column. Fixed so it stays put
+   while the list scrolls, above the content but below the selection bar (20), menus (30), dialogs (40)
+   and toasts (50). It sits at the far left and never meets the bottom-right transfer bubble. Tokens
+   carry the reduced-transparency / high-contrast / forced-color fallbacks. */
+.mp-files-back-btn {
+  position: fixed;
+  z-index: 16;
+  left: calc(var(--sidebar-width) + var(--content-gap) + 24px);
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: var(--surface-border-width) solid var(--surface-border-color);
+  border-radius: 50%;
+  color: var(--color-ink-strong);
+  background: var(--surface-glass-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-files-back-btn:hover { background: var(--surface-card-hover-bg); }
+
+@media (forced-colors: active) {
+  .mp-files-back-btn { forced-color-adjust: none; }
+}
