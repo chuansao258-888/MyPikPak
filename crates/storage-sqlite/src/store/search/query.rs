@@ -10,7 +10,7 @@ use super::{
     rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
 };
 
-fn selected_generation(
+pub(super) fn selected_generation(
     conn: &rusqlite::Connection,
     account: &str,
 ) -> Result<Option<i64>, DomainError> {
@@ -28,17 +28,53 @@ fn selected_generation(
 
 pub const FTS_CANDIDATE_LIMIT: usize = 5_000;
 
-struct RawEntryRow {
-    entry_id: String,
-    parent_id: Option<String>,
-    display_name: String,
-    folded_name: String,
-    entry_kind: String,
-    category: String,
-    size_bytes: Option<i64>,
-    modified_at_ms: Option<i64>,
-    created_at_ms: Option<i64>,
-    starred: i64,
+pub(super) struct RawEntryRow {
+    pub(super) entry_id: String,
+    pub(super) parent_id: Option<String>,
+    pub(super) display_name: String,
+    pub(super) folded_name: String,
+    pub(super) entry_kind: String,
+    pub(super) category: String,
+    pub(super) size_bytes: Option<i64>,
+    pub(super) modified_at_ms: Option<i64>,
+    pub(super) created_at_ms: Option<i64>,
+    pub(super) starred: i64,
+}
+
+impl RawEntryRow {
+    pub(super) fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            entry_id: row.get(0)?,
+            parent_id: row.get(1)?,
+            display_name: row.get(2)?,
+            folded_name: row.get(3)?,
+            entry_kind: row.get(4)?,
+            category: row.get(5)?,
+            size_bytes: row.get(6)?,
+            modified_at_ms: row.get(7)?,
+            created_at_ms: row.get(8)?,
+            starred: row.get(9)?,
+        })
+    }
+}
+
+pub(super) fn raw_to_indexed(
+    raw: RawEntryRow,
+    location_label: String,
+) -> Result<IndexedRow, DomainError> {
+    Ok(IndexedRow {
+        entry_id: raw.entry_id,
+        parent_id: raw.parent_id,
+        display_name: raw.display_name,
+        folded_name: raw.folded_name,
+        entry_kind: kind_from(&raw.entry_kind)?,
+        category: category_from(&raw.category).map_err(|_| storage_error())?,
+        size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
+        modified_at_ms: raw.modified_at_ms,
+        created_at_ms: raw.created_at_ms,
+        starred: raw.starred != 0,
+        location_label,
+    })
 }
 
 fn fts_phrase(folded_keyword: &str) -> String {
@@ -139,20 +175,6 @@ fn execute_page_query(
     limit: i64,
 ) -> Result<Vec<RawEntryRow>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(|_| storage_error())?;
-    let map_row = |row: &rusqlite::Row<'_>| {
-        Ok(RawEntryRow {
-            entry_id: row.get(0)?,
-            parent_id: row.get(1)?,
-            display_name: row.get(2)?,
-            folded_name: row.get(3)?,
-            entry_kind: row.get(4)?,
-            category: row.get(5)?,
-            size_bytes: row.get(6)?,
-            modified_at_ms: row.get(7)?,
-            created_at_ms: row.get(8)?,
-            starred: row.get(9)?,
-        })
-    };
     let rows = match after {
         Some((after_time, after_id)) => statement.query_map(
             params![
@@ -163,11 +185,11 @@ fn execute_page_query(
                 after_id,
                 limit
             ],
-            map_row,
+            RawEntryRow::from_row,
         ),
         None => statement.query_map(
             params![account, generation, escaped_pattern, limit],
-            map_row,
+            RawEntryRow::from_row,
         ),
     }
     .map_err(|_| storage_error())?;
@@ -177,206 +199,6 @@ fn execute_page_query(
 }
 
 impl SqliteTransferStore {
-    pub(super) fn store_facet_entries(
-        &self,
-        account: &str,
-        facet: mypikpak_domain::drive::DriveFacet,
-        created_after_ms: Option<i64>,
-    ) -> Result<Vec<IndexedRow>, DomainError> {
-        let account = account.to_owned();
-        self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else { return Ok(Vec::new()); };
-            let predicate = match facet {
-                mypikpak_domain::drive::DriveFacet::Starred => "starred = 1",
-                mypikpak_domain::drive::DriveFacet::Recent => "created_at >= ?3",
-            };
-            let sql = format!("SELECT {ROW_COLUMNS} FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND {predicate}");
-            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
-            let map = |row: &rusqlite::Row<'_>| Ok(RawEntryRow {
-                entry_id: row.get(0)?, parent_id: row.get(1)?, display_name: row.get(2)?,
-                folded_name: row.get(3)?, entry_kind: row.get(4)?, category: row.get(5)?,
-                size_bytes: row.get(6)?, modified_at_ms: row.get(7)?, created_at_ms: row.get(8)?, starred: row.get(9)?,
-            });
-            let raw = match facet {
-                mypikpak_domain::drive::DriveFacet::Starred => statement.query_map(params![account, generation], map),
-                mypikpak_domain::drive::DriveFacet::Recent => statement.query_map(params![account, generation, created_after_ms.unwrap_or(i64::MIN)], map),
-            }.map_err(|_| storage_error())?.collect::<Result<Vec<_>, _>>().map_err(|_| storage_error())?;
-            raw.into_iter().map(|raw| Ok(IndexedRow {
-                entry_id: raw.entry_id, parent_id: raw.parent_id, display_name: raw.display_name,
-                folded_name: raw.folded_name, entry_kind: kind_from(&raw.entry_kind)?,
-                category: category_from(&raw.category).map_err(|_| storage_error())?,
-                size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
-                modified_at_ms: raw.modified_at_ms, created_at_ms: raw.created_at_ms,
-                starred: raw.starred != 0, location_label: String::new(),
-            })).collect()
-        })
-    }
-
-    pub(super) fn store_entry(
-        &self,
-        account: &str,
-        entry_id: &str,
-    ) -> Result<Option<IndexedRow>, DomainError> {
-        use rusqlite::OptionalExtension;
-        let account = account.to_owned();
-        let entry_id = entry_id.to_owned();
-        self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else {
-                return Ok(None);
-            };
-            let raw = conn
-                .query_row(
-                    &format!(
-                        "SELECT {ROW_COLUMNS} FROM search_index_entries
-                 WHERE account_scope=?1 AND generation=?2 AND entry_id=?3"
-                    ),
-                    params![account, generation, entry_id],
-                    |row| {
-                        Ok(RawEntryRow {
-                            entry_id: row.get(0)?,
-                            parent_id: row.get(1)?,
-                            display_name: row.get(2)?,
-                            folded_name: row.get(3)?,
-                            entry_kind: row.get(4)?,
-                            category: row.get(5)?,
-                            size_bytes: row.get(6)?,
-                            modified_at_ms: row.get(7)?,
-                            created_at_ms: row.get(8)?,
-                            starred: row.get(9)?,
-                        })
-                    },
-                )
-                .optional()
-                .map_err(|_| storage_error())?;
-            raw.map(|raw| {
-                Ok(IndexedRow {
-                    entry_id: raw.entry_id,
-                    parent_id: raw.parent_id,
-                    display_name: raw.display_name,
-                    folded_name: raw.folded_name,
-                    entry_kind: kind_from(&raw.entry_kind)?,
-                    category: category_from(&raw.category).map_err(|_| storage_error())?,
-                    size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
-                    modified_at_ms: raw.modified_at_ms,
-                    created_at_ms: raw.created_at_ms,
-                    starred: raw.starred != 0,
-                    location_label: String::new(),
-                })
-            })
-            .transpose()
-        })
-    }
-
-    pub(super) fn store_children(
-        &self,
-        account: &str,
-        parent_id: Option<&str>,
-    ) -> Result<Vec<IndexedRow>, DomainError> {
-        let account = account.to_owned();
-        let parent_id = parent_id.map(str::to_owned);
-        self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else {
-                return Ok(Vec::new());
-            };
-            let mut statement = conn
-                .prepare(&format!(
-                "SELECT {ROW_COLUMNS} FROM search_index_entries INDEXED BY idx_search_entries_parent
-                 WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3"
-            ))
-                .map_err(|_| storage_error())?;
-            let rows = statement
-                .query_map(params![account, generation, parent_id], |row| {
-                    Ok(RawEntryRow {
-                        entry_id: row.get(0)?,
-                        parent_id: row.get(1)?,
-                        display_name: row.get(2)?,
-                        folded_name: row.get(3)?,
-                        entry_kind: row.get(4)?,
-                        category: row.get(5)?,
-                        size_bytes: row.get(6)?,
-                        modified_at_ms: row.get(7)?,
-                        created_at_ms: row.get(8)?,
-                        starred: row.get(9)?,
-                    })
-                })
-                .map_err(|_| storage_error())?;
-            rows.map(|row| {
-                let raw = row.map_err(|_| storage_error())?;
-                Ok(IndexedRow {
-                    entry_id: raw.entry_id,
-                    parent_id: raw.parent_id,
-                    display_name: raw.display_name,
-                    folded_name: raw.folded_name,
-                    entry_kind: kind_from(&raw.entry_kind)?,
-                    category: category_from(&raw.category).map_err(|_| storage_error())?,
-                    size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
-                    modified_at_ms: raw.modified_at_ms,
-                    created_at_ms: raw.created_at_ms,
-                    starred: raw.starred != 0,
-                    location_label: String::new(),
-                })
-            })
-            .collect()
-        })
-    }
-
-    pub(super) fn store_folder_coverage(
-        &self,
-        account: &str,
-        parent_id: Option<&str>,
-    ) -> Result<mypikpak_core::search::ports::FolderCoverage, DomainError> {
-        use rusqlite::OptionalExtension;
-        let account = account.to_owned();
-        let parent = parent_id.unwrap_or("").to_owned();
-        self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else {
-                return Ok(Default::default());
-            };
-            let generation_complete: bool = conn
-                .query_row(
-                    "SELECT coverage = 'complete' FROM search_index_generations
-                 WHERE account_scope = ?1 AND generation = ?2",
-                    params![account, generation],
-                    |row| row.get(0),
-                )
-                .map_err(|_| storage_error())?;
-            let row = conn
-                .query_row(
-                    "SELECT complete, last_reconciled_at FROM search_folder_coverage
-                 WHERE account_scope = ?1 AND generation = ?2 AND parent_id = ?3",
-                    params![account, generation, parent],
-                    |row| Ok((row.get::<_, i64>(0)? != 0, row.get::<_, Option<i64>>(1)?)),
-                )
-                .optional()
-                .map_err(|_| storage_error())?;
-            Ok(mypikpak_core::search::ports::FolderCoverage {
-                complete: generation_complete || row.as_ref().is_some_and(|value| value.0),
-                last_reconciled_at_ms: row.and_then(|value| value.1),
-            })
-        })
-    }
-
-    pub(super) fn store_mark_folder_coverage(
-        &self,
-        account: &str,
-        parent_id: Option<&str>,
-        complete: bool,
-        last_reconciled_at_ms: Option<i64>,
-    ) -> Result<(), DomainError> {
-        let account = account.to_owned();
-        let parent = parent_id.unwrap_or("").to_owned();
-        self.call_search(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else { return Ok(()); };
-            conn.execute(
-                "INSERT INTO search_folder_coverage(account_scope, generation, parent_id, complete, last_reconciled_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(account_scope, generation, parent_id) DO UPDATE SET
-                   complete = excluded.complete, last_reconciled_at = excluded.last_reconciled_at",
-                params![account, generation, parent, i64::from(complete), last_reconciled_at_ms],
-            ).map_err(|_| storage_error())?;
-            Ok(())
-        })
-    }
     #[allow(clippy::too_many_arguments)]
     fn search_query_page(
         conn: &rusqlite::Connection,
@@ -441,19 +263,7 @@ impl SqliteTransferStore {
 
         let mut out = Vec::with_capacity(raw_rows.len());
         for (raw, location_label) in raw_rows.into_iter().zip(labels) {
-            out.push(IndexedRow {
-                entry_id: raw.entry_id,
-                parent_id: raw.parent_id,
-                display_name: raw.display_name,
-                folded_name: raw.folded_name,
-                entry_kind: kind_from(&raw.entry_kind)?,
-                category: category_from(&raw.category).map_err(|_| storage_error())?,
-                size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
-                modified_at_ms: raw.modified_at_ms,
-                created_at_ms: raw.created_at_ms,
-                starred: raw.starred != 0,
-                location_label,
-            });
+            out.push(raw_to_indexed(raw, location_label)?);
         }
         Ok(out)
     }
@@ -535,74 +345,6 @@ impl SqliteTransferStore {
             });
             merged.truncate(limit as usize);
             Ok(merged)
-        })
-    }
-
-    /// Reads direct children of `parent_id` for `(account, generation)` on the
-    /// read-only WAL pool using `idx_search_entries_parent` (PERF-F02 / DRV-R2 prep).
-    pub fn list_directory_entries(
-        &self,
-        account: &str,
-        generation: i64,
-        parent_id: Option<&str>,
-    ) -> Result<Vec<IndexedRow>, DomainError> {
-        let account = account.to_owned();
-        let parent_id = parent_id.map(str::to_owned);
-        self.call_search_read(move |conn| {
-            let is_live: i64 = conn
-                .query_row(
-                    "SELECT EXISTS(
-                       SELECT 1 FROM search_index_generations
-                       WHERE account_scope = ?1 AND generation = ?2 AND state IN ('building', 'active')
-                     )",
-                    params![account, generation],
-                    |row| row.get(0),
-                )
-                .map_err(|_| storage_error())?;
-            if is_live != 1 {
-                return Ok(Vec::new());
-            }
-            let sql = format!(
-                "SELECT {ROW_COLUMNS} FROM search_index_entries
-                 WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3"
-            );
-            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
-            let rows = statement
-                .query_map(params![account, generation, parent_id], |row| {
-                    Ok(RawEntryRow {
-                        entry_id: row.get(0)?,
-                        parent_id: row.get(1)?,
-                        display_name: row.get(2)?,
-                        folded_name: row.get(3)?,
-                        entry_kind: row.get(4)?,
-                        category: row.get(5)?,
-                        size_bytes: row.get(6)?,
-                        modified_at_ms: row.get(7)?,
-                        created_at_ms: row.get(8)?,
-                        starred: row.get(9)?,
-                    })
-                })
-                .map_err(|_| storage_error())?;
-            let raw_rows = rows
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| storage_error())?;
-            let mut out = Vec::with_capacity(raw_rows.len());
-            for raw in raw_rows {
-                out.push(IndexedRow {
-                    entry_id: raw.entry_id,
-                    parent_id: raw.parent_id,
-                    display_name: raw.display_name,
-                    folded_name: raw.folded_name,
-                    entry_kind: kind_from(&raw.entry_kind)?,
-                    category: category_from(&raw.category).map_err(|_| storage_error())?,
-                    size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
-                    modified_at_ms: raw.modified_at_ms,
-                    created_at_ms: raw.created_at_ms,
-                    starred: raw.starred != 0,
-                    location_label: String::new(),
-                });
-            }
-            Ok(out)
         })
     }
 }

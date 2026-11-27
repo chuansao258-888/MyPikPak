@@ -1,3 +1,4 @@
+mod browse;
 mod entries;
 mod generations;
 mod history;
