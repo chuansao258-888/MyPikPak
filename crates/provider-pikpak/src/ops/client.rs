@@ -23,6 +23,15 @@ const RETRY_MAX_DELAY_MS: u64 = 2_000;
 const TOKEN_SCOPE_CAP: usize = 4_096;
 pub(crate) const ROOT_LABEL: &str = "全部文件";
 
+/// One `/drive/v1/files` page: rows that survived decoding plus the
+/// field-level reasons of the rows that did not (R59-B-F2).
+pub(crate) struct FileRows {
+    pub(crate) files: Vec<FileWire>,
+    pub(crate) rejected: Vec<&'static str>,
+    pub(crate) next: Option<String>,
+    pub(crate) sync_time: Option<String>,
+}
+
 pub(crate) fn matches_category(
     category: mypikpak_domain::drive::EntryCategory,
     filter: mypikpak_domain::drive::FilterCategory,
@@ -246,29 +255,32 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         )))
     }
 
-    pub(crate) async fn page(
+    /// One drive list page with its rows already split into accepted files and
+    /// the field-level reasons of the rows that could not be read (R59-B-F2).
+    pub(crate) async fn page_rows(
         &self,
         query: Vec<(String, String)>,
-    ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
+    ) -> Result<FileRows, DomainError> {
         let response = self
             .read(request("GET", "/drive/v1/files", query, None))
             .await?;
         let page =
             wire::decode_page(&response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
-        Ok((
-            page.files.unwrap_or_default(),
-            page.next_page_token.filter(|token| !token.is_empty()),
-            page.sync_time,
-        ))
+        Ok(FileRows {
+            files: page.files.unwrap_or_default(),
+            rejected: page.rejected_rows,
+            next: page.next_page_token.filter(|token| !token.is_empty()),
+            sync_time: page.sync_time,
+        })
     }
 
-    pub(crate) async fn list_files(
+    pub(crate) async fn list_files_rows(
         &self,
         parent: &str,
         limit: u32,
         filter_json: String,
         cursor: Option<&str>,
-    ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
+    ) -> Result<FileRows, DomainError> {
         // Page one is 100 rows and continuations are 500, so the token scope
         // binds the stable parent/filter pair, not the intentionally changing limit.
         let scope = format!("{}:{}:{}", parent.len(), parent, filter_json);
@@ -291,8 +303,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         if let Some(token) = cursor {
             add_query(&mut query, "page_token", token);
         }
-        let page = self.page(query).await?;
-        if let Some(token) = &page.1 {
+        let rows = self.page_rows(query).await?;
+        if let Some(token) = &rows.next {
             let mut scopes = self.token_scopes.lock().unwrap();
             if !scopes.iter().any(|(known, _)| known == token) {
                 if scopes.len() == TOKEN_SCOPE_CAP {
@@ -301,7 +313,20 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 scopes.push_back((token.clone(), scope));
             }
         }
-        Ok(page)
+        Ok(rows)
+    }
+
+    pub(crate) async fn list_files(
+        &self,
+        parent: &str,
+        limit: u32,
+        filter_json: String,
+        cursor: Option<&str>,
+    ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
+        let rows = self
+            .list_files_rows(parent, limit, filter_json, cursor)
+            .await?;
+        Ok((rows.files, rows.next, rows.sync_time))
     }
 
     pub(crate) async fn fetch_file(&self, id: &str) -> Result<FileWire, DomainError> {
@@ -311,12 +336,15 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         decode_file(&response.body).map_err(|_| DomainError::DriveInvalidResponse)
     }
 
-    pub(crate) async fn batch_get_files(
+    /// Batch read keeps the envelope strict but returns the rows it could not
+    /// read as field-level reasons, so one bad row never loses the batch
+    /// (R59-B-F2).
+    pub(crate) async fn batch_get_rows(
         &self,
         ids: &[EntryId],
-    ) -> Result<Vec<FileWire>, DomainError> {
+    ) -> Result<(Vec<FileWire>, Vec<&'static str>), DomainError> {
         if ids.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         let mut query = Vec::with_capacity(ids.len() + 1);
         for id in ids {
@@ -328,7 +356,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             .await?;
         let page =
             wire::decode_page(&response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
-        Ok(page.files.unwrap_or_default())
+        Ok((page.files.unwrap_or_default(), page.rejected_rows))
     }
 
     /// Splits a batch at `WRITE_BATCH_IDS_MAX`, sending chunks in order.

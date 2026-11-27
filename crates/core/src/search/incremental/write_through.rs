@@ -1,6 +1,6 @@
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
 };
 
 use mypikpak_domain::{
@@ -24,7 +24,7 @@ use crate::{
     trash::{TrashFuture, TrashRemote},
 };
 
-use super::browse_diff::BrowseTracker;
+use super::{browse_diff::BrowseTracker, reconcile_scope::ScopeEpochs};
 
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
@@ -50,7 +50,8 @@ pub struct ObservedDriveRemote {
     inner: Arc<dyn DriveRemote>,
     search: Arc<SearchService>,
     tracker: Mutex<BrowseTracker>,
-    navigation_epoch: AtomicU64,
+    scope_epochs: Mutex<ScopeEpochs>,
+    starred_reconcile: Arc<Mutex<HashSet<String>>>,
 }
 
 impl ObservedDriveRemote {
@@ -59,9 +60,86 @@ impl ObservedDriveRemote {
             inner,
             search,
             tracker: Mutex::default(),
-            navigation_epoch: AtomicU64::new(0),
+            scope_epochs: Mutex::new(ScopeEpochs::new()),
+            starred_reconcile: Arc::new(Mutex::new(HashSet::new())),
         }
     }
+
+    /// R59-B-F1: the Starred page is served from the local index, so the remote
+    /// crawl runs as a background task — at most one per account, dropped
+    /// silently when the session is no longer the one it started against.
+    fn spawn_starred_reconcile(&self, account: &AccountScope, request: DriveFacetQuery) {
+        if !self
+            .starred_reconcile
+            .lock()
+            .unwrap()
+            .insert(account.clone())
+        {
+            return;
+        }
+        let drive = Arc::clone(&self.inner);
+        let search = Arc::clone(&self.search);
+        let running = Arc::clone(&self.starred_reconcile);
+        let account = account.clone();
+        tokio::spawn(async move {
+            // A failed crawl is retried on the next Starred read; nothing here
+            // can surface to the view that already painted.
+            let _ = crawl_remote_starred(&drive, &search, &account, request).await;
+            running.lock().unwrap().remove(&account);
+        });
+    }
+
+    fn reconcile_is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool {
+        self.scope_epochs
+            .lock()
+            .unwrap()
+            .is_current(account, parent_id, epoch)
+    }
+
+    fn local_rows_or_empty(
+        &self,
+        account: &AccountScope,
+        query: &DriveListQuery,
+    ) -> Vec<DriveEntry> {
+        match self.search.local_folder(account, query) {
+            Ok((_, _, items)) => items,
+            Err(_) => Vec::new(),
+        }
+    }
+}
+
+async fn crawl_remote_starred(
+    drive: &Arc<dyn DriveRemote>,
+    search: &Arc<SearchService>,
+    account: &AccountScope,
+    mut request: DriveFacetQuery,
+) -> Result<(), DomainError> {
+    request.cursor = None;
+    // The page already painted; let it settle before spending the API budget.
+    search.sleep_ms(1_000).await;
+    let Some((session_id, epoch)) = search.current_session_for(account).await else {
+        return Ok(());
+    };
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+    loop {
+        if !search.is_session_live(&session_id, epoch, account) {
+            return Ok(());
+        }
+        let page = drive.list_facet(account, &request).await?;
+        items.extend(page.items);
+        let Some(next) = page.next_cursor else {
+            break;
+        };
+        if !seen.insert(next.clone()) {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        request.cursor = Some(next);
+    }
+    if !search.is_session_live(&session_id, epoch, account) {
+        return Ok(());
+    }
+    search.reconcile_starred(account, &items)
 }
 
 impl DriveRemote for ObservedDriveRemote {
@@ -76,20 +154,16 @@ impl DriveRemote for ObservedDriveRemote {
                 .as_deref()
                 .and_then(decode_local_reconcile_cursor)
             {
+                let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
                 if has_local_rows {
                     self.search.sleep_ms(1_000).await;
-                }
-                if self.navigation_epoch.load(Ordering::Acquire) != epoch {
-                    return Err(DomainError::SessionChanged);
                 }
                 let mut request = query.clone();
                 request.cursor = None;
                 let mut items = Vec::new();
-                let mut seen = std::collections::HashSet::new();
-                loop {
-                    if self.navigation_epoch.load(Ordering::Acquire) != epoch {
-                        return Err(DomainError::SessionChanged);
-                    }
+                let mut seen = HashSet::new();
+                let mut superseded = !self.reconcile_is_current(account, parent, epoch);
+                while !superseded {
                     let page = self
                         .inner
                         .list_directory_reconcile(account, &request)
@@ -102,6 +176,21 @@ impl DriveRemote for ObservedDriveRemote {
                         return Err(DomainError::DriveInvalidResponse);
                     }
                     request.cursor = Some(next);
+                    if !self.reconcile_is_current(account, parent, epoch) {
+                        superseded = true;
+                    }
+                }
+                // A partial crawl must never reconcile: `reconcile_folder` marks
+                // the parent covered and deletes the children it did not see.
+                // The UI replaces the list with an `lr1:` answer, so a
+                // superseded crawl re-serves the folder's current local rows —
+                // reconciling to the same data is a no-op; an empty page here
+                // would visibly wipe an open folder.
+                if superseded {
+                    return Ok(DrivePage {
+                        items: self.local_rows_or_empty(account, query),
+                        next_cursor: None,
+                    });
                 }
                 mypikpak_domain::drive_sort::sort_entries(
                     &mut items,
@@ -118,7 +207,11 @@ impl DriveRemote for ObservedDriveRemote {
             }
 
             if query.cursor.is_none() {
-                let epoch = self.navigation_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+                let epoch = self
+                    .scope_epochs
+                    .lock()
+                    .unwrap()
+                    .bump(account, query.parent_id.as_ref().map(|id| id.0.as_str()));
                 if let Ok((coverage, has_indexed_children, items)) =
                     self.search.local_folder(account, query)
                     && (coverage.complete || has_indexed_children)
@@ -181,49 +274,13 @@ impl DriveRemote for ObservedDriveRemote {
                     return Ok(page);
                 }
             }
-            if let Some(epoch) = query
-                .cursor
-                .as_deref()
-                .and_then(decode_local_starred_cursor)
+            if query.facet == DriveFacet::Starred
+                && query.cursor.is_none()
+                && let Ok(page) = self.search.local_facet(account, query)
             {
-                self.search.sleep_ms(1_000).await;
-                if self.navigation_epoch.load(Ordering::Acquire) != epoch {
-                    return Err(DomainError::SessionChanged);
-                }
-                let mut request = query.clone();
-                request.cursor = None;
-                let mut items = Vec::new();
-                let mut seen = std::collections::HashSet::new();
-                loop {
-                    let page = self.inner.list_facet(account, &request).await?;
-                    items.extend(page.items);
-                    let Some(next) = page.next_cursor else {
-                        break;
-                    };
-                    if !seen.insert(next.clone()) {
-                        return Err(DomainError::DriveInvalidResponse);
-                    }
-                    request.cursor = Some(next);
-                }
-                mypikpak_domain::drive_sort::sort_entries(
-                    &mut items,
-                    query.sort_field,
-                    query.sort_direction,
-                    true,
-                );
-                self.search.reconcile_starred(account, &items)?;
-                return Ok(DrivePage {
-                    items,
-                    next_cursor: None,
-                });
-            }
-            if query.facet == DriveFacet::Starred && query.cursor.is_none() {
-                let epoch = self.navigation_epoch.fetch_add(1, Ordering::AcqRel) + 1;
-                if let Ok(mut page) = self.search.local_facet(account, query) {
-                    self.search.trigger_l3_for_account(account);
-                    page.next_cursor = Some(encode_local_starred_cursor(epoch));
-                    return Ok(page);
-                }
+                self.search.trigger_l3_for_account(account);
+                self.spawn_starred_reconcile(account, query.clone());
+                return Ok(page);
             }
             let result = self.inner.list_facet(account, query).await;
             if result.is_ok() && query.facet == DriveFacet::Recent {
@@ -415,7 +472,6 @@ impl DriveRemote for ObservedDriveRemote {
 }
 
 const LOCAL_RECONCILE_CURSOR_PREFIX: &str = "lr1:";
-const LOCAL_STARRED_CURSOR_PREFIX: &str = "ls1:";
 
 fn encode_local_reconcile_cursor(epoch: u64, has_local_rows: bool) -> String {
     format!(
@@ -430,17 +486,6 @@ fn decode_local_reconcile_cursor(cursor: &str) -> Option<(u64, bool)> {
         return Some((epoch.parse().ok()?, has_rows == "1"));
     }
     Some((raw.parse().ok()?, true))
-}
-
-fn encode_local_starred_cursor(epoch: u64) -> String {
-    format!("{LOCAL_STARRED_CURSOR_PREFIX}{epoch}")
-}
-
-fn decode_local_starred_cursor(cursor: &str) -> Option<u64> {
-    cursor
-        .strip_prefix(LOCAL_STARRED_CURSOR_PREFIX)?
-        .parse()
-        .ok()
 }
 
 /// Port decorator around `TrashRemote` for L1 write-through and L3 triggers

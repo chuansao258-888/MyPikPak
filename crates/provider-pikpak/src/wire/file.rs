@@ -1,5 +1,5 @@
 use super::WireDecodeError;
-use super::flex::{bool_opt, text_opt, u64_opt};
+use super::flex::{bool_opt, text_opt, u64_lenient};
 use mypikpak_domain::drive::{
     DriveAncestor, DriveEntry, DriveEntryDetail, EntryCategory, EntryId, EntryKind,
 };
@@ -22,7 +22,7 @@ pub struct FileWire {
     pub folder_type: Option<String>,
     #[serde(default, deserialize_with = "text_opt")]
     pub phase: Option<String>,
-    #[serde(default, deserialize_with = "u64_opt")]
+    #[serde(default, deserialize_with = "u64_lenient")]
     pub size: Option<u64>,
     #[serde(default, deserialize_with = "text_opt")]
     pub modified_time: Option<String>,
@@ -139,9 +139,11 @@ impl std::fmt::Debug for FileWire {
 }
 
 pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
-    let id = f.id.as_deref().unwrap_or("");
+    // Only an unusable key drops a row: without an id the entry cannot be
+    // opened, starred or de-duplicated, so the official client discards it too.
+    let id = f.id.as_deref().unwrap_or("").trim();
     if id.is_empty() {
-        return Err(WireDecodeError::Invalid);
+        return Err(WireDecodeError::Field("id"));
     }
     let starred = f.starred.unwrap_or(false)
         || f.tags

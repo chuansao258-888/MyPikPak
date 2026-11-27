@@ -291,7 +291,10 @@ impl SearchService {
         }
     }
 
-    async fn current_session_for(&self, account: &AccountScope) -> Option<(String, u64)> {
+    pub(super) async fn current_session_for(
+        &self,
+        account: &AccountScope,
+    ) -> Option<(String, u64)> {
         let event = {
             let mut sub = self.session.observe_commits();
             sub.recv().await?
@@ -309,7 +312,12 @@ impl SearchService {
             .ok()
     }
 
-    fn is_session_live(&self, session_id: &str, epoch: u64, account: &AccountScope) -> bool {
+    pub(super) fn is_session_live(
+        &self,
+        session_id: &str,
+        epoch: u64,
+        account: &AccountScope,
+    ) -> bool {
         self.session
             .with_committed_account(session_id, Some(epoch), |_, live| {
                 (live == account)

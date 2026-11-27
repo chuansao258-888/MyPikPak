@@ -1,5 +1,5 @@
 use mypikpak_domain::drive::{EntryCategory, EntryKind};
-use mypikpak_provider_pikpak::wire::{decode_entry, decode_file, decode_page};
+use mypikpak_provider_pikpak::wire::{decode_entry, decode_file, decode_page, decode_row_entries};
 use serde_json::json;
 
 #[test]
@@ -129,4 +129,71 @@ fn vnd_mime_families() {
         .unwrap();
         assert_eq!(img.category, EntryCategory::Image, "{ext}");
     }
+}
+
+#[test]
+fn r59_row_shape_table_accepts_every_shape_the_official_client_tolerates() {
+    // R59-B-F3 root cause: a row whose `size` was a float, a negative number, a
+    // bool or a non-numeric string failed the strict u64 read, which made
+    // `decode_page` reject the entire response as drive_invalid_response. Every
+    // shape below now decodes; only a missing id drops a row.
+    let shapes = vec![
+        json!({"id": "num", "name": "a.txt", "size": 1024}),
+        json!({"id": "str", "name": "b.txt", "size": "1024"}),
+        json!({"id": "float", "name": "c.txt", "size": 1024.0}),
+        json!({"id": "exp", "name": "d.txt", "size": "1.0e3"}),
+        json!({"id": "neg", "name": "e.txt", "size": -1}),
+        json!({"id": "bool", "name": "f.txt", "size": true}),
+        json!({"id": "null", "name": "g.txt", "size": null}),
+        json!({"id": "noname", "size": 1}),
+        json!({"id": "nullkind", "kind": null}),
+        json!({"id": "futurekind", "kind": "drive#future", "phase": "FUTURE_TYPE_NEXT"}),
+        json!({"id": "notime", "name": "h.txt"}),
+        json!({"id": "numtime", "modified_time": 1_769_817_600}),
+        json!({"id": "objparams", "params": "not-an-object"}),
+        json!({"id": "strbool", "trashed": "false", "starred": "yes"}),
+    ];
+    let page = decode_page(&json!({"files": shapes.clone(), "next_page_token": "p2"})).unwrap();
+    assert!(
+        page.rejected_rows.is_empty(),
+        "no shape reaches a row_field rejection"
+    );
+    let files = page.files.unwrap();
+    assert_eq!(files.len(), shapes.len());
+    let (entries, rejected) = decode_row_entries(&files, Vec::new());
+    assert!(rejected.is_empty());
+    assert_eq!(entries.len(), shapes.len());
+    let field = |id: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.id.0 == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    assert_eq!(field("num").size_bytes, Some(1024));
+    assert_eq!(field("str").size_bytes, Some(1024));
+    assert_eq!(field("float").size_bytes, Some(1024));
+    assert_eq!(field("exp").size_bytes, None);
+    assert_eq!(field("neg").size_bytes, None);
+    assert_eq!(field("bool").size_bytes, None);
+    assert_eq!(field("noname").name, "");
+    assert_eq!(field("nullkind").kind, EntryKind::File);
+    assert_eq!(field("futurekind").category, EntryCategory::Other);
+    assert_eq!(field("notime").modified_at, None);
+    assert_eq!(field("numtime").modified_at.as_deref(), Some("1769817600"));
+    assert!(
+        !field("strbool").starred,
+        "an unparsable bool degrades to false"
+    );
+
+    // The one unusable key: a row without an id cannot be opened or de-duplicated.
+    let page = decode_page(&json!({"files": [
+        {"name": "no-id.txt"},
+        {"id": "   "},
+        {"id": "ok", "name": "ok.txt"}
+    ]}))
+    .unwrap();
+    let (entries, rejected) = decode_row_entries(&page.files.unwrap(), page.rejected_rows);
+    assert_eq!(rejected, vec!["id", "id"]);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].id.0, "ok");
 }

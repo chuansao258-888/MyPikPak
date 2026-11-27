@@ -307,6 +307,7 @@ pub struct StubDriveRemote {
     pub facet_calls: AtomicUsize,
     pub get_calls: AtomicUsize,
     pub list_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    pub facet_gate: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl DriveRemote for StubDriveRemote {
@@ -353,7 +354,13 @@ impl DriveRemote for StubDriveRemote {
                     next_cursor: None,
                 })
             });
-        Box::pin(async move { next })
+        let gate = self.facet_gate.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            next
+        })
     }
 
     fn get_entry<'a>(

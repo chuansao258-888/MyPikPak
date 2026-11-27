@@ -20,6 +20,7 @@ use mypikpak_domain::{
 
 use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
+use crate::ops::row_skip::{RowSkips, entries_and_reasons};
 use crate::ops::share::{LocalOffset, UtcOffset};
 use crate::transport::{ApiTransport, ContentTransport, SecretText, Sleeper, TokioSleeper};
 use crate::wire::{FileWire, decode_detail, decode_entry};
@@ -32,12 +33,21 @@ const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
 const RECENT_CURSOR_TAG: &str = "r1";
 const PIKPAK_SERVER_OFFSET_SECS: i32 = 28_800;
 
+/// Operation names for the redacted `mypikpak-diag` row-skip lines (R59-B-F2).
+pub(crate) const OP_LIST: &str = "drive.list.children";
+pub(crate) const OP_FACET: &str = "drive.list.facet";
+pub(crate) const OP_BATCH_GET: &str = "drive.entry.batch_get";
+const OP_INDEX_CHILDREN: &str = "search.index.children";
+const OP_INDEX_ALL: &str = "search.index.all";
+const OP_INDEX_CHANGES: &str = "search.index.changes";
+
 pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
     pub(crate) clock: Arc<dyn ClockSec>,
     pub(crate) local_offset: Arc<dyn LocalOffset>,
     pub(crate) content: Option<Arc<dyn ContentTransport>>,
     pub(crate) thumbnail_links: Mutex<HashMap<String, CachedThumbnailLink>>,
+    pub(crate) row_skips: RowSkips,
 }
 
 pub(crate) struct CachedThumbnailLink {
@@ -53,6 +63,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             local_offset: Arc::new(UtcOffset),
             content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
+            row_skips: RowSkips::default(),
         }
     }
 }
@@ -69,6 +80,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             local_offset: Arc::new(UtcOffset),
             content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
+            row_skips: RowSkips::default(),
         }
     }
 
@@ -118,11 +130,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .map(|link| link.expires_at.clone())
     }
 
+    /// Redacted row-skip diagnostics for `operation`: total skipped rows and
+    /// the union of their field-level reasons.
+    #[doc(hidden)]
+    pub fn rows_skipped_for_test(&self, operation: &str) -> Option<(u64, String)> {
+        self.row_skips.peek(operation)
+    }
+
     async fn one_directory_page(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
         let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
-        let (files, next, _) = self
+        let rows = self
             .client
-            .list_files(
+            .list_files_rows(
                 parent,
                 if query.cursor.is_none() {
                     DIRECTORY_FIRST_PAGE_SIZE
@@ -133,19 +152,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 query.cursor.as_deref(),
             )
             .await?;
-        self.harvest_thumbnail_links(&files);
+        self.harvest_thumbnail_links(&rows.files);
+        let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
+        self.row_skips.record(OP_LIST, &rejected);
         let items = files
-            .iter()
-            .map(decode_entry)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| DomainError::DriveInvalidResponse)?;
-        let items = items
             .into_iter()
             .filter(|entry| matches_category(entry.category, query.filter_category))
             .collect();
         Ok(DrivePage {
             items,
-            next_cursor: next,
+            next_cursor: rows.next,
         })
     }
 
@@ -167,9 +183,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             None,
             cutoff_ms.map(recent_cutoff_filter).as_deref(),
         );
-        let (files, next, _) = self
+        let rows = self
             .client
-            .list_files(
+            .list_files_rows(
                 "*",
                 if query.cursor.is_none() {
                     DIRECTORY_FIRST_PAGE_SIZE
@@ -180,17 +196,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 server_token,
             )
             .await?;
-        self.harvest_thumbnail_links(&files);
-        let mut items = files
-            .iter()
-            .map(decode_entry)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| DomainError::DriveInvalidResponse)?;
+        self.harvest_thumbnail_links(&rows.files);
+        let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
+        self.row_skips.record(OP_FACET, &rejected);
+        let mut items = files;
         items.retain(|entry| matches_category(entry.category, query.filter_category));
         sort_entries(&mut items, query.sort_field, query.sort_direction, true);
         Ok(DrivePage {
             items,
-            next_cursor: match (cutoff_ms, next) {
+            next_cursor: match (cutoff_ms, rows.next) {
                 (Some(cutoff_ms), Some(token)) => Some(encode_recent_cursor(cutoff_ms, &token)),
                 (_, token) => token,
             },
@@ -268,9 +282,9 @@ fn decode_recent_cursor(cursor: &str) -> Result<(i64, &str), DomainError> {
     Ok((cutoff_ms, token))
 }
 
-fn listed_entry(file: &FileWire) -> Result<ListedEntry, DomainError> {
+fn listed_entry(file: &FileWire) -> Result<ListedEntry, &'static str> {
     Ok(ListedEntry {
-        entry: decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?,
+        entry: decode_entry(file).map_err(|error| error.reason())?,
         parent_id: file
             .parent_id
             .clone()
@@ -298,21 +312,19 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
         Box::pin(async move {
             let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
-            let (files, next, _) = self
+            let rows = self
                 .client
-                .list_files(
+                .list_files_rows(
                     parent,
                     DIRECTORY_CONTINUATION_PAGE_SIZE,
                     filters(Some(false), None, None),
                     query.cursor.as_deref(),
                 )
                 .await?;
-            self.harvest_thumbnail_links(&files);
-            let mut items = files
-                .iter()
-                .map(decode_entry)
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| DomainError::DriveInvalidResponse)?;
+            self.harvest_thumbnail_links(&rows.files);
+            let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
+            self.row_skips.record(OP_LIST, &rejected);
+            let mut items = files;
             items.retain(|entry| matches_category(entry.category, query.filter_category));
             sort_entries(
                 &mut items,
@@ -322,7 +334,7 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
             );
             Ok(DrivePage {
                 items,
-                next_cursor: next,
+                next_cursor: rows.next,
             })
         })
     }
@@ -391,30 +403,33 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
     ) -> SearchFuture<'a, ChildPage> {
         Box::pin(async move {
             let parent = parent.map_or("", |id| id.0.as_str());
-            let (files, next, _) = self
+            let rows = self
                 .client
-                .list_files(
+                .list_files_rows(
                     parent,
                     DIRECTORY_CONTINUATION_PAGE_SIZE,
                     filters(Some(false), None, None),
                     cursor,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&files);
-            let items = files
-                .iter()
-                .map(|file| {
-                    Ok(IndexedChild {
-                        entry: decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?,
+            self.harvest_thumbnail_links(&rows.files);
+            let mut items = Vec::with_capacity(rows.files.len());
+            let mut rejected = rows.rejected;
+            for file in &rows.files {
+                match decode_entry(file) {
+                    Ok(entry) => items.push(IndexedChild {
+                        entry,
                         created_at: file.created_time.clone(),
                         shared: false,
                         uploaded: false,
-                    })
-                })
-                .collect::<Result<Vec<_>, DomainError>>()?;
+                    }),
+                    Err(error) => rejected.push(error.reason()),
+                }
+            }
+            self.row_skips.record(OP_INDEX_CHILDREN, &rejected);
             Ok(ChildPage {
                 items,
-                next_cursor: next,
+                next_cursor: rows.next,
             })
         })
     }
@@ -424,28 +439,33 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
         token: Option<&'a str>,
     ) -> SearchFuture<'a, AllPage> {
         Box::pin(async move {
-            let (files, next, sync) = self
+            let rows = self
                 .client
-                .list_files(
+                .list_files_rows(
                     "*",
                     FULL_SCAN_PAGE_SIZE,
                     filters(Some(false), None, None),
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&files);
-            let mut items = Vec::with_capacity(files.len());
+            self.harvest_thumbnail_links(&rows.files);
+            let mut items = Vec::with_capacity(rows.files.len());
+            let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
-            for file in &files {
+            for file in &rows.files {
                 match listed_entry(file) {
                     Ok(item) => items.push(item),
-                    Err(_) => skipped_entries += 1,
+                    Err(reason) => {
+                        skipped_entries += 1;
+                        rejected.push(reason);
+                    }
                 }
             }
+            self.row_skips.record(OP_INDEX_ALL, &rejected);
             Ok(AllPage {
                 items,
-                next_token: next,
-                sync_time: sync,
+                next_token: rows.next,
+                sync_time: rows.sync_time,
                 skipped_entries,
             })
         })
@@ -457,28 +477,33 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
         token: Option<&'a str>,
     ) -> SearchFuture<'a, AllPage> {
         Box::pin(async move {
-            let (files, next, sync) = self
+            let rows = self
                 .client
-                .list_files(
+                .list_files_rows(
                     "*",
                     FULL_SCAN_PAGE_SIZE,
                     filters(None, None, Some(sync_time)),
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&files);
-            let mut items = Vec::with_capacity(files.len());
+            self.harvest_thumbnail_links(&rows.files);
+            let mut items = Vec::with_capacity(rows.files.len());
+            let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
-            for file in &files {
+            for file in &rows.files {
                 match listed_entry(file) {
                     Ok(item) => items.push(item),
-                    Err(_) => skipped_entries += 1,
+                    Err(reason) => {
+                        skipped_entries += 1;
+                        rejected.push(reason);
+                    }
                 }
             }
+            self.row_skips.record(OP_INDEX_CHANGES, &rejected);
             Ok(AllPage {
                 items,
-                next_token: next,
-                sync_time: sync,
+                next_token: rows.next,
+                sync_time: rows.sync_time,
                 skipped_entries,
             })
         })
