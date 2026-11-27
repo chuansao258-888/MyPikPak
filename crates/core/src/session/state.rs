@@ -18,6 +18,7 @@ pub struct Projection {
     pub phase: SessionPhase,
     pub session: Option<SessionSnapshot>,
     pub revision: u32,
+    pub restore_retrying: bool,
     pub logout_failure: Option<LogoutFailure>,
     pub signed_out_reason: Option<SignedOutReason>,
 }
@@ -86,6 +87,7 @@ pub(super) struct Cleanup {
 
 pub(super) type RefreshResult = Result<(), DomainError>;
 pub(super) type RefreshSender = watch::Sender<Option<RefreshResult>>;
+pub(super) type RestoreGateSender = watch::Sender<Option<Result<(), DomainError>>>;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -99,12 +101,19 @@ pub(super) struct State {
     pub cleanup: Option<Cleanup>,
     pub signed_out_reason: Option<SignedOutReason>,
     pub refresh: Option<RefreshSender>,
+    pub restore_retrying: bool,
+    pub restore_gate: Option<RestoreGateSender>,
     pub subscribers: HashMap<u64, mpsc::UnboundedSender<SessionEvent>>,
 }
 
 impl State {
     pub fn can_restore(&self, epoch: u64) -> bool {
-        self.epoch == epoch && self.phase == SessionPhase::SignedOut && self.cleanup.is_none()
+        self.epoch == epoch
+            && matches!(
+                self.phase,
+                SessionPhase::SignedOut | SessionPhase::Restoring
+            )
+            && self.cleanup.is_none()
     }
 
     pub fn projection(&self) -> Projection {
@@ -112,6 +121,7 @@ impl State {
             phase: self.phase,
             session: self.active.as_ref().map(|session| session.snapshot.clone()),
             revision: self.revision,
+            restore_retrying: self.restore_retrying,
             logout_failure: self
                 .cleanup
                 .as_ref()
@@ -146,6 +156,45 @@ impl State {
                 .is_some_and(|active| active.snapshot.session_id == id)
     }
 
+    pub fn start_restoring(
+        &mut self,
+        instance: &str,
+        credential: StoredCredential,
+    ) -> SessionSnapshot {
+        self.identity += 1;
+        let snapshot = SessionSnapshot {
+            session_id: format!("{instance}-{}", self.identity),
+            account_scope: credential.account_scope.clone(),
+            account_label: credential.account_label.clone(),
+        };
+        self.active = Some(ActiveSession {
+            snapshot: snapshot.clone(),
+            credential,
+        });
+        self.signed_out_reason = None;
+        self.restore_retrying = false;
+        let (gate_tx, _) = watch::channel(None);
+        self.restore_gate = Some(gate_tx);
+        self.phase = SessionPhase::Restoring;
+        self.publish();
+        snapshot
+    }
+
+    pub fn finish_restore(&mut self, credential: StoredCredential) -> Option<SessionSnapshot> {
+        let active = self.active.as_mut()?;
+        active.snapshot.account_label = credential.account_label.clone();
+        active.credential = credential;
+        let snapshot = active.snapshot.clone();
+        self.signed_out_reason = None;
+        self.restore_retrying = false;
+        self.phase = SessionPhase::Authenticated;
+        if let Some(gate) = self.restore_gate.take() {
+            gate.send_replace(Some(Ok(())));
+        }
+        self.publish();
+        Some(snapshot)
+    }
+
     pub fn authenticate(
         &mut self,
         instance: &str,
@@ -162,15 +211,31 @@ impl State {
             credential,
         });
         self.signed_out_reason = None;
+        self.restore_retrying = false;
+        if let Some(gate) = self.restore_gate.take() {
+            gate.send_replace(Some(Ok(())));
+        }
         self.phase = SessionPhase::Authenticated;
         self.publish();
         snapshot
     }
 
     pub fn revoke_memory(&mut self, cleanup: Option<AccountScope>) -> Option<AttemptId> {
+        self.revoke_memory_with_gate_error(cleanup, DomainError::SessionChanged)
+    }
+
+    pub fn revoke_memory_with_gate_error(
+        &mut self,
+        cleanup: Option<AccountScope>,
+        gate_error: DomainError,
+    ) -> Option<AttemptId> {
         self.epoch += 1;
         self.active = None;
         self.refresh = None;
+        self.restore_retrying = false;
+        if let Some(gate) = self.restore_gate.take() {
+            gate.send_replace(Some(Err(gate_error)));
+        }
         let attempt = self.attempt.take().map(|mut attempt| {
             attempt.send(LoginStep::Settled(LoginAttemptOutcome::Failed(
                 DomainError::Cancelled,

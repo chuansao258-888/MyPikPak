@@ -24,6 +24,8 @@ export const account = {
   settingsLabel: "设置",
   storageQuotaLabel: "云盘空间",
   accountCardLabel: "账号与存储空间",
+  restoringSession: "正在恢复登录…",
+  restoringSessionRetrying: "正在恢复登录（网络重试中）…",
   quotaPlaceholder: "配额暂不可用",
   viewQuotaDetailLabel: "查看容量详情",
   viewQuotaDetail: "查看传输配额",

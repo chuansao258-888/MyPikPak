@@ -451,6 +451,9 @@ impl AppState {
             remote,
             store,
         ));
+        let drive = super::restore_gate::GatedDriveRemote::wrap(&session, drive);
+        search.source = super::restore_gate::GatedSearchSource::wrap(&session, search.source);
+        search.remote = super::restore_gate::GatedSearchRemote::wrap(&session, search.remote);
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
         let search_service = Arc::new(SearchService::new(
             capability.clone(),

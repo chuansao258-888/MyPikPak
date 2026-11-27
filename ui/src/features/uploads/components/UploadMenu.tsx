@@ -6,8 +6,9 @@ import type { UploadMode } from "../state/types";
 
 const labels = zhCN.uploads;
 
-export function UploadMenu({ disabled, onPick }: {
+export function UploadMenu({ disabled, title, onPick }: {
   disabled?: boolean;
+  title?: string;
   onPick: (mode: UploadMode) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -32,7 +33,7 @@ export function UploadMenu({ disabled, onPick }: {
   const close = () => { anchor?.focus({ preventScroll: true }); setAnchor(null); };
   return <>
     <Button variant="primary" className="mp-toolbar-action mp-upload-trigger"
-      disabled={disabled} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
+      disabled={disabled} title={title} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
       onClick={(event) => anchor ? close() : setAnchor(event.currentTarget)}>
       <Icon name="plus" size={16} /><span>{labels.toolbar}</span>
     </Button>

@@ -14,6 +14,7 @@ mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
 pub mod power;
+mod restore_gate;
 mod search;
 pub mod settings;
 mod setup;

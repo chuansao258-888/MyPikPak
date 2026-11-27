@@ -132,27 +132,16 @@ fn paused_credential_restore_orders_actual_login_window_invokes() {
         }
         assert_eq!(store.calls(), [StoreStep::ReadRevocation, StoreStep::Load]);
         gate.release.send(()).unwrap();
-        save_gate.entered.await.unwrap();
-        assert!(matches!(
-            logout.try_recv(),
-            Err(oneshot::error::TryRecvError::Empty)
-        ));
-        assert!(matches!(
-            get1.try_recv(),
-            Err(oneshot::error::TryRecvError::Empty)
-        ));
-        assert!(!store.calls().contains(&StoreStep::Clear));
-        save_gate.release.send(()).unwrap();
         let first = get1.await.unwrap().unwrap();
         assert_eq!(first, get2.await.unwrap().unwrap());
-        assert_eq!(first["phase"], "authenticated");
+        assert_eq!(first["phase"], "restoring");
         assert_eq!(first["session"].as_object().unwrap().len(), 2);
         assert!(!first.to_string().contains("synthetic-refresh"));
         subscribe.await.unwrap().unwrap();
-        let (_, index, frame) = frame(&mut frames, 20).await;
+        let (_, index, frame_snap) = frame(&mut frames, 20).await;
         assert_eq!(index, 0);
-        assert_eq!(frame["kind"], "snapshot");
-        assert_eq!(frame["revision"], first["revision"]);
+        assert_eq!(frame_snap["kind"], "snapshot");
+        assert_eq!(frame_snap["revision"], first["revision"]);
         assert_eq!(
             start.await.unwrap().unwrap_err()["code"],
             "request_conflict"
@@ -162,6 +151,12 @@ fn paused_credential_restore_orders_actual_login_window_invokes() {
             "session_changed"
         );
         assert_eq!(logout.await.unwrap().unwrap_err()["code"], "invalid_input");
+        save_gate.entered.await.unwrap();
+        assert!(!store.calls().contains(&StoreStep::Clear));
+        save_gate.release.send(()).unwrap();
+        let (_, _, authed) = frame(&mut frames, 20).await;
+        assert_eq!(authed["kind"], "delta");
+        assert_eq!(authed["phase"], "authenticated");
         assert_eq!(auth.calls(AuthStep::Refresh), 1);
         assert_eq!(auth.calls(AuthStep::Launch), 0);
         invoke(

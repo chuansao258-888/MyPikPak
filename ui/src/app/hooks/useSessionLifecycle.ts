@@ -5,6 +5,7 @@ import type { AuthPortError, SessionPort, SessionSnapshot } from "../../features
 export interface SessionProjection {
   phase?: string;
   session: SessionSnapshot | null;
+  restoreRetrying?: boolean;
   signedOutReason?: "explicit_logout" | null;
   logoutFailure?: { revision: number; error: AuthPortError } | null;
 }
@@ -40,6 +41,8 @@ export function useSessionLifecycle({
   onBeforeLogout,
 }: UseSessionLifecycleOptions) {
   const [session, setSession] = useState<SessionSnapshot | null>(null);
+  const [phase, setPhase] = useState<string | undefined>(undefined);
+  const [restoreRetrying, setRestoreRetrying] = useState(false);
   const [loginNotice, setLoginNotice] = useState<AuthPortError | null>(null);
   const [logoutFailure, setLogoutFailure] = useState<SessionProjection["logoutFailure"]>();
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -84,6 +87,8 @@ export function useSessionLifecycle({
       observedAttempt = ["launching", "waiting_browser", "verifying"].includes(projection.phase ?? "");
       activeSessionIdRef.current = next?.sessionId ?? null;
       setSession(next);
+      setPhase(projection.phase);
+      setRestoreRetrying(Boolean(projection.restoreRetrying));
       setSignedOutReason(next ? null : (projection.signedOutReason ?? null));
       setLogoutFailure(projection.logoutFailure);
       setRestoreFailed(false);
@@ -135,6 +140,9 @@ export function useSessionLifecycle({
   return {
     session,
     sessionId,
+    phase,
+    isRestoring: phase === "restoring",
+    restoreRetrying,
     workspace,
     activeSessionIdRef,
     loginNotice,

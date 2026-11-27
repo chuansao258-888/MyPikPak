@@ -295,6 +295,10 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
             prune_wallpapers(&settings_service, &wallpaper).await;
         }
     });
+    let session_init = state.session.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = session_init.restore_or_get_session().await;
+    });
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     app.manage(state);
@@ -302,6 +306,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     tauri::async_runtime::spawn(async move {
         let mut shown = None;
         let mut active_session: Option<String> = None;
+        let mut search_signed_in: Option<String> = None;
         while let Some(event) = commits.recv().await {
             share.clear_ended_session();
             let active = event
@@ -311,11 +316,16 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 .map(|session| session.session_id.as_str());
             if active != active_session.as_deref() {
                 active_session = active.map(str::to_owned);
+                search_signed_in = None;
                 let app_state = handle.state::<AppState>();
                 app_state.sync_playback_login_session(active).await;
-                if let Some(session_id) = active {
-                    app_state.search.on_sign_in(session_id);
-                }
+            }
+            if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
+                && let Some(session_id) = active
+                && search_signed_in.as_deref() != Some(session_id)
+            {
+                search_signed_in = Some(session_id.to_owned());
+                handle.state::<AppState>().search.on_sign_in(session_id);
             }
             upload_sources.select_session(active);
             let label = if event.projection.session.is_some() {

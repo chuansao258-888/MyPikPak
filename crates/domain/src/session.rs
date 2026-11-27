@@ -17,6 +17,7 @@ pub enum SessionPhase {
     Launching,
     WaitingBrowser,
     Verifying,
+    Restoring,
     Authenticated,
     Failed,
 }

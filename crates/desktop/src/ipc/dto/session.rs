@@ -50,6 +50,7 @@ pub struct SessionProjectionDto {
     session: Option<SessionSnapshotDto>,
     session_id: Option<String>,
     revision: u32,
+    restore_retrying: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     logout_failure: Option<LogoutFailureDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -66,6 +67,7 @@ impl From<Projection> for SessionProjectionDto {
                 .map(|session| session.session_id.clone()),
             session: value.session.map(Into::into),
             revision: value.revision,
+            restore_retrying: value.restore_retrying,
             logout_failure: value.logout_failure.map(|failure| LogoutFailureDto {
                 error: failure.error.into(),
                 revision: failure.revision,

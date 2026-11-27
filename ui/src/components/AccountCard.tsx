@@ -12,11 +12,12 @@ export interface AccountCardProps {
   placeholderLabel: string;
   accountLabel: string;
   displayName: string;
+  restoringStatus?: string;
   onOpenAccount: (origin: HTMLElement | null) => void;
   onOpenSettings?: (origin: HTMLElement | null) => void;
 }
 
-export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, accountLabel, displayName, onOpenAccount, onOpenSettings }: AccountCardProps) {
+export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, accountLabel, displayName, restoringStatus, onOpenAccount, onOpenSettings }: AccountCardProps) {
   const value = storage ? Math.min(1, Math.max(0, storage.totalBytes > 0 ? storage.usedBytes / storage.totalBytes : 0)) : 0;
   const openAccount = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     onOpenAccount(event.currentTarget);
@@ -29,6 +30,7 @@ export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, used
       <button type="button" className="mp-sidebar-account-card" aria-label={`${accountLabel}：${progressLabel}`} onClick={openAccount}>
         <span className="mp-sidebar-account-top"><Avatar label={displayName} />
           <span className="mp-sidebar-account-name">{displayName}</span></span>
+        {restoringStatus ? <span className="mp-sidebar-account-restoring" role="status">{restoringStatus}</span> : null}
         <span className={`mp-sidebar-quota-value${storage ? "" : " mp-sidebar-quota-value--muted"}`}>
           {storage ? <><strong>{usedLabel}</strong>{` / ${totalLabel} ${usedSuffix}`}</> : label}
         </span>

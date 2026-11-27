@@ -17,6 +17,7 @@ import type { AppRoute } from "./routes";
 export interface WorkspacePagesProps {
   activePage: AppRoute;
   sessionId: string;
+  isRestoring?: boolean;
   now?: () => Date;
   drivePort: DrivePort;
   canListDrive: boolean;
@@ -71,6 +72,7 @@ export interface WorkspacePagesProps {
 export function WorkspacePages({
   activePage,
   sessionId,
+  isRestoring = false,
   now,
   drivePort,
   canListDrive,
@@ -164,27 +166,27 @@ export function WorkspacePages({
             compactToolbar={inFilesGroup ? compactToolbar : null}
             now={now}
             rootResetSignal={filesNav.rootResetSignal}
-            onUpload={canUpload ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
+            onUpload={canUpload && !isRestoring ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
             onSessionChanged={onSessionChanged}
             onDirectoryKeyChange={onDirectoryKeyChange}
-            onDownload={transferPort && canDownload ? transfers.handleDownload : undefined}
-            onShare={sharePort?.create ? onShare : undefined}
+            onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+            onShare={sharePort?.create && !isRestoring ? onShare : undefined}
             toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}
             contentRevision={contentRevision}
-            moveToTrash={trashPort?.moveToTrash}
-            onTrashSucceeded={trashPort?.restore ? onTrashSucceeded : undefined}
-            onUndoTrash={trashPort?.restore ? onUndoTrash : undefined}
+            moveToTrash={!isRestoring ? trashPort?.moveToTrash : undefined}
+            onTrashSucceeded={trashPort?.restore && !isRestoring ? onTrashSucceeded : undefined}
+            onUndoTrash={trashPort?.restore && !isRestoring ? onUndoTrash : undefined}
             canUndoTrash={canUndoTrash}
             onPublishFeedback={onPublishFeedback}
-            reconcileTrashMutation={trashPort?.reconcileMutation}
-            onOpenArchive={archivePort ? onOpenArchive : undefined}
+            reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
+            onOpenArchive={archivePort && !isRestoring ? onOpenArchive : undefined}
             onOpenMedia={onOpenMedia}
             hostActionRequest={hostActionRequest}
             onHostActionConsumed={onHostActionConsumed}
             navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[] } | null}
             onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
             tarTasks={cloud.visibleTarTasks}
-            createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud ? cloudPort.createTarPack : undefined}
+            createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud && !isRestoring ? cloudPort.createTarPack : undefined}
             tarNameManagedByServer={tarNameManagedByServer}
             getTarStatus={cloudPort?.getTarStatus}
             onTarStatusResolved={(operationId, snapshot) => {

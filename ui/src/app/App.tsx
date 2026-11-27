@@ -99,8 +99,9 @@ export function App({
     },
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
-  const { session, sessionId, workspace, activeSessionIdRef } = sessionLife;
-  const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId));
+  const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
+  const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
+  const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
 
   const trash = useTrashUndo({
@@ -110,7 +111,7 @@ export function App({
   clearTrashUndoRef.current = trash.clearTrashUndo;
 
   const cloud = useCloudFeed({
-    sessionId, cloudPort, canListCloud,
+    sessionId, cloudPort, canListCloud: canListCloud && !isRestoring,
     publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
   });
   const transfers = useTransferHub({
@@ -231,6 +232,7 @@ export function App({
         settingsLabel={zhCN.account.settingsLabel}
         placeholderLabel={zhCN.account.quotaPlaceholder} accountLabel={zhCN.account.accountCardLabel}
         displayName={sidebarAccount.summary?.accountLabel ?? session.accountLabel}
+        restoringStatus={isRestoring ? restoringHint : undefined}
         onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined}
       /> : undefined}
       navItems={createSidebarNavItems({
@@ -255,12 +257,14 @@ export function App({
           <div className="mp-compact-sort-host" ref={setCompactToolbar} />
         </div>
         {cloudPort && canCreateCloud ? (
-          <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => cloud.openCloudCreate(event.currentTarget)}>
+          <Button variant="secondary" className="mp-toolbar-action" disabled={isRestoring}
+            title={isRestoring ? restoringHint : undefined}
+            onClick={(event) => cloud.openCloudCreate(event.currentTarget)}>
             <Icon name="download" size={20} />
             <span>{zhCN.cloud.entry}</span>
           </Button>
         ) : null}
-        {canUpload ? <UploadMenu disabled={upload.uploadBusy} onPick={(mode) => void upload.pickUpload(mode)} /> : null}
+        {canUpload ? <UploadMenu disabled={upload.uploadBusy || isRestoring} title={isRestoring ? restoringHint : undefined} onPick={(mode) => void upload.pickUpload(mode)} /> : null}
         {!accountPort ? (
           <Button variant="secondary" className="mp-toolbar-action" disabled={logoutGuard.logoutPending}
             title={zhCN.shell.logoutAccount(session.accountLabel)}
@@ -326,7 +330,7 @@ export function App({
         ) : null}
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
-          activePage={activePage} sessionId={session.sessionId} now={now} drivePort={drivePort}
+          activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
           uploadPort={uploadPort} trashPort={trashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}

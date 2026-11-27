@@ -75,13 +75,70 @@ impl SessionService {
     ) -> Result<T, DomainError> {
         let state = self.state();
         let active = state.active.as_ref().ok_or(DomainError::SessionChanged)?;
-        if state.phase != SessionPhase::Authenticated
-            || active.snapshot.session_id != expected_id
+        if !matches!(
+            state.phase,
+            SessionPhase::Authenticated | SessionPhase::Restoring
+        ) || active.snapshot.session_id != expected_id
             || expected_epoch.is_some_and(|epoch| state.epoch != epoch)
         {
             return Err(DomainError::SessionChanged);
         }
         read(state.epoch, &active.snapshot)
+    }
+
+    /// Waits for any in-flight startup restore to reach `Authenticated` for `expected_id`.
+    /// Returns `Err(DomainError::SessionChanged)` if signed out or switched, or the
+    /// restore error if definite auth failure occurred.
+    pub async fn wait_authenticated(&self, expected_id: &str) -> Result<(), DomainError> {
+        let mut rx = {
+            let state = self.state();
+            let active = state.active.as_ref().ok_or(DomainError::SessionChanged)?;
+            if active.snapshot.session_id != expected_id {
+                return Err(DomainError::SessionChanged);
+            }
+            match state.phase {
+                SessionPhase::Authenticated => return Ok(()),
+                SessionPhase::Restoring => state
+                    .restore_gate
+                    .as_ref()
+                    .map(|tx| tx.subscribe())
+                    .ok_or(DomainError::SessionChanged)?,
+                _ => return Err(DomainError::SessionChanged),
+            }
+        };
+        let result = rx
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| DomainError::SessionChanged)?;
+        match result.as_ref().unwrap() {
+            Ok(()) => Ok(()),
+            Err(error) => Err(*error),
+        }
+    }
+
+    /// Waits for any in-flight startup restore to finish regardless of session id
+    /// (used at transport/remote port boundaries where `expected_id` is not passed).
+    pub async fn wait_restored(&self) -> Result<(), DomainError> {
+        let mut rx = {
+            let state = self.state();
+            match state.phase {
+                SessionPhase::Authenticated => return Ok(()),
+                SessionPhase::Restoring => state
+                    .restore_gate
+                    .as_ref()
+                    .map(|tx| tx.subscribe())
+                    .ok_or(DomainError::SessionChanged)?,
+                _ => return Err(DomainError::SessionChanged),
+            }
+        };
+        let result = rx
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| DomainError::SessionChanged)?;
+        match result.as_ref().unwrap() {
+            Ok(()) => Ok(()),
+            Err(error) => Err(*error),
+        }
     }
 
     pub(in crate::session) fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError> {
@@ -116,7 +173,7 @@ impl SessionService {
             .unwrap()
     }
 
-    pub(in crate::session) async fn initialize(&self) -> Result<(), DomainError> {
+    pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError> {
         let epoch = self.state().epoch;
         if let Some(scope) = self.store.read_revocation().await? {
             return self.initialize_cleanup(epoch, scope, true).await;
@@ -124,21 +181,83 @@ impl SessionService {
         let Some(credential) = self.store.load().await? else {
             return Ok(());
         };
-        let Ok(remote) = self.auth_remote() else {
+        if self.auth_remote().is_err() {
             return Ok(());
+        }
+        let started = {
+            let mut state = self.state();
+            if !state.can_restore(epoch) {
+                return Ok(());
+            }
+            state.start_restoring(&self.instance, credential.clone());
+            true
         };
-        match remote
-            .refresh_tokens(&credential.account_scope, &credential.refresh_token)
-            .await
-        {
-            Ok(verified) if verified.account_scope == credential.account_scope => {
-                self.commit_restore(epoch, verified).await
+        if started {
+            let service = Arc::clone(self);
+            tokio::spawn(async move {
+                service.run_restore_refresh(epoch, credential).await;
+            });
+        }
+        Ok(())
+    }
+
+    pub(in crate::session) async fn run_restore_refresh(
+        &self,
+        epoch: u64,
+        credential: StoredCredential,
+    ) {
+        const BASE_BACKOFF_MS: u64 = 1_000;
+        const MAX_BACKOFF_MS: u64 = 30_000;
+        let mut attempt: u32 = 0;
+        loop {
+            {
+                let state = self.state();
+                if state.epoch != epoch || state.phase != SessionPhase::Restoring {
+                    return;
+                }
             }
-            Ok(_) | Err(DomainError::AuthDenied | DomainError::AuthExpired) => {
-                self.initialize_cleanup(epoch, credential.account_scope, false)
-                    .await
+            let Ok(remote) = self.auth_remote() else {
+                return;
+            };
+            match remote
+                .refresh_tokens(&credential.account_scope, &credential.refresh_token)
+                .await
+            {
+                Ok(verified) if verified.account_scope == credential.account_scope => {
+                    match self.commit_restore(epoch, verified).await {
+                        Ok(()) => return,
+                        Err(_) => {
+                            let _ = self
+                                .initialize_cleanup(epoch, credential.account_scope, false)
+                                .await;
+                            return;
+                        }
+                    }
+                }
+                Ok(_) | Err(DomainError::AuthDenied | DomainError::AuthExpired) => {
+                    let _ = self
+                        .initialize_cleanup(epoch, credential.account_scope, false)
+                        .await;
+                    return;
+                }
+                Err(_) => {
+                    {
+                        let mut state = self.state();
+                        if state.epoch != epoch || state.phase != SessionPhase::Restoring {
+                            return;
+                        }
+                        if !state.restore_retrying {
+                            state.restore_retrying = true;
+                            state.publish();
+                        }
+                    }
+                    let delay_ms = BASE_BACKOFF_MS
+                        .saturating_mul(1_u64 << attempt.min(5))
+                        .min(MAX_BACKOFF_MS);
+                    attempt = attempt.saturating_add(1);
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                }
             }
-            Err(error) => Err(error),
         }
     }
 
@@ -161,7 +280,11 @@ impl SessionService {
             state.saving = None;
             if state.can_restore(epoch) {
                 saved.map_err(|_| DomainError::StorageFailed)?;
-                state.authenticate(&self.instance, verified);
+                if state.phase == SessionPhase::Restoring {
+                    state.finish_restore(verified);
+                } else {
+                    state.authenticate(&self.instance, verified);
+                }
                 return Ok(());
             }
             state.cleanup.as_ref().map(|cleanup| cleanup.epoch)
@@ -183,7 +306,7 @@ impl SessionService {
             if state.epoch != epoch {
                 return Ok(());
             }
-            state.revoke_memory(Some(scope));
+            state.revoke_memory_with_gate_error(Some(scope), DomainError::AuthExpired);
             state.cleanup.as_mut().unwrap().protected = marked;
         }
         self.cleanup(epoch + 1, CleanupMode::Startup).await
@@ -229,6 +352,10 @@ impl SessionService {
             let mut state = self.state();
             if !state.is_session(session_id, state.epoch) {
                 return Err(DomainError::SessionChanged);
+            }
+            if state.phase == SessionPhase::Restoring {
+                drop(state);
+                return self.wait_authenticated(session_id).await;
             }
             if let Some(pending) = &state.refresh {
                 pending.subscribe()
