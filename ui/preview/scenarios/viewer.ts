@@ -12,6 +12,7 @@ export type PreviewViewerScenario =
   | "viewer-single"
   | "viewer-portrait"
   | "viewer-boundary"
+  | "viewer-preview-unsupported"
   | "viewer-text-ok"
   | "viewer-text-truncated";
 
@@ -64,7 +65,12 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
         category: "text",
         sizeBytes: scenario === "viewer-text-truncated" ? 3_000_000 : 128,
       }]
-    : buildItems(count, portrait);
+    : scenario === "viewer-preview-unsupported"
+      ? [
+          { entryId: "raw-1", name: "设计稿.psd", category: "image", sizeBytes: 52_428_800 },
+          { entryId: "img-1", name: "风景照片_1.jpg", category: "image", sizeBytes: 1_200_000 },
+        ]
+      : buildItems(count, portrait);
   let currentIndex =
     scenario === "viewer-image-ok"
       ? 2
@@ -146,9 +152,12 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
         failRemaining -= 1;
         throw { code: "network_failed", retry: "manual" };
       }
+      const item = items[currentIndex]!;
+      if (scenario === "viewer-preview-unsupported" && item.entryId === "raw-1") {
+        throw { code: "preview_unsupported", retry: "none" };
+      }
       const width = portrait ? 3024 : 4032;
       const height = portrait ? 4032 : 3024;
-      const item = items[currentIndex]!;
       return {
         blobUrl: makeSyntheticSvgUrl(item.name, 960, portrait ? 1280 : 720, (currentIndex * 37) % 360),
         width,
@@ -156,6 +165,9 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
       };
     },
     async readThumbnail({ entryId }) {
+      if (scenario === "viewer-preview-unsupported" && entryId === "raw-1") {
+        throw { code: "source_unreadable", retry: "none" };
+      }
       const idx = Math.max(0, items.findIndex((i) => i.entryId === entryId));
       return {
         blobUrl: makeSyntheticSvgUrl(String(idx + 1), 184, 112, (idx * 37) % 360),
@@ -193,8 +205,10 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
 
 export function createPreviewPlayback(failOpen = false) {
   const opens: { entryId: string; expectedSessionId: string }[] = [];
+  const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
   return {
     opens,
+    defaultAppOpens,
     async openMedia(input: { entryId: string; expectedSessionId: string }) {
       opens.push(input);
       if (failOpen) {
@@ -202,6 +216,10 @@ export function createPreviewPlayback(failOpen = false) {
       }
       const setup = createSyntheticPlaybackPort("viewer-image-ok");
       return setup.port.open!(input);
+    },
+    async openDefaultApp(input: { entryId: string; expectedSessionId: string }) {
+      defaultAppOpens.push(input);
+      return { opened: true };
     },
     subscribeFeedback() {
       return () => undefined;

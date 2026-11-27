@@ -94,6 +94,7 @@ impl FilmSource for R3Films {
                 entry_name: "v.mp4".into(),
                 category: MediaCategory::Video,
                 parent_id: None,
+                size_bytes: None,
             })
         })
     }
@@ -109,6 +110,7 @@ impl FilmSource for R3Films {
             entry_name: format!("{id}.mp4"),
             category: MediaCategory::Video,
             parent_id: None,
+            size_bytes: None,
         };
         Box::pin(async move {
             Ok(SiblingsPage {

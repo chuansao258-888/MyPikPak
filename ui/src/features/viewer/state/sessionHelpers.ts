@@ -1,4 +1,4 @@
-import type { FilmQueue, PlaybackEventDto, PlaybackSessionKey } from "./types";
+import type { FilmQueue, PlaybackEventDto, PlaybackSessionKey, ViewerLoadStatus } from "./types";
 
 export function isSamePlaybackKey(
   a: PlaybackSessionKey | null | undefined,
@@ -31,7 +31,7 @@ export type EventDisposition =
 export function evaluatePlaybackEvent(
   active: PlaybackSessionKey | null,
   event: PlaybackEventDto,
-  currentLoadStatus: "loading" | "ready" | "failed",
+  currentLoadStatus: ViewerLoadStatus,
 ): EventDisposition {
   if (
     !active ||
@@ -54,7 +54,7 @@ export function evaluatePlaybackEvent(
   const isFailedEvent = event.kind === "failed" || event.state === "failed";
   const shouldRefetchImage =
     adoptedKey !== null &&
-    currentLoadStatus === "failed" &&
+    (currentLoadStatus === "failed" || currentLoadStatus === "unsupported") &&
     !isFailedEvent;
 
   return {

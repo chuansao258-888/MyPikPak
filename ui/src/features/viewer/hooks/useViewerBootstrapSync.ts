@@ -1,6 +1,6 @@
 import { useCallback, type MutableRefObject } from "react";
 import { zhCN } from "../../../locales/zh-CN";
-import type { OpenedPlayback, PlaybackPort, PlaybackSessionKey } from "../state/types";
+import type { OpenedPlayback, PlaybackPort, PlaybackSessionKey, ViewerLoadStatus } from "../state/types";
 
 interface UseViewerBootstrapSyncOptions {
   portRef: MutableRefObject<PlaybackPort>;
@@ -12,7 +12,7 @@ interface UseViewerBootstrapSyncOptions {
   closeKeyOnce: (key: PlaybackSessionKey, reqSessionId: string) => void;
   fetchImageForKey: (key: PlaybackSessionKey, reqSessionId: string, markRecovery: boolean) => Promise<void>;
   setOpened: (opened: OpenedPlayback) => void;
-  setLoadStatus: (status: "loading" | "ready" | "failed") => void;
+  setLoadStatus: (status: ViewerLoadStatus) => void;
   setActionNotice: (notice: string | null) => void;
   setSessionClosedCode: (code: string | null) => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;

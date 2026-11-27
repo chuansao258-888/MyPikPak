@@ -129,7 +129,13 @@ fn host_actions_follow_capabilities() {
     use std::sync::Arc;
 
     let cases: [(&str, bool, bool, bool, &[&str]); 3] = [
-        ("none", false, false, false, &["keepLongEdge"]),
+        (
+            "none",
+            false,
+            false,
+            false,
+            &["openDefaultApp", "keepLongEdge"],
+        ),
         (
             "drive-only",
             true,
@@ -141,6 +147,7 @@ fn host_actions_follow_capabilities() {
                 "move",
                 "copy",
                 "rename",
+                "openDefaultApp",
                 "keepLongEdge",
             ],
         ),
@@ -157,6 +164,7 @@ fn host_actions_follow_capabilities() {
                 "copy",
                 "rename",
                 "moveToTrash",
+                "openDefaultApp",
                 "keepLongEdge",
             ],
         ),

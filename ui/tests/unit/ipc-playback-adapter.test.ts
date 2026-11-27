@@ -65,8 +65,8 @@ describe("playbackAdapter & bindings contract", () => {
       },
       film: {
         items: [
-          { entryId: "e-1", entryName: "a.jpg", category: "image" as const, parentId: null },
-          { entryId: "e-2", entryName: "b.jpg", category: "image" as const, parentId: null },
+          { entryId: "e-1", entryName: "a.jpg", category: "image" as const, parentId: null, sizeBytes: 1234 },
+          { entryId: "e-2", entryName: "b.jpg", category: "image" as const, parentId: null, sizeBytes: null },
         ],
         index: 0,
         total: 2,
@@ -105,8 +105,11 @@ describe("playbackAdapter & bindings contract", () => {
       copy: false,
       rename: false,
       trash: false,
+      openDefaultApp: false,
       keepLongEdge: true,
     });
+    expect(boot.opened.film.items[0]!.sizeBytes).toBe(1234);
+    expect(boot.opened.film.items[1]!.sizeBytes).toBeNull();
 
     const stepped = await adapter.port.control({
       playbackId: "pb-1",

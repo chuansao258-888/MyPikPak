@@ -199,3 +199,54 @@ async fn image_of_non_image_category_downloads_nothing() {
         assert_eq!(api.requests().len(), 1, "{label}");
     }
 }
+
+#[tokio::test]
+async fn image_sniffs_svg_avif_and_ico_originals() {
+    // R58-D: WebView2-native formats keep the original bytes; the mime is
+    // sniffed from the head, so an SVG is served as image/svg+xml.
+    let cases: Vec<(&str, Vec<u8>, &str)> = vec![
+        (
+            "svg_xml_prolog",
+            b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".to_vec(),
+            "image/svg+xml",
+        ),
+        (
+            "svg_bare",
+            b"  <svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".to_vec(),
+            "image/svg+xml",
+        ),
+        (
+            "avif",
+            b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1miaf".to_vec(),
+            "image/avif",
+        ),
+        (
+            "avif_sequence",
+            b"\x00\x00\x00\x14ftypavis\x00\x00\x00\x00msf1".to_vec(),
+            "image/avif",
+        ),
+        (
+            "ico",
+            b"\x00\x00\x01\x00\x01\x00\x10\x10\x00\x00".to_vec(),
+            "image/x-icon",
+        ),
+    ];
+    for (label, payload, mime) in cases {
+        let (media, _api, _content) = one(image_body("f-1", |_| {}), served_full(&payload));
+        let got = read_image(&media, "f-1")
+            .await
+            .unwrap_or_else(|err| panic!("{label}: {err:?}"));
+        assert_eq!(got.mime, mime, "{label}");
+        assert!(got.bytes.starts_with(&payload), "{label}");
+    }
+
+    // An ftyp box without an AVIF brand is still refused.
+    let (media, _api, _content) = one(
+        image_body("f-1", |_| {}),
+        served_full(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1"),
+    );
+    assert_eq!(
+        read_image(&media, "f-1").await.unwrap_err(),
+        DomainError::SourceUnreadable
+    );
+}

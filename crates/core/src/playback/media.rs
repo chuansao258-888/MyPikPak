@@ -214,7 +214,7 @@ pub(crate) fn uses_large_thumbnail_for_view(entry_name: &str) -> bool {
     };
     !matches!(
         ext.to_ascii_lowercase().as_str(),
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp"
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "avif" | "svg" | "ico"
     )
 }
 
@@ -235,6 +235,9 @@ pub(crate) fn validate_media_bytes(
         }
         "image/gif" => media.bytes.starts_with(b"GIF87a") || media.bytes.starts_with(b"GIF89a"),
         "image/bmp" => media.bytes.starts_with(b"BM"),
+        "image/avif" => has_avif_brand(&media.bytes),
+        "image/svg+xml" => is_svg_markup(&media.bytes),
+        "image/x-icon" => media.bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]),
         _ => false,
     };
     if valid_magic {
@@ -242,4 +245,24 @@ pub(crate) fn validate_media_bytes(
     } else {
         Err(DomainError::InvalidInput)
     }
+}
+
+fn has_avif_brand(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let box_len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let end = box_len.min(bytes.len()).max(12);
+    let (brands, _) = bytes[8..end].as_chunks::<4>();
+    brands
+        .iter()
+        .any(|brand| brand == b"avif" || brand == b"avis")
+}
+
+fn is_svg_markup(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let head = text.trim_start_matches('\u{feff}').trim_start();
+    head.starts_with("<svg") || (head.starts_with("<?xml") && text.contains("<svg"))
 }

@@ -15,7 +15,10 @@ export type ViewerHostAction =
   | "copy"
   | "rename"
   | "trash"
+  | "openDefaultApp"
   | "keepLongEdge";
+
+export type ViewerLoadStatus = "loading" | "ready" | "failed" | "unsupported";
 
 export type PlaybackStatus =
   | "loading"

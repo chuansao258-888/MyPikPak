@@ -116,7 +116,10 @@ fn vnd_mime_families() {
     )
     .unwrap();
     assert_eq!(rar.category, EntryCategory::Archive);
-    for ext in ["heic", "heif", "avif", "tiff"] {
+    for ext in [
+        "heic", "heif", "avif", "tiff", "tif", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf",
+        "rw2", "psd", "jxl", "ico", "svg", "HEIC", "JPG",
+    ] {
         let img = decode_entry(
             &decode_file(
                 &json!({"id": ext, "mime_type": "application/octet-stream", "file_extension": ext}),

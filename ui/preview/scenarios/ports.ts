@@ -53,6 +53,7 @@ export type PreviewScenarioId =
   | "viewer-single"
   | "viewer-portrait"
   | "viewer-boundary"
+  | "viewer-preview-unsupported"
   | "viewer-text-ok"
   | "viewer-text-truncated"
   | "history-list"

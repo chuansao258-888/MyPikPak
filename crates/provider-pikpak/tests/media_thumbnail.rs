@@ -265,3 +265,71 @@ async fn large_thumbnail_requests_size_large_and_uses_thumbnail_link() {
     );
     assert_eq!(content.urls(), vec![THUMB_URL.to_owned()]);
 }
+
+#[tokio::test]
+async fn large_thumbnail_missing_link_refreshes_once_then_preview_unsupported() {
+    use mypikpak_core::playback::ports::MediaContent;
+
+    // R58-D: no thumbnail_link even after one DRV-04 refresh is a distinct,
+    // non-transient code — never the generic unreadable source.
+    let missing = thumb_body("f-raw", |body| {
+        media_common::drop(body, "thumbnail_link");
+    });
+    let (media, api, content) = harness(
+        vec![resp(200, missing.clone()), resp(200, missing)],
+        MediaFake::scripts(vec![]),
+    );
+    let err = media
+        .large_thumbnail("acc", &mypikpak_domain::playback::EntryId("f-raw".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(err, DomainError::PreviewUnsupported);
+    assert_eq!(api.requests().len(), 2, "exactly one refresh is attempted");
+    assert!(
+        content.calls().is_empty(),
+        "a missing link never falls back to the original image"
+    );
+
+    // The small-thumbnail read keeps the old unreadable class and no refresh.
+    let (media, api, _content) = harness(
+        vec![resp(
+            200,
+            thumb_body("f-raw", |body| {
+                media_common::drop(body, "thumbnail_link");
+            }),
+        )],
+        MediaFake::scripts(vec![]),
+    );
+    assert_eq!(
+        read_thumbnail(&media, "f-raw").await.unwrap_err(),
+        DomainError::SourceUnreadable
+    );
+    assert_eq!(api.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn large_thumbnail_generated_during_refresh_is_used() {
+    use mypikpak_core::playback::ports::MediaContent;
+
+    let payload = png_body();
+    let (media, api, content) = harness(
+        vec![
+            resp(
+                200,
+                thumb_body("f-raw", |body| {
+                    media_common::drop(body, "thumbnail_link");
+                }),
+            ),
+            resp(200, thumb_body("f-raw", |_| {})),
+        ],
+        MediaFake::scripts(vec![served(&payload)]),
+    );
+    let got = media
+        .large_thumbnail("acc", &mypikpak_domain::playback::EntryId("f-raw".into()))
+        .await
+        .expect("refreshed large thumbnail");
+    assert_eq!(got.mime, "image/png");
+    assert_eq!(got.bytes, payload);
+    assert_eq!(api.requests().len(), 2);
+    assert_eq!(content.urls(), vec![THUMB_URL.to_owned()]);
+}

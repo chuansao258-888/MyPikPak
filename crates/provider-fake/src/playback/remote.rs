@@ -67,6 +67,7 @@ fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
         entry_name: node.entry.name.clone(),
         category,
         parent_id: node.parent.as_ref().map(|p| EntryId(p.clone())),
+        size_bytes: node.entry.size_bytes,
     })
 }
 

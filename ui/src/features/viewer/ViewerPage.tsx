@@ -4,6 +4,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
 import { ViewerClosedCard } from "./components/ViewerClosedCard";
 import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
+import { ViewerUnsupportedCard } from "./components/ViewerUnsupportedCard";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { useViewerSession } from "./hooks/useViewerSession";
 import { getEffectiveScale } from "./state/transform";
@@ -358,6 +359,15 @@ export function ViewerPage({
               </button>
             </div>
           </div>
+        ) : null}
+
+        {loadStatus === "unsupported" ? (
+          <ViewerUnsupportedCard
+            name={displayName}
+            sizeBytes={currentItem?.sizeBytes ?? null}
+            onDownload={() => void handleMoreSelect("download")}
+            onOpenDefaultApp={() => void handleMoreSelect("openDefaultApp")}
+          />
         ) : null}
 
         {boundary ? (
