@@ -105,7 +105,8 @@ pub struct SearchAssembly {
 }
 
 impl SearchAssembly {
-    /// Test/assembly constructor: the clock seam adapts the monotonic host clock.
+    /// Test/assembly constructor: adapts the host clock (wall-clock UTC epoch
+    /// ms for persisted/server times, monotonic ms for throttles and sleeps).
     pub fn new(
         source: Option<Arc<dyn SearchIndexSource>>,
         store: Option<Arc<dyn SearchIndexStore>>,
@@ -133,6 +134,10 @@ pub(super) struct SearchClockAdapter(pub(super) Arc<dyn Clock>);
 
 impl SearchClock for SearchClockAdapter {
     fn now_ms(&self) -> i64 {
+        self.0.unix_ms() as i64
+    }
+
+    fn monotonic_ms(&self) -> i64 {
         self.0.now_ms() as i64
     }
 

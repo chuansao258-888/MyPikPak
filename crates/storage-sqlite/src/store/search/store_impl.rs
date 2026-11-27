@@ -173,6 +173,10 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_recent_created_at_complete(account)
     }
 
+    fn active_generation_predates_0008(&self, account: &str) -> Result<bool, DomainError> {
+        self.store_active_generation_predates_0008(account)
+    }
+
     fn preview_children(
         &self,
         account: &str,

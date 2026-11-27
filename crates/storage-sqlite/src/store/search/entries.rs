@@ -75,7 +75,9 @@ impl SqliteTransferStore {
         self.call_search(move |conn| {
             let tx = conn.transaction().map_err(|_| storage_error())?;
             Self::search_insert_batch(&tx, &account, generation, &entries)?;
-            tx.commit().map_err(|_| storage_error())
+            tx.commit().map_err(|_| storage_error())?;
+            let _ = Self::wal_checkpoint_passive(conn);
+            Ok(())
         })
     }
 
@@ -118,7 +120,9 @@ impl SqliteTransferStore {
             if changed != 1 {
                 return Err(storage_error());
             }
-            tx.commit().map_err(|_| storage_error())
+            tx.commit().map_err(|_| storage_error())?;
+            let _ = Self::wal_checkpoint_passive(conn);
+            Ok(())
         })
     }
 }

@@ -40,6 +40,7 @@ pub struct MemStore {
     pub between_take_and_activate: ActivateHook,
     pub after_activate: ActivateHook,
     pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
+    pub predates_0008: Mutex<HashMap<String, bool>>,
 }
 
 impl MemStore {
@@ -166,6 +167,16 @@ impl SearchIndexStore for MemStore {
             .flatten()
             .filter(|row| row.generation == active.generation)
             .all(|row| row.row.created_at_ms.is_some()))
+    }
+
+    fn active_generation_predates_0008(&self, account: &str) -> Result<bool, DomainError> {
+        Ok(self
+            .predates_0008
+            .lock()
+            .unwrap()
+            .get(account)
+            .copied()
+            .unwrap_or(false))
     }
 
     fn preview_children(

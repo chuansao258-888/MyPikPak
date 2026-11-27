@@ -315,3 +315,60 @@ async fn complete_local_folder_detail_computes_stats_without_remote_and_file_fet
         Some("https://mypikpak.com/s/test")
     );
 }
+
+#[tokio::test]
+async fn recent_local_cutoff_uses_epoch_now_minus_30_days() {
+    const EPOCH_NOW_MS: i64 = 1_795_800_000_000;
+    const DAY_MS: i64 = 86_400 * 1_000;
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry(
+                "recent-in",
+                "inside.txt",
+                EntryKind::File,
+                Some(&mypikpak_domain::time::format_rfc3339_utc_ms(
+                    EPOCH_NOW_MS - 29 * DAY_MS,
+                )),
+            ),
+            parent_id: None,
+            created_at: Some(mypikpak_domain::time::format_rfc3339_utc_ms(
+                EPOCH_NOW_MS - 29 * DAY_MS,
+            )),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry(
+                "recent-out",
+                "outside.txt",
+                EntryKind::File,
+                Some(&mypikpak_domain::time::format_rfc3339_utc_ms(
+                    EPOCH_NOW_MS - 31 * DAY_MS,
+                )),
+            ),
+            parent_id: None,
+            created_at: Some(mypikpak_domain::time::format_rfc3339_utc_ms(
+                EPOCH_NOW_MS - 31 * DAY_MS,
+            )),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    h.clock.advance(EPOCH_NOW_MS - h.clock.now_ms.load(Relaxed));
+    let sid = h.login("acc-recent-epoch").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let remote = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(remote.clone(), h.service.clone());
+    let page = observed
+        .list_facet(&"acc-recent-epoch".into(), &recent_query())
+        .await
+        .unwrap();
+    assert_eq!(remote.facet_calls.load(Relaxed), 0);
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].id.0, "recent-in");
+}

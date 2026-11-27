@@ -5,7 +5,9 @@ use std::{
 
 use mypikpak_domain::{
     error::DomainError,
-    search::{SearchFilter, SearchIndexPhase, SearchIndexState},
+    search::{
+        CoverageCompleteness, CoverageReason, SearchFilter, SearchIndexPhase, SearchIndexState,
+    },
     session::AccountScope,
 };
 
@@ -29,6 +31,7 @@ pub(super) struct ServiceState {
     pub(super) clear_epochs: HashMap<String, u64>,
     pub(super) suppressed_auto_builds: HashSet<AccountScope>,
     pub(super) sign_in_retried: HashSet<String>,
+    pub(super) full_rebuild_attempted: HashSet<String>,
     pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
     pub(super) skipped_entries: HashMap<AccountScope, u64>,
     pub(super) entry_limit: u64,
@@ -43,6 +46,7 @@ impl Default for ServiceState {
             clear_epochs: HashMap::new(),
             suppressed_auto_builds: HashSet::new(),
             sign_in_retried: HashSet::new(),
+            full_rebuild_attempted: HashSet::new(),
             l2_entries: HashMap::new(),
             skipped_entries: HashMap::new(),
             entry_limit: INDEX_ENTRY_LIMIT,
@@ -84,6 +88,10 @@ impl SearchService {
 
     pub(super) fn now_ms(&self) -> i64 {
         self.clock.now_ms()
+    }
+
+    pub(super) fn monotonic_ms(&self) -> i64 {
+        self.clock.monotonic_ms()
     }
 
     pub(super) fn entry_limit(&self) -> u64 {
@@ -162,8 +170,23 @@ impl SearchService {
         let Ok(record) = store.status(&account) else {
             return;
         };
-        let should_start = if record.active.is_some() {
-            false
+        let should_start = if let Some(active) = record.active.as_ref() {
+            let partial_under_limit = active.coverage.completeness == CoverageCompleteness::Partial
+                && active.coverage.reason == Some(CoverageReason::Limit)
+                && active.indexed_entries < self.entry_limit();
+            let missing_created_at = !store.recent_created_at_complete(&account).unwrap_or(true)
+                && store
+                    .active_generation_predates_0008(&account)
+                    .unwrap_or(false);
+            if partial_under_limit || missing_created_at {
+                self.state
+                    .lock()
+                    .unwrap()
+                    .sign_in_retried
+                    .insert(expected_session_id.to_owned())
+            } else {
+                false
+            }
         } else {
             match record
                 .latest
@@ -217,7 +240,17 @@ impl SearchService {
         if self.source.is_some()
             && let Some(active) = record.active
         {
-            if self.should_full_rebuild(active.last_full_build_at_ms) {
+            // PERF-R3 D3 review: a full/upgrade rebuild is attempted at most once
+            // per sign-in, so a failing rebuild never re-triggers on every
+            // status poll (legacy "unknown" build times make this branch hot).
+            if self.should_full_rebuild(active.last_full_build_at_ms)
+                && self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .full_rebuild_attempted
+                    .insert(expected_session_id.to_owned())
+            {
                 let _ = self.start_build(expected_session_id);
                 return self.status_snapshot(expected_session_id);
             }
