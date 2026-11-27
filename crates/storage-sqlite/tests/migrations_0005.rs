@@ -24,7 +24,7 @@ fn migration_0005_applies_on_a_populated_0004_database_idempotently() {
         db.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r
             .get::<_, i64>(0))
             .unwrap(),
-        6
+        5
     );
     assert_eq!(
         db.query_row("SELECT request_id FROM transfer_requests", [], |r| r

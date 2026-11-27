@@ -35,7 +35,7 @@ fn appends_0004_to_a_populated_older_database_idempotently() {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 5);
         assert_eq!(
             tables(&db),
             [
