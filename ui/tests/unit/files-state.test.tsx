@@ -217,6 +217,29 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(state.selectedIds).toEqual(["dir-a"]);
   });
 
+  it("BRW-B03: local-first reconcile patches changed/added/removed rows in place and keeps surviving selection", () => {
+    let state = createInitialFilesState("session");
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: { items: [...sampleRootPage1], nextCursor: "lr1:9" },
+    }).state;
+    const stableDir = state.items[0];
+    state = selectFilesEntry(state, "dir-a", false);
+    state = selectFilesEntry(state, "file-null-meta", true);
+    state = beginLoadMore(state);
+    const updatedFile = { ...sampleRootPage1[2]!, name: "已改名文档.pdf", sizeBytes: 4096 };
+    const addedFile = { ...sampleRootPage1[2]!, id: "file-new", name: "新增.txt" };
+    // dir-a unchanged, dir-b removed, file-null-meta changed, file-new added
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: { items: [sampleRootPage1[0]!, updatedFile, addedFile], nextCursor: null },
+    }).state;
+    expect(state.items.map((item) => item.id)).toEqual(["dir-a", "file-null-meta", "file-new"]);
+    expect(state.items[0]).toBe(stableDir);
+    expect(state.items[1]).toMatchObject({ id: "file-null-meta", name: "已改名文档.pdf", sizeBytes: 4096 });
+    expect(state.selectedIds).toEqual(["dir-a", "file-null-meta"]);
+  });
+
   it("merges uncovered continuation pages in sort order", () => {
     let state = createInitialFilesState("session");
     state = { ...state, query: { ...state.query, sortField: "name", sortDirection: "asc", foldersFirst: true } };

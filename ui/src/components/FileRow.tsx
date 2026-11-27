@@ -1,6 +1,7 @@
-import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { renderEntryName, type CollectionEntry } from "./FileCard";
+import { useThumbImageState } from "./useThumbImageState";
 
 export interface FileRowProps {
   entry: CollectionEntry;
@@ -35,13 +36,7 @@ export const FileRow = memo(function FileRow({
   actions,
 }: FileRowProps) {
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
-  const [thumbLoaded, setThumbLoaded] = useState(false);
-  const [thumbFailed, setThumbFailed] = useState(false);
-
-  useEffect(() => {
-    setThumbLoaded(false);
-    setThumbFailed(false);
-  }, [resolvedThumbUrl]);
+  const thumb = useThumbImageState(resolvedThumbUrl);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, event.ctrlKey || event.metaKey);
   };
@@ -80,15 +75,16 @@ export const FileRow = memo(function FileRow({
       <div className="mp-file-row-name-cell">
         <span className={`mp-type-tile mp-tile-${entry.category}`} aria-hidden="true">
           <Icon name={entry.category} size={18} />
-          {entry.kind === "file" && resolvedThumbUrl && !thumbFailed ? (
+          {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
             <img
-              className={`mp-file-row-thumb-img${thumbLoaded ? " is-loaded" : ""}`}
+              ref={thumb.imgRef}
+              className={`mp-file-row-thumb-img${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
               src={resolvedThumbUrl}
               alt=""
               loading="lazy"
               decoding="async"
-              onLoad={() => setThumbLoaded(true)}
-              onError={() => setThumbFailed(true)}
+              onLoad={thumb.onLoad}
+              onError={thumb.onError}
             />
           ) : null}
           {selected ? (

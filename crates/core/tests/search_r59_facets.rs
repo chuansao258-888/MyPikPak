@@ -77,6 +77,9 @@ async fn superseded_mid_crawl_stops_silently_and_keeps_local_rows() {
 
     // Re-open the SAME folder mid-crawl, releasing the crawl right after its
     // first page arrives; the newer page-1 read supersedes the reconcile.
+    h.store
+        .mark_folder_coverage(&account, Some("uncovered-picker"), false, None)
+        .unwrap();
     let _ = observed
         .list_directory(&account, &DriveListQuery::default())
         .await
@@ -209,6 +212,163 @@ async fn reads_of_other_folders_do_not_supersede_a_pending_reconcile() {
 }
 
 #[tokio::test]
+async fn brw_b04_facet_picker_and_search_do_not_supersede_folder_reconcile_only_same_folder_page1_does()
+ {
+    use mypikpak_domain::drive::{
+        DriveFacet, DriveFacetQuery, FilterCategory, SortDirection, SortField,
+    };
+
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("folder-a", "Folder A", EntryKind::Folder, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("leaf-a", "leaf-a.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("folder-a".into())),
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-b04").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    inner.list_pages.lock().unwrap().extend([
+        // 1. Folder-picker listing on an uncovered folder (FilterCategory::Folder)
+        Ok(DrivePage {
+            items: vec![make_entry(
+                "picker-sub",
+                "Picker Sub",
+                EntryKind::Folder,
+                None,
+            )],
+            next_cursor: None,
+        }),
+        // 2. Reconcile of folder-a
+        Ok(DrivePage {
+            items: vec![make_entry("fresh-a", "fresh-a.txt", EntryKind::File, None)],
+            next_cursor: None,
+        }),
+    ]);
+    inner.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: vec![make_entry("recent-1", "recent.txt", EntryKind::File, None)],
+        next_cursor: None,
+    }));
+
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-b04".to_owned();
+    let folder_a_query = DriveListQuery {
+        parent_id: Some(EntryId("folder-a".into())),
+        ..Default::default()
+    };
+
+    let first = observed
+        .list_directory(&account, &folder_a_query)
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("reconcile cursor for folder-a");
+
+    // Facet read, folder-picker listing, and search must NOT supersede folder-a's reconcile.
+    let _ = observed
+        .list_facet(
+            &account,
+            &DriveFacetQuery {
+                facet: DriveFacet::Recent,
+                cursor: None,
+                filter_category: FilterCategory::All,
+                sort_field: SortField::ModifiedAt,
+                sort_direction: SortDirection::Desc,
+            },
+        )
+        .await
+        .unwrap();
+    h.store
+        .mark_folder_coverage(&account, Some("uncovered-picker"), false, None)
+        .unwrap();
+    let _ = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("uncovered-picker".into())),
+                cursor: None,
+                filter_category: FilterCategory::Folder,
+                sort_field: SortField::Name,
+                sort_direction: SortDirection::Asc,
+                folders_first: true,
+            },
+        )
+        .await
+        .unwrap();
+    let _ = h.service.query(&sid, "leaf-a", None, None).await.unwrap();
+
+    let reconciled = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("folder-a".into())),
+                cursor: Some(cursor),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        reconciled
+            .items
+            .iter()
+            .map(|e| e.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["fresh-a"],
+        "facet read, folder-picker listing, and search must not supersede folder-a reconcile"
+    );
+
+    // By contrast, a newer page-1 read of folder-a DOES supersede an earlier reconcile cursor.
+    let stale_first = observed
+        .list_directory(&account, &folder_a_query)
+        .await
+        .unwrap();
+    let stale_cursor = stale_first.next_cursor.expect("stale cursor");
+    let _newer_first = observed
+        .list_directory(&account, &folder_a_query)
+        .await
+        .unwrap();
+    let calls_before = inner.list_calls.load(Relaxed);
+    let superseded = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("folder-a".into())),
+                cursor: Some(stale_cursor),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        inner.list_calls.load(Relaxed),
+        calls_before,
+        "superseded reconcile must not call remote"
+    );
+    assert_eq!(
+        superseded
+            .items
+            .iter()
+            .map(|e| e.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["fresh-a"]
+    );
+}
+
+#[tokio::test]
 async fn reopening_the_same_folder_supersedes_with_local_rows_not_an_empty_page() {
     let source = Arc::new(ProgrammableSource::default());
     source.entries.lock().unwrap().extend([
@@ -242,6 +402,9 @@ async fn reopening_the_same_folder_supersedes_with_local_rows_not_an_empty_page(
     let stale_cursor = first.next_cursor.expect("reconcile cursor");
 
     // Re-open/refresh the SAME folder: a newer page-1 read supersedes it.
+    h.store
+        .mark_folder_coverage(&account, Some("uncovered-picker"), false, None)
+        .unwrap();
     let _ = observed
         .list_directory(&account, &DriveListQuery::default())
         .await

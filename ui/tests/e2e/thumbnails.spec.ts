@@ -1,22 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-test("grid and list show thumbnails, folder cards show up to 3 preview tiles, and reduced motion disables fade", async ({ page }) => {
+test("THC-B05: first load fades in 140ms, cached revisit renders without fade, and reduced motion disables fade", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 720 });
   await page.goto("/?scenario=normal&chrome=hidden&delayMs=0");
   await page.getByRole("button", { name: "发起授权登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 
-  // Grid view: file cards show thumbnails and folder cards with media children show preview tiles.
+  // First load in grid view: file cards fade in with 140ms (0.14s) transition and no is-cached class.
   const fileImgs = page.locator("img.mp-file-card-thumb-img");
   await expect(fileImgs.first()).toBeAttached();
   await expect(fileImgs.first()).toHaveClass(/is-loaded/);
+  await expect(fileImgs.first()).not.toHaveClass(/is-cached/);
 
   const folderTiles = page.locator('[data-testid="folder-preview-tiles"] img.mp-folder-preview-tile');
   if (await folderTiles.count() > 0) {
     expect(await folderTiles.count()).toBeLessThanOrEqual(3);
   }
 
-  // With normal motion, transition duration is 140ms (0.14s).
   const normalTransition = await fileImgs.first().evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(normalTransition).toBe("0.14s");
 
@@ -26,8 +26,16 @@ test("grid and list show thumbnails, folder cards show up to 3 preview tiles, an
   await expect(rowImgs.first()).toBeAttached();
   await expect(rowImgs.first()).toHaveClass(/is-loaded/);
 
-  // Reduced motion: transition is none (0s).
+  // Revisit grid view: cached thumbnail renders immediately at full opacity with NO fade.
+  await page.getByRole("button", { name: "网格视图" }).click();
+  await expect(fileImgs.first()).toBeAttached();
+  await expect(fileImgs.first()).toHaveClass(/is-loaded/);
+  await expect(fileImgs.first()).toHaveClass(/is-cached/);
+  const cachedTransition = await fileImgs.first().evaluate((el) => getComputedStyle(el).transitionProperty);
+  expect(cachedTransition).toBe("none");
+
+  // Reduced motion: transition is none.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const reducedTransition = await rowImgs.first().evaluate((el) => getComputedStyle(el).transitionProperty);
+  const reducedTransition = await fileImgs.first().evaluate((el) => getComputedStyle(el).transitionProperty);
   expect(reducedTransition).toBe("none");
 });

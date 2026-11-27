@@ -197,6 +197,10 @@
   opacity: 1;
 }
 
+.mp-file-row-thumb-img.is-cached {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mp-file-row-thumb-img {
     transition: none;

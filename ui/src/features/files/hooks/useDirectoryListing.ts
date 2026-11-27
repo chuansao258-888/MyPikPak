@@ -114,13 +114,10 @@ export function useDirectoryListing({
     }
     lastRootResetRef.current = rootResetSignal;
     updateFiles((prev) => {
-      if (prev.facet) {
-        // R59-C: re-clicking the active sidebar facet must re-issue the request even when the
-        // facet prop is unchanged (a previous attempt may have errored and left a stale view).
+      if (prev.facet || prev.parentId === null) {
+        // R59-C / BRW-B10: re-clicking the active sidebar entry (全部文件 / 最近添加 / 已加星标)
+        // must re-issue page 1 even when the prop is unchanged or after an error.
         return beginRetryInitial(prev);
-      }
-      if (prev.parentId === null) {
-        return prev;
       }
       const resolved = displayModes?.resolve(folderDisplayKey(null, prev.facet));
       return beginDirectoryNavigation(prev, {

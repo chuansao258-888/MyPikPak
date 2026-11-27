@@ -202,3 +202,29 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await box(page.getByRole("dialog"), [260, 161.4, 460, 377.3]);
 });
 
+test("BRW-B11: title-row 32x32 back button appears left of title and vertically centred only inside subfolders", async ({ page }) => {
+  await browse(page, "normal");
+  const backBtn = page.locator(".mp-files-back-btn");
+  await expect(backBtn).toHaveCount(0);
+
+  await page.getByRole("option", { name: /旅行照片/ }).dblclick();
+  const heading = page.getByRole("heading", { name: "旅行照片", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(backBtn).toBeVisible();
+
+  const btnBox = await backBtn.boundingBox();
+  const titleBox = await heading.boundingBox();
+  expect(btnBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(Math.round(btnBox!.width)).toBe(32);
+  expect(Math.round(btnBox!.height)).toBe(32);
+  expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(titleBox!.x + 1);
+  const btnCenterY = btnBox!.y + btnBox!.height / 2;
+  const titleCenterY = titleBox!.y + titleBox!.height / 2;
+  expect(Math.abs(btnCenterY - titleCenterY)).toBeLessThanOrEqual(2);
+
+  await backBtn.click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await expect(backBtn).toHaveCount(0);
+});
+

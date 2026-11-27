@@ -81,6 +81,83 @@ async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree(
 }
 
 #[tokio::test]
+async fn brw_b03_reconcile_over_two_remote_pages_marks_coverage_complete() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("folder", "Folder", EntryKind::Folder, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("leaf", "leaf.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("folder".into())),
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-b03-2page").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    inner.list_pages.lock().unwrap().extend([
+        Ok(DrivePage {
+            items: vec![make_entry("p1-item", "p1.txt", EntryKind::File, None)],
+            next_cursor: Some("remote-p2".into()),
+        }),
+        Ok(DrivePage {
+            items: vec![make_entry("p2-item", "p2.txt", EntryKind::File, None)],
+            next_cursor: None,
+        }),
+    ]);
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-b03-2page".to_owned();
+
+    let first = observed
+        .list_directory(&account, &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+
+    let second = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                cursor: Some(cursor),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(inner.list_calls.load(Relaxed), 2);
+    assert!(second.next_cursor.is_none());
+    let mut returned_ids: Vec<_> = second.items.iter().map(|e| e.id.0.as_str()).collect();
+    returned_ids.sort();
+    assert_eq!(returned_ids, vec!["p1-item", "p2-item"]);
+
+    let rows = h.store.rows.lock().unwrap();
+    let ids: Vec<_> = rows
+        .get(&account)
+        .unwrap()
+        .iter()
+        .map(|row| row.row.entry_id.as_str())
+        .collect();
+    assert!(ids.contains(&"p1-item") && ids.contains(&"p2-item"));
+    assert!(!ids.contains(&"folder") && !ids.contains(&"leaf"));
+    drop(rows);
+
+    let cov = h.store.folder_coverage(&account, None).unwrap();
+    assert!(cov.complete, "reconcile must mark folder coverage complete");
+}
+
+#[tokio::test]
 async fn starred_page_one_is_local_and_the_remote_reconcile_runs_after_it() {
     use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, SortDirection, SortField};
 

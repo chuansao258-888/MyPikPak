@@ -281,3 +281,116 @@ async fn thumb_protocol_serves_bytes_with_an_immutable_cache_header() {
     assert_eq!(foreign.status(), 404);
     assert_eq!(foreign.headers()["Cache-Control"], "no-store");
 }
+
+#[tokio::test]
+async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_caches() {
+    use mypikpak_core::{
+        capability::CapabilityService,
+        search::{SearchClock, SearchIndexStore, SearchService},
+        settings::SearchCachePort,
+    };
+    use mypikpak_desktop::wiring::settings::DesktopSearchCachePort;
+    use mypikpak_domain::search::SearchIndexPhase;
+    use mypikpak_provider_fake::search::{FakeSearchSource, SearchScenario};
+    use mypikpak_storage_sqlite::SqliteTransferStore;
+
+    struct TestClock;
+    impl SearchClock for TestClock {
+        fn now_ms(&self) -> i64 {
+            1_762_000_000_000
+        }
+    }
+
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let dir = tempfile::tempdir().unwrap();
+    let db_store = Arc::new(SqliteTransferStore::open(&dir.path().join("index.sqlite")).unwrap());
+    let remote = Arc::new(StaticThumbRemote::default());
+    let state = AppState::with_thumbnail_services(
+        "thumb-clear-test".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        Arc::new(FakeDrive::new(DriveScenario::Normal)),
+        Some(remote.clone()),
+        Some(dir.path().to_path_buf()),
+    )
+    .unwrap();
+    let capability = Arc::new(
+        CapabilityService::new(
+            include_str!("../../../specs/providers/pikpak/catalog.json"),
+            &[],
+        )
+        .unwrap(),
+    );
+    let search = Arc::new(SearchService::new(
+        capability,
+        state.session.clone(),
+        Some(Arc::new(FakeSearchSource::new(
+            SearchScenario::Normal,
+            None,
+        ))),
+        Some(db_store as Arc<dyn SearchIndexStore>),
+        None,
+        Arc::new(TestClock),
+    ));
+    let cache_port = DesktopSearchCachePort::new(search.clone(), state.thumbnails.clone());
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+    let account = Account::A.credential().account_scope;
+
+    // 1. Populate local search index for Account A via SearchService build.
+    for _ in 0..200 {
+        if search.status(&sess.session_id).unwrap().phase == SearchIndexPhase::Active {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        search.status(&sess.session_id).unwrap().phase,
+        SearchIndexPhase::Active
+    );
+    assert!(
+        search.cache_bytes(&sess.session_id).unwrap() > 0,
+        "search index should have non-zero cache bytes before clear"
+    );
+
+    // 2. Populate thumbnail in-memory + disk cache via thumb protocol fetch.
+    let handle = state
+        .thumbnail_handles
+        .insert(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            EntryId("file-image".into()),
+            Some("2026-11-01T00:00:00Z".to_owned()),
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let uri: tauri::http::Uri = thumb_handle_url(&handle).parse().unwrap();
+    let res = thumb_http_response_async(&state, "workspace", &uri).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    let disk_probe = DiskThumbnailCache::new(dir.path().to_path_buf(), 512 * 1024 * 1024);
+    assert!(disk_probe.account_bytes(&account) > 0);
+    assert!(
+        state
+            .thumbnails
+            .cache_bytes_for_session(&sess.session_id)
+            .unwrap()
+            > 0
+    );
+
+    // 3. Trigger Settings "清理本地索引缓存" (DesktopSearchCachePort::clear_account).
+    let remaining_bytes = cache_port.clear_account(&sess.session_id).await.unwrap();
+    assert_eq!(remaining_bytes, 0);
+
+    // 4. Verify index, disk cache, and in-memory thumbnail cache are all cleared.
+    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), 0);
+    assert_eq!(disk_probe.account_bytes(&account), 0);
+    assert_eq!(
+        state
+            .thumbnails
+            .cache_bytes_for_session(&sess.session_id)
+            .unwrap(),
+        0
+    );
+}
