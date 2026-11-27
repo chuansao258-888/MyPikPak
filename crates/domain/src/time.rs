@@ -164,17 +164,39 @@ impl CalendarDate {
         Self::from_epoch_days(local_days)
     }
 
-    /// Format as `YYYY-MM-DDT23:59:59+HH:MM` (or `-HH:MM`) for RFC 3339 with offset.
-    pub fn format_rfc3339_end_of_day(self, offset_seconds: i32) -> String {
-        let sign = if offset_seconds >= 0 { '+' } else { '-' };
-        let abs = offset_seconds.abs();
-        let hours = abs / 3_600;
-        let minutes = (abs % 3_600) / 60;
+    /// Format as `YYYY-MM-DDT23:59:59.000+HH:MM` (or `-HH:MM`) for RFC 3339 with offset.
+    pub fn format_end_of_day_ms(self, offset_seconds: i32) -> String {
+        let offset = format_offset(offset_seconds);
         format!(
-            "{:04}-{:02}-{:02}T23:59:59{sign}{hours:02}:{minutes:02}",
+            "{:04}-{:02}-{:02}T23:59:59.000{offset}",
             self.year, self.month, self.day
         )
     }
+}
+
+fn format_offset(offset_seconds: i32) -> String {
+    let sign = if offset_seconds >= 0 { '+' } else { '-' };
+    let abs = offset_seconds.unsigned_abs();
+    let hours = abs / 3_600;
+    let minutes = (abs % 3_600) / 60;
+    format!("{sign}{hours:02}:{minutes:02}")
+}
+
+/// Epoch milliseconds to `YYYY-MM-DDTHH:MM:SS.mmm±HH:MM` in the given fixed offset.
+pub fn format_rfc3339_ms_with_offset(epoch_ms: i64, offset_seconds: i32) -> String {
+    let local_ms = epoch_ms.saturating_add(i64::from(offset_seconds) * 1_000);
+    let seconds = local_ms.div_euclid(1_000);
+    let millis = local_ms.rem_euclid(1_000);
+    let days = seconds.div_euclid(86_400);
+    let time = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let offset = format_offset(offset_seconds);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}{offset}",
+        time / 3_600,
+        (time % 3_600) / 60,
+        time % 60
+    )
 }
 
 /// Epoch milliseconds to a UTC `YYYY-MM-DDTHH:MM:SS.mmmZ` stamp.
@@ -194,7 +216,9 @@ pub fn format_rfc3339_utc_ms(value: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_rfc3339_utc_ms, parse_rfc3339_utc_ms};
+    use super::{
+        CalendarDate, format_rfc3339_ms_with_offset, format_rfc3339_utc_ms, parse_rfc3339_utc_ms,
+    };
 
     #[test]
     fn rfc3339_offsets_fraction_and_invalid_values_are_parsed_exactly() {
@@ -225,5 +249,59 @@ mod tests {
                 Some(ms)
             );
         }
+    }
+
+    #[test]
+    fn format_end_of_day_ms_formats_offsets_with_millis() {
+        let date = CalendarDate::new(2026, 12, 1);
+        assert_eq!(
+            date.format_end_of_day_ms(8 * 3_600),
+            "2026-12-01T23:59:59.000+08:00"
+        );
+        assert_eq!(
+            date.format_end_of_day_ms(-5 * 3_600),
+            "2026-12-01T23:59:59.000-05:00"
+        );
+        assert_eq!(
+            date.format_end_of_day_ms(5 * 3_600 + 30 * 60),
+            "2026-12-01T23:59:59.000+05:30"
+        );
+    }
+
+    #[test]
+    fn format_rfc3339_ms_with_offset_round_trips_and_matches_dayjs_shape() {
+        fn has_dayjs_shape(s: &str) -> bool {
+            let b = s.as_bytes();
+            b.len() == 29
+                && b[0..4].iter().all(u8::is_ascii_digit)
+                && b[4] == b'-'
+                && b[5..7].iter().all(u8::is_ascii_digit)
+                && b[7] == b'-'
+                && b[8..10].iter().all(u8::is_ascii_digit)
+                && b[10] == b'T'
+                && b[11..13].iter().all(u8::is_ascii_digit)
+                && b[13] == b':'
+                && b[14..16].iter().all(u8::is_ascii_digit)
+                && b[16] == b':'
+                && b[17..19].iter().all(u8::is_ascii_digit)
+                && b[19] == b'.'
+                && b[20..23].iter().all(u8::is_ascii_digit)
+                && matches!(b[23], b'+' | b'-')
+                && b[24..26].iter().all(u8::is_ascii_digit)
+                && b[26] == b':'
+                && b[27..29].iter().all(u8::is_ascii_digit)
+        }
+
+        for offset in [8 * 3_600, -5 * 3_600, 5 * 3_600 + 30 * 60, 0] {
+            for ms in [0_i64, 36_000_000, 54_000_123, -1_000, 1_753_512_345_678] {
+                let formatted = format_rfc3339_ms_with_offset(ms, offset);
+                assert!(has_dayjs_shape(&formatted), "bad shape: {formatted}");
+                assert_eq!(parse_rfc3339_utc_ms(Some(&formatted)), Some(ms));
+            }
+        }
+        assert_eq!(
+            format_rfc3339_ms_with_offset(1_767_225_600_000, 8 * 3_600),
+            "2026-01-01T08:00:00.000+08:00"
+        );
     }
 }

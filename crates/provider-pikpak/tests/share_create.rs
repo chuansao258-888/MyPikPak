@@ -144,13 +144,17 @@ async fn create_forever_presets_and_custom_request_bodies() {
         requests[3].body.as_ref().unwrap()["expiration_days"],
         json!(30)
     );
-    assert_eq!(
-        requests[4].body.as_ref().unwrap()["expiration_days"],
-        json!(1)
+    assert!(
+        requests[4]
+            .body
+            .as_ref()
+            .unwrap()
+            .get("expiration_days")
+            .is_none()
     );
     assert_eq!(
         requests[4].body.as_ref().unwrap()["expiration_at"],
-        json!("2026-12-01T23:59:59+08:00")
+        json!("2026-12-01T23:59:59.000+08:00")
     );
 }
 
@@ -318,10 +322,10 @@ async fn update_read_failure_after_patch_is_unknown() {
 }
 
 #[tokio::test]
-async fn update_custom_date_sends_expiration_days_1_and_expiration_at() {
+async fn update_custom_date_sends_only_expiration_at_with_millis() {
     let mut row = share_row("SH-C");
     row["expiration_days"] = json!("1");
-    row["expiration_at"] = json!("2026-12-01T23:59:59+08:00");
+    row["expiration_at"] = json!("2026-12-01T23:59:59.000+08:00");
     let fake = Fake::ok(vec![
         common::share_list_body(vec![share_row("SH-C")], ""),
         resp(200, json!({"data": {"share_id": "SH-C"}})),
@@ -340,18 +344,25 @@ async fn update_custom_date_sends_expiration_days_1_and_expiration_at() {
         .unwrap();
     let patch = &fake.requests()[1];
     assert_eq!(patch.method, "PATCH");
+    assert!(
+        patch
+            .body
+            .as_ref()
+            .unwrap()
+            .get("expiration_days")
+            .is_none()
+    );
     assert_eq!(
         patch.body,
         Some(json!({
             "share_id": "SH-C",
             "pass_code_option": "NOT_REQUIRED",
-            "expiration_days": 1,
-            "expiration_at": "2026-12-01T23:59:59-05:00"
+            "expiration_at": "2026-12-01T23:59:59.000-05:00"
         }))
     );
     assert_eq!(
         detail.record.expiration_display_label.as_deref(),
-        Some("2026-12-01T23:59:59+08:00")
+        Some("2026-12-01T23:59:59.000+08:00")
     );
 }
 

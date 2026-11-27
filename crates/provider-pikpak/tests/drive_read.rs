@@ -356,15 +356,28 @@ impl mypikpak_provider_pikpak::auth::ClockSec for FixedClockSec {
 
 #[tokio::test]
 async fn recent_facet_sends_created_time_gt_filter_while_starred_omits_it() {
-    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+    use mypikpak_domain::{
+        drive::{DriveFacet, DriveFacetQuery, FilterCategory},
+        time::CalendarDate,
+    };
+    use mypikpak_provider_pikpak::LocalOffset;
 
-    // 2026-01-31T00:00:00Z = 1_769_817_600 s; minus 30 days = 2026-01-01T00:00:00Z.
+    struct FixedOffset(i32);
+    impl LocalOffset for FixedOffset {
+        fn offset_secs(&self, _date: CalendarDate) -> i32 {
+            self.0
+        }
+    }
+
+    // 2026-01-31T00:00:00Z = 1_769_817_600 s; minus 30 days = 2026-01-01T00:00:00Z
+    // = 2026-01-01T08:00:00.000+08:00 (fixed +08:00, independent of local_offset).
     let fake = Fake::make(vec![page(vec![], None), page(vec![], None)]);
     let drive = PikPakDrive::with_sleeper_and_clock(
         fake.clone(),
         Clock(Arc::new(Mutex::new(Vec::new()))),
         Arc::new(FixedClockSec(1_769_817_600)),
-    );
+    )
+    .with_local_offset(Arc::new(FixedOffset(-5 * 3_600)));
     let recent_query = DriveFacetQuery {
         facet: DriveFacet::Recent,
         filter_category: FilterCategory::All,
@@ -398,7 +411,7 @@ async fn recent_facet_sends_created_time_gt_filter_while_starred_omits_it() {
     .unwrap();
     assert_eq!(
         recent_filters["created_time"]["gt"],
-        json!("2026-01-01T00:00:00.000Z")
+        json!("2026-01-01T08:00:00.000+08:00")
     );
     assert!(recent_filters.get("system_tag").is_none());
 

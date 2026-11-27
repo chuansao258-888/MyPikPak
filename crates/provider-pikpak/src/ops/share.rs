@@ -32,7 +32,7 @@ const SHARE_PAGE_SIZE: &str = "100";
 pub const GET_SHARE_PAGE_CAP: usize = 50;
 
 /// Local UTC offset in seconds for formatting custom share expiration dates
-/// (`YYYY-MM-DDT23:59:59±HH:MM`).
+/// (`YYYY-MM-DDT23:59:59.000±HH:MM`).
 pub trait LocalOffset: Send + Sync {
     fn offset_secs(&self, date: CalendarDate) -> i32;
 }
@@ -46,24 +46,25 @@ impl LocalOffset for UtcOffset {
     }
 }
 
-/// Domain expiration onto the SHR-01/02 `expiration_days` enum
-/// (`-1` = forever, `7|14|30` = preset, `1` = custom with `expiration_at`).
-pub(crate) fn expiration_days(expiration: &ShareExpiration) -> i64 {
-    match expiration {
-        ShareExpiration::Forever => -1,
-        ShareExpiration::Preset { days } => days.as_i64(),
-        ShareExpiration::Custom { .. } => 1,
-    }
-}
-
+/// Domain expiration onto the SHR-01/02 wire body (API-I38):
+/// `Forever` -> `expiration_days: -1`, `Preset` -> `expiration_days: 7|14|30`,
+/// `Custom` -> `expiration_at` only (no `expiration_days`).
 fn expiration_body(
     mut body: Value,
     expiration: &ShareExpiration,
-    local_offset_secs: impl FnOnce(mypikpak_domain::time::CalendarDate) -> i32,
+    local_offset_secs: impl FnOnce(CalendarDate) -> i32,
 ) -> Value {
-    if let ShareExpiration::Custom { date } = expiration {
-        let offset = local_offset_secs(*date);
-        body["expiration_at"] = json!(date.format_rfc3339_end_of_day(offset));
+    match expiration {
+        ShareExpiration::Forever => {
+            body["expiration_days"] = json!(-1);
+        }
+        ShareExpiration::Preset { days } => {
+            body["expiration_days"] = json!(days.as_i64());
+        }
+        ShareExpiration::Custom { date } => {
+            let offset = local_offset_secs(*date);
+            body["expiration_at"] = json!(date.format_end_of_day_ms(offset));
+        }
     }
     body
 }
@@ -109,7 +110,6 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 "file_ids": string_ids(ids),
                 "share_to": if password { "encryptedlink" } else { "publiclink" },
                 "pass_code_option": if password { "REQUIRED" } else { "NOT_REQUIRED" },
-                "expiration_days": expiration_days(expiration),
             }),
             expiration,
             |date| self.local_offset.offset_secs(date),
@@ -237,7 +237,6 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             json!({
                 "share_id": id.0,
                 "pass_code_option": if current.passcode.is_some() { "REQUIRED" } else { "NOT_REQUIRED" },
-                "expiration_days": expiration_days(expiration),
             }),
             expiration,
             |date| self.local_offset.offset_secs(date),

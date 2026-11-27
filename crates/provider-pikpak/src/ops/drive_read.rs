@@ -11,7 +11,7 @@ use mypikpak_domain::{
     },
     error::DomainError,
     session::AccountScope,
-    time::format_rfc3339_utc_ms,
+    time::format_rfc3339_ms_with_offset,
 };
 
 use crate::auth::{ClockSec, SystemClock};
@@ -26,6 +26,7 @@ const FULL_SCAN_PAGE_SIZE: u32 = 500;
 const DIRECTORY_ITEM_CAP: usize = 10_000;
 const ANCESTOR_DEPTH_CAP: usize = 32;
 const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
+const PIKPAK_SERVER_OFFSET_SECS: i32 = 28_800;
 
 pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
@@ -157,7 +158,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     async fn facet_page(&self, query: &DriveFacetQuery) -> Result<DrivePage, DomainError> {
         let created_after = (query.facet == DriveFacet::Recent).then(|| {
             let cutoff_secs = self.clock.now_secs().saturating_sub(RECENT_WINDOW_SECS);
-            format_rfc3339_utc_ms((cutoff_secs as i64).saturating_mul(1_000))
+            format_rfc3339_ms_with_offset(
+                (cutoff_secs as i64).saturating_mul(1_000),
+                PIKPAK_SERVER_OFFSET_SECS,
+            )
         });
         let filter_json = filters_with_created(
             Some(false),
