@@ -1,28 +1,40 @@
-use crate::{
-    identity,
-    model::{Error, Identity, Result, Tokens},
-};
+//! Probe-only credential persistence. Token *protocol* logic (refresh, sign-in
+//! parsing, device-id normalisation, JWT `sub`) lives in provider-pikpak (CA-2);
+//! this module keeps only the Windows Credential Manager storage that is
+//! specific to the probe's CLI.
+use crate::model::{Error, Identity, Result, Tokens};
 use keyring::Entry;
-use reqwest::{Client, StatusCode};
-use serde_json::{Value, json};
-use std::time::{SystemTime, UNIX_EPOCH};
+use mypikpak_domain::error::DomainError;
+use mypikpak_provider_pikpak::{
+    auth::Tokens as ProviderTokens,
+    auth::tokens::{normalize_device_id, refresh as provider_refresh},
+    http_port::ReqwestHttpPort,
+    identity,
+};
+use reqwest::Client;
+use std::{
+    fs,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
 const SERVICE: &str = "mypikpak-p01-probe";
 fn entry(account: &str) -> Result<Entry> {
     Entry::new(SERVICE, account)
         .map_err(|_| Error("Windows Credential Manager operation failed".into()))
 }
-/// The API-facing form of a device identifier. The official client sends
-/// `stored.split(".").pop().substring(0, 32)`, and the captcha sign must cover exactly this value.
-pub fn normalize_device_id(stored: &str) -> String {
-    stored
-        .split('.')
-        .next_back()
-        .unwrap_or_default()
-        .chars()
-        .take(32)
-        .collect()
+
+/// Map a provider refresh failure into the probe's error text.
+pub fn map_refresh_error(error: DomainError) -> Error {
+    match error {
+        DomainError::AuthExpired => {
+            Error("token refresh failed: refresh token expired or rejected; run login again".into())
+        }
+        DomainError::NetworkFailed => Error("token refresh failed (network)".into()),
+        _ => Error("token refresh failed".into()),
+    }
 }
 
+/// The API-facing device identifier, generated on first use and stored locally.
 pub fn device_id() -> Result<String> {
     let entry = entry("device-id")?;
     match entry.get_password() {
@@ -35,11 +47,12 @@ pub fn device_id() -> Result<String> {
             entry
                 .set_password(&value)
                 .map_err(|_| Error("Windows Credential Manager operation failed".into()))?;
-            Ok(value)
+            Ok(normalize_device_id(&value))
         }
         Err(_) => Err(Error("Windows Credential Manager operation failed".into())),
     }
 }
+
 /// Windows Credential Manager caps one blob at 2560 bytes (stored as UTF-16), and PikPak JWTs are
 /// long, so the token JSON is split into numbered chunks and read back immediately after saving.
 const CHUNK_CHARS: usize = 1000;
@@ -131,144 +144,70 @@ pub fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-pub fn from_response(value: &Value, require_refresh: bool) -> Result<Tokens> {
-    let access = value
-        .get("access_token")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let refresh = value
-        .get("refresh_token")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    if access.is_empty() || (require_refresh && refresh.is_empty()) {
-        return Err(Error(
-            "signin response did not contain required tokens".into(),
-        ));
-    }
-    let now = now();
-    Ok(Tokens {
-        access_token: access,
-        refresh_token: refresh,
-        access_expires_at: now
-            + value
-                .get("expires_in")
-                .and_then(Value::as_u64)
-                .unwrap_or(3600),
-        refresh_expires_at: value
-            .get("refresh_token_expires_in")
-            .and_then(Value::as_u64)
-            .map(|v| now + v),
-    })
+
+/// Read and validate the probe's P01 identity config, with probe-specific
+/// CLI messages; parsing/validation itself is provider-pikpak's (CA-2).
+pub fn load_identity() -> Result<Identity> {
+    let path = identity::p01_path();
+    let bytes = fs::read(&path).map_err(|_| {
+        Error(format!(
+            "identity config unavailable at {}; run init-identity",
+            path.display()
+        ))
+    })?;
+    identity::parse(&bytes).map_err(|_| Error("identity config is incomplete".into()))
 }
+
+pub fn to_provider(tokens: &Tokens) -> ProviderTokens {
+    ProviderTokens {
+        access: tokens.access_token.clone(),
+        refresh: tokens.refresh_token.clone(),
+        access_expires_at: tokens.access_expires_at,
+        refresh_expires_at: tokens.refresh_expires_at,
+    }
+}
+
+pub fn from_provider(tokens: ProviderTokens) -> Tokens {
+    Tokens {
+        access_token: tokens.access,
+        refresh_token: tokens.refresh,
+        access_expires_at: tokens.access_expires_at,
+        refresh_expires_at: tokens.refresh_expires_at,
+    }
+}
+
+/// Rotate the stored token set when inside the refresh margin, persisting the
+/// result. The refresh request and response handling belong to provider-pikpak.
+pub async fn refresh_and_save(
+    http: &ReqwestHttpPort,
+    identity: &Identity,
+    device: &str,
+    previous: &Tokens,
+) -> Result<Tokens> {
+    let refreshed = provider_refresh(http, identity, device, &to_provider(previous), now())
+        .await
+        .map_err(map_refresh_error)?;
+    let tokens = from_provider(refreshed);
+    save(&tokens)?;
+    Ok(tokens)
+}
+
+/// Load identity + tokens + device id and a client, refreshing if the access
+/// token is near expiry.
 pub async fn session(timeout: u64) -> Result<(Identity, Tokens, String, Client)> {
-    let identity = identity::load()?;
+    let identity = load_identity()?;
     let mut tokens = load()?;
     let device = device_id()?;
     let client = Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout))
+        .timeout(Duration::from_secs(timeout))
         .build()
         .map_err(|_| Error("network client initialization failed".into()))?;
     if tokens.access_expires_at <= now() + 60 {
-        tokens = refresh(&client, &identity, &device, tokens).await?;
-        save(&tokens)?;
+        let http = ReqwestHttpPort::with_timeout(Duration::from_secs(timeout))
+            .map_err(|_| Error("network client initialization failed".into()))?;
+        tokens = refresh_and_save(&http, &identity, &device, &tokens).await?;
     }
     Ok((identity, tokens, device, client))
-}
-pub fn build_refresh_body(identity: &Identity, refresh_token: &str) -> Value {
-    json!({
-        "client_id": identity.client_id,
-        "grant_type": "refresh_token",
-        "refresh_token": refresh_token,
-    })
-}
-
-pub fn parse_refresh_response(
-    status: StatusCode,
-    value: &Value,
-    previous: &Tokens,
-) -> Result<Tokens> {
-    if !status.is_success() {
-        return Err(Error(format!(
-            "token refresh failed ({}xx)",
-            status.as_u16() / 100
-        )));
-    }
-    let mut tokens = from_response(value, false)?;
-    if tokens.refresh_token.is_empty() {
-        tokens.refresh_token = previous.refresh_token.clone();
-    }
-    if tokens.refresh_expires_at.is_none() {
-        tokens.refresh_expires_at = previous.refresh_expires_at;
-    }
-    Ok(tokens)
-}
-
-pub fn looks_like_unauthenticated(status: StatusCode, value: &Value) -> bool {
-    if status == StatusCode::UNAUTHORIZED {
-        return true;
-    }
-    if status.is_success() {
-        return false;
-    }
-    has_unauthenticated_code(value)
-}
-
-fn has_unauthenticated_code(value: &Value) -> bool {
-    let Some(obj) = value.as_object() else {
-        return false;
-    };
-    for key in ["error", "error_code", "error_description", "message"] {
-        if let Some(text) = obj.get(key).and_then(Value::as_str)
-            && text.to_ascii_lowercase().contains("unauthenticated")
-        {
-            return true;
-        }
-    }
-    obj.get("data").is_some_and(has_unauthenticated_code)
-}
-
-pub async fn refresh(
-    client: &Client,
-    identity: &Identity,
-    device: &str,
-    previous: Tokens,
-) -> Result<Tokens> {
-    if previous
-        .refresh_expires_at
-        .is_some_and(|time| time <= now())
-    {
-        return Err(Error(
-            "stored refresh token expired; run login again".into(),
-        ));
-    }
-    let response = client
-        .post(format!("https://{}/v1/auth/token", identity.user_host))
-        .header("x-device-id", device)
-        .header("x-client-id", &identity.client_id)
-        .header("x-client-version", &identity.client_version)
-        .json(&build_refresh_body(identity, &previous.refresh_token))
-        .send()
-        .await
-        .map_err(|_| Error("token refresh network failed".into()))?;
-    let status = response.status();
-    let value = response
-        .json::<Value>()
-        .await
-        .map_err(|_| Error("token refresh response invalid".into()))?;
-    parse_refresh_response(status, &value, &previous)
-}
-
-pub async fn refresh_and_save(
-    client: &Client,
-    identity: &Identity,
-    device: &str,
-    previous: Tokens,
-) -> Result<Tokens> {
-    let tokens = refresh(client, identity, device, previous).await?;
-    save(&tokens)?;
-    Ok(tokens)
 }
 
 #[cfg(test)]
@@ -284,61 +223,27 @@ mod tests {
     }
 
     #[test]
-    fn detects_401_or_unauthenticated_errors() {
-        assert!(looks_like_unauthenticated(
-            StatusCode::UNAUTHORIZED,
-            &Value::Null
-        ));
-        assert!(looks_like_unauthenticated(
-            StatusCode::FORBIDDEN,
-            &json!({"error": "unauthenticated"})
-        ));
-        assert!(looks_like_unauthenticated(
-            StatusCode::BAD_REQUEST,
-            &json!({"data": {"error_code": "UNAUTHENTICATED"}})
-        ));
-        assert!(!looks_like_unauthenticated(
-            StatusCode::OK,
-            &json!({"error": "unauthenticated"})
-        ));
-        assert!(!looks_like_unauthenticated(
-            StatusCode::FORBIDDEN,
-            &json!({"error": "captcha_invalid"})
-        ));
-    }
-
-    #[test]
-    fn refresh_response_preserves_previous_refresh_token_when_omitted() {
-        let prev = Tokens {
-            access_token: "old-access".into(),
-            refresh_token: "keep-refresh".into(),
-            access_expires_at: 100,
-            refresh_expires_at: Some(9999),
+    fn converts_to_and_from_the_provider_token_shape() {
+        let probe = Tokens {
+            access_token: "a".into(),
+            refresh_token: "r".into(),
+            access_expires_at: 10,
+            refresh_expires_at: Some(20),
         };
-        let parsed = parse_refresh_response(
-            StatusCode::OK,
-            &json!({"access_token": "new-access", "expires_in": 3600}),
-            &prev,
-        )
-        .unwrap();
-        assert_eq!(parsed.access_token, "new-access");
-        assert_eq!(parsed.refresh_token, "keep-refresh");
-        assert_eq!(parsed.refresh_expires_at, Some(9999));
-    }
-}
-
-#[cfg(test)]
-mod device_tests {
-    use super::*;
-
-    #[test]
-    fn keeps_the_last_dotted_segment_capped_at_32_chars() {
+        let provider = to_provider(&probe);
         assert_eq!(
-            normalize_device_id("mypikpak-install.0123456789abcdef0123456789abcdef9999"),
-            "0123456789abcdef0123456789abcdef"
+            (provider.access.as_str(), provider.refresh.as_str()),
+            ("a", "r")
         );
-        assert_eq!(normalize_device_id("p01-aaaa"), "p01-aaaa");
-        assert_eq!(normalize_device_id("plain.short"), "short");
-        assert_eq!(normalize_device_id(""), "");
+        let back = from_provider(provider);
+        assert_eq!(
+            (
+                back.access_token.as_str(),
+                back.refresh_token.as_str(),
+                back.access_expires_at,
+                back.refresh_expires_at
+            ),
+            ("a", "r", 10, Some(20))
+        );
     }
 }

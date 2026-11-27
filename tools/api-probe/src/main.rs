@@ -1,11 +1,9 @@
 mod auth;
 mod cli;
-mod identity;
 mod manifest;
 mod model;
 mod redact;
 mod runner;
-mod signing;
 
 #[tokio::main]
 async fn main() {

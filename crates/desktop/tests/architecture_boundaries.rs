@@ -117,6 +117,10 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "sha1",
             ],
             "mypikpak-probe" => &[
+                // CA-2: the probe shares the provider's signing/identity/auth primitives
+                // (code-layout.md §2.5); it must not carry a second copy.
+                "mypikpak-provider-pikpak",
+                "mypikpak-domain",
                 "getrandom",
                 "keyring",
                 "md5",

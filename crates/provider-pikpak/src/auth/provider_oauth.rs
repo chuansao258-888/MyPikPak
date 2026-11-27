@@ -77,9 +77,9 @@ pub fn authorization_target(value: &Value) -> Option<&str> {
         .filter(|url| url.starts_with("https://"))
 }
 
-pub(crate) struct Callback {
-    code: Option<String>,
-    id_token: Option<String>,
+pub struct Callback {
+    pub code: Option<String>,
+    pub id_token: Option<String>,
 }
 
 fn percent_decode(value: &str) -> String {
@@ -103,7 +103,7 @@ fn percent_decode(value: &str) -> String {
 
 /// The browser hands back the final address-bar URL; only a redirect-target
 /// and state match proves it belongs to this attempt.
-pub(crate) fn parse_callback(
+pub fn parse_callback(
     value: &str,
     redirect: &str,
     expected_state: &str,

@@ -62,8 +62,14 @@ pub struct ReqwestHttpPort {
 
 impl ReqwestHttpPort {
     pub fn new() -> Result<Self, TransportError> {
+        Self::with_timeout(std::time::Duration::from_secs(20))
+    }
+
+    /// Same port with an explicit per-request timeout, so the P01 probe can
+    /// honor its manifest `request_timeout_seconds` without a second client.
+    pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
         let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(20))
+            .timeout(timeout)
             .build()
             .map_err(|_| TransportError)?;
         Ok(Self { client })

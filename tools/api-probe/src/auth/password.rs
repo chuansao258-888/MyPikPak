@@ -1,15 +1,16 @@
-use crate::{
-    auth::tokens,
-    identity,
-    model::{Error, Result},
-    signing,
-};
+//! Probe-only password sign-in (`login --provider password`). There is no
+//! password primitive in provider-pikpak (the client logs in via Google), so
+//! this interactive flow stays in the probe; the captcha signature and the
+//! signin→token parsing reuse provider-pikpak (CA-2).
+use crate::auth::tokens;
+use crate::model::{Error, Result};
+use mypikpak_provider_pikpak::{auth::tokens::from_response, signing::captcha_sign};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::io::{self, Write};
 
 pub async fn login() -> Result<()> {
-    let identity = identity::load()?;
+    let identity = tokens::load_identity()?;
     print!("Username: ");
     io::stdout().flush()?;
     let mut username = String::new();
@@ -25,7 +26,7 @@ pub async fn login() -> Result<()> {
         .timeout(std::time::Duration::from_secs(20))
         .build()
         .map_err(|_| Error("network client initialization failed".into()))?;
-    let sign = signing::captcha(&identity, &device);
+    let sign = captcha_sign(&identity, &device);
     let key = if username.starts_with('+') {
         "phone_number"
     } else if username.contains('@') {
@@ -72,7 +73,9 @@ pub async fn login() -> Result<()> {
             status.as_u16() / 100
         )));
     }
-    tokens::save(&tokens::from_response(&value, true)?)?;
+    let provider_tokens = from_response(&value, true, tokens::now())
+        .map_err(|_| Error("signin response did not contain required tokens".into()))?;
+    tokens::save(&tokens::from_provider(provider_tokens))?;
     println!("login completed; credentials were stored in Windows Credential Manager");
     Ok(())
 }

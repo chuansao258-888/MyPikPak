@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// The official-client identity tuple is owned by provider-pikpak (CA-2): the
+/// probe shares it rather than carrying a second copy.
+pub use mypikpak_provider_pikpak::identity::Identity;
+
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -20,19 +24,24 @@ impl From<serde_json::Error> for Error {
         Self(value.to_string())
     }
 }
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Identity {
-    pub client_id: String,
-    pub client_version: String,
-    pub package_name: String,
-    pub shield_captcha_timestamp: String,
-    pub user_host: String,
-    pub drive_host: String,
-    pub redirect_uri: String,
-    pub captcha_salts: Vec<String>,
+/// CA-2 error adaptation at the probe boundary: a provider `DomainError` becomes
+/// a probe CLI message; provider error types are never surfaced to the probe's
+/// evidence or exit-status contract.
+impl From<mypikpak_domain::error::DomainError> for Error {
+    fn from(error: mypikpak_domain::error::DomainError) -> Self {
+        use mypikpak_domain::error::DomainError as E;
+        Self(match error {
+            E::StorageFailed => "identity config unavailable or incomplete".to_string(),
+            E::AuthExpired => "stored refresh token expired; run login again".to_string(),
+            E::AuthDenied => "login was denied by the provider".to_string(),
+            E::NetworkFailed => "provider network request failed".to_string(),
+            E::LaunchFailed => "provider authorization could not be launched".to_string(),
+            E::Cancelled => "login was cancelled".to_string(),
+            _ => "provider error".to_string(),
+        })
+    }
 }
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tokens {

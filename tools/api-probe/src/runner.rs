@@ -10,13 +10,18 @@ use crate::{
     },
     redact,
 };
+use mypikpak_provider_pikpak::{
+    auth::captcha::{action as captcha_action, looks_like_captcha_error},
+    auth::tokens::looks_like_unauthenticated,
+    http_port::ReqwestHttpPort,
+};
 use reqwest::{Client, StatusCode};
 use serde_json::{Map, Value};
 use std::{
     collections::HashMap,
     fs,
     path::Path,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 struct Budget(u32);
@@ -53,13 +58,14 @@ trait ProbeTransport {
     async fn send_range(&self, url: &str, range: &str) -> Result<(StatusCode, bool, usize)>;
 }
 
-struct LiveTransport<'a> {
-    client: &'a Client,
-    identity: &'a Identity,
-    device: &'a str,
+struct LiveTransport {
+    client: Client,
+    identity: Identity,
+    device: String,
+    http: ReqwestHttpPort,
 }
 
-impl ProbeTransport for LiveTransport<'_> {
+impl ProbeTransport for LiveTransport {
     async fn send(
         &self,
         method: &str,
@@ -79,7 +85,7 @@ impl ProbeTransport for LiveTransport<'_> {
         }
         let response = request
             .bearer_auth(access_token)
-            .header("x-device-id", self.device)
+            .header("x-device-id", &self.device)
             .header("x-client-id", &self.identity.client_id)
             .header("x-client-version", &self.identity.client_version)
             .header("x-captcha-token", captcha_token)
@@ -102,9 +108,9 @@ impl ProbeTransport for LiveTransport<'_> {
         previous_token: &str,
     ) -> Result<(String, u64)> {
         captcha::init(
-            self.client,
-            self.identity,
-            self.device,
+            &self.client,
+            &self.identity,
+            &self.device,
             access_token,
             action,
             previous_token,
@@ -113,7 +119,7 @@ impl ProbeTransport for LiveTransport<'_> {
     }
 
     async fn refresh_tokens(&self, previous: Tokens) -> Result<Tokens> {
-        tokens::refresh_and_save(self.client, self.identity, self.device, previous).await
+        tokens::refresh_and_save(&self.http, &self.identity, &self.device, &previous).await
     }
 
     async fn send_range(&self, url: &str, range: &str) -> Result<(StatusCode, bool, usize)> {
@@ -136,23 +142,28 @@ impl ProbeTransport for LiveTransport<'_> {
 
 pub async fn run(path: &Path) -> Result<()> {
     let manifest = manifest::load(path)?;
-    let (identity, mut tokens, device, client) =
-        tokens::session(manifest.budgets.request_timeout_seconds).await?;
+    let timeout = manifest.budgets.request_timeout_seconds;
+    let (identity, mut tokens, device, client) = tokens::session(timeout).await?;
+    let http = ReqwestHttpPort::with_timeout(Duration::from_secs(timeout))
+        .map_err(|_| Error("network client initialization failed".into()))?;
     let transport = LiveTransport {
-        client: &client,
-        identity: &identity,
-        device: &device,
+        client,
+        identity,
+        device,
+        http,
     };
     let mut budget = Budget(manifest.budgets.max_requests);
     let mut captcha_cache = CaptchaCache::new();
     let mut state = RunState::default();
     let mut result = Vec::new();
+    let transport = &transport;
+    let identity = &transport.identity;
     for operation in &manifest.operations {
         result.push(
             execute(
                 operation,
-                &transport,
-                base_host(&identity, &operation.host),
+                transport,
+                base_host(identity, &operation.host),
                 &mut tokens,
                 &mut captcha_cache,
                 &mut budget,
@@ -536,9 +547,9 @@ async fn execute<T: ProbeTransport>(
         format!("https://{host}{path}?{query}")
     };
     // The action is the URL actually being sent, so the captcha claim matches what the server
-    // checks; the files-family collapse in `captcha::action` keeps one token covering every
+    // checks; the files-family collapse in `captcha_action` keeps one token covering every
     // listing, detail and batch row of the same shape.
-    let action = captcha::action(&op.method, &path);
+    let action = captcha_action(&op.method, &path);
     match request_with_auth_and_captcha(
         transport,
         &op.method,
@@ -647,21 +658,18 @@ async fn request_with_auth_and_captcha<T: ProbeTransport>(
         )
         .await?;
         budget.take()?;
-        let (status, raw, value) = transport
+        let (status, _, value) = transport
             .send(method, url, body, &tokens.access_token, &captcha_token)
             .await?;
 
-        if tokens::looks_like_unauthenticated(status, &value) && refresh_budget > 0 {
+        if looks_like_unauthenticated(status.as_u16(), &value) && refresh_budget > 0 {
             refresh_budget -= 1;
             budget.take()?;
             *tokens = transport.refresh_tokens(tokens.clone()).await?;
             continue;
         }
 
-        if !status.is_success()
-            && captcha_budget > 0
-            && captcha::looks_like_captcha_error(&value, &raw)
-        {
+        if !status.is_success() && captcha_budget > 0 && looks_like_captcha_error(&value) {
             captcha_budget -= 1;
             captcha_cache.invalidate(action);
             budget.take()?;
