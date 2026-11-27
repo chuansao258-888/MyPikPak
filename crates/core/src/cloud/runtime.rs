@@ -124,7 +124,6 @@ impl TerminalStateRing {
     }
 }
 
-#[derive(Default)]
 pub(in crate::cloud) struct Inner {
     pub(in crate::cloud) runtime: Option<Runtime>,
     pub(in crate::cloud) next_generation: u64,
@@ -132,6 +131,24 @@ pub(in crate::cloud) struct Inner {
     pub(in crate::cloud) terminal_baseline: VecDeque<TerminalEvent>,
     pub(in crate::cloud) terminal_subscribers: Vec<mpsc::UnboundedSender<TerminalEvent>>,
     pub(in crate::cloud) last_notified_terminal: TerminalStateRing,
+    /// PERF-F09: while false the polling loop makes no requests. An app
+    /// process starts foregrounded, so the default is active; a session swap
+    /// must not silently re-activate a backgrounded window.
+    pub(in crate::cloud) window_active: bool,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            runtime: None,
+            next_generation: 0,
+            terminal_revision: 0,
+            terminal_baseline: VecDeque::new(),
+            terminal_subscribers: Vec::new(),
+            last_notified_terminal: TerminalStateRing::default(),
+            window_active: true,
+        }
+    }
 }
 
 pub(in crate::cloud) struct Collected {

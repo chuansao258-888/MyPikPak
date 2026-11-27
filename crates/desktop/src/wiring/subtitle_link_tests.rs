@@ -14,7 +14,7 @@ impl ContentBody for Body {
     fn next(&mut self, max_len: usize) -> ContentBodyFuture<'_> {
         let take = self.0.len().min(max_len);
         let chunk: Vec<u8> = self.0.drain(..take).collect();
-        Box::pin(async move { Ok((!chunk.is_empty()).then_some(chunk)) })
+        Box::pin(async move { Ok((!chunk.is_empty()).then_some(chunk).map(Into::into)) })
     }
 }
 

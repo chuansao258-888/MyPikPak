@@ -147,3 +147,137 @@ async fn tar_status_reads_use_bounded_concurrency_in_same_tick() {
     assert_eq!(after - before, 8);
     const { assert!(TAR_STATUS_CONCURRENCY >= 1 && TAR_STATUS_CONCURRENCY <= 8) };
 }
+
+#[tokio::test]
+async fn window_blur_pauses_polling_and_focus_resumes_with_an_immediate_fetch() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 200, 1000)];
+
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    let initial = next_snapshot(&mut events).await;
+    assert_eq!(initial.active.len(), 1);
+    let after_sub = fixture.peer.counters().1;
+
+    // Let the loop take its first turn so it parks on the tick timer
+    // (a real-time yield; the manual clock itself stays untouched).
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        fixture.clock.waiter_count(),
+        1,
+        "one loop owns exactly one tick timer"
+    );
+
+    // Blur/minimize: past tick deadlines expire without a single request.
+    fixture.service.set_window_active(false).await;
+    for _ in 0..3 {
+        fixture.clock.advance(POLL_INTERVAL_MS);
+        no_snapshot(&mut events).await;
+    }
+    assert_eq!(
+        fixture.peer.counters().1,
+        after_sub,
+        "a hidden/unfocused window must not poll"
+    );
+
+    // Focus: exactly one fetch without advancing the clock, then the cadence.
+    fixture.service.set_window_active(true).await;
+    let resumed = next_snapshot(&mut events).await;
+    assert_eq!(resumed.active.len(), 1);
+    assert!(
+        resumed.polling,
+        "a window pause must not flip the user-facing polling flag"
+    );
+    assert_eq!(fixture.peer.counters().1, after_sub + 1);
+
+    fixture.clock.advance(POLL_INTERVAL_MS - 1);
+    no_snapshot(&mut events).await;
+    fixture.clock.advance(1);
+    let tick = next_snapshot(&mut events).await;
+    assert_eq!(tick.active.len(), 1);
+    assert_eq!(fixture.peer.counters().1, after_sub + 2);
+}
+
+#[tokio::test]
+async fn focus_before_the_next_deadline_fetches_immediately_on_the_same_loop() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 200, 1000)];
+
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    let _initial = next_snapshot(&mut events).await;
+    let after_sub = fixture.peer.counters().1;
+
+    // Let the loop park on its original deadline first.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        fixture.clock.waiter_count(),
+        1,
+        "one loop owns exactly one tick timer"
+    );
+
+    // Blur and refocus inside one interval: the parked loop stays the only
+    // owner of the cadence; focus adds exactly one immediate fetch.
+    fixture.service.set_window_active(false).await;
+    fixture.clock.advance(POLL_INTERVAL_MS / 2);
+    no_snapshot(&mut events).await;
+    assert_eq!(fixture.peer.counters().1, after_sub);
+    assert_eq!(
+        fixture.clock.waiter_count(),
+        1,
+        "blur must not destroy the parked tick"
+    );
+
+    fixture.service.set_window_active(true).await;
+    let resumed = next_snapshot(&mut events).await;
+    assert_eq!(resumed.active.len(), 1);
+    assert_eq!(fixture.peer.counters().1, after_sub + 1);
+    assert_eq!(
+        fixture.clock.waiter_count(),
+        1,
+        "focus must not start a second polling loop"
+    );
+
+    // The original deadline still ticks once (+1 request, not +2).
+    fixture.clock.advance(POLL_INTERVAL_MS / 2);
+    let tick = next_snapshot(&mut events).await;
+    assert_eq!(tick.active.len(), 1);
+    assert_eq!(fixture.peer.counters().1, after_sub + 2);
+}
+
+#[tokio::test]
+async fn focus_does_not_resume_polling_the_user_stopped_manually() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 200, 1000)];
+
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    let _initial = next_snapshot(&mut events).await;
+    let after_sub = fixture.peer.counters().1;
+
+    // Blur drains the sleeping loop, then the user stops watching.
+    fixture.service.set_window_active(false).await;
+    fixture.clock.advance(POLL_INTERVAL_MS);
+    no_snapshot(&mut events).await;
+    fixture
+        .service
+        .set_polling(&fixture.sid, false)
+        .await
+        .unwrap();
+    while tokio::time::timeout(Duration::from_millis(200), events.recv())
+        .await
+        .is_ok()
+    {}
+
+    // Focus must not restart a manually stopped poll.
+    fixture.service.set_window_active(true).await;
+    for _ in 0..3 {
+        fixture.clock.advance(POLL_INTERVAL_MS);
+        no_snapshot(&mut events).await;
+    }
+    assert_eq!(
+        fixture.peer.counters().1,
+        after_sub,
+        "manual stop outranks window focus"
+    );
+}

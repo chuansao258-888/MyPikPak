@@ -157,6 +157,21 @@ pub fn run() {
             tauri::WindowEvent::Destroyed => {
                 windows::viewer::on_window_destroyed(window.app_handle(), window.label());
             }
+            // PERF-F09: cloud task polling follows the workspace window —
+            // blur/minimize pauses the loop, focus resumes with one fetch.
+            tauri::WindowEvent::Focused(focused) if window.label() == "workspace" => {
+                let active = *focused
+                    && window.is_visible().unwrap_or(true)
+                    && !window.is_minimized().unwrap_or(false);
+                let cloud = window
+                    .app_handle()
+                    .state::<wiring::AppState>()
+                    .cloud
+                    .clone();
+                tauri::async_runtime::spawn(async move {
+                    cloud.set_window_active(active).await;
+                });
+            }
             _ => {}
         })
         .run(tauri::generate_context!())

@@ -167,7 +167,7 @@ impl ContentBody for SliceBody {
             }
             b
         });
-        Box::pin(async move { Ok(out) })
+        Box::pin(async move { Ok(out.map(Into::into)) })
     }
 }
 

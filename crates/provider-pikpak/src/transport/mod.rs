@@ -2,6 +2,7 @@ pub mod content_http;
 pub mod http;
 pub mod oss;
 pub mod oss_http;
+pub mod tuning;
 pub mod unavailable;
 
 pub use bytes::Bytes;
@@ -143,13 +144,15 @@ pub type HandleSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 /// response body, `Ok(None)` at the clean end, or a
 /// `TransportError` when the connection died mid-stream. The adapter never buffers
 /// a range: core asks for whole segments (gigabytes), pulls lazily and
-/// abandons the body by dropping the stream.
+/// abandons the body by dropping the stream. Chunks are `Bytes` so a
+/// source-delivered segment can be handed out without a copy (PERF-F18b);
+/// a caller that needs `Vec<u8>` converts explicitly.
 pub trait ContentBody: Send {
     fn next<'a>(&'a mut self, max_len: usize) -> ContentBodyFuture<'a>;
 }
 
 pub type ContentBodyFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + 'a>>;
+    Pin<Box<dyn Future<Output = Result<Option<bytes::Bytes>, TransportError>> + Send + 'a>>;
 
 /// PV-28: one content-plane response. `content_range` carries the raw
 /// `Content-Range` header (byte numbers only, no secret material);

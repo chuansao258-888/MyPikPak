@@ -227,7 +227,7 @@ impl ContentBody for MediaBody {
             chunk.resize(take, FILLER);
             self.cursor += take as u64;
             self.pulled.fetch_add(take as u64, Ordering::Relaxed);
-            Ok(Some(chunk))
+            Ok(Some(chunk.into()))
         })
     }
 }

@@ -58,7 +58,7 @@ impl ContentBody for ScriptedBody {
             let take = (max_len as u64).min(self.remaining) as usize;
             self.remaining -= take as u64;
             self.pulled.0.fetch_add(take as u64, Ordering::Relaxed);
-            Ok(Some(super::harness::bytes(take)))
+            Ok(Some(super::harness::bytes(take).into()))
         })
     }
 }

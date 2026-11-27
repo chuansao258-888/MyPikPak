@@ -421,7 +421,7 @@ impl ChunkSource for StreamedChunks {
                             return Ok(Some(bytes[..remaining as usize].to_vec()));
                         }
                         self.position += bytes.len() as u64;
-                        Ok(Some(bytes))
+                        Ok(Some(bytes.to_vec()))
                     }
                 }
             }

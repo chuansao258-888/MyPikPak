@@ -94,8 +94,10 @@ impl CloudService {
     pub(in crate::cloud) fn maybe_start_loop(self: &Arc<Self>, expected: &str) {
         let should_start = {
             let mut inner = self.inner.lock().unwrap();
+            let window_active = inner.window_active;
             let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
-                runtime.session_id == expected
+                window_active
+                    && runtime.session_id == expected
                     && runtime.polling
                     && !runtime.subscribers.is_empty()
                     && runtime.has_non_terminal()
@@ -137,6 +139,56 @@ impl CloudService {
             self.maybe_start_loop(expected);
         }
         Ok(enabled)
+    }
+
+    /// PERF-F09: the window-visibility axis of polling. Cloud polling runs
+    /// only while running tasks exist AND the workspace window is visible and
+    /// focused; blur/minimize pauses the loop at its next wake point (a
+    /// skipped tick never costs a request), focus resumes with one immediate
+    /// fetch and then the normal cadence. Independent from the user's manual
+    /// `polling` toggle: a paused window keeps reporting `polling: true` in
+    /// snapshots so the UI never shows "watching stopped" for a mere blur.
+    pub async fn set_window_active(self: &Arc<Self>, active: bool) {
+        enum Resume {
+            Idle,
+            StartLoop(String),
+            RefreshNow(String),
+        }
+        let resume = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.window_active == active {
+                return;
+            }
+            inner.window_active = active;
+            let now_ms = self.clock.now_ms();
+            match inner.runtime.as_mut() {
+                Some(runtime)
+                    if active
+                        && runtime.polling
+                        && !runtime.subscribers.is_empty()
+                        && runtime.has_non_terminal() =>
+                {
+                    if runtime.loop_running {
+                        Resume::RefreshNow(runtime.session_id.clone())
+                    } else {
+                        runtime.loop_running = true;
+                        runtime.next_tick_ms = now_ms;
+                        Resume::StartLoop(runtime.session_id.clone())
+                    }
+                }
+                _ => Resume::Idle,
+            }
+        };
+        match resume {
+            Resume::StartLoop(session) => self.spawn_loop(session),
+            // The sleeping loop still ticks at its old deadline; that extra
+            // tick reuses the shared refresh lock and the same cadence, so a
+            // focus costs at most one on-demand refresh.
+            Resume::RefreshNow(session) => {
+                let _ = self.refresh(&session).await;
+            }
+            Resume::Idle => {}
+        }
     }
 
     /// One shared polling tick; also used by deterministic tests.

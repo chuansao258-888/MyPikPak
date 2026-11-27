@@ -68,7 +68,7 @@ impl ReqwestHttpPort {
     /// Same port with an explicit per-request timeout, so the P01 probe can
     /// honor its manifest `request_timeout_seconds` without a second client.
     pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
-        let client = reqwest::Client::builder()
+        let client = crate::transport::tuning::apply(reqwest::Client::builder())
             .timeout(timeout)
             .build()
             .map_err(|_| TransportError)?;

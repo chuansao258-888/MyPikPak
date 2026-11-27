@@ -1,8 +1,17 @@
-use futures_util::StreamExt;
+use std::collections::VecDeque;
+
+use bytes::Bytes;
+use futures_util::{Stream, StreamExt};
 
 use crate::transport::{
     ContentBody, ContentBodyFuture, ContentResponse, ContentTransport, SecretText, TransportError,
+    tuning,
 };
+
+/// PERF-F18b: accumulate at least this much before handing a chunk up, so a
+/// gigabyte request never buffers whole and small TCP segments are not
+/// forwarded one syscall at a time.
+const MIN_CHUNK_BYTES: usize = 256 * 1024;
 
 /// PV-20/PV-28: direct-link byte plane. Deliberately carries no account
 /// headers and no captcha — a signed URL is the only credential it knows.
@@ -20,7 +29,7 @@ impl HttpContentTransport {
     pub fn new() -> Result<Self, TransportError> {
         // No overall timeout: range reads stream gigabytes; the caller stops
         // the transfer by dropping the body (stream cancellation).
-        let client = reqwest::Client::builder()
+        let client = tuning::apply(reqwest::Client::builder())
             .connect_timeout(std::time::Duration::from_secs(20))
             .build()
             .map_err(|_| TransportError)?;
@@ -59,64 +68,195 @@ impl ContentTransport for HttpContentTransport {
                 .get("content-length")
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse().ok());
+            let stream = response
+                .bytes_stream()
+                .map(|chunk| chunk.map_err(|_| TransportError))
+                .boxed();
             Ok(ContentResponse {
                 status,
                 content_range,
                 content_length,
-                body: Box::new(StreamBody {
-                    stream: Box::pin(response.bytes_stream()),
-                    buffered: Vec::new(),
-                    cursor: 0,
-                    finished: false,
-                    failed: false,
-                }),
+                body: Box::new(StreamBody::new(stream)),
             })
         })
     }
 }
 
+type ContentStream = std::pin::Pin<Box<dyn Stream<Item = Result<Bytes, TransportError>> + Send>>;
+
+/// Held source segments, front first; `pending_len` mirrors their total.
 struct StreamBody {
-    stream: std::pin::Pin<
-        Box<dyn futures_util::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send>,
-    >,
-    buffered: Vec<u8>,
-    cursor: usize,
+    stream: ContentStream,
+    pending: VecDeque<Bytes>,
+    pending_len: usize,
     finished: bool,
     failed: bool,
+}
+
+impl StreamBody {
+    fn new(stream: ContentStream) -> Self {
+        Self {
+            stream,
+            pending: VecDeque::new(),
+            pending_len: 0,
+            finished: false,
+            failed: false,
+        }
+    }
+
+    fn push(&mut self, chunk: Bytes) {
+        if !chunk.is_empty() {
+            self.pending_len += chunk.len();
+            self.pending.push_back(chunk);
+        }
+    }
+
+    fn pop_front(&mut self) -> Option<Bytes> {
+        let chunk = self.pending.pop_front();
+        self.pending_len -= chunk.as_ref().map_or(0, Bytes::len);
+        chunk
+    }
+
+    fn emit(&mut self, out: Bytes, rest: Option<Bytes>) -> Bytes {
+        if let Some(rest) = rest {
+            self.pending_len += rest.len();
+            self.pending.push_front(rest);
+        }
+        out
+    }
 }
 
 impl ContentBody for StreamBody {
     fn next(&mut self, max_len: usize) -> ContentBodyFuture<'_> {
         Box::pin(async move {
             if max_len == 0 {
-                return Ok(Some(Vec::new()));
+                return Ok(Some(Bytes::new()));
             }
-            while self.buffered.len() - self.cursor < max_len && !self.finished && !self.failed {
+            // Draw at least the smaller of the request and the floor, so a
+            // huge `max_len` cannot turn this buffer into the whole body.
+            let target = max_len.min(MIN_CHUNK_BYTES);
+            while self.pending_len < target && !self.finished && !self.failed {
                 match self.stream.next().await {
-                    Some(Ok(chunk)) => self.buffered.extend_from_slice(&chunk),
+                    Some(Ok(chunk)) => self.push(chunk),
                     Some(Err(_)) => self.failed = true,
                     None => self.finished = true,
                 }
             }
-            let available = self.buffered.len() - self.cursor;
-            if available == 0 {
+            if self.pending_len == 0 {
                 if self.failed {
                     return Err(TransportError);
                 }
                 return Ok(if self.finished {
                     None
                 } else {
-                    Some(Vec::new())
+                    Some(Bytes::new())
                 });
             }
-            let take = available.min(max_len);
-            let out = self.buffered[self.cursor..self.cursor + take].to_vec();
-            self.cursor += take;
-            if self.cursor == self.buffered.len() {
-                self.buffered.clear();
-                self.cursor = 0;
+            let take = self.pending_len.min(max_len);
+            if take <= self.pending[0].len() {
+                // Zero-copy fast path: hand out a slice (or the whole head
+                // segment) of the already-owned buffer.
+                let head = self.pop_front().expect("pending_len > 0");
+                if head.len() == take {
+                    return Ok(Some(self.emit(head, None)));
+                }
+                let out = head.slice(..take);
+                let rest = head.slice(take..);
+                return Ok(Some(self.emit(out, Some(rest))));
             }
-            Ok(Some(out))
+            // Several small segments: one coalescing copy (was two before
+            // PERF-F18b: buffer-extend plus per-read re-slice).
+            let mut out: Vec<u8> = Vec::with_capacity(take);
+            while out.len() < take {
+                let head = self.pop_front().expect("pending_len > 0");
+                let need = take - out.len();
+                if head.len() <= need {
+                    out.extend_from_slice(&head);
+                } else {
+                    out.extend_from_slice(&head[..need]);
+                    self.push(head.slice(need..));
+                }
+            }
+            Ok(Some(Bytes::from(out)))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::stream;
+
+    fn filled(len: usize, marker: u8) -> Bytes {
+        Bytes::from(vec![marker; len])
+    }
+
+    fn body_from(chunks: Vec<Result<Bytes, TransportError>>) -> StreamBody {
+        StreamBody::new(stream::iter(chunks).boxed())
+    }
+
+    #[tokio::test]
+    async fn a_source_segment_at_least_256kib_is_yielded_whole_and_without_copying() {
+        let source = filled(MIN_CHUNK_BYTES, 0x5A);
+        let expected_ptr = source.as_ptr();
+        let mut body = body_from(vec![Ok(source.clone()), Ok(filled(MIN_CHUNK_BYTES, 0xA5))]);
+        let chunk = body.next(4 * MIN_CHUNK_BYTES).await.unwrap().unwrap();
+        assert_eq!(chunk.len(), MIN_CHUNK_BYTES);
+        assert!(
+            std::ptr::eq(chunk.as_ptr(), expected_ptr),
+            "chunk must alias the source buffer"
+        );
+    }
+
+    #[tokio::test]
+    async fn small_segments_accumulate_to_the_floor_then_flow_in_order() {
+        let mut body = body_from(vec![
+            Ok(filled(64 * 1024, 1)),
+            Ok(filled(64 * 1024, 2)),
+            Ok(filled(64 * 1024, 3)),
+            Ok(filled(64 * 1024, 4)),
+            Ok(filled(64 * 1024, 5)),
+        ]);
+        let chunk = body.next(8 * MIN_CHUNK_BYTES).await.unwrap().unwrap();
+        assert_eq!(
+            chunk.len(),
+            MIN_CHUNK_BYTES,
+            "stop at the floor, not the request"
+        );
+        assert!(chunk.iter().all(|&b| b == 1 || b == 2 || b == 3 || b == 4));
+        // The un-delivered fifth segment is still buffered and comes out next.
+        let rest = body.next(MIN_CHUNK_BYTES).await.unwrap().unwrap();
+        assert_eq!(rest.len(), 64 * 1024);
+        assert!(rest.iter().all(|&b| b == 5));
+    }
+
+    #[tokio::test]
+    async fn a_small_request_splits_the_head_segment_without_copying() {
+        let source = filled(MIN_CHUNK_BYTES, 0x77);
+        let expected_ptr = source.as_ptr();
+        let mut body = body_from(vec![Ok(source)]);
+        let probe = body.next(1).await.unwrap().unwrap();
+        assert_eq!(probe.len(), 1);
+        assert!(std::ptr::eq(probe.as_ptr(), expected_ptr));
+        let remainder = body.next(MIN_CHUNK_BYTES).await.unwrap().unwrap();
+        assert_eq!(remainder.len(), MIN_CHUNK_BYTES - 1);
+    }
+
+    #[tokio::test]
+    async fn zero_length_request_and_clean_end_match_the_old_contract() {
+        let mut body = body_from(vec![Ok(filled(16, 9))]);
+        assert_eq!(body.next(0).await.unwrap().unwrap().len(), 0);
+        let chunk = body.next(64).await.unwrap().unwrap();
+        assert_eq!(chunk.len(), 16);
+        assert!(body.next(64).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_failed_stream_delivers_buffered_bytes_then_errors() {
+        let mut body = body_from(vec![Ok(filled(4096, 8)), Err(TransportError)]);
+        let chunk = body.next(MIN_CHUNK_BYTES).await.unwrap().unwrap();
+        assert_eq!(chunk.len(), 4096);
+        assert!(body.next(64).await.is_err());
+        assert!(body.next(64).await.is_err(), "the failure is sticky");
     }
 }

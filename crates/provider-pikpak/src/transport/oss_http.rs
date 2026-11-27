@@ -24,7 +24,7 @@ impl ReqwestOssHttpPort {
         // A part or whole-file body can be several MiB, so the total request
         // budget is far wider than the 20 s JSON plane uses; a connect timeout
         // still bounds a dead host without killing a slow-but-progressing send.
-        let client = reqwest::Client::builder()
+        let client = crate::transport::tuning::apply(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(600))
             .build()

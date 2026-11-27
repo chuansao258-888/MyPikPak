@@ -407,6 +407,7 @@ impl CloudService {
             loop {
                 let (generation, deadline) = {
                     let mut inner = service.inner.lock().unwrap();
+                    let window_active = inner.window_active;
                     let Some(runtime) = inner
                         .runtime
                         .as_mut()
@@ -414,7 +415,8 @@ impl CloudService {
                     else {
                         return;
                     };
-                    if !runtime.polling
+                    if !window_active
+                        || !runtime.polling
                         || runtime.subscribers.is_empty()
                         || !runtime.has_non_terminal()
                     {
@@ -426,6 +428,27 @@ impl CloudService {
                 if service.clock.sleep_until(deadline).await.is_err() {
                     break;
                 }
+                {
+                    // The window may have blurred while asleep; a skipped
+                    // tick must not cost a request (PERF-F09).
+                    let mut inner = service.inner.lock().unwrap();
+                    let window_active = inner.window_active;
+                    let Some(runtime) = inner
+                        .runtime
+                        .as_mut()
+                        .filter(|runtime| runtime.session_id == expected)
+                    else {
+                        return;
+                    };
+                    if !window_active
+                        || !runtime.polling
+                        || runtime.subscribers.is_empty()
+                        || !runtime.has_non_terminal()
+                    {
+                        runtime.loop_running = false;
+                        return;
+                    }
+                }
                 if matches!(
                     service.refresh(&expected).await,
                     Err(DomainError::SessionChanged)
@@ -434,12 +457,14 @@ impl CloudService {
                 }
                 {
                     let mut inner = service.inner.lock().unwrap();
+                    let window_active = inner.window_active;
                     let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
                         runtime.session_id == expected && runtime.generation == generation
                     }) else {
                         return;
                     };
-                    if !runtime.polling
+                    if !window_active
+                        || !runtime.polling
                         || runtime.subscribers.is_empty()
                         || !runtime.has_non_terminal()
                     {
