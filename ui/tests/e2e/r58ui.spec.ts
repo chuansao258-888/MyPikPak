@@ -115,34 +115,39 @@ test.describe("B2 — filmstrip horizontal scroll", () => {
   });
 });
 
-test.describe("B3 — Files floating 返回上一级", () => {
-  test("hidden at root, shown inside a folder with 44px/24px geometry, click returns to parent", async ({ page }) => {
+test.describe("B3 — Files 返回上一级 in the title row (R59-C)", () => {
+  test("hidden at root and in facets; inside a folder a 32px button sits left of the title, centred with it; click returns to parent", async ({ page }) => {
     await signInFiles(page, "normal");
 
     // At the root there is no back button.
-    await expect(page.getByRole("button", { name: "返回上一级" })).toHaveCount(0);
+    const back = page.getByRole("button", { name: "返回上一级" });
+    await expect(back).toHaveCount(0);
 
     await page.getByRole("option", { name: /旅行照片/ }).dblclick();
-    await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
-
-    const back = page.getByRole("button", { name: "返回上一级" });
+    const title = page.getByRole("heading", { name: "旅行照片" });
+    await expect(title).toBeVisible();
     await expect(back).toBeVisible();
-    const bb = (await back.boundingBox())!;
-    const vp = page.viewportSize()!;
-    expect(Math.round(bb.width)).toBe(44);
-    expect(Math.round(bb.height)).toBe(44);
-    expect(Math.abs(vp.height - (bb.y + bb.height) - 24)).toBeLessThanOrEqual(1);
 
-    const insetLeft = await page.evaluate(() => {
-      const cs = getComputedStyle(document.documentElement);
-      return parseFloat(cs.getPropertyValue("--sidebar-width")) + parseFloat(cs.getPropertyValue("--content-gap")) + 24;
-    });
-    expect(Math.abs(bb.x - insetLeft)).toBeLessThanOrEqual(1);
+    const bb = (await back.boundingBox())!;
+    const tb = (await title.boundingBox())!;
+    expect(Math.round(bb.width)).toBe(32);
+    expect(Math.round(bb.height)).toBe(32);
+    // Start of the title row: left of the folder title.
+    expect(bb.x + bb.width).toBeLessThanOrEqual(tb.x + 1);
+    // Vertically centred with the title.
+    expect(Math.abs((bb.y + bb.height / 2) - (tb.y + tb.height / 2))).toBeLessThanOrEqual(2);
 
     // Click navigates to the parent, exactly like the breadcrumb parent.
     await back.click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     await expect(back).toHaveCount(0);
+  });
+
+  test("hidden inside the 已加星标 facet", async ({ page }) => {
+    await signInFiles(page, "m7a");
+    await page.getByRole("button", { name: /已加星标/ }).click();
+    await expect(page.getByRole("heading", { name: "已加星标" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回上一级" })).toHaveCount(0);
   });
 });
 

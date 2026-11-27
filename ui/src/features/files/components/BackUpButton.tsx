@@ -5,7 +5,7 @@ export interface BackUpButtonProps {
   onBack: () => void;
 }
 
-/** Floating "返回上一级" control (UI-R58-B3): one round glass button at the bottom-left of the main column. */
+/** R59-C "返回上一级": a 32x32 round glass button at the start of the Files title row, left of the folder title. */
 export function BackUpButton({ onBack }: BackUpButtonProps) {
   return (
     <button
@@ -15,7 +15,7 @@ export function BackUpButton({ onBack }: BackUpButtonProps) {
       title={zhCN.files.backToParent}
       onClick={onBack}
     >
-      <Icon name="chevron-left" size={20} />
+      <Icon name="chevron-left" size={18} />
     </button>
   );
 }

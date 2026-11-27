@@ -186,19 +186,15 @@
 
 :root[data-reduced-motion="true"] .mp-files-loading-placeholder { animation: none; }
 
-/* UI-R58-B3: floating 返回上一级 control at the bottom-left of the main column. Fixed so it stays put
-   while the list scrolls, above the content but below the selection bar (20), menus (30), dialogs (40)
-   and toasts (50). It sits at the far left and never meets the bottom-right transfer bubble. Tokens
-   carry the reduced-transparency / high-contrast / forced-color fallbacks. */
+/* R59-C: 32x32 round glass 返回上一级 at the start of the Files title row, left of the folder title.
+   The title group centres it vertically with the title; tokens carry the reduced-transparency /
+   high-contrast / forced-color fallbacks. */
 .mp-files-back-btn {
-  position: fixed;
-  z-index: 16;
-  left: calc(var(--sidebar-width) + var(--content-gap) + 24px);
-  bottom: 24px;
+  flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: var(--surface-border-width) solid var(--surface-border-color);
   border-radius: 50%;

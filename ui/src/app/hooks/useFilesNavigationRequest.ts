@@ -38,6 +38,15 @@ export function useFilesNavigationRequest({
     setActivePage("files");
   }, [activePage, setActivePage]);
 
+  // R59-C: re-clicking the active facet page re-issues its request instead of being a no-op.
+  const handleFacetNav = useCallback((page: "recent" | "starred") => {
+    if (activePage === page) {
+      setRootResetSignal((n) => n + 1);
+      return;
+    }
+    setActivePage(page);
+  }, [activePage, setActivePage]);
+
   const handleOpenExtractFolder = useCallback((folderId: string) => {
     const expected = activeSessionIdRef.current;
     setContentRevision((n) => n + 1);
@@ -81,6 +90,7 @@ export function useFilesNavigationRequest({
     filesNavigate,
     setFilesNavigate,
     handleFilesNav,
+    handleFacetNav,
     handleOpenExtractFolder,
     openFolderFromFacet,
   };

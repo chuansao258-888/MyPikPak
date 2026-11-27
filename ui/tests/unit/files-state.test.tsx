@@ -162,6 +162,40 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(beginLoadMore(s)).toBe(s);
   });
 
+  it("keeps loaded items and a retryable inline row when a continuation fails with drive_invalid_response or session_changed (R59-C)", () => {
+    let s = createInitialFilesState("s1");
+    s = settleFilesRequest(s, s.inFlight!, {
+      ok: true,
+      data: { items: sampleRootPage1, nextCursor: "page-2" },
+    }).state;
+    const more = beginLoadMore(s);
+    expect(more.inFlight?.kind).toBe("append");
+
+    const malformed = settleFilesRequest(more, more.inFlight!, {
+      ok: true,
+      data: { items: "not-an-array", nextCursor: null },
+    });
+    expect(malformed.notifySessionChanged).toBe(false);
+    expect(malformed.state.items.map((i) => i.id)).toEqual(["dir-a", "dir-b", "file-null-meta"]);
+    expect(malformed.state.paginationStatus).toBe("append_error");
+    expect(malformed.state.error?.code).toBe("drive_invalid_response");
+    expect(malformed.state.error?.retry).toBe("manual");
+    expect(malformed.state.nextCursor).toBe("page-2");
+    expect(beginLoadMore(malformed.state, true).inFlight?.cursor).toBe("page-2");
+
+    const sessionGone = settleFilesRequest(more, more.inFlight!, {
+      ok: false,
+      error: { code: "session_changed", messageKey: "session.changed", retry: "none" },
+    });
+    expect(sessionGone.notifySessionChanged).toBe(false);
+    expect(sessionGone.state.items.map((i) => i.id)).toEqual(["dir-a", "dir-b", "file-null-meta"]);
+    expect(sessionGone.state.loadStatus).toBe("ready");
+    expect(sessionGone.state.paginationStatus).toBe("append_error");
+    expect(sessionGone.state.error?.retry).toBe("manual");
+    expect(sessionGone.state.nextCursor).toBe("page-2");
+    expect(beginLoadMore(sessionGone.state, true).inFlight?.cursor).toBe("page-2");
+  });
+
   it("applies a local-first reconcile as an identity-preserving diff", () => {
     let state = createInitialFilesState("session");
     state = settleFilesRequest(state, state.inFlight!, {

@@ -98,6 +98,11 @@ export function useDirectoryListing({
     }
     lastRootResetRef.current = rootResetSignal;
     updateFiles((prev) => {
+      if (prev.facet) {
+        // R59-C: re-clicking the active sidebar facet must re-issue the request even when the
+        // facet prop is unchanged (a previous attempt may have errored and left a stale view).
+        return beginRetryInitial(prev);
+      }
       if (prev.parentId === null) {
         return prev;
       }
