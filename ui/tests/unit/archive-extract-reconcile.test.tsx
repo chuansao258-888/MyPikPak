@@ -144,3 +144,25 @@ it("publishes archive success feedback to the App coordinator when observation s
   expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已停止观察，解压仍在云端继续。", "pause");
   expect(screen.queryByText("已停止观察，解压仍在云端继续。")).toBeNull();
 });
+
+it("stops polling, disables reconciliation, and renders 解压失败 on failed extract state", async () => {
+  const startExtract = vi.fn().mockResolvedValue({ operationId: "op-7", extractId: "job-7", state: "extracting" });
+  const getStatus = vi.fn().mockResolvedValue({
+    state: "failed", completedCount: 0, totalCount: 2, extractId: "job-7",
+  });
+  const port = basePort({ startExtract, getStatus });
+  await startExtraction(port);
+
+  expect(await screen.findByText("解压失败", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByText("云端解压失败，可返回后重试。")).toBeVisible();
+
+  const panel = screen.getByRole("region", { name: "解压进度" });
+  expect(panel.querySelector(".mp-archive-extract-icon--failed")).not.toBeNull();
+  expect(within(panel).queryByRole("button", { name: "核对状态" })).toBeNull();
+  expect(within(panel).getByRole("button", { name: "返回文件" })).toBeVisible();
+
+  // Confirm polling does not continue after reaching terminal "failed" state.
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  expect(getStatus).toHaveBeenCalledTimes(1);
+  expect(startExtract).toHaveBeenCalledTimes(1);
+});

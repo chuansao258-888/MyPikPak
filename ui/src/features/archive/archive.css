@@ -84,6 +84,11 @@
   color: #278448;
 }
 
+.mp-archive-extract-icon--failed {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
 .mp-archive-extract-icon--failed_wrong_password,
 .mp-archive-extract-icon--failed_corrupted,
 .mp-archive-extract-icon--outcome_unknown {

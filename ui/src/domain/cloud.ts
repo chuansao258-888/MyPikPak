@@ -148,6 +148,7 @@ export interface ArchivePage {
 export type ArchiveExtractState =
   | "extracting"
   | "completed"
+  | "failed"
   | "failed_wrong_password"
   | "failed_corrupted"
   | "outcome_unknown";

@@ -5,7 +5,7 @@ import type { ExtractJob } from "../hooks/useExtractJob";
 
 const labels = zhCN.archive;
 
-export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watching, busy, jobTerminal,
+export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watching, busy, jobTerminal, jobReconcilable,
   stopWatching, checkStatus, setWatching, onOpenFolder, backToFiles }: {
   job: ExtractJob;
   extractSummary: { icon: IconName; title: string; body: string } | null;
@@ -13,6 +13,7 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
   watching: boolean;
   busy: boolean;
   jobTerminal: boolean;
+  jobReconcilable: boolean;
   stopWatching: () => void;
   checkStatus: () => Promise<void>;
   setWatching: (value: boolean) => void;
@@ -42,7 +43,7 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
         {job.state === "extracting" && !watching && !pollingFailed ? (
           <Button variant="secondary" size="sm" onClick={() => setWatching(true)}>{labels.resumeWatching}</Button>
         ) : null}
-        {job.state !== "extracting" || !watching ? (
+        {jobReconcilable ? (
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void checkStatus()}>
             {labels.reconcile}
           </Button>

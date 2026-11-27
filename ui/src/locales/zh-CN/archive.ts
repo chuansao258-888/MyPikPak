@@ -15,6 +15,8 @@ export const archive = {
   progressText: (done: number, total: number) => `已解压 ${done}/${total}`,
   completedTitle: "解压完成",
   completedBody: "所选内容已解压到目标目录。",
+  failedTitle: "解压失败",
+  failedBody: "云端解压失败，可返回后重试。",
   failedWrongPasswordTitle: "密码错误",
   failedWrongPasswordBody: "本次解压未完成，可返回后使用正确密码重试。",
   failedCorruptedTitle: "压缩包损坏",

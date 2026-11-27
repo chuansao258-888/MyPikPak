@@ -66,7 +66,7 @@ export function ArchivePreviewPage({
 
   const {
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
-    pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal,
+    pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal, jobReconcilable,
   } = useExtractJob({
     port, sessionId, archiveFileId, handleFailure, setNotice, showToast, selected, password, meta, listFolders,
     openWithPassword, extractOperation,
@@ -137,6 +137,7 @@ export function ArchivePreviewPage({
           watching={watching}
           busy={busy}
           jobTerminal={jobTerminal}
+          jobReconcilable={jobReconcilable}
           stopWatching={stopWatching}
           checkStatus={checkStatus}
           setWatching={setWatching}

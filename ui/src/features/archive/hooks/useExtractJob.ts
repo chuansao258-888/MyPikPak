@@ -169,7 +169,7 @@ export function useExtractJob({
   };
 
   const checkStatus = async () => {
-    if (!job || busy) return;
+    if (!job || busy || job.state === "failed") return;
     setBusy(true);
     setNotice(null);
     try {
@@ -199,26 +199,32 @@ export function useExtractJob({
 
   const extractSummary = useMemo(() => {
     if (!job) return null;
-    if (job.state === "extracting") {
-      return {
-        icon: "clock" as const,
-        title: labels.processingTitle,
-        body: job.totalCount > 0 ? labels.progressText(job.completedCount, job.totalCount) : labels.processingHint,
-      };
+    switch (job.state) {
+      case "extracting":
+        return {
+          icon: "clock" as const,
+          title: labels.processingTitle,
+          body: job.totalCount > 0 ? labels.progressText(job.completedCount, job.totalCount) : labels.processingHint,
+        };
+      case "completed":
+        return { icon: "check" as const, title: labels.completedTitle, body: labels.completedBody };
+      case "failed":
+        return { icon: "alert" as const, title: labels.failedTitle, body: labels.failedBody };
+      case "failed_wrong_password":
+        return { icon: "alert" as const, title: labels.failedWrongPasswordTitle, body: labels.failedWrongPasswordBody };
+      case "failed_corrupted":
+        return { icon: "alert" as const, title: labels.failedCorruptedTitle, body: labels.failedCorruptedBody };
+      case "outcome_unknown":
+        return { icon: "alert" as const, title: labels.unknownTitle, body: labels.unknownBody };
+      default: {
+        const exhaustive: never = job.state;
+        return exhaustive;
+      }
     }
-    if (job.state === "completed") {
-      return { icon: "check" as const, title: labels.completedTitle, body: labels.completedBody };
-    }
-    if (job.state === "failed_wrong_password") {
-      return { icon: "alert" as const, title: labels.failedWrongPasswordTitle, body: labels.failedWrongPasswordBody };
-    }
-    if (job.state === "failed_corrupted") {
-      return { icon: "alert" as const, title: labels.failedCorruptedTitle, body: labels.failedCorruptedBody };
-    }
-    return { icon: "alert" as const, title: labels.unknownTitle, body: labels.unknownBody };
   }, [job]);
 
   const jobTerminal = job !== null && job.state !== "extracting";
+  const jobReconcilable = job !== null && job.state !== "failed" && (job.state !== "extracting" || !watching);
 
   return {
     choosing,
@@ -239,5 +245,6 @@ export function useExtractJob({
     stopWatching,
     extractSummary,
     jobTerminal,
+    jobReconcilable,
   };
 }
