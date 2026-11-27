@@ -88,8 +88,11 @@ export function SearchResultsPage({
   const pageMotion = useRef<Animation | null>(null);
   const previousQueryToken = useRef(query.token);
   const tail = useRef<HTMLDivElement>(null);
+  // R59-F O4: the dialog paints from the locally-known hit immediately and
+  // fills the remaining fields from DRV-04 in the background.
   const [details, setDetails] = useState<{
     entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null;
+    initialEntry: DriveEntry | null;
   } | null>(null);
   const detailRequest = useRef(0);
   const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
@@ -199,22 +202,27 @@ export function SearchResultsPage({
     if (!drivePort.getEntry) return;
     const request = ++detailRequest.current;
     const epoch = state.epoch;
-    setDetails({ entryId: hitId, anchor, epoch, result: null });
+    const hit = stateRef.current.items.find((item) => item.id === hitId);
+    const initialEntry: DriveEntry | null = hit ? {
+      id: hit.id, name: hit.name, kind: hit.kind, category: hit.category,
+      sizeBytes: hit.sizeBytes, modifiedAt: hit.modifiedAt, starred: hit.starred,
+    } : null;
+    setDetails({ entryId: hitId, anchor, epoch, result: null, initialEntry });
     const current = () => mounted.current && detailRequest.current === request
       && stateRef.current.epoch === epoch;
     void drivePort.getEntry({ entryId: hitId, expectedSessionId: sessionId }).then((detail) => {
       if (!current()) return;
       if (!detail || detail.id !== hitId) {
-        setDetails({ entryId: hitId, anchor, epoch, result: { error: {
+        setDetails({ entryId: hitId, anchor, epoch, initialEntry, result: { error: {
           code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none",
         } } });
         return;
       }
-      setDetails({ entryId: hitId, anchor, epoch, result: { data: detail } });
+      setDetails({ entryId: hitId, anchor, epoch, initialEntry, result: { data: detail } });
     }, (raw: unknown) => {
       if (!current()) return;
       const error = parseDrivePortError(raw);
-      setDetails({ entryId: hitId, anchor, epoch, result: { error } });
+      setDetails({ entryId: hitId, anchor, epoch, initialEntry, result: { error } });
       if (error.code === "session_changed") onSessionChanged(error, sessionId);
     });
   };
@@ -409,6 +417,9 @@ export function SearchResultsPage({
       {details ? (
         <DriveDetails
           result={details.result}
+          initialEntry={details.initialEntry}
+          thumbnailUrl={details.initialEntry?.kind === "file"
+            ? thumbnailUrls.get(details.entryId) ?? null : null}
           now={now}
           close={() => { detailRequest.current += 1; setDetails(null); }}
           retry={() => openDetails(details.entryId, details.anchor)}

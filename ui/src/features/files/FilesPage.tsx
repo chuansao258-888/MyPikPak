@@ -177,8 +177,8 @@ export function FilesPage({
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
   const isRoot = state.parentId === null;
-  // UI-R58-B3: the floating back control mirrors the breadcrumb parent. Hidden at root and in
-  // Recent/Starred facets; the search results are a separate page.
+  // R59-C: the back control mirrors the breadcrumb parent and sits at the start of the title row.
+  // Hidden at root and in Recent/Starred facets; the search results are a separate page.
   const parentCrumb = canList && !state.facet && !isRoot ? state.breadcrumbs.at(-2) ?? null : null;
   const title = getFilesPageTitle({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
@@ -226,6 +226,7 @@ export function FilesPage({
         toolbarActionsHost,
       ) : null}
       <ContentHeader
+        titleLeading={parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
         sortControl={!compact && canList ? (
           <DriveSort
             compact={false}
@@ -264,6 +265,7 @@ export function FilesPage({
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+          suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {
@@ -282,7 +284,6 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
       </div>
-      {parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : null}
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar
         open={selectionBarOpen} drivePort={drivePort} selectedIds={state.selectedIds}

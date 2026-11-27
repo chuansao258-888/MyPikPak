@@ -123,6 +123,28 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     expect(listFacet.mock.calls[1]?.[0]).toMatchObject({ facet: "starred", cursor: undefined });
   });
 
+  it("a starred continuation failure keeps loaded rows, retries via 重试下一页, and never notifies the session channel (R59-C)", async () => {
+    const listFacet = vi.fn<NonNullable<DrivePort["listFacet"]>>()
+      .mockResolvedValueOnce({ items: [recentEntry("v1", "海边日记.mp4")], nextCursor: "p2" })
+      .mockRejectedValueOnce({ code: "session_changed", messageKey: "session.changed", retry: "none" })
+      .mockResolvedValue({ items: [recentEntry("v1", "海边日记.mp4")], nextCursor: null });
+    const onSessionChanged = vi.fn();
+    render(
+      <FilesPage sessionId="s1" drivePort={{ listDirectory: vi.fn(), listFacet }} rootResetSignal={0}
+        facet="starred" onSessionChanged={onSessionChanged} />,
+    );
+    await screen.findByText("海边日记.mp4");
+    const retry = await screen.findByRole("button", { name: "重试下一页" });
+    expect(screen.getByText("海边日记.mp4")).toBeInTheDocument();
+    expect(onSessionChanged).not.toHaveBeenCalled();
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(listFacet).toHaveBeenCalledWith(
+      expect.objectContaining({ facet: "starred", cursor: "p2" }),
+    ));
+    expect(screen.getByText("海边日记.mp4")).toBeInTheDocument();
+  });
+
   it("sidebar exposes 最近添加/已加星标 through the shared indicator and routes facets", async () => {
     userEvent.setup({ pointerEventsCheck: 0 });
     const entries = [recentEntry("v1", "海边日记.mp4")];
@@ -151,6 +173,39 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     await screen.findByRole("heading", { name: "已加星标" });
     // The same shared M-04 plate serves the facet pages (never re-implemented).
     expect(nav.querySelector(".mp-nav-indicator")).toBe(indicator);
+  });
+
+  it("re-clicking the active facet in the sidebar re-issues its first request (R59-C)", async () => {
+    userEvent.setup({ pointerEventsCheck: 0 });
+    const entries = [recentEntry("v1", "海边日记.mp4")];
+    const listFacet = vi.fn(async ({ facet }: { facet: string }) => ({
+      items: entries.map((entry) => ({ ...entry, name: `${facet}-${entry.name}` })),
+      nextCursor: null,
+    }));
+    const drivePort: DrivePort = {
+      listDirectory: vi.fn(async () => ({ items: [], nextCursor: null })),
+      listFacet: listFacet as never,
+    };
+    let projection!: (next: { phase?: string; session: unknown }) => void;
+    const sessionControl = {
+      attach: (receive: typeof projection) => { projection = receive; return () => {}; },
+      retryLogout: vi.fn(),
+    };
+    render(
+      <App sessionPort={sessionPort as never} drivePort={drivePort} windowLabel="workspace"
+        sessionControl={sessionControl as never} />,
+    );
+    act(() => projection({ session: { sessionId: "session-facet", accountLabel: "演示账号" } }));
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    const starred = within(nav).getByRole("button", { name: /已加星标/ });
+    fireEvent.click(starred);
+    await screen.findByText("starred-海边日记.mp4");
+    expect(listFacet).toHaveBeenCalledTimes(1);
+
+    // Same-page re-click must not stay on the stale view (live: 已加星标 sent no request).
+    fireEvent.click(starred);
+    await waitFor(() => expect(listFacet).toHaveBeenCalledTimes(2));
+    expect(listFacet.mock.calls[1]?.[0]).toMatchObject({ facet: "starred", cursor: undefined });
   });
 
   it("hides facet navigation when the drive port has no listFacet", async () => {

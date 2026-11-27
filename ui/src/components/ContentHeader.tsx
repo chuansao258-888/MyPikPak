@@ -37,6 +37,7 @@ export interface ContentHeaderProps {
   breadcrumbs: readonly BreadcrumbItem[];
   rootSummary?: string;
   meta?: ReactNode;
+  titleLeading?: ReactNode;
   sortControl?: ReactNode;
   viewMode: CollectionViewMode;
   viewGlobalToggle?: { checked: boolean; onToggle: () => void };
@@ -54,6 +55,7 @@ export function ContentHeader({
   breadcrumbs,
   rootSummary,
   meta,
+  titleLeading,
   sortControl,
   viewMode,
   viewGlobalToggle,
@@ -176,6 +178,7 @@ export function ContentHeader({
   return (
     <PageHeader
       title={labels.title}
+      leading={titleLeading}
       meta={meta}
       controls={<>
           {sortControl}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -13,6 +13,7 @@ import {
   type SearchFilter,
   type SearchCoverage,
 } from "../../src/features/search";
+import type { DriveEntryDetail } from "../../src/features/files";
 
 const hit = (id: string, name: string, overrides = {}) => ({
   id, name, kind: "file" as const, category: "video" as const, sizeBytes: 10,
@@ -414,6 +415,57 @@ describe("search results page (M7-AC-06)", () => {
     const video = await screen.findByRole("option", { name: /海边日记\.mp4/ });
     await user.dblClick(video);
     await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "v1", expectedSessionId: "s1" }));
+  });
+
+  it("R59-F O4: the details dialog renders the locally-known hit before the DRV-04 reply arrives", async () => {
+    const user = userEvent.setup();
+    let resolveDetail!: (value: DriveEntryDetail) => void;
+    const detail = new Promise<DriveEntryDetail>((res) => { resolveDetail = res; });
+    const getEntry = vi.fn(() => detail);
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [hit("d1", "拍摄清单.pdf", { category: "doc" })],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+
+    render(
+      <SearchResultsPage
+        sessionId="s1"
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn(), getEntry }}
+        query={{ keyword: "拍摄", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    const doc = await screen.findByRole("option", { name: /拍摄清单\.pdf/ });
+    await user.dblClick(doc);
+    await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "d1", expectedSessionId: "s1" }));
+
+    // DRV-04 is still pending, yet the dialog already shows the local hit fields.
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("拍摄清单.pdf")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^10 B •/)).toBeInTheDocument();
+    expect(within(dialog).queryByText("正在读取详细信息…")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("文件位置")).not.toBeInTheDocument();
+
+    resolveDetail({
+      id: "d1", name: "拍摄清单.pdf", kind: "file", category: "doc",
+      sizeBytes: 4096, modifiedAt: "2026-11-22T10:00:00.000Z", createdAt: null, starred: false,
+      locationPath: [{ id: null, name: "全部文件" }], folderStats: null,
+    });
+    await waitFor(() => expect(within(dialog).getByText("文件位置")).toBeInTheDocument());
+    expect(within(dialog).getByText(/^4\.0 KB •/)).toBeInTheDocument();
   });
 });
 

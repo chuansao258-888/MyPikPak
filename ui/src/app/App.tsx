@@ -248,7 +248,13 @@ export function App({
         onFiles: filesNav.handleFilesNav,
         onTransfers: transfers.handleTransfersNav,
         onTrash: handleTrashNav,
-        onNavigate: setActivePage,
+        onNavigate: (page) => {
+          if (page === "recent" || page === "starred") {
+            filesNav.handleFacetNav(page);
+            return;
+          }
+          setActivePage(page);
+        },
       })}
       toolbarLeading={searchPort ? <div id="mp-search-toolbar-slot" /> : (
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>

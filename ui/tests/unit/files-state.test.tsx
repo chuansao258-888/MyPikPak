@@ -26,6 +26,8 @@ function makeDeferred<T>() {
   return { promise, resolve, reject };
 }
 
+const sleep = (ms: number) => new Promise<void>((res) => { window.setTimeout(res, ms); });
+
 const sampleRootPage1: DriveEntry[] = [
   {
     id: "dir-a",
@@ -160,6 +162,40 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(s.items.map((i) => i.id)).toEqual(["dir-a", "dir-b"]);
     // Further beginLoadMore calls are no-ops
     expect(beginLoadMore(s)).toBe(s);
+  });
+
+  it("keeps loaded items and a retryable inline row when a continuation fails with drive_invalid_response or session_changed (R59-C)", () => {
+    let s = createInitialFilesState("s1");
+    s = settleFilesRequest(s, s.inFlight!, {
+      ok: true,
+      data: { items: sampleRootPage1, nextCursor: "page-2" },
+    }).state;
+    const more = beginLoadMore(s);
+    expect(more.inFlight?.kind).toBe("append");
+
+    const malformed = settleFilesRequest(more, more.inFlight!, {
+      ok: true,
+      data: { items: "not-an-array", nextCursor: null },
+    });
+    expect(malformed.notifySessionChanged).toBe(false);
+    expect(malformed.state.items.map((i) => i.id)).toEqual(["dir-a", "dir-b", "file-null-meta"]);
+    expect(malformed.state.paginationStatus).toBe("append_error");
+    expect(malformed.state.error?.code).toBe("drive_invalid_response");
+    expect(malformed.state.error?.retry).toBe("manual");
+    expect(malformed.state.nextCursor).toBe("page-2");
+    expect(beginLoadMore(malformed.state, true).inFlight?.cursor).toBe("page-2");
+
+    const sessionGone = settleFilesRequest(more, more.inFlight!, {
+      ok: false,
+      error: { code: "session_changed", messageKey: "session.changed", retry: "none" },
+    });
+    expect(sessionGone.notifySessionChanged).toBe(false);
+    expect(sessionGone.state.items.map((i) => i.id)).toEqual(["dir-a", "dir-b", "file-null-meta"]);
+    expect(sessionGone.state.loadStatus).toBe("ready");
+    expect(sessionGone.state.paginationStatus).toBe("append_error");
+    expect(sessionGone.state.error?.retry).toBe("manual");
+    expect(sessionGone.state.nextCursor).toBe("page-2");
+    expect(beginLoadMore(sessionGone.state, true).inFlight?.cursor).toBe("page-2");
   });
 
   it("applies a local-first reconcile as an identity-preserving diff", () => {
@@ -306,6 +342,9 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
 
     // Rapid switch: open dir-a (hangs), immediately open dir-b via breadcrumb/entry, then resolve dir-a late
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
+    // R59-F C6: the placeholder only mounts after 200 ms without data.
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    await sleep(260);
     expect(screen.getByText("正在读取目录")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "全部文件" }));
     expect(await screen.findByText("目录B")).toBeInTheDocument();
@@ -401,6 +440,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
 
     // Open 目录A (P1 hangs), immediately return to root 全部文件 via breadcrumb (P2 hangs)
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
+    await sleep(260); // R59-F C6: placeholder mounts only after the 200 ms gate
     expect(screen.getByText("正在读取目录")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "全部文件" }));
     expect(screen.getByText("正在读取目录")).toBeInTheDocument();
@@ -426,6 +466,43 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: /目录A/ })).toBeInTheDocument();
     expect(screen.queryByText("迟到目录A样本.mp4")).not.toBeInTheDocument();
+  });
+
+  it("R59-F C6: a fast initial page paints without the loading placeholder and without arrival fades", async () => {
+    const drivePort: DrivePort = {
+      listDirectory: vi.fn(async ({ parentId }) => ({
+        items: parentId ? [] : sampleRootPage1,
+        nextCursor: null,
+      })),
+    };
+    // jsdom has no Element.animate; define it so the fade-skip is observable.
+    const animateSpy = vi.fn(function (this: Element) {});
+    (Element.prototype as unknown as { animate: unknown }).animate = animateSpy;
+    onTestFinished(() => { delete (Element.prototype as unknown as { animate?: unknown }).animate; });
+
+    render(<FilesPage sessionId="sess-c6-fast" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} />);
+    const options = await screen.findAllByRole("option", { name: /目录A/ });
+    expect(options.length).toBeGreaterThan(0);
+    // Same act tick as the first paint: within the 200 ms gate, so the notice never mounts...
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    await sleep(260);
+    // ...and it stays away; nothing inside the content container faded in either.
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(animateSpy.mock.instances.filter((el) => el.closest(".mp-file-content-motion") !== null)).toHaveLength(0);
+  });
+
+  it("R59-F C6: a slow initial page shows the placeholder only after 200 ms without data", async () => {
+    const pending = makeDeferred<DriveListOutput>();
+    const drivePort: DrivePort = { listDirectory: vi.fn(() => pending.promise) };
+
+    render(<FilesPage sessionId="sess-c6-slow" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} />);
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    await sleep(260);
+    expect(await screen.findByText("正在读取目录")).toBeInTheDocument();
+
+    await act(async () => { pending.resolve({ items: sampleRootPage1, nextCursor: null }); });
+    expect(await screen.findByRole("option", { name: /目录A/ })).toBeInTheDocument();
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
   });
 
   it("rejects malformed or unsafe responses and keeps empty nonterminal pages pageable", () => {

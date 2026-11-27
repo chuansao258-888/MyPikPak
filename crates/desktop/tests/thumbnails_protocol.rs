@@ -1,13 +1,49 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
-use mypikpak_core::thumbnails::{ThumbnailCacheStore, ThumbnailCancelToken};
+use mypikpak_core::{
+    drive::{DriveFuture, ThumbnailContentRemote},
+    thumbnails::{ThumbnailCacheStore, ThumbnailCancelToken},
+};
 use mypikpak_desktop::{
     platform::{credentials::FakeCredentialStore, thumbnail_cache::DiskThumbnailCache},
     thumb_http_response_async,
     wiring::{AppState, thumb_handle_url},
 };
-use mypikpak_domain::drive::{DriveEntry, EntryCategory, EntryId, EntryKind};
-use mypikpak_provider_fake::auth::{Account, FakeAuth};
+use mypikpak_domain::{
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    session::AccountScope,
+};
+use mypikpak_provider_fake::{
+    auth::{Account, FakeAuth},
+    drive::{DriveScenario, FakeDrive},
+};
+
+/// Minimal 1x1 PNG (magic checked by `sniff_thumbnail_mime`).
+const PNG_1X1: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+#[derive(Default)]
+struct StaticThumbRemote {
+    calls: AtomicUsize,
+}
+
+impl ThumbnailContentRemote for StaticThumbRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(PNG_1X1.to_vec())
+        })
+    }
+}
 
 #[tokio::test]
 async fn thumb_protocol_refuses_unknown_invalid_and_foreign_window_handles() {
@@ -97,4 +133,151 @@ fn disk_thumbnail_cache_persists_by_modified_time_evicts_lru_and_clears_account(
     // Clearing account wipes all cached files for that account.
     cache2.clear_account("acct-a").unwrap();
     assert_eq!(cache2.account_bytes("acct-a"), 0);
+}
+
+#[test]
+fn disk_thumbnail_cache_key_normalises_zulu_and_offset_spellings_of_one_instant() {
+    // R59-F C1: the same thumbnail cached under the "…Z" row form must be found
+    // after a restart under the "…+08:00" form of the same instant (temp dir).
+    let dir = tempfile::tempdir().unwrap();
+    let cache1 = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024);
+    cache1.put("acct-a", "e1", Some("2026-11-01T00:00:00Z"), b"png-one");
+
+    let cache2 = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024);
+    assert_eq!(
+        cache2.get("acct-a", "e1", Some("2026-11-01T08:00:00+08:00")),
+        Some(b"png-one".to_vec())
+    );
+    assert!(cache2.contains("acct-a", "e1", Some("2026-11-01T00:00:00Z")));
+    // A different instant still misses.
+    assert_eq!(
+        cache2.get("acct-a", "e1", Some("2026-10-31T08:00:00+08:00")),
+        None
+    );
+    // Accounts stay separated.
+    assert_eq!(
+        cache2.get("acct-b", "e1", Some("2026-11-01T00:00:00Z")),
+        None
+    );
+}
+
+#[tokio::test]
+async fn thumbnail_handles_are_stable_per_window_session_entry_and_modified_time() {
+    // R59-F C2: one registered (window, session, entry, normalised modified
+    // time) keeps one URL; a new window, session or cancelled registration
+    // gets a fresh handle.
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let state = AppState::with_drive(
+        "thumb-stable-test".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        true,
+        None,
+    )
+    .unwrap();
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+
+    let insert = |window: &str, session: &str, entry: &str, modified: Option<&str>| {
+        state.thumbnail_handles.insert(
+            window,
+            session,
+            Account::A.credential().account_scope,
+            EntryId(entry.into()),
+            modified.map(str::to_owned),
+            ThumbnailCancelToken::default(),
+        )
+    };
+    let zulu = "2026-11-01T00:00:00Z";
+    let offset = "2026-11-01T08:00:00+08:00";
+
+    let first = insert("workspace", &sess.session_id, "e1", Some(zulu)).unwrap();
+    let again = insert("workspace", &sess.session_id, "e1", Some(offset)).unwrap();
+    assert_eq!(
+        first, again,
+        "same instant must reuse the registered handle"
+    );
+    assert_ne!(
+        first,
+        insert(
+            "workspace",
+            &sess.session_id,
+            "e1",
+            Some("2026-11-02T00:00:00Z")
+        )
+        .unwrap(),
+        "a different modified time gets a new handle"
+    );
+    assert_ne!(
+        first,
+        insert("viewer-1", &sess.session_id, "e1", Some(zulu)).unwrap(),
+        "another window gets its own handle"
+    );
+    assert_ne!(
+        first,
+        insert("workspace", "other-session", "e1", Some(zulu)).unwrap(),
+        "another session gets its own handle"
+    );
+
+    state
+        .thumbnail_handles
+        .cancel_entries("workspace", &[EntryId("e1".into())]);
+    assert_ne!(
+        first,
+        insert("workspace", &sess.session_id, "e1", Some(zulu)).unwrap(),
+        "after the registration is cancelled a fresh handle is issued"
+    );
+}
+
+#[tokio::test]
+async fn thumb_protocol_serves_bytes_with_an_immutable_cache_header() {
+    // R59-F C2: a successful handle fetch is cacheable by WebView2 for a day;
+    // refusals stay no-store and window fencing is unchanged.
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let dir = tempfile::tempdir().unwrap();
+    let remote = Arc::new(StaticThumbRemote::default());
+    let state = AppState::with_thumbnail_services(
+        "thumb-header-test".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        Arc::new(FakeDrive::new(DriveScenario::Normal)),
+        Some(remote.clone()),
+        Some(dir.path().to_path_buf()),
+    )
+    .unwrap();
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+
+    let handle = state
+        .thumbnail_handles
+        .insert(
+            "workspace",
+            &sess.session_id,
+            Account::A.credential().account_scope,
+            EntryId("file-image".into()),
+            Some("2026-11-01T00:00:00Z".to_owned()),
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let uri: tauri::http::Uri = thumb_handle_url(&handle).parse().unwrap();
+
+    let res = thumb_http_response_async(&state, "workspace", &uri).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        res.headers()["Cache-Control"],
+        "private, max-age=86400, immutable"
+    );
+    assert_eq!(res.headers()["Content-Type"], "image/png");
+    assert_eq!(res.body(), PNG_1X1);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+
+    // Repeated fetch for the same entry hits the backend cache (no new fetch).
+    let again = thumb_http_response_async(&state, "workspace", &uri).await;
+    assert_eq!(again.status(), 200);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+
+    // A foreign window is still refused and the refusal stays no-store.
+    let foreign = thumb_http_response_async(&state, "viewer-1", &uri).await;
+    assert_eq!(foreign.status(), 404);
+    assert_eq!(foreign.headers()["Cache-Control"], "no-store");
 }

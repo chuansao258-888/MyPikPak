@@ -288,7 +288,9 @@ export function settleFilesRequest(
     const parsedError: DrivePortError = outcome.ok
       ? { code: "drive_invalid_response", messageKey: "drive.invalid_response", retry: "none" }
       : parseDrivePortError(outcome.error);
-    const reload = ["session_changed", "invalid_input", "drive_pagination_limit"].includes(parsedError.code);
+    // R59-C: session_changed is NOT a reload trigger on an append; real session changes arrive
+    // through the session channel, and a continuation failure must never wipe the loaded view.
+    const reload = ["invalid_input", "drive_pagination_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
       return {
         state: {
@@ -317,9 +319,11 @@ export function settleFilesRequest(
             parsedError.messageKey === "drive.load_failed"
               ? "drive.append_failed"
               : parsedError.messageKey,
+          // The inline append-error row always offers 重试; only a dead cursor falls back to 重新载入首屏.
+          retry: reload ? parsedError.retry : "manual",
         },
       },
-      notifySessionChanged: parsedError.code === "session_changed",
+      notifySessionChanged: false,
     };
   }
 

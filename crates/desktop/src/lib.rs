@@ -134,10 +134,14 @@ pub async fn thumb_http_response_async(
         )
         .await
     {
+        // R59-F C2: a handle's URL is stable while it is registered and its
+        // entry normalisation makes it immutable per (entry, modified time),
+        // so WebView2 may reuse the cached/decoded image across visits.
         Ok(bytes) => {
             let mime = wiring::sniff_thumbnail_mime(&bytes);
-            builder
+            tauri::http::Response::builder()
                 .status(200)
+                .header("Cache-Control", "private, max-age=86400, immutable")
                 .header("Content-Type", mime)
                 .body(bytes)
                 .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
