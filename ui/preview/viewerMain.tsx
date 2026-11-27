@@ -55,7 +55,9 @@ if (isPlayerScenario(raw)) {
     raw && VALID_VIEWER_SCENARIOS.includes(raw as PreviewViewerScenario)
       ? (raw as PreviewViewerScenario)
       : "viewer-image-ok";
-  const setup = createSyntheticPlaybackPort(scenario);
+  const imageDelayRaw = Number(params.get("imageDelayMs") ?? "0");
+  const imageDelayMs = Number.isFinite(imageDelayRaw) && imageDelayRaw > 0 ? imageDelayRaw : 0;
+  const setup = createSyntheticPlaybackPort(scenario, { imageDelayMs });
   if (scenario === "viewer-text-ok" || scenario === "viewer-text-truncated") {
     createRoot(element).render(
       <TextReaderPage
