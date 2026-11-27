@@ -24,6 +24,7 @@ pub fn drive_item(id: &str, name: &str) -> DriveEntry {
         category: EntryCategory::Other,
         size_bytes: None,
         modified_at: None,
+        created_at: None,
         starred: false,
     }
 }

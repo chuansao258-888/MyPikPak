@@ -482,6 +482,14 @@ fn apply_l2_patches(
                     entry.starred = *starred;
                 }
             }
+            IndexPatch::SetCreatedAt {
+                entry_id,
+                created_at_ms,
+            } => {
+                if let Some(entry) = l2.get_mut(entry_id) {
+                    entry.created_at_ms = Some(*created_at_ms);
+                }
+            }
             IndexPatch::Move {
                 entry_id,
                 parent_id,

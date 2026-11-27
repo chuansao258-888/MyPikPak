@@ -154,6 +154,18 @@ pub(super) fn apply_patches_in_tx(
                 )
                 .map_err(|_| storage_error())?;
             }
+            IndexPatch::SetCreatedAt {
+                entry_id,
+                created_at_ms,
+            } => {
+                tx.execute(
+                    "UPDATE search_index_entries
+                     SET created_at = ?4
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                    params![account, generation, entry_id, created_at_ms],
+                )
+                .map_err(|_| storage_error())?;
+            }
             IndexPatch::Move {
                 entry_id,
                 parent_id,

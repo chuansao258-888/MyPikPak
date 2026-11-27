@@ -138,6 +138,7 @@ pub trait ViewerWindows: Send + Sync {
     fn close(&self, label: &str);
     fn destroy_all(&self) {}
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
+    fn sync_surface_size(&self, _label: &str, _width: u32, _height: u32) {}
     fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError>;
     fn focus_workspace(&self);
 }
@@ -145,6 +146,7 @@ pub trait ViewerWindows: Send + Sync {
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
     warm: Mutex<WarmSlots>,
+    mpv_surfaces: Mutex<HashMap<String, super::mpv_surface::MpvChildSurface>>,
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
@@ -152,7 +154,48 @@ impl<R: Runtime> TauriViewerWindows<R> {
         Self {
             app,
             warm: Mutex::default(),
+            mpv_surfaces: Mutex::default(),
         }
+    }
+
+    fn ensure_mpv_surface(&self, label: &str) -> Result<(), IpcError> {
+        if self.mpv_surfaces.lock().unwrap().contains_key(label) {
+            return Ok(());
+        }
+        let window = self
+            .app
+            .get_webview_window(label)
+            .ok_or_else(IpcError::window_failed)?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let win_clone = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let res = (|| {
+                    #[cfg(windows)]
+                    let parent_hwnd = win_clone
+                        .hwnd()
+                        .map(|h| h.0 as u64)
+                        .map_err(|_| IpcError::window_failed())?;
+                    #[cfg(not(windows))]
+                    let parent_hwnd = 0u64;
+                    let size = win_clone
+                        .inner_size()
+                        .map_err(|_| IpcError::window_failed())?;
+                    super::mpv_surface::MpvChildSurface::attach(
+                        parent_hwnd,
+                        size.width as i32,
+                        size.height as i32,
+                    )
+                })();
+                let _ = tx.send(res);
+            })
+            .map_err(|_| IpcError::window_failed())?;
+        let surface = rx.recv().map_err(|_| IpcError::window_failed())??;
+        self.mpv_surfaces
+            .lock()
+            .unwrap()
+            .insert(label.to_owned(), surface);
+        Ok(())
     }
 }
 
@@ -170,6 +213,10 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.insert(label.to_owned(), kind);
         }
         if let Some(existing) = self.app.get_webview_window(label) {
+            if transparent && let Err(err) = self.ensure_mpv_surface(label) {
+                self.warm.lock().unwrap().active_kinds.remove(label);
+                return Err(err);
+            }
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
             let _ = existing.show();
@@ -177,17 +224,23 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             let _ = existing.emit("viewer:reopen", ());
             return Ok(());
         }
-        WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
-            .title(title)
-            .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
-            .decorations(false)
-            .transparent(transparent)
-            .build()
-            .map(|_| ())
-            .map_err(|_| {
-                self.warm.lock().unwrap().active_kinds.remove(label);
-                IpcError::window_failed()
-            })
+        let built =
+            WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
+                .title(title)
+                .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
+                .decorations(false)
+                .transparent(transparent)
+                .build()
+                .map_err(|_| {
+                    self.warm.lock().unwrap().active_kinds.remove(label);
+                    IpcError::window_failed()
+                })?;
+        if transparent && let Err(err) = self.ensure_mpv_surface(label) {
+            self.warm.lock().unwrap().active_kinds.remove(label);
+            let _ = built.destroy();
+            return Err(err);
+        }
+        Ok(())
     }
 
     fn take_warm(&self, kind: ViewerKind) -> Option<String> {
@@ -239,6 +292,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn hwnd(&self, label: &str) -> Option<u64> {
+        if let Some(surface) = self.mpv_surfaces.lock().unwrap().get(label) {
+            return Some(surface.wid());
+        }
         #[cfg(windows)]
         {
             self.app
@@ -253,7 +309,14 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         }
     }
 
+    fn sync_surface_size(&self, label: &str, width: u32, height: u32) {
+        if let Some(surface) = self.mpv_surfaces.lock().unwrap().get(label) {
+            surface.resize(width as i32, height as i32);
+        }
+    }
+
     fn close(&self, label: &str) {
+        self.mpv_surfaces.lock().unwrap().remove(label);
         {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -265,6 +328,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn destroy_all(&self) {
+        self.mpv_surfaces.lock().unwrap().clear();
         let labels: Vec<String> = {
             let mut warm = self.warm.lock().unwrap();
             let mut labels: Vec<String> = warm.active_kinds.keys().cloned().collect();

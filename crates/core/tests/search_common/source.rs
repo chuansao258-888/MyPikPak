@@ -99,6 +99,7 @@ pub fn entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>) -> D
         },
         size_bytes: None,
         modified_at: modified.map(str::to_owned),
+        created_at: modified.map(str::to_owned),
         starred: false,
     }
 }

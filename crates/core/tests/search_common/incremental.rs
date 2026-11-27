@@ -216,6 +216,7 @@ pub fn make_entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>)
         },
         size_bytes: (kind == EntryKind::File).then_some(100),
         modified_at: modified.map(str::to_owned),
+        created_at: modified.map(str::to_owned),
         starred: false,
     }
 }
@@ -304,6 +305,8 @@ pub struct StubDriveRemote {
     pub get_result: Mutex<Option<Result<DriveEntryDetail, DomainError>>>,
     pub list_calls: AtomicUsize,
     pub facet_calls: AtomicUsize,
+    pub get_calls: AtomicUsize,
+    pub list_gate: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl DriveRemote for StubDriveRemote {
@@ -324,7 +327,13 @@ impl DriveRemote for StubDriveRemote {
                     next_cursor: None,
                 })
             });
-        Box::pin(async move { next })
+        let gate = self.list_gate.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            next
+        })
     }
 
     fn list_facet<'a>(
@@ -352,6 +361,7 @@ impl DriveRemote for StubDriveRemote {
         _: &'a AccountScope,
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail> {
+        self.get_calls.fetch_add(1, Relaxed);
         let custom = self.get_result.lock().unwrap().take();
         let id = id.clone();
         Box::pin(async move {

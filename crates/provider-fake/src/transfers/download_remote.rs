@@ -170,6 +170,7 @@ impl FakeTransfer {
                     .find(|download| download.account == account && download.entry == record.entry)
                     .map(|download| download.total),
                 modified_at: record.modified_at.map(str::to_string),
+                created_at: record.modified_at.map(str::to_string),
                 starred: record.starred,
             })
             .collect();

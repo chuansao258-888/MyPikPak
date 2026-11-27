@@ -56,6 +56,9 @@ pub struct DriveEntry {
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
     pub modified_at: Option<String>,
+    /// Provider `created_time`; retained internally so browse reconciliation
+    /// can backfill the local index without an extra per-row request.
+    pub created_at: Option<String>,
     pub starred: bool,
 }
 

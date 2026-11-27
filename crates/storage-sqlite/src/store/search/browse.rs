@@ -1,4 +1,4 @@
-use rusqlite::params;
+use rusqlite::{params, params_from_iter, types::Value};
 
 use mypikpak_core::search::ports::IndexedRow;
 use mypikpak_domain::error::DomainError;
@@ -11,6 +11,30 @@ use super::{
 };
 
 impl SqliteTransferStore {
+    pub(super) fn store_recent_created_at_complete(
+        &self,
+        account: &str,
+    ) -> Result<bool, DomainError> {
+        let account = account.to_owned();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(false);
+            };
+            conn.query_row(
+                "SELECT coverage = 'complete'
+                       AND NOT EXISTS (
+                         SELECT 1 FROM search_index_entries
+                         WHERE account_scope = ?1 AND generation = ?2 AND created_at IS NULL
+                       )
+                 FROM search_index_generations
+                 WHERE account_scope = ?1 AND generation = ?2",
+                params![account, generation],
+                |row| row.get(0),
+            )
+            .map_err(|_| storage_error())
+        })
+    }
+
     pub(super) fn store_facet_entries(
         &self,
         account: &str,
@@ -101,6 +125,57 @@ impl SqliteTransferStore {
         })
     }
 
+    pub(super) fn store_preview_children(
+        &self,
+        account: &str,
+        parent_ids: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, IndexedRow)>, DomainError> {
+        if parent_ids.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        let account = account.to_owned();
+        let parent_ids = parent_ids.to_vec();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(Vec::new());
+            };
+            let placeholders = (0..parent_ids.len())
+                .map(|index| format!("?{}", index + 3))
+                .collect::<Vec<_>>()
+                .join(",");
+            let rank_param = parent_ids.len() + 3;
+            let sql = format!(
+                "WITH ranked AS (
+                   SELECT {ROW_COLUMNS},
+                          ROW_NUMBER() OVER (PARTITION BY parent_id ORDER BY entry_id) AS preview_rank
+                   FROM search_index_entries INDEXED BY idx_search_entries_parent
+                   WHERE account_scope = ?1 AND generation = ?2
+                     AND parent_id IN ({placeholders})
+                     AND entry_kind = 'file' AND category IN ('image', 'video')
+                 )
+                 SELECT {ROW_COLUMNS} FROM ranked WHERE preview_rank <= ?{rank_param}
+                 ORDER BY parent_id, preview_rank"
+            );
+            let mut values = Vec::with_capacity(parent_ids.len() + 3);
+            values.push(Value::Text(account));
+            values.push(Value::Integer(generation));
+            values.extend(parent_ids.into_iter().map(Value::Text));
+            values.push(Value::Integer(limit.min(i64::MAX as usize) as i64));
+            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+            let rows = statement
+                .query_map(params_from_iter(values), RawEntryRow::from_row)
+                .map_err(|_| storage_error())?;
+            let mut out = Vec::new();
+            for raw in rows {
+                let raw = raw.map_err(|_| storage_error())?;
+                let parent_id = raw.parent_id.clone().ok_or_else(storage_error)?;
+                out.push((parent_id, raw_to_indexed(raw, String::new())?));
+            }
+            Ok(out)
+        })
+    }
+
     pub(super) fn store_folder_coverage(
         &self,
         account: &str,
@@ -162,6 +237,40 @@ impl SqliteTransferStore {
                     i64::from(complete),
                     last_reconciled_at_ms
                 ],
+            )
+            .map_err(|_| storage_error())?;
+            Ok(())
+        })
+    }
+
+    pub(super) fn store_mark_generation_folder_coverage(
+        &self,
+        account: &str,
+        generation: i64,
+        parent_id: Option<&str>,
+        complete: bool,
+        last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        let account = account.to_owned();
+        let parent = parent_id.unwrap_or("").to_owned();
+        self.call_search(move |conn| {
+            let building: bool = conn
+                .query_row(
+                    "SELECT state = 'building' FROM search_index_generations
+                     WHERE account_scope = ?1 AND generation = ?2",
+                    params![account, generation],
+                    |row| row.get(0),
+                )
+                .map_err(|_| storage_error())?;
+            if !building {
+                return Err(storage_error());
+            }
+            conn.execute(
+                "INSERT INTO search_folder_coverage(account_scope, generation, parent_id, complete, last_reconciled_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(account_scope, generation, parent_id) DO UPDATE SET
+                   complete = excluded.complete, last_reconciled_at = excluded.last_reconciled_at",
+                params![account, generation, parent, i64::from(complete), last_reconciled_at_ms],
             )
             .map_err(|_| storage_error())?;
             Ok(())

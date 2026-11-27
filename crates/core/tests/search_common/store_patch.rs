@@ -107,6 +107,16 @@ pub(super) fn apply_active_patches(
                     }
                 }
             }
+            IndexPatch::SetCreatedAt {
+                entry_id,
+                created_at_ms,
+            } => {
+                for row in list.iter_mut() {
+                    if row.generation == generation && &row.row.entry_id == entry_id {
+                        row.row.created_at_ms = Some(*created_at_ms);
+                    }
+                }
+            }
             IndexPatch::Move {
                 entry_id,
                 parent_id,

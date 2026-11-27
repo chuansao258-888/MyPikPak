@@ -140,6 +140,58 @@ impl SearchIndexStore for MemStore {
             .collect())
     }
 
+    fn recent_created_at_complete(&self, account: &str) -> Result<bool, DomainError> {
+        let Some(active) = self.active(account) else {
+            return Ok(false);
+        };
+        if active.coverage.completeness != mypikpak_domain::search::CoverageCompleteness::Complete {
+            return Ok(false);
+        }
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .get(account)
+            .into_iter()
+            .flatten()
+            .filter(|row| row.generation == active.generation)
+            .all(|row| row.row.created_at_ms.is_some()))
+    }
+
+    fn preview_children(
+        &self,
+        account: &str,
+        parent_ids: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, IndexedRow)>, DomainError> {
+        let generation = self.active(account).map(|active| active.generation);
+        let rows = self.rows.lock().unwrap();
+        let mut counts = HashMap::<String, usize>::new();
+        let mut out = Vec::new();
+        for stored in rows.get(account).into_iter().flatten().filter(|stored| {
+            Some(stored.generation) == generation
+                && stored
+                    .row
+                    .parent_id
+                    .as_ref()
+                    .is_some_and(|parent| parent_ids.contains(parent))
+                && stored.row.entry_kind == mypikpak_domain::drive::EntryKind::File
+                && matches!(
+                    stored.row.category,
+                    mypikpak_domain::drive::EntryCategory::Image
+                        | mypikpak_domain::drive::EntryCategory::Video
+                )
+        }) {
+            let parent = stored.row.parent_id.clone().expect("filtered parent");
+            let count = counts.entry(parent.clone()).or_default();
+            if *count < limit {
+                out.push((parent, stored.row.clone()));
+                *count += 1;
+            }
+        }
+        Ok(out)
+    }
+
     fn folder_coverage(
         &self,
         account: &str,
@@ -170,6 +222,37 @@ impl SearchIndexStore for MemStore {
         complete: bool,
         last_reconciled_at_ms: Option<i64>,
     ) -> Result<(), DomainError> {
+        self.folder_coverage.lock().unwrap().insert(
+            (account.into(), parent_id.unwrap_or("").into()),
+            FolderCoverage {
+                complete,
+                last_reconciled_at_ms,
+            },
+        );
+        Ok(())
+    }
+
+    fn mark_generation_folder_coverage(
+        &self,
+        account: &str,
+        generation: i64,
+        parent_id: Option<&str>,
+        complete: bool,
+        last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        let building = self
+            .generations
+            .lock()
+            .unwrap()
+            .get(account)
+            .is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    row.generation == generation && row.state == GenerationState::Building
+                })
+            });
+        if !building {
+            return Err(StorageFailed);
+        }
         self.folder_coverage.lock().unwrap().insert(
             (account.into(), parent_id.unwrap_or("").into()),
             FolderCoverage {

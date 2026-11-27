@@ -113,6 +113,7 @@ fn entry(id: &str, name: &str, starred: bool, modified: &str) -> DriveEntry {
         category: EntryCategory::Video,
         size_bytes: Some(10),
         modified_at: Some(modified.into()),
+        created_at: Some(modified.into()),
         starred,
     }
 }

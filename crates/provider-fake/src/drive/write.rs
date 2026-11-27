@@ -93,6 +93,7 @@ impl FakeDrive {
             category: EntryCategory::Folder,
             size_bytes: None,
             modified_at: Some(CREATED_TIME.into()),
+            created_at: Some(CREATED_TIME.into()),
             starred: false,
         };
         let node = Node {

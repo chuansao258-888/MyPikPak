@@ -108,6 +108,13 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
     assert_eq!(h2.wait_until_settled(&sid2).await, SearchIndexPhase::Active);
     assert_eq!(crawl_source.list_all_calls.load(Relaxed), 0);
     assert_eq!(crawl_source.crawl_calls.load(Relaxed), 2);
+    assert!(
+        h2.store
+            .folder_coverage("acc-crawl", Some("d1"))
+            .unwrap()
+            .complete,
+        "crawl builds must mark every fully enumerated folder covered"
+    );
 
     // Duplicate page token in list_all fails the build.
     let dup_source = Arc::new(ProgrammableSource {

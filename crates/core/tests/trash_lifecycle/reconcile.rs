@@ -173,6 +173,7 @@ async fn restore_timeout_reconciles_through_drive_observations() {
             category: EntryCategory::Doc,
             size_bytes: Some(1),
             modified_at: None,
+            created_at: None,
             starred: false,
         }],
         next_cursor: None,

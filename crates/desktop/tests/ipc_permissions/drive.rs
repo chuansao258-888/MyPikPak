@@ -172,6 +172,7 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
         category: EntryCategory::Other,
         size_bytes: Some(size),
         modified_at: None,
+        created_at: None,
         starred: false,
     };
     let dto = DriveEntryDto::try_from(entry(MAX)).unwrap();

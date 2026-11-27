@@ -21,6 +21,7 @@ fn entry(
         },
         size_bytes: size,
         modified_at: modified.map(str::to_owned),
+        created_at: None,
         starred: false,
     }
 }

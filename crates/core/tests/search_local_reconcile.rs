@@ -6,14 +6,223 @@ use mypikpak_core::search::{
 };
 use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::drive::{
-    DriveListQuery, DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
+    DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage, EntryCategory,
+    EntryId, EntryKind, FilterCategory, FolderStats, SortDirection, SortField,
 };
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::search::SearchIndexPhase;
 use search_common::incremental::{
     Harness, ProgrammableSource, StubDriveRemote, StubTrashRemote, make_entry,
 };
-use std::sync::{Arc, atomic::Ordering::Relaxed};
+use std::{
+    sync::{Arc, atomic::Ordering::Relaxed},
+    time::Duration,
+};
+
+fn recent_query() -> DriveFacetQuery {
+    DriveFacetQuery {
+        facet: DriveFacet::Recent,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::ModifiedAt,
+        sort_direction: SortDirection::Desc,
+        cursor: None,
+    }
+}
+
+#[tokio::test]
+async fn recent_uses_remote_until_complete_generation_has_created_at_for_every_row() {
+    let incomplete_source = Arc::new(ProgrammableSource::default());
+    incomplete_source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("missing-created", "old.txt", EntryKind::File, None),
+        parent_id: None,
+        created_at: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let incomplete = Harness::new(incomplete_source);
+    let sid = incomplete.login("acc-recent-incomplete").await;
+    assert_eq!(
+        incomplete.wait_until_settled(&sid).await,
+        SearchIndexPhase::Active
+    );
+    let remote = Arc::new(StubDriveRemote::default());
+    remote.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: vec![make_entry(
+            "remote-recent",
+            "remote.txt",
+            EntryKind::File,
+            Some("2026-11-28T00:00:00Z"),
+        )],
+        next_cursor: None,
+    }));
+    let observed = ObservedDriveRemote::new(remote.clone(), incomplete.service.clone());
+    let page = observed
+        .list_facet(&"acc-recent-incomplete".into(), &recent_query())
+        .await
+        .unwrap();
+    assert_eq!(remote.facet_calls.load(Relaxed), 1);
+    assert_eq!(page.items[0].id.0, "remote-recent");
+
+    let complete_source = Arc::new(ProgrammableSource::default());
+    complete_source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry(
+            "local-recent",
+            "local.txt",
+            EntryKind::File,
+            Some("2026-11-28T00:00:00Z"),
+        ),
+        parent_id: None,
+        created_at: Some("2026-11-28T00:00:00Z".into()),
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let complete = Harness::new(complete_source);
+    let sid = complete.login("acc-recent-complete").await;
+    assert_eq!(
+        complete.wait_until_settled(&sid).await,
+        SearchIndexPhase::Active
+    );
+    let remote = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(remote.clone(), complete.service.clone());
+    let page = observed
+        .list_facet(&"acc-recent-complete".into(), &recent_query())
+        .await
+        .unwrap();
+    assert_eq!(remote.facet_calls.load(Relaxed), 0);
+    assert_eq!(page.items[0].id.0, "local-recent");
+    assert!(
+        complete
+            .store
+            .entry("acc-recent-complete", "local-recent")
+            .unwrap()
+            .unwrap()
+            .created_at_ms
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn incomplete_local_detail_fetches_exactly_one_remote_detail_and_backfills_created_at() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("folder", "Folder", EntryKind::Folder, None),
+        parent_id: None,
+        created_at: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source);
+    let sid = h.login("acc-detail").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let mut remote_entry = make_entry(
+        "folder",
+        "Folder",
+        EntryKind::Folder,
+        Some("2026-11-28T01:02:03Z"),
+    );
+    remote_entry.size_bytes = Some(1234);
+    *inner.get_result.lock().unwrap() = Some(Ok(DriveEntryDetail {
+        entry: remote_entry,
+        location_path: Vec::new(),
+        created_at: Some("2026-11-28T01:02:03Z".into()),
+        folder_stats: Some(FolderStats {
+            folder_count: 2,
+            file_count: 7,
+        }),
+    }));
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let detail = observed
+        .get_entry(&"acc-detail".into(), &EntryId("folder".into()))
+        .await
+        .unwrap();
+    assert_eq!(inner.get_calls.load(Relaxed), 1);
+    assert_eq!(detail.created_at.as_deref(), Some("2026-11-28T01:02:03Z"));
+    assert_eq!(detail.entry.size_bytes, Some(1234));
+    assert_eq!(detail.folder_stats.unwrap().file_count, 7);
+    assert!(
+        h.store
+            .entry("acc-detail", "folder")
+            .unwrap()
+            .unwrap()
+            .created_at_ms
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn indexed_uncovered_folder_returns_local_page_before_slow_remote_reconcile() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("folder", "Folder", EntryKind::Folder, None),
+            parent_id: None,
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("child", "child.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("folder".into())),
+            created_at: Some("2026-11-28T00:00:00Z".into()),
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-uncovered").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    h.store
+        .mark_folder_coverage("acc-uncovered", Some("folder"), false, None)
+        .unwrap();
+    let inner = Arc::new(StubDriveRemote::default());
+    let (release, wait) = tokio::sync::oneshot::channel();
+    *inner.list_gate.lock().unwrap() = Some(wait);
+    let observed = Arc::new(ObservedDriveRemote::new(inner.clone(), h.service.clone()));
+    let query = DriveListQuery {
+        parent_id: Some(EntryId("folder".into())),
+        ..Default::default()
+    };
+    let first = tokio::time::timeout(
+        Duration::from_millis(300),
+        observed.list_directory(&"acc-uncovered".into(), &query),
+    )
+    .await
+    .expect("local page exceeded 300 ms")
+    .unwrap();
+    assert_eq!(first.items[0].id.0, "child");
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
+
+    let reconcile_query = DriveListQuery {
+        cursor: first.next_cursor,
+        ..query
+    };
+    let observed_for_reconcile = observed.clone();
+    let reconcile = tokio::spawn(async move {
+        observed_for_reconcile
+            .list_directory(&"acc-uncovered".into(), &reconcile_query)
+            .await
+    });
+    tokio::time::timeout(Duration::from_millis(300), async {
+        while inner.list_calls.load(Relaxed) == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("reconcile did not reach the slow remote");
+    assert_eq!(inner.list_calls.load(Relaxed), 1);
+    assert!(
+        !reconcile.is_finished(),
+        "slow remote unexpectedly completed"
+    );
+    let _ = release.send(());
+    reconcile.await.unwrap().unwrap();
+}
 
 #[tokio::test]
 async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree() {
@@ -414,7 +623,7 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
                 "fresh-child",
                 "fresh-child.txt",
                 EntryKind::File,
-                None,
+                Some("2026-11-28T03:04:05Z"),
             )],
             next_cursor: None,
         }));
@@ -451,5 +660,14 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
             .unwrap()
             .len(),
         1
+    );
+    assert!(
+        h.store
+            .entry("acc-l1", "fresh-child")
+            .unwrap()
+            .unwrap()
+            .created_at_ms
+            .is_some(),
+        "folder reconcile must persist provider created_time"
     );
 }

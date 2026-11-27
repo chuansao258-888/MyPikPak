@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use mypikpak_domain::{
     drive::{
         DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
+        DrivePage, EntryCategory, EntryId, FilterCategory,
     },
     drive_sort::sort_entries,
     error::DomainError,
@@ -29,6 +29,11 @@ impl SearchService {
         account: &AccountScope,
         query: &DriveFacetQuery,
     ) -> Result<DrivePage, DomainError> {
+        if query.facet == DriveFacet::Recent
+            && !self.store_ref()?.recent_created_at_complete(account)?
+        {
+            return Err(DomainError::UnsupportedCapability);
+        }
         const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
         let (cutoff, offset) = if query.facet == DriveFacet::Recent {
             match query.cursor.as_deref() {
@@ -101,7 +106,9 @@ impl SearchService {
                     modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
                         entry.modified_at.as_deref(),
                     ),
-                    created_at_ms: None,
+                    created_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                        entry.created_at.as_deref(),
+                    ),
                     starred: true,
                     shared: None,
                     uploaded: None,
@@ -115,15 +122,13 @@ impl SearchService {
         &self,
         account: &AccountScope,
         query: &DriveListQuery,
-    ) -> Result<(FolderCoverage, Vec<DriveEntry>), DomainError> {
+    ) -> Result<(FolderCoverage, bool, Vec<DriveEntry>), DomainError> {
         let store = self.store_ref()?;
         let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
         let coverage = store.folder_coverage(account, parent)?;
-        let mut items = store
-            .children(account, parent)?
-            .into_iter()
-            .map(row_to_entry)
-            .collect();
+        let rows = store.children(account, parent)?;
+        let has_indexed_children = !rows.is_empty();
+        let mut items = rows.into_iter().map(row_to_entry).collect();
         filter_entries(&mut items, query.filter_category);
         sort_entries(
             &mut items,
@@ -131,7 +136,7 @@ impl SearchService {
             query.sort_direction,
             query.folders_first,
         );
-        Ok((coverage, items))
+        Ok((coverage, has_indexed_children, items))
     }
 
     pub(crate) async fn sleep_ms(&self, milliseconds: u32) {
@@ -157,7 +162,9 @@ impl SearchService {
                 modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
                     entry.modified_at.as_deref(),
                 ),
-                created_at_ms: None,
+                created_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                    entry.created_at.as_deref(),
+                ),
                 starred: entry.starred,
                 shared: None,
                 uploaded: None,
@@ -261,27 +268,18 @@ impl SearchService {
         let Ok(store) = self.store_ref() else {
             return out;
         };
-        for folder_id in folder_ids {
-            let Ok(children) = store.children(&account, Some(&folder_id.0)) else {
-                continue;
-            };
-            let mut media: Vec<FolderPreviewItem> = children
-                .into_iter()
-                .filter(|row| {
-                    row.entry_kind == EntryKind::File
-                        && matches!(row.category, EntryCategory::Image | EntryCategory::Video)
-                })
-                .take(MAX_PREVIEW_TILES)
-                .map(|row| FolderPreviewItem {
+        let folder_ids: Vec<String> = folder_ids.iter().map(|id| id.0.clone()).collect();
+        let Ok(rows) = store.preview_children(&account, &folder_ids, MAX_PREVIEW_TILES) else {
+            return out;
+        };
+        for (parent_id, row) in rows {
+            out.entry(parent_id)
+                .or_insert_with(Vec::new)
+                .push(FolderPreviewItem {
                     entry_id: row.entry_id,
                     category: row.category,
                     modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
-                })
-                .collect();
-            if !media.is_empty() {
-                media.truncate(MAX_PREVIEW_TILES);
-                out.insert(folder_id.0.clone(), media);
-            }
+                });
         }
         out
     }
@@ -316,6 +314,7 @@ fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
         category: row.category,
         size_bytes: row.size_bytes,
         modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+        created_at: row.created_at_ms.map(format_rfc3339_utc_ms),
         starred: row.starred,
     }
 }

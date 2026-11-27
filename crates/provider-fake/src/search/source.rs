@@ -143,6 +143,7 @@ impl FakeSearchSource {
                 category: EntryCategory::Other,
                 size_bytes: Some(1),
                 modified_at: Some(format!("2026-01-01T00:00:{:02}Z", index % 60)),
+                created_at: Some(format!("2026-01-01T00:00:{:02}Z", index % 60)),
                 starred: false,
             },
             parent: ROOT_KEY.into(),

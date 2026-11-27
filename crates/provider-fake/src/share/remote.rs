@@ -277,6 +277,7 @@ impl ShareRemote for FakeShare {
                             },
                             size_bytes: item.size_bytes,
                             modified_at: Some(NOW.into()),
+                            created_at: Some(NOW.into()),
                             starred: false,
                         },
                     },

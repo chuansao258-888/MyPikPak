@@ -251,6 +251,16 @@ impl SearchService {
                 };
                 cursor = Some(next);
             }
+            build
+                .store
+                .mark_generation_folder_coverage(
+                    &build.account,
+                    build.generation,
+                    parent.as_ref().map(|id| id.0.as_str()),
+                    true,
+                    Some(self.now_ms()),
+                )
+                .map_err(|error| error_code(&error))?;
             scanned += 1;
             if scanned >= INDEX_DIRECTORY_LIMIT {
                 partial = true;

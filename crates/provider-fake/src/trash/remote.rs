@@ -237,6 +237,7 @@ impl FakeTrash {
                     category: item.category,
                     size_bytes: item.size_bytes,
                     modified_at: Some(CREATED_TIME.into()),
+                    created_at: Some(CREATED_TIME.into()),
                     starred: false,
                 });
                 entry.name = name.clone();

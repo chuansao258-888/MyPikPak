@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use common::search::{A, build, coverage, open, row};
 use mypikpak_core::search::ports::{IndexedEntry, SearchIndexStore};
+use mypikpak_domain::drive::{EntryCategory, EntryKind};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 
 #[test]
@@ -219,4 +220,53 @@ fn chunked_generation_deletion_keeps_searches_answerable_and_finishes() {
         assert_eq!(mid_hits.len(), 1);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+}
+
+#[test]
+fn folder_preview_query_is_batched_and_bounded_to_three_media_rows_per_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let mut entries = Vec::new();
+    for parent in ["folder-a", "folder-b"] {
+        for index in 0..1_000 {
+            entries.push(IndexedEntry {
+                entry_id: format!("{parent}-media-{index:04}"),
+                parent_id: Some(parent.into()),
+                display_name: format!("media-{index}.jpg"),
+                folded_name: format!("media-{index}.jpg"),
+                entry_kind: EntryKind::File,
+                category: if index % 2 == 0 {
+                    EntryCategory::Image
+                } else {
+                    EntryCategory::Video
+                },
+                size_bytes: Some(1),
+                modified_at_ms: Some(index),
+                created_at_ms: Some(index),
+                starred: false,
+                shared: Some(false),
+                uploaded: Some(false),
+            });
+        }
+    }
+    build(&store, A, &entries);
+
+    let started = std::time::Instant::now();
+    let rows = store
+        .preview_children(A, &["folder-a".into(), "folder-b".into()], 3)
+        .unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_millis(300));
+    assert_eq!(rows.len(), 6);
+    assert_eq!(
+        rows.iter()
+            .filter(|(parent, _)| parent == "folder-a")
+            .count(),
+        3
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|(parent, _)| parent == "folder-b")
+            .count(),
+        3
+    );
 }

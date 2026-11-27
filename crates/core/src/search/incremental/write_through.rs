@@ -36,7 +36,7 @@ fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
         category: entry.category,
         size_bytes: entry.size_bytes,
         modified_at_ms: parse_rfc3339_utc_ms(entry.modified_at.as_deref()),
-        created_at_ms: None,
+        created_at_ms: parse_rfc3339_utc_ms(entry.created_at.as_deref()),
         starred: entry.starred,
         shared: None,
         uploaded: None,
@@ -119,8 +119,9 @@ impl DriveRemote for ObservedDriveRemote {
 
             if query.cursor.is_none() {
                 let epoch = self.navigation_epoch.fetch_add(1, Ordering::AcqRel) + 1;
-                if let Ok((coverage, items)) = self.search.local_folder(account, query)
-                    && coverage.complete
+                if let Ok((coverage, has_indexed_children, items)) =
+                    self.search.local_folder(account, query)
+                    && (coverage.complete || has_indexed_children)
                 {
                     let has_local_rows = !items.is_empty();
                     self.search.trigger_l3_for_account(account);
@@ -239,7 +240,23 @@ impl DriveRemote for ObservedDriveRemote {
     ) -> DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move {
             if let Ok(Some(detail)) = self.search.local_detail(account, id) {
-                return Ok(detail);
+                let complete = detail.created_at.is_some()
+                    && (detail.entry.kind != mypikpak_domain::drive::EntryKind::Folder
+                        || detail.folder_stats.is_some());
+                if complete {
+                    return Ok(detail);
+                }
+                let remote = self.inner.get_entry(account, id).await?;
+                if let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref()) {
+                    self.search.apply_changes(
+                        account,
+                        vec![IndexPatch::SetCreatedAt {
+                            entry_id: id.0.clone(),
+                            created_at_ms,
+                        }],
+                    );
+                }
+                return Ok(remote);
             }
             let result = self.inner.get_entry(account, id).await;
             if matches!(result, Err(DomainError::DriveNotFound)) {

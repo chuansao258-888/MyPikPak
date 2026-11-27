@@ -47,6 +47,7 @@ async fn create_folder_reads_nested_file_object() {
             category: EntryCategory::Folder,
             size_bytes: None,
             modified_at: None,
+            created_at: None,
             starred: false,
         })
     );
@@ -121,6 +122,7 @@ async fn rename_reads_top_level_file_object() {
             category: EntryCategory::Doc,
             size_bytes: Some(7),
             modified_at: Some("2026-01-01T00:00:00Z".into()),
+            created_at: None,
             starred: false,
         })
     );

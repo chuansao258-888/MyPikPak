@@ -61,6 +61,10 @@ pub enum IndexPatch {
         entry_id: String,
         starred: bool,
     },
+    SetCreatedAt {
+        entry_id: String,
+        created_at_ms: i64,
+    },
     Move {
         entry_id: String,
         parent_id: Option<String>,
@@ -353,6 +357,24 @@ pub trait SearchIndexStore: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// True only when the active generation was fully checked and every row
+    /// has provider creation metadata. Existing pre-0009 generations default
+    /// to false so Recent deliberately falls back to the remote facet.
+    fn recent_created_at_complete(&self, _account: &str) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+
+    /// One bounded, batched query for folder preview media. Each returned row
+    /// is paired with its parent id and each parent contributes at most `limit`.
+    fn preview_children(
+        &self,
+        _account: &str,
+        _parent_ids: &[String],
+        _limit: usize,
+    ) -> Result<Vec<(String, IndexedRow)>, DomainError> {
+        Ok(Vec::new())
+    }
+
     fn folder_coverage(
         &self,
         _account: &str,
@@ -364,6 +386,17 @@ pub trait SearchIndexStore: Send + Sync {
     fn mark_folder_coverage(
         &self,
         _account: &str,
+        _parent_id: Option<&str>,
+        _complete: bool,
+        _last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    fn mark_generation_folder_coverage(
+        &self,
+        _account: &str,
+        _generation: i64,
         _parent_id: Option<&str>,
         _complete: bool,
         _last_reconciled_at_ms: Option<i64>,

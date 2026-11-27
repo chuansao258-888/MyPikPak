@@ -213,6 +213,24 @@ pub fn run() {
             tauri::WindowEvent::Destroyed => {
                 windows::viewer::on_window_destroyed(window.app_handle(), window.label());
             }
+            tauri::WindowEvent::Resized(size)
+                if ipc::access::is_valid_viewer_label(window.label()) =>
+            {
+                window
+                    .app_handle()
+                    .state::<wiring::AppState>()
+                    .viewer_windows
+                    .sync_surface_size(window.label(), size.width, size.height);
+            }
+            tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. }
+                if ipc::access::is_valid_viewer_label(window.label()) =>
+            {
+                window
+                    .app_handle()
+                    .state::<wiring::AppState>()
+                    .viewer_windows
+                    .sync_surface_size(window.label(), new_inner_size.width, new_inner_size.height);
+            }
             // PERF-F09: cloud task polling follows the workspace window —
             // blur/minimize pauses the loop, focus resumes with one fetch.
             tauri::WindowEvent::Focused(focused) if window.label() == "workspace" => {

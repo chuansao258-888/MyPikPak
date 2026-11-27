@@ -158,6 +158,7 @@ pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
         category: category(f),
         size_bytes: f.size,
         modified_at: f.modified_time.clone(),
+        created_at: f.created_time.clone(),
         starred,
     })
 }

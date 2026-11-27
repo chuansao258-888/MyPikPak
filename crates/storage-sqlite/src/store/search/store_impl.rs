@@ -159,6 +159,19 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_facet_entries(account, facet, created_after_ms)
     }
 
+    fn recent_created_at_complete(&self, account: &str) -> Result<bool, DomainError> {
+        self.store_recent_created_at_complete(account)
+    }
+
+    fn preview_children(
+        &self,
+        account: &str,
+        parent_ids: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, IndexedRow)>, DomainError> {
+        self.store_preview_children(account, parent_ids, limit)
+    }
+
     fn folder_coverage(
         &self,
         account: &str,
@@ -175,6 +188,23 @@ impl SearchIndexStore for SqliteTransferStore {
         last_reconciled_at_ms: Option<i64>,
     ) -> Result<(), DomainError> {
         self.store_mark_folder_coverage(account, parent_id, complete, last_reconciled_at_ms)
+    }
+
+    fn mark_generation_folder_coverage(
+        &self,
+        account: &str,
+        generation: i64,
+        parent_id: Option<&str>,
+        complete: bool,
+        last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        self.store_mark_generation_folder_coverage(
+            account,
+            generation,
+            parent_id,
+            complete,
+            last_reconciled_at_ms,
+        )
     }
 
     fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError> {

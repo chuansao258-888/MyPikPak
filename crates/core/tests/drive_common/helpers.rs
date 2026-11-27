@@ -7,6 +7,7 @@ pub fn entry(name: &str, kind: EntryKind) -> DriveEntry {
         category: EntryCategory::Other,
         size_bytes: None,
         modified_at: None,
+        created_at: None,
         starred: false,
     }
 }
@@ -26,6 +27,7 @@ pub fn detail(
             category: EntryCategory::Doc,
             size_bytes: Some(1),
             modified_at: None,
+            created_at: None,
             starred,
         },
         location_path: parent

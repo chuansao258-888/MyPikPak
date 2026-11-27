@@ -273,7 +273,8 @@ fn local_index_facets_escapes_history_and_share_isolation_end_to_end() {
         .await
         .unwrap();
 
-        // Drive facets (M7-D02 / DRV-R2 F15): local-first Recent uses 100/page.
+        // Drive facets (M7-D02 / R1): `tree.tsv` includes `s-null-meta` without `created_at`,
+        // so Recent legitimately falls back to the remote 8/page path and issues a cursor token.
         let recent = invoke(
             &workspace,
             "drive_list_facet",
@@ -289,7 +290,7 @@ fn local_index_facets_escapes_history_and_share_isolation_end_to_end() {
                 && !obj.contains_key("thumbnail_link")
                 && !obj.contains_key("thumbnailUrl")
         }));
-        assert!(recent["nextCursor"].is_null());
+        assert!(recent["nextCursor"].is_string());
         assert_eq!(
             invoke(
                 &workspace,

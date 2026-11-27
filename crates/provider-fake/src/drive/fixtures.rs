@@ -68,6 +68,7 @@ pub(crate) fn load_tree() -> Tree {
                     size_bytes: (!size.is_empty())
                         .then(|| size.parse().expect("synthetic drive size")),
                     modified_at: (!time.is_empty()).then(|| time.into()),
+                    created_at: (!time.is_empty()).then(|| time.into()),
                     starred: starred == "1",
                 },
                 parent: (parent != "__root__").then(|| parent.into()),
