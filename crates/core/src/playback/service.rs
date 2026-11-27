@@ -50,6 +50,8 @@ pub struct PlaybackService {
     pub(super) subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
     pub(super) external_launcher: Option<Arc<dyn ExternalLauncher>>,
     pub(super) subtitle_fetcher: Option<Arc<dyn ServerSubtitleFetcher>>,
+    pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
+    pub(super) local_film_source: Option<Arc<dyn super::ports::LocalFilmSource>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
     pub(super) next_playback_id: AtomicU64,
@@ -85,6 +87,8 @@ impl PlaybackService {
             subtitle_picker: None,
             external_launcher: None,
             subtitle_fetcher: None,
+            display_store: None,
+            local_film_source: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
             next_playback_id: AtomicU64::new(1),
@@ -128,6 +132,22 @@ impl PlaybackService {
 
     pub fn with_external_launcher(mut self, external_launcher: Arc<dyn ExternalLauncher>) -> Self {
         self.external_launcher = Some(external_launcher);
+        self
+    }
+
+    pub fn with_display_store(
+        mut self,
+        display_store: Arc<dyn crate::drive::FolderDisplayStore>,
+    ) -> Self {
+        self.display_store = Some(display_store);
+        self
+    }
+
+    pub fn with_local_film_source(
+        mut self,
+        local_film_source: Arc<dyn super::ports::LocalFilmSource>,
+    ) -> Self {
+        self.local_film_source = Some(local_film_source);
         self
     }
 

@@ -10,6 +10,8 @@ export const commands = {
 	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
 	driveCancelThumbnails: (input: DriveCancelThumbnailsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_cancel_thumbnails", { input }, options),
 	driveForceSync: (input: DriveForceSyncInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_force_sync", { input }, options),
+	driveDisplayList: (input: DriveDisplayListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveDisplayListOutputDto_Serialize>("drive_display_list", { input }, options),
+	driveDisplaySet: (input: DriveDisplaySetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FolderDisplayModeDto_Serialize>("drive_display_set", { input }, options),
 	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
 	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
@@ -726,6 +728,44 @@ export type DriveCreateFolderInputDto_Serialize = {
 	requestId: string,
 };
 
+export type DriveDisplayListInputDto = {
+	expectedSessionId: string,
+};
+
+export type DriveDisplayListOutputDto = DriveDisplayListOutputDto_Serialize | DriveDisplayListOutputDto_Deserialize;
+
+export type DriveDisplayListOutputDto_Deserialize = {
+	entries: FolderDisplayModeDto_Deserialize[],
+};
+
+export type DriveDisplayListOutputDto_Serialize = {
+	entries: FolderDisplayModeDto_Serialize[],
+};
+
+export type DriveDisplaySetInputDto = DriveDisplaySetInputDto_Serialize | DriveDisplaySetInputDto_Deserialize;
+
+export type DriveDisplaySetInputDto_Deserialize = {
+	expectedSessionId: string,
+	folderKey: string,
+	sortField?: SortField | null,
+	sortDirection?: SortDirection | null,
+	pinFoldersTop?: boolean | null,
+	viewType?: ViewType | null,
+	orderSettingGlobal?: boolean | null,
+	viewSettingGlobal?: boolean | null,
+};
+
+export type DriveDisplaySetInputDto_Serialize = {
+	expectedSessionId: string,
+	folderKey: string,
+	sortField: SortField | null,
+	sortDirection: SortDirection | null,
+	pinFoldersTop: boolean | null,
+	viewType: ViewType | null,
+	orderSettingGlobal: boolean | null,
+	viewSettingGlobal: boolean | null,
+};
+
 export type DriveEntryDetailDto = DriveEntryDetailDto_Serialize | DriveEntryDetailDto_Deserialize;
 
 export type DriveEntryDetailDto_Deserialize = {
@@ -981,6 +1021,30 @@ export type FilmQueue_Serialize = {
 };
 
 export type FilterCategory = "all" | "folder" | "video" | "file";
+
+export type FolderDisplayModeDto = FolderDisplayModeDto_Serialize | FolderDisplayModeDto_Deserialize;
+
+export type FolderDisplayModeDto_Deserialize = {
+	folderKey: string,
+	sortField?: SortField | null,
+	sortDirection?: SortDirection | null,
+	pinFoldersTop?: boolean | null,
+	viewType?: ViewType | null,
+	orderSettingGlobal: boolean,
+	viewSettingGlobal: boolean,
+	updatedAtMs: number,
+};
+
+export type FolderDisplayModeDto_Serialize = {
+	folderKey: string,
+	sortField: SortField | null,
+	sortDirection: SortDirection | null,
+	pinFoldersTop: boolean | null,
+	viewType: ViewType | null,
+	orderSettingGlobal: boolean,
+	viewSettingGlobal: boolean,
+	updatedAtMs: number,
+};
 
 export type FolderStatsDto = {
 	folderCount: number,
@@ -2539,6 +2603,8 @@ export type UploadReconcileResultDto_Serialize = {
 };
 
 export type VariantLabel = "原画" | "720p" | "480p";
+
+export type ViewType = "grid" | "list";
 
 export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | { keepLongEdge: boolean };
 

@@ -202,6 +202,21 @@ pub trait FilmSource: Send + Sync {
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFolderFilm {
+    pub complete: bool,
+    pub items: Vec<MediaEntryRef>,
+}
+
+pub trait LocalFilmSource: Send + Sync {
+    fn folder_film(
+        &self,
+        account: &str,
+        parent_id: Option<&EntryId>,
+        category: MediaCategory,
+    ) -> Option<LocalFolderFilm>;
+}
+
 /// Port for loading sibling entries (prev/next queue) for a playback session.
 /// A later task can implement this against the local SQLite index; the network
 /// adapter implements it via `DRV-01`.

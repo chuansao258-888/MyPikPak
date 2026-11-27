@@ -1,19 +1,27 @@
-use std::{collections::HashSet, sync::Arc};
-
-use mypikpak_domain::{
-    error::DomainError,
-    playback::{FilmQueue, MediaEntryRef, PlaybackEvent, PlaybackEventKind},
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
 };
 
-use crate::session::SessionService;
+use mypikpak_domain::{
+    drive::{
+        DriveEntry, EntryCategory, EntryId as DriveEntryId, EntryKind, SortDirection, SortField,
+        folder_display_key, resolve_folder_sort,
+    },
+    drive_sort::sort_entries,
+    error::DomainError,
+    playback::{FilmQueue, MediaCategory, MediaEntryRef, PlaybackEvent, PlaybackEventKind},
+};
+
+use crate::{drive::FolderDisplayStore, session::SessionService};
 
 use super::{
-    ports::{SiblingSource, SiblingsPage},
+    ports::{LocalFilmSource, SiblingSource, SiblingsPage},
     session::SessionRecord,
 };
 
 pub const FILM_QUEUE_LIMIT: usize = 5_000;
-/// M8A-41: hard bound on sibling page fetches; beyond it the collected
+/// M8-R14 / M8A-41: hard bound on sibling page fetches; beyond it the collected
 /// prefix is kept (when it contains the current item) and marked truncated.
 pub const FILM_PAGE_CAP: usize = 200;
 
@@ -26,16 +34,112 @@ pub(super) fn single_item_queue(current: &MediaEntryRef) -> FilmQueue {
     }
 }
 
-/// PERF-F05: streams sibling pages in the background after `open` returns,
-/// updating `record`'s `FilmQueue` as page 1 and continuation pages arrive.
+pub(super) fn resolve_parent_sort(
+    display_store: Option<&dyn FolderDisplayStore>,
+    account: &str,
+    parent_id: Option<&DriveEntryId>,
+) -> (SortField, SortDirection, bool) {
+    let Some(store) = display_store else {
+        return (SortField::ModifiedAt, SortDirection::Desc, true);
+    };
+    let key = folder_display_key(parent_id);
+    let global = store.get(account, "global").ok().flatten();
+    let folder = store.get(account, &key).ok().flatten();
+    resolve_folder_sort(global.as_ref(), folder.as_ref())
+}
+
+fn to_drive_category(category: MediaCategory) -> EntryCategory {
+    match category {
+        MediaCategory::Video => EntryCategory::Video,
+        MediaCategory::Image => EntryCategory::Image,
+        MediaCategory::Audio => EntryCategory::Audio,
+        MediaCategory::Text => EntryCategory::Doc,
+    }
+}
+
+pub(super) fn sort_media_entries(
+    items: Vec<MediaEntryRef>,
+    sort_config: (SortField, SortDirection, bool),
+) -> Vec<MediaEntryRef> {
+    let mut by_id: HashMap<String, VecDeque<MediaEntryRef>> = HashMap::with_capacity(items.len());
+    let mut drive_entries: Vec<DriveEntry> = Vec::with_capacity(items.len());
+    for item in items {
+        drive_entries.push(DriveEntry {
+            id: item.entry_id.clone(),
+            name: item.entry_name.clone(),
+            kind: EntryKind::File,
+            category: to_drive_category(item.category),
+            size_bytes: item.size_bytes,
+            modified_at: item.modified_at.clone(),
+            created_at: None,
+            starred: false,
+        });
+        by_id
+            .entry(item.entry_id.0.clone())
+            .or_default()
+            .push_back(item);
+    }
+    sort_entries(
+        &mut drive_entries,
+        sort_config.0,
+        sort_config.1,
+        sort_config.2,
+    );
+    drive_entries
+        .into_iter()
+        .filter_map(|d| by_id.get_mut(&d.id.0).and_then(VecDeque::pop_front))
+        .collect()
+}
+
+pub(super) fn initial_film_from_local(
+    local_film_source: Option<&dyn LocalFilmSource>,
+    account: &str,
+    current: &MediaEntryRef,
+    sort_config: (SortField, SortDirection, bool),
+) -> (Vec<MediaEntryRef>, FilmQueue) {
+    let Some(source) = local_film_source else {
+        return (Vec::new(), single_item_queue(current));
+    };
+    let Some(local) = source.folder_film(account, current.parent_id.as_ref(), current.category)
+    else {
+        return (Vec::new(), single_item_queue(current));
+    };
+    let sorted = sort_media_entries(local.items, sort_config);
+    if sorted.iter().any(|item| item.entry_id == current.entry_id) {
+        let queue = center_window(sorted.clone(), &current.entry_id, !local.complete);
+        (sorted, queue)
+    } else {
+        (sorted, single_item_queue(current))
+    }
+}
+
+fn merge_local_and_remote(
+    local_seed: &[MediaEntryRef],
+    remote_items: &[MediaEntryRef],
+) -> Vec<MediaEntryRef> {
+    let mut merged: Vec<MediaEntryRef> = Vec::with_capacity(local_seed.len() + remote_items.len());
+    let remote_ids: HashSet<&str> = remote_items.iter().map(|i| i.entry_id.0.as_str()).collect();
+    for item in local_seed {
+        if !remote_ids.contains(item.entry_id.0.as_str()) {
+            merged.push(item.clone());
+        }
+    }
+    merged.extend(remote_items.iter().cloned());
+    merged
+}
+
+/// PERF-F05 / R59-D: streams sibling pages in the background after `open` returns,
+/// sorting with the parent folder's saved sort and recomputing the current index.
 pub(super) async fn stream_into_record(
     sibling_source: Arc<dyn SiblingSource>,
     session: Arc<SessionService>,
     record: Arc<SessionRecord>,
     account: String,
     initial_entry: MediaEntryRef,
+    sort_config: (SortField, SortDirection, bool),
+    local_seed: Vec<MediaEntryRef>,
 ) {
-    let mut items: Vec<MediaEntryRef> = Vec::new();
+    let mut remote_items: Vec<MediaEntryRef> = Vec::new();
     let mut seen_cursors = HashSet::new();
     let mut cursor: Option<String> = None;
     let mut pages = 0usize;
@@ -46,8 +150,14 @@ pub(super) async fn stream_into_record(
         }
         if pages >= FILM_PAGE_CAP {
             let current = record.current_entry();
-            if items.iter().any(|i| i.entry_id == current.entry_id) {
-                let queue = center_window(items, &current.entry_id, true);
+            let collected = if local_seed.is_empty() {
+                remote_items.clone()
+            } else {
+                merge_local_and_remote(&local_seed, &remote_items)
+            };
+            let sorted = sort_media_entries(collected, sort_config);
+            if sorted.iter().any(|i| i.entry_id == current.entry_id) {
+                let queue = center_window(sorted, &current.entry_id, true);
                 apply_and_emit_film(&record, queue);
             }
             break;
@@ -70,11 +180,12 @@ pub(super) async fn stream_into_record(
         if record.is_released() || !owner_still_active(&session, &record) {
             break;
         }
-        items.extend(page);
+        remote_items.extend(page);
         let Some(next) = next_cursor else {
             let current = record.current_entry();
-            if items.iter().any(|i| i.entry_id == current.entry_id) {
-                let queue = center_window(items, &current.entry_id, false);
+            let sorted = sort_media_entries(remote_items, sort_config);
+            if sorted.iter().any(|i| i.entry_id == current.entry_id) {
+                let queue = center_window(sorted, &current.entry_id, false);
                 apply_and_emit_film(&record, queue);
             }
             break;
@@ -86,8 +197,14 @@ pub(super) async fn stream_into_record(
             break;
         }
         let current = record.current_entry();
-        if items.iter().any(|i| i.entry_id == current.entry_id) {
-            let queue = center_window(items.clone(), &current.entry_id, true);
+        let collected = if local_seed.is_empty() {
+            remote_items.clone()
+        } else {
+            merge_local_and_remote(&local_seed, &remote_items)
+        };
+        let sorted = sort_media_entries(collected, sort_config);
+        if sorted.iter().any(|i| i.entry_id == current.entry_id) {
+            let queue = center_window(sorted, &current.entry_id, true);
             apply_and_emit_film(&record, queue);
         }
         cursor = Some(next);

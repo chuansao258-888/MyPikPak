@@ -42,11 +42,12 @@ pub use common::{
 };
 pub use drive::{
     CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCancelThumbnailsInputDto,
-    DriveCreateFolderInputDto, DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto,
+    DriveCreateFolderInputDto, DriveDisplayListInputDto, DriveDisplayListOutputDto,
+    DriveDisplaySetInputDto, DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto,
     DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto, DriveListFoldersInputDto,
     DriveListInputDto, DrivePageDto, DrivePreviewChildDto, DriveRenameInputDto,
     DriveSetStarredInputDto, DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto,
-    DriveThumbnailRequestItemDto, RenameResultDto,
+    DriveThumbnailRequestItemDto, FolderDisplayModeDto, RenameResultDto,
 };
 pub use play_history::{
     HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto, PlayHistoryClearTokenDto,

@@ -295,6 +295,7 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
         upload_picker: None,
         search_store: Some(db.clone()),
+        display_store: Some(db.clone()),
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),

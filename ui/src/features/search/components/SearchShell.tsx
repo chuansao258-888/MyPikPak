@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import type { DrivePort, DrivePortError } from "../../files";
+import { SEARCH_DISPLAY_KEY, type DrivePort, type DrivePortError } from "../../files";
+import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
@@ -21,6 +22,7 @@ interface SearchShellProps {
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   now?: () => Date;
+  displayModes?: DriveDisplayModesController;
   renderExternalShare?: (input: {
     code: string;
     passcode: string | null;
@@ -44,6 +46,7 @@ export function SearchShell({
   onDownload,
   onSessionChanged,
   now,
+  displayModes,
   renderExternalShare,
   children,
 }: SearchShellProps) {
@@ -54,6 +57,7 @@ export function SearchShell({
     onOpenFolder,
     searchPort,
     sessionId,
+    displayModes,
   });
 
   useLayoutEffect(() => {
@@ -96,6 +100,10 @@ export function SearchShell({
         onDownload={canDownload ? onDownload : undefined}
         viewMode={workspace.searchViewMode}
         onChannelViewMode={workspace.setSearchViewMode}
+        viewGlobalToggle={displayModes ? {
+          checked: displayModes.resolve(SEARCH_DISPLAY_KEY).viewSettingGlobal,
+          onToggle: () => displayModes.toggleViewGlobal(workspace.searchViewMode),
+        } : undefined}
         now={now}
         onSessionChanged={onSessionChanged}
       />

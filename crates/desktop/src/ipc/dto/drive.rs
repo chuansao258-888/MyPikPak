@@ -4,8 +4,8 @@ use super::common::{BatchItemResultDto, required_nullable, safe_integer};
 use mypikpak_core::search::FolderPreviewItem;
 use mypikpak_domain::drive::{
     DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-    DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome, FolderStats,
-    RenameOutcome, SortDirection, SortField,
+    DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory, FolderCreateOutcome,
+    FolderDisplayMode, FolderStats, RenameOutcome, SortDirection, SortField, ViewType,
 };
 use mypikpak_domain::error::DomainError;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,68 @@ use specta::Type;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DriveForceSyncInputDto {
     pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveDisplayListInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderDisplayModeDto {
+    pub folder_key: String,
+    pub sort_field: Option<SortField>,
+    pub sort_direction: Option<SortDirection>,
+    pub pin_folders_top: Option<bool>,
+    pub view_type: Option<ViewType>,
+    pub order_setting_global: bool,
+    pub view_setting_global: bool,
+    #[specta(type = Number)]
+    pub updated_at_ms: u64,
+}
+
+impl TryFrom<FolderDisplayMode> for FolderDisplayModeDto {
+    type Error = DomainError;
+
+    fn try_from(value: FolderDisplayMode) -> Result<Self, Self::Error> {
+        Ok(Self {
+            folder_key: value.folder_key,
+            sort_field: value.sort_field,
+            sort_direction: value.sort_direction,
+            pin_folders_top: value.pin_folders_top,
+            view_type: value.view_type,
+            order_setting_global: value.order_setting_global,
+            view_setting_global: value.view_setting_global,
+            updated_at_ms: safe_integer(u64::try_from(value.updated_at_ms.max(0)).unwrap_or(0))?,
+        })
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveDisplayListOutputDto {
+    pub entries: Vec<FolderDisplayModeDto>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveDisplaySetInputDto {
+    pub expected_session_id: String,
+    pub folder_key: String,
+    #[serde(default)]
+    pub sort_field: Option<SortField>,
+    #[serde(default)]
+    pub sort_direction: Option<SortDirection>,
+    #[serde(default)]
+    pub pin_folders_top: Option<bool>,
+    #[serde(default)]
+    pub view_type: Option<ViewType>,
+    #[serde(default)]
+    pub order_setting_global: Option<bool>,
+    #[serde(default)]
+    pub view_setting_global: Option<bool>,
 }
 use specta_typescript::Number;
 

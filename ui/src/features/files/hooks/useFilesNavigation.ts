@@ -11,7 +11,9 @@ import {
   toggleSelectAllLoaded,
 } from "../state/reducer";
 import { canOpenMediaEntry } from "../state/selectors";
+import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
+import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
 import type { DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 interface UseFilesNavigationOptions {
@@ -30,6 +32,7 @@ interface UseFilesNavigationOptions {
   onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  displayModes?: DriveDisplayModesController;
 }
 
 export function useFilesNavigation({
@@ -48,6 +51,7 @@ export function useFilesNavigation({
   onOpenFolderOutsideFacet,
   onOpenArchive,
   onOpenMedia,
+  displayModes,
 }: UseFilesNavigationOptions) {
   const focusAfterNavigation = useRef(false);
   const lastNavigateToken = useRef<number>(0);
@@ -82,6 +86,16 @@ export function useFilesNavigation({
     sessionId: string; anchor: HTMLElement; x: number; y: number;
   } | null>(null);
 
+  const navTargetDisplay = useCallback((targetId: string | null, facet: FilesState["facet"]) => {
+    const resolved = displayModes?.resolve(folderDisplayKey(targetId, facet));
+    return resolved
+      ? {
+          query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
+          viewMode: resolved.viewMode,
+        }
+      : {};
+  }, [displayModes]);
+
   const navigateToFolder = useCallback((targetId: string | null) => {
     if (targetId === null) {
       prepareNavigation("back");
@@ -89,6 +103,7 @@ export function useFilesNavigation({
       updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: null,
         breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+        ...navTargetDisplay(null, prev.facet),
       }));
       return;
     }
@@ -102,9 +117,10 @@ export function useFilesNavigation({
       updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: targetId,
         breadcrumbs: [...detail.locationPath, { id: targetId, name: detail.name }],
+        ...navTargetDisplay(targetId, prev.facet),
       }));
     }, () => undefined);
-  }, [drivePortRef, prepareNavigation, sessionId, stateRef, updateFiles]);
+  }, [drivePortRef, navTargetDisplay, prepareNavigation, sessionId, stateRef, updateFiles]);
 
   const handleNavigateCrumb = useCallback((segment: BreadcrumbItem) => {
     prepareNavigation("back");
@@ -116,9 +132,10 @@ export function useFilesNavigation({
       return beginDirectoryNavigation(prev, {
         parentId: segment.id,
         breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
+        ...navTargetDisplay(segment.id, prev.facet),
       });
     });
-  }, [prepareNavigation, updateFiles]);
+  }, [navTargetDisplay, prepareNavigation, updateFiles]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
@@ -130,10 +147,11 @@ export function useFilesNavigation({
       updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: target.id,
         breadcrumbs: navigateRequest.path,
+        ...navTargetDisplay(target.id, prev.facet),
       }));
     }
     onNavigateConsumed?.();
-  }, [navigateRequest, onNavigateConsumed, prepareNavigation, stateRef, updateFiles]);
+  }, [navTargetDisplay, navigateRequest, onNavigateConsumed, prepareNavigation, stateRef, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
     if (stateRef.current.facet && entry.kind === "folder") {
@@ -149,6 +167,7 @@ export function useFilesNavigation({
         beginDirectoryNavigation(prev, {
           parentId: entry.id,
           breadcrumbs: [...prev.breadcrumbs, { id: entry.id, name: entry.name }],
+          ...navTargetDisplay(entry.id, prev.facet),
         }),
       );
       return;
@@ -158,7 +177,7 @@ export function useFilesNavigation({
       return;
     }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, prepareNavigation, stateRef, updateFiles]);
+  }, [navTargetDisplay, onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, prepareNavigation, stateRef, updateFiles]);
 
   const handleSelectEntry = useCallback((entryId: string, additive: boolean) => {
     updateFiles((prev) => selectFilesEntry(prev, entryId, additive));
@@ -169,8 +188,9 @@ export function useFilesNavigation({
   }, [updateFiles]);
 
   const handleChangeViewMode = useCallback((mode: CollectionViewMode) => {
+    displayModes?.saveView(folderDisplayKey(stateRef.current.parentId, stateRef.current.facet), mode);
     updateFiles((prev) => setFilesViewMode(prev, mode));
-  }, [updateFiles]);
+  }, [displayModes, stateRef, updateFiles]);
 
   useLayoutEffect(() => {
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");

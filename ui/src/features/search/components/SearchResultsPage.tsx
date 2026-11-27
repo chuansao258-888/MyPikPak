@@ -52,6 +52,7 @@ export interface SearchResultsPageProps {
   onDownload?: (entries: DriveEntry[]) => void;
   viewMode?: CollectionViewMode;
   onChannelViewMode?(mode: CollectionViewMode): void;
+  viewGlobalToggle?: { checked: boolean; onToggle: () => void };
   now?: () => Date;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
 }
@@ -71,6 +72,7 @@ export function SearchResultsPage({
   onDownload,
   viewMode = "grid",
   onChannelViewMode,
+  viewGlobalToggle,
   now = systemNow,
   onSessionChanged,
 }: SearchResultsPageProps) {
@@ -256,6 +258,7 @@ export function SearchResultsPage({
       <ContentHeader
         breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
         viewMode={viewMode}
+        viewGlobalToggle={viewGlobalToggle}
         selectedCount={state.selectedIds.length}
         allSelected={false}
         totalLoadedCount={items.length}

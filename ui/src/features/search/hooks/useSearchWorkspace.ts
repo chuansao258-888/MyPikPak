@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SEARCH_DISPLAY_KEY } from "../../files";
+import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
 import type { SearchFilter, SearchIndexStatus, SearchPort } from "../state/types";
 
 export interface SearchWorkspaceQuery {
@@ -13,6 +15,7 @@ interface UseSearchWorkspaceOptions {
   onOpenFolder: (folderId: string | null) => void;
   searchPort?: SearchPort;
   sessionId?: string;
+  displayModes?: DriveDisplayModesController;
 }
 
 export function useSearchWorkspace({
@@ -21,6 +24,7 @@ export function useSearchWorkspace({
   onOpenFolder,
   searchPort,
   sessionId,
+  displayModes,
 }: UseSearchWorkspaceOptions) {
   const activeSessionIdRef = useRef<string | null>(sessionId ?? null);
   activeSessionIdRef.current = sessionId ?? null;
@@ -32,7 +36,17 @@ export function useSearchWorkspace({
   const [searchQuery, setSearchQuery] = useState<SearchWorkspaceQuery | null>(null);
   const [shareCodeDialog, setShareCodeDialog] = useState<{ origin: HTMLElement | null } | null>(null);
   const [externalShare, setExternalShare] = useState<{ code: string; passcode: string | null; token: number } | null>(null);
-  const [searchViewMode, setSearchViewMode] = useState<"grid" | "list">("grid");
+  const [searchViewMode, setSearchViewModeState] = useState<"grid" | "list">(() =>
+    displayModes ? displayModes.resolve(SEARCH_DISPLAY_KEY).viewMode : "grid",
+  );
+  useEffect(() => {
+    if (!displayModes) return;
+    setSearchViewModeState(displayModes.resolve(SEARCH_DISPLAY_KEY).viewMode);
+  }, [displayModes, displayModes?.version]);
+  const setSearchViewMode = useCallback((mode: "grid" | "list") => {
+    setSearchViewModeState(mode);
+    displayModes?.saveView(SEARCH_DISPLAY_KEY, mode);
+  }, [displayModes]);
   const searchQueryToken = useRef(0);
   const searchFieldRef = useRef<HTMLInputElement>(null);
 

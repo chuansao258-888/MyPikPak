@@ -8,6 +8,7 @@ import { SharesPage, type SharePort } from "../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
 import { TrashPage, type TrashPort } from "../features/trash";
 import { UploadAdmissionNotice, type UploadMode, type UploadPort } from "../features/uploads";
+import type { DriveDisplayModesController } from "./hooks/useDriveDisplayModes";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import type { useTransferHub } from "./hooks/useTransferHub";
@@ -52,6 +53,7 @@ export interface WorkspacePagesProps {
   cloud: ReturnType<typeof useCloudFeed>;
   upload: ReturnType<typeof useUploadFlow>;
   filesNav: ReturnType<typeof useFilesNavigationRequest>;
+  displayModes?: DriveDisplayModesController;
   onActivePageChange: (page: AppRoute) => void;
   onDirectoryKeyChange: (key: string, direction: "forward" | "back") => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
@@ -107,6 +109,7 @@ export function WorkspacePages({
   cloud,
   upload,
   filesNav,
+  displayModes,
   onActivePageChange,
   onDirectoryKeyChange,
   onSessionChanged,
@@ -160,6 +163,7 @@ export function WorkspacePages({
             key={sessionId}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
             onOpenFolderOutsideFacet={filesNav.openFolderFromFacet}
+            displayModes={displayModes}
             sessionId={sessionId}
             drivePort={drivePort}
             canList={canListDrive}

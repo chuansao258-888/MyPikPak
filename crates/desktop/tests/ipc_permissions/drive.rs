@@ -210,3 +210,98 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
         }
     }
 }
+
+#[test]
+fn drive_display_commands_enforce_workspace_acl_session_and_validation() {
+    scenario(async {
+        use mypikpak_provider_fake::drive::FakeDrive;
+        let app = drive_app(Some(Arc::new(FakeDrive::default())));
+        let login = window(&app, "login");
+        let workspace = window(&app, "workspace");
+        let viewer = window(&app, "viewer");
+
+        let list_input = json!({"input":{"expectedSessionId":"not-committed"}});
+        let set_input = json!({"input":{
+            "expectedSessionId":"not-committed",
+            "folderKey":"folder:root",
+            "sortField":"name",
+            "sortDirection":"asc"
+        }});
+
+        assert_eq!(
+            invoke(&workspace, "drive_display_list", list_input.clone())
+                .await
+                .unwrap_err()["code"],
+            "session_changed"
+        );
+        assert_eq!(
+            invoke(&workspace, "drive_display_set", set_input.clone())
+                .await
+                .unwrap_err()["code"],
+            "session_changed"
+        );
+
+        for origin in [&login, &viewer] {
+            acl_denied(
+                "drive_display_list",
+                invoke(origin, "drive_display_list", list_input.clone())
+                    .await
+                    .unwrap_err(),
+            );
+            acl_denied(
+                "drive_display_set",
+                invoke(origin, "drive_display_set", set_input.clone())
+                    .await
+                    .unwrap_err(),
+            );
+        }
+
+        let sid = drive_session(&workspace).await;
+        for bad_key in ["", "folder:", "unknown:key"] {
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "drive_display_set",
+                    json!({"input":{
+                        "expectedSessionId": sid,
+                        "folderKey": bad_key,
+                        "sortField": "name"
+                    }})
+                )
+                .await
+                .unwrap_err()["code"],
+                "invalid_input"
+            );
+        }
+
+        let saved = invoke(
+            &workspace,
+            "drive_display_set",
+            json!({"input":{
+                "expectedSessionId": sid,
+                "folderKey": "folder:a",
+                "sortField": "name",
+                "sortDirection": "asc",
+                "pinFoldersTop": false,
+                "viewType": "list"
+            }}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved["folderKey"], "folder:a");
+        assert_eq!(saved["sortField"], "name");
+        assert_eq!(saved["sortDirection"], "asc");
+        assert_eq!(saved["pinFoldersTop"], false);
+        assert_eq!(saved["viewType"], "list");
+
+        let listed = invoke(
+            &workspace,
+            "drive_display_list",
+            json!({"input":{"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(listed["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["entries"][0]["folderKey"], "folder:a");
+    });
+}

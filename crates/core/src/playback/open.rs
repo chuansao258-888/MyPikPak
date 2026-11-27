@@ -116,7 +116,17 @@ impl PlaybackService {
         }
         let _window_guard = self.enter_open_gate(&window).await;
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
-        let film = film::single_item_queue(&metadata);
+        let sort_config = film::resolve_parent_sort(
+            self.display_store.as_deref(),
+            &account,
+            metadata.parent_id.as_ref(),
+        );
+        let (local_seed, film) = film::initial_film_from_local(
+            self.local_film_source.as_deref(),
+            &account,
+            &metadata,
+            sort_config,
+        );
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let resume_from_ms = Self::resume_from_history(
@@ -207,8 +217,16 @@ impl PlaybackService {
         let bg_account = account;
         let bg_entry = metadata;
         tokio::spawn(async move {
-            film::stream_into_record(sibling_source, session, bg_record, bg_account, bg_entry)
-                .await;
+            film::stream_into_record(
+                sibling_source,
+                session,
+                bg_record,
+                bg_account,
+                bg_entry,
+                sort_config,
+                local_seed,
+            )
+            .await;
         });
         Ok(OpenedPlayback {
             resume_from_ms,

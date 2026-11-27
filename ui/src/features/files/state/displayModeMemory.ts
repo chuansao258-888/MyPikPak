@@ -1,0 +1,62 @@
+import type {
+  DriveFacet,
+  DriveQueryOptions,
+  DriveSortDirection,
+  DriveSortField,
+  DriveViewType,
+  FolderDisplayMode,
+} from "./types";
+
+export interface ResolvedDisplayMode {
+  sortField: DriveSortField;
+  sortDirection: DriveSortDirection;
+  foldersFirst: boolean;
+  viewMode: DriveViewType;
+  orderSettingGlobal: boolean;
+  viewSettingGlobal: boolean;
+}
+
+export const GLOBAL_DISPLAY_KEY = "global";
+export const SEARCH_DISPLAY_KEY = "search";
+
+export function folderDisplayKey(parentId: string | null, facet: DriveFacet | null): string {
+  if (facet === "recent") return "facet:recent";
+  if (facet === "starred") return "facet:starred";
+  return parentId && parentId.trim().length > 0 ? `folder:${parentId}` : "folder:root";
+}
+
+export function resolveDisplayMode(
+  map: ReadonlyMap<string, FolderDisplayMode>,
+  folderKey: string,
+): ResolvedDisplayMode {
+  const global = map.get(GLOBAL_DISPLAY_KEY);
+  const folder = map.get(folderKey);
+  const orderSettingGlobal = global?.orderSettingGlobal ?? false;
+  const viewSettingGlobal = global?.viewSettingGlobal ?? false;
+  const sortSource = orderSettingGlobal ? global : folder;
+  const sortField = sortSource?.sortField ?? global?.sortField ?? "modifiedAt";
+  const sortDirection = sortSource?.sortDirection ?? global?.sortDirection ?? "desc";
+  const foldersFirst = sortSource?.pinFoldersTop ?? global?.pinFoldersTop ?? true;
+  const viewSource = viewSettingGlobal ? global : folder;
+  const viewMode = viewSource?.viewType ?? global?.viewType ?? "grid";
+  return {
+    sortField,
+    sortDirection,
+    foldersFirst,
+    viewMode,
+    orderSettingGlobal,
+    viewSettingGlobal,
+  };
+}
+
+export function applyResolvedSortToQuery(
+  query: DriveQueryOptions,
+  resolved: ResolvedDisplayMode,
+): DriveQueryOptions {
+  return {
+    ...query,
+    sortField: resolved.sortField,
+    sortDirection: resolved.sortDirection,
+    foldersFirst: resolved.foldersFirst,
+  };
+}

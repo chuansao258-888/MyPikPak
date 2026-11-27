@@ -98,7 +98,8 @@ fn host() -> HostServices {
         transfer_fs: Arc::new(DisabledFs),
         picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
         upload_picker: Some(upload_picker),
-        search_store: Some(db),
+        search_store: Some(db.clone()),
+        display_store: Some(db),
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),

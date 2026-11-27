@@ -218,9 +218,14 @@ pub(super) fn development_state<R: Runtime>(
     }
     let pref_store = stored
         .as_ref()
-        .map(|(_, _, _, prefs, _)| prefs.clone())
+        .map(|(_, _, _, prefs, _, _)| prefs.clone())
         .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-    let history_store = stored.as_ref().map(|(_, _, _, _, history)| history.clone());
+    let history_store = stored
+        .as_ref()
+        .map(|(_, _, _, _, history, _)| history.clone());
+    let display_store = stored
+        .as_ref()
+        .map(|(_, _, _, _, _, display)| display.clone());
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
@@ -307,8 +312,10 @@ pub(super) fn development_state<R: Runtime>(
         Some(fake_drive.clone()),
         TransferAssembly {
             remote: Some(fake),
-            store: stored.as_ref().map(|(store, _, _, _, _)| store.clone()),
-            ledger: stored.as_ref().map(|(_, ledger, _, _, _)| ledger.clone()),
+            store: stored.as_ref().map(|(store, _, _, _, _, _)| store.clone()),
+            ledger: stored
+                .as_ref()
+                .map(|(_, ledger, _, _, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -327,7 +334,7 @@ pub(super) fn development_state<R: Runtime>(
                     search_scenario,
                     Some(search_clock.clone()),
                 ))),
-                store: stored.map(|(_, _, search, _, _)| search),
+                store: stored.map(|(_, _, search, _, _, _)| search),
                 // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
                 // 装配也不注入 remote，普通搜索始终走本地已激活代。
                 remote: None,
@@ -346,6 +353,7 @@ pub(super) fn development_state<R: Runtime>(
             wallpaper_store: Some(wallpaper_store),
             account_remote: Some(account_remote),
             playback: playback_assembly,
+            display_store,
             thumbnail_remote: Some(fake_drive),
             thumbnail_data_dir: Some(data_dir.to_path_buf()),
         },

@@ -8,6 +8,8 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
     operation.operationId === id && operation.enabled);
   const drivePort: DrivePort = {
     forceSync: (input) => callIpc(() => commands.driveForceSync(input)).then(() => undefined),
+    displayList: (input) => callIpc(() => commands.driveDisplayList(input)),
+    displaySet: (input) => callIpc(() => commands.driveDisplaySet(input)),
     listDirectory: (input) => callIpc(() => commands.driveList(input)),
     getEntry: enabled("drive.item.get") ? (input) => callIpc(() => commands.driveGet(input)) : undefined,
     createFolder: enabled("drive.folder.create")

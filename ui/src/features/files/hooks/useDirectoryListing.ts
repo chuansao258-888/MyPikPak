@@ -6,8 +6,11 @@ import {
   beginRetryInitial,
   changeDriveQuery,
   createInitialFilesState,
+  setFilesViewMode,
   settleFilesRequest,
 } from "../state/reducer";
+import { folderDisplayKey } from "../state/displayModeMemory";
+import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
 import type {
   DriveFacet,
   DrivePort,
@@ -29,6 +32,7 @@ interface UseDirectoryListingOptions {
   tailRef: MutableRefObject<HTMLDivElement | null>;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDirectoryKeyChange?: (transitionKey: string) => void;
+  displayModes?: DriveDisplayModesController;
 }
 
 export function useDirectoryListing({
@@ -42,12 +46,17 @@ export function useDirectoryListing({
   tailRef,
   onSessionChanged,
   onDirectoryKeyChange,
+  displayModes,
 }: UseDirectoryListingOptions) {
   const [viewState, setViewState] = useState<{
     files: FilesState;
     sessionChangedError: { error: DrivePortError; epoch: number } | null;
   }>(() => ({
-    files: createInitialFilesState(sessionId, facet),
+    files: createInitialFilesState(
+      sessionId,
+      facet,
+      displayModes ? displayModes.resolve(folderDisplayKey(null, facet)) : undefined,
+    ),
     sessionChangedError: null,
   }));
   const state = viewState.files;
@@ -101,12 +110,30 @@ export function useDirectoryListing({
       if (prev.parentId === null) {
         return prev;
       }
+      const resolved = displayModes?.resolve(folderDisplayKey(null, prev.facet));
       return beginDirectoryNavigation(prev, {
         parentId: null,
         breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+        query: resolved ? { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst } : undefined,
+        viewMode: resolved?.viewMode,
       });
     });
-  }, [rootResetSignal, updateFiles]);
+  }, [displayModes, rootResetSignal, updateFiles]);
+
+  useEffect(() => {
+    if (!displayModes) return;
+    const key = folderDisplayKey(stateRef.current.parentId, stateRef.current.facet);
+    const resolved = displayModes.resolve(key);
+    updateFiles((prev) => {
+      let next = changeDriveQuery(prev, {
+        sortField: resolved.sortField,
+        sortDirection: resolved.sortDirection,
+        foldersFirst: resolved.foldersFirst,
+      });
+      next = setFilesViewMode(next, resolved.viewMode);
+      return next;
+    });
+  }, [displayModes, displayModes?.version, updateFiles]);
 
   useEffect(() => {
     if (lastContentRevisionRef.current === contentRevision) {
@@ -123,6 +150,7 @@ export function useDirectoryListing({
     lastFacetPropRef,
     lastSessionPropRef,
     setViewState,
+    displayModes,
   });
 
   // Execute the active inFlight request exactly once per scope key
@@ -185,8 +213,21 @@ export function useDirectoryListing({
   }, [state.inFlight, canList, sessionId]);
 
   const changeQuery = useCallback(
-    (query: Partial<DriveQueryOptions>) => updateFiles((prev) => changeDriveQuery(prev, query)),
-    [updateFiles],
+    (query: Partial<DriveQueryOptions>) => {
+      if (
+        displayModes
+        && (query.sortField !== undefined || query.sortDirection !== undefined || query.foldersFirst !== undefined)
+      ) {
+        const current = stateRef.current;
+        displayModes.saveSort(folderDisplayKey(current.parentId, current.facet), {
+          sortField: query.sortField ?? current.query.sortField,
+          sortDirection: query.sortDirection ?? current.query.sortDirection,
+          foldersFirst: query.foldersFirst ?? current.query.foldersFirst,
+        });
+      }
+      updateFiles((prev) => changeDriveQuery(prev, query));
+    },
+    [displayModes, updateFiles],
   );
 
   const handleRetryInitial = useCallback(() => {

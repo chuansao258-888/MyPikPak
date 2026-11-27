@@ -13,12 +13,22 @@ const SORTS: [DriveSortField, DriveSortDirection, string][] = [
   ["sizeBytes", "asc", "大小（从小到大）"],
 ];
 
-export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
+export function DriveSort({
+  compact,
+  query,
+  onChange,
+  onCreate,
+  onUpload,
+  orderSettingGlobal = false,
+  onToggleOrderGlobal,
+}: {
   compact: boolean;
   onCreate?: (origin: HTMLElement | null) => void;
   onUpload?: (mode: "files" | "folder") => void;
   query: DriveQueryOptions;
   onChange: (query: Partial<DriveQueryOptions>) => void;
+  orderSettingGlobal?: boolean;
+  onToggleOrderGlobal?: () => void;
 }) {
   const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; level: "more" | "sort" | "upload" } | null>(null);
   const anchorBox = menu?.anchor.getBoundingClientRect();
@@ -82,6 +92,12 @@ export function DriveSort({ compact, query, onChange, onCreate, onUpload }: {
             onClick={() => { close(true); onChange({ foldersFirst: !query.foldersFirst }); }}>
             文件夹优先<span className="mp-toggle" aria-hidden="true" />
           </button>
+          {onToggleOrderGlobal ? (
+            <button className="mp-folders-first" type="button" role="menuitemcheckbox" aria-checked={orderSettingGlobal}
+              onClick={() => { close(true); onToggleOrderGlobal(); }}>
+              应用到所有文件夹<span className="mp-toggle" aria-hidden="true" />
+            </button>
+          ) : null}
         </>}
       </DriveMenu>
     ) : null}

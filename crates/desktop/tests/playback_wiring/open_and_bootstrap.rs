@@ -190,7 +190,11 @@ fn control_select_round_trip() {
         .await
         .unwrap();
         assert_eq!(selected["generation"], 2);
-        assert_eq!(selected["film"]["index"], 1);
+        let selected_idx = selected["film"]["index"].as_u64().unwrap() as usize;
+        assert_eq!(
+            selected["film"]["items"][selected_idx]["entryId"],
+            "demo-video-2"
+        );
         assert_eq!(fake_pb.counts().release, 1);
 
         let err = invoke(
@@ -223,6 +227,13 @@ fn stale_key_is_stale_session_and_side_effect_free() {
         let win_id = opened["windowId"].as_str().unwrap();
         let viewer = window(&app, win_id);
 
+        let step_action = if opened["film"]["index"].as_u64().unwrap_or(0) + 1
+            < opened["film"]["total"].as_u64().unwrap_or(1)
+        {
+            "step_next"
+        } else {
+            "step_prev"
+        };
         let stepped = invoke(
             &viewer,
             "playback_control",
@@ -231,7 +242,7 @@ fn stale_key_is_stale_session_and_side_effect_free() {
                     "playbackId": opened["playbackId"],
                     "windowId": win_id,
                     "generation": 1,
-                    "action": { "kind": "step_next" },
+                    "action": { "kind": step_action },
                     "expectedSessionId": session_id
                 }
             }),

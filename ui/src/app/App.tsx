@@ -23,6 +23,7 @@ import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
 import { useCloseGuard } from "./hooks/useCloseGuard";
 import { usePreferences } from "./hooks/usePreferences";
+import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
 import type { WindowClosePort } from "../domain/windowClose";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
@@ -103,6 +104,7 @@ export function App({
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
   const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
+  const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort,
@@ -294,6 +296,7 @@ export function App({
         onDownload={transfers.handleDownload}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
+        displayModes={displayModes}
         renderExternalShare={({ code, token, onBack }) => (
           <ExternalSharePage
             key={`${session.sessionId}:external:${token}`}
@@ -344,6 +347,7 @@ export function App({
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
+          displayModes={displayModes}
           tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage} onDirectoryKeyChange={(key, direction) => {
             setTransitionDirection(direction);

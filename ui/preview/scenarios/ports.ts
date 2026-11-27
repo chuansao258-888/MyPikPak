@@ -334,6 +334,52 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     async cancelThumbnails() {
       // No-op in preview mode.
     },
+    async displayList(input) {
+      const account = accountFor(input.expectedSessionId);
+      const storageKey = `mp_preview_display_modes_${options.scenario}_${account}`;
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (!raw) return { entries: [] };
+        const parsed = JSON.parse(raw);
+        return { entries: Array.isArray(parsed) ? parsed : [] };
+      } catch {
+        return { entries: [] };
+      }
+    },
+    async displaySet(input) {
+      const account = accountFor(input.expectedSessionId);
+      const storageKey = `mp_preview_display_modes_${options.scenario}_${account}`;
+      let entries: import("../../src/features/files").FolderDisplayMode[] = [];
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) entries = parsed;
+        }
+      } catch {
+        entries = [];
+      }
+      const isGlobal = input.folderKey === "global";
+      const prev = entries.find((e) => e.folderKey === input.folderKey);
+      const merged: import("../../src/features/files").FolderDisplayMode = {
+        folderKey: input.folderKey,
+        sortField: input.sortField ?? prev?.sortField ?? null,
+        sortDirection: input.sortDirection ?? prev?.sortDirection ?? null,
+        pinFoldersTop: input.pinFoldersTop ?? prev?.pinFoldersTop ?? null,
+        viewType: input.viewType ?? prev?.viewType ?? null,
+        orderSettingGlobal: isGlobal ? (input.orderSettingGlobal ?? prev?.orderSettingGlobal ?? false) : false,
+        viewSettingGlobal: isGlobal ? (input.viewSettingGlobal ?? prev?.viewSettingGlobal ?? false) : false,
+        updatedAtMs: Date.now(),
+      };
+      const next = entries.filter((e) => e.folderKey !== input.folderKey);
+      next.push(merged);
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors in preview mode.
+      }
+      return merged;
+    },
   };
   if (options.scenario === "m7a" || options.scenario === "m7b") {
     // M7a only: facet nav must stay hidden in every other golden scenario.

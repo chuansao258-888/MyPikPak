@@ -6,6 +6,13 @@ export { canOpenMediaEntry } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export { useThumbnails } from "./hooks/useThumbnails";
 export {
+  folderDisplayKey,
+  GLOBAL_DISPLAY_KEY,
+  resolveDisplayMode,
+  SEARCH_DISPLAY_KEY,
+  type ResolvedDisplayMode,
+} from "./state/displayModeMemory";
+export {
   applyFilesFinalNames,
   beginDirectoryNavigation,
   beginLoadMore,
@@ -31,6 +38,7 @@ export type {
   DriveBatchResult,
   DriveCategory,
   DriveCreateFolderInput,
+  DriveDisplaySetInput,
   DriveEntry,
   DriveEntryDetail,
   DriveGetInput,
@@ -43,9 +51,11 @@ export type {
   DriveReconcileInput,
   DriveRenameInput,
   DriveSetStarredInput,
+  DriveViewType,
   FilesLoadStatus,
   FilesState,
   FolderCreateOutcome,
+  FolderDisplayMode,
   PaginationStatus,
   ReconcileResult,
   RenameOutcome,

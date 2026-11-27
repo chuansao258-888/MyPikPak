@@ -3,7 +3,7 @@ use std::{future::Future, pin::Pin};
 use mypikpak_domain::{
     drive::{
         BatchItemResult, DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
-        FolderCreateOutcome, RenameOutcome,
+        FolderCreateOutcome, FolderDisplayMode, FolderDisplayModeUpdate, RenameOutcome,
     },
     error::DomainError,
     session::AccountScope,
@@ -109,4 +109,19 @@ pub trait DriveRemote: Send + Sync {
     ) -> DriveFuture<'a, Vec<BatchItemResult>> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
+}
+
+pub trait FolderDisplayStore: Send + Sync {
+    fn list(&self, account: &str) -> Result<Vec<FolderDisplayMode>, DomainError>;
+    fn get(
+        &self,
+        account: &str,
+        folder_key: &str,
+    ) -> Result<Option<FolderDisplayMode>, DomainError>;
+    fn set(
+        &self,
+        account: &str,
+        update: &FolderDisplayModeUpdate,
+    ) -> Result<FolderDisplayMode, DomainError>;
+    fn clear_account(&self, account: &str) -> Result<(), DomainError>;
 }

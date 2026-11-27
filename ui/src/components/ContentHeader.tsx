@@ -39,6 +39,7 @@ export interface ContentHeaderProps {
   meta?: ReactNode;
   sortControl?: ReactNode;
   viewMode: CollectionViewMode;
+  viewGlobalToggle?: { checked: boolean; onToggle: () => void };
   selectedCount: number;
   allSelected: boolean;
   totalLoadedCount: number;
@@ -55,6 +56,7 @@ export function ContentHeader({
   meta,
   sortControl,
   viewMode,
+  viewGlobalToggle,
   selectedCount,
   allSelected,
   totalLoadedCount,
@@ -202,6 +204,20 @@ export function ContentHeader({
               <Icon name="list" size={20} />
             </button>
           </div>
+          {viewGlobalToggle ? (
+            <button
+              type="button"
+              className="mp-view-global-btn mp-press"
+              role="switch"
+              aria-checked={viewGlobalToggle.checked}
+              aria-label="应用到所有文件夹"
+              title="应用到所有文件夹"
+              onClick={viewGlobalToggle.onToggle}
+            >
+              <span>应用到所有文件夹</span>
+              <span className="mp-toggle" aria-hidden="true" />
+            </button>
+          ) : null}
       </>}
       rightSlot={selectedCount > 0 && totalLoadedCount > 0 ? (
           <div className="mp-selection-header">

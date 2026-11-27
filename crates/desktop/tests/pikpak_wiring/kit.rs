@@ -337,6 +337,7 @@ pub fn build_real_state(
         picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
         upload_picker: Some(upload_picker),
         search_store: Some(db.clone()),
+        display_store: Some(db.clone()),
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),

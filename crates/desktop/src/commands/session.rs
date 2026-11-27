@@ -80,7 +80,15 @@ pub async fn session_logout<R: Runtime>(
     input: SessionLogoutInput,
 ) -> Result<(), IpcError> {
     access::session_window(window.label(), false)?;
-    state.session.logout(input.into()).await?;
+    let logout_input: mypikpak_core::session::LogoutInput = input.into();
+    let logout_account = logout_input
+        .expected_session_id
+        .as_deref()
+        .and_then(|sid| state.session.committed_account(sid).ok());
+    state.session.logout(logout_input).await?;
+    if let Some(account) = logout_account {
+        let _ = state.display_store.clear_account(&account);
+    }
     // Server-side revoke (AUTH-05) is the real provider's concern; never
     // delays the local logout result.
     if let Some(revoke) = state.take_post_logout() {

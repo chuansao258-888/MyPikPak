@@ -13,7 +13,10 @@ use mypikpak_core::{
         CloudService,
         ports::{ArchiveRemote, CloudRemote},
     },
-    drive::{DriveRemote, DriveService, ThumbnailContentRemote},
+    drive::{
+        DriveRemote, DriveService, FolderDisplayStore, InMemoryFolderDisplayStore,
+        ThumbnailContentRemote,
+    },
     playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION},
     search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
@@ -63,6 +66,7 @@ pub(super) struct ServiceAssemblies {
     pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub(super) account_remote: Option<Arc<dyn AccountRemote>>,
     pub(super) playback: super::playback::PlaybackAssembly,
+    pub(super) display_store: Option<Arc<dyn FolderDisplayStore>>,
     pub(super) thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>,
     pub(super) thumbnail_data_dir: Option<PathBuf>,
 }
@@ -306,6 +310,7 @@ impl AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
+                display_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },
@@ -357,9 +362,12 @@ impl AppState {
             wallpaper_store,
             account_remote,
             mut playback,
+            display_store,
             thumbnail_remote,
             thumbnail_data_dir,
         } = services;
+        let display_store: Arc<dyn FolderDisplayStore> =
+            display_store.unwrap_or_else(|| Arc::new(InMemoryFolderDisplayStore::default()));
         let viewer_windows =
             super::playback::default_viewer_windows(playback.viewer_windows.take());
         let mut wired = Vec::new();
@@ -462,6 +470,7 @@ impl AppState {
             store,
         ));
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
+        let search_store_for_playback = search.store.clone();
         let search_service = Arc::new(SearchService::new(
             capability.clone(),
             session.clone(),
@@ -528,6 +537,8 @@ impl AppState {
                 token_source,
                 viewer_windows.clone(),
                 playback,
+                Some(display_store.clone()),
+                search_store_for_playback,
             );
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
@@ -562,6 +573,7 @@ impl AppState {
         );
         Ok(Self {
             drive: drive_service,
+            display_store,
             search: search_service,
             trash: trash_service,
             share: share_service,

@@ -120,7 +120,16 @@ function reconcileEntries(existing: readonly DriveEntry[], incoming: readonly Dr
   });
 }
 
-export function createInitialFilesState(sessionId: string, facet: DriveFacet | null = null): FilesState {
+export function createInitialFilesState(
+  sessionId: string,
+  facet: DriveFacet | null = null,
+  displayMode?: { query?: Partial<DriveQueryOptions>; viewMode?: CollectionViewMode },
+): FilesState {
+  const initialQuery: DriveQueryOptions = {
+    ...DEFAULT_QUERY,
+    ...displayMode?.query,
+    filterCategory: "all",
+  };
   const scope: RequestScope = {
     sessionId,
     parentId: null,
@@ -128,15 +137,15 @@ export function createInitialFilesState(sessionId: string, facet: DriveFacet | n
     epoch: 1,
     cursor: undefined,
     kind: "initial",
-    query: DEFAULT_QUERY,
+    query: initialQuery,
   };
   return {
     sessionId,
     parentId: null,
     facet,
     breadcrumbs: facet ? [{ id: null, name: facetTitle(facet) }] : [{ id: null, name: zhCN.files.rootAncestor }],
-    viewMode: "grid",
-    query: DEFAULT_QUERY,
+    viewMode: displayMode?.viewMode ?? "grid",
+    query: initialQuery,
     collectionEpoch: 1,
     items: [],
     selectedIds: [],
@@ -168,12 +177,20 @@ export function isMatchingRequestScope(state: FilesState, scope: RequestScope): 
 
 export function beginDirectoryNavigation(
   state: FilesState,
-  target: { parentId: string | null; breadcrumbs: BreadcrumbItem[] },
+  target: {
+    parentId: string | null;
+    breadcrumbs: BreadcrumbItem[];
+    query?: Partial<DriveQueryOptions>;
+    viewMode?: CollectionViewMode;
+  },
 ): FilesState {
+  const { parentId, breadcrumbs, query, viewMode } = target;
   return beginRetryInitial({
     ...state,
-    ...target,
-    query: { ...state.query, filterCategory: "all" },
+    parentId,
+    breadcrumbs,
+    viewMode: viewMode ?? state.viewMode,
+    query: { ...state.query, ...query, filterCategory: "all" },
   });
 }
 

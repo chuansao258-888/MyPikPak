@@ -6,6 +6,29 @@ export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, DriveP
 export type DriveFilter = "all" | "folder" | "file" | "video";
 export type DriveSortField = "name" | "modifiedAt" | "sizeBytes";
 export type DriveSortDirection = "asc" | "desc";
+export type DriveViewType = "grid" | "list";
+
+export interface FolderDisplayMode {
+  folderKey: string;
+  sortField: DriveSortField | null;
+  sortDirection: DriveSortDirection | null;
+  pinFoldersTop: boolean | null;
+  viewType: DriveViewType | null;
+  orderSettingGlobal: boolean;
+  viewSettingGlobal: boolean;
+  updatedAtMs: number;
+}
+
+export interface DriveDisplaySetInput {
+  expectedSessionId: string;
+  folderKey: string;
+  sortField?: DriveSortField | null;
+  sortDirection?: DriveSortDirection | null;
+  pinFoldersTop?: boolean | null;
+  viewType?: DriveViewType | null;
+  orderSettingGlobal?: boolean | null;
+  viewSettingGlobal?: boolean | null;
+}
 
 export interface DriveQueryOptions {
   filterCategory: DriveFilter;
@@ -118,6 +141,8 @@ export interface DriveReconcileInput {
 
 export interface DrivePort {
   forceSync?(input: { expectedSessionId: string }): Promise<void>;
+  displayList?(input: { expectedSessionId: string }): Promise<{ entries: FolderDisplayMode[] }>;
+  displaySet?(input: DriveDisplaySetInput): Promise<FolderDisplayMode>;
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;

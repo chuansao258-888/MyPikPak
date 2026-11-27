@@ -31,7 +31,9 @@ pub enum FilterCategory {
     File,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
 #[serde(rename_all = "camelCase")]
 pub enum SortField {
     Name,
@@ -40,12 +42,85 @@ pub enum SortField {
     SizeBytes,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
 #[serde(rename_all = "camelCase")]
 pub enum SortDirection {
     Asc,
     #[default]
     Desc,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewType {
+    #[default]
+    Grid,
+    List,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderDisplayMode {
+    pub folder_key: String,
+    pub sort_field: Option<SortField>,
+    pub sort_direction: Option<SortDirection>,
+    pub pin_folders_top: Option<bool>,
+    pub view_type: Option<ViewType>,
+    pub order_setting_global: bool,
+    pub view_setting_global: bool,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderDisplayModeUpdate {
+    pub folder_key: String,
+    pub sort_field: Option<SortField>,
+    pub sort_direction: Option<SortDirection>,
+    pub pin_folders_top: Option<bool>,
+    pub view_type: Option<ViewType>,
+    pub order_setting_global: Option<bool>,
+    pub view_setting_global: Option<bool>,
+    pub updated_at_ms: i64,
+}
+
+pub fn is_valid_folder_display_key(key: &str) -> bool {
+    match key {
+        "global" | "search" | "folder:root" | "facet:recent" | "facet:starred" => true,
+        _ => key
+            .strip_prefix("folder:")
+            .is_some_and(|id| !id.trim().is_empty() && id != "root" && !id.contains('\0')),
+    }
+}
+
+pub fn folder_display_key(parent_id: Option<&EntryId>) -> String {
+    match parent_id {
+        Some(id) if !id.0.trim().is_empty() => format!("folder:{}", id.0),
+        _ => "folder:root".to_owned(),
+    }
+}
+
+pub fn resolve_folder_sort(
+    global: Option<&FolderDisplayMode>,
+    folder: Option<&FolderDisplayMode>,
+) -> (SortField, SortDirection, bool) {
+    let order_global = global.is_some_and(|g| g.order_setting_global);
+    let target = if order_global { None } else { folder };
+    let sort_field = target
+        .and_then(|f| f.sort_field)
+        .or_else(|| global.and_then(|g| g.sort_field))
+        .unwrap_or(SortField::ModifiedAt);
+    let sort_direction = target
+        .and_then(|f| f.sort_direction)
+        .or_else(|| global.and_then(|g| g.sort_direction))
+        .unwrap_or(SortDirection::Desc);
+    let pin_folders_top = target
+        .and_then(|f| f.pin_folders_top)
+        .or_else(|| global.and_then(|g| g.pin_folders_top))
+        .unwrap_or(true);
+    (sort_field, sort_direction, pin_folders_top)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

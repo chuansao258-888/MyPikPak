@@ -175,6 +175,8 @@ impl DirectoryGrantPort for DesktopDirectoryGrantPort {
 pub struct DesktopSearchCachePort {
     search: Arc<SearchService>,
     thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>,
+    display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
+    session: Option<Arc<SessionService>>,
 }
 
 impl DesktopSearchCachePort {
@@ -182,7 +184,22 @@ impl DesktopSearchCachePort {
         search: Arc<SearchService>,
         thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>,
     ) -> Self {
-        Self { search, thumbnails }
+        Self {
+            search,
+            thumbnails,
+            display_store: None,
+            session: None,
+        }
+    }
+
+    pub fn with_display_store(
+        mut self,
+        session: Arc<SessionService>,
+        display_store: Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+    ) -> Self {
+        self.session = Some(session);
+        self.display_store = Some(display_store);
+        self
     }
 }
 
@@ -190,6 +207,11 @@ impl SearchCachePort for DesktopSearchCachePort {
     fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
         Box::pin(async move {
             let search_remaining = self.search.clear_account(expected_session_id)?;
+            if let (Some(session), Some(display_store)) = (&self.session, &self.display_store)
+                && let Ok(account) = session.committed_account(expected_session_id)
+            {
+                display_store.clear_account(&account)?;
+            }
             let _ = self
                 .thumbnails
                 .clear_account_for_session(expected_session_id)?;
@@ -442,6 +464,7 @@ impl super::state::AppState {
                 wallpaper_store,
                 account_remote,
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
+                display_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },

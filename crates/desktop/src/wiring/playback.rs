@@ -246,6 +246,8 @@ pub fn build_playback_services(
     token_source: TokenSource,
     viewer_windows: Arc<dyn ViewerWindows>,
     assembly: PlaybackAssembly,
+    display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
+    local_index: Option<Arc<dyn mypikpak_core::search::ports::SearchIndexStore>>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
@@ -324,6 +326,12 @@ pub fn build_playback_services(
     if let Some(external_launcher) = assembly.external_launcher {
         service = service.with_external_launcher(external_launcher);
     }
+    if let Some(display_store) = display_store {
+        service = service.with_display_store(display_store);
+    }
+    if let Some(local_index) = local_index {
+        service = service.with_local_film_source(Arc::new(SearchIndexLocalFilmSource(local_index)));
+    }
     let service = Arc::new(service);
     if let Some(rx) = mpv_rx
         && let Ok(handle) = tokio::runtime::Handle::try_current()
@@ -337,6 +345,60 @@ pub fn default_viewer_windows(
     viewer_windows: Option<Arc<dyn ViewerWindows>>,
 ) -> Arc<dyn ViewerWindows> {
     viewer_windows.unwrap_or_else(|| Arc::new(DisabledViewerWindows))
+}
+
+struct SearchIndexLocalFilmSource(Arc<dyn mypikpak_core::search::ports::SearchIndexStore>);
+
+impl mypikpak_core::playback::ports::LocalFilmSource for SearchIndexLocalFilmSource {
+    fn folder_film(
+        &self,
+        account: &str,
+        parent_id: Option<&mypikpak_domain::drive::EntryId>,
+        category: mypikpak_domain::playback::MediaCategory,
+    ) -> Option<mypikpak_core::playback::ports::LocalFolderFilm> {
+        use mypikpak_domain::drive::{EntryCategory, EntryId, EntryKind};
+        use mypikpak_domain::playback::MediaCategory;
+        let parent = parent_id.map(|id| id.0.as_str());
+        let coverage = self.0.folder_coverage(account, parent).ok()?;
+        let rows = self.0.children(account, parent).ok()?;
+        if !coverage.complete && rows.is_empty() {
+            return None;
+        }
+        let items = rows
+            .into_iter()
+            .filter(|row| row.entry_kind == EntryKind::File)
+            .filter(|row| match category {
+                MediaCategory::Video => row.category == EntryCategory::Video,
+                MediaCategory::Image => row.category == EntryCategory::Image,
+                MediaCategory::Audio => row.category == EntryCategory::Audio,
+                MediaCategory::Text => {
+                    matches!(row.category, EntryCategory::Doc | EntryCategory::Other)
+                        && row.display_name.rsplit_once('.').is_some_and(|(_, ext)| {
+                            [
+                                "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini",
+                                "srt", "ass", "vtt", "nfo", "js", "ts", "py", "rs", "go", "java",
+                                "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
+                            ]
+                            .contains(&ext.to_ascii_lowercase().as_str())
+                        })
+                }
+            })
+            .map(|row| MediaEntryRef {
+                entry_id: EntryId(row.entry_id),
+                entry_name: row.display_name,
+                category,
+                parent_id: row.parent_id.map(EntryId),
+                size_bytes: row.size_bytes,
+                modified_at: row
+                    .modified_at_ms
+                    .map(mypikpak_domain::time::format_rfc3339_utc_ms),
+            })
+            .collect();
+        Some(mypikpak_core::playback::ports::LocalFolderFilm {
+            complete: coverage.complete,
+            items,
+        })
+    }
 }
 
 impl super::state::AppState {
@@ -394,6 +456,7 @@ impl super::state::AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback,
+                display_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },
@@ -438,6 +501,7 @@ impl super::state::AppState {
                 wallpaper_store: None,
                 account_remote: None,
                 playback,
+                display_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },
