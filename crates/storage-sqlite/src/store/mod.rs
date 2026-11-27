@@ -2,10 +2,10 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use rusqlite::{Connection, OpenFlags};
@@ -28,10 +28,12 @@ pub use preferences::read_boot_render_flags;
 
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 const READ_POOL_SIZE: usize = 3;
+const WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
+const IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
 struct ReadPool {
-    slots: Vec<Mutex<Connection>>,
+    slots: Vec<Mutex<Option<Connection>>>,
     next: AtomicUsize,
 }
 
@@ -52,7 +54,7 @@ impl ReadPool {
                 .map_err(|_| StorageError::Failed)?;
             conn.pragma_update(None, "query_only", "ON")
                 .map_err(|_| StorageError::Failed)?;
-            slots.push(Mutex::new(conn));
+            slots.push(Mutex::new(Some(conn)));
         }
         Ok(Self {
             slots,
@@ -60,7 +62,7 @@ impl ReadPool {
         })
     }
 
-    fn acquire(&self) -> Option<std::sync::MutexGuard<'_, Connection>> {
+    fn acquire(&self) -> Option<std::sync::MutexGuard<'_, Option<Connection>>> {
         if self.slots.is_empty() {
             return None;
         }
@@ -72,6 +74,12 @@ impl ReadPool {
             }
         }
         Some(self.slots[start % self.slots.len()].lock().unwrap())
+    }
+
+    fn close(&self) {
+        for slot in &self.slots {
+            slot.lock().unwrap().take();
+        }
     }
 }
 
@@ -100,10 +108,13 @@ impl PurgeSignal {
 /// Single-writer SQLite store with a read-only WAL connection pool for UI reads
 /// and a background chunked-purge worker for retired search generations.
 pub struct SqliteTransferStore {
-    sender: Mutex<mpsc::Sender<Job>>,
+    sender: Mutex<Option<mpsc::Sender<Job>>>,
     read_pool: ReadPool,
     purge_signal: Arc<PurgeSignal>,
     purge_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    writer_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    idle_checkpoint_ms: Arc<AtomicU64>,
+    idle_checkpoint_attempts: Arc<AtomicU64>,
 }
 
 impl Drop for SqliteTransferStore {
@@ -111,6 +122,11 @@ impl Drop for SqliteTransferStore {
         self.purge_signal.shutdown.store(true, Ordering::Release);
         self.purge_signal.cv.notify_all();
         if let Some(handle) = self.purge_thread.lock().unwrap().take() {
+            let _ = handle.join();
+        }
+        self.read_pool.close();
+        self.sender.lock().unwrap().take();
+        if let Some(handle) = self.writer_thread.lock().unwrap().take() {
             let _ = handle.join();
         }
     }
@@ -127,7 +143,11 @@ impl SqliteTransferStore {
         let (job_tx, job_rx) = mpsc::channel::<Job>();
         let (init_tx, init_rx) = mpsc::channel::<Result<(), StorageError>>();
         let writer_path: PathBuf = path.to_path_buf();
-        std::thread::Builder::new()
+        let idle_checkpoint_ms = Arc::new(AtomicU64::new(IDLE_CHECKPOINT_DELAY_MS));
+        let idle_checkpoint_ms_bg = Arc::clone(&idle_checkpoint_ms);
+        let idle_checkpoint_attempts = Arc::new(AtomicU64::new(0));
+        let idle_checkpoint_attempts_bg = Arc::clone(&idle_checkpoint_attempts);
+        let writer_handle = std::thread::Builder::new()
             .name("transfer-store".into())
             .spawn(move || {
                 let initialized = Self::initialize(&writer_path);
@@ -141,8 +161,42 @@ impl SqliteTransferStore {
                         return;
                     }
                 };
-                while let Ok(job) = job_rx.recv() {
-                    job(&mut conn);
+                let mut dirty = false;
+                let mut last_write = Instant::now();
+                loop {
+                    let idle_delay =
+                        Duration::from_millis(idle_checkpoint_ms_bg.load(Ordering::Relaxed).max(1));
+                    let timeout = if dirty {
+                        idle_delay.saturating_sub(last_write.elapsed())
+                    } else {
+                        idle_delay
+                    };
+                    match job_rx.recv_timeout(timeout) {
+                        Ok(job) => {
+                            let before = conn.total_changes();
+                            job(&mut conn);
+                            if conn.total_changes() != before {
+                                dirty = true;
+                                last_write = Instant::now();
+                            }
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            if dirty && last_write.elapsed() >= idle_delay {
+                                idle_checkpoint_attempts_bg.fetch_add(1, Ordering::Relaxed);
+                                match Self::wal_checkpoint_truncate(&conn) {
+                                    Ok((0, _, _)) => dirty = false,
+                                    // Busy (a reader still holds a snapshot) or failed:
+                                    // wait a full idle period before retrying instead of
+                                    // spinning on a zero timeout.
+                                    _ => last_write = Instant::now(),
+                                }
+                            }
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            let _ = Self::wal_checkpoint_truncate(&conn);
+                            break;
+                        }
+                    }
                 }
             })
             .map_err(|_| StorageError::Failed)?;
@@ -158,10 +212,13 @@ impl SqliteTransferStore {
             .map_err(|_| StorageError::Failed)?;
 
         let store = Self {
-            sender: Mutex::new(job_tx),
+            sender: Mutex::new(Some(job_tx)),
             read_pool,
             purge_signal,
             purge_thread: Mutex::new(Some(purge_handle)),
+            writer_thread: Mutex::new(Some(writer_handle)),
+            idle_checkpoint_ms,
+            idle_checkpoint_attempts,
         };
         // Resume any retiring/failed-entry cleanup left over from a prior run.
         store.notify_purge();
@@ -219,12 +276,32 @@ impl SqliteTransferStore {
         // the last commit on sudden power loss (PERF-F02).
         conn.pragma_update(None, "synchronous", "NORMAL")
             .map_err(|_| StorageError::Failed)?;
+        conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT_BYTES)
+            .map_err(|_| StorageError::Failed)?;
         conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed)?;
         migrations::apply(&mut conn, migrations::MIGRATIONS)?;
         Self::recover_search_generations(&mut conn, now_ms() as i64)
             .map_err(|_| StorageError::Failed)?;
         Ok(conn)
+    }
+
+    pub(in crate::store) fn wal_checkpoint_passive(
+        conn: &Connection,
+    ) -> Result<(i64, i64, i64), StorageError> {
+        conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|_| StorageError::Failed)
+    }
+
+    pub(in crate::store) fn wal_checkpoint_truncate(
+        conn: &Connection,
+    ) -> Result<(i64, i64, i64), StorageError> {
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|_| StorageError::Failed)
     }
 
     fn call<T>(
@@ -235,13 +312,16 @@ impl SqliteTransferStore {
         T: Send + 'static,
     {
         let (reply_tx, reply_rx) = mpsc::channel();
-        self.sender
-            .lock()
-            .unwrap()
+        let guard = self.sender.lock().unwrap();
+        let Some(sender) = guard.as_ref() else {
+            return Err(StorageError::Failed);
+        };
+        sender
             .send(Box::new(move |conn| {
                 let _ = reply_tx.send(job(conn));
             }))
             .map_err(|_| StorageError::Failed)?;
+        drop(guard);
         reply_rx.recv().map_err(|_| StorageError::Failed)?
     }
 
@@ -252,10 +332,30 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
-        if let Some(guard) = self.read_pool.acquire() {
-            return job(&guard);
+        if let Some(guard) = self.read_pool.acquire()
+            && let Some(conn) = guard.as_ref()
+        {
+            return job(conn);
         }
         self.call(move |conn| job(conn))
+    }
+
+    #[doc(hidden)]
+    pub fn set_idle_checkpoint_delay_for_test(&self, delay: Duration) {
+        self.idle_checkpoint_ms
+            .store(delay.as_millis().max(1) as u64, Ordering::Relaxed);
+        // Wake the writer loop so it picks up the new timeout immediately.
+        let _ = self.call(|_| Ok(()));
+    }
+
+    #[doc(hidden)]
+    pub fn checkpoint_truncate_for_test(&self) -> Result<(i64, i64, i64), StorageError> {
+        self.call(|conn| Self::wal_checkpoint_truncate(conn))
+    }
+
+    #[doc(hidden)]
+    pub fn idle_checkpoint_attempts_for_test(&self) -> u64 {
+        self.idle_checkpoint_attempts.load(Ordering::Relaxed)
     }
 
     #[doc(hidden)]

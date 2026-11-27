@@ -270,3 +270,178 @@ fn folder_preview_query_is_batched_and_bounded_to_three_media_rows_per_parent() 
         3
     );
 }
+
+#[test]
+fn wal_exceeds_64mib_then_idle_checkpoint_shrinks_and_preserves_data() {
+    const WAL_LIMIT: u64 = 64 * 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mypikpak.sqlite3");
+    let wal_path = dir.path().join("mypikpak.sqlite3-wal");
+    let store = Arc::new(SqliteTransferStore::open(&db_path).unwrap());
+    store.set_idle_checkpoint_delay_for_test(std::time::Duration::from_millis(80));
+
+    // Hold a read snapshot on an external connection so PASSIVE checkpoints
+    // cannot reset the WAL while we write > 64 MiB of frames.
+    let mut reader =
+        rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    let tx = reader.transaction().unwrap();
+    let _ = tx
+        .query_row("SELECT COUNT(*) FROM search_index_generations", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
+
+    let g1 = store.begin_generation(A, 1).unwrap();
+    let pad = "x".repeat(400);
+    let mut total = 0u64;
+    let mut page = 0u64;
+    while std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) <= WAL_LIMIT + 1024 * 1024 {
+        let entries: Vec<IndexedEntry> = (0..500)
+            .map(|i| {
+                let idx = page * 500 + i;
+                row(
+                    &format!("wal-{idx}"),
+                    &format!("文件-{idx}-{pad}"),
+                    Some(idx as i64),
+                )
+            })
+            .collect();
+        total += entries.len() as u64;
+        store
+            .commit_build_page(
+                A,
+                g1,
+                &entries,
+                Some(&format!("tok-{page}")),
+                None,
+                1,
+                total,
+            )
+            .unwrap();
+        page += 1;
+        assert!(page < 400, "WAL did not exceed 64 MiB within 200k rows");
+    }
+    store
+        .activate_generation(A, g1, coverage(true), 1, total, 2)
+        .unwrap();
+    let peak_wal = std::fs::metadata(&wal_path).unwrap().len();
+    assert!(
+        peak_wal > WAL_LIMIT,
+        "expected peak WAL > 64 MiB, got {peak_wal}"
+    );
+
+    // Release the external snapshot and wait for the idle TRUNCATE checkpoint.
+    tx.finish().unwrap();
+    drop(reader);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) <= WAL_LIMIT {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let after_idle_wal = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+    assert!(
+        after_idle_wal <= WAL_LIMIT,
+        "expected WAL <= 64 MiB after idle checkpoint, got {after_idle_wal}"
+    );
+    assert_eq!(
+        store.status(A).unwrap().active.unwrap().indexed_entries,
+        total
+    );
+    assert_eq!(
+        store
+            .entry(A, &format!("wal-{}", total - 1))
+            .unwrap()
+            .map(|r| r.entry_id),
+        Some(format!("wal-{}", total - 1))
+    );
+
+    // Read-pool connections must release snapshots immediately so a subsequent
+    // TRUNCATE checkpoint completes with busy == 0.
+    let _ = store.query_page(A, g1, "文件", None, None, 10).unwrap();
+    let _ = store.status(A).unwrap();
+    let (busy, _, _) = store.checkpoint_truncate_for_test().unwrap();
+    assert_eq!(busy, 0, "read-pool connections must not hold snapshots");
+
+    // Shutdown checkpoint also truncates WAL cleanly.
+    drop(store);
+    let after_shutdown_wal = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+    assert!(
+        after_shutdown_wal <= WAL_LIMIT,
+        "expected WAL <= 64 MiB after shutdown, got {after_shutdown_wal}"
+    );
+}
+
+#[test]
+fn idle_checkpoint_busy_does_not_spin_and_succeeds_after_reader_releases() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mypikpak.sqlite3");
+    let wal_path = dir.path().join("mypikpak.sqlite3-wal");
+    let store = Arc::new(SqliteTransferStore::open(&db_path).unwrap());
+    let idle_delay = std::time::Duration::from_millis(80);
+    store.set_idle_checkpoint_delay_for_test(idle_delay);
+
+    // Hold a read snapshot on an external connection so TRUNCATE returns busy.
+    let mut reader =
+        rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    let tx = reader.transaction().unwrap();
+    let _ = tx
+        .query_row("SELECT COUNT(*) FROM search_index_generations", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
+
+    // Perform a write so the writer loop marks `dirty = true`.
+    let g1 = store.begin_generation(A, 1_795_800_000_000).unwrap();
+    store
+        .insert_batch(A, g1, &[row("busy-1", "busy-1", Some(1))])
+        .unwrap();
+    store
+        .activate_generation(A, g1, coverage(true), 1, 1, 1_795_800_000_001)
+        .unwrap();
+
+    // Wait 3 idle periods while the reader holds the snapshot.
+    std::thread::sleep(idle_delay * 3 + std::time::Duration::from_millis(20));
+    let attempts_while_busy = store.idle_checkpoint_attempts_for_test();
+    assert!(
+        (1..=4).contains(&attempts_while_busy),
+        "expected 1..=4 idle checkpoint attempts within 3 idle periods (no spin), got {attempts_while_busy}"
+    );
+    assert!(
+        std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) > 0,
+        "expected WAL to remain non-empty while reader holds snapshot"
+    );
+
+    // Release the reader and wait for the idle checkpoint to succeed.
+    tx.finish().unwrap();
+    drop(reader);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(7);
+    while std::time::Instant::now() < deadline {
+        if std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) == 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(
+        std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0),
+        0,
+        "expected idle TRUNCATE checkpoint to truncate WAL after reader released"
+    );
+    let attempts_after_release = store.idle_checkpoint_attempts_for_test();
+    let (busy_after, _, _) = store.checkpoint_truncate_for_test().unwrap();
+    assert_eq!(
+        busy_after, 0,
+        "expected TRUNCATE to succeed after reader released"
+    );
+
+    // Once succeeded (`dirty = false`), sleeping further idle periods must not keep retrying.
+    std::thread::sleep(idle_delay * 2 + std::time::Duration::from_millis(20));
+    assert_eq!(
+        store.idle_checkpoint_attempts_for_test(),
+        attempts_after_release,
+        "expected no extra idle checkpoint attempts after WAL was truncated"
+    );
+}

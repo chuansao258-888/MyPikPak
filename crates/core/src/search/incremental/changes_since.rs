@@ -159,7 +159,7 @@ impl SearchService {
             return;
         }
 
-        let now = self.now_ms();
+        let now = self.monotonic_ms();
         let mut trailing_delay_ms: Option<u32> = None;
         {
             let mut state = self.state.lock().unwrap();
@@ -246,7 +246,7 @@ impl SearchService {
                 }
                 l3.dirty = false;
                 l3.in_flight = true;
-                l3.last_attempt_ms = Some(service.now_ms());
+                l3.last_attempt_ms = Some(service.monotonic_ms());
             }
             let mut should_follow_up = false;
             if let Some(sync_time) = store
@@ -278,9 +278,9 @@ impl SearchService {
             l3.in_flight = false;
             if succeeded && l3.dirty && !l3.trailing_scheduled {
                 l3.trailing_scheduled = true;
-                let elapsed = l3
-                    .last_attempt_ms
-                    .map_or(L3_THROTTLE_MS, |last| self.now_ms().saturating_sub(last));
+                let elapsed = l3.last_attempt_ms.map_or(L3_THROTTLE_MS, |last| {
+                    self.monotonic_ms().saturating_sub(last)
+                });
                 Some(L3_THROTTLE_MS.saturating_sub(elapsed).max(0) as u32)
             } else {
                 None
@@ -380,7 +380,7 @@ impl SearchService {
                     }
                     let mut state = self.state.lock().unwrap();
                     if let Some(l3) = state.l3.get_mut(account) {
-                        l3.last_attempt_ms = Some(self.now_ms());
+                        l3.last_attempt_ms = Some(self.monotonic_ms());
                     }
                 }
             }

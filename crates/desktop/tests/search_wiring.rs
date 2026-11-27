@@ -1,6 +1,9 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
-use mypikpak_core::search::SearchIndexStore;
+use mypikpak_core::search::{LEGACY_EPOCH_THRESHOLD_MS, SearchIndexStore};
 use mypikpak_desktop::{
     platform::credentials::FakeCredentialStore,
     wiring::{AppState, SearchAssembly},
@@ -73,4 +76,32 @@ fn drive_write_through_reaches_app_state_search_service() {
             page.hits
         );
     });
+}
+
+#[test]
+fn search_clock_wiring_uses_wall_clock_utc_epoch_ms() {
+    let before = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let assembly = SearchAssembly::new(None, None, None);
+    let clock_now = assembly.clock.now_ms();
+    let monotonic = assembly.clock.monotonic_ms();
+    let after = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+
+    assert!(
+        clock_now >= LEGACY_EPOCH_THRESHOLD_MS,
+        "expected epoch ms >= 10^12, got {clock_now}"
+    );
+    assert!(
+        clock_now >= before && clock_now <= after + 1_000,
+        "expected search clock ({clock_now}) ~= SystemTime::now() ({before}..={after})"
+    );
+    assert!(
+        monotonic < LEGACY_EPOCH_THRESHOLD_MS,
+        "expected monotonic_ms to remain process-relative, got {monotonic}"
+    );
 }

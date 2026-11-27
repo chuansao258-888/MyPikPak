@@ -1,6 +1,6 @@
 use mypikpak_domain::session::AccountScope;
 
-use super::{FULL_REBUILD_AFTER_MS, SearchService, ports::IndexPatch};
+use super::{FULL_REBUILD_AFTER_MS, SearchService, ports::IndexPatch, ports::is_known_epoch_ms};
 
 impl SearchService {
     /// L4 self-repair: removes a missing entry from the active generation (and
@@ -11,10 +11,17 @@ impl SearchService {
     }
 
     /// L4 freshness check: triggers a background full rebuild when the active
-    /// generation's `last_full_build_at_ms` is older than `FULL_REBUILD_AFTER_MS`
-    /// (3 days).
+    /// generation's `last_full_build_at_ms` is unknown (missing or legacy
+    /// non-epoch `< 10^12` when the clock is epoch) or older than
+    /// `FULL_REBUILD_AFTER_MS` (3 days).
     pub(super) fn should_full_rebuild(&self, last_full_build_at_ms: Option<i64>) -> bool {
-        last_full_build_at_ms
-            .is_some_and(|built_at| self.now_ms().saturating_sub(built_at) > FULL_REBUILD_AFTER_MS)
+        let now = self.now_ms();
+        match last_full_build_at_ms {
+            None => is_known_epoch_ms(now),
+            Some(built_at) => {
+                (is_known_epoch_ms(now) && !is_known_epoch_ms(built_at))
+                    || now.saturating_sub(built_at) > FULL_REBUILD_AFTER_MS
+            }
+        }
     }
 }

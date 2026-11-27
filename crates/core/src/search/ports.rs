@@ -123,10 +123,26 @@ pub struct IndexedRow {
     pub location_label: String,
 }
 
+pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000;
+
+/// Returns `true` when `ts_ms` is a wall-clock UTC epoch millisecond timestamp
+/// (`>= 10^12`); smaller values are legacy monotonic/test timestamps ("unknown").
+pub fn is_known_epoch_ms(ts_ms: i64) -> bool {
+    ts_ms >= LEGACY_EPOCH_THRESHOLD_MS
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FolderCoverage {
     pub complete: bool,
     pub last_reconciled_at_ms: Option<i64>,
+}
+
+impl FolderCoverage {
+    /// Returns `true` when `last_reconciled_at_ms` is missing or a legacy
+    /// non-epoch timestamp (`< 10^12`).
+    pub fn is_stale(&self) -> bool {
+        !self.last_reconciled_at_ms.is_some_and(is_known_epoch_ms)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -378,6 +394,13 @@ pub trait SearchIndexStore: Send + Sync {
         Ok(false)
     }
 
+    /// True when the active generation was built before migration 0008 added
+    /// `created_at` (so missing `created_at` reflects schema age rather than
+    /// upstream nulls).
+    fn active_generation_predates_0008(&self, _account: &str) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+
     /// One bounded, batched query for folder preview media. Each returned row
     /// is paired with its parent id and each parent contributes at most `limit`.
     fn preview_children(
@@ -455,9 +478,18 @@ pub trait SearchRemote: Send + Sync {
     ) -> SearchFuture<'a, mypikpak_domain::search::SearchPage>;
 }
 
-/// Monotonic clock seam so tests keep deterministic timestamps (TEST-01).
+/// Wall-clock UTC epoch millisecond seam for persisted timestamps and server
+/// comparisons, plus a monotonic millisecond/sleep seam for in-process
+/// throttles and retries (TEST-01).
 pub trait SearchClock: Send + Sync {
+    /// Wall-clock UTC epoch milliseconds.
     fn now_ms(&self) -> i64;
+
+    /// Monotonic milliseconds for in-process durations/throttles.
+    /// Defaults to `now_ms()` so deterministic fake clocks advance both.
+    fn monotonic_ms(&self) -> i64 {
+        self.now_ms()
+    }
 
     fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async move {
