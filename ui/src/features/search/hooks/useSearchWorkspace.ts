@@ -146,13 +146,14 @@ export function useSearchWorkspace({
     }, () => undefined);
   }, [activeSessionIdRef, searchPort]);
 
-  const openSearchFolder = useCallback((hit: { parentId: string | null }) => {
-    if (!hit.parentId) {
+  const openSearchFolder = useCallback((hit: { id: string; kind: "file" | "folder"; parentId: string | null }) => {
+    const targetFolderId = hit.kind === "folder" ? hit.id : hit.parentId;
+    if (!targetFolderId) {
       onOpenFolder(null);
       onNavigate("files");
       return;
     }
-    onOpenFolder(hit.parentId);
+    onOpenFolder(targetFolderId);
   }, [onNavigate, onOpenFolder]);
 
   const closeExternalShare = useCallback(() => {

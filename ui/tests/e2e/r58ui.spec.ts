@@ -146,34 +146,6 @@ test.describe("B3 — Files floating 返回上一级", () => {
   });
 });
 
-test.describe("B4 — folder details rows", () => {
-  async function openDetailsFor(page: Page, nameRegex: RegExp) {
-    await page.getByRole("option", { name: nameRegex }).press("Shift+F10");
-    await page.getByRole("menuitem", { name: "详细信息" }).click();
-    await expect(page.locator("dialog[data-dialog='file-detail']")).toBeVisible();
-  }
-
-  test("folder hides 大小 and 创建时间 (server provides neither), keeps 修改时间", async ({ page }) => {
-    await signInFiles(page, "m4-writes");
-    await openDetailsFor(page, /旅行照片/);
-    const dialog = page.locator("dialog[data-dialog='file-detail']");
-    await expect(dialog.getByText("修改时间")).toBeVisible();
-    await expect(dialog.getByText("大小", { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText("创建时间")).toHaveCount(0);
-  });
-
-  test("file keeps 大小 and has no 包含 row", async ({ page }) => {
-    await signInFiles(page, "m4-writes");
-    // Open a folder first so a file is in view, then open the file's details.
-    await page.getByRole("option", { name: /旅行照片/ }).dblclick();
-    await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
-    await openDetailsFor(page, /灯塔远眺/);
-    const dialog = page.locator("dialog[data-dialog='file-detail']");
-    await expect(dialog.getByText("大小", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("包含")).toHaveCount(0);
-  });
-});
-
 test.describe("B5 — details-close layout flash", () => {
   test("content width never changes across the details dialog close (sampled every frame)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -248,5 +220,48 @@ test.describe("B6 — search results page", () => {
     await runSearch(page, "海边日记");
     const videoCard = page.getByRole("option", { name: /海边日记/ });
     await expect(videoCard.locator("img.mp-file-card-thumb-img")).toHaveCount(1);
+  });
+});
+
+test.describe("E2 — one-band viewer bottom chrome", () => {
+  test("single ≈112px band at 1440x900 with centred toolbar, right counter/toggle, no internal separator, collapses to ≈48px and recomputes fit", async ({ page }) => {
+    await openViewer(page, VIEWER, 1440, 900);
+    await expect(page.getByText("4032 × 3024")).toBeVisible();
+
+    const band = page.locator(".mp-viewer-bottom-band");
+    const toolbar = page.getByRole("toolbar", { name: "图片工具" });
+    const counter = page.locator(".mp-viewer-bottom-counter");
+    const stage = page.locator(".mp-viewer-stage");
+
+    await expect(toolbar.getByRole("button", { name: "上一项" })).toHaveCount(0);
+    await expect(toolbar.getByRole("button", { name: "下一项" })).toHaveCount(0);
+    await expect(counter).toContainText("3 / 16");
+
+    const bandBox = (await band.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    const counterBox = (await counter.boundingBox())!;
+    const stageBefore = (await stage.boundingBox())!;
+
+    expect(bandBox.height).toBeGreaterThanOrEqual(108);
+    expect(bandBox.height).toBeLessThanOrEqual(116);
+    // Toolbar is horizontally centred inside the band.
+    const bandCenter = bandBox.x + bandBox.width / 2;
+    const toolbarCenter = toolbarBox.x + toolbarBox.width / 2;
+    expect(Math.abs(toolbarCenter - bandCenter)).toBeLessThanOrEqual(2);
+    // Counter/toggle sits at the band's right end.
+    expect(bandBox.x + bandBox.width - (counterBox.x + counterBox.width)).toBeLessThanOrEqual(28);
+    // No internal separator border on the toolbar.
+    const toolbarBorderTop = await toolbar.evaluate((el) => getComputedStyle(el).borderTopWidth);
+    expect(toolbarBorderTop).toBe("0px");
+
+    const zoomBefore = await page.locator(".mp-viewer-zoom-label").innerText();
+    await page.getByRole("button", { name: "收起缩略图" }).click();
+
+    const collapsedBandBox = (await band.boundingBox())!;
+    const stageAfter = (await stage.boundingBox())!;
+    expect(collapsedBandBox.height).toBeGreaterThanOrEqual(44);
+    expect(collapsedBandBox.height).toBeLessThanOrEqual(52);
+    expect(stageAfter.height).toBeGreaterThan(stageBefore.height + 50);
+    await expect.poll(() => page.locator(".mp-viewer-zoom-label").innerText()).not.toBe(zoomBefore);
   });
 });

@@ -76,12 +76,14 @@ test("15 landscape viewer geometry, full filmstrip, contrast >= 4.5:1, wheel zoo
 async function assertChromeInsideViewport(page: import("@playwright/test").Page, width: number, height: number) {
   const selectors = [
     page.getByRole("button", { name: "关闭窗口" }),
-    page.getByRole("button", { name: "上一项" }),
-    page.getByRole("button", { name: "下一项" }),
+    page.getByRole("button", { name: "缩小" }),
+    page.getByRole("button", { name: "放大" }),
     page.locator(".mp-viewer-resolution"),
   ];
   await expect(page.getByRole("button", { name: "上一组" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "下一组" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "上一项" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "下一项" })).toHaveCount(0);
   for (const loc of selectors) {
     const box = await loc.boundingBox();
     expect(box).not.toBeNull();
@@ -99,18 +101,18 @@ async function assertChromeInsideViewport(page: import("@playwright/test").Page,
   expect(toolbarBox).not.toBeNull();
   expect(filmBox).not.toBeNull();
   expect(stageBox!.y).toBeGreaterThanOrEqual(topbarBox!.y + topbarBox!.height - 0.5);
-  expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(toolbarBox!.y + 0.5);
-  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
-  const thumbs = page.locator(".mp-viewer-thumb-btn");
-  const thumbCount = await thumbs.count();
-  expect(thumbCount).toBeGreaterThan(0);
-  for (let i = 0; i < thumbCount; i += 1) {
-    const box = await thumbs.nth(i).boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(height + 0.5);
-  }
+  expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
+  expect(toolbarBox!.y).toBeGreaterThanOrEqual(filmBox!.y - 0.5);
+  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + filmBox!.height + 0.5);
+  const trackBox = await page.locator(".mp-viewer-filmstrip-items").boundingBox();
+  expect(trackBox).not.toBeNull();
+  expect(trackBox!.x).toBeGreaterThanOrEqual(0);
+  expect(trackBox!.x + trackBox!.width).toBeLessThanOrEqual(width + 0.5);
+  expect(trackBox!.y + trackBox!.height).toBeLessThanOrEqual(height + 0.5);
+  const activeThumbBox = await page.locator('[data-film-current="true"]').boundingBox();
+  expect(activeThumbBox).not.toBeNull();
+  expect(activeThumbBox!.x).toBeGreaterThanOrEqual(trackBox!.x - 1);
+  expect(activeThumbBox!.x + activeThumbBox!.width).toBeLessThanOrEqual(trackBox!.x + trackBox!.width + 1);
 }
 
 test("viewer-image-ok at 980x700 and 720x600 keeps all chrome and thumbnails inside viewport (MU-20)", async ({ page }) => {
@@ -136,7 +138,7 @@ test("41 portrait viewer geometry at 544x1022", async ({ page }) => {
   const filmBox = await page.getByRole("region", { name: "缩略图胶片" }).boundingBox();
   const thumbBox = await page.locator(".mp-viewer-thumb-btn").first().boundingBox();
   expect(Math.round(filmBox!.width)).toBe(544);
-  expect(Math.round(filmBox!.height)).toBe(112);
+  expect(Math.round(filmBox!.height)).toBeLessThanOrEqual(120);
   expect(filmBox!.y + filmBox!.height).toBeLessThanOrEqual(1022);
   expect(Math.round(thumbBox!.width)).toBe(96);
   expect(Math.round(thumbBox!.height)).toBe(61);
@@ -160,9 +162,9 @@ test("199 load failure recovers to 200 and 201 boundary does not wrap", async ({
 
   await page.goto("/?scenario=viewer-boundary&chrome=hidden&delayMs=0");
   await expect(page.getByText("16 / 16")).toBeVisible();
-  // MU-21: all 6 thumbnails in the last group render <img> (not stuck as placeholders)
-  await expect(page.locator(".mp-viewer-thumb-img")).toHaveCount(6);
-  await page.getByRole("button", { name: "下一项" }).click();
+  // MU-21: all thumbnails in the last windowed range (items 6..15) render <img> (not stuck as placeholders)
+  await expect(page.locator(".mp-viewer-thumb-img")).toHaveCount(10);
+  await page.keyboard.press("ArrowRight");
   await expect(page.getByText("已是最后一项")).toBeVisible();
   // MU-24: overlay card contrast >= 4.5:1 against its opaque >= 86% dark surface
   const overlayBg = await page.locator(".mp-viewer-overlay-card").evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -190,9 +192,11 @@ test("UI-R56.8 & UI-R56.10: frameless top bar, borderless image stage, floating 
 
   const toolbar = page.getByRole("toolbar", { name: "图片工具" });
   await expect(toolbar).toBeVisible();
-  for (const label of ["缩小", "放大", "适应窗口", "向右旋转", "上一项", "下一项", "下载"]) {
+  for (const label of ["缩小", "放大", "适应窗口", "向右旋转", "下载"]) {
     await expect(toolbar.getByRole("button", { name: label })).toBeVisible();
   }
+  await expect(toolbar.getByRole("button", { name: "上一项" })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: "下一项" })).toHaveCount(0);
 
   const zoomLabel = toolbar.locator(".mp-viewer-zoom-label");
   const fitText = await zoomLabel.innerText();

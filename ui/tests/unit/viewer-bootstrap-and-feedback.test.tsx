@@ -183,12 +183,12 @@ describe("ViewerBootstrapShell", () => {
     );
 
     await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(2));
     expect(openSpy).not.toHaveBeenCalled();
 
     // Second stale_session in a row -> closed-state card, no loop
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("查看会话已关闭")).toBeInTheDocument());
     expect(bootstrap).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));

@@ -188,8 +188,8 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
 
     // Press Next twice quickly while deferred.
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     expect(controlCalls).toHaveLength(1);
 
     resolveStep({
@@ -258,7 +258,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
       />,
     );
     await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("会话已刷新，请重试操作")).toBeInTheDocument());
     expect(onSessionChanged).not.toHaveBeenCalled();
   });
@@ -298,14 +298,14 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
     await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("切换失败，已保留当前图片")).toBeInTheDocument());
     expect(screen.queryByText("预览读取失败")).not.toBeInTheDocument();
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
 
     // Higher generation event is adopted; keepLongEdge updates from event (M8-R26).
     emitEvent({ playbackId: "pb-1", windowId: "viewer", generation: 5, kind: "keepLongEdge", keep: true });
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
     expect(controlCalls[1]!.generation).toBe(5);
   });
@@ -341,11 +341,11 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
 
     // Step 1 -> 2 (image 2 deferred)
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
 
     // Step 2 -> 3 immediately while image 2 is still pending!
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
 
     // Late image 2 resolves -> must be released and not shown.
@@ -423,7 +423,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     });
 
     // Navigate before prefetch resolves -> in-flight prefetch results must be released on arrival.
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
 
     deferredPrefetch["e-1"]?.({ blobUrl: "blob:stale-prefetch-e1", width: 100, height: 100 });
@@ -453,11 +453,13 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
     await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
 
-    // Interior item: both edge buttons present, distinct from the toolbar's 上一项/下一项.
+    // Interior item: both edge buttons present; toolbar no longer renders 上一项/下一项 (UI-R58-E2).
     const prev = screen.getByRole("button", { name: "上一张" });
     const next = screen.getByRole("button", { name: "下一张" });
     expect(prev).toBeInTheDocument();
     expect(next).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "上一项" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "下一项" })).not.toBeInTheDocument();
 
     fireEvent.click(next);
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());

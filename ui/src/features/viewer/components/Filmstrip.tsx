@@ -20,6 +20,7 @@ export interface FilmstripProps {
   port: PlaybackPort;
   portrait?: boolean;
   collapsed: boolean;
+  hideHeader?: boolean;
   onToggleCollapse: () => void;
   onSelectEntry?: (entryId: string) => void;
 }
@@ -41,6 +42,7 @@ export const Filmstrip = memo(function Filmstrip({
   port,
   portrait = false,
   collapsed,
+  hideHeader = false,
   onToggleCollapse,
   onSelectEntry,
 }: FilmstripProps) {
@@ -312,6 +314,47 @@ export const Filmstrip = memo(function Filmstrip({
     items.length,
   );
 
+  const trackRow = !collapsed ? (
+    <div className="mp-viewer-filmstrip-track-row">
+      <div
+        ref={trackRef}
+        className="mp-viewer-filmstrip-items"
+        role="list"
+        onPointerDown={handleTrackPointerDown}
+        onPointerMove={handleTrackPointerMove}
+        onPointerUp={endTrackDrag}
+        onPointerCancel={endTrackDrag}
+      >
+        {windowedItems.map(({ item, index }) => {
+          const thumbUrl = thumbUrls[item.entryId];
+          const isActive = index === currentIndex;
+          return (
+            <button
+              key={item.entryId}
+              type="button"
+              role="listitem"
+              aria-label={item.name}
+              aria-current={isActive ? "true" : undefined}
+              data-film-current={isActive ? "true" : undefined}
+              className={`mp-viewer-thumb-btn${isActive ? " mp-viewer-thumb-btn--active" : ""}`}
+              onClick={() => handleThumbClick(item.entryId)}
+            >
+              {thumbUrl ? (
+                <img src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" />
+              ) : (
+                <span className="mp-viewer-thumb-placeholder" aria-hidden="true">
+                  <Icon name="image" size={18} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
+  if (hideHeader) return trackRow;
+
   return (
     <section
       aria-label={zhCN.viewer.filmstripLabel}
@@ -330,44 +373,7 @@ export const Filmstrip = memo(function Filmstrip({
         </button>
       </div>
 
-      {!collapsed ? (
-        <div className="mp-viewer-filmstrip-track-row">
-          <div
-            ref={trackRef}
-            className="mp-viewer-filmstrip-items"
-            role="list"
-            onPointerDown={handleTrackPointerDown}
-            onPointerMove={handleTrackPointerMove}
-            onPointerUp={endTrackDrag}
-            onPointerCancel={endTrackDrag}
-          >
-            {windowedItems.map(({ item, index }) => {
-              const thumbUrl = thumbUrls[item.entryId];
-              const isActive = index === currentIndex;
-              return (
-                <button
-                  key={item.entryId}
-                  type="button"
-                  role="listitem"
-                  aria-label={item.name}
-                  aria-current={isActive ? "true" : undefined}
-                  data-film-current={isActive ? "true" : undefined}
-                  className={`mp-viewer-thumb-btn${isActive ? " mp-viewer-thumb-btn--active" : ""}`}
-                  onClick={() => handleThumbClick(item.entryId)}
-                >
-                  {thumbUrl ? (
-                    <img src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" />
-                  ) : (
-                    <span className="mp-viewer-thumb-placeholder" aria-hidden="true">
-                      <Icon name="image" size={18} />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+      {trackRow}
     </section>
   );
 });
