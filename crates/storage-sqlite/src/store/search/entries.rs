@@ -54,6 +54,7 @@ impl SqliteTransferStore {
                         .transpose()
                         .map_err(|_| storage_error())?,
                     entry.modified_at_ms,
+                    entry.created_at_ms,
                     i64::from(entry.starred),
                     entry.shared.map(i64::from),
                     entry.uploaded.map(i64::from),

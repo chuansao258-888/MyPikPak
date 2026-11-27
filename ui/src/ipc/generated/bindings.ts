@@ -7,6 +7,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveForceSync: (input: DriveForceSyncInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_force_sync", { input }, options),
 	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
 	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
@@ -767,6 +768,10 @@ export type DriveFoldersDto_Deserialize = {
 export type DriveFoldersDto_Serialize = {
 	items: DriveEntryDto_Serialize[],
 	nextCursor: string | null,
+};
+
+export type DriveForceSyncInputDto = {
+	expectedSessionId: string,
 };
 
 export type DriveGetInputDto = {

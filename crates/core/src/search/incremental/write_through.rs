@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 
 use mypikpak_domain::{
     drive::{
@@ -33,6 +36,7 @@ fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
         category: entry.category,
         size_bytes: entry.size_bytes,
         modified_at_ms: parse_rfc3339_utc_ms(entry.modified_at.as_deref()),
+        created_at_ms: None,
         starred: entry.starred,
         shared: None,
         uploaded: None,
@@ -46,6 +50,7 @@ pub struct ObservedDriveRemote {
     inner: Arc<dyn DriveRemote>,
     search: Arc<SearchService>,
     tracker: Mutex<BrowseTracker>,
+    navigation_epoch: AtomicU64,
 }
 
 impl ObservedDriveRemote {
@@ -54,6 +59,7 @@ impl ObservedDriveRemote {
             inner,
             search,
             tracker: Mutex::default(),
+            navigation_epoch: AtomicU64::new(0),
         }
     }
 }
@@ -65,6 +71,66 @@ impl DriveRemote for ObservedDriveRemote {
         query: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage> {
         Box::pin(async move {
+            if let Some((epoch, has_local_rows)) = query
+                .cursor
+                .as_deref()
+                .and_then(decode_local_reconcile_cursor)
+            {
+                if has_local_rows {
+                    self.search.sleep_ms(1_000).await;
+                }
+                if self.navigation_epoch.load(Ordering::Acquire) != epoch {
+                    return Err(DomainError::SessionChanged);
+                }
+                let mut request = query.clone();
+                request.cursor = None;
+                let mut items = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                loop {
+                    if self.navigation_epoch.load(Ordering::Acquire) != epoch {
+                        return Err(DomainError::SessionChanged);
+                    }
+                    let page = self
+                        .inner
+                        .list_directory_reconcile(account, &request)
+                        .await?;
+                    items.extend(page.items);
+                    let Some(next) = page.next_cursor else {
+                        break;
+                    };
+                    if !seen.insert(next.clone()) {
+                        return Err(DomainError::DriveInvalidResponse);
+                    }
+                    request.cursor = Some(next);
+                }
+                mypikpak_domain::drive_sort::sort_entries(
+                    &mut items,
+                    query.sort_field,
+                    query.sort_direction,
+                    query.folders_first,
+                );
+                self.search
+                    .reconcile_folder(account, query.parent_id.as_ref(), &items)?;
+                return Ok(DrivePage {
+                    items,
+                    next_cursor: None,
+                });
+            }
+
+            if query.cursor.is_none() {
+                let epoch = self.navigation_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+                if let Ok((coverage, items)) = self.search.local_folder(account, query)
+                    && coverage.complete
+                {
+                    let has_local_rows = !items.is_empty();
+                    self.search.trigger_l3_for_account(account);
+                    return Ok(DrivePage {
+                        items,
+                        next_cursor: Some(encode_local_reconcile_cursor(epoch, has_local_rows)),
+                    });
+                }
+                self.search.trigger_l3_for_account(account);
+            }
             let result = self.inner.list_directory(account, query).await;
             match &result {
                 Ok(page) => {
@@ -81,13 +147,14 @@ impl DriveRemote for ObservedDriveRemote {
                         let outcome = self.search.apply_changes(
                             account,
                             vec![IndexPatch::ReconcileParent {
-                                parent_id: parent_id.map(|id| id.0),
+                                parent_id: parent_id.as_ref().map(|id| id.0.clone()),
                                 entries: indexed,
                             }],
                         );
                         if outcome.removed_rows > 0 {
                             self.search.mark_dirty_and_trigger_l3(account);
                         }
+                        let _ = self.search.mark_folder_covered(account, parent_id.as_ref());
                     }
                 }
                 Err(DomainError::DriveNotFound) => {
@@ -107,6 +174,56 @@ impl DriveRemote for ObservedDriveRemote {
         query: &'a DriveFacetQuery,
     ) -> DriveFuture<'a, DrivePage> {
         Box::pin(async move {
+            if query.facet == DriveFacet::Recent {
+                self.search.trigger_l3_for_account(account);
+                if let Ok(page) = self.search.local_facet(account, query) {
+                    return Ok(page);
+                }
+            }
+            if let Some(epoch) = query
+                .cursor
+                .as_deref()
+                .and_then(decode_local_starred_cursor)
+            {
+                self.search.sleep_ms(1_000).await;
+                if self.navigation_epoch.load(Ordering::Acquire) != epoch {
+                    return Err(DomainError::SessionChanged);
+                }
+                let mut request = query.clone();
+                request.cursor = None;
+                let mut items = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                loop {
+                    let page = self.inner.list_facet(account, &request).await?;
+                    items.extend(page.items);
+                    let Some(next) = page.next_cursor else {
+                        break;
+                    };
+                    if !seen.insert(next.clone()) {
+                        return Err(DomainError::DriveInvalidResponse);
+                    }
+                    request.cursor = Some(next);
+                }
+                mypikpak_domain::drive_sort::sort_entries(
+                    &mut items,
+                    query.sort_field,
+                    query.sort_direction,
+                    true,
+                );
+                self.search.reconcile_starred(account, &items)?;
+                return Ok(DrivePage {
+                    items,
+                    next_cursor: None,
+                });
+            }
+            if query.facet == DriveFacet::Starred && query.cursor.is_none() {
+                let epoch = self.navigation_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+                if let Ok(mut page) = self.search.local_facet(account, query) {
+                    self.search.trigger_l3_for_account(account);
+                    page.next_cursor = Some(encode_local_starred_cursor(epoch));
+                    return Ok(page);
+                }
+            }
             let result = self.inner.list_facet(account, query).await;
             if result.is_ok() && query.facet == DriveFacet::Recent {
                 self.search.trigger_l3_for_account(account);
@@ -121,6 +238,9 @@ impl DriveRemote for ObservedDriveRemote {
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move {
+            if let Ok(Some(detail)) = self.search.local_detail(account, id) {
+                return Ok(detail);
+            }
             let result = self.inner.get_entry(account, id).await;
             if matches!(result, Err(DomainError::DriveNotFound)) {
                 self.search.repair_missing_entry(account, &id.0);
@@ -243,6 +363,35 @@ impl DriveRemote for ObservedDriveRemote {
             result
         })
     }
+}
+
+const LOCAL_RECONCILE_CURSOR_PREFIX: &str = "lr1:";
+const LOCAL_STARRED_CURSOR_PREFIX: &str = "ls1:";
+
+fn encode_local_reconcile_cursor(epoch: u64, has_local_rows: bool) -> String {
+    format!(
+        "{LOCAL_RECONCILE_CURSOR_PREFIX}{epoch}:{}",
+        u8::from(has_local_rows)
+    )
+}
+
+fn decode_local_reconcile_cursor(cursor: &str) -> Option<(u64, bool)> {
+    let raw = cursor.strip_prefix(LOCAL_RECONCILE_CURSOR_PREFIX)?;
+    if let Some((epoch, has_rows)) = raw.split_once(':') {
+        return Some((epoch.parse().ok()?, has_rows == "1"));
+    }
+    Some((raw.parse().ok()?, true))
+}
+
+fn encode_local_starred_cursor(epoch: u64) -> String {
+    format!("{LOCAL_STARRED_CURSOR_PREFIX}{epoch}")
+}
+
+fn decode_local_starred_cursor(cursor: &str) -> Option<u64> {
+    cursor
+        .strip_prefix(LOCAL_STARRED_CURSOR_PREFIX)?
+        .parse()
+        .ok()
 }
 
 /// Port decorator around `TrashRemote` for L1 write-through and L3 triggers

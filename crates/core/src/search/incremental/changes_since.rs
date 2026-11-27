@@ -1,9 +1,13 @@
 use std::{collections::HashSet, sync::Arc};
 
-use mypikpak_domain::{error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms};
+use mypikpak_domain::{
+    error::DomainError,
+    session::AccountScope,
+    time::{format_rfc3339_utc_ms, parse_rfc3339_utc_ms},
+};
 
 use crate::search::{
-    FOCUS_L3_THROTTLE_MS, L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_THROTTLE_MS, SearchService,
+    L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_THROTTLE_MS, SearchService,
     fold::fold_name,
     ports::{IndexPatch, IndexedEntry, PatchOutcome, SearchIndexSource, SearchIndexStore},
 };
@@ -56,8 +60,8 @@ impl SearchService {
     }
 
     /// Triggered when the desktop workspace window gains focus (M7-R4):
-    /// runs one L3 `list_changes_since` pass if at least 30 minutes have
-    /// elapsed since the last sync. No timers or polling.
+    /// requests one L3 `list_changes_since` pass through the shared one-second
+    /// throttle. No periodic timer or polling is installed.
     pub fn on_app_focused(self: &Arc<Self>) {
         let service = Arc::clone(self);
         tokio::spawn(async move {
@@ -88,19 +92,41 @@ impl SearchService {
         if active.sync_time.is_none() {
             return;
         }
-        let now = self.now_ms();
-        let last_sync = {
-            let state = self.state.lock().unwrap();
-            state
-                .l3
-                .get(&account)
-                .and_then(|l3| l3.last_attempt_ms)
-                .or(active.last_full_build_at_ms)
-        };
-        if last_sync.is_some_and(|last| now.saturating_sub(last) < FOCUS_L3_THROTTLE_MS) {
-            return;
-        }
         self.trigger_l3_for_account(&account);
+    }
+
+    /// Forced scene sync uses the official ten-minute look-back and never
+    /// advances the persisted watermark.
+    pub fn force_l3_for_account(self: &Arc<Self>, account: &AccountScope) {
+        let (Some(source), Some(store)) = (self.source.clone(), self.store.clone()) else {
+            return;
+        };
+        let account = account.clone();
+        let service = Arc::clone(self);
+        tokio::spawn(async move {
+            let Some((session_id, epoch)) = service.current_session_for(&account).await else {
+                return;
+            };
+            let look_back = format_rfc3339_utc_ms(service.now_ms().saturating_sub(10 * 60 * 1_000));
+            let _ = service
+                .l3_sync_once(
+                    &source,
+                    &store,
+                    (&session_id, epoch, &account),
+                    &look_back,
+                    false,
+                )
+                .await;
+        });
+    }
+
+    pub fn force_l3_for_session(
+        self: &Arc<Self>,
+        expected_session_id: &str,
+    ) -> Result<(), DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.force_l3_for_account(&account);
+        Ok(())
     }
 
     /// Marks the account pending-dirty after a write operation and triggers L3
@@ -319,10 +345,9 @@ impl SearchService {
                 .l3_sync_once(
                     source,
                     store,
-                    session_id,
-                    epoch,
-                    account,
+                    (session_id, epoch, account),
                     &current_sync_time,
+                    true,
                 )
                 .await
             {
@@ -359,11 +384,11 @@ impl SearchService {
         &self,
         source: &Arc<dyn SearchIndexSource>,
         store: &Arc<dyn SearchIndexStore>,
-        session_id: &str,
-        epoch: u64,
-        account: &AccountScope,
+        session: (&str, u64, &AccountScope),
         sync_time: &str,
+        advance_watermark: bool,
     ) -> Result<(), DomainError> {
+        let (session_id, epoch, account) = session;
         let mut page_token: Option<String> = None;
         let mut seen: HashSet<Option<String>> = HashSet::new();
         let mut patches: Vec<IndexPatch> = Vec::new();
@@ -397,6 +422,7 @@ impl SearchService {
                         category: item.entry.category,
                         size_bytes: item.entry.size_bytes,
                         modified_at_ms: parse_rfc3339_utc_ms(item.entry.modified_at.as_deref()),
+                        created_at_ms: parse_rfc3339_utc_ms(item.created_at.as_deref()),
                         starred: item.entry.starred,
                         shared: Some(item.shared),
                         uploaded: Some(item.uploaded),
@@ -415,7 +441,13 @@ impl SearchService {
         if !self.is_session_live(session_id, epoch, account) {
             return Err(DomainError::SessionChanged);
         }
-        store.apply_active_patches(account, &patches, first_sync_time.as_deref())?;
+        store.apply_active_patches(
+            account,
+            &patches,
+            advance_watermark
+                .then_some(first_sync_time.as_deref())
+                .flatten(),
+        )?;
         Ok(())
     }
 }

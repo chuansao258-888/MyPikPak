@@ -42,9 +42,9 @@ pub use common::{
 };
 pub use drive::{
     CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCreateFolderInputDto,
-    DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto, DriveGetInputDto, DriveListFacetInputDto,
-    DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
-    DriveSetStarredInputDto, RenameResultDto,
+    DriveEntryDetailDto, DriveEntryDto, DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto,
+    DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
+    DriveRenameInputDto, DriveSetStarredInputDto, RenameResultDto,
 };
 pub use play_history::{
     HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto, PlayHistoryClearTokenDto,

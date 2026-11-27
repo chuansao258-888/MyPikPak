@@ -28,6 +28,8 @@ pub struct FileWire {
     pub modified_time: Option<String>,
     #[serde(default, deserialize_with = "text_opt")]
     pub created_time: Option<String>,
+    #[serde(default, deserialize_with = "text_opt", skip_serializing)]
+    pub thumbnail_link: Option<String>,
     #[serde(default, deserialize_with = "bool_opt")]
     pub starred: Option<bool>,
     #[serde(default, deserialize_with = "tags_opt")]

@@ -9,7 +9,7 @@ import {
 import { FileCard, type CollectionEntry } from "./FileCard";
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
-import { runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
+import { isReducedMotionActive, runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
 import {
   computeViewportBounds,
   GRID_OVERSCAN_ROWS,
@@ -62,6 +62,10 @@ export function FileList({
   const refCallbacksRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map());
   const focusedIdRef = useRef<string | null>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
+  const paintedIdsRef = useRef<Set<string>>(new Set());
+  const mountedSnapshotsRef = useRef<Map<string, { node: HTMLElement; rect: DOMRect }>>(new Map());
+  const exitTimersRef = useRef<Set<number>>(new Set());
+  const firstContentPaintedRef = useRef(false);
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -109,6 +113,7 @@ export function FileList({
   useEffect(() => {
     return () => {
       animRef.current?.cancel();
+      for (const timer of exitTimersRef.current) window.clearTimeout(timer);
     };
   }, []);
 
@@ -131,6 +136,49 @@ export function FileList({
       getListElement()?.focus({ preventScroll: true });
     }
   });
+
+  useLayoutEffect(() => {
+    const current = new Set(items.map((item) => item.id));
+    if (!isReducedMotionActive()) {
+      for (const id of paintedIdsRef.current) {
+        if (current.has(id)) continue;
+        const snapshot = mountedSnapshotsRef.current.get(id);
+        if (!snapshot) continue;
+        const ghost = snapshot.node.cloneNode(true) as HTMLElement;
+        ghost.setAttribute("aria-hidden", "true");
+        Object.assign(ghost.style, {
+          position: "fixed", pointerEvents: "none", margin: "0", zIndex: "1",
+          left: `${snapshot.rect.left}px`, top: `${snapshot.rect.top}px`,
+          width: `${snapshot.rect.width}px`, height: `${snapshot.rect.height}px`,
+        });
+        document.body.append(ghost);
+        ghost.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" });
+        const timer = window.setTimeout(() => {
+          ghost.remove();
+          exitTimersRef.current.delete(timer);
+        }, 120);
+        exitTimersRef.current.add(timer);
+      }
+      if (!firstContentPaintedRef.current && items.length > 0) {
+        containerRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 140, easing: "ease-out",
+        });
+        firstContentPaintedRef.current = true;
+      } else {
+        for (const id of current) {
+          if (!paintedIdsRef.current.has(id)) {
+            itemRefs.current.get(id)?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+              duration: 120, easing: "ease-out",
+            });
+          }
+        }
+      }
+    }
+    paintedIdsRef.current = current;
+    mountedSnapshotsRef.current = new Map(
+      [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
+    );
+  }, [items]);
 
   const focusEntryByIndex = useCallback(
     (targetIndex: number) => {
@@ -251,7 +299,7 @@ export function FileList({
     return (
       <div
         ref={containerRef}
-        className="mp-file-grid"
+        className="mp-file-grid mp-file-content-motion"
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
@@ -284,7 +332,7 @@ export function FileList({
   }
 
   return (
-    <div ref={containerRef} className="mp-list-panel mp-glass-panel">
+    <div ref={containerRef} className="mp-list-panel mp-glass-panel mp-file-content-motion">
       <div
         className={rowActions ? "mp-list-header mp-list-header--with-actions" : "mp-list-header"}
         aria-hidden="true"

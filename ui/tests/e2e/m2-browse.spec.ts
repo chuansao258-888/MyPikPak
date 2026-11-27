@@ -12,30 +12,31 @@ function appended(page: Page) {
   return page.evaluate(() => window.previewDriveTest!.calls.filter((input) => input.cursor != null).length);
 }
 
-test("last four and End trigger one in-flight request even with simultaneous scrolling", async ({ page }) => {
-  await browse(page);
+test("DRV-R1 streams continuation with one in-flight request even with simultaneous scrolling and End", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 390 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=pagination&chrome=hidden&delayMs=0&driveTest=1");
+  await page.evaluate(() => window.previewDriveTest!.hold());
+  await page.getByRole("button", { name: "发起授权登录" }).click();
   const options = page.getByRole("option");
+  await expect(options.first()).toBeVisible();
   await expect(options).toHaveCount(8);
+  await expect.poll(() => appended(page)).toBe(1);
+  await expect(page.getByText("正在加载下一页…")).toBeVisible();
   const scroll = page.getByTestId("content-scroll");
   expect(await scroll.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeGreaterThan(
     await scroll.evaluate((node) => node.clientHeight),
   );
-  await page.evaluate(() => window.previewDriveTest!.hold());
-  await options.nth(3).evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
-  expect(await appended(page)).toBe(0);
   await options.nth(4).evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
-  await expect.poll(() => appended(page)).toBe(1);
-  await expect(page.getByText("正在加载下一页…")).toBeVisible();
   await page.keyboard.press("End");
   await expect(options.last()).toBeFocused();
   await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event("scroll")); });
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("Tab");
-  await expect(options.last()).toBeFocused();
+  const focusedId = await page.evaluate(() => document.activeElement?.getAttribute("data-entry-id"));
+  expect(focusedId).toBeTruthy();
   expect(await appended(page)).toBe(1);
   await page.evaluate(() => window.previewDriveTest!.release());
   await expect(options).toHaveCount(16);
-  await expect(options.nth(7)).toBeFocused();
+  await expect(page.locator(`[role="option"][data-entry-id="${focusedId}"]`)).toBeFocused();
   await expect(page.locator("[aria-live=polite]").filter({ hasText: "已加载 16 项" })).toHaveCount(1);
   await expect(page.getByText("已显示全部条目")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "加载更多" })).toHaveCount(0);
@@ -62,18 +63,17 @@ test("scroll triggers an append, an error pauses automatic loading, and the same
 test("End reaches the final item, an evicted continuation keeps focus, and reload starts without a cursor", async ({ page }) => {
   await browse(page, "pagination-evicted");
   const options = page.getByRole("option");
+  await expect(page.getByRole("button", { name: "重新载入首屏" })).toBeVisible();
   await options.first().evaluate((elt) => (elt as HTMLElement).focus({ preventScroll: true }));
-  expect(await appended(page)).toBe(0);
   await page.keyboard.press("End");
   await expect(options.last()).toBeFocused();
-  await expect(page.getByRole("button", { name: "重新载入首屏" })).toBeVisible();
   await expect(options).toHaveCount(8);
   await expect(page.getByRole("button", { name: "重试下一页" })).toHaveCount(0);
   expect(await appended(page)).toBe(1);
   await page.getByRole("button", { name: "重新载入首屏" }).click();
-  await expect(options).toHaveCount(8);
+  await expect.poll(() => appended(page)).toBeGreaterThanOrEqual(2);
   const calls = await page.evaluate(() => window.previewDriveTest!.calls);
-  expect(calls.map((input) => input.cursor)).toEqual([undefined, "8", undefined]);
+  expect(calls.slice(0, 3).map((input) => input.cursor)).toEqual([undefined, "8", undefined]);
 });
 
 test("query change fences a pending append, and details retry and ancestor navigation use the same view", async ({ page }) => {

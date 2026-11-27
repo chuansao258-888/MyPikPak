@@ -4,7 +4,6 @@ pub mod identity;
 pub mod ops;
 pub mod redact;
 pub mod signing;
-pub mod sort;
 pub mod transport;
 pub mod wire;
 

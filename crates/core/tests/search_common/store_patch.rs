@@ -22,6 +22,7 @@ fn upsert_mem_row(list: &mut Vec<StoredRow>, generation: i64, entry: &IndexedEnt
             category: entry.category,
             size_bytes: entry.size_bytes,
             modified_at_ms: entry.modified_at_ms,
+            created_at_ms: entry.created_at_ms,
             starred: entry.starred,
             location_label: String::new(),
         },
@@ -127,11 +128,37 @@ pub(super) fn apply_active_patches(
             IndexPatch::ReconcileParent { parent_id, entries } => {
                 let keep: std::collections::HashSet<&str> =
                     entries.iter().map(|e| e.entry_id.as_str()).collect();
+                let mut removed_ids: std::collections::HashSet<String> = list
+                    .iter()
+                    .filter(|row| {
+                        row.generation == generation
+                            && &row.row.parent_id == parent_id
+                            && !keep.contains(row.row.entry_id.as_str())
+                    })
+                    .map(|row| row.row.entry_id.clone())
+                    .collect();
+                loop {
+                    let descendants: Vec<String> = list
+                        .iter()
+                        .filter(|row| {
+                            row.generation == generation
+                                && row
+                                    .row
+                                    .parent_id
+                                    .as_ref()
+                                    .is_some_and(|id| removed_ids.contains(id))
+                                && !removed_ids.contains(&row.row.entry_id)
+                        })
+                        .map(|row| row.row.entry_id.clone())
+                        .collect();
+                    if descendants.is_empty() {
+                        break;
+                    }
+                    removed_ids.extend(descendants);
+                }
                 let before = list.len();
                 list.retain(|row| {
-                    !(row.generation == generation
-                        && &row.row.parent_id == parent_id
-                        && !keep.contains(row.row.entry_id.as_str()))
+                    row.generation != generation || !removed_ids.contains(&row.row.entry_id)
                 });
                 removed_rows += before - list.len();
                 for entry in entries {

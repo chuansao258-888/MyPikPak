@@ -39,6 +39,44 @@ function makeItems(count: number): CollectionEntry[] {
 }
 
 describe("PERF-R1 FileList virtualization & memoization", () => {
+  it("fades first content as one block, only mounted inserts, and skips motion when reduced", () => {
+    const animate = vi.fn((_frames?: Keyframe[] | PropertyIndexedKeyframes, _options?: number | KeyframeAnimationOptions) =>
+      ({ cancel: vi.fn() } as unknown as Animation));
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, writable: true, value: animate });
+    const items = makeItems(3);
+    const props = { selectedIds: [] as string[], viewMode: "grid" as const, labels,
+      onSelect: vi.fn(), onOpen: vi.fn() };
+    const { rerender } = render(<FileList {...props} items={items.slice(0, 2)} />);
+    expect(animate.mock.calls.some((call) => (call[1] as KeyframeAnimationOptions)?.duration === 140)).toBe(true);
+    animate.mockClear();
+    rerender(<FileList {...props} items={items} />);
+    expect(animate.mock.calls.some((call) => (call[1] as KeyframeAnimationOptions)?.duration === 120)).toBe(true);
+    animate.mockClear();
+    rerender(<FileList {...props} items={items.slice(0, 2)} />);
+    expect(document.body.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    expect(animate.mock.calls.some((call) => (call[1] as KeyframeAnimationOptions)?.duration === 120)).toBe(true);
+    document.documentElement.dataset.reducedMotion = "true";
+    animate.mockClear();
+    rerender(<FileList {...props} items={[...items, ...makeItems(1).map((item) => ({ ...item, id: "reduced-new" }))]} />);
+    expect(animate).not.toHaveBeenCalled();
+    delete document.documentElement.dataset.reducedMotion;
+  });
+
+  it("preserves scroll position across a diff update", () => {
+    const scroll = document.createElement("div");
+    scroll.className = "mp-content-scroll";
+    document.body.appendChild(scroll);
+    onTestFinished(() => scroll.remove());
+    const items = makeItems(40);
+    const props = { selectedIds: [] as string[], viewMode: "list" as const, labels,
+      onSelect: vi.fn(), onOpen: vi.fn() };
+    const { rerender } = render(<FileList {...props} items={items} />, { container: scroll });
+    scroll.scrollTop = 240;
+    const diffed = [items[0]!, { ...items[1]!, id: "inserted-1", name: "inserted.txt" }, ...items.slice(2)];
+    rerender(<FileList {...props} items={diffed} />);
+    expect(scroll.scrollTop).toBe(240);
+  });
+
   it("bounds rendered DOM cards for 10,000 items in grid and list modes with aria-setsize/posinset", () => {
     const items = makeItems(10_000);
     const { rerender } = render(

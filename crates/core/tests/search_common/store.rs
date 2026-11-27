@@ -4,8 +4,8 @@ use std::{
 };
 
 use mypikpak_core::search::{
-    ActiveGeneration, GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord,
-    IndexedEntry, IndexedRow, PatchOutcome, SearchIndexStore,
+    ActiveGeneration, FolderCoverage, GenerationRecord, GenerationState, IndexPatch,
+    IndexStatusRecord, IndexedEntry, IndexedRow, PatchOutcome, SearchIndexStore,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -39,6 +39,7 @@ pub struct MemStore {
     pub fail_next_patch: std::sync::atomic::AtomicBool,
     pub between_take_and_activate: ActivateHook,
     pub after_activate: ActivateHook,
+    pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
 }
 
 impl MemStore {
@@ -67,6 +68,117 @@ impl MemStore {
 }
 
 impl SearchIndexStore for MemStore {
+    fn children(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let generation = self
+            .active(account)
+            .map(|active| active.generation)
+            .or_else(|| {
+                self.generations
+                    .lock()
+                    .unwrap()
+                    .get(account)?
+                    .iter()
+                    .filter(|g| g.state == GenerationState::Building)
+                    .max_by_key(|g| g.generation)
+                    .map(|g| g.generation)
+            });
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .get(account)
+            .into_iter()
+            .flatten()
+            .filter(|stored| {
+                Some(stored.generation) == generation
+                    && stored.row.parent_id.as_deref() == parent_id
+            })
+            .map(|stored| stored.row.clone())
+            .collect())
+    }
+
+    fn entry(&self, account: &str, entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
+        let generation = self.active(account).map(|active| active.generation);
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .get(account)
+            .into_iter()
+            .flatten()
+            .find(|stored| Some(stored.generation) == generation && stored.row.entry_id == entry_id)
+            .map(|stored| stored.row.clone()))
+    }
+
+    fn facet_entries(
+        &self,
+        account: &str,
+        facet: mypikpak_domain::drive::DriveFacet,
+        created_after_ms: Option<i64>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let generation = self.active(account).map(|active| active.generation);
+        Ok(self
+            .rows
+            .lock()
+            .unwrap()
+            .get(account)
+            .into_iter()
+            .flatten()
+            .filter(|stored| Some(stored.generation) == generation)
+            .filter(|stored| match facet {
+                mypikpak_domain::drive::DriveFacet::Starred => stored.row.starred,
+                mypikpak_domain::drive::DriveFacet::Recent => {
+                    stored.row.created_at_ms.unwrap_or(i64::MIN)
+                        >= created_after_ms.unwrap_or(i64::MIN)
+                }
+            })
+            .map(|stored| stored.row.clone())
+            .collect())
+    }
+
+    fn folder_coverage(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+    ) -> Result<FolderCoverage, DomainError> {
+        if let Some(value) = self
+            .folder_coverage
+            .lock()
+            .unwrap()
+            .get(&(account.into(), parent_id.unwrap_or("").into()))
+            .copied()
+        {
+            return Ok(value);
+        }
+        Ok(FolderCoverage {
+            complete: self.active(account).is_some_and(|active| {
+                active.coverage.completeness
+                    == mypikpak_domain::search::CoverageCompleteness::Complete
+            }),
+            last_reconciled_at_ms: None,
+        })
+    }
+
+    fn mark_folder_coverage(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        complete: bool,
+        last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        self.folder_coverage.lock().unwrap().insert(
+            (account.into(), parent_id.unwrap_or("").into()),
+            FolderCoverage {
+                complete,
+                last_reconciled_at_ms,
+            },
+        );
+        Ok(())
+    }
     fn status(&self, account: &str) -> Result<IndexStatusRecord, DomainError> {
         let generations = self.generations.lock().unwrap();
         let list = generations.get(account).cloned().unwrap_or_default();
@@ -151,6 +263,7 @@ impl SearchIndexStore for MemStore {
                     category: entry.category,
                     size_bytes: entry.size_bytes,
                     modified_at_ms: entry.modified_at_ms,
+                    created_at_ms: entry.created_at_ms,
                     starred: entry.starred,
                     location_label: String::new(),
                 };
@@ -170,6 +283,7 @@ impl SearchIndexStore for MemStore {
                         category: entry.category,
                         size_bytes: entry.size_bytes,
                         modified_at_ms: entry.modified_at_ms,
+                        created_at_ms: entry.created_at_ms,
                         starred: entry.starred,
                         location_label: String::new(),
                     },

@@ -137,6 +137,7 @@ impl SearchService {
                     category: entry.category,
                     size_bytes: entry.size_bytes,
                     modified_at_ms: entry.modified_at_ms,
+                    created_at_ms: entry.created_at_ms,
                     starred: entry.starred,
                     location_label: resolve_l2_location(&by_id, entry.parent_id.as_deref()),
                 });

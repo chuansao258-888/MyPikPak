@@ -40,6 +40,7 @@ fn file_entry(
         category: EntryCategory::Doc,
         size_bytes: Some(128),
         modified_at_ms: Some(1_000),
+        created_at_ms: Some(900),
         starred: false,
         shared,
         uploaded,
@@ -154,9 +155,8 @@ fn m7a_ir_10_parent_index_subtree_delete_and_move_keeps_descendants() {
             .is_empty()
     );
 
-    // ReconcileParent removing a folder deletes only the folder row itself (it
-    // may have been moved away remotely), leaving descendants until L3 resolves
-    // whether it was moved or trashed (M7A-IR-19).
+    // PERF-F01: ReconcileParent removing an unseen folder deletes its subtree
+    // as well so purged folders do not leave zombie FTS descendants.
     let outcome = store
         .apply_active_patches(
             ACCOUNT,
@@ -167,13 +167,12 @@ fn m7a_ir_10_parent_index_subtree_delete_and_move_keeps_descendants() {
             None,
         )
         .unwrap();
-    assert_eq!(outcome.removed_rows, 1);
-    assert_eq!(
+    assert_eq!(outcome.removed_rows, 2);
+    assert!(
         store
             .query_page(ACCOUNT, g, "moved_child", None, None, 10)
             .unwrap()
-            .len(),
-        1
+            .is_empty()
     );
 
     // Explicit IndexPatch::Delete (e.g. from L3 trashed=true) deletes the

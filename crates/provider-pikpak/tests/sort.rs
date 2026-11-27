@@ -1,7 +1,7 @@
 use mypikpak_domain::drive::{
     DriveEntry, EntryCategory, EntryId, EntryKind, SortDirection, SortField,
 };
-use mypikpak_provider_pikpak::sort::sort_entries;
+use mypikpak_domain::drive_sort::sort_entries;
 
 fn entry(
     id: &str,

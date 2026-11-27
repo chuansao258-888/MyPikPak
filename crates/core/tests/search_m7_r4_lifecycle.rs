@@ -41,6 +41,7 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     category: mypikpak_domain::drive::EntryCategory::Video,
                     size_bytes: Some(10),
                     modified_at_ms: Some(200),
+                    created_at_ms: Some(190),
                     starred: false,
                     shared: Some(false),
                     uploaded: Some(false),
@@ -54,6 +55,7 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     category: mypikpak_domain::drive::EntryCategory::Video,
                     size_bytes: Some(10),
                     modified_at_ms: Some(300),
+                    created_at_ms: Some(290),
                     starred: false,
                     shared: Some(false),
                     uploaded: Some(false),
@@ -81,6 +83,7 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     category: mypikpak_domain::drive::EntryCategory::Video,
                     size_bytes: Some(10),
                     modified_at_ms: Some(100),
+                    created_at_ms: Some(90),
                     starred: false,
                     shared: None,
                     uploaded: None,
@@ -94,6 +97,7 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     category: mypikpak_domain::drive::EntryCategory::Image,
                     size_bytes: Some(5),
                     modified_at_ms: Some(250),
+                    created_at_ms: Some(240),
                     starred: false,
                     shared: None,
                     uploaded: None,
@@ -117,11 +121,12 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
 }
 
 #[tokio::test]
-async fn focus_trigger_respects_30_min_throttle_with_injected_clock() {
+async fn focus_trigger_uses_shared_one_second_throttle_with_injected_clock() {
     let source = Arc::new(ProgrammableSource::default());
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("f1", "seed.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -135,29 +140,35 @@ async fn focus_trigger_respects_30_min_throttle_with_injected_clock() {
 
     let baseline_calls = source.changes_calls.load(Relaxed);
 
-    // 10 minutes after full build: focus must NOT trigger L3.
+    // Focus triggers immediately when the shared throttle is clear.
     h.clock.advance(10 * 60 * 1000);
     h.service.on_app_focused_for_session(&sid);
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls);
+    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 1);
 
-    // Advance past 30 min since full build: focus triggers exactly one L3 pass.
-    h.clock.advance(FOCUS_L3_THROTTLE_MS - 10 * 60 * 1000);
+    // Another focus is delayed by the shared one-second throttle.
     h.service.on_app_focused_for_session(&sid);
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 1);
+    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 2);
+    assert!(
+        h.clock
+            .sleeps
+            .lock()
+            .unwrap()
+            .contains(&(FOCUS_L3_THROTTLE_MS as u32))
+    );
 
-    // Focus again 5 minutes later: throttled.
-    h.clock.advance(5 * 60 * 1000);
+    // Once one second elapsed, a new focus can run once more.
+    h.clock.advance(FOCUS_L3_THROTTLE_MS);
     h.service.on_app_focused_for_session(&sid);
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 1);
+    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 3);
 
     // Unused AtomicUsize warning guard if needed.
     let _ = AtomicUsize::new(0);
@@ -182,6 +193,7 @@ async fn l1_and_l2_patches_land_in_building_generation_without_active() {
         category: mypikpak_domain::drive::EntryCategory::Doc,
         size_bytes: Some(10),
         modified_at_ms: Some(500),
+        created_at_ms: Some(490),
         starred: false,
         shared: Some(false),
         uploaded: Some(true),
@@ -195,6 +207,7 @@ async fn l1_and_l2_patches_land_in_building_generation_without_active() {
         category: mypikpak_domain::drive::EntryCategory::Video,
         size_bytes: Some(20),
         modified_at_ms: Some(600),
+        created_at_ms: Some(590),
         starred: false,
         shared: None,
         uploaded: None,
@@ -262,6 +275,7 @@ impl SearchIndexSource for FailThenSucceedSource {
                     items: vec![ListedEntry {
                         entry: make_entry("ok-1", "重试成功.txt", EntryKind::File, None),
                         parent_id: None,
+                        created_at: None,
                         shared: false,
                         uploaded: false,
                         trashed: false,

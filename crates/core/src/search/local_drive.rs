@@ -1,0 +1,272 @@
+use mypikpak_domain::{
+    drive::{
+        DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
+        DrivePage, EntryId, FilterCategory,
+    },
+    drive_sort::sort_entries,
+    error::DomainError,
+    session::AccountScope,
+    time::format_rfc3339_utc_ms,
+};
+
+use super::{
+    SearchService,
+    ports::{FolderCoverage, IndexPatch, IndexedEntry},
+};
+
+impl SearchService {
+    pub(crate) fn local_facet(
+        &self,
+        account: &AccountScope,
+        query: &DriveFacetQuery,
+    ) -> Result<DrivePage, DomainError> {
+        const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
+        let (cutoff, offset) = if query.facet == DriveFacet::Recent {
+            match query.cursor.as_deref() {
+                None => (self.now_ms().saturating_sub(RECENT_WINDOW_MS), 0usize),
+                Some(cursor) => decode_local_recent_cursor(cursor)?,
+            }
+        } else {
+            (0, 0)
+        };
+        let mut items: Vec<DriveEntry> = self
+            .store_ref()?
+            .facet_entries(
+                account,
+                query.facet,
+                (query.facet == DriveFacet::Recent).then_some(cutoff),
+            )?
+            .into_iter()
+            .map(row_to_entry)
+            .collect();
+        filter_entries(&mut items, query.filter_category);
+        sort_entries(&mut items, query.sort_field, query.sort_direction, true);
+        if query.facet == DriveFacet::Starred {
+            return Ok(DrivePage {
+                items,
+                next_cursor: None,
+            });
+        }
+        let limit = if offset == 0 { 100 } else { 500 };
+        let end = offset.saturating_add(limit).min(items.len());
+        let next_cursor = (end < items.len()).then(|| encode_local_recent_cursor(cutoff, end));
+        Ok(DrivePage {
+            items: items.into_iter().skip(offset).take(limit).collect(),
+            next_cursor,
+        })
+    }
+
+    pub(crate) fn reconcile_starred(
+        &self,
+        account: &AccountScope,
+        entries: &[DriveEntry],
+    ) -> Result<(), DomainError> {
+        let existing = self
+            .store_ref()?
+            .facet_entries(account, DriveFacet::Starred, None)?;
+        let seen: std::collections::HashSet<&str> =
+            entries.iter().map(|entry| entry.id.0.as_str()).collect();
+        let mut patches: Vec<IndexPatch> = existing
+            .into_iter()
+            .filter(|row| !seen.contains(row.entry_id.as_str()))
+            .map(|row| IndexPatch::SetStarred {
+                entry_id: row.entry_id,
+                starred: false,
+            })
+            .collect();
+        for entry in entries {
+            if self.store_ref()?.entry(account, &entry.id.0)?.is_some() {
+                patches.push(IndexPatch::SetStarred {
+                    entry_id: entry.id.0.clone(),
+                    starred: true,
+                });
+            } else {
+                patches.push(IndexPatch::Upsert(IndexedEntry {
+                    entry_id: entry.id.0.clone(),
+                    parent_id: None,
+                    display_name: entry.name.clone(),
+                    folded_name: super::fold::fold_name(&entry.name),
+                    entry_kind: entry.kind,
+                    category: entry.category,
+                    size_bytes: entry.size_bytes,
+                    modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                        entry.modified_at.as_deref(),
+                    ),
+                    created_at_ms: None,
+                    starred: true,
+                    shared: None,
+                    uploaded: None,
+                }));
+            }
+        }
+        self.apply_changes(account, patches);
+        Ok(())
+    }
+    pub(crate) fn local_folder(
+        &self,
+        account: &AccountScope,
+        query: &DriveListQuery,
+    ) -> Result<(FolderCoverage, Vec<DriveEntry>), DomainError> {
+        let store = self.store_ref()?;
+        let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
+        let coverage = store.folder_coverage(account, parent)?;
+        let mut items = store
+            .children(account, parent)?
+            .into_iter()
+            .map(row_to_entry)
+            .collect();
+        filter_entries(&mut items, query.filter_category);
+        sort_entries(
+            &mut items,
+            query.sort_field,
+            query.sort_direction,
+            query.folders_first,
+        );
+        Ok((coverage, items))
+    }
+
+    pub(crate) async fn sleep_ms(&self, milliseconds: u32) {
+        self.clock.sleep(milliseconds).await;
+    }
+
+    pub(crate) fn reconcile_folder(
+        &self,
+        account: &AccountScope,
+        parent_id: Option<&EntryId>,
+        entries: &[DriveEntry],
+    ) -> Result<(), DomainError> {
+        let indexed = entries
+            .iter()
+            .map(|entry| IndexedEntry {
+                entry_id: entry.id.0.clone(),
+                parent_id: parent_id.map(|id| id.0.clone()),
+                display_name: entry.name.clone(),
+                folded_name: super::fold::fold_name(&entry.name),
+                entry_kind: entry.kind,
+                category: entry.category,
+                size_bytes: entry.size_bytes,
+                modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                    entry.modified_at.as_deref(),
+                ),
+                created_at_ms: None,
+                starred: entry.starred,
+                shared: None,
+                uploaded: None,
+            })
+            .collect();
+        self.apply_changes(
+            account,
+            vec![IndexPatch::ReconcileParent {
+                parent_id: parent_id.map(|id| id.0.clone()),
+                entries: indexed,
+            }],
+        );
+        self.store_ref()?.mark_folder_coverage(
+            account,
+            parent_id.map(|id| id.0.as_str()),
+            true,
+            Some(self.now_ms()),
+        )
+    }
+
+    pub(crate) fn mark_folder_covered(
+        &self,
+        account: &AccountScope,
+        parent_id: Option<&EntryId>,
+    ) -> Result<(), DomainError> {
+        self.store_ref()?.mark_folder_coverage(
+            account,
+            parent_id.map(|id| id.0.as_str()),
+            true,
+            Some(self.now_ms()),
+        )
+    }
+
+    pub(crate) fn local_detail(
+        &self,
+        account: &AccountScope,
+        id: &EntryId,
+    ) -> Result<Option<DriveEntryDetail>, DomainError> {
+        let store = self.store_ref()?;
+        let Some(row) = store.entry(account, &id.0)? else {
+            return Ok(None);
+        };
+        let created_at = row.created_at_ms.map(format_rfc3339_utc_ms);
+        let mut current = row.parent_id.clone();
+        let entry = row_to_entry(row);
+        let mut ancestors = Vec::new();
+        let mut seen = std::collections::HashSet::from([id.0.clone()]);
+        for _ in 0..32 {
+            let Some(parent_id) = current.take() else {
+                break;
+            };
+            if !seen.insert(parent_id.clone()) {
+                break;
+            }
+            let Some(parent) = store.entry(account, &parent_id)? else {
+                return Ok(None);
+            };
+            current = parent.parent_id.clone();
+            ancestors.push(DriveAncestor {
+                id: Some(EntryId(parent.entry_id)),
+                name: parent.display_name,
+            });
+        }
+        ancestors.reverse();
+        ancestors.insert(
+            0,
+            DriveAncestor {
+                id: None,
+                name: "全部文件".into(),
+            },
+        );
+        Ok(Some(DriveEntryDetail {
+            entry,
+            location_path: ancestors,
+            created_at,
+            folder_stats: None,
+        }))
+    }
+}
+
+fn encode_local_recent_cursor(cutoff_ms: i64, offset: usize) -> String {
+    format!("r1:{cutoff_ms}:local:{offset}")
+}
+
+fn decode_local_recent_cursor(cursor: &str) -> Result<(i64, usize), DomainError> {
+    let mut fields = cursor.split(':');
+    match (
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+    ) {
+        (Some("r1"), Some(cutoff), Some("local"), Some(offset), None) => Ok((
+            cutoff.parse().map_err(|_| DomainError::InvalidInput)?,
+            offset.parse().map_err(|_| DomainError::InvalidInput)?,
+        )),
+        _ => Err(DomainError::InvalidInput),
+    }
+}
+
+fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
+    DriveEntry {
+        id: EntryId(row.entry_id),
+        name: row.display_name,
+        kind: row.entry_kind,
+        category: row.category,
+        size_bytes: row.size_bytes,
+        modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+        starred: row.starred,
+    }
+}
+
+fn filter_entries(items: &mut Vec<DriveEntry>, filter: FilterCategory) {
+    items.retain(|entry| match filter {
+        FilterCategory::All => true,
+        FilterCategory::Folder => entry.kind == mypikpak_domain::drive::EntryKind::Folder,
+        FilterCategory::Video => entry.category == mypikpak_domain::drive::EntryCategory::Video,
+        FilterCategory::File => entry.kind == mypikpak_domain::drive::EntryKind::File,
+    });
+}

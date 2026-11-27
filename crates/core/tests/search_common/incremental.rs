@@ -74,6 +74,7 @@ pub struct ProgrammableSource {
     pub list_all_calls: AtomicUsize,
     pub crawl_calls: AtomicUsize,
     pub changes_calls: AtomicUsize,
+    pub changes_sync_times: Mutex<Vec<String>>,
     pub changes_queue: Mutex<VecDeque<Result<AllPage, DomainError>>>,
     pub gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
 }
@@ -88,6 +89,7 @@ impl Default for ProgrammableSource {
             list_all_calls: AtomicUsize::new(0),
             crawl_calls: AtomicUsize::new(0),
             changes_calls: AtomicUsize::new(0),
+            changes_sync_times: Mutex::default(),
             changes_queue: Mutex::default(),
             gate: Mutex::default(),
         }
@@ -120,6 +122,7 @@ impl SearchIndexSource for ProgrammableSource {
             .filter(|e| e.parent_id == parent_id)
             .map(|e| IndexedChild {
                 entry: e.entry.clone(),
+                created_at: e.created_at.clone(),
                 shared: e.shared,
                 uploaded: e.uploaded,
             })
@@ -182,6 +185,10 @@ impl SearchIndexSource for ProgrammableSource {
         _page_token: Option<&'a str>,
     ) -> SearchFuture<'a, AllPage> {
         self.changes_calls.fetch_add(1, Relaxed);
+        self.changes_sync_times
+            .lock()
+            .unwrap()
+            .push(sync_time.to_owned());
         let sync_time = sync_time.to_owned();
         Box::pin(async move {
             if let Some(next) = self.changes_queue.lock().unwrap().pop_front() {
@@ -293,7 +300,10 @@ impl Harness {
 #[derive(Default)]
 pub struct StubDriveRemote {
     pub list_pages: Mutex<VecDeque<Result<DrivePage, DomainError>>>,
+    pub facet_pages: Mutex<VecDeque<Result<DrivePage, DomainError>>>,
     pub get_result: Mutex<Option<Result<DriveEntryDetail, DomainError>>>,
+    pub list_calls: AtomicUsize,
+    pub facet_calls: AtomicUsize,
 }
 
 impl DriveRemote for StubDriveRemote {
@@ -302,6 +312,7 @@ impl DriveRemote for StubDriveRemote {
         _: &'a AccountScope,
         _: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage> {
+        self.list_calls.fetch_add(1, Relaxed);
         let next = self
             .list_pages
             .lock()
@@ -321,12 +332,19 @@ impl DriveRemote for StubDriveRemote {
         _: &'a AccountScope,
         _: &'a DriveFacetQuery,
     ) -> DriveFuture<'a, DrivePage> {
-        Box::pin(async {
-            Ok(DrivePage {
-                items: Vec::new(),
-                next_cursor: None,
-            })
-        })
+        self.facet_calls.fetch_add(1, Relaxed);
+        let next = self
+            .facet_pages
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| {
+                Ok(DrivePage {
+                    items: Vec::new(),
+                    next_cursor: None,
+                })
+            });
+        Box::pin(async move { next })
     }
 
     fn get_entry<'a>(

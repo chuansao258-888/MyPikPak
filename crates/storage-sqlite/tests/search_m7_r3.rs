@@ -39,6 +39,7 @@ fn entry(
         category: EntryCategory::Doc,
         size_bytes: Some(128),
         modified_at_ms,
+        created_at_ms: modified_at_ms,
         starred: false,
         shared: Some(false),
         uploaded: Some(false),

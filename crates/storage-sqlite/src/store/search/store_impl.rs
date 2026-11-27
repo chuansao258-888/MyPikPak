@@ -2,7 +2,8 @@
 //! onto the concern modules beside it (a trait may only be implemented once).
 
 use mypikpak_core::search::ports::{
-    IndexPatch, IndexStatusRecord, IndexedEntry, IndexedRow, PatchOutcome, SearchIndexStore,
+    FolderCoverage, IndexPatch, IndexStatusRecord, IndexedEntry, IndexedRow, PatchOutcome,
+    SearchIndexStore,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -135,6 +136,45 @@ impl SearchIndexStore for SqliteTransferStore {
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         self.store_query_generations(account, generations, folded_keyword, filter, after, limit)
+    }
+
+    fn children(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_children(account, parent_id)
+    }
+
+    fn entry(&self, account: &str, entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
+        self.store_entry(account, entry_id)
+    }
+
+    fn facet_entries(
+        &self,
+        account: &str,
+        facet: mypikpak_domain::drive::DriveFacet,
+        created_after_ms: Option<i64>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_facet_entries(account, facet, created_after_ms)
+    }
+
+    fn folder_coverage(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+    ) -> Result<FolderCoverage, DomainError> {
+        self.store_folder_coverage(account, parent_id)
+    }
+
+    fn mark_folder_coverage(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        complete: bool,
+        last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        self.store_mark_folder_coverage(account, parent_id, complete, last_reconciled_at_ms)
     }
 
     fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError> {

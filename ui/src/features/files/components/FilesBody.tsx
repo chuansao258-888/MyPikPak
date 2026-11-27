@@ -45,11 +45,13 @@ export function FilesBody({
   }
   if (state.loadStatus === "loading") {
     return (
-      <EmptyState
-        icon="clock"
-        title={zhCN.files.loadingTitle}
-        description={zhCN.files.loadingDesc}
-      />
+      <div className="mp-files-loading-placeholder">
+        <EmptyState
+          icon="clock"
+          title={zhCN.files.loadingTitle}
+          description={zhCN.files.loadingDesc}
+        />
+      </div>
     );
   }
   if (state.loadStatus === "error") {

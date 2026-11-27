@@ -11,9 +11,9 @@ use super::rows::{kind_str, storage_error};
 
 pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        account_scope, generation, entry_id, parent_id, display_name, folded_name,
-       entry_kind, category, size_bytes, modified_at, starred, shared, uploaded
+       entry_kind, category, size_bytes, modified_at, created_at, starred, shared, uploaded
      )
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, COALESCE(?12, 0), COALESCE(?13, 0))
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, COALESCE(?13, 0), COALESCE(?14, 0))
      ON CONFLICT(account_scope, generation, entry_id) DO UPDATE SET
        parent_id = excluded.parent_id,
        display_name = excluded.display_name,
@@ -22,9 +22,10 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        category = excluded.category,
        size_bytes = excluded.size_bytes,
        modified_at = excluded.modified_at,
+       created_at = COALESCE(excluded.created_at, search_index_entries.created_at),
        starred = excluded.starred,
-       shared = CASE WHEN ?12 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
-       uploaded = CASE WHEN ?13 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
+       shared = CASE WHEN ?13 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       uploaded = CASE WHEN ?14 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
      WHERE (
        search_index_entries.parent_id,
        search_index_entries.display_name,
@@ -33,6 +34,7 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        search_index_entries.category,
        search_index_entries.size_bytes,
        search_index_entries.modified_at,
+       search_index_entries.created_at,
        search_index_entries.starred,
        search_index_entries.shared,
        search_index_entries.uploaded
@@ -44,9 +46,10 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        excluded.category,
        excluded.size_bytes,
        excluded.modified_at,
+       COALESCE(excluded.created_at, search_index_entries.created_at),
        excluded.starred,
-       CASE WHEN ?12 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
-       CASE WHEN ?13 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
+       CASE WHEN ?13 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       CASE WHEN ?14 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
      )";
 
 pub(super) fn upsert_entry_in_tx(
@@ -74,6 +77,7 @@ pub(super) fn upsert_entry_in_tx(
                 .transpose()
                 .map_err(|_| storage_error())?,
             entry.modified_at_ms,
+            entry.created_at_ms,
             i64::from(entry.starred),
             entry.shared.map(i64::from),
             entry.uploaded.map(i64::from),
@@ -88,7 +92,7 @@ fn delete_subtree_in_tx(
     account: &str,
     generation: i64,
     root_id: &str,
-) -> Result<(), DomainError> {
+) -> Result<usize, DomainError> {
     tx.execute(
         "WITH RECURSIVE subtree(id) AS (
            SELECT ?3
@@ -103,7 +107,6 @@ fn delete_subtree_in_tx(
            AND entry_id IN (SELECT id FROM subtree)",
         params![account, generation, root_id],
     )
-    .map(|_| ())
     .map_err(|_| storage_error())
 }
 
@@ -118,7 +121,7 @@ pub(super) fn apply_patches_in_tx(
         match patch {
             IndexPatch::Upsert(entry) => upsert_entry_in_tx(tx, account, generation, entry)?,
             IndexPatch::Delete(entry_id) => {
-                delete_subtree_in_tx(tx, account, generation, entry_id)?;
+                removed_rows += delete_subtree_in_tx(tx, account, generation, entry_id)?;
             }
             IndexPatch::Rename {
                 entry_id,
@@ -194,33 +197,35 @@ fn reconcile_parent_in_tx(
         .iter()
         .map(|entry| entry.entry_id.as_str())
         .collect();
-    let existing: Vec<String> = {
+    let existing: Vec<(String, bool)> = {
         let mut stmt = tx
             .prepare(
-                "SELECT entry_id FROM search_index_entries
+                "SELECT entry_id, entry_kind = 'folder' FROM search_index_entries
                  WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3",
             )
             .map_err(|_| storage_error())?;
         let rows = stmt
             .query_map(params![account, generation, parent_id], |row| {
-                row.get::<_, String>(0)
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0))
             })
             .map_err(|_| storage_error())?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|_| storage_error())?
     };
     let mut removed = 0usize;
-    for old_id in existing {
+    for (old_id, is_folder) in existing {
         if !keep.contains(old_id.as_str()) {
-            // Delete only the missing row itself (not its subtree): it may have
-            // been moved away remotely; L3 resolves real deletions (M7A-IR-19).
-            removed += tx
-                .execute(
-                    "DELETE FROM search_index_entries
+            if is_folder {
+                removed += delete_subtree_in_tx(tx, account, generation, &old_id)?;
+            } else {
+                removed += tx
+                    .execute(
+                        "DELETE FROM search_index_entries
                      WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
-                    params![account, generation, old_id],
-                )
-                .map_err(|_| storage_error())?;
+                        params![account, generation, old_id],
+                    )
+                    .map_err(|_| storage_error())?;
+            }
         }
     }
     for entry in entries {

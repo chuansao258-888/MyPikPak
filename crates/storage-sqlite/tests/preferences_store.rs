@@ -144,6 +144,7 @@ fn clear_account_and_cache_bytes_isolate_accounts() {
         category: EntryCategory::Doc,
         size_bytes: Some(128),
         modified_at_ms: Some(100),
+        created_at_ms: Some(90),
         starred: false,
         shared: Some(false),
         uploaded: Some(false),

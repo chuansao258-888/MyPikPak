@@ -62,6 +62,7 @@ impl SearchService {
                         category: item.entry.category,
                         size_bytes: item.entry.size_bytes,
                         modified_at_ms: parse_rfc3339_utc_ms(item.entry.modified_at.as_deref()),
+                        created_at_ms: parse_rfc3339_utc_ms(item.created_at.as_deref()),
                         starred: item.entry.starred,
                         shared: Some(item.shared),
                         uploaded: Some(item.uploaded),

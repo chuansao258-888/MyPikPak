@@ -24,6 +24,7 @@ fn indexed_doc(id: &str, name: &str) -> IndexedEntry {
         category: EntryCategory::Doc,
         size_bytes: Some(10),
         modified_at_ms: Some(1_000),
+        created_at_ms: Some(900),
         starred: false,
         shared: None,
         uploaded: None,
@@ -36,6 +37,7 @@ async fn m7a_ir_13_throttled_and_in_flight_writes_schedule_exactly_one_trailing_
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("e1", "alpha.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -83,6 +85,7 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("e1", "base.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -100,6 +103,7 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
             items: vec![ListedEntry {
                 entry: make_entry("p1", "page1.txt", EntryKind::File, None),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -112,6 +116,7 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
             items: vec![ListedEntry {
                 entry: make_entry("p2", "page2.txt", EntryKind::File, None),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -141,6 +146,7 @@ async fn m7a_ir_18_patches_between_take_and_activate_and_right_after_activate_ar
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("base-1", "base.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -233,6 +239,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("dir-a", "DirA", EntryKind::Folder, None),
             parent_id: None,
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -240,6 +247,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("dir-b", "DirB", EntryKind::Folder, None),
             parent_id: None,
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -247,6 +255,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("moved-dir", "MovedDir", EntryKind::Folder, None),
             parent_id: Some(EntryId("dir-a".into())),
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -254,6 +263,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("moved-leaf", "moved_leaf.txt", EntryKind::File, None),
             parent_id: Some(EntryId("moved-dir".into())),
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -261,6 +271,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("trashed-dir", "TrashedDir", EntryKind::Folder, None),
             parent_id: Some(EntryId("dir-b".into())),
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -268,6 +279,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         ListedEntry {
             entry: make_entry("trashed-leaf", "trashed_leaf.txt", EntryKind::File, None),
             parent_id: Some(EntryId("trashed-dir".into())),
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: false,
@@ -286,7 +298,8 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
     let inner_drive = Arc::new(StubDriveRemote::default());
     let observed = ObservedDriveRemote::new(inner_drive.clone(), h.service.clone());
 
-    // 1. Unchanged re-browse of dir-a triggers NO L3 request.
+    // 1. DRV-R2: opening a covered folder serves local rows immediately and
+    //    triggers L3; unchanged reconcile keeps moved-dir and moved-leaf.
     h.clock.advance(2_000);
     let before_unchanged = source.changes_calls.load(Relaxed);
     inner_drive
@@ -297,7 +310,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
             items: vec![make_entry("moved-dir", "MovedDir", EntryKind::Folder, None)],
             next_cursor: None,
         }));
-    observed
+    let first = observed
         .list_directory(
             &account,
             &DriveListQuery {
@@ -307,13 +320,24 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         )
         .await
         .unwrap();
+    observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-a".into())),
+                cursor: first.next_cursor,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(source.changes_calls.load(Relaxed), before_unchanged);
+    assert_eq!(source.changes_calls.load(Relaxed), before_unchanged + 1);
 
-    // 2. Folder moved away remotely: L2 removes moved-dir from dir-a,
-    //    descendant moved-leaf stays searchable, and L3 is triggered once.
+    // 2. PERF-F01: unseen folder on reconcile deletes moved-dir and its subtree
+    //    (moved-leaf), and L3 is triggered once.
     h.clock.advance(2_000);
     let before_moved = source.changes_calls.load(Relaxed);
     inner_drive
@@ -324,7 +348,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
             items: Vec::new(),
             next_cursor: None,
         }));
-    observed
+    let first = observed
         .list_directory(
             &account,
             &DriveListQuery {
@@ -334,25 +358,36 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         )
         .await
         .unwrap();
+    observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-a".into())),
+                cursor: first.next_cursor,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
     assert_eq!(source.changes_calls.load(Relaxed), before_moved + 1);
-    assert_eq!(
+    assert!(
         h.store
             .query_page(&account, g, "moved_leaf", None, None, 10)
             .unwrap()
-            .len(),
-        1
+            .is_empty()
     );
 
-    // 3. Folder trashed remotely: L2 removes trashed-dir from dir-b, then L3
-    //    delivers trashed-dir with trashed=true and removes the whole subtree.
+    // 3. Folder trashed remotely: reconcile removes trashed-dir and its subtree,
+    //    and L3 delivers trashed-dir with trashed=true idempotently.
     h.clock.advance(2_000);
     source.changes_queue.lock().unwrap().push_back(Ok(AllPage {
         items: vec![ListedEntry {
             entry: make_entry("trashed-dir", "TrashedDir", EntryKind::Folder, None),
             parent_id: Some(EntryId("dir-b".into())),
+            created_at: None,
             shared: false,
             uploaded: false,
             trashed: true,
@@ -369,11 +404,22 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
             items: Vec::new(),
             next_cursor: None,
         }));
+    let first = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("dir-b".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     observed
         .list_directory(
             &account,
             &DriveListQuery {
                 parent_id: Some(EntryId("dir-b".into())),
+                cursor: first.next_cursor,
                 ..Default::default()
             },
         )

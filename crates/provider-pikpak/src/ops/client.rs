@@ -269,7 +269,9 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         filter_json: String,
         cursor: Option<&str>,
     ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
-        let scope = format!("{}:{}:{}:{}", parent.len(), parent, limit, filter_json);
+        // Page one is 100 rows and continuations are 500, so the token scope
+        // binds the stable parent/filter pair, not the intentionally changing limit.
+        let scope = format!("{}:{}:{}", parent.len(), parent, filter_json);
         if let Some(token) = cursor
             && self
                 .token_scopes
@@ -285,6 +287,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         add_query(&mut query, "parent_id", parent);
         add_query(&mut query, "limit", limit.to_string());
         add_query(&mut query, "filters", filter_json);
+        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
         if let Some(token) = cursor {
             add_query(&mut query, "page_token", token);
         }

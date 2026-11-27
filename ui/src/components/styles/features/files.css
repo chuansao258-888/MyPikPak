@@ -165,3 +165,18 @@
 .mp-batch-group--ok svg {
   color: #1f8a5b;
 }
+/* DRV-R1.5: suppress a placeholder flash for sub-120 ms local paints. */
+.mp-files-loading-placeholder {
+  animation: mp-files-placeholder-reveal 0ms linear 120ms both;
+}
+
+@keyframes mp-files-placeholder-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-files-loading-placeholder { animation: none; }
+}
+
+:root[data-reduced-motion="true"] .mp-files-loading-placeholder { animation: none; }

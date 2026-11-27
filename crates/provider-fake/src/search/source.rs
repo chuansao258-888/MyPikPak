@@ -213,6 +213,7 @@ impl FakeSearchSource {
             items: items
                 .into_iter()
                 .map(|child| IndexedChild {
+                    created_at: child.entry.modified_at.clone(),
                     entry: child.entry,
                     shared: child.shared,
                     uploaded: child.uploaded,
@@ -279,6 +280,7 @@ impl SearchIndexSource for FakeSearchSource {
                 items: items
                     .into_iter()
                     .map(|child| ListedEntry {
+                        created_at: child.entry.modified_at.clone(),
                         entry: child.entry,
                         parent_id: (child.parent != ROOT_KEY).then_some(EntryId(child.parent)),
                         shared: child.shared,

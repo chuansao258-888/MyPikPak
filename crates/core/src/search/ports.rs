@@ -1,7 +1,7 @@
 use std::{future::Future, pin::Pin};
 
 use mypikpak_domain::{
-    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    drive::{DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind},
     error::DomainError,
     search::{SearchCoverage, SearchFilter},
     session::AccountScope,
@@ -14,6 +14,7 @@ pub type SearchFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexedChild {
     pub entry: DriveEntry,
+    pub created_at: Option<String>,
     pub shared: bool,
     pub uploaded: bool,
 }
@@ -30,6 +31,7 @@ pub struct ChildPage {
 pub struct ListedEntry {
     pub entry: DriveEntry,
     pub parent_id: Option<EntryId>,
+    pub created_at: Option<String>,
     pub shared: bool,
     pub uploaded: bool,
     pub trashed: bool,
@@ -92,6 +94,8 @@ pub struct IndexedEntry {
     pub size_bytes: Option<u64>,
     /// Epoch milliseconds; `None` sorts as oldest.
     pub modified_at_ms: Option<i64>,
+    /// Epoch milliseconds from DRV-01/02/03 `created_time`.
+    pub created_at_ms: Option<i64>,
     pub starred: bool,
     /// `None` means unknown (e.g. L1/L2); upserts preserve existing stored
     /// values when `None` and default to `false` on insert (M7A-IR-11).
@@ -110,8 +114,15 @@ pub struct IndexedRow {
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
     pub modified_at_ms: Option<i64>,
+    pub created_at_ms: Option<i64>,
     pub starred: bool,
     pub location_label: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FolderCoverage {
+    pub complete: bool,
+    pub last_reconciled_at_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +330,45 @@ pub trait SearchIndexStore: Send + Sync {
             return Ok(Vec::new());
         };
         self.query_page(account, first, folded_keyword, filter, after, limit)
+    }
+
+    fn children(
+        &self,
+        _account: &str,
+        _parent_id: Option<&str>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    fn entry(&self, _account: &str, _entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
+        Ok(None)
+    }
+
+    fn facet_entries(
+        &self,
+        _account: &str,
+        _facet: DriveFacet,
+        _created_after_ms: Option<i64>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        Ok(Vec::new())
+    }
+
+    fn folder_coverage(
+        &self,
+        _account: &str,
+        _parent_id: Option<&str>,
+    ) -> Result<FolderCoverage, DomainError> {
+        Ok(FolderCoverage::default())
+    }
+
+    fn mark_folder_coverage(
+        &self,
+        _account: &str,
+        _parent_id: Option<&str>,
+        _complete: bool,
+        _last_reconciled_at_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        Ok(())
     }
 
     fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError>;

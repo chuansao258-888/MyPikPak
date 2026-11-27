@@ -108,6 +108,7 @@ export interface DriveReconcileInput {
 }
 
 export interface DrivePort {
+  forceSync?(input: { expectedSessionId: string }): Promise<void>;
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;

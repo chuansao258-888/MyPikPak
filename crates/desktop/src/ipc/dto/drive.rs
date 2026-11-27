@@ -7,6 +7,12 @@ use mypikpak_domain::drive::{
 use mypikpak_domain::error::DomainError;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveForceSyncInputDto {
+    pub expected_session_id: String,
+}
 use specta_typescript::Number;
 
 #[derive(Deserialize, Type)]

@@ -10,10 +10,10 @@ use crate::{
         access,
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
-            DriveCreateFolderInputDto, DriveEntryDetailDto, DriveFoldersDto, DriveGetInputDto,
-            DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
-            DriveRenameInputDto, DriveSetStarredInputDto, ReconcileInputDto, ReconcileResultDto,
-            RenameResultDto,
+            DriveCreateFolderInputDto, DriveEntryDetailDto, DriveFoldersDto,
+            DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
+            DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
+            DriveSetStarredInputDto, ReconcileInputDto, ReconcileResultDto, RenameResultDto,
         },
         error::{DriveContext, IpcError},
     },
@@ -21,6 +21,20 @@ use crate::{
 };
 
 const ROOT_LABEL: &str = "全部文件";
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_force_sync<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveForceSyncInputDto,
+) -> Result<(), IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .search
+        .force_l3_for_session(&input.expected_session_id)
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
+}
 
 async fn target_label(
     drive: &mypikpak_core::drive::DriveService,

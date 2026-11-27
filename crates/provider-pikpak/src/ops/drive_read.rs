@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use mypikpak_core::{
     drive::DriveRemote,
@@ -6,9 +9,10 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{
     drive::{
-        DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage,
-        EntryId, FilterCategory, FolderCreateOutcome, RenameOutcome, SortDirection, SortField,
+        DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
+        FolderCreateOutcome, RenameOutcome,
     },
+    drive_sort::sort_entries,
     error::DomainError,
     session::AccountScope,
     time::format_rfc3339_ms_with_offset,
@@ -17,13 +21,12 @@ use mypikpak_domain::{
 use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
 use crate::ops::share::{LocalOffset, UtcOffset};
-use crate::sort::sort_entries;
-use crate::transport::{ApiTransport, Sleeper, TokioSleeper};
+use crate::transport::{ApiTransport, SecretText, Sleeper, TokioSleeper};
 use crate::wire::{FileWire, decode_detail, decode_entry};
 
-const DIRECTORY_PAGE_SIZE: u32 = 100;
+const DIRECTORY_FIRST_PAGE_SIZE: u32 = 100;
+const DIRECTORY_CONTINUATION_PAGE_SIZE: u32 = 500;
 const FULL_SCAN_PAGE_SIZE: u32 = 500;
-const DIRECTORY_ITEM_CAP: usize = 10_000;
 const ANCESTOR_DEPTH_CAP: usize = 32;
 const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
 const RECENT_CURSOR_TAG: &str = "r1";
@@ -33,6 +36,12 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
     pub(crate) clock: Arc<dyn ClockSec>,
     pub(crate) local_offset: Arc<dyn LocalOffset>,
+    thumbnail_links: Mutex<HashMap<String, CachedThumbnailLink>>,
+}
+
+struct CachedThumbnailLink {
+    _url: SecretText,
+    expires_at: Option<String>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
@@ -41,6 +50,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             client: Client::new(transport),
             clock: Arc::new(SystemClock),
             local_offset: Arc::new(UtcOffset),
+            thumbnail_links: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -55,6 +65,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             client: Client::with_sleeper(transport, sleeper),
             clock,
             local_offset: Arc::new(UtcOffset),
+            thumbnail_links: Mutex::new(HashMap::new()),
         }
     }
 
@@ -63,71 +74,40 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self
     }
 
-    async fn collect_all_pages(
-        &self,
-        parent: &str,
-        filter_json: String,
-        filter_category: FilterCategory,
-        sort_field: SortField,
-        sort_direction: SortDirection,
-        folders_first: bool,
-    ) -> Result<DrivePage, DomainError> {
-        let mut token = None;
-        let mut seen = std::collections::BTreeSet::new();
-        let mut raw_count = 0usize;
-        let mut items: Vec<DriveEntry> = Vec::new();
-        loop {
-            let (files, next, _) = self
-                .client
-                .list_files(
-                    parent,
-                    DIRECTORY_PAGE_SIZE,
-                    filter_json.clone(),
-                    token.as_deref(),
-                )
-                .await?;
-            raw_count += files.len();
-            for file in files {
-                let entry = decode_entry(&file).map_err(|_| DomainError::DriveInvalidResponse)?;
-                if matches_category(entry.category, filter_category) {
-                    items.push(entry);
-                }
+    fn harvest_thumbnail_links(&self, files: &[FileWire]) {
+        const LINK_CAP: usize = 2_048;
+        let mut cache = self.thumbnail_links.lock().unwrap();
+        for file in files {
+            let (Some(id), Some(url)) = (file.id.as_ref(), file.thumbnail_link.as_ref()) else {
+                continue;
+            };
+            let expires_at = url
+                .split(['?', '&'])
+                .find_map(|part| part.strip_prefix("expire="))
+                .map(str::to_owned);
+            if cache.len() >= LINK_CAP
+                && !cache.contains_key(id)
+                && let Some(oldest) = cache.keys().next().cloned()
+            {
+                cache.remove(&oldest);
             }
-            if raw_count >= DIRECTORY_ITEM_CAP {
-                if let Some(next_token) = next {
-                    return Ok(DrivePage {
-                        items,
-                        next_cursor: Some(next_token),
-                    });
-                }
-                break;
-            }
-            match next {
-                None => break,
-                Some(next_token) if !seen.insert(next_token.clone()) => {
-                    return Err(DomainError::DriveInvalidResponse);
-                }
-                Some(next_token) => token = Some(next_token),
-            }
+            cache.insert(
+                id.clone(),
+                CachedThumbnailLink {
+                    _url: SecretText::new(url),
+                    expires_at,
+                },
+            );
         }
-        sort_entries(&mut items, sort_field, sort_direction, folders_first);
-        Ok(DrivePage {
-            items,
-            next_cursor: None,
-        })
     }
 
-    async fn complete_directory(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
-        let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
-        self.collect_all_pages(
-            parent,
-            filters(Some(false), None, None),
-            query.filter_category,
-            query.sort_field,
-            query.sort_direction,
-            query.folders_first,
-        )
-        .await
+    #[doc(hidden)]
+    pub fn harvested_thumbnail_for_test(&self, entry_id: &str) -> Option<Option<String>> {
+        self.thumbnail_links
+            .lock()
+            .unwrap()
+            .get(entry_id)
+            .map(|link| link.expires_at.clone())
     }
 
     async fn one_directory_page(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
@@ -136,11 +116,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .client
             .list_files(
                 parent,
-                DIRECTORY_PAGE_SIZE,
+                if query.cursor.is_none() {
+                    DIRECTORY_FIRST_PAGE_SIZE
+                } else {
+                    DIRECTORY_CONTINUATION_PAGE_SIZE
+                },
                 filters(Some(false), None, None),
                 query.cursor.as_deref(),
             )
             .await?;
+        self.harvest_thumbnail_links(&files);
         let items = files
             .iter()
             .map(decode_entry)
@@ -174,26 +159,20 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             None,
             cutoff_ms.map(recent_cutoff_filter).as_deref(),
         );
-        if let (Some(cutoff_ms), None) = (cutoff_ms, server_token) {
-            let mut page = self
-                .collect_all_pages(
-                    "*",
-                    filter_json,
-                    query.filter_category,
-                    query.sort_field,
-                    query.sort_direction,
-                    true,
-                )
-                .await?;
-            if let Some(token) = page.next_cursor {
-                page.next_cursor = Some(encode_recent_cursor(cutoff_ms, &token));
-            }
-            return Ok(page);
-        }
         let (files, next, _) = self
             .client
-            .list_files("*", DIRECTORY_PAGE_SIZE, filter_json, server_token)
+            .list_files(
+                "*",
+                if query.cursor.is_none() {
+                    DIRECTORY_FIRST_PAGE_SIZE
+                } else {
+                    DIRECTORY_CONTINUATION_PAGE_SIZE
+                },
+                filter_json,
+                server_token,
+            )
             .await?;
+        self.harvest_thumbnail_links(&files);
         let mut items = files
             .iter()
             .map(decode_entry)
@@ -289,6 +268,7 @@ fn listed_entry(file: &FileWire) -> Result<ListedEntry, DomainError> {
             .clone()
             .filter(|id| !id.is_empty())
             .map(EntryId),
+        created_at: file.created_time.clone(),
         shared: false,
         uploaded: false,
         trashed: file.trashed.unwrap_or(false),
@@ -301,12 +281,41 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
         _account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
+        Box::pin(async move { self.one_directory_page(query).await })
+    }
+    fn list_directory_reconcile<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
         Box::pin(async move {
-            if query.cursor.is_some() {
-                self.one_directory_page(query).await
-            } else {
-                self.complete_directory(query).await
-            }
+            let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
+            let (files, next, _) = self
+                .client
+                .list_files(
+                    parent,
+                    DIRECTORY_CONTINUATION_PAGE_SIZE,
+                    filters(Some(false), None, None),
+                    query.cursor.as_deref(),
+                )
+                .await?;
+            self.harvest_thumbnail_links(&files);
+            let mut items = files
+                .iter()
+                .map(decode_entry)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| DomainError::DriveInvalidResponse)?;
+            items.retain(|entry| matches_category(entry.category, query.filter_category));
+            sort_entries(
+                &mut items,
+                query.sort_field,
+                query.sort_direction,
+                query.folders_first,
+            );
+            Ok(DrivePage {
+                items,
+                next_cursor: next,
+            })
         })
     }
     fn list_facet<'a>(
@@ -378,16 +387,18 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                 .client
                 .list_files(
                     parent,
-                    DIRECTORY_PAGE_SIZE,
+                    DIRECTORY_CONTINUATION_PAGE_SIZE,
                     filters(Some(false), None, None),
                     cursor,
                 )
                 .await?;
+            self.harvest_thumbnail_links(&files);
             let items = files
                 .iter()
                 .map(|file| {
                     Ok(IndexedChild {
                         entry: decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?,
+                        created_at: file.created_time.clone(),
                         shared: false,
                         uploaded: false,
                     })
@@ -414,6 +425,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
+            self.harvest_thumbnail_links(&files);
             let mut items = Vec::with_capacity(files.len());
             let mut skipped_entries = 0u64;
             for file in &files {
@@ -446,6 +458,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
+            self.harvest_thumbnail_links(&files);
             let mut items = Vec::with_capacity(files.len());
             let mut skipped_entries = 0u64;
             for file in &files {

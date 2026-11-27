@@ -332,7 +332,11 @@ export function FilesPage({
               nav.setBlankContext(null); nameDlg.openNameDialog("create", undefined, openBlankContext.anchor);
             }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</button>
           ) : null}
-          <button type="button" role="menuitem" onClick={() => { nav.setBlankContext(null); listing.handleRetryInitial(); }}>
+          <button type="button" role="menuitem" onClick={() => {
+            nav.setBlankContext(null);
+            void drivePort.forceSync?.({ expectedSessionId: sessionId });
+            listing.handleRetryInitial();
+          }}>
             <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
           </button>
         </DriveMenu>

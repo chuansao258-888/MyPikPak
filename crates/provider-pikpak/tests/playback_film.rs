@@ -96,6 +96,7 @@ async fn siblings_pages_same_parent_and_category() {
                 "filters",
                 r#"{"trashed":{"eq":false},"phase":{"eq":"PHASE_TYPE_COMPLETE"}}"#,
             ),
+            ("thumbnail_size", "SIZE_MEDIUM"),
         ],
         status: 200,
         body,
@@ -131,6 +132,7 @@ async fn siblings_root_parent() {
                 "filters",
                 r#"{"trashed":{"eq":false},"phase":{"eq":"PHASE_TYPE_COMPLETE"}}"#,
             ),
+            ("thumbnail_size", "SIZE_MEDIUM"),
         ],
         status: 200,
         body,
@@ -161,6 +163,7 @@ async fn siblings_duplicate_token_is_invalid() {
                 "filters",
                 r#"{"trashed":{"eq":false},"phase":{"eq":"PHASE_TYPE_COMPLETE"}}"#,
             ),
+            ("thumbnail_size", "SIZE_MEDIUM"),
         ];
         if cursor {
             query.push(("page_token", "same"));
@@ -208,6 +211,7 @@ async fn siblings_bad_row_does_not_fail_the_page() {
                 "filters",
                 r#"{"trashed":{"eq":false},"phase":{"eq":"PHASE_TYPE_COMPLETE"}}"#,
             ),
+            ("thumbnail_size", "SIZE_MEDIUM"),
         ],
         status: 200,
         body,
@@ -292,6 +296,7 @@ async fn reads_never_send_a_write() {
                     "filters",
                     r#"{"trashed":{"eq":false},"phase":{"eq":"PHASE_TYPE_COMPLETE"}}"#,
                 ),
+                ("thumbnail_size", "SIZE_MEDIUM"),
             ],
             status: 200,
             body: json!({"files": []}),

@@ -162,6 +162,52 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(beginLoadMore(s)).toBe(s);
   });
 
+  it("applies a local-first reconcile as an identity-preserving diff", () => {
+    let state = createInitialFilesState("session");
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: { items: [sampleRootPage1[0]!, sampleRootPage1[1]!], nextCursor: "lr1:7" },
+    }).state;
+    const stable = state.items[0];
+    state = selectFilesEntry(state, "dir-a", false);
+    state = beginLoadMore(state);
+    const inserted = { ...sampleRootPage1[2]!, id: "new-file", name: "新增文件.bin" };
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: { items: [sampleRootPage1[0]!, inserted], nextCursor: null },
+    }).state;
+    expect(state.items.map((item) => item.id)).toEqual(["dir-a", "new-file"]);
+    expect(state.items[0]).toBe(stable);
+    expect(state.selectedIds).toEqual(["dir-a"]);
+  });
+
+  it("merges uncovered continuation pages in sort order", () => {
+    let state = createInitialFilesState("session");
+    state = { ...state, query: { ...state.query, sortField: "name", sortDirection: "asc", foldersFirst: true } };
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: {
+        items: [
+          { ...sampleRootPage1[2]!, id: "file-z", name: "file10.txt" },
+          { ...sampleRootPage1[1]!, id: "dir-b", name: "Zoo" },
+        ],
+        nextCursor: "p2",
+      },
+    }).state;
+    state = beginLoadMore(state);
+    state = settleFilesRequest(state, state.inFlight!, {
+      ok: true,
+      data: {
+        items: [
+          { ...sampleRootPage1[0]!, id: "dir-a", name: "alpha" },
+          { ...sampleRootPage1[2]!, id: "file-2", name: "file2.txt" },
+        ],
+        nextCursor: null,
+      },
+    }).state;
+    expect(state.items.map((item) => item.id)).toEqual(["dir-a", "dir-b", "file-2", "file-z"]);
+  });
+
   it("preserves selection across grid/list toggle and clears selection on directory navigation", () => {
     let s = createInitialFilesState("s1");
     s = settleFilesRequest(s, s.inFlight!, {

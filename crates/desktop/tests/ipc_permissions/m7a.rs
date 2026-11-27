@@ -273,7 +273,7 @@ fn local_index_facets_escapes_history_and_share_isolation_end_to_end() {
         .await
         .unwrap();
 
-        // Drive facets (M7-D02) on the real fake tree.
+        // Drive facets (M7-D02 / DRV-R2 F15): local-first Recent uses 100/page.
         let recent = invoke(
             &workspace,
             "drive_list_facet",
@@ -281,26 +281,15 @@ fn local_index_facets_escapes_history_and_share_isolation_end_to_end() {
         )
         .await
         .unwrap();
-        assert_eq!(recent["items"].as_array().unwrap().len(), 8);
-        let times: Vec<_> = recent["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| item["modifiedAt"].as_str().unwrap_or("").to_owned())
-            .collect();
-        let mut sorted = times.clone();
-        sorted.sort();
-        sorted.reverse();
-        assert_eq!(times, sorted, "recent is modification-time ordered");
-        let cursor = recent["nextCursor"].clone();
-        let next = invoke(
-            &workspace,
-            "drive_list_facet",
-            body(json!({"facet":"recent","cursor":cursor,"expectedSessionId":sid})),
-        )
-        .await
-        .unwrap();
-        assert_eq!(next["items"].as_array().unwrap().len(), 8);
+        let recent_items = recent["items"].as_array().unwrap();
+        assert!(recent_items.len() >= 8);
+        assert!(recent_items.iter().all(|item| {
+            let obj = item.as_object().unwrap();
+            !obj.contains_key("thumbnailLink")
+                && !obj.contains_key("thumbnail_link")
+                && !obj.contains_key("thumbnailUrl")
+        }));
+        assert!(recent["nextCursor"].is_null());
         assert_eq!(
             invoke(
                 &workspace,

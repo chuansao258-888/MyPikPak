@@ -201,6 +201,13 @@ export function useDirectoryListing({
     updateFiles((prev) => beginLoadMore(prev, true));
   }, [updateFiles]);
 
+  // DRV-R1: once page one paints, request each continuation immediately.
+  useEffect(() => {
+    if (state.paginationStatus === "has_more") {
+      handleLoadMore();
+    }
+  }, [state.paginationStatus, state.nextCursor, handleLoadMore]);
+
   useEffect(() => {
     if (state.paginationStatus !== "has_more") return;
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");

@@ -148,6 +148,7 @@ impl SearchIndexSource for SpySource {
                     .into_iter()
                     .map(|(entry, shared, uploaded)| IndexedChild {
                         entry,
+                        created_at: None,
                         shared,
                         uploaded,
                     })

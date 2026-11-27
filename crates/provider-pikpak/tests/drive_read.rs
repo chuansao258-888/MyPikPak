@@ -59,7 +59,51 @@ fn page(files: Vec<serde_json::Value>, next: Option<&str>) -> ApiResponse {
 }
 
 #[tokio::test]
-async fn reads_all_pages_sorts_and_percent_encodes_token() {
+async fn list_requests_medium_thumbnails_and_harvests_links_privately() {
+    let mut body = file("thumb-1", "photo.jpg", json!(10));
+    body["thumbnail_link"] = json!("https://cdn.invalid/t.jpg?expire=1800000000&sign=secret");
+    let fake = Fake::make(vec![page(vec![body], None)]);
+    let drive = PikPakDrive::new(fake.clone());
+    let output = drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(output.items.len(), 1);
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("thumb-1"),
+        Some(Some("1800000000".into()))
+    );
+    assert!(
+        fake.0.requests.lock().unwrap()[0]
+            .query
+            .iter()
+            .any(|(key, value)| key == "thumbnail_size" && value == "SIZE_MEDIUM")
+    );
+    let renderer_shape = serde_json::to_value(&mypikpak_provider_pikpak::wire::FileWire {
+        id: Some("thumb-1".into()),
+        name: None,
+        kind: None,
+        mime_type: None,
+        file_extension: None,
+        folder_type: None,
+        phase: None,
+        size: None,
+        modified_time: None,
+        created_time: None,
+        thumbnail_link: Some("https://secret.invalid".into()),
+        starred: None,
+        tags: None,
+        parent_id: None,
+        trashed: None,
+        delete_time: None,
+        params: None,
+    })
+    .unwrap();
+    assert!(renderer_shape.get("thumbnail_link").is_none());
+}
+
+#[tokio::test]
+async fn directory_returns_first_page_before_requesting_500_row_continuation() {
     let fake = Fake::make(vec![
         page(vec![file("2", "z", json!("2"))], Some("a+b/=")),
         page(vec![file("1", "a", json!("1"))], None),
@@ -77,6 +121,11 @@ async fn reads_all_pages_sorts_and_percent_encodes_token() {
     .await
     .unwrap()
     .unwrap();
+    assert_eq!(page.items[0].id.0, "2");
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
+    assert_eq!(page.next_cursor.as_deref(), Some("a+b/="));
+    query.cursor = page.next_cursor;
+    let page = drive.list_directory(&"acct".into(), &query).await.unwrap();
     assert_eq!(page.items[0].id.0, "1");
     assert_eq!(
         fake.0.requests.lock().unwrap()[1]
@@ -88,6 +137,31 @@ async fn reads_all_pages_sorts_and_percent_encodes_token() {
         "a+b/="
     );
     query.sort_field = SortField::SizeBytes;
+    let requests = fake.0.requests.lock().unwrap();
+    assert!(requests.iter().all(|request| {
+        request
+            .query
+            .iter()
+            .any(|(k, v)| k == "thumbnail_size" && v == "SIZE_MEDIUM")
+    }));
+    assert_eq!(
+        requests[0]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "100"
+    );
+    assert_eq!(
+        requests[1]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "500"
+    );
 }
 
 #[tokio::test]
@@ -252,15 +326,19 @@ async fn get_entry_walks_parent_chain_root_first_and_stops_on_missing_ancestor()
 }
 
 #[tokio::test]
-async fn duplicate_page_token_is_invalid_response() {
+async fn repeated_server_token_is_returned_for_core_chain_guard() {
     let fake = Fake::make(vec![page(vec![], Some("same")), page(vec![], Some("same"))]);
     let drive = PikPakDrive::with_sleeper(fake, Clock(Arc::new(Mutex::new(Vec::new()))));
-    assert_eq!(
-        drive
-            .list_directory(&"acct".into(), &Default::default())
-            .await,
-        Err(DomainError::DriveInvalidResponse)
-    );
+    let first = drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    let query = DriveListQuery {
+        cursor: first.next_cursor,
+        ..Default::default()
+    };
+    let second = drive.list_directory(&"acct".into(), &query).await.unwrap();
+    assert_eq!(second.next_cursor.as_deref(), Some("same"));
 }
 
 #[tokio::test]
@@ -280,7 +358,7 @@ async fn token_scope_mismatch_is_rejected_without_reusing_token() {
         drive.list_directory(&"acct".into(), &query).await,
         Err(DomainError::DriveInvalidResponse)
     );
-    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -325,13 +403,12 @@ async fn token_scope_cache_drops_oldest_after_named_cap() {
     responses.push(page(vec![], None));
     let fake = Fake::make(responses);
     let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(Arc::new(Mutex::new(Vec::new()))));
-    tokio::time::timeout(
-        Duration::from_secs(10),
-        drive.list_directory(&"acct".into(), &Default::default()),
-    )
-    .await
-    .unwrap()
-    .unwrap();
+    for _ in 0..4_097 {
+        drive
+            .list_directory(&"acct".into(), &Default::default())
+            .await
+            .unwrap();
+    }
     let query = DriveListQuery {
         parent_id: Some(mypikpak_domain::drive::EntryId("new-parent".into())),
         cursor: Some("token-0".into()),
@@ -344,7 +421,7 @@ async fn token_scope_cache_drops_oldest_after_named_cap() {
     .await
     .unwrap()
     .unwrap();
-    assert_eq!(fake.0.requests.lock().unwrap().len(), 4_099);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 4_098);
 }
 
 struct FixedClockSec(u64);
@@ -429,7 +506,7 @@ async fn recent_facet_sends_created_time_gt_filter_while_starred_omits_it() {
 }
 
 #[tokio::test]
-async fn recent_facet_walks_multiple_pages_and_sorts_locally() {
+async fn recent_facet_keeps_cutoff_envelope_across_100_then_500_pages() {
     use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
 
     let fake = Fake::make(vec![
@@ -448,16 +525,46 @@ async fn recent_facet_walks_multiple_pages_and_sorts_locally() {
         sort_direction: SortDirection::Asc,
         cursor: None,
     };
-    let result = drive.list_facet(&"acct".into(), &query).await.unwrap();
-    assert_eq!(result.items.len(), 2);
-    assert_eq!(result.items[0].id.0, "1");
-    assert_eq!(result.items[1].id.0, "2");
-    assert_eq!(result.next_cursor, None);
+    let first = drive.list_facet(&"acct".into(), &query).await.unwrap();
+    assert_eq!(first.items[0].id.0, "2");
+    let cursor = first.next_cursor.expect("enveloped cursor");
+    assert!(cursor.starts_with("r1:"));
+    let second = drive
+        .list_facet(
+            &"acct".into(),
+            &DriveFacetQuery {
+                cursor: Some(cursor),
+                ..query
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.items[0].id.0, "1");
+    assert_eq!(second.next_cursor, None);
     assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+    let requests = fake.0.requests.lock().unwrap();
+    assert_eq!(
+        requests[0]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "100"
+    );
+    assert_eq!(
+        requests[1]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "500"
+    );
 }
 
 #[tokio::test]
-async fn recent_facet_respects_directory_item_cap() {
+async fn recent_facet_returns_first_page_without_requesting_continuations() {
     use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
 
     let batch = |prefix: &str, count: usize| {
@@ -483,13 +590,80 @@ async fn recent_facet_respects_directory_item_cap() {
         cursor: None,
     };
     let result = drive.list_facet(&"acct".into(), &query).await.unwrap();
-    assert_eq!(result.items.len(), 10_000);
-    // DRV-R3: the cap cursor is the opaque r1 envelope, not the bare server token.
-    assert_eq!(
-        result.next_cursor.as_deref(),
-        Some("r1:1767225600000:next-2")
+    assert_eq!(result.items.len(), 5_000);
+    assert!(
+        result
+            .next_cursor
+            .as_deref()
+            .is_some_and(|cursor| cursor.starts_with("r1:"))
     );
-    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn uncovered_directory_uses_100_then_500_and_harvests_thumbnail_links() {
+    let mut f1 = file("f1", "a.jpg", json!("10"));
+    f1["thumbnail_link"] = json!("https://cdn.example.com/thumb/f1?expire=1700000100&sig=secret");
+    let mut f2 = file("f2", "b.jpg", json!("20"));
+    f2["thumbnail_link"] = json!("https://cdn.example.com/thumb/f2?expire=1700000200&sig=secret");
+    let fake = Fake::make(vec![page(vec![f1], Some("p2")), page(vec![f2], None)]);
+    let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(Arc::new(Mutex::new(Vec::new()))));
+
+    let first = drive
+        .list_directory(&"acct".into(), &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(first.items.len(), 1);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
+
+    let second = drive
+        .list_directory(
+            &"acct".into(),
+            &DriveListQuery {
+                cursor: first.next_cursor,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.items.len(), 1);
+    let requests = fake.0.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[0]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "100"
+    );
+    assert_eq!(
+        requests[1]
+            .query
+            .iter()
+            .find(|(k, _)| k == "limit")
+            .unwrap()
+            .1,
+        "500"
+    );
+    assert_eq!(
+        requests[0]
+            .query
+            .iter()
+            .find(|(k, _)| k == "thumbnail_size")
+            .unwrap()
+            .1,
+        "SIZE_MEDIUM"
+    );
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("f1"),
+        Some(Some("1700000100".into()))
+    );
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("f2"),
+        Some(Some("1700000200".into()))
+    );
 }
 
 struct TickClock(std::sync::atomic::AtomicU64);

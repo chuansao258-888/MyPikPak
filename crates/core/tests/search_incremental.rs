@@ -12,11 +12,224 @@ use mypikpak_domain::drive::{
 };
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::search::SearchIndexPhase;
+use mypikpak_domain::time::format_rfc3339_utc_ms;
 use search_common::incremental::{
     Harness, ProgrammableSource, StubDriveRemote, StubTrashRemote, make_entry,
 };
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::Duration;
+
+#[tokio::test]
+async fn forced_incremental_sync_looks_back_ten_minutes_without_advancing_watermark() {
+    let source = Arc::new(ProgrammableSource::default());
+    let h = Harness::new(source.clone());
+    let account = "acc-force-lookback".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    source.changes_sync_times.lock().unwrap().clear();
+    let watermark = h.store.status(&account).unwrap().active.unwrap().sync_time;
+    let expected = format_rfc3339_utc_ms(h.clock.now_ms.load(Relaxed) - 10 * 60 * 1_000);
+
+    h.service.force_l3_for_account(&account);
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(
+        source.changes_sync_times.lock().unwrap().last(),
+        Some(&expected)
+    );
+    assert_eq!(
+        h.store.status(&account).unwrap().active.unwrap().sync_time,
+        watermark
+    );
+}
+
+#[tokio::test]
+async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree() {
+    use mypikpak_core::{drive::DriveRemote, search::ObservedDriveRemote};
+    use mypikpak_domain::drive::{DriveListQuery, DrivePage};
+
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("folder", "Folder", EntryKind::Folder, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("leaf", "leaf.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("folder".into())),
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-local-first").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    inner.list_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: vec![make_entry("fresh", "fresh.txt", EntryKind::File, None)],
+        next_cursor: None,
+    }));
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-local-first".to_owned();
+    let first = observed
+        .list_directory(&account, &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        inner.list_calls.load(Relaxed),
+        0,
+        "paint must perform zero network calls"
+    );
+    assert!(first.items.iter().any(|entry| entry.id.0 == "folder"));
+    let cursor = first.next_cursor.expect("reconcile cursor");
+    let second = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                cursor: Some(cursor),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(inner.list_calls.load(Relaxed), 1);
+    assert_eq!(second.items[0].id.0, "fresh");
+    let rows = h.store.rows.lock().unwrap();
+    let ids = rows
+        .get(&account)
+        .unwrap()
+        .iter()
+        .map(|row| row.row.entry_id.as_str())
+        .collect::<Vec<_>>();
+    assert!(!ids.contains(&"folder") && !ids.contains(&"leaf"));
+    assert!(h.clock.sleeps.lock().unwrap().contains(&1_000));
+}
+
+#[tokio::test]
+async fn aborting_navigation_cancels_reconcile() {
+    use mypikpak_core::{drive::DriveRemote, search::ObservedDriveRemote};
+    use mypikpak_domain::drive::DriveListQuery;
+
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("folder", "Folder", EntryKind::Folder, None),
+        parent_id: None,
+        created_at: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source);
+    let sid = h.login("acc-abort").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-abort".to_owned();
+    let first = observed
+        .list_directory(&account, &DriveListQuery::default())
+        .await
+        .unwrap();
+    let stale_cursor = first.next_cursor.expect("reconcile cursor");
+
+    // Navigate to another folder before the reconcile runs.
+    let _ = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("folder".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let aborted = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                cursor: Some(stale_cursor),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert_eq!(aborted, Err(DomainError::SessionChanged));
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
+}
+
+#[tokio::test]
+async fn starred_facet_served_locally_then_reconciles() {
+    use mypikpak_core::{drive::DriveRemote, search::ObservedDriveRemote};
+    use mypikpak_domain::drive::{
+        DriveFacet, DriveFacetQuery, DrivePage, FilterCategory, SortDirection, SortField,
+    };
+
+    let source = Arc::new(ProgrammableSource::default());
+    let mut starred_entry = make_entry("star-1", "Starred.txt", EntryKind::File, None);
+    starred_entry.starred = true;
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: starred_entry,
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("plain-1", "Plain.txt", EntryKind::File, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login("acc-starred").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let mut new_star = make_entry("plain-1", "Plain.txt", EntryKind::File, None);
+    new_star.starred = true;
+    inner.facet_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: vec![new_star],
+        next_cursor: None,
+    }));
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let account = "acc-starred".to_owned();
+    let query = DriveFacetQuery {
+        facet: DriveFacet::Starred,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: None,
+    };
+    let first = observed.list_facet(&account, &query).await.unwrap();
+    assert_eq!(inner.facet_calls.load(Relaxed), 0);
+    assert_eq!(first.items.len(), 1);
+    assert_eq!(first.items[0].id.0, "star-1");
+    let second = observed
+        .list_facet(
+            &account,
+            &DriveFacetQuery {
+                cursor: first.next_cursor,
+                ..query
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(inner.facet_calls.load(Relaxed), 1);
+    assert_eq!(second.items[0].id.0, "plain-1");
+    assert!(h.store.entry(&account, "plain-1").unwrap().unwrap().starred);
+    assert!(!h.store.entry(&account, "star-1").unwrap().unwrap().starred);
+}
 
 #[tokio::test]
 async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
@@ -32,6 +245,7 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
                     None,
                 ),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -47,6 +261,7 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
                     None,
                 ),
                 parent_id: Some(parent),
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -74,6 +289,7 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
     crawl_source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("d1", "Folder1", EntryKind::Folder, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -100,6 +316,7 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
                     None,
                 ),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -117,6 +334,7 @@ async fn l3_throttle_retry_budget_and_stop_on_unauthenticated() {
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("e1", "alpha.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -195,6 +413,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("keep-1", "keep-file.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -202,6 +421,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("del-1", "trash-me.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -218,6 +438,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
             ListedEntry {
                 entry: make_entry("del-1", "trash-me.txt", EntryKind::File, None),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: true,
@@ -225,6 +446,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
             ListedEntry {
                 entry: make_entry("add-1", "fresh-added.txt", EntryKind::File, None),
                 parent_id: None,
+                created_at: None,
                 shared: false,
                 uploaded: false,
                 trashed: false,
@@ -283,6 +505,7 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("f-1", "original.txt", EntryKind::File, None),
         parent_id: None,
+        created_at: None,
         shared: false,
         uploaded: false,
         trashed: false,
@@ -407,6 +630,7 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
                     category: EntryCategory::Doc,
                     size_bytes: None,
                     modified_at_ms: None,
+                    created_at_ms: None,
                     starred: false,
                     shared: Some(false),
                     uploaded: Some(false),
@@ -487,6 +711,7 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
     );
 
     // Complete unfiltered listing removes stale-child and adds fresh-child.
+    inner_drive.list_pages.lock().unwrap().clear();
     inner_drive
         .list_pages
         .lock()
@@ -500,11 +725,22 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
             )],
             next_cursor: None,
         }));
+    let first = observed_drive
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(folder.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     observed_drive
         .list_directory(
             &account,
             &DriveListQuery {
                 parent_id: Some(folder),
+                cursor: first.next_cursor,
                 ..Default::default()
             },
         )
@@ -528,13 +764,24 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
 #[tokio::test]
 async fn double_write_during_build_and_l4_repair_and_3day_rebuild() {
     let source = Arc::new(ProgrammableSource::default());
-    source.entries.lock().unwrap().push(ListedEntry {
-        entry: make_entry("base-1", "base-item.txt", EntryKind::File, None),
-        parent_id: None,
-        shared: false,
-        uploaded: false,
-        trashed: false,
-    });
+    source.entries.lock().unwrap().extend([
+        ListedEntry {
+            entry: make_entry("base-1", "base-item.txt", EntryKind::File, None),
+            parent_id: None,
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+        ListedEntry {
+            entry: make_entry("orphan-1", "orphan-item.txt", EntryKind::File, None),
+            parent_id: Some(EntryId("missing-parent".into())),
+            created_at: None,
+            shared: false,
+            uploaded: false,
+            trashed: false,
+        },
+    ]);
     let (entered, release) = source.arm_gate();
     let h = Harness::new(source.clone());
     let sid = h.login("acc-dw").await;
@@ -565,17 +812,24 @@ async fn double_write_during_build_and_l4_repair_and_3day_rebuild() {
         1
     );
 
-    // L4: get_entry returning DriveNotFound removes hit from active generation.
+    // F15: known local ancestor chain resolves detail locally; missing ancestor
+    // falls back to network, and L4 removes DriveNotFound hits from active gen.
+    assert!(
+        observed_drive
+            .get_entry(&account, &EntryId("base-1".into()))
+            .await
+            .is_ok()
+    );
     *inner_drive.get_result.lock().unwrap() = Some(Err(DomainError::DriveNotFound));
     assert_eq!(
         observed_drive
-            .get_entry(&account, &EntryId("base-1".into()))
+            .get_entry(&account, &EntryId("orphan-1".into()))
             .await,
         Err(DomainError::DriveNotFound)
     );
     assert!(
         h.store
-            .query_page("acc-dw", g, "base-item", None, None, 10)
+            .query_page("acc-dw", g, "orphan-item", None, None, 10)
             .unwrap()
             .is_empty()
     );

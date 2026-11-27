@@ -20,12 +20,31 @@ pub const COPY_OPERATION: &str = "drive.entry.copy";
 
 pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
+/// Privileged thumbnail byte boundary reserved for the thumbnail UI phase.
+/// Implementations keep signed links inside the provider and return bytes only.
+pub trait ThumbnailContentRemote: Send + Sync {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>>;
+}
+
 pub trait DriveRemote: Send + Sync {
     fn list_directory<'a>(
         &'a self,
         account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage>;
+    /// One DRV-01 page used by the authoritative per-open reconciliation.
+    /// Providers may select the official 500-row page size here.
+    fn list_directory_reconcile<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        self.list_directory(account, query)
+    }
     /// Read-only recent/starred facets (M7-D02); the real adapter stays gated
     /// behind `P01` evidence, so the default refuses.
     fn list_facet<'a>(
