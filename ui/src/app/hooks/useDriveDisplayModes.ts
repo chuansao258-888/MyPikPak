@@ -3,7 +3,7 @@ import {
   GLOBAL_DISPLAY_KEY,
   resolveDisplayMode,
   type ResolvedDisplayMode,
-} from "../state/displayModeMemory";
+} from "../../features/files/state/displayModeMemory";
 import type {
   DriveDisplaySetInput,
   DrivePort,
@@ -11,7 +11,7 @@ import type {
   DriveSortField,
   DriveViewType,
   FolderDisplayMode,
-} from "../state/types";
+} from "../../features/files/state/types";
 
 const SAVE_DEBOUNCE_MS = 300;
 

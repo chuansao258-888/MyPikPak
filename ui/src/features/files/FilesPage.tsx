@@ -27,7 +27,7 @@ import {
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
 import { folderDisplayKey } from "./state/displayModeMemory";
-import type { DriveDisplayModesController } from "./hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../../app/hooks/useDriveDisplayModes";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
 

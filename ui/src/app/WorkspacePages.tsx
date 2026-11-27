@@ -8,7 +8,7 @@ import { SharesPage, type SharePort } from "../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
 import { TrashPage, type TrashPort } from "../features/trash";
 import { UploadAdmissionNotice, type UploadMode, type UploadPort } from "../features/uploads";
-import type { DriveDisplayModesController } from "../features/files";
+import type { DriveDisplayModesController } from "./hooks/useDriveDisplayModes";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import type { useTransferHub } from "./hooks/useTransferHub";

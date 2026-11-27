@@ -7,7 +7,7 @@ import {
   type DrivePort,
   type FolderDisplayMode,
 } from "../../src/features/files";
-import { useDriveDisplayModes } from "../../src/features/files/hooks/useDriveDisplayModes";
+import { useDriveDisplayModes } from "../../src/app/hooks/useDriveDisplayModes";
 
 describe("displayModeMemory", () => {
   afterEach(() => {
