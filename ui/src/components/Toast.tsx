@@ -17,7 +17,7 @@ export interface ToastProps {
 
 /** OQ-01 (user 2026-11-24): transient success stays 4 s and pauses while hovered or focused. */
 export const TOAST_VISIBLE_MS = 4000;
-const EXIT_MS = 150;
+const EXIT_MS = 154;
 
 /**
  * §9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role="status".

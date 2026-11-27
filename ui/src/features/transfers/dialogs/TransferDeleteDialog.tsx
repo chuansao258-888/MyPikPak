@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Checkbox, Dialog, Icon, InlineNotice } from "../../../components";
+import { closeNativeDialogAnimated } from "../../../components/motion";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "../state/reducer";
 import type { TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
@@ -31,6 +32,8 @@ export function TransferDeleteDialog({
   const closeButton = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const outsidePointerDown = useRef(false);
+  const closing = useRef(false);
+  const restoreTarget = useRef<HTMLElement | null>(null);
   const mounted = useRef(true);
   const cancelledActive = useRef(false);
   const uploadOnly = tasks.every((task) => task.queueKind === "upload");
@@ -46,14 +49,14 @@ export function TransferDeleteDialog({
   useEffect(() => {
     mounted.current = true;
     const node = dialog.current;
-    const restoreTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (node?.showModal) node.showModal();
     else node?.setAttribute("open", "");
     closeButton.current?.focus();
     return () => {
       mounted.current = false;
       node?.close?.();
-      if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
+      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);
 
@@ -124,7 +127,11 @@ export function TransferDeleteDialog({
     }).catch(fail);
   };
 
-  const close = () => { if (!busy) onClose(); };
+  const requestClose = () => {
+    if (busy || closing.current) return;
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
+  };
   const single = tasks.length === 1 ? tasks[0] : null;
   const title = mode === "cancel"
     ? zhCN.transfers.cancelDialog.title
@@ -171,8 +178,8 @@ export function TransferDeleteDialog({
     <dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog" data-dialog="transfer-delete"
       data-mode={mode}
       aria-labelledby="transfer-delete-title"
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}
       onPointerDown={(event) => {
         const rect = content.current?.getBoundingClientRect();
         outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
@@ -182,7 +189,7 @@ export function TransferDeleteDialog({
         const rect = content.current?.getBoundingClientRect();
         const outside = event.button === 0 && Boolean(rect) &&
           (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
-        if (outsidePointerDown.current && outside) close();
+        if (outsidePointerDown.current && outside) requestClose();
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
@@ -190,7 +197,7 @@ export function TransferDeleteDialog({
         <header className="mp-delete-header">
           <h2 id="transfer-delete-title">{title}</h2>
           <button ref={closeButton} type="button" aria-label={closeLabel} className="mp-detail-close"
-            disabled={busy} onClick={close}>×</button>
+            disabled={busy} onClick={requestClose}>×</button>
         </header>
         <p className="mp-delete-desc">{desc}</p>
         <ul className="mp-delete-items">
@@ -218,7 +225,7 @@ export function TransferDeleteDialog({
         ) : null}
         {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
         <footer className="mp-delete-footer">
-          <Button variant="secondary" disabled={busy} onClick={close}>
+          <Button variant="secondary" disabled={busy} onClick={requestClose}>
             {mode === "cancel" ? zhCN.transfers.cancelDialog.keep : zhCN.transfers.removeDialog.cancel}
           </Button>
           <Button variant="secondary" className="mp-btn--danger-tint" disabled={busy} onClick={handleConfirm}>

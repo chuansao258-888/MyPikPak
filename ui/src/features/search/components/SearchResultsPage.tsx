@@ -10,6 +10,7 @@ import {
   type CollectionEntry,
   type CollectionViewMode,
 } from "../../../components";
+import { runInterruptibleAnimation } from "../../../components/motion";
 import {
   canOpenMediaEntry,
   DriveDetails,
@@ -81,6 +82,8 @@ export function SearchResultsPage({
   const lastQueryToken = useRef(0);
   const mounted = useRef(true);
   const page = useRef<HTMLDivElement>(null);
+  const pageMotion = useRef<Animation | null>(null);
+  const previousQueryToken = useRef(query.token);
   const tail = useRef<HTMLDivElement>(null);
   const [details, setDetails] = useState<{
     entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null;
@@ -99,6 +102,20 @@ export function SearchResultsPage({
     executedRef.current = null;
     setState((prev) => beginSearch(prev, { keyword: query.keyword, filter: query.filter }));
   }, [query]);
+
+  useEffect(() => {
+    if (previousQueryToken.current === query.token) return;
+    previousQueryToken.current = query.token;
+    runInterruptibleAnimation(
+      page.current,
+      pageMotion,
+      [{ opacity: 0 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+  }, [query.token]);
+
+  useEffect(() => () => pageMotion.current?.cancel(), []);
 
   const execute = useCallback((request: SearchRequest) => {
     const key = `${request.epoch}|${request.kind}|${request.cursor ?? ""}`;
@@ -225,7 +242,7 @@ export function SearchResultsPage({
   const chips = CHIP_ORDER.filter((chip) => (indexStatus?.supportedFilters ?? CHIP_ORDER).includes(chip));
 
   return (
-    <div ref={page} className="mp-search-results">
+    <div className="mp-search-results">
       <ContentHeader
         breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
         viewMode={viewMode}
@@ -256,7 +273,7 @@ export function SearchResultsPage({
           </span>
         ) : null}
       </div>
-      <div className="mp-page-canvas">
+      <div ref={page} className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
         <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
           onClick={() => onFilterChange(null)}>

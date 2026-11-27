@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 const DAY_MS = 86_400_000;
 export function civilDay(date: Date): number {
@@ -15,6 +16,9 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
   onPick: (day: number) => void; onClose: () => void;
   presets: ReactNode;
 }) {
+  const popover = useRef<HTMLDivElement>(null);
+  const motion = useRef<Animation | null>(null);
+  const closing = useRef(false);
   const [month, setMonth] = useState(() => {
     const start = new Date((value ?? firstDay) * DAY_MS);
     return Date.UTC(start.getUTCFullYear(), start.getUTCMonth());
@@ -24,13 +28,40 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
   const firstInMonth = month / DAY_MS;
   const previousMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1);
   const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1);
-  return <div className="mp-share-calendar-shell mp-glass"
+  useEffect(() => {
+    runInterruptibleAnimation(
+      popover.current,
+      motion,
+      [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+    return () => motion.current?.cancel();
+  }, []);
+
+  const requestClose = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const panel = popover.current;
+    const exit = panel?.animate?.(
+      isReducedMotionActive() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" },
+    );
+    if (!exit) {
+      onClose();
+      return;
+    }
+    exit.finished.then(onClose).catch(() => undefined);
+  };
+
+  return <div ref={popover} className="mp-share-calendar-shell mp-glass"
     onKeyDown={(event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      onClose();
+      requestClose();
     }}>
-    <div className="mp-share-calendar-presets" role="group" aria-label="预设有效期">{presets}</div>
+    <div className="mp-share-calendar-presets" role="group" aria-label="预设有效期"
+      onClick={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>{presets}</div>
     <div className="mp-share-calendar" role="group" aria-label="自定义有效期">
     <div className="mp-share-month">
       <Button variant="ghost" aria-label="上个月" disabled={firstInMonth <= firstDay}
@@ -45,7 +76,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
       {Array.from({ length: (nextMonth - month) / DAY_MS }, (_, index) => {
         const day = firstInMonth + index;
         return <button key={day} type="button" aria-label={dateLabel(day)} aria-pressed={day === value} data-today={day === firstDay}
-          disabled={day < firstDay || day > lastDay} onClick={() => onPick(day)}>{index + 1}</button>;
+          disabled={day < firstDay || day > lastDay} onClick={() => { onPick(day); requestClose(); }}>{index + 1}</button>;
       })}
       {Array.from({ length: (7 - new Date(nextMonth).getUTCDay()) % 7 }, (_, index) =>
         <span className="mp-share-next-month-day" key={index} aria-hidden="true">{index + 1}</span>)}

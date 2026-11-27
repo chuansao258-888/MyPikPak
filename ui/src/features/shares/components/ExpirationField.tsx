@@ -59,8 +59,8 @@ export function ExpirationField({ draft, today, onChange, current }: {
       </Button> : null}
       {open ? <DatePickerPopover firstDay={today} lastDay={today + 3650} value={draft.day} onClose={closeCalendar}
         presets={presets.map(({ value, label }) => <Button key={value} variant="ghost" size="sm"
-          onClick={() => { onChange({ option: value, day: null }); closeCalendar(); }}>{label}</Button>)}
-        onPick={(day) => { onChange({ option: "custom", day }); closeCalendar(); }} /> : null}
+          onClick={() => { onChange({ option: value, day: null }); }}>{label}</Button>)}
+        onPick={(day) => { onChange({ option: "custom", day }); }} /> : null}
     </div>
   </div>;
 }

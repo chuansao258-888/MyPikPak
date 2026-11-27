@@ -74,7 +74,14 @@ export function useNavIndicator({
     );
     animationRef.current = animation;
     animation.onfinish = () => {
-      if (animationRef.current === animation) animationRef.current = null;
+      if (animationRef.current !== animation) return;
+      try {
+        animation.commitStyles?.();
+      } catch {
+        // Some browsers do not implement commitStyles.
+      }
+      animation.cancel();
+      animationRef.current = null;
     };
     animation.oncancel = () => {
       if (animationRef.current === animation) animationRef.current = null;

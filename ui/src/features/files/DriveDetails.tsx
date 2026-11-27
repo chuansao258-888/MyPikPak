@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button, InlineNotice, type BreadcrumbItem } from "../../components";
+import { closeNativeDialogAnimated } from "../../components/motion";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatEntryModified, formatEntrySize } from "./format";
 import type { DriveEntryDetail, DrivePortError } from "./state/types";
@@ -18,23 +19,30 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
   const closeButton = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const outsidePointerDown = useRef(false);
+  const closing = useRef(false);
+  const restoreTarget = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const node = dialog.current;
-    const restoreTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (node?.showModal) node.showModal();
     else node?.setAttribute("open", "");
     closeButton.current?.focus();
     return () => {
       node?.close?.();
-      if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
+      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);
+  const requestClose = () => {
+    if (closing.current) return;
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, close);
+  };
   const data = result && "data" in result ? result.data : null;
   return createPortal(
     <dialog ref={dialog} className="mp-dialog mp-glass" data-dialog="file-detail"
       aria-labelledby="drive-detail-title"
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}
       onPointerDown={(event) => {
         const rect = content.current?.getBoundingClientRect();
         outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
@@ -44,14 +52,14 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
         const rect = content.current?.getBoundingClientRect();
         const outside = event.button === 0 && Boolean(rect) &&
           (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
-        if (outsidePointerDown.current && outside) close();
+        if (outsidePointerDown.current && outside) requestClose();
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
       <div ref={content} className="mp-detail-content">
         <header>
           <h2 id="drive-detail-title">{zhCN.files.details}</h2>
-          <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={close}>×</button>
+          <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={requestClose}>×</button>
         </header>
         {!result ? <p role="status">正在读取详细信息…</p> : null}
         {result && "error" in result ? <InlineNotice tone="error" message={resolveMessage(result.error.messageKey)}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, InlineNotice } from "../../../components";
+import { closeNativeDialogAnimated } from "../../../components/motion";
 import type { DriveEntry } from "../../../domain/drive";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
@@ -34,6 +35,8 @@ export function DownloadConfirmDialog({
   const closeButton = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const outsidePointerDown = useRef(false);
+  const closing = useRef(false);
+  const restoreTarget = useRef<HTMLElement | null>(null);
   const mounted = useRef(true);
   const requestId = useRef<string | null>(null);
   const [destination, setDestination] = useState<DestinationDescriptor | null>(null);
@@ -48,7 +51,7 @@ export function DownloadConfirmDialog({
     mounted.current = true;
     let disposed = false;
     const node = dialog.current;
-    const restoreTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (node?.showModal) node.showModal();
     else node?.setAttribute("open", "");
     closeButton.current?.focus();
@@ -73,7 +76,7 @@ export function DownloadConfirmDialog({
       disposed = true;
       mounted.current = false;
       node?.close?.();
-      if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
+      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);
 
@@ -144,14 +147,18 @@ export function DownloadConfirmDialog({
   const summaryMeta = entries.length === 1 && first
     ? first.kind === "folder" ? zhCN.folderKindLabel : formatBytes(first.sizeBytes)
     : zhCN.files.itemCountText(entries.length);
-  const close = () => { if (!busy) onClose(); };
+  const requestClose = () => {
+    if (busy || closing.current) return;
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
+  };
   const labels = zhCN.transfers.downloadDialog;
 
   return createPortal(
     <dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog" data-dialog="download-confirm"
       aria-labelledby="download-confirm-title"
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}
       onPointerDown={(event) => {
         const rect = content.current?.getBoundingClientRect();
         outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
@@ -161,7 +168,7 @@ export function DownloadConfirmDialog({
         const rect = content.current?.getBoundingClientRect();
         const outside = event.button === 0 && Boolean(rect) &&
           (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
-        if (outsidePointerDown.current && outside) close();
+        if (outsidePointerDown.current && outside) requestClose();
         outsidePointerDown.current = false;
       }}
       onPointerCancel={() => { outsidePointerDown.current = false; }}>
@@ -169,7 +176,7 @@ export function DownloadConfirmDialog({
         <header className="mp-download-header">
           <h2 id="download-confirm-title">{labels.title}</h2>
           <button ref={closeButton} type="button" aria-label={labels.close} className="mp-detail-close"
-            disabled={busy} onClick={close}>×</button>
+            disabled={busy} onClick={requestClose}>×</button>
         </header>
         <div className="mp-download-summary">
           <span className={`mp-download-thumb mp-cat-${first?.category ?? "other"}`} aria-hidden="true">
@@ -205,7 +212,7 @@ export function DownloadConfirmDialog({
           ) : null}
         </div>
         <footer className="mp-download-footer">
-          <Button variant="secondary" disabled={busy} onClick={close}>{labels.cancel}</Button>
+          <Button variant="secondary" disabled={busy} onClick={requestClose}>{labels.cancel}</Button>
           <Button variant="primary" disabled={!destination || busy || picking} onClick={handleConfirm}>
             {busy ? labels.enqueueing : labels.confirm}
           </Button>

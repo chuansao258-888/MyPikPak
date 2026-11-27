@@ -124,7 +124,7 @@ async function selectEntries(count: number) {
 
 async function trashEntries(count: number) {
   await selectEntries(count);
-  fireEvent.click(screen.getByRole("button", { name: "移到回收站" }));
+  fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
 }
 
 const succeeded = (entryIds: string[]) =>

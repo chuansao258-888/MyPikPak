@@ -156,7 +156,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await page.getByRole("button", { name: "详细信息" }).click();
   await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "详细信息" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "下载到 PC" })).toBeVisible();
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "详细信息" })).toHaveCount(0);

@@ -26,7 +26,11 @@ export function FilterChips({ ariaLabel, className, children }: { ariaLabel: str
     const active = motion.current;
     let source = { transform: `translateX(${from.left}px)`, width: `${from.width}px` };
     if (active?.playState === "running" || active?.pending) {
-      active.commitStyles?.();
+      try {
+        active.commitStyles?.();
+      } catch {
+        // Some browsers do not implement commitStyles.
+      }
       source = { transform: indicator.style.transform, width: indicator.style.width };
       active.cancel();
     }
@@ -41,7 +45,16 @@ export function FilterChips({ ariaLabel, className, children }: { ariaLabel: str
       { duration: INDICATOR_DURATION_MS, easing: SPRING_INDICATOR_EASING, fill: "both" },
     );
     motion.current = animation;
-    animation.onfinish = () => { if (motion.current === animation) motion.current = null; };
+    animation.onfinish = () => {
+      if (motion.current !== animation) return;
+      try {
+        animation.commitStyles?.();
+      } catch {
+        // Some browsers do not implement commitStyles.
+      }
+      animation.cancel();
+      motion.current = null;
+    };
   });
 
   return <div ref={group} className={`mp-filter-chips${className ? ` ${className}` : ""}`} role="group" aria-label={ariaLabel}>

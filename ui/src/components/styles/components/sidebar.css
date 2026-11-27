@@ -119,7 +119,11 @@
 .mp-sidebar-account .mp-sidebar-quota-value strong { color: var(--color-ink-primary); font-weight: 500; }
 .mp-sidebar-account .mp-sidebar-quota-value--muted { color: var(--color-ink-muted); }
 .mp-sidebar-account .mp-sidebar-quota-track { display: block; height: 5px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: rgb(64 84 98 / 18%); }
-.mp-sidebar-account .mp-sidebar-quota-fill { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: inherit; background: var(--color-accent); }
+.mp-sidebar-account .mp-sidebar-quota-fill { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: inherit; background: var(--color-accent); transition: transform var(--motion-duration-normal) var(--motion-ease-standard); }
+@media (prefers-reduced-motion: reduce) {
+  .mp-sidebar-account .mp-sidebar-quota-fill { transition: none; }
+}
+:root[data-reduced-motion="true"] .mp-sidebar-account .mp-sidebar-quota-fill { transition: none; }
 .mp-sidebar-account .mp-sidebar-quota-track--warning .mp-sidebar-quota-fill { background: var(--color-warning); }
 
 @media (max-width: 1120px) {

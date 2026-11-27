@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 export interface BatchNoticeItem {
   entryId: string;
@@ -41,9 +43,39 @@ export function BatchResultNotice({
   onReconcile,
   onClose,
 }: BatchResultNoticeProps) {
+  const notice = useRef<HTMLDivElement>(null);
+  const motion = useRef<Animation | null>(null);
+  const closing = useRef(false);
   const succeeded = results.filter((item) => item.outcome === "succeeded");
   const failed = results.filter((item) => item.outcome === "failed");
   const unknown = results.filter((item) => item.outcome === "unknown");
+
+  useEffect(() => {
+    runInterruptibleAnimation(
+      notice.current,
+      motion,
+      [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+    return () => motion.current?.cancel();
+  }, []);
+
+  const requestClose = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const exit = notice.current?.animate?.(
+      isReducedMotionActive()
+        ? [{ opacity: 1 }, { opacity: 0 }]
+        : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
+      { duration: isReducedMotionActive() ? 120 : 154, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+    );
+    if (!exit) {
+      onClose();
+      return;
+    }
+    exit.finished.then(onClose).catch(() => undefined);
+  };
 
   const group = (
     key: string,
@@ -66,7 +98,7 @@ export function BatchResultNotice({
     );
 
   return (
-    <div className="mp-batch-result mp-glass" role="status">
+    <div ref={notice} className="mp-batch-result mp-glass" role="status">
       <div className="mp-batch-groups">
         {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
         {group("error", failed, groupFailedLabel(failed.length), "error")}
@@ -91,7 +123,7 @@ export function BatchResultNotice({
             <span>{reconcileLabel}</span>
           </Button>
         ) : null}
-        <Button variant="ghost" size="sm" onClick={onClose}>{closeLabel}</Button>
+        <Button variant="ghost" size="sm" onClick={requestClose}>{closeLabel}</Button>
       </div>
     </div>
   );

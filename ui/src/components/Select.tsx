@@ -117,7 +117,7 @@ export function Select({ id, value, onChange, children }: {
       if (refocusOnClose.current) trigger.current?.focus();
     }).catch(() => undefined);
     return () => exit.cancel();
-  }, [mounted, open]);
+  }, [mounted, open, rect]);
 
   useEffect(() => {
     if (!open) return undefined;

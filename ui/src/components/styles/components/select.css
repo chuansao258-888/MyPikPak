@@ -61,7 +61,7 @@
 }
 
 .mp-select-trigger svg { color: var(--color-ink-secondary); flex: none; }
-.mp-select-trigger svg { transition: transform 140ms cubic-bezier(0.2, 0, 0, 1); }
+.mp-select-trigger svg { transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mp-select-trigger:focus-visible,
 .mp-select-trigger[aria-expanded="true"] {

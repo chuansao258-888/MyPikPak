@@ -102,7 +102,7 @@ export function FileList({
         { opacity: 1, transform: "translateY(0) scale(1)" },
       ],
       [{ opacity: 0.78 }, { opacity: 1 }],
-      { duration: 320, easing: SPRING_BOUNCY_EASING },
+      { duration: 300, easing: SPRING_BOUNCY_EASING },
     );
   }, [viewMode]);
 

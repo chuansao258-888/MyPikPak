@@ -107,7 +107,7 @@ export function Dialog({
     const reduced = isReducedMotionActive();
     const duration = reduced ? 120 : 160;
     maskRef.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
-      duration: reduced ? 120 : 200,
+      duration,
       easing: MASK_EASING,
       fill: "both",
     });

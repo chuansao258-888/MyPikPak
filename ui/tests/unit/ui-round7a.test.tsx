@@ -53,7 +53,7 @@ it("UI-R54 pending ignores the mask, while dirty nudges and Escape still closes"
   expect(dirty.onClose).toHaveBeenCalledOnce();
 });
 
-it("UI-R54 native DriveDetails closes only for an outside primary down/up pair", () => {
+it("UI-R54 native DriveDetails closes only for an outside primary down/up pair", async () => {
   const showModal = vi.fn();
   (HTMLDialogElement.prototype as unknown as { showModal: typeof showModal }).showModal = showModal;
   const close = vi.fn();
@@ -63,6 +63,7 @@ it("UI-R54 native DriveDetails closes only for an outside primary down/up pair",
   panel.getBoundingClientRect = () => new DOMRect(100, 100, 200, 200);
   fireEvent.pointerDown(nativeDialog, { button: 0, clientX: 20, clientY: 20 });
   fireEvent.pointerUp(nativeDialog, { button: 0, clientX: 20, clientY: 20 });
+  await Promise.resolve();
   expect(close).toHaveBeenCalledOnce();
 });
 

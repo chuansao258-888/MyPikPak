@@ -41,8 +41,52 @@ export const SPRING_GLASS_EASING = createSpringEasing(320, 28);
 /** M-04 sidebar indicator (AD-07): ζ≈0.84 → ~0.7% overshoot, played over 300 ms (≤3%, ≤320 ms). */
 export const SPRING_INDICATOR_EASING = createSpringEasing(360, 32);
 export const INDICATOR_DURATION_MS = 300;
-export const SPRING_BOUNCY_EASING = createSpringEasing(158, 17.6);
+// View-toggle spring: retained bouncy family, damped to the UI-R55 <=3% sampled overshoot bound.
+export const SPRING_BOUNCY_EASING = createSpringEasing(158, 20);
 export const SPRING_SNAPPY_EASING = createSpringEasing(420, 38);
+
+/**
+ * Leaves the native modal top layer before playing its visual exit so that a
+ * closing dialog cannot retain focus or consume input intended for the page.
+ */
+export function closeNativeDialogAnimated(
+  dialog: HTMLDialogElement | null,
+  restoreTarget: HTMLElement | null,
+  onFinish: () => void,
+): void {
+  if (!dialog) {
+    onFinish();
+    return;
+  }
+
+  const close = () => {
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+  };
+  close();
+  dialog.inert = true;
+  dialog.style.pointerEvents = "none";
+  if (dialog.show) dialog.show();
+  else dialog.setAttribute("open", "");
+  if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
+
+  const reduced = isReducedMotionActive();
+  const exit = dialog.animate?.(
+    reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.98)" }],
+    { duration: reduced ? 120 : 160, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+  );
+  const finish = () => {
+    close();
+    dialog.inert = false;
+    dialog.style.pointerEvents = "";
+    onFinish();
+  };
+  if (!exit) {
+    finish();
+    return;
+  }
+  exit.finished.then(finish).catch(() => undefined);
+}
 
 const ANIMATED_STYLE_PROPS = ["transform", "opacity", "clipPath"] as const;
 
