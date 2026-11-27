@@ -14,15 +14,15 @@ fn migration_0007_checksum_is_fixed() {
     let expected = migrations::checksum(include_str!(
         "../migrations/0007_upload_multipart_checkpoints.sql"
     ));
-    assert_eq!(migrations::checksum(MIGRATIONS[5].sql), expected);
-    assert_eq!(MIGRATIONS[5].version, 7);
+    assert_eq!(migrations::checksum(MIGRATIONS[6].sql), expected);
+    assert_eq!(MIGRATIONS[6].version, 7);
 }
 
 #[test]
 fn migration_0007_applies_on_a_populated_0005_database_idempotently() {
     let mut db = Connection::open_in_memory().unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
-    migrations::apply(&mut db, &MIGRATIONS[..5]).unwrap();
+    migrations::apply(&mut db, &MIGRATIONS[..6]).unwrap();
     db.execute("INSERT INTO transfer_requests VALUES ('a','r','d',1)", [])
         .unwrap();
     for _ in 0..2 {
@@ -65,7 +65,7 @@ fn tampered_0007_is_rejected() {
     let mut db = Connection::open_in_memory().unwrap();
     migrations::apply(&mut db, MIGRATIONS).unwrap();
     let tampered: &'static str = Box::leak(
-        MIGRATIONS[5]
+        MIGRATIONS[6]
             .sql
             .replace(
                 "upload_multipart_checkpoints",
@@ -93,6 +93,10 @@ fn tampered_0007_is_rejected() {
         Migration {
             version: 5,
             sql: MIGRATIONS[4].sql,
+        },
+        Migration {
+            version: 6,
+            sql: MIGRATIONS[5].sql,
         },
         Migration {
             version: 7,

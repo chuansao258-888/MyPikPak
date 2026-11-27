@@ -143,6 +143,13 @@ pub fn run() {
             wiring::setup(app)
         })
         .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Focused(true) if window.label() == "workspace" => {
+                window
+                    .app_handle()
+                    .state::<wiring::AppState>()
+                    .search
+                    .on_app_focused();
+            }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 windows::viewer::on_window_close_requested(window, api);
                 windows::workspace::on_close_requested(window, api);

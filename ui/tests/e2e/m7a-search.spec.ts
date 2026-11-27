@@ -59,24 +59,28 @@ test("searchState=partial keeps local-index metadata in the header for zero hits
   await expect(page.locator(".mp-search-results .mp-page-meta")).toHaveText("本地索引 · 0 个结果");
 });
 
-test("searchState=building exposes cancel; searchState=failed offers rebuild", async ({ page }) => {
+test("searchState=building shows non-blocking banner with results visible; searchState=failed offers retry", async ({ page }) => {
   await signIn(page, "building");
   await field(page).fill("海边");
   await page.keyboard.press("Enter");
+  await expect(page.getByText(/索引建立中，已索引 9 项，结果可能不完整/)).toBeVisible();
+  await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();
+  await expect(page.getByText("本地索引尚未建立")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "取消构建" })).toBeVisible();
   await page.getByRole("button", { name: "取消构建" }).click();
   await signIn(page, "failed");
   await field(page).fill("海边");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "重建索引" })).toBeVisible();
+  await expect(page.getByText(/索引建立失败：/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "重试" })).toBeVisible();
 });
 
-test("searchState=notbuilt shows the index-pending empty state with rebuild", async ({ page }) => {
+test("searchState=notbuilt shows the empty state with 建立索引 when nothing is queryable and idle", async ({ page }) => {
   await signIn(page, "notbuilt");
   await field(page).fill("海边");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("本地索引尚未完成")).toBeVisible();
-  await expect(page.getByRole("button", { name: "重建索引" })).toBeVisible();
+  await expect(page.getByText("本地索引尚未建立")).toBeVisible();
+  await expect(page.getByRole("button", { name: "建立索引" })).toBeVisible();
 });
 
 test("chips are exclusive, gated by supportedFilters and re-query the keyword", async ({ page }) => {

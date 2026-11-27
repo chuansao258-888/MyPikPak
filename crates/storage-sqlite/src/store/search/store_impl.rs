@@ -29,6 +29,27 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_insert_batch(account, generation, entries)
     }
 
+    fn commit_build_page(
+        &self,
+        account: &str,
+        generation: i64,
+        entries: &[IndexedEntry],
+        resume_page_token: Option<&str>,
+        sync_time: Option<&str>,
+        scanned_directories: u64,
+        indexed_entries: u64,
+    ) -> Result<(), DomainError> {
+        self.store_commit_build_page(
+            account,
+            generation,
+            entries,
+            resume_page_token,
+            sync_time,
+            scanned_directories,
+            indexed_entries,
+        )
+    }
+
     fn activate_generation(
         &self,
         account: &str,
@@ -102,6 +123,18 @@ impl SearchIndexStore for SqliteTransferStore {
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         self.store_query_page(account, generation, folded_keyword, filter, after, limit)
+    }
+
+    fn query_generations(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_query_generations(account, generations, folded_keyword, filter, after, limit)
     }
 
     fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError> {

@@ -12,7 +12,7 @@ use mypikpak_domain::error::DomainError;
 use crate::store::SqliteTransferStore;
 
 impl SqliteTransferStore {
-    /// Single-writer dispatch shared by the search concerns below.
+    /// Single-writer dispatch shared by the search write concerns below.
     pub(super) fn call_search<T>(
         &self,
         job: impl FnOnce(&mut rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
@@ -21,8 +21,21 @@ impl SqliteTransferStore {
         T: Send + 'static,
     {
         // Reuse the transfer store's single writer; index batches never
-        // contend with a second connection (M7-D01).
+        // contend with a second writer connection (M7-D01, PERF-F02).
         self.call(move |conn| Ok(job(conn)))
+            .map_err(|_| rows::storage_error())?
+    }
+
+    /// Read-only WAL dispatch for UI-facing search/status/directory reads so
+    /// they never queue behind the single writer thread (PERF-F02).
+    pub(super) fn call_search_read<T>(
+        &self,
+        job: impl FnOnce(&rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
+    ) -> Result<T, DomainError>
+    where
+        T: Send + 'static,
+    {
+        self.call_read(move |conn| Ok(job(conn)))
             .map_err(|_| rows::storage_error())?
     }
 }

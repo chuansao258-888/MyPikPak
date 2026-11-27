@@ -106,6 +106,7 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
             }],
             next_token: Some("tok-2".into()),
             sync_time: Some("sync-page-1".into()),
+            skipped_entries: 0,
         }));
         q.push_back(Ok(AllPage {
             items: vec![ListedEntry {
@@ -117,6 +118,7 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
             }],
             next_token: None,
             sync_time: Some("sync-page-2".into()),
+            skipped_entries: 0,
         }));
     }
 
@@ -357,6 +359,7 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
         }],
         next_token: None,
         sync_time: Some("sync-after-trash".into()),
+        skipped_entries: 0,
     }));
     inner_drive
         .list_pages

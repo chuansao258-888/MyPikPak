@@ -28,8 +28,8 @@ export function createSyntheticSearch(
   let phase: PreviewSearchPhase = initialPhase;
   let history: string[] = [];
   const calls = { query: 0, status: 0, rebuild: 0, cancel: 0 };
-  const coverage = () => phase === "partial"
-    ? { source: "local" as const, completeness: "partial" as const, reason: "limit" as const }
+  const coverage = () => phase === "partial" || phase === "building"
+    ? { source: "local" as const, completeness: "partial" as const, reason: phase === "partial" ? "limit" as const : null }
     : { source: "local" as const, completeness: "complete" as const, reason: null };
   const status = (): SearchIndexStatus => {
     calls.status += 1;
@@ -65,7 +65,7 @@ export function createSyntheticSearch(
       await wait(30);
       const keyword = input.keyword.trim();
       if (!keyword) throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
-      if (phase !== "active" && phase !== "partial") {
+      if (phase !== "active" && phase !== "partial" && phase !== "building") {
         return { items: [], nextCursor: null, coverage: { source: "none", completeness: "none", reason: null } };
       }
       const needle = keyword.toLowerCase();

@@ -1,8 +1,11 @@
+use std::collections::{HashMap, HashSet};
+
 use mypikpak_domain::{
+    drive::{EntryCategory, EntryKind},
     error::DomainError,
     search::{
-        DriveEntrySummary, SearchCoverage, SearchFilter, SearchHit, SearchIndexPhase,
-        SearchIndexState, SearchKeyword, SearchPage,
+        CoverageCompleteness, CoverageSource, DriveEntrySummary, SearchCoverage, SearchFilter,
+        SearchHit, SearchIndexPhase, SearchIndexState, SearchKeyword, SearchPage,
     },
     time::format_rfc3339_utc_ms,
 };
@@ -10,7 +13,7 @@ use mypikpak_domain::{
 use super::{
     QUERY_OPERATION, SEARCH_PAGE_SIZE, SearchService,
     fold::{fold_name, matched_ranges},
-    ports::{GenerationState, IndexStatusRecord},
+    ports::{GenerationState, IndexStatusRecord, IndexedEntry, IndexedRow},
 };
 
 impl SearchService {
@@ -46,32 +49,110 @@ impl SearchService {
         cursor: Option<&str>,
     ) -> Result<SearchPage, DomainError> {
         let store = self.store_ref()?;
-        let Some(active) = store.status(account)?.active else {
-            // First generation in flight or failed: no local results, and an
-            // unfinished generation is never presented as one (M7-D01).
+        let status = store.status(account)?;
+        let active_gen = status.active.as_ref().map(|a| a.generation);
+        let building_gen = status
+            .latest
+            .as_ref()
+            .filter(|g| g.state == GenerationState::Building)
+            .map(|g| g.generation);
+        let l2_snapshot: Vec<IndexedEntry> = if active_gen.is_none() {
+            self.state
+                .lock()
+                .unwrap()
+                .l2_entries
+                .get(account)
+                .map(|map| map.values().cloned().collect())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        if active_gen.is_none() && building_gen.is_none() && l2_snapshot.is_empty() {
             return Ok(SearchPage {
                 hits: Vec::new(),
                 next_cursor: None,
                 coverage: SearchCoverage::NOT_BUILT,
             });
-        };
+        }
+
+        let cursor_gen = building_gen.or(active_gen).unwrap_or(0);
         let folded = fold_name(keyword.as_str());
         let digest = query_digest(&folded, filter);
         let after = match cursor {
             None => None,
-            Some(cursor) => Some(parse_cursor(cursor, active.generation, &digest)?),
+            Some(cursor) => Some(parse_cursor(cursor, cursor_gen, &digest)?),
         };
-        let rows = store.query_page(
-            account,
-            active.generation,
-            &folded,
-            filter,
-            after.as_ref().map(|(time, id)| (*time, id.as_str())),
-            SEARCH_PAGE_SIZE,
-        )?;
+
+        let mut generations = Vec::with_capacity(2);
+        if let Some(b) = building_gen {
+            generations.push(b);
+        }
+        if let Some(a) = active_gen {
+            generations.push(a);
+        }
+
+        let mut rows = if generations.is_empty() {
+            Vec::new()
+        } else {
+            store.query_generations(
+                account,
+                &generations,
+                &folded,
+                filter,
+                after.as_ref().map(|(time, id)| (*time, id.as_str())),
+                SEARCH_PAGE_SIZE,
+            )?
+        };
+
+        if !l2_snapshot.is_empty() {
+            let mut seen_ids: HashSet<String> =
+                rows.iter().map(|row| row.entry_id.clone()).collect();
+            let by_id: HashMap<&str, &IndexedEntry> = l2_snapshot
+                .iter()
+                .map(|entry| (entry.entry_id.as_str(), entry))
+                .collect();
+            for entry in &l2_snapshot {
+                if seen_ids.contains(&entry.entry_id) {
+                    continue;
+                }
+                if !entry.folded_name.contains(&folded) || !matches_l2_filter(entry, filter) {
+                    continue;
+                }
+                if let Some((after_time, after_id)) = &after {
+                    let t = entry.modified_at_ms.unwrap_or(-1);
+                    if t > *after_time
+                        || (t == *after_time && entry.entry_id.as_str() <= after_id.as_str())
+                    {
+                        continue;
+                    }
+                }
+                seen_ids.insert(entry.entry_id.clone());
+                rows.push(IndexedRow {
+                    entry_id: entry.entry_id.clone(),
+                    parent_id: entry.parent_id.clone(),
+                    display_name: entry.display_name.clone(),
+                    folded_name: entry.folded_name.clone(),
+                    entry_kind: entry.entry_kind,
+                    category: entry.category,
+                    size_bytes: entry.size_bytes,
+                    modified_at_ms: entry.modified_at_ms,
+                    starred: entry.starred,
+                    location_label: resolve_l2_location(&by_id, entry.parent_id.as_deref()),
+                });
+            }
+            rows.sort_by(|a, b| {
+                b.modified_at_ms
+                    .unwrap_or(-1)
+                    .cmp(&a.modified_at_ms.unwrap_or(-1))
+                    .then_with(|| a.entry_id.cmp(&b.entry_id))
+            });
+            rows.truncate(SEARCH_PAGE_SIZE as usize);
+        }
+
         let next_cursor = match (rows.len() as u64, rows.last()) {
             (count, Some(row)) if count >= SEARCH_PAGE_SIZE => Some(encode_cursor(
-                active.generation,
+                cursor_gen,
                 &digest,
                 row.modified_at_ms.unwrap_or(-1),
                 &row.entry_id,
@@ -95,12 +176,55 @@ impl SearchService {
                 parent_id: row.parent_id,
             })
             .collect();
+        let coverage = status.active.as_ref().map_or(
+            SearchCoverage {
+                source: CoverageSource::Local,
+                completeness: CoverageCompleteness::Partial,
+                reason: None,
+            },
+            |active| active.coverage,
+        );
         Ok(SearchPage {
             hits,
             next_cursor,
-            coverage: active.coverage,
+            coverage,
         })
     }
+}
+
+fn matches_l2_filter(entry: &IndexedEntry, filter: Option<SearchFilter>) -> bool {
+    match filter {
+        None => true,
+        Some(SearchFilter::Starred) => entry.starred,
+        Some(SearchFilter::Audio) => entry.category == EntryCategory::Audio,
+        Some(SearchFilter::Image) => entry.category == EntryCategory::Image,
+        Some(SearchFilter::Video) => entry.category == EntryCategory::Video,
+        Some(SearchFilter::Folder) => entry.entry_kind == EntryKind::Folder,
+        Some(SearchFilter::Shared) => entry.shared.unwrap_or(false),
+        Some(SearchFilter::Uploaded) => entry.uploaded.unwrap_or(false),
+    }
+}
+
+fn resolve_l2_location(by_id: &HashMap<&str, &IndexedEntry>, parent_id: Option<&str>) -> String {
+    let mut chain = Vec::new();
+    let mut cursor = parent_id;
+    let mut depth = 0usize;
+    while let Some(id) = cursor {
+        if depth >= 64 {
+            break;
+        }
+        depth += 1;
+        let Some(parent) = by_id.get(id) else {
+            break;
+        };
+        chain.push(parent.display_name.as_str());
+        cursor = parent.parent_id.as_deref();
+    }
+    if chain.is_empty() {
+        return "全部文件".to_owned();
+    }
+    chain.reverse();
+    format!("全部文件 / {}", chain.join(" / "))
 }
 
 pub(super) fn assemble_state(

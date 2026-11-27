@@ -5,6 +5,7 @@ pub mod cloud;
 pub mod drive;
 pub mod play_history;
 pub mod playback;
+pub mod playback_media;
 pub mod player;
 pub mod search;
 pub mod server_subtitle;

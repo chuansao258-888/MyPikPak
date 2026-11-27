@@ -40,6 +40,7 @@ pub struct AllPage {
     pub items: Vec<ListedEntry>,
     pub next_token: Option<String>,
     pub sync_time: Option<String>,
+    pub skipped_entries: u64,
 }
 
 /// One incremental mutation applied to the active generation (and replayed onto
@@ -138,6 +139,8 @@ pub struct GenerationRecord {
     pub scanned_directories: u64,
     pub indexed_entries: u64,
     pub error_code: Option<String>,
+    pub sync_time: Option<String>,
+    pub resume_page_token: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -204,6 +207,29 @@ pub trait SearchIndexStore: Send + Sync {
         generation: i64,
         entries: &[IndexedEntry],
     ) -> Result<(), DomainError>;
+
+    /// Commits one page of entries and persists the resumable DRV-02
+    /// `page_token`, optional initial `sync_time`, and progress counters in
+    /// the same short transaction (M7-R4).
+    #[allow(clippy::too_many_arguments)]
+    fn commit_build_page(
+        &self,
+        account: &str,
+        generation: i64,
+        entries: &[IndexedEntry],
+        resume_page_token: Option<&str>,
+        sync_time: Option<&str>,
+        scanned_directories: u64,
+        indexed_entries: u64,
+    ) -> Result<(), DomainError> {
+        let _ = (
+            resume_page_token,
+            sync_time,
+            scanned_directories,
+            indexed_entries,
+        );
+        self.insert_batch(account, generation, entries)
+    }
 
     /// Single transaction: retire every other generation, activate this one.
     fn activate_generation(
@@ -276,6 +302,24 @@ pub trait SearchIndexStore: Send + Sync {
         after: Option<(i64, &str)>,
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError>;
+
+    /// Queries across multiple generations in priority order (e.g.
+    /// `[building, active]`), deduplicating by `entry_id` so earlier
+    /// generations win (M7-R4).
+    fn query_generations(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let Some(&first) = generations.first() else {
+            return Ok(Vec::new());
+        };
+        self.query_page(account, first, folded_keyword, filter, after, limit)
+    }
 
     fn history_list(&self, account: &str, limit: usize) -> Result<Vec<(String, i64)>, DomainError>;
 

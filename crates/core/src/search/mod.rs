@@ -3,6 +3,8 @@ pub mod ports;
 pub mod repair;
 
 mod builder;
+mod builder_catchup;
+mod builder_pass;
 mod fold;
 mod history;
 mod query;
@@ -24,10 +26,11 @@ pub const QUERY_OPERATION: &str = "search.query";
 pub const SEARCH_PAGE_SIZE: u64 = 50;
 pub const SEARCH_HISTORY_LIMIT: usize = 20;
 pub const LIST_ALL_PAGE_SIZE: usize = 500;
-pub const INDEX_ENTRY_LIMIT: u64 = 200_000;
+pub const INDEX_ENTRY_LIMIT: u64 = 5_000_000;
 pub const INDEX_DIRECTORY_LIMIT: u64 = 1_000;
 /// Full rebuild interval (L4, M7-R2/R3): 3 days in milliseconds.
 pub const FULL_REBUILD_AFTER_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 pub const L3_THROTTLE_MS: i64 = 1_000;
+pub const FOCUS_L3_THROTTLE_MS: i64 = 30 * 60 * 1000;
 pub const L3_RETRY_DELAY_MS: u32 = 2_000;
 pub const L3_MAX_RETRIES: u8 = 10;

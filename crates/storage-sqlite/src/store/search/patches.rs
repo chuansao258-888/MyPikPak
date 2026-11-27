@@ -243,20 +243,22 @@ impl SqliteTransferStore {
             let tx = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(|_| storage_error())?;
-            let generation: Option<i64> = tx
+            let target: Option<(i64, bool)> = tx
                 .query_row(
-                    "SELECT generation FROM search_index_generations
-                     WHERE account_scope = ?1 AND state = 'active'",
+                    "SELECT generation, state = 'active' FROM search_index_generations
+                     WHERE account_scope = ?1 AND state IN ('active', 'building')
+                     ORDER BY CASE WHEN state = 'active' THEN 0 ELSE 1 END, generation DESC
+                     LIMIT 1",
                     params![account],
-                    |row| row.get::<_, i64>(0),
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)? == 1)),
                 )
                 .optional()
                 .map_err(|_| storage_error())?;
-            let Some(generation) = generation else {
+            let Some((generation, is_active)) = target else {
                 return Ok(PatchOutcome::default());
             };
             let removed_rows = apply_patches_in_tx(&tx, &account, generation, &patches)?;
-            if let Some(sync_time) = new_sync_time.as_deref() {
+            if is_active && let Some(sync_time) = new_sync_time.as_deref() {
                 tx.execute(
                     "UPDATE search_index_generations
                      SET sync_time = ?3

@@ -170,6 +170,7 @@ impl SearchIndexSource for ProgrammableSource {
                     .collect(),
                 next_token,
                 sync_time: Some(sync_time),
+                skipped_entries: 0,
             })
         })
     }
@@ -190,6 +191,7 @@ impl SearchIndexSource for ProgrammableSource {
                 items: Vec::new(),
                 next_token: None,
                 sync_time: Some(sync_time),
+                skipped_entries: 0,
             })
         })
     }
@@ -212,6 +214,7 @@ pub fn make_entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>)
 }
 
 pub struct Harness {
+    pub capability: Arc<CapabilityService>,
     pub identity: Arc<Identity>,
     pub session: Arc<SessionService>,
     pub store: Arc<MemStore>,
@@ -221,6 +224,10 @@ pub struct Harness {
 
 impl Harness {
     pub fn new(source: Arc<ProgrammableSource>) -> Self {
+        Self::with_source(source)
+    }
+
+    pub fn with_source(source: Arc<dyn mypikpak_core::search::SearchIndexSource>) -> Self {
         let wired = vec![
             (LOGIN_OPERATION, AdapterKind::Fake),
             ("drive.list.children", AdapterKind::Fake),
@@ -236,7 +243,7 @@ impl Harness {
         let store = Arc::new(MemStore::default());
         let clock = Arc::new(FakeClock::new(10_000));
         let service = Arc::new(SearchService::new(
-            capability,
+            capability.clone(),
             session.clone(),
             Some(source),
             Some(store.clone()),
@@ -244,6 +251,7 @@ impl Harness {
             clock.clone(),
         ));
         Self {
+            capability,
             identity,
             session,
             store,

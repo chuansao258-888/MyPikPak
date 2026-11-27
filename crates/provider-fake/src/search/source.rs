@@ -288,6 +288,7 @@ impl SearchIndexSource for FakeSearchSource {
                     .collect(),
                 next_token,
                 sync_time: Some(sync_time),
+                skipped_entries: 0,
             })
         })
     }
@@ -331,6 +332,7 @@ impl SearchIndexSource for FakeSearchSource {
                     .collect(),
                 next_token,
                 sync_time: Some(next_sync_time),
+                skipped_entries: 0,
             })
         })
     }

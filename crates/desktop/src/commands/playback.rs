@@ -10,18 +10,21 @@ use crate::{
     ipc::{
         access,
         dto::{
-            HostActionRouteDto, MediaHandleUrlDto, MediaOpenDefaultAppInputDto,
-            MediaOpenDefaultAppResultDto, OpenedPlaybackDto, PlaybackBootstrapResultDto,
-            PlaybackCloseResultDto, PlaybackControlInputDto, PlaybackEventDto,
-            PlaybackFitWindowInputDto, PlaybackFitWindowResultDto, PlaybackHostActionInputDto,
-            PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackReadThumbnailInputDto,
-            PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto,
-            PlaybackSessionKeyInputDto, TextReadDto, WorkspaceFeedbackDto,
+            HostActionRouteDto, MediaOpenDefaultAppInputDto, MediaOpenDefaultAppResultDto,
+            OpenedPlaybackDto, PlaybackBootstrapResultDto, PlaybackCloseResultDto,
+            PlaybackControlInputDto, PlaybackEventDto, PlaybackFitWindowInputDto,
+            PlaybackFitWindowResultDto, PlaybackHostActionInputDto, PlaybackHostActionResultDto,
+            PlaybackOpenInputDto, PlaybackSessionKeyInputDto, WorkspaceFeedbackDto,
             WorkspaceFeedbackSubscribeInputDto, playback::ViewerHostActionNameDto,
         },
         error::IpcError,
     },
     wiring::{AppState, StreamKind},
+};
+
+pub use super::playback_media::{
+    insert_fenced_media_handle, playback_read_image, playback_read_text, playback_read_thumbnail,
+    playback_release_media,
 };
 
 #[tauri::command]
@@ -129,169 +132,6 @@ pub async fn playback_control<R: Runtime>(
         .map(OpenedPlaybackDto::from)
         .map_err(|error| IpcError::playback(error, "playback_control"));
     state.diag_report("playback_control", started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn playback_read_image<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: PlaybackSessionKeyInputDto,
-) -> Result<MediaHandleUrlDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<MediaHandleUrlDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_image",
-        ));
-        state.diag_report("playback_read_image", started, &res);
-        return res;
-    }
-    let key = input.clone().into_key();
-    let result = match state
-        .playback
-        .read_image(&key, &input.expected_session_id)
-        .await
-    {
-        Ok(media) => insert_fenced_media_handle(
-            &state,
-            window.label(),
-            &key,
-            &input.expected_session_id,
-            media.bytes,
-            media.mime,
-            "playback_read_image",
-        ),
-        Err(error) => Err(IpcError::playback(error, "playback_read_image")),
-    };
-    state.diag_report("playback_read_image", started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn playback_read_text<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: PlaybackSessionKeyInputDto,
-) -> Result<TextReadDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let result = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_text",
-        ));
-        state.diag_report("playback_read_text", started, &result);
-        return result;
-    }
-    let expected_session_id = input.expected_session_id.clone();
-    let key = input.into_key();
-    let result = state
-        .playback
-        .read_text(&key, &expected_session_id)
-        .await
-        .map(|read| TextReadDto {
-            text: read.text,
-            truncated: read.truncated,
-            encoding: read.encoding,
-        })
-        .map_err(|error| IpcError::playback(error, "playback_read_text"));
-    state.diag_report("playback_read_text", started, &result);
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn playback_read_thumbnail<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: PlaybackReadThumbnailInputDto,
-) -> Result<MediaHandleUrlDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<MediaHandleUrlDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_thumbnail",
-        ));
-        state.diag_report("playback_read_thumbnail", started, &res);
-        return res;
-    }
-    let key = SessionKey {
-        playback_id: PlaybackId(input.playback_id),
-        window_label: WindowLabel(input.window_id),
-        generation: input.generation,
-    };
-    let result = match state
-        .playback
-        .read_thumbnail(&key, &input.expected_session_id, &EntryId(input.entry_id))
-        .await
-    {
-        Ok(media) => insert_fenced_media_handle(
-            &state,
-            window.label(),
-            &key,
-            &input.expected_session_id,
-            media.bytes,
-            media.mime,
-            "playback_read_thumbnail",
-        ),
-        Err(error) => Err(IpcError::playback(error, "playback_read_thumbnail")),
-    };
-    state.diag_report("playback_read_thumbnail", started, &result);
-    result
-}
-
-pub fn insert_fenced_media_handle(
-    state: &AppState,
-    window_label: &str,
-    key: &SessionKey,
-    expected_session_id: &str,
-    bytes: Vec<u8>,
-    mime: String,
-    operation: &'static str,
-) -> Result<MediaHandleUrlDto, IpcError> {
-    let Some(handle) = state
-        .media_handles
-        .insert(window_label, key.clone(), bytes, mime)
-    else {
-        return Err(IpcError::playback(DomainError::InvalidInput, operation));
-    };
-    if let Err(error) = state
-        .playback
-        .verify_session_active(key, expected_session_id)
-    {
-        state.media_handles.remove_handle(&handle);
-        return Err(IpcError::playback(error, operation));
-    }
-    Ok(MediaHandleUrlDto {
-        url: crate::wiring::media_handle_url(&handle),
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn playback_release_media<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, AppState>,
-    input: PlaybackReleaseMediaInputDto,
-) -> Result<PlaybackReleaseMediaResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    let result = state
-        .session
-        .committed_account(&input.expected_session_id)
-        .map(|_| {
-            let released = state
-                .media_handles
-                .release_by_url(&input.url, window.label());
-            PlaybackReleaseMediaResultDto { released }
-        })
-        .map_err(|error| IpcError::playback(error, "playback_release_media"));
-    state.diag_report("playback_release_media", started, &result);
     result
 }
 

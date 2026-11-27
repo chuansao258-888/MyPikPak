@@ -234,10 +234,18 @@ export function SearchResultsPage({
   const coverageLabel = coverage.source === "server"
       ? zhCN.search.coverageServer
       : null;
-  const indexUnusable = indexStatus !== null
-    && (indexStatus.phase === "not_built" || indexStatus.phase === "failed")
-    && coverage.source === "none";
   const building = indexStatus?.phase === "building";
+  const failed = indexStatus?.phase === "failed";
+  const failedReason = indexStatus?.lastError
+    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? indexStatus.lastError)
+    : zhCN.search.indexErrorUnknown;
+  const nothingQueryableAndIdle = indexStatus !== null
+    && !building
+    && indexStatus.phase === "not_built"
+    && coverage.source === "none"
+    && state.items.length === 0
+    && state.loadStatus !== "loading"
+    && state.loadStatus !== "error";
 
   const chips = CHIP_ORDER.filter((chip) => (indexStatus?.supportedFilters ?? CHIP_ORDER).includes(chip));
 
@@ -267,10 +275,17 @@ export function SearchResultsPage({
       <div className="mp-search-results-meta">
         {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={coverage.completeness}>{coverageLabel}</span> : null}
         {building ? (
-          <span className="mp-search-index-building">
-            {zhCN.search.indexBuilding(indexStatus?.scannedDirectories ?? 0, indexStatus?.indexedEntries ?? 0)}
-            <Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>
-          </span>
+          <InlineNotice
+            tone="info"
+            message={zhCN.search.indexBuildingBanner(indexStatus?.indexedEntries ?? 0, indexStatus?.scannedDirectories ?? 0)}
+            action={<Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>}
+          />
+        ) : failed ? (
+          <InlineNotice
+            tone="error"
+            message={zhCN.search.indexFailedBanner(failedReason)}
+            action={<Button variant="secondary" size="sm" onClick={onRebuild}>{zhCN.search.retryBuild}</Button>}
+          />
         ) : null}
       </div>
       <div ref={page} className="mp-page-canvas">
@@ -287,12 +302,12 @@ export function SearchResultsPage({
         ))}
       </FilterChips>
 
-      {indexUnusable ? (
+      {nothingQueryableAndIdle ? (
         <EmptyState
           icon="clock"
           title={zhCN.search.indexNotBuiltTitle}
           description={zhCN.search.indexNotBuiltDesc}
-          action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.rebuild}</span></Button>}
+          action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.buildIndex}</span></Button>}
         />
       ) : state.loadStatus === "loading" ? (
         <EmptyState icon="clock" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />

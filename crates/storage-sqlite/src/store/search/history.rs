@@ -78,7 +78,7 @@ impl SqliteTransferStore {
         limit: usize,
     ) -> Result<Vec<(String, i64)>, DomainError> {
         let account = account.to_owned();
-        self.call_search(move |conn| Self::search_history_list(conn, &account, limit))
+        self.call_search_read(move |conn| Self::search_history_list(conn, &account, limit))
     }
 
     pub(super) fn store_history_record(

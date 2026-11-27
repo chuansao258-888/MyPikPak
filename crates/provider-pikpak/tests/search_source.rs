@@ -113,3 +113,18 @@ async fn incremental_filter_escapes_sync_time_with_exact_key_order() {
         r#"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"modified_time":{"gt":"a\"b"}}"#
     );
 }
+
+#[tokio::test]
+async fn list_all_with_one_malformed_file_object_skips_it_and_returns_the_rest() {
+    let fake = Fake::new(vec![response(json!([
+        {"id": "ok-1", "name": "valid.mp4", "kind": "drive#file", "parent_id": ""},
+        {"id": "", "name": "missing-id.mp4"},
+        {"id": "ok-2", "name": "second.mkv", "kind": "drive#file", "parent_id": "dir-1"}
+    ]))]);
+    let drive = PikPakDrive::with_sleeper(fake, TestSleeper);
+    let page = drive.list_all(&"acct".into(), None).await.unwrap();
+    assert_eq!(page.skipped_entries, 1);
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.items[0].entry.id.0, "ok-1");
+    assert_eq!(page.items[1].entry.id.0, "ok-2");
+}

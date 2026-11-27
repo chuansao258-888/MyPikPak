@@ -1,63 +1,11 @@
-use std::sync::Arc;
+mod common;
 
-use mypikpak_core::search::ports::{IndexedEntry, SearchIndexStore};
+use common::search::{A, B, build, coverage, open, row};
+use mypikpak_core::search::ports::{GenerationState, IndexedEntry, SearchIndexStore};
 use mypikpak_domain::{
     drive::{EntryCategory, EntryKind},
-    search::{CoverageCompleteness, CoverageReason, CoverageSource, SearchCoverage, SearchFilter},
+    search::SearchFilter,
 };
-use mypikpak_storage_sqlite::SqliteTransferStore;
-
-const A: &str = "synthetic-a";
-const B: &str = "synthetic-b";
-
-fn open(dir: &tempfile::TempDir) -> Arc<SqliteTransferStore> {
-    Arc::new(SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).expect("store opens"))
-}
-
-fn coverage(complete: bool) -> SearchCoverage {
-    SearchCoverage {
-        source: CoverageSource::Local,
-        completeness: if complete {
-            CoverageCompleteness::Complete
-        } else {
-            CoverageCompleteness::Partial
-        },
-        reason: (!complete).then_some(CoverageReason::Limit),
-    }
-}
-
-fn row(id: &str, name: &str, time: Option<i64>) -> IndexedEntry {
-    let folded: String = name.chars().flat_map(char::to_lowercase).collect();
-    IndexedEntry {
-        entry_id: id.into(),
-        parent_id: None,
-        display_name: name.into(),
-        folded_name: folded,
-        entry_kind: EntryKind::File,
-        category: EntryCategory::Doc,
-        size_bytes: Some(10),
-        modified_at_ms: time,
-        starred: false,
-        shared: Some(false),
-        uploaded: Some(false),
-    }
-}
-
-fn build(store: &Arc<SqliteTransferStore>, account: &str, entries: &[IndexedEntry]) -> i64 {
-    let generation = store.begin_generation(account, 1).unwrap();
-    store.insert_batch(account, generation, entries).unwrap();
-    store
-        .activate_generation(
-            account,
-            generation,
-            coverage(true),
-            1,
-            entries.len() as u64,
-            2,
-        )
-        .unwrap();
-    generation
-}
 
 #[test]
 fn generations_activate_atomically_and_failures_keep_the_previous_active() {
@@ -125,30 +73,42 @@ fn generations_activate_atomically_and_failures_keep_the_previous_active() {
 }
 
 #[test]
-fn startup_recovers_interrupted_buildings_as_failed() {
+fn startup_preserves_building_generation_and_resume_token() {
     let dir = tempfile::tempdir().unwrap();
     {
         let store = open(&dir);
         build(&store, A, &[row("keep", "保留", Some(1))]);
         let g2 = store.begin_generation(A, 2).unwrap();
         store
-            .insert_batch(A, g2, &[row("half", "半成品", Some(3))])
+            .commit_build_page(
+                A,
+                g2,
+                &[row("half", "半成品", Some(3))],
+                Some("tok-page-2"),
+                Some("sync-t1"),
+                4,
+                1,
+            )
             .unwrap();
-        // Simulated crash: the process exits with a `building` generation.
+        // Simulated restart: the process exits with a `building` generation.
         drop(store);
     }
     let store = open(&dir);
     let status = store.status(A).unwrap();
-    assert_eq!(
-        status.latest.as_ref().unwrap().error_code.as_deref(),
-        Some("interrupted")
-    );
+    let latest = status.latest.as_ref().unwrap();
+    assert_eq!(latest.generation, 2);
+    assert_eq!(latest.state, GenerationState::Building);
+    assert_eq!(latest.resume_page_token.as_deref(), Some("tok-page-2"));
+    assert_eq!(latest.sync_time.as_deref(), Some("sync-t1"));
+    assert_eq!(latest.scanned_directories, 4);
+    assert_eq!(latest.indexed_entries, 1);
     assert_eq!(status.active.as_ref().unwrap().generation, 1);
-    assert!(
+    assert_eq!(
         store
             .query_page(A, 2, "半成品", None, None, 10)
             .unwrap()
-            .is_empty()
+            .len(),
+        1
     );
 }
 
@@ -336,4 +296,49 @@ fn history_dedupes_case_insensitively_and_is_account_scoped() {
     store.history_clear(A).unwrap();
     assert!(store.history_list(A, 20).unwrap().is_empty());
     assert_eq!(store.history_list(B, 20).unwrap().len(), 1);
+}
+
+#[test]
+fn query_generations_dedupes_with_building_winning_over_active() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    build(
+        &store,
+        A,
+        &[
+            row("shared", "海边旧名", Some(100)),
+            row("only-active", "海边仅旧代", Some(200)),
+        ],
+    );
+    let g2 = store.begin_generation(A, 2).unwrap();
+    store
+        .commit_build_page(
+            A,
+            g2,
+            &[
+                row("shared", "海边新名", Some(300)),
+                row("only-building", "海边仅新代", Some(150)),
+            ],
+            Some("next"),
+            None,
+            1,
+            2,
+        )
+        .unwrap();
+
+    let rows = store
+        .query_generations(A, &[g2, 1], "海边", None, None, 10)
+        .unwrap();
+    let ids: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|r| (r.entry_id.as_str(), r.display_name.as_str()))
+        .collect();
+    assert_eq!(
+        ids,
+        vec![
+            ("shared", "海边新名"),
+            ("only-active", "海边仅旧代"),
+            ("only-building", "海边仅新代"),
+        ]
+    );
 }

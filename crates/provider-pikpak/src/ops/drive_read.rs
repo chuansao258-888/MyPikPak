@@ -374,13 +374,19 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
+            let mut items = Vec::with_capacity(files.len());
+            let mut skipped_entries = 0u64;
+            for file in &files {
+                match listed_entry(file) {
+                    Ok(item) => items.push(item),
+                    Err(_) => skipped_entries += 1,
+                }
+            }
             Ok(AllPage {
-                items: files
-                    .iter()
-                    .map(listed_entry)
-                    .collect::<Result<Vec<_>, _>>()?,
+                items,
                 next_token: next,
                 sync_time: sync,
+                skipped_entries,
             })
         })
     }
@@ -400,13 +406,19 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
+            let mut items = Vec::with_capacity(files.len());
+            let mut skipped_entries = 0u64;
+            for file in &files {
+                match listed_entry(file) {
+                    Ok(item) => items.push(item),
+                    Err(_) => skipped_entries += 1,
+                }
+            }
             Ok(AllPage {
-                items: files
-                    .iter()
-                    .map(listed_entry)
-                    .collect::<Result<Vec<_>, _>>()?,
+                items,
                 next_token: next,
                 sync_time: sync,
+                skipped_entries,
             })
         })
     }

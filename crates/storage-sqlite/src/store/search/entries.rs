@@ -72,7 +72,52 @@ impl SqliteTransferStore {
         let account = account.to_owned();
         let entries = entries.to_vec();
         self.call_search(move |conn| {
-            Self::search_insert_batch(conn, &account, generation, &entries)
+            let tx = conn.transaction().map_err(|_| storage_error())?;
+            Self::search_insert_batch(&tx, &account, generation, &entries)?;
+            tx.commit().map_err(|_| storage_error())
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn store_commit_build_page(
+        &self,
+        account: &str,
+        generation: i64,
+        entries: &[IndexedEntry],
+        resume_page_token: Option<&str>,
+        sync_time: Option<&str>,
+        scanned_directories: u64,
+        indexed_entries: u64,
+    ) -> Result<(), DomainError> {
+        let account = account.to_owned();
+        let entries = entries.to_vec();
+        let resume_page_token = resume_page_token.map(str::to_owned);
+        let sync_time = sync_time.map(str::to_owned);
+        self.call_search(move |conn| {
+            let tx = conn.transaction().map_err(|_| storage_error())?;
+            Self::search_insert_batch(&tx, &account, generation, &entries)?;
+            let changed = tx
+                .execute(
+                    "UPDATE search_index_generations
+                     SET resume_page_cursor = ?3,
+                         sync_time = COALESCE(sync_time, ?4),
+                         scanned_directories = ?5,
+                         indexed_entries = ?6
+                     WHERE account_scope = ?1 AND generation = ?2 AND state = 'building'",
+                    params![
+                        account,
+                        generation,
+                        resume_page_token,
+                        sync_time,
+                        i64::try_from(scanned_directories).unwrap_or(i64::MAX),
+                        i64::try_from(indexed_entries).unwrap_or(i64::MAX),
+                    ],
+                )
+                .map_err(|_| storage_error())?;
+            if changed != 1 {
+                return Err(storage_error());
+            }
+            tx.commit().map_err(|_| storage_error())
         })
     }
 }

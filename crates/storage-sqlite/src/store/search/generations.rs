@@ -3,41 +3,71 @@ use rusqlite::params;
 use mypikpak_core::search::ports::{
     ActiveGeneration, GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord,
 };
+use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::{
     error::DomainError,
     search::{CoverageCompleteness, CoverageReason, SearchCoverage},
 };
 
-use crate::store::SqliteTransferStore;
+use crate::store::{SqliteTransferStore, now_ms};
 
 use super::{
     patches::apply_patches_in_tx,
     rows::{coverage_of, state_from, storage_error},
 };
 
+const PURGE_CHUNK_ROWS: i64 = 10_000;
+
 impl SqliteTransferStore {
-    /// Startup recovery (M7-D01): any generation left `building` by a crash
-    /// becomes `failed('interrupted')` and its rows are dropped.
-    pub(in crate::store) fn recover_search_generations(
+    /// Deletes at most `PURGE_CHUNK_ROWS` entries belonging to `failed` or
+    /// `retiring` generations in one short transaction so FTS5 `AFTER DELETE`
+    /// triggers never lock out UI reads or writer commits (PERF-F02).
+    pub(in crate::store) fn purge_one_retired_chunk(
         conn: &mut rusqlite::Connection,
-        now_ms: i64,
+    ) -> Result<bool, StorageError> {
+        let tx = conn.transaction().map_err(|_| StorageError::Failed)?;
+        let deleted_entries = tx
+            .execute(
+                "DELETE FROM search_index_entries
+                 WHERE rowid IN (
+                   SELECT e.rowid
+                   FROM search_index_entries e
+                   JOIN search_index_generations g
+                     ON g.account_scope = e.account_scope AND g.generation = e.generation
+                   WHERE g.state = 'failed'
+                   LIMIT ?1
+                 )",
+                params![PURGE_CHUNK_ROWS],
+            )
+            .map_err(|_| StorageError::Failed)?;
+        let deleted_gens = if deleted_entries == 0 {
+            tx.execute(
+                "DELETE FROM search_index_generations
+                 WHERE state = 'failed'
+                   AND error_code = 'retiring'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM search_index_entries e
+                     WHERE e.account_scope = search_index_generations.account_scope
+                       AND e.generation = search_index_generations.generation
+                   )",
+                [],
+            )
+            .map_err(|_| StorageError::Failed)?
+        } else {
+            0
+        };
+        tx.commit().map_err(|_| StorageError::Failed)?;
+        Ok(deleted_entries > 0 || deleted_gens > 0)
+    }
+
+    /// Startup recovery (M7-R4): keep `building` generations, their written
+    /// entries, counters, and `resume_page_token` intact so the next sign-in
+    /// resumes from the persisted page token instead of starting over.
+    pub(in crate::store) fn recover_search_generations(
+        _conn: &mut rusqlite::Connection,
+        _now_ms: i64,
     ) -> Result<(), rusqlite::Error> {
-        let tx = conn.transaction()?;
-        tx.execute(
-            "DELETE FROM search_index_entries
-             WHERE EXISTS (SELECT 1 FROM search_index_generations g
-                           WHERE g.account_scope = search_index_entries.account_scope
-                             AND g.generation = search_index_entries.generation
-                             AND g.state = 'building')",
-            [],
-        )?;
-        tx.execute(
-            "UPDATE search_index_generations
-             SET state = 'failed', error_code = 'interrupted', finished_at = ?1
-             WHERE state = 'building'",
-            params![now_ms],
-        )?;
-        tx.commit()
+        Ok(())
     }
 
     fn search_status(
@@ -46,8 +76,10 @@ impl SqliteTransferStore {
     ) -> Result<IndexStatusRecord, DomainError> {
         let mut statement = match conn.prepare(
             "SELECT generation, state, coverage, coverage_reason, scanned_directories,
-               indexed_entries, error_code, sync_time, last_full_build_at
-             FROM search_index_generations WHERE account_scope = ?1
+               indexed_entries, error_code, sync_time, last_full_build_at, resume_page_cursor
+             FROM search_index_generations
+             WHERE account_scope = ?1
+               AND NOT (state = 'failed' AND error_code = 'retiring')
              ORDER BY generation DESC",
         ) {
             Ok(statement) => statement,
@@ -64,6 +96,7 @@ impl SqliteTransferStore {
                 row.get::<_, Option<String>>(6)?,
                 row.get::<_, Option<String>>(7)?,
                 row.get::<_, Option<i64>>(8)?,
+                row.get::<_, Option<String>>(9)?,
             ))
         }) {
             Ok(rows) => rows,
@@ -81,6 +114,7 @@ impl SqliteTransferStore {
                 error_code,
                 sync_time,
                 last_full_build_at_ms,
+                resume_page_token,
             ) = match row {
                 Ok(values) => values,
                 Err(_) => return Err(storage_error()),
@@ -94,6 +128,8 @@ impl SqliteTransferStore {
                 scanned_directories: scanned.max(0) as u64,
                 indexed_entries: indexed.max(0) as u64,
                 error_code,
+                sync_time: sync_time.clone(),
+                resume_page_token,
             };
             if record
                 .latest
@@ -122,7 +158,10 @@ impl SqliteTransferStore {
         started_at_ms: i64,
     ) -> Result<i64, DomainError> {
         // Failed generations are cleaned up before taking MAX(generation)+1
-        // (M7-D01); the enclosing transaction guarantees both steps.
+        // (M7-D01). Delete up to PURGE_CHUNK_ROWS synchronously so small failed
+        // builds release their generation number immediately; if more remain,
+        // mark them `retiring` so background chunked purge finishes without
+        // blocking or firing ON DELETE CASCADE.
         let failed: Vec<i64> = match conn.prepare(
             "SELECT generation FROM search_index_generations
              WHERE account_scope = ?1 AND state = 'failed'",
@@ -134,20 +173,42 @@ impl SqliteTransferStore {
             Err(_) => return Err(storage_error()),
         };
         for generation in failed {
-            // Delete entries explicitly before the generation so the FTS5
-            // AFTER DELETE trigger fires (ON DELETE CASCADE bypasses triggers).
             conn.execute(
                 "DELETE FROM search_index_entries
-                 WHERE account_scope = ?1 AND generation = ?2",
-                params![account, generation],
+                 WHERE rowid IN (
+                   SELECT rowid FROM search_index_entries
+                   WHERE account_scope = ?1 AND generation = ?2
+                   LIMIT ?3
+                 )",
+                params![account, generation, PURGE_CHUNK_ROWS],
             )
             .map_err(|_| storage_error())?;
-            conn.execute(
-                "DELETE FROM search_index_generations
-                 WHERE account_scope = ?1 AND generation = ?2",
-                params![account, generation],
-            )
-            .map_err(|_| storage_error())?;
+            let has_more: i64 = conn
+                .query_row(
+                    "SELECT EXISTS(
+                       SELECT 1 FROM search_index_entries
+                       WHERE account_scope = ?1 AND generation = ?2
+                     )",
+                    params![account, generation],
+                    |row| row.get(0),
+                )
+                .map_err(|_| storage_error())?;
+            if has_more == 0 {
+                conn.execute(
+                    "DELETE FROM search_index_generations
+                     WHERE account_scope = ?1 AND generation = ?2",
+                    params![account, generation],
+                )
+                .map_err(|_| storage_error())?;
+            } else {
+                conn.execute(
+                    "UPDATE search_index_generations
+                     SET error_code = 'retiring'
+                     WHERE account_scope = ?1 AND generation = ?2",
+                    params![account, generation],
+                )
+                .map_err(|_| storage_error())?;
+            }
         }
         let next: i64 = conn
             .query_row(
@@ -173,11 +234,6 @@ impl SqliteTransferStore {
         error_code: &str,
         finished_at_ms: i64,
     ) -> Result<(), DomainError> {
-        conn.execute(
-            "DELETE FROM search_index_entries WHERE account_scope = ?1 AND generation = ?2",
-            params![account, generation],
-        )
-        .map_err(|_| storage_error())?;
         let changed = conn
             .execute(
                 "UPDATE search_index_generations
@@ -197,38 +253,46 @@ impl SqliteTransferStore {
 impl SqliteTransferStore {
     pub(super) fn store_clear_account(&self, account: &str) -> Result<(), DomainError> {
         let account = account.to_owned();
+        let finished_at = now_ms() as i64;
         self.call_search(move |conn| {
-            let tx = conn.transaction().map_err(|_| storage_error())?;
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|_| storage_error())?;
             tx.execute(
-                "DELETE FROM search_index_entries WHERE account_scope = ?1",
-                params![account],
-            )
-            .map_err(|_| storage_error())?;
-            tx.execute(
-                "DELETE FROM search_index_generations WHERE account_scope = ?1",
-                params![account],
+                "UPDATE search_index_generations
+                 SET state = 'failed',
+                     error_code = 'retiring',
+                     finished_at = COALESCE(finished_at, ?2),
+                     indexed_entries = 0
+                 WHERE account_scope = ?1",
+                params![account, finished_at],
             )
             .map_err(|_| storage_error())?;
             tx.commit().map_err(|_| storage_error())
-        })
+        })?;
+        self.notify_purge();
+        Ok(())
     }
 
     pub(super) fn store_cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
         let account = account.to_owned();
-        self.call_search(move |conn| {
+        self.call_search_read(move |conn| {
             let bytes: i64 = conn
                 .query_row(
                     "SELECT COALESCE(SUM(
-                        LENGTH(CAST(entry_id AS BLOB))
-                        + LENGTH(CAST(COALESCE(parent_id, '') AS BLOB))
-                        + LENGTH(CAST(display_name AS BLOB))
-                        + LENGTH(CAST(folded_name AS BLOB))
-                        + LENGTH(CAST(entry_kind AS BLOB))
-                        + LENGTH(CAST(category AS BLOB))
+                        LENGTH(CAST(e.entry_id AS BLOB))
+                        + LENGTH(CAST(COALESCE(e.parent_id, '') AS BLOB))
+                        + LENGTH(CAST(e.display_name AS BLOB))
+                        + LENGTH(CAST(e.folded_name AS BLOB))
+                        + LENGTH(CAST(e.entry_kind AS BLOB))
+                        + LENGTH(CAST(e.category AS BLOB))
                         + 32
                      ), 0)
-                     FROM search_index_entries
-                     WHERE account_scope = ?1",
+                     FROM search_index_entries e
+                     JOIN search_index_generations g
+                       ON g.account_scope = e.account_scope AND g.generation = e.generation
+                     WHERE e.account_scope = ?1
+                       AND NOT (g.state = 'failed' AND g.error_code = 'retiring')",
                     params![account],
                     |row| row.get(0),
                 )
@@ -241,7 +305,7 @@ impl SqliteTransferStore {
 impl SqliteTransferStore {
     pub(super) fn store_status(&self, account: &str) -> Result<IndexStatusRecord, DomainError> {
         let account = account.to_owned();
-        self.call_search(move |conn| Self::search_status(conn, &account))
+        self.call_search_read(move |conn| Self::search_status(conn, &account))
     }
 
     pub(super) fn store_begin_generation(
@@ -308,9 +372,10 @@ impl SqliteTransferStore {
         let patches = patches.to_vec();
         self.call_search(move |conn| {
             // One BEGIN IMMEDIATE transaction swaps visibility atomically:
-            // delete every other generation of the account (entries cascade),
-            // replay buffered write-through patches, then mark this one active
-            // (M7-D01, LOGIC-03, M7-R3).
+            // mark every other generation of the account `retiring` (entries
+            // are purged asynchronously in background chunks), replay buffered
+            // write-through patches, then mark this one active (M7-D01,
+            // LOGIC-03, M7-R3, PERF-F02).
             let tx = match conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             {
                 Ok(tx) => tx,
@@ -332,21 +397,16 @@ impl SqliteTransferStore {
             }
             if tx
                 .execute(
-                    "DELETE FROM search_index_entries
+                    "UPDATE search_index_generations
+                     SET state = 'failed',
+                         error_code = 'retiring',
+                         finished_at = COALESCE(finished_at, ?3),
+                         indexed_entries = 0
                      WHERE account_scope = ?1 AND generation <> ?2",
-                    params![account, generation],
+                    params![account, generation, finished_at_ms],
                 )
                 .is_err()
             {
-                drop(tx);
-                return Err(storage_error());
-            }
-            if let Err(rusqlite::Error::SqliteFailure(_, Some(message))) = tx.execute(
-                "DELETE FROM search_index_generations
-                 WHERE account_scope = ?1 AND generation <> ?2",
-                params![account, generation],
-            ) {
-                let _ = message;
                 drop(tx);
                 return Err(storage_error());
             }
@@ -361,7 +421,8 @@ impl SqliteTransferStore {
                     "UPDATE search_index_generations
                      SET state = 'active', coverage = ?3, coverage_reason = ?4,
                        scanned_directories = ?5, indexed_entries = ?6, finished_at = ?7,
-                       sync_time = ?8, last_full_build_at = ?9, error_code = NULL
+                       sync_time = COALESCE(?8, sync_time), last_full_build_at = ?9,
+                       error_code = NULL, resume_page_cursor = NULL
                      WHERE account_scope = ?1 AND generation = ?2 AND state = 'building'",
                     params![
                         account,
@@ -390,7 +451,9 @@ impl SqliteTransferStore {
                     Err(error)
                 }
             }
-        })
+        })?;
+        self.notify_purge();
+        Ok(())
     }
 
     pub(super) fn store_fail_generation(
@@ -414,6 +477,8 @@ impl SqliteTransferStore {
                     Err(error)
                 }
             }
-        })
+        })?;
+        self.notify_purge();
+        Ok(())
     }
 }

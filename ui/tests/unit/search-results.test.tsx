@@ -144,7 +144,7 @@ describe("search results page (M7-AC-06)", () => {
     expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
   });
 
-  it("shows the not-built empty state with a rebuild entry when the first generation is pending", async () => {
+  it("shows the empty state with 建立索引 only when nothing is queryable and idle", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({
         items: [], nextCursor: null, coverage: { source: "none", completeness: "none", reason: null },
@@ -161,8 +161,56 @@ describe("search results page (M7-AC-06)", () => {
         onRebuild={onRebuild} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()} onOpenFolder={vi.fn()}
         onSessionChanged={vi.fn()} />,
     );
-    await screen.findByText("本地索引尚未完成");
-    fireEvent.click(screen.getByRole("button", { name: "重建索引" }));
+    await screen.findByText("本地索引尚未建立");
+    fireEvent.click(screen.getByRole("button", { name: "建立索引" }));
+    expect(onRebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows non-blocking building banner with results visible and no blocking empty state", async () => {
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [hit("v1", "海边日记.mp4")],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "partial", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+    const onCancel = vi.fn();
+    render(
+      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "海边", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "building", generation: 1, coverage: { source: "none", completeness: "none", reason: null },
+          scannedDirectories: 2, indexedEntries: 42, supportedFilters: [], lastError: null,
+        }}
+        onRebuild={vi.fn()} onCancelRebuild={onCancel} onFilterChange={vi.fn()} onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()} />,
+    );
+    await screen.findByText(/索引建立中，已索引 42 项，结果可能不完整/);
+    expect(screen.getByText("海边日记.mp4")).toBeInTheDocument();
+    expect(screen.queryByText("本地索引尚未建立")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "取消构建" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows failed banner with reason and retry button", async () => {
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [], nextCursor: null, coverage: { source: "none", completeness: "none", reason: null },
+      })) as SearchPort["query"],
+    });
+    const onRebuild = vi.fn();
+    render(
+      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "海边", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "failed", generation: 1, coverage: { source: "none", completeness: "none", reason: null },
+          scannedDirectories: 1, indexedEntries: 0, supportedFilters: [], lastError: "network_failed",
+        }}
+        onRebuild={onRebuild} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()} onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()} />,
+    );
+    await screen.findByText("索引建立失败：网络错误");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(onRebuild).toHaveBeenCalledTimes(1);
   });
 

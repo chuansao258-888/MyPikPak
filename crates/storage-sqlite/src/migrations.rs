@@ -29,6 +29,10 @@ pub const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0005_play_history.sql"),
     },
     Migration {
+        version: 6,
+        sql: include_str!("../migrations/0006_search_resume_token.sql"),
+    },
+    Migration {
         version: 7,
         sql: include_str!("../migrations/0007_upload_multipart_checkpoints.sql"),
     },

@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod search;
+
 use mypikpak_core::transfers::ports::TransferStore;
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},

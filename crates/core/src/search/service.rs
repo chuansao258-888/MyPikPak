@@ -12,19 +12,42 @@ use mypikpak_domain::{
 use crate::{capability::CapabilityService, session::SessionService};
 
 use super::{
+    INDEX_ENTRY_LIMIT,
     builder::Building,
     incremental::changes_since::L3AccountState,
-    ports::{SearchClock, SearchIndexSource, SearchIndexStore, SearchRemote},
+    ports::{
+        GenerationState, IndexedEntry, SearchClock, SearchIndexSource, SearchIndexStore,
+        SearchRemote,
+    },
     query::assemble_state,
 };
 
-#[derive(Default)]
 pub(super) struct ServiceState {
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
     pub(super) l3: HashMap<String, L3AccountState>,
     pub(super) clear_epochs: HashMap<String, u64>,
     pub(super) suppressed_auto_builds: HashSet<AccountScope>,
+    pub(super) sign_in_retried: HashSet<String>,
+    pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
+    pub(super) skipped_entries: HashMap<AccountScope, u64>,
+    pub(super) entry_limit: u64,
+}
+
+impl Default for ServiceState {
+    fn default() -> Self {
+        Self {
+            building: None,
+            history_epochs: HashMap::new(),
+            l3: HashMap::new(),
+            clear_epochs: HashMap::new(),
+            suppressed_auto_builds: HashSet::new(),
+            sign_in_retried: HashSet::new(),
+            l2_entries: HashMap::new(),
+            skipped_entries: HashMap::new(),
+            entry_limit: INDEX_ENTRY_LIMIT,
+        }
+    }
 }
 
 /// Generation-based local index, queries and history (M7-D01). All authority
@@ -61,6 +84,25 @@ impl SearchService {
 
     pub(super) fn now_ms(&self) -> i64 {
         self.clock.now_ms()
+    }
+
+    pub(super) fn entry_limit(&self) -> u64 {
+        self.state.lock().unwrap().entry_limit
+    }
+
+    /// Overrides the entry limit for fast deterministic boundary tests.
+    pub fn set_entry_limit_for_test(&self, limit: u64) {
+        self.state.lock().unwrap().entry_limit = limit;
+    }
+
+    pub fn skipped_entries_for_account(&self, account: &str) -> u64 {
+        self.state
+            .lock()
+            .unwrap()
+            .skipped_entries
+            .get(account)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub(super) fn with_account<T>(
@@ -104,23 +146,75 @@ impl SearchService {
         filters
     }
 
+    /// Called after sign-in (M7-R4): automatically starts the first full build
+    /// or resumes an interrupted `building` generation in the background.
+    pub fn on_sign_in(self: &Arc<Self>, expected_session_id: &str) {
+        let Ok(account) = self.with_account(expected_session_id, |_, account| Ok(account.clone()))
+        else {
+            return;
+        };
+        if self.source.is_none() || self.is_auto_build_suppressed(&account) {
+            return;
+        }
+        let Ok(store) = self.store_ref() else {
+            return;
+        };
+        let Ok(record) = store.status(&account) else {
+            return;
+        };
+        let should_start = if record.active.is_some() {
+            false
+        } else {
+            match record
+                .latest
+                .as_ref()
+                .map(|latest| (latest.state, latest.error_code.as_deref()))
+            {
+                None | Some((GenerationState::Building, _)) => true,
+                Some((GenerationState::Failed, Some("cancelled"))) => false,
+                Some((GenerationState::Failed, _)) => self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .sign_in_retried
+                    .insert(expected_session_id.to_owned()),
+                Some((GenerationState::Active, _)) => false,
+            }
+        };
+        if should_start {
+            let _ = self.start_build(expected_session_id);
+        }
+    }
+
     pub fn status(
         self: &Arc<Self>,
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {
         let snapshot = self.status_snapshot(expected_session_id)?;
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        if snapshot.phase == SearchIndexPhase::NotBuilt
+        let record = self.store_ref()?.status(&account)?;
+        let needs_resume = record
+            .latest
+            .as_ref()
+            .is_some_and(|latest| latest.state == GenerationState::Building)
+            && !self
+                .state
+                .lock()
+                .unwrap()
+                .building
+                .as_ref()
+                .is_some_and(|build| build.account == account);
+        if (snapshot.phase == SearchIndexPhase::NotBuilt || needs_resume)
             && self.source.is_some()
             && !self.is_auto_build_suppressed(&account)
         {
-            // First entry auto-builds once in the background and never blocks
-            // browsing; a failed build is not auto-retried (M7-D01).
+            // First entry auto-builds once (or resumes an interrupted build) in
+            // the background and never blocks browsing; a failed build is not
+            // auto-retried (M7-D01, M7-R4).
             let _ = self.start_build(expected_session_id);
             return self.status_snapshot(expected_session_id);
         }
         if self.source.is_some()
-            && let Ok(record) = self.store_ref()?.status(&account)
             && let Some(active) = record.active
         {
             if self.should_full_rebuild(active.last_full_build_at_ms) {
@@ -149,6 +243,7 @@ impl SearchService {
             *state.clear_epochs.entry(account.clone()).or_insert(0) += 1;
             state.suppressed_auto_builds.insert(account.clone());
             state.l3.remove(&account);
+            state.l2_entries.remove(&account);
             if let Some(build) = state.building.as_ref().filter(|b| b.account == account) {
                 build.cancel.store(true, Relaxed);
                 state.building = None;

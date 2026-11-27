@@ -43,7 +43,8 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (3, migrations::checksum(migrations::MIGRATIONS[2].sql)),
             (4, MIGRATION_0004_CHECKSUM.to_string()),
             (5, MIGRATION_0005_CHECKSUM.to_string()),
-            (7, migrations::checksum(migrations::MIGRATIONS[5].sql)),
+            (6, migrations::checksum(migrations::MIGRATIONS[5].sql)),
+            (7, migrations::checksum(migrations::MIGRATIONS[6].sql)),
         ]
     );
 }
@@ -91,7 +92,7 @@ fn version_gap_is_rejected() {
     drop(SqliteTransferStore::open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "UPDATE schema_migrations SET version = 6 WHERE version = 1",
+        "UPDATE schema_migrations SET version = 99 WHERE version = 1",
         [],
     )
     .unwrap();

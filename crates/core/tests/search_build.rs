@@ -12,7 +12,7 @@ use mypikpak_domain::{
 use search_common::{Fixture, entry};
 
 #[tokio::test]
-async fn building_generation_is_invisible_until_one_transaction_activates_it() {
+async fn building_generation_is_queryable_while_building_and_dedupes_over_active() {
     let fixture = Fixture::new();
     let session = fixture.login("synthetic-a").await;
     fixture.source.add(
@@ -40,7 +40,20 @@ async fn building_generation_is_invisible_until_one_transaction_activates_it() {
     assert_eq!(first.coverage.source, CoverageSource::Local);
     let generation_one = fixture.store.active("synthetic-a").unwrap().generation;
 
-    // G2 build while G1 keeps answering.
+    // G2 build while G1 is active: G2's written entries are also queryable,
+    // and G2 wins when deduping by entry_id.
+    fixture.source.add(
+        "synthetic-a",
+        "__root__",
+        entry(
+            "g1-file",
+            "海边日记-新版",
+            EntryKind::File,
+            Some("2026-11-23T10:00:00+08:00"),
+        ),
+        false,
+        false,
+    );
     let (observed, release) = fixture.source.arm_gate();
     fixture.service.clone().rebuild(&session).unwrap();
     observed.await.unwrap();
@@ -51,11 +64,7 @@ async fn building_generation_is_invisible_until_one_transaction_activates_it() {
         .query(&session, "海边", None, None)
         .await
         .unwrap();
-    assert_eq!(
-        during.hits.len(),
-        1,
-        "a half-built generation must not answer"
-    );
+    assert_eq!(during.hits.len(), 1);
     assert_eq!(during.hits[0].entry.id, "g1-file");
     release.send(()).unwrap();
     fixture.drain().await;
@@ -238,7 +247,7 @@ async fn failure_cancel_duplicate_cursor_and_account_switch_keep_the_previous_ge
 }
 
 #[tokio::test]
-async fn first_generation_never_shows_half_results_and_auto_builds_once() {
+async fn first_generation_shows_written_entries_and_auto_builds_once() {
     let fixture = Fixture::new();
     let session = fixture.login("synthetic-a").await;
     let (observed, release) = fixture.source.arm_gate();
@@ -252,7 +261,6 @@ async fn first_generation_never_shows_half_results_and_auto_builds_once() {
         .await
         .unwrap();
     assert!(half.hits.is_empty());
-    assert_eq!(half.coverage, SearchCoverage::NOT_BUILT);
     observed.await.unwrap();
     // A second status must not launch a parallel build (single flight).
     let before = fixture.source.calls.load(Relaxed);
@@ -269,9 +277,11 @@ async fn first_generation_never_shows_half_results_and_auto_builds_once() {
 
 #[tokio::test]
 async fn coverage_limit_activates_partial_and_tags_even_with_zero_hits() {
+    assert_eq!(mypikpak_core::search::INDEX_ENTRY_LIMIT, 5_000_000);
     let fixture = Fixture::new();
+    fixture.service.set_entry_limit_for_test(1_200);
     let session = fixture.login("synthetic-a").await;
-    for index in 0..(mypikpak_core::search::INDEX_ENTRY_LIMIT + 2) {
+    for index in 0..1_202 {
         fixture.source.add(
             "synthetic-a",
             "__root__",
@@ -308,5 +318,22 @@ async fn coverage_limit_activates_partial_and_tags_even_with_zero_hits() {
     assert_eq!(
         nomatch.coverage, status.coverage,
         "zero results keep the partial tag"
+    );
+}
+
+#[tokio::test]
+async fn sign_in_auto_starts_exactly_one_build() {
+    let fixture = Fixture::new();
+    let session = fixture.login("synthetic-a").await;
+    let (observed, release) = fixture.source.arm_gate();
+    fixture.service.clone().on_sign_in(&session);
+    fixture.service.clone().on_sign_in(&session);
+    observed.await.unwrap();
+    assert_eq!(fixture.source.calls.load(Relaxed), 1);
+    release.send(()).unwrap();
+    fixture.drain().await;
+    assert_eq!(
+        fixture.service.clone().status(&session).unwrap().phase,
+        SearchIndexPhase::Active
     );
 }

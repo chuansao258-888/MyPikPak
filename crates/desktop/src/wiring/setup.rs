@@ -311,10 +311,11 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 .map(|session| session.session_id.as_str());
             if active != active_session.as_deref() {
                 active_session = active.map(str::to_owned);
-                handle
-                    .state::<AppState>()
-                    .sync_playback_login_session(active)
-                    .await;
+                let app_state = handle.state::<AppState>();
+                app_state.sync_playback_login_session(active).await;
+                if let Some(session_id) = active {
+                    app_state.search.on_sign_in(session_id);
+                }
             }
             upload_sources.select_session(active);
             let label = if event.projection.session.is_some() {

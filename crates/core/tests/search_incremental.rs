@@ -232,6 +232,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
         ],
         next_token: None,
         sync_time: Some("sync-2".into()),
+        skipped_entries: 0,
     }));
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-wm".to_owned());
@@ -263,6 +264,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
         items: Vec::new(),
         next_token: None,
         sync_time: Some("sync-3".into()),
+        skipped_entries: 0,
     }));
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-wm".to_owned());

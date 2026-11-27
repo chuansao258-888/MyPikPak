@@ -63,6 +63,7 @@ fn fetch_fts_candidates(
 
 fn build_query_sql(
     candidate_rowids: Option<&[i64]>,
+    exclude_generations: &[i64],
     filter: Option<SearchFilter>,
     has_after: bool,
 ) -> String {
@@ -77,6 +78,18 @@ fn build_query_sql(
         }
         None => String::new(),
     };
+    let exclude_clause = if exclude_generations.is_empty() {
+        String::new()
+    } else {
+        let joined = exclude_generations
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "AND NOT EXISTS (SELECT 1 FROM search_index_entries b WHERE b.account_scope = search_index_entries.account_scope AND b.generation IN ({joined}) AND b.entry_id = search_index_entries.entry_id)"
+        )
+    };
     let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
     let (after_clause, limit_param) = if has_after {
         (
@@ -90,6 +103,7 @@ fn build_query_sql(
         "SELECT {ROW_COLUMNS} FROM search_index_entries
          WHERE account_scope = ?1 AND generation = ?2
            {rowid_clause}
+           {exclude_clause}
            AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
            {filter_sql}
            {after_clause}
@@ -145,16 +159,31 @@ fn execute_page_query(
 }
 
 impl SqliteTransferStore {
+    #[allow(clippy::too_many_arguments)]
     fn search_query_page(
         conn: &rusqlite::Connection,
         account: &str,
         generation: i64,
+        exclude_generations: &[i64],
         folded_keyword: &str,
         filter: Option<SearchFilter>,
         after: Option<(i64, &str)>,
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         let limit = i64::try_from(limit).map_err(|_| storage_error())?;
+        let is_live: i64 = conn
+            .query_row(
+                "SELECT EXISTS(
+                   SELECT 1 FROM search_index_generations
+                   WHERE account_scope = ?1 AND generation = ?2 AND state IN ('building', 'active')
+                 )",
+                params![account, generation],
+                |row| row.get(0),
+            )
+            .map_err(|_| storage_error())?;
+        if is_live != 1 {
+            return Ok(Vec::new());
+        }
         let escaped_pattern = escape_like_pattern(folded_keyword);
 
         let candidate_rowids = if folded_keyword.chars().count() >= 3 {
@@ -172,7 +201,12 @@ impl SqliteTransferStore {
             None
         };
 
-        let sql = build_query_sql(candidate_rowids.as_deref(), filter, after.is_some());
+        let sql = build_query_sql(
+            candidate_rowids.as_deref(),
+            exclude_generations,
+            filter,
+            after.is_some(),
+        );
         let raw_rows = execute_page_query(
             conn,
             &sql,
@@ -217,16 +251,137 @@ impl SqliteTransferStore {
         let account = account.to_owned();
         let folded = folded_keyword.to_owned();
         let after = after.map(|(time, id)| (time, id.to_owned()));
-        self.call_search(move |conn| {
+        self.call_search_read(move |conn| {
             Self::search_query_page(
                 conn,
                 &account,
                 generation,
+                &[],
                 &folded,
                 filter,
                 after.as_ref().map(|(time, id)| (*time, id.as_str())),
                 limit,
             )
+        })
+    }
+
+    pub(super) fn store_query_generations(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        after: Option<(i64, &str)>,
+        limit: u64,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        if generations.is_empty() {
+            return Ok(Vec::new());
+        }
+        let account = account.to_owned();
+        let generations = generations.to_vec();
+        let folded = folded_keyword.to_owned();
+        let after = after.map(|(time, id)| (time, id.to_owned()));
+        self.call_search_read(move |conn| {
+            if generations.len() == 1 {
+                return Self::search_query_page(
+                    conn,
+                    &account,
+                    generations[0],
+                    &[],
+                    &folded,
+                    filter,
+                    after.as_ref().map(|(time, id)| (*time, id.as_str())),
+                    limit,
+                );
+            }
+            let mut merged = Vec::new();
+            for (idx, &generation) in generations.iter().enumerate() {
+                let rows = Self::search_query_page(
+                    conn,
+                    &account,
+                    generation,
+                    &generations[..idx],
+                    &folded,
+                    filter,
+                    after.as_ref().map(|(time, id)| (*time, id.as_str())),
+                    limit,
+                )?;
+                merged.extend(rows);
+            }
+            merged.sort_by(|a, b| {
+                b.modified_at_ms
+                    .unwrap_or(-1)
+                    .cmp(&a.modified_at_ms.unwrap_or(-1))
+                    .then_with(|| a.entry_id.cmp(&b.entry_id))
+            });
+            merged.truncate(limit as usize);
+            Ok(merged)
+        })
+    }
+
+    /// Reads direct children of `parent_id` for `(account, generation)` on the
+    /// read-only WAL pool using `idx_search_entries_parent` (PERF-F02 / DRV-R2 prep).
+    pub fn list_directory_entries(
+        &self,
+        account: &str,
+        generation: i64,
+        parent_id: Option<&str>,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let account = account.to_owned();
+        let parent_id = parent_id.map(str::to_owned);
+        self.call_search_read(move |conn| {
+            let is_live: i64 = conn
+                .query_row(
+                    "SELECT EXISTS(
+                       SELECT 1 FROM search_index_generations
+                       WHERE account_scope = ?1 AND generation = ?2 AND state IN ('building', 'active')
+                     )",
+                    params![account, generation],
+                    |row| row.get(0),
+                )
+                .map_err(|_| storage_error())?;
+            if is_live != 1 {
+                return Ok(Vec::new());
+            }
+            let sql = format!(
+                "SELECT {ROW_COLUMNS} FROM search_index_entries
+                 WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3"
+            );
+            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+            let rows = statement
+                .query_map(params![account, generation, parent_id], |row| {
+                    Ok(RawEntryRow {
+                        entry_id: row.get(0)?,
+                        parent_id: row.get(1)?,
+                        display_name: row.get(2)?,
+                        folded_name: row.get(3)?,
+                        entry_kind: row.get(4)?,
+                        category: row.get(5)?,
+                        size_bytes: row.get(6)?,
+                        modified_at_ms: row.get(7)?,
+                        starred: row.get(8)?,
+                    })
+                })
+                .map_err(|_| storage_error())?;
+            let raw_rows = rows
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| storage_error())?;
+            let mut out = Vec::with_capacity(raw_rows.len());
+            for raw in raw_rows {
+                out.push(IndexedRow {
+                    entry_id: raw.entry_id,
+                    parent_id: raw.parent_id,
+                    display_name: raw.display_name,
+                    folded_name: raw.folded_name,
+                    entry_kind: kind_from(&raw.entry_kind)?,
+                    category: category_from(&raw.category).map_err(|_| storage_error())?,
+                    size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
+                    modified_at_ms: raw.modified_at_ms,
+                    starred: raw.starred != 0,
+                    location_label: String::new(),
+                });
+            }
+            Ok(out)
         })
     }
 }
@@ -267,7 +422,10 @@ mod tests {
         }
         conn.execute_batch("ANALYZE;").unwrap();
 
-        let first_page_sql = format!("EXPLAIN QUERY PLAN {}", build_query_sql(None, None, false));
+        let first_page_sql = format!(
+            "EXPLAIN QUERY PLAN {}",
+            build_query_sql(None, &[], None, false)
+        );
         let first_details: Vec<String> = conn
             .prepare(&first_page_sql)
             .unwrap()
@@ -289,7 +447,10 @@ mod tests {
             "unexpected temp B-tree for ORDER BY: {first_joined}"
         );
 
-        let cursor_sql = format!("EXPLAIN QUERY PLAN {}", build_query_sql(None, None, true));
+        let cursor_sql = format!(
+            "EXPLAIN QUERY PLAN {}",
+            build_query_sql(None, &[], None, true)
+        );
         let cursor_details: Vec<String> = conn
             .prepare(&cursor_sql)
             .unwrap()

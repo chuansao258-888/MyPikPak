@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use mypikpak_domain::{error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms};
 
 use crate::search::{
-    L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_THROTTLE_MS, SearchService,
+    FOCUS_L3_THROTTLE_MS, L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_THROTTLE_MS, SearchService,
     fold::fold_name,
     ports::{IndexPatch, IndexedEntry, PatchOutcome, SearchIndexSource, SearchIndexStore},
 };
@@ -24,17 +24,26 @@ impl SearchService {
         if patches.is_empty() {
             return PatchOutcome::default();
         }
+        let has_active = self
+            .store
+            .as_ref()
+            .and_then(|store| store.status(account).ok())
+            .is_some_and(|status| status.active.is_some());
         // Push to the building patch log FIRST under `self.state` lock so
         // activation/late-replay cannot finish between the active write and
         // log registration (M7A-IR-18).
         {
-            let state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap();
             if let Some(build) = state
                 .building
                 .as_ref()
                 .filter(|build| &build.account == account)
             {
                 build.patch_log.lock().unwrap().extend(patches.clone());
+            }
+            if !has_active {
+                let l2 = state.l2_entries.entry(account.clone()).or_default();
+                apply_l2_patches(l2, &patches);
             }
         }
         if let Some(store) = self.store.as_ref() {
@@ -44,6 +53,54 @@ impl SearchService {
         } else {
             PatchOutcome::default()
         }
+    }
+
+    /// Triggered when the desktop workspace window gains focus (M7-R4):
+    /// runs one L3 `list_changes_since` pass if at least 30 minutes have
+    /// elapsed since the last sync. No timers or polling.
+    pub fn on_app_focused(self: &Arc<Self>) {
+        let service = Arc::clone(self);
+        tokio::spawn(async move {
+            let event = {
+                let mut sub = service.session.observe_commits();
+                sub.recv().await
+            };
+            if let Some(snapshot) = event.and_then(|e| e.projection.session) {
+                service.on_app_focused_for_session(&snapshot.session_id);
+            }
+        });
+    }
+
+    pub fn on_app_focused_for_session(self: &Arc<Self>, expected_session_id: &str) {
+        let Ok(account) = self.with_account(expected_session_id, |_, account| Ok(account.clone()))
+        else {
+            return;
+        };
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        let Ok(status) = store.status(&account) else {
+            return;
+        };
+        let Some(active) = status.active else {
+            return;
+        };
+        if active.sync_time.is_none() {
+            return;
+        }
+        let now = self.now_ms();
+        let last_sync = {
+            let state = self.state.lock().unwrap();
+            state
+                .l3
+                .get(&account)
+                .and_then(|l3| l3.last_attempt_ms)
+                .or(active.last_full_build_at_ms)
+        };
+        if last_sync.is_some_and(|last| now.saturating_sub(last) < FOCUS_L3_THROTTLE_MS) {
+            return;
+        }
+        self.trigger_l3_for_account(&account);
     }
 
     /// Marks the account pending-dirty after a write operation and triggers L3
@@ -360,5 +417,65 @@ impl SearchService {
         }
         store.apply_active_patches(account, &patches, first_sync_time.as_deref())?;
         Ok(())
+    }
+}
+
+fn apply_l2_patches(
+    l2: &mut std::collections::HashMap<String, IndexedEntry>,
+    patches: &[IndexPatch],
+) {
+    for patch in patches {
+        match patch {
+            IndexPatch::Upsert(entry) => {
+                l2.insert(entry.entry_id.clone(), entry.clone());
+            }
+            IndexPatch::Delete(entry_id) => {
+                l2.remove(entry_id);
+            }
+            IndexPatch::Rename {
+                entry_id,
+                display_name,
+                folded_name,
+                modified_at_ms,
+            } => {
+                if let Some(entry) = l2.get_mut(entry_id) {
+                    entry.display_name = display_name.clone();
+                    entry.folded_name = folded_name.clone();
+                    if let Some(ts) = modified_at_ms {
+                        entry.modified_at_ms = Some(*ts);
+                    }
+                }
+            }
+            IndexPatch::SetStarred { entry_id, starred } => {
+                if let Some(entry) = l2.get_mut(entry_id) {
+                    entry.starred = *starred;
+                }
+            }
+            IndexPatch::Move {
+                entry_id,
+                parent_id,
+                display_name,
+                folded_name,
+            } => {
+                if let Some(entry) = l2.get_mut(entry_id) {
+                    entry.parent_id = parent_id.clone();
+                    if let Some(name) = display_name {
+                        entry.display_name = name.clone();
+                    }
+                    if let Some(folded) = folded_name {
+                        entry.folded_name = folded.clone();
+                    }
+                }
+            }
+            IndexPatch::ReconcileParent { parent_id, entries } => {
+                let keep: HashSet<&str> = entries.iter().map(|e| e.entry_id.as_str()).collect();
+                l2.retain(|_, existing| {
+                    existing.parent_id != *parent_id || keep.contains(existing.entry_id.as_str())
+                });
+                for entry in entries {
+                    l2.insert(entry.entry_id.clone(), entry.clone());
+                }
+            }
+        }
     }
 }
