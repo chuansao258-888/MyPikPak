@@ -531,13 +531,19 @@ mod tests {
             access_expires_at: 0,
             refresh_expires_at: None,
         };
-        for status in [408u16, 425, 429, 500, 503] {
+        for status in [408u16, 425, 500, 503] {
             assert_eq!(
                 parse_refresh_response(status, &json!({}), &prev, 0).err(),
                 Some(DomainError::NetworkFailed),
                 "{status}"
             );
         }
+        // R60-B1: 429 is RateLimited — still transient for the session layer
+        // (only AuthDenied/AuthExpired end the session), never a logout.
+        assert_eq!(
+            parse_refresh_response(429, &json!({}), &prev, 0).err(),
+            Some(DomainError::RateLimited)
+        );
         for status in [400u16, 401, 403] {
             assert_eq!(
                 parse_refresh_response(status, &json!({"error": "invalid_grant"}), &prev, 0).err(),
