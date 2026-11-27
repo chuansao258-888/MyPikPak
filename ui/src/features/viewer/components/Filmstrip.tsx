@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import {
@@ -124,8 +124,6 @@ export const Filmstrip = memo(function Filmstrip({
 
   const totalGroups = Math.max(1, Math.ceil(items.length / groupSize));
   const clampedGroup = Math.min(groupIndex, totalGroups - 1);
-  const visibleStart = clampedGroup * groupSize;
-  const visibleEnd = Math.min(items.length - 1, visibleStart + groupSize - 1);
 
   const windowRange = useMemo(
     () => computeFilmstripWindow(items.length, clampedGroup, groupSize, FILMSTRIP_BUFFER),
@@ -234,6 +232,81 @@ export const Filmstrip = memo(function Filmstrip({
     windowRange.end,
   ]);
 
+  // UI-R58-B2: horizontal navigation of the thumbnail strip (wheel, pointer drag, current-into-view).
+  const dragRef = useRef<{ pointerId: number; startX: number; startLeft: number; moved: boolean } | null>(null);
+  const didDragRef = useRef(false);
+
+  // Keep the current thumbnail centred when the selection or the loaded window changes.
+  useLayoutEffect(() => {
+    if (collapsed) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const active = track.querySelector<HTMLElement>('[data-film-current="true"]');
+    if (!active) return;
+    const trackBox = track.getBoundingClientRect();
+    const activeBox = active.getBoundingClientRect();
+    if (activeBox.width <= 0 || trackBox.width <= 0) return;
+    const max = track.scrollWidth - track.clientWidth;
+    const raw = track.scrollLeft + (activeBox.left - trackBox.left) - (trackBox.width - activeBox.width) / 2;
+    track.scrollLeft = Math.max(0, Math.min(max, raw));
+  }, [collapsed, currentIndex, windowRange.start, windowRange.end]);
+
+  // Vertical wheel scrolls the strip horizontally; leave a small buffer item count untouched when it
+  // already fits (no overflow → no scroll → no preventDefault, so the page can scroll normally).
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || collapsed) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaX !== 0) return;
+      const max = track.scrollWidth - track.clientWidth;
+      if (max <= 0) return;
+      const next = Math.max(0, Math.min(max, track.scrollLeft + event.deltaY));
+      if (next === track.scrollLeft) return;
+      event.preventDefault();
+      track.scrollLeft = next;
+    };
+    track.addEventListener("wheel", onWheel, { passive: false });
+    return () => track.removeEventListener("wheel", onWheel);
+  }, [collapsed, windowRange.start, windowRange.end]);
+
+  const handleTrackPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const track = trackRef.current;
+    if (!track) return;
+    didDragRef.current = false;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startLeft: track.scrollLeft, moved: false };
+  };
+
+  const handleTrackPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const track = trackRef.current;
+    if (!drag || !track || event.pointerId !== drag.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved) {
+      if (Math.abs(dx) <= 4) return; // 4 px threshold so a click still selects
+      drag.moved = true;
+      didDragRef.current = true;
+      track.setPointerCapture?.(drag.pointerId);
+    }
+    const max = track.scrollWidth - track.clientWidth;
+    track.scrollLeft = Math.max(0, Math.min(max, drag.startLeft - dx));
+  };
+
+  const endTrackDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag.moved) trackRef.current?.releasePointerCapture?.(drag.pointerId);
+    dragRef.current = null;
+  };
+
+  const handleThumbClick = (entryId: string) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
+    onSelectEntry?.(entryId);
+  };
+
   const pageText = zhCN.viewer.pageLabel(
     items.length > 0 ? currentIndex + 1 : 0,
     items.length,
@@ -259,32 +332,39 @@ export const Filmstrip = memo(function Filmstrip({
 
       {!collapsed ? (
         <div className="mp-viewer-filmstrip-track-row">
-          <div ref={trackRef} className="mp-viewer-filmstrip-items" role="list">
-            {windowedItems
-              .filter(({ index }) => index >= visibleStart && index <= visibleEnd)
-              .map(({ item, index }) => {
-                const thumbUrl = thumbUrls[item.entryId];
-                const isActive = index === currentIndex;
-                return (
-                  <button
-                    key={item.entryId}
-                    type="button"
-                    role="listitem"
-                    aria-label={item.name}
-                    aria-current={isActive ? "true" : undefined}
-                    className={`mp-viewer-thumb-btn${isActive ? " mp-viewer-thumb-btn--active" : ""}`}
-                    onClick={() => onSelectEntry?.(item.entryId)}
-                  >
-                    {thumbUrl ? (
-                      <img src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" />
-                    ) : (
-                      <span className="mp-viewer-thumb-placeholder" aria-hidden="true">
-                        <Icon name="image" size={18} />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+          <div
+            ref={trackRef}
+            className="mp-viewer-filmstrip-items"
+            role="list"
+            onPointerDown={handleTrackPointerDown}
+            onPointerMove={handleTrackPointerMove}
+            onPointerUp={endTrackDrag}
+            onPointerCancel={endTrackDrag}
+          >
+            {windowedItems.map(({ item, index }) => {
+              const thumbUrl = thumbUrls[item.entryId];
+              const isActive = index === currentIndex;
+              return (
+                <button
+                  key={item.entryId}
+                  type="button"
+                  role="listitem"
+                  aria-label={item.name}
+                  aria-current={isActive ? "true" : undefined}
+                  data-film-current={isActive ? "true" : undefined}
+                  className={`mp-viewer-thumb-btn${isActive ? " mp-viewer-thumb-btn--active" : ""}`}
+                  onClick={() => handleThumbClick(item.entryId)}
+                >
+                  {thumbUrl ? (
+                    <img src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" />
+                  ) : (
+                    <span className="mp-viewer-thumb-placeholder" aria-hidden="true">
+                      <Icon name="image" size={18} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : null}

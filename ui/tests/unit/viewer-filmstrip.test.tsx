@@ -91,7 +91,9 @@ describe("FilmstripThumbnailCache and windowing", () => {
       expect(requested.length).toBeGreaterThan(0);
     });
     expect(requested).not.toContain("item-25");
-    expect(container.querySelectorAll(".mp-viewer-thumb-btn").length).toBe(10);
+    // UI-R58-B2: the strip now renders the buffered window (computeFilmstripWindow(30,0,10) = 0..13)
+    // so it can scroll horizontally, instead of one page-group.
+    expect(container.querySelectorAll(".mp-viewer-thumb-btn").length).toBe(14);
 
     fireEvent.click(screen.getByRole("listitem", { name: "img-3.jpg" }));
     expect(onSelectEntry).toHaveBeenCalledWith("item-3");
@@ -168,7 +170,8 @@ describe("FilmstripThumbnailCache and windowing", () => {
 
     await waitFor(() => {
       const imgs = document.querySelectorAll(".mp-viewer-thumb-img");
-      expect(imgs.length).toBe(6); // items 10..15
+      // UI-R58-B2: the whole windowed range (group 1 = items 6..15) is rendered and settles to images.
+      expect(imgs.length).toBe(10); // items 6..15
     });
 
     // Resolve old wave and verify every entry was requested at most 3 times (wave 1 + currentIndex rerender + settled group).
@@ -176,5 +179,52 @@ describe("FilmstripThumbnailCache and windowing", () => {
     for (const count of callCounts.values()) {
       expect(count).toBeLessThanOrEqual(3);
     }
+  });
+
+  it("UI-R58-B2: a click selects a thumbnail, a >4px drag suppresses selection (drag-to-scroll)", async () => {
+    const items: FilmItem[] = Array.from({ length: 8 }, (_, idx) => ({
+      entryId: `item-${idx}`,
+      name: `img-${idx}.jpg`,
+      category: "image",
+    }));
+    const port = {
+      readThumbnail: vi.fn(async ({ entryId }: { entryId: string }) => ({ blobUrl: `blob:${entryId}`, byteSize: 256 })),
+      release: vi.fn(),
+    } as unknown as PlaybackPort;
+    const onSelectEntry = vi.fn();
+
+    const { getByRole } = render(
+      <Filmstrip
+        items={items}
+        currentIndex={0}
+        sessionId="s-1"
+        sessionKey={{ playbackId: "pb-1", windowId: "viewer", generation: 1 }}
+        port={port}
+        collapsed={false}
+        onToggleCollapse={() => undefined}
+        onSelectEntry={onSelectEntry}
+      />,
+    );
+
+    const thumb = getByRole("listitem", { name: "img-0.jpg" });
+
+    // A plain click selects.
+    fireEvent.click(thumb);
+    expect(onSelectEntry).toHaveBeenCalledWith("item-0");
+
+    // A 20px drag past the threshold scrolls instead of selecting.
+    onSelectEntry.mockClear();
+    fireEvent.pointerDown(thumb, { button: 0, pointerId: 1, clientX: 100 });
+    fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 120 });
+    fireEvent.pointerUp(thumb, { pointerId: 1 });
+    fireEvent.click(thumb);
+    expect(onSelectEntry).not.toHaveBeenCalled();
+
+    // A 2px move stays under the 4px threshold and still selects.
+    fireEvent.pointerDown(thumb, { button: 0, pointerId: 2, clientX: 100 });
+    fireEvent.pointerMove(thumb, { pointerId: 2, clientX: 102 });
+    fireEvent.pointerUp(thumb, { pointerId: 2 });
+    fireEvent.click(thumb);
+    expect(onSelectEntry).toHaveBeenCalledWith("item-0");
   });
 });

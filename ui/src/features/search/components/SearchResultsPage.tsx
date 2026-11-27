@@ -16,6 +16,7 @@ import {
   DriveDetails,
   parseDrivePortError,
   toCollectionEntry,
+  useThumbnails,
   type DetailResult,
   type DriveEntry,
   type DrivePort,
@@ -89,6 +90,7 @@ export function SearchResultsPage({
     entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null;
   } | null>(null);
   const detailRequest = useRef(0);
+  const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
 
   useEffect(() => {
     mounted.current = true;
@@ -272,22 +274,24 @@ export function SearchResultsPage({
         onChangeViewMode={(mode) => onChannelViewMode?.(mode)}
         onToggleSelectAll={() => undefined}
       />
-      <div className="mp-search-results-meta">
-        {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={coverage.completeness}>{coverageLabel}</span> : null}
-        {building ? (
-          <InlineNotice
-            tone="info"
-            message={zhCN.search.indexBuildingBanner(indexStatus?.indexedEntries ?? 0, indexStatus?.scannedDirectories ?? 0)}
-            action={<Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>}
-          />
-        ) : failed ? (
-          <InlineNotice
-            tone="error"
-            message={zhCN.search.indexFailedBanner(failedReason)}
-            action={<Button variant="secondary" size="sm" onClick={onRebuild}>{zhCN.search.retryBuild}</Button>}
-          />
-        ) : null}
-      </div>
+      {coverageLabel || building || failed ? (
+        <div className="mp-search-results-meta">
+          {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={coverage.completeness}>{coverageLabel}</span> : null}
+          {building ? (
+            <InlineNotice
+              tone="info"
+              message={zhCN.search.indexBuildingBanner(indexStatus?.indexedEntries ?? 0, indexStatus?.scannedDirectories ?? 0)}
+              action={<Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>}
+            />
+          ) : failed ? (
+            <InlineNotice
+              tone="error"
+              message={zhCN.search.indexFailedBanner(failedReason)}
+              action={<Button variant="secondary" size="sm" onClick={onRebuild}>{zhCN.search.retryBuild}</Button>}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <div ref={page} className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
         <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
@@ -351,6 +355,8 @@ export function SearchResultsPage({
               })}
             onOpen={handleOpen}
             onTailFocus={handleLoadMore}
+            thumbnailUrls={thumbnailUrls}
+            onVisibleEntriesChange={onVisibleEntriesChange}
           />
           <div ref={tail} data-pagination-status={state.paginationStatus}>
             {state.paginationStatus === "loading_more" ? <p className="mp-loading-tail">{zhCN.files.loadingMore}</p> : null}

@@ -6,6 +6,11 @@
   box-sizing: border-box;
 }
 
+/* The app is a fixed-viewport shell: content scrolls only inside `.mp-content-scroll`. The document
+   itself must never scroll, or a transient scrollbar (e.g. the native dialog exit, where
+   `dialog.show()` reflows the non-modal dialog into `document.body`) would steal one scrollbar width
+   from the column for ~170-260 ms and flash the layout (UI-R58-B5). Portals are `position: fixed`, so
+   this does not clip dialogs, toasts or menus. */
 html,
 body {
   margin: 0;
@@ -17,6 +22,11 @@ body {
   color: var(--color-ink-primary);
   background: var(--color-wall-solid);
   -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+#root {
+  overflow: hidden;
 }
 
 button,

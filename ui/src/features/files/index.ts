@@ -4,6 +4,7 @@ export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { validateEntryName } from "./names";
 export { canOpenMediaEntry } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
+export { useThumbnails } from "./hooks/useThumbnails";
 export {
   applyFilesFinalNames,
   beginDirectoryNavigation,

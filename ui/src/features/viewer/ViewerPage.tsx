@@ -307,6 +307,29 @@ export function ViewerPage({
           ) : null}
         </div>
 
+        {/* UI-R58-B1: edge previous/next, hidden at the first/last item. Revealed on stage hover or
+            keyboard focus by the image-viewer-scoped CSS (the filmstrip keeps no group arrows). */}
+        {currentIndex > 0 ? (
+          <button
+            type="button"
+            className="mp-viewer-side-nav mp-viewer-side-nav--prev"
+            aria-label={zhCN.viewer.prevImage}
+            onClick={stepPrev}
+          >
+            <Icon name="chevron-left" size={20} />
+          </button>
+        ) : null}
+        {currentIndex < items.length - 1 ? (
+          <button
+            type="button"
+            className="mp-viewer-side-nav mp-viewer-side-nav--next"
+            aria-label={zhCN.viewer.nextImage}
+            onClick={stepNext}
+          >
+            <Icon name="chevron-right" size={20} />
+          </button>
+        ) : null}
+
         {recovered && loadStatus === "ready" ? (
           <div className="mp-viewer-recovered-pill" role="status">
             <Icon name="check" size={16} />
