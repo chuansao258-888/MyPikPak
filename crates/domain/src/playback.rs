@@ -249,6 +249,8 @@ pub struct PlaybackEvent {
     pub position_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracks: Option<Vec<MediaTrack>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film: Option<FilmQueue>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -264,6 +266,9 @@ pub enum PlaybackEventKind {
     KeepLongEdge {
         keep: bool,
     },
+    // PERF-F05: background sibling queue update after open (plain comment:
+    // a doc comment here makes the TS generator emit a trailing-space line).
+    FilmChanged,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -420,6 +425,7 @@ mod tests {
             state: None,
             position_ms: None,
             tracks: None,
+            film: None,
         };
         let json = serde_json::to_string(&event).expect("serializes");
         assert!(json.contains("keepLongEdge") && json.contains("true"));

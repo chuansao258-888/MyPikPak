@@ -130,6 +130,7 @@ impl PlaybackService {
             state: Some(record.current_state()),
             position_ms: Some(record.position_and_duration().0),
             tracks: None,
+            film: None,
         });
     }
 

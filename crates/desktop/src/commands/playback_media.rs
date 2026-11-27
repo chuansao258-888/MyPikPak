@@ -35,17 +35,24 @@ pub async fn playback_read_image<R: Runtime>(
         state.diag_report("playback_read_image", started, &res);
         return res;
     }
-    let key = input.clone().into_key();
-    let result = match state
-        .playback
-        .read_image(&key, &input.expected_session_id)
-        .await
-    {
+    let target_entry = input.entry_id.clone().map(EntryId);
+    let expected_session_id = input.expected_session_id.clone();
+    let key = input.into_key();
+    let media_res = match target_entry {
+        Some(ref entry_id) => {
+            state
+                .playback
+                .read_image_entry(&key, &expected_session_id, entry_id)
+                .await
+        }
+        None => state.playback.read_image(&key, &expected_session_id).await,
+    };
+    let result = match media_res {
         Ok(media) => insert_fenced_media_handle(
             &state,
             window.label(),
             &key,
-            &input.expected_session_id,
+            &expected_session_id,
             media.bytes,
             media.mime,
             "playback_read_image",

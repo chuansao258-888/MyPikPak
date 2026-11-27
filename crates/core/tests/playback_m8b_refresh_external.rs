@@ -24,6 +24,7 @@ fn expired_event(key: &mypikpak_domain::playback::SessionKey) -> PlaybackEvent {
         }),
         position_ms: Some(8_000),
         tracks: None,
+        film: None,
     }
 }
 

@@ -9,9 +9,9 @@ use mypikpak_domain::{
 };
 
 use super::{
-    DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink, MediaContent,
-    MediaSessionController, MediaStart, OpenedPlayback, PlaybackRemote, ServerSubtitleFetcher,
-    SubtitlePicker,
+    DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings, HistoryService,
+    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback,
+    PlaybackRemote, ServerSubtitleFetcher, SiblingSource, SubtitlePicker,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
 };
@@ -41,6 +41,7 @@ pub struct PlaybackService {
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Arc<dyn PlaybackRemote>,
     pub(super) film_source: Arc<dyn FilmSource>,
+    pub(super) sibling_source: Arc<dyn SiblingSource>,
     pub(super) controller: Arc<dyn MediaSessionController>,
     pub(super) history: Arc<HistoryService>,
     pub(super) opener: Arc<dyn DefaultAppOpener>,
@@ -68,11 +69,14 @@ impl PlaybackService {
         opener: Arc<dyn DefaultAppOpener>,
         host_sink: Arc<dyn HostActionSink>,
     ) -> Self {
+        let sibling_source: Arc<dyn SiblingSource> =
+            Arc::new(FilmSourceSiblings(film_source.clone()));
         Self {
             capability,
             session,
             remote,
             film_source,
+            sibling_source,
             controller,
             history,
             opener,
@@ -86,6 +90,24 @@ impl PlaybackService {
             next_playback_id: AtomicU64::new(1),
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
+        }
+    }
+
+    pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {
+        self.sibling_source = sibling_source;
+        self
+    }
+
+    pub async fn wait_for_siblings(&self, window: &str) {
+        let Some(record) = self.slot(window) else {
+            return;
+        };
+        while !record.is_siblings_loaded() && !record.is_released() {
+            let notified = record.siblings_notify.notified();
+            if record.is_siblings_loaded() || record.is_released() {
+                break;
+            }
+            notified.await;
         }
     }
 

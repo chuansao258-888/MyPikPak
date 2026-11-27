@@ -231,6 +231,7 @@ fn link_expired(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         }),
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }
 

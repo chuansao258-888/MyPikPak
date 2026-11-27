@@ -63,9 +63,10 @@ export interface PlaybackEventDto {
   playbackId: string;
   windowId: string;
   generation: number;
-  kind: "state" | "failed" | "ended" | "host_action" | "keepLongEdge";
+  kind: "state" | "failed" | "ended" | "host_action" | "keepLongEdge" | "filmChanged";
   state?: PlaybackStatus;
   keep?: boolean;
+  film?: FilmQueue;
   errorCode?: string;
   message?: string;
 }
@@ -125,6 +126,11 @@ export interface PlaybackPort {
   ): () => void;
   readImage(input: {
     key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<PlaybackImageResult>;
+  prefetchImage?(input: {
+    key: PlaybackSessionKey;
+    entryId: string;
     expectedSessionId: string;
   }): Promise<PlaybackImageResult>;
   readThumbnail(input: {

@@ -10,7 +10,7 @@ use mypikpak_core::{playback::MediaContent, transfers::ports::Clock};
 use mypikpak_desktop::{
     ipc::error::IpcError,
     platform::{clock::MonotonicClock, credentials::FakeCredentialStore},
-    windows::viewer::{ViewerWindows, WindowFitInput, compute_fit_logical_size},
+    windows::viewer::{ViewerKind, ViewerWindows, WindowFitInput, compute_fit_logical_size},
     wiring::{AppState, PlaybackAssembly, SearchAssembly, SettingsAssembly},
 };
 use mypikpak_provider_fake::{
@@ -27,6 +27,11 @@ pub struct RecordingViewerWindows {
     pub created: Mutex<HashMap<String, String>>,
     pub created_transparent: Mutex<HashMap<String, bool>>,
     pub closed: Mutex<Vec<String>>,
+    pub hidden: Mutex<Vec<String>>,
+    pub warm_media: Mutex<Option<String>>,
+    pub warm_player: Mutex<Option<String>>,
+    pub new_window_count: AtomicUsize,
+    pub destroyed_all: AtomicUsize,
     pub resizes: Mutex<Vec<(String, (f64, f64))>>,
     pub fullscreen_calls: Mutex<Vec<(String, bool)>>,
     pub refuse_fullscreen: AtomicBool,
@@ -49,6 +54,16 @@ impl ViewerWindows for RecordingViewerWindows {
         if self.fail_next.swap(false, Ordering::AcqRel) {
             return Err(IpcError::window_failed());
         }
+        let is_new = !self.created.lock().unwrap().contains_key(label);
+        if is_new {
+            self.new_window_count.fetch_add(1, Ordering::AcqRel);
+        }
+        if self.warm_media.lock().unwrap().as_deref() == Some(label) {
+            *self.warm_media.lock().unwrap() = None;
+        }
+        if self.warm_player.lock().unwrap().as_deref() == Some(label) {
+            *self.warm_player.lock().unwrap() = None;
+        }
         self.created
             .lock()
             .unwrap()
@@ -64,9 +79,54 @@ impl ViewerWindows for RecordingViewerWindows {
         self.created.lock().unwrap().contains_key(label)
     }
 
+    fn take_warm(&self, kind: ViewerKind) -> Option<String> {
+        let mut slot = match kind {
+            ViewerKind::Media => self.warm_media.lock().unwrap(),
+            ViewerKind::Player => self.warm_player.lock().unwrap(),
+        };
+        let label = slot.take()?;
+        drop(slot);
+        self.exists(&label).then_some(label)
+    }
+
+    fn hide_or_close(&self, label: &str) {
+        let transparent = self
+            .created_transparent
+            .lock()
+            .unwrap()
+            .get(label)
+            .copied()
+            .unwrap_or(false);
+        let mut slot = if transparent {
+            self.warm_player.lock().unwrap()
+        } else {
+            self.warm_media.lock().unwrap()
+        };
+        if slot.is_none() || slot.as_deref() == Some(label) {
+            *slot = Some(label.to_owned());
+            self.hidden.lock().unwrap().push(label.to_owned());
+        } else {
+            drop(slot);
+            self.close(label);
+        }
+    }
+
     fn close(&self, label: &str) {
+        if self.warm_media.lock().unwrap().as_deref() == Some(label) {
+            *self.warm_media.lock().unwrap() = None;
+        }
+        if self.warm_player.lock().unwrap().as_deref() == Some(label) {
+            *self.warm_player.lock().unwrap() = None;
+        }
         self.created.lock().unwrap().remove(label);
         self.closed.lock().unwrap().push(label.to_owned());
+    }
+
+    fn destroy_all(&self) {
+        self.destroyed_all.fetch_add(1, Ordering::AcqRel);
+        *self.warm_media.lock().unwrap() = None;
+        *self.warm_player.lock().unwrap() = None;
+        self.created.lock().unwrap().clear();
     }
 
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)> {

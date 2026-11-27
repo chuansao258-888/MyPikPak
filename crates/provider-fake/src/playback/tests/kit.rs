@@ -185,11 +185,17 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
 
 impl Harness {
     pub async fn open(&self, window: &str, entry: &str) -> Result<OpenedPlayback, DomainError> {
-        bounded(
+        let opened = bounded(
             self.service
                 .open(&self.session_id, window, EntryId(entry.into())),
         )
-        .await
+        .await?;
+        bounded(self.service.wait_for_siblings(window)).await;
+        Ok(self
+            .service
+            .bootstrap(window)
+            .map(|b| b.opened)
+            .unwrap_or(opened))
     }
     pub async fn control(
         &self,
@@ -225,6 +231,7 @@ pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         state: None,
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }
 
@@ -241,6 +248,7 @@ pub fn link_expired(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         }),
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }
 

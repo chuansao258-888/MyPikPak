@@ -107,8 +107,10 @@ pub fn build_pikpak_state_with_catalog(
     let subtitle_fetcher = Arc::new(DownloadingSubtitleFetcher::new(Arc::new(
         ContentLinkReader(ports.content.clone()),
     )));
-    let media_content = Arc::new(PikPakMediaContent::new(ports.api.clone(), ports.content));
-    let playback = Arc::new(PikPakPlayback::new(ports.api, token_source.clone()));
+    let playback = Arc::new(PikPakPlayback::new(ports.api.clone(), token_source.clone()));
+    let media_content = Arc::new(
+        PikPakMediaContent::new(ports.api, ports.content).with_grant_resolver(playback.clone()),
+    );
 
     let transfers = TransferAssembly {
         remote: Some(download),

@@ -256,6 +256,7 @@ impl EventTrackState {
                 state: Some(pb_state),
                 position_ms: None,
                 tracks: Some(self.tracks.clone()),
+                film: None,
             },
         ]
     }
@@ -288,6 +289,7 @@ pub(crate) fn translate_event(
                             state: None,
                             position_ms: Some(st.position_ms),
                             tracks: None,
+                            film: None,
                         });
                     }
                 }
@@ -327,6 +329,7 @@ pub(crate) fn translate_event(
                             state: None,
                             position_ms: Some(st.position_ms),
                             tracks: None,
+                            film: None,
                         });
                     } else {
                         let phase = if st.paused {
@@ -376,6 +379,7 @@ pub(crate) fn translate_event(
                     state: Some(pb_state),
                     position_ms: None,
                     tracks: Some(tracks),
+                    film: None,
                 });
             }
             _ => {}
@@ -402,6 +406,7 @@ pub(crate) fn translate_event(
                     }),
                     position_ms: Some(st.position_ms),
                     tracks: None,
+                    film: None,
                 });
             }
         }
@@ -412,6 +417,7 @@ pub(crate) fn translate_event(
                 state: None,
                 position_ms: None,
                 tracks: None,
+                film: None,
             });
         }
         MpvDecodedEvent::PlaybackRestart => {
@@ -445,5 +451,6 @@ pub(crate) fn state_changed_event(
         }),
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }

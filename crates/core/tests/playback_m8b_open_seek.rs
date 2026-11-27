@@ -266,6 +266,7 @@ async fn seek_after_ended_pauses() {
         state: Some(state),
         position_ms: Some(60_000),
         tracks: None,
+        film: None,
     })
     .await;
 

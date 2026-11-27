@@ -8,9 +8,12 @@ use std::{
 
 use mypikpak_domain::playback::{
     FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase, PlaybackRate,
-    PlaybackState, ServerSubtitleMatch, SessionKey, WindowLabel,
+    PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant, WindowLabel,
 };
-use tokio::{sync::Mutex as AsyncMutex, sync::mpsc};
+use tokio::{
+    sync::Mutex as AsyncMutex,
+    sync::{Notify, mpsc},
+};
 
 use super::{
     PlaybackService,
@@ -22,6 +25,8 @@ pub(super) struct SessionCore {
     pub(super) film: FilmQueue,
     pub(super) state: PlaybackState,
     pub(super) variants: Vec<MediaVariant>,
+    pub(super) cached_grant: Option<StreamGrant>,
+    pub(super) siblings_loaded: bool,
     pub(super) resume_from_ms: Option<u64>,
     pub(super) last_tick_emit_ms: Option<i64>,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
@@ -46,6 +51,8 @@ pub(super) struct SessionRecord {
     /// Owned transitions happen under `command_lock`.
     pub(super) controller_live: AtomicBool,
     pub(super) picker_active: AtomicBool,
+    /// Notified when background sibling loading completes for this session.
+    pub(super) siblings_notify: Arc<Notify>,
     /// Serializes commands of this session; held across awaits (M8-R19).
     pub(super) command_lock: AsyncMutex<()>,
     /// Synchronous field guard; never held across an await.
@@ -210,6 +217,27 @@ impl SessionRecord {
         self.core.lock().unwrap().film.clone()
     }
 
+    pub(super) fn cached_grant(&self) -> Option<StreamGrant> {
+        self.core.lock().unwrap().cached_grant.clone()
+    }
+
+    pub(super) fn clear_cached_grant(&self) {
+        self.core.lock().unwrap().cached_grant = None;
+    }
+
+    pub(super) fn set_film(&self, film: FilmQueue) {
+        self.core.lock().unwrap().film = film;
+    }
+
+    pub(super) fn mark_siblings_loaded(&self) {
+        self.core.lock().unwrap().siblings_loaded = true;
+        self.siblings_notify.notify_waiters();
+    }
+
+    pub(super) fn is_siblings_loaded(&self) -> bool {
+        self.core.lock().unwrap().siblings_loaded
+    }
+
     pub(super) fn resume_from_ms(&self) -> Option<u64> {
         self.core.lock().unwrap().resume_from_ms
     }
@@ -220,6 +248,7 @@ impl SessionRecord {
         film: FilmQueue,
         descriptor: &crate::playback::ports::MediaDescriptor,
         variant_id: Option<String>,
+        cached_grant: Option<StreamGrant>,
         resume_from_ms: Option<u64>,
     ) {
         let rate = core.state.rate;
@@ -228,6 +257,7 @@ impl SessionRecord {
         core.generation = new_key.generation;
         core.film = film;
         core.variants = descriptor.variants.clone();
+        core.cached_grant = cached_grant;
         core.resume_from_ms = resume_from_ms;
         core.last_tick_emit_ms = None;
         core.subtitle_grants.clear();
@@ -375,6 +405,8 @@ impl PlaybackService {
         );
         self.history.end_session(&key);
         record.clear_subtitle_grants();
+        record.clear_cached_grant();
+        record.siblings_notify.notify_waiters();
         if record.controller_live.swap(false, Ordering::AcqRel) {
             let _ = self.controller.release_once(&key).await;
         }

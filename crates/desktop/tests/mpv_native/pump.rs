@@ -332,6 +332,7 @@ fn pump_is_not_blocked_by_reconnect() {
             state: None,
             position_ms: None,
             tracks: None,
+            film: None,
         })
         .unwrap();
         entered.notified().await;
@@ -342,6 +343,7 @@ fn pump_is_not_blocked_by_reconnect() {
             state: None,
             position_ms: Some(4_200),
             tracks: None,
+            film: None,
         })
         .unwrap();
         let ev = tokio::time::timeout(Duration::from_secs(2), sub_b.recv())
@@ -384,6 +386,7 @@ fn per_session_order_is_kept() {
                 state: None,
                 position_ms: Some(pos),
                 tracks: None,
+                film: None,
             })
             .unwrap();
             let ev = tokio::time::timeout(Duration::from_secs(2), sub.recv())

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use mypikpak_desktop::platform::credentials::FakeCredentialStore;
-use mypikpak_desktop::windows::viewer::ViewerWindows;
 use mypikpak_desktop::wiring::{AppState, PlaybackAssembly};
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::playback::EntryId;
@@ -28,8 +27,7 @@ fn window_close_releases_before_destroy() {
             .unwrap();
         assert_eq!(res["closed"], true);
         assert_eq!(fake_pb.counts().release, 1);
-        assert!(!vw.exists(&win_id));
-        assert_eq!(vw.closed.lock().unwrap().as_slice(), &[win_id]);
+        assert_eq!(vw.hidden.lock().unwrap().as_slice(), &[win_id]);
     });
 }
 

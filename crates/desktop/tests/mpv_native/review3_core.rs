@@ -221,6 +221,7 @@ fn reconnect_keeps_snapshot_and_tracks_of_the_new_key() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         let mut sub = svc.subscribe_events(&op.key, &sid).await.unwrap();
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         api.push_event(
@@ -323,6 +324,7 @@ fn failed_during_step_reconnects_once() {
                             }),
                             position_ms: None,
                             tracks: None,
+                            film: None,
                         });
                         // Deterministic in-flight guarantee instead of the old
                         // 30 ms sleep: the sentinel tick (impossible generation)
@@ -339,6 +341,7 @@ fn failed_during_step_reconnects_once() {
                             state: None,
                             position_ms: Some(0),
                             tracks: None,
+                            film: None,
                         });
                         let svc = self.1.clone();
                         wait_until_async("pump buffered the Failed event", move || {
@@ -422,6 +425,7 @@ fn failed_during_step_reconnects_once() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         let _step_res = svc
             .control(&op.key, &sid, PlaybackAction::StepNext)
             .await

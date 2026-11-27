@@ -43,6 +43,7 @@ fn buffered_events_are_applied_before_newer_ones() {
                             state: None,
                             position_ms: Some(111),
                             tracks: None,
+                            film: None,
                         });
                     }
                     Ok(())
@@ -117,6 +118,7 @@ fn buffered_events_are_applied_before_newer_ones() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         let mut sub = svc.subscribe_events(&op.key, &sid).await.unwrap();
         let step_res = svc
             .control(&op.key, &sid, PlaybackAction::StepNext)
@@ -128,6 +130,7 @@ fn buffered_events_are_applied_before_newer_ones() {
             state: None,
             position_ms: Some(222),
             tracks: None,
+            film: None,
         })
         .unwrap();
         let e1 = tokio::time::timeout(Duration::from_secs(2), sub.recv())
@@ -176,6 +179,7 @@ fn buffer_is_bounded() {
                                 state: None,
                                 position_ms: Some(i),
                                 tracks: None,
+                                film: None,
                             });
                         }
                         let _ = self.0.send(PlaybackEvent {
@@ -187,6 +191,7 @@ fn buffer_is_bounded() {
                             state: None,
                             position_ms: Some(0),
                             tracks: None,
+                            film: None,
                         });
                         let svc = self.1.clone();
                         wait_until_async("pump buffered all 200 burst ticks", move || {
@@ -269,6 +274,7 @@ fn buffer_is_bounded() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         let mut sub = svc.subscribe_events(&op.key, &sid).await.unwrap();
         svc.control(&op.key, &sid, PlaybackAction::StepNext)
             .await
@@ -324,6 +330,7 @@ fn pending_key_is_cleared_on_every_error_path() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         api.fail_initialize_on_call.store(2, Ordering::SeqCst);
         assert!(
             svc.control(&op.key, &sid, PlaybackAction::StepNext)
@@ -339,6 +346,7 @@ fn pending_key_is_cleared_on_every_error_path() {
             state: None,
             position_ms: None,
             tracks: None,
+            film: None,
         });
         assert_eq!(svc.stale_event_count(), 1);
         svc.close(&op.key, &sid).await.unwrap();

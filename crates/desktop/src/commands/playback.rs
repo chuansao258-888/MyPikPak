@@ -41,18 +41,25 @@ pub async fn playback_open<R: Runtime>(
         state.diag_report("playback_open", started, &res);
         return res;
     }
-    let viewer_label = crate::windows::viewer::allocate_viewer_label(&state.viewer_window_seq);
+    let viewer_windows = state.viewer_windows.clone();
+    let seq = &state.viewer_window_seq;
     let opened = state
         .playback
-        .open(
+        .open_for_kind(
             &input.expected_session_id,
-            &viewer_label,
             EntryId(input.entry_id),
+            |category| {
+                let kind = crate::windows::viewer::ViewerKind::from_category(category);
+                viewer_windows
+                    .take_warm(kind)
+                    .unwrap_or_else(|| crate::windows::viewer::allocate_viewer_label(seq))
+            },
         )
         .await
         .map_err(|error| IpcError::playback(error, "playback_open"));
     let result = match opened {
         Ok(opened) => {
+            let viewer_label = opened.key.window_label.0.clone();
             let current = &opened.film.items[opened.film.index as usize];
             let transparent = matches!(
                 current.category,
@@ -364,7 +371,7 @@ pub async fn playback_close_window<R: Runtime>(
     state.playback.close_window(&label).await;
     state.media_handles.remove_window(&label);
     state.streams.remove_window(&label);
-    state.viewer_windows.close(&label);
+    state.viewer_windows.hide_or_close(&label);
     let result = Ok(PlaybackCloseResultDto { closed: true });
     state.diag_report("playback_close_window", started, &result);
     result

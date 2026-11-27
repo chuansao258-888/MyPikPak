@@ -158,6 +158,7 @@ async fn tracks_changed_updates_state() {
         state: None,
         position_ms: None,
         tracks: Some(tracks.clone()),
+        film: None,
     })
     .await;
 
@@ -195,6 +196,7 @@ async fn select_track_table() {
                 embedded: true,
             },
         ]),
+        film: None,
     })
     .await;
 

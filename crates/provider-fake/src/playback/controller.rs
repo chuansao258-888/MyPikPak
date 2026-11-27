@@ -180,6 +180,7 @@ impl FakePlayback {
             kind: PlaybackEventKind::TracksChanged,
             state: None,
             position_ms: None,
+            film: None,
             tracks: Some(vec![
                 MediaTrack {
                     track_id: "a1".to_owned(),

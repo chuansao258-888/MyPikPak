@@ -59,6 +59,22 @@ pub trait MediaContent: Send + Sync {
     ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
+    fn image_with_grant<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        _grant: Option<&'a StreamGrant>,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.image(account, entry)
+    }
+    fn text_with_grant<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        _grant: Option<&'a StreamGrant>,
+    ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
+        self.text(account, entry)
+    }
 }
 
 pub type PinFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -100,18 +116,40 @@ pub struct MediaDescriptor {
     pub variants: Vec<MediaVariant>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedOpen {
+    pub entry: MediaEntryRef,
+    pub descriptor: MediaDescriptor,
+    pub initial_grant: Option<StreamGrant>,
+}
+
 pub trait PlaybackRemote: Send + Sync {
     fn resolve<'a>(
         &'a self,
         account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>>;
+    fn resolve_open<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<Option<ResolvedOpen>, DomainError>> {
+        Box::pin(async { Ok(None) })
+    }
     fn refresh<'a>(
         &'a self,
         account: &'a str,
         entry: &'a EntryId,
         variant_id: &'a str,
     ) -> PinFuture<'a, Result<StreamGrant, DomainError>>;
+    fn invalidate_grant<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+        _variant_id: &'a str,
+    ) -> PinFuture<'a, ()> {
+        Box::pin(async {})
+    }
 
     /// The GCID of the entry's file content, the key of the server subtitle
     /// query. Adapters without that query keep the unsupported default.
@@ -155,6 +193,33 @@ pub trait FilmSource: Send + Sync {
         category: MediaCategory,
         cursor: Option<&'a str>,
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>>;
+}
+
+/// Port for loading sibling entries (prev/next queue) for a playback session.
+/// A later task can implement this against the local SQLite index; the network
+/// adapter implements it via `DRV-01`.
+pub trait SiblingSource: Send + Sync {
+    fn siblings_page<'a>(
+        &'a self,
+        account: &'a str,
+        parent: Option<&'a EntryId>,
+        category: MediaCategory,
+        cursor: Option<&'a str>,
+    ) -> PinFuture<'a, Result<SiblingsPage, DomainError>>;
+}
+
+pub struct FilmSourceSiblings(pub std::sync::Arc<dyn FilmSource>);
+
+impl SiblingSource for FilmSourceSiblings {
+    fn siblings_page<'a>(
+        &'a self,
+        account: &'a str,
+        parent: Option<&'a EntryId>,
+        category: MediaCategory,
+        cursor: Option<&'a str>,
+    ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
+        self.0.siblings(account, parent, category, cursor)
+    }
 }
 
 pub const SUBTITLE_MAX_BYTES: usize = 4 * 1024 * 1024;

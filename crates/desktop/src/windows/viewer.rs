@@ -1,6 +1,13 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    collections::HashMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
-use tauri::{AppHandle, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use mypikpak_domain::playback::MediaCategory;
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 use crate::{
     ipc::{access, error::IpcError},
@@ -72,13 +79,64 @@ pub fn compute_fit_logical_size(input: WindowFitInput) -> Option<(f64, f64)> {
     Some((target_w, target_h))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ViewerKind {
+    Media,
+    Player,
+}
+
+impl ViewerKind {
+    pub fn from_category(category: MediaCategory) -> Self {
+        match category {
+            MediaCategory::Video | MediaCategory::Audio => Self::Player,
+            MediaCategory::Image | MediaCategory::Text => Self::Media,
+        }
+    }
+
+    pub fn is_transparent(self) -> bool {
+        matches!(self, Self::Player)
+    }
+}
+
+#[derive(Default)]
+struct WarmSlots {
+    active_kinds: HashMap<String, ViewerKind>,
+    warm_media: Option<String>,
+    warm_player: Option<String>,
+}
+
+impl WarmSlots {
+    fn slot_mut(&mut self, kind: ViewerKind) -> &mut Option<String> {
+        match kind {
+            ViewerKind::Media => &mut self.warm_media,
+            ViewerKind::Player => &mut self.warm_player,
+        }
+    }
+
+    fn remove_warm(&mut self, label: &str) {
+        if self.warm_media.as_deref() == Some(label) {
+            self.warm_media = None;
+        }
+        if self.warm_player.as_deref() == Some(label) {
+            self.warm_player = None;
+        }
+    }
+}
+
 pub trait ViewerWindows: Send + Sync {
     fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError>;
     fn exists(&self, label: &str) -> bool;
     fn hwnd(&self, _label: &str) -> Option<u64> {
         None
     }
+    fn take_warm(&self, _kind: ViewerKind) -> Option<String> {
+        None
+    }
+    fn hide_or_close(&self, label: &str) {
+        self.close(label);
+    }
     fn close(&self, label: &str);
+    fn destroy_all(&self) {}
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
     fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError>;
     fn focus_workspace(&self);
@@ -86,22 +144,37 @@ pub trait ViewerWindows: Send + Sync {
 
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
+    warm: Mutex<WarmSlots>,
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
     pub fn new(app: AppHandle<R>) -> Self {
-        Self { app }
+        Self {
+            app,
+            warm: Mutex::default(),
+        }
     }
 }
 
 impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError> {
         access::require_viewer_window(label)?;
+        let kind = if transparent {
+            ViewerKind::Player
+        } else {
+            ViewerKind::Media
+        };
+        {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.insert(label.to_owned(), kind);
+        }
         if let Some(existing) = self.app.get_webview_window(label) {
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
             let _ = existing.show();
             let _ = existing.set_focus();
+            let _ = existing.emit("viewer:reopen", ());
             return Ok(());
         }
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
@@ -111,7 +184,54 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             .transparent(transparent)
             .build()
             .map(|_| ())
-            .map_err(|_| IpcError::window_failed())
+            .map_err(|_| {
+                self.warm.lock().unwrap().active_kinds.remove(label);
+                IpcError::window_failed()
+            })
+    }
+
+    fn take_warm(&self, kind: ViewerKind) -> Option<String> {
+        let candidate = {
+            let mut warm = self.warm.lock().unwrap();
+            warm.slot_mut(kind).take()
+        }?;
+        if self.exists(&candidate) {
+            Some(candidate)
+        } else {
+            self.warm.lock().unwrap().active_kinds.remove(&candidate);
+            None
+        }
+    }
+
+    fn hide_or_close(&self, label: &str) {
+        let Some(window) = self.app.get_webview_window(label) else {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.remove(label);
+            return;
+        };
+        let should_hide = {
+            let mut warm = self.warm.lock().unwrap();
+            let kind = warm
+                .active_kinds
+                .get(label)
+                .copied()
+                .unwrap_or(ViewerKind::Media);
+            let slot = warm.slot_mut(kind);
+            if slot.is_none() || slot.as_deref() == Some(label) {
+                *slot = Some(label.to_owned());
+                true
+            } else {
+                warm.active_kinds.remove(label);
+                false
+            }
+        };
+        if should_hide {
+            let _ = window.emit("viewer:reset", ());
+            let _ = window.hide();
+        } else {
+            let _ = window.destroy();
+        }
     }
 
     fn exists(&self, label: &str) -> bool {
@@ -134,8 +254,37 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn close(&self, label: &str) {
+        {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.remove(label);
+        }
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = window.destroy();
+        }
+    }
+
+    fn destroy_all(&self) {
+        let labels: Vec<String> = {
+            let mut warm = self.warm.lock().unwrap();
+            let mut labels: Vec<String> = warm.active_kinds.keys().cloned().collect();
+            if let Some(label) = warm.warm_media.take()
+                && !labels.contains(&label)
+            {
+                labels.push(label);
+            }
+            if let Some(label) = warm.warm_player.take()
+                && !labels.contains(&label)
+            {
+                labels.push(label);
+            }
+            warm.active_kinds.clear();
+            labels
+        };
+        for label in labels {
+            if let Some(window) = self.app.get_webview_window(&label) {
+                let _ = window.destroy();
+            }
         }
     }
 
@@ -230,7 +379,7 @@ pub fn on_window_close_requested<R: Runtime>(
     if !access::is_valid_viewer_label(&label) {
         return;
     }
-    // M8-R83: release_once -> event thread join -> destroy window.
+    // M8-R83 + PERF-F05: release_once -> clear media handles/streams -> hide warm window (or destroy extra).
     api.prevent_close();
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn(async move {
@@ -238,7 +387,7 @@ pub fn on_window_close_requested<R: Runtime>(
         state.playback.close_window(&label).await;
         state.media_handles.remove_window(&label);
         state.streams.remove_window(&label);
-        state.viewer_windows.close(&label);
+        state.viewer_windows.hide_or_close(&label);
     });
 }
 
@@ -246,7 +395,12 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let state = app.state::<AppState>();
     state.streams.remove_window(label);
     state.media_handles.remove_window(label);
+    if label == "workspace" {
+        state.viewer_windows.destroy_all();
+        return;
+    }
     if access::is_valid_viewer_label(label) {
+        state.viewer_windows.close(label);
         let playback = state.playback.clone();
         let owned_label = label.to_owned();
         tauri::async_runtime::spawn(async move {

@@ -121,11 +121,17 @@ fn development_assembly_opens_a_listed_video() {
             .find(|entry| entry.category == EntryCategory::Video)
             .expect("listed video");
 
-        let opened = state
+        let _opened = state
             .playback
             .open(&session_id, "viewer-1", EntryId(first_video.id.0.clone()))
             .await
             .expect("open listed video");
+        state.playback.wait_for_siblings("viewer-1").await;
+        let opened = state
+            .playback
+            .bootstrap("viewer-1")
+            .expect("bootstrap")
+            .opened;
         assert_eq!(opened.state.phase, PlaybackPhase::Playing);
         assert_eq!(current_item(&opened.film).entry_id.0, first_video.id.0);
         assert_eq!(current_item(&opened.film).category, MediaCategory::Video);

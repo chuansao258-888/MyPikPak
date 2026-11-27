@@ -92,6 +92,7 @@ fn ended_during_step_flushes() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         let api2 = api.clone();
         let h = tokio::spawn(async move {
@@ -180,6 +181,7 @@ fn paused_during_step_stores_the_position() {
             .open(&sid, "viewer-1", EntryId("e1".into()))
             .await
             .unwrap();
+        svc.wait_for_siblings("viewer-1").await;
         api.auto_loaded_on_loadfile.store(false, Ordering::SeqCst);
         let api2 = api.clone();
         let h = tokio::spawn(async move {

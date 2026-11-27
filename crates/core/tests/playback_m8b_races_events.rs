@@ -42,6 +42,7 @@ async fn ticks_are_throttled_and_state_is_immediate() {
         }),
         position_ms: Some(3_000),
         tracks: None,
+        film: None,
     })
     .await;
     let paused = with_timeout("state immediate", rx.recv()).await.unwrap();
@@ -112,6 +113,7 @@ async fn close_during_seek_switch_or_refresh_releases_once() {
                     }),
                     position_ms: Some(1_000),
                     tracks: None,
+                    film: None,
                 })
                 .await;
                 h.ports.fail_refresh.store(false, Ordering::Release);

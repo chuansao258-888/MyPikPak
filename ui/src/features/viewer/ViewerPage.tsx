@@ -35,6 +35,7 @@ export function ViewerPage({
     currentKey,
     loadStatus,
     image,
+    thumbPreviewUrl,
     boundary,
     recovered,
     keepLongEdge,
@@ -301,6 +302,8 @@ export function ViewerPage({
         >
           {loadStatus === "ready" && image ? (
             <img src={image.blobUrl} alt={displayName} className="mp-viewer-image" style={imageStyle} draggable={false} />
+          ) : thumbPreviewUrl ? (
+            <img src={thumbPreviewUrl} alt={displayName} className="mp-viewer-image mp-viewer-image--preview" draggable={false} />
           ) : null}
         </div>
 

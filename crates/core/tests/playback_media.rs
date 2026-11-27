@@ -130,6 +130,7 @@ async fn read_image_is_fenced_before_and_after() {
         .open(&h.session_id, "viewer-1", EntryId("p1".into()))
         .await
         .unwrap();
+    service.wait_for_siblings("viewer-1").await;
     assert_eq!(
         service.read_image(&opened.key, "wrong-session").await,
         Err(DomainError::SessionChanged)
@@ -187,6 +188,7 @@ async fn read_thumbnail_outside_the_queue_is_rejected() {
         .open(&h.session_id, "viewer-1", EntryId("p1".into()))
         .await
         .unwrap();
+    service.wait_for_siblings("viewer-1").await;
     // Entry inside queue succeeds.
     assert!(
         service

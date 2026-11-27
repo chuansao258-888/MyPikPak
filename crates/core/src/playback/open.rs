@@ -10,9 +10,10 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{
         EntryId, FilmQueue, HistoryFilter, MediaCategory, MediaVariant, PlaybackId, PlaybackPhase,
-        PlaybackRate, PlaybackState, SessionKey, VariantLabel, WindowLabel,
+        PlaybackRate, PlaybackState, SessionKey, StreamGrant, VariantLabel, WindowLabel,
     },
 };
+use tokio::sync::Notify;
 
 use super::{
     HistoryService, MediaStart, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION, film,
@@ -54,33 +55,68 @@ impl PlaybackService {
         window: &str,
         entry_id: EntryId,
     ) -> Result<OpenedPlayback, DomainError> {
-        self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
-        if window.trim().is_empty() || entry_id.0.trim().is_empty() {
+        if window.trim().is_empty() {
             return Err(DomainError::InvalidInput);
         }
-        let _window_guard = self.enter_open_gate(window).await;
+        let owned_window = window.to_owned();
+        self.open_for_kind(expected_session_id, entry_id, move |_| owned_window)
+            .await
+    }
+
+    pub async fn open_for_kind(
+        &self,
+        expected_session_id: &str,
+        entry_id: EntryId,
+        select_window: impl FnOnce(MediaCategory) -> String,
+    ) -> Result<OpenedPlayback, DomainError> {
+        self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
+        if entry_id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
         let (account, epoch) = self.fence(expected_session_id)?;
-        let metadata = match self.film_source.entry(&account, &entry_id).await {
-            Ok(metadata) => metadata,
+        let (metadata, descriptor, initial_grant) = match self
+            .remote
+            .resolve_open(&account, &entry_id)
+            .await
+        {
+            Ok(Some(resolved)) => (resolved.entry, resolved.descriptor, resolved.initial_grant),
+            Ok(None) => {
+                let metadata = match self.film_source.entry(&account, &entry_id).await {
+                    Ok(metadata) => metadata,
+                    Err(error) => {
+                        return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
+                    }
+                };
+                let descriptor = if metadata.category == MediaCategory::Text {
+                    MediaDescriptor {
+                        duration_ms: 0,
+                        variants: Vec::new(),
+                    }
+                } else {
+                    match self.remote.resolve(&account, &entry_id).await {
+                        Ok(descriptor) => descriptor,
+                        Err(error) => {
+                            return Err(self.open_remote_failed(
+                                expected_session_id,
+                                &entry_id,
+                                error,
+                            ));
+                        }
+                    }
+                };
+                (metadata, descriptor, None)
+            }
             Err(error) => {
                 return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
             }
         };
-        let descriptor = if metadata.category == MediaCategory::Text {
-            MediaDescriptor {
-                duration_ms: 0,
-                variants: Vec::new(),
-            }
-        } else {
-            match self.remote.resolve(&account, &entry_id).await {
-                Ok(descriptor) => descriptor,
-                Err(error) => {
-                    return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
-                }
-            }
-        };
+        let window = select_window(metadata.category);
+        if window.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let _window_guard = self.enter_open_gate(&window).await;
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
-        let film = film::build_queue(&*self.film_source, &account, &metadata).await;
+        let film = film::single_item_queue(&metadata);
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let resume_from_ms = Self::resume_from_history(
@@ -89,22 +125,28 @@ impl PlaybackService {
             &entry_id,
             metadata.category,
         );
-        let media_start = if let Some(ref variant_id) = selected_variant {
-            let grant = self.remote.refresh(&account, &entry_id, variant_id).await?;
-            Some(MediaStart {
-                account: account.clone(),
-                grant,
-                variant_id: variant_id.clone(),
-                position_ms: resume_from_ms.unwrap_or(0),
-                rate: PlaybackRate::R1_0,
-                volume: 100,
-                muted: false,
-                paused: false,
-                audio_track: None,
-                subtitle: None,
-            })
+        let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
+            let grant = match initial_grant {
+                Some(grant) => grant,
+                None => self.remote.refresh(&account, &entry_id, variant_id).await?,
+            };
+            (
+                Some(MediaStart {
+                    account: account.clone(),
+                    grant,
+                    variant_id: variant_id.clone(),
+                    position_ms: resume_from_ms.unwrap_or(0),
+                    rate: PlaybackRate::R1_0,
+                    volume: 100,
+                    muted: false,
+                    paused: false,
+                    audio_track: None,
+                    subtitle: None,
+                }),
+                None,
+            )
         } else {
-            None
+            (None, initial_grant)
         };
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
@@ -114,11 +156,12 @@ impl PlaybackService {
             login_epoch: epoch,
         };
         let (key, record, replaced) = self.commit_window(
-            window,
+            &window,
             &owner,
             film,
             &descriptor,
             selected_variant,
+            cached_grant,
             resume_from_ms,
         );
         let _command = record.command_lock.lock().await;
@@ -126,7 +169,7 @@ impl PlaybackService {
             .history
             .begin_session(key.clone(), &account, &entry_id.0)
         {
-            self.rollback_open(window, &record, replaced, true).await;
+            self.rollback_open(&window, &record, replaced, true).await;
             return Err(error);
         }
         if let Err(error) = self
@@ -135,13 +178,13 @@ impl PlaybackService {
         {
             self.history.end_session(&key);
             let plain = self.still_owned(&record).is_ok();
-            self.rollback_open(window, &record, replaced, plain).await;
+            self.rollback_open(&window, &record, replaced, plain).await;
             return Err(error);
         }
         if let Err(kind) = self.still_owned(&record) {
             self.release_if_used(metadata.category, &key).await;
             self.history.end_session(&key);
-            self.rollback_open(window, &record, replaced, false).await;
+            self.rollback_open(&window, &record, replaced, false).await;
             return Err(kind.into_error());
         }
         record
@@ -158,6 +201,15 @@ impl PlaybackService {
         if let Some(previous) = replaced {
             self.claim_and_release(&previous.record).await;
         }
+        let sibling_source = Arc::clone(&self.sibling_source);
+        let session = Arc::clone(&self.session);
+        let bg_record = Arc::clone(&record);
+        let bg_account = account;
+        let bg_entry = metadata;
+        tokio::spawn(async move {
+            film::stream_into_record(sibling_source, session, bg_record, bg_account, bg_entry)
+                .await;
+        });
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(&record)
@@ -178,6 +230,7 @@ impl PlaybackService {
         error
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn commit_window(
         &self,
         window: &str,
@@ -185,6 +238,7 @@ impl PlaybackService {
         film: FilmQueue,
         descriptor: &MediaDescriptor,
         variant_id: Option<String>,
+        cached_grant: Option<StreamGrant>,
         resume_from_ms: Option<u64>,
     ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>) {
         let mut windows = self.windows.lock().unwrap();
@@ -201,6 +255,7 @@ impl PlaybackService {
             released: AtomicBool::new(false),
             controller_live: AtomicBool::new(false),
             picker_active: AtomicBool::new(false),
+            siblings_notify: Arc::new(Notify::new()),
             command_lock: Default::default(),
             core: Mutex::new(SessionCore {
                 generation,
@@ -218,6 +273,8 @@ impl PlaybackService {
                     tracks: Vec::new(),
                 },
                 variants: descriptor.variants.clone(),
+                cached_grant,
+                siblings_loaded: false,
                 resume_from_ms,
                 last_tick_emit_ms: None,
                 subtitle_grants: VecDeque::new(),

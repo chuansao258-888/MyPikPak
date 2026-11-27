@@ -352,6 +352,7 @@ impl super::state::AppState {
         self.media_handles.remove_windows(&closed_labels);
         if active_login_session.is_none() {
             self.media_handles.clear_all();
+            self.viewer_windows.destroy_all();
         }
         self.feedback_hub.retain_login_session(active_login_session);
     }

@@ -330,6 +330,7 @@
 .mp-text-reader-truncated { color: #ffd28a; font-size: 12px; }
 .mp-text-reader-stage { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 36px; }
 .mp-text-reader-stage pre { margin: 0; white-space: pre; font: 14px/1.65 var(--font-body); }
+.mp-text-reader-chunk { content-visibility: auto; contain-intrinsic-size: auto 320px; }
 .mp-text-reader-stage .mp-text-reader-content--wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mp-text-reader-stage .mp-text-reader-content--mono { font-family: var(--font-mono); }
 

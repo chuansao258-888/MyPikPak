@@ -176,6 +176,7 @@ async fn failed_link_event_refreshes_and_bumps_generation() {
         }),
         position_ms: Some(10_000),
         tracks: None,
+        film: None,
     };
     harness.send_event(link_expired).await;
     // M8-R56 + M8A-21: open fetched the initial grant (1), then StreamExpired refreshes once (2).
@@ -344,5 +345,6 @@ fn link_expired(key: &SessionKey, position_ms: u64) -> mypikpak_domain::playback
         }),
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }

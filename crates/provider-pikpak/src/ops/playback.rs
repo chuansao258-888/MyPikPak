@@ -5,21 +5,23 @@ use std::{
 
 use mypikpak_core::{
     playback::{
-        FilmSource, PlaybackRemote,
-        ports::{MediaDescriptor, PinFuture, SiblingsPage},
+        FilmSource, PlaybackRemote, SiblingSource,
+        ports::{MediaDescriptor, PinFuture, ResolvedOpen, SiblingsPage},
     },
     share::TokenSource,
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     error::DomainError,
-    playback::{MediaCategory, MediaEntryRef, ServerSubtitleMatch, StreamGrant},
+    playback::{MediaCategory, MediaEntryRef, ServerSubtitleMatch, StreamGrant, VariantLabel},
+    time::parse_rfc3339_utc_ms,
 };
 
 use crate::{
     auth::{ClockSec, SystemClock},
     ops::{
         client::{Client, filters, request},
+        media_content::ContentGrantResolver,
         subtitle,
     },
     transport::{ApiTransport, Sleeper, TokioSleeper},
@@ -36,6 +38,7 @@ struct Grant {
     variant_id: String,
     link: crate::transport::SecretText,
     expires_at_secs: Option<u64>,
+    declared_size: Option<u64>,
 }
 pub struct PikPakPlayback<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
@@ -91,6 +94,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         account: &str,
         handle: &StreamGrant,
     ) -> Result<crate::transport::SecretText, DomainError> {
+        self.resolve_grant_with_size(account, handle)
+            .map(|(link, _)| link)
+    }
+
+    pub fn resolve_grant_with_size(
+        &self,
+        account: &str,
+        handle: &StreamGrant,
+    ) -> Result<(crate::transport::SecretText, Option<u64>), DomainError> {
         let grants = self.grants.lock().map_err(|_| DomainError::NetworkFailed)?;
         let grant = grants
             .iter()
@@ -99,7 +111,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         if self.is_expiring(grant.expires_at_secs) {
             return Err(DomainError::TransferSourceExpired);
         }
-        Ok(crate::transport::SecretText::new(grant.link.expose()))
+        Ok((
+            crate::transport::SecretText::new(grant.link.expose()),
+            grant.declared_size,
+        ))
     }
 
     /// Refreshes the grant through the MED-03 path when it is within 60 s of
@@ -179,17 +194,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         let (descriptor, links) = decode_media(&value, drive.category)?;
         Ok((item, descriptor, links))
     }
-    async fn refresh_inner(
+    fn store_grant(
         &self,
         account: &str,
         entry: &EntryId,
         variant: &str,
+        url: &str,
+        expires_at_secs: Option<u64>,
+        declared_size: Option<u64>,
     ) -> Result<StreamGrant, DomainError> {
-        let (_, _, links) = self.media(entry).await?;
-        let link = links
-            .iter()
-            .find(|l| l.variant_id == variant && l.selectable)
-            .ok_or(DomainError::SourceUnreadable)?;
         let handle = (self.token_source)()
             .filter(|v| !v.is_empty())
             .ok_or(DomainError::OutcomeUnknown)?;
@@ -203,10 +216,111 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
             account: account.to_owned(),
             entry: entry.clone(),
             variant_id: variant.to_owned(),
-            link: crate::transport::SecretText::new(link.url.expose()),
-            expires_at_secs: link.expires_at_secs,
+            link: crate::transport::SecretText::new(url),
+            expires_at_secs,
+            declared_size,
         });
         Ok(StreamGrant::new(handle))
+    }
+
+    async fn refresh_inner(
+        &self,
+        account: &str,
+        entry: &EntryId,
+        variant: &str,
+    ) -> Result<StreamGrant, DomainError> {
+        let (_, _, links) = self.media(entry).await?;
+        let link = links
+            .iter()
+            .find(|l| l.variant_id == variant && l.selectable)
+            .ok_or(DomainError::SourceUnreadable)?;
+        self.store_grant(
+            account,
+            entry,
+            variant,
+            link.url.expose(),
+            link.expires_at_secs,
+            None,
+        )
+    }
+
+    async fn resolve_open_inner(
+        &self,
+        account: &str,
+        entry: &EntryId,
+    ) -> Result<Option<ResolvedOpen>, DomainError> {
+        let value = self.fetch(entry, Some("ALL")).await?;
+        let (file, drive) = Self::decode_file_entry(&value)?;
+        let item = Self::metadata_from_decoded(&file, &drive)?;
+        match item.category {
+            MediaCategory::Image | MediaCategory::Text => {
+                let descriptor = MediaDescriptor {
+                    duration_ms: 0,
+                    variants: Vec::new(),
+                };
+                let initial_grant = links::parse_download(&value).ok().and_then(|dl| {
+                    let url = dl.link_url?;
+                    if !links::is_downloadable(url.expose()) {
+                        return None;
+                    }
+                    let expires_at_secs = parse_rfc3339_utc_ms(dl.expire.as_deref())
+                        .map(|ms| (ms.max(0) as u64) / 1_000);
+                    self.store_grant(
+                        account,
+                        entry,
+                        "download",
+                        url.expose(),
+                        expires_at_secs,
+                        dl.size,
+                    )
+                    .ok()
+                });
+                Ok(Some(ResolvedOpen {
+                    entry: item,
+                    descriptor,
+                    initial_grant,
+                }))
+            }
+            MediaCategory::Video | MediaCategory::Audio => {
+                let (descriptor, media_links) = decode_media(&value, drive.category)?;
+                let priority = [
+                    VariantLabel::Original,
+                    VariantLabel::P720,
+                    VariantLabel::P480,
+                ];
+                let chosen = priority.into_iter().find_map(|wanted| {
+                    media_links
+                        .iter()
+                        .find(|l| l.selectable && l.label == wanted)
+                });
+                let initial_grant = chosen.and_then(|link| {
+                    self.store_grant(
+                        account,
+                        entry,
+                        &link.variant_id,
+                        link.url.expose(),
+                        link.expires_at_secs,
+                        None,
+                    )
+                    .ok()
+                });
+                Ok(Some(ResolvedOpen {
+                    entry: item,
+                    descriptor,
+                    initial_grant,
+                }))
+            }
+        }
+    }
+}
+
+impl<T: ApiTransport, S: Sleeper> ContentGrantResolver for PikPakPlayback<T, S> {
+    fn resolve_content_grant(
+        &self,
+        account: &str,
+        grant: &StreamGrant,
+    ) -> Result<(crate::transport::SecretText, Option<u64>), DomainError> {
+        self.resolve_grant_with_size(account, grant)
     }
 }
 
@@ -220,6 +334,13 @@ impl<T: ApiTransport, S: Sleeper> PlaybackRemote for PikPakPlayback<T, S> {
             let (_, descriptor, _) = self.media(entry).await?;
             Ok(descriptor)
         })
+    }
+    fn resolve_open<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<Option<ResolvedOpen>, DomainError>> {
+        Box::pin(async move { self.resolve_open_inner(account, entry).await })
     }
     fn refresh<'a>(
         &'a self,
@@ -299,6 +420,18 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                 next_cursor: next,
             })
         })
+    }
+}
+
+impl<T: ApiTransport, S: Sleeper> SiblingSource for PikPakPlayback<T, S> {
+    fn siblings_page<'a>(
+        &'a self,
+        account: &'a str,
+        parent: Option<&'a EntryId>,
+        category: MediaCategory,
+        cursor: Option<&'a str>,
+    ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
+        FilmSource::siblings(self, account, parent, category, cursor)
     }
 }
 

@@ -412,6 +412,7 @@ fn refresh_returns_the_new_key() {
                 state: None,
                 position_ms: None,
                 tracks: None,
+                film: None,
             })
             .await;
 
@@ -445,6 +446,7 @@ fn refresh_returns_the_new_key() {
                 state: None,
                 position_ms: None,
                 tracks: None,
+                film: None,
             })
             .await;
         // ReconnectOk already bumped generation to 2 via auto-reconnect.

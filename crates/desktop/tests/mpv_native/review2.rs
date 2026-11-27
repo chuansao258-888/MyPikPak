@@ -421,6 +421,7 @@ fn order_is_kept_around_failed() {
                 }),
                 position_ms: Some(100),
                 tracks: None,
+                film: None,
             })
             .unwrap();
         pump_tx
@@ -430,6 +431,7 @@ fn order_is_kept_around_failed() {
                 state: None,
                 position_ms: Some(200),
                 tracks: None,
+                film: None,
             })
             .unwrap();
 

@@ -1,4 +1,4 @@
-import type { PlaybackEventDto, PlaybackSessionKey } from "./types";
+import type { FilmQueue, PlaybackEventDto, PlaybackSessionKey } from "./types";
 
 export function isSamePlaybackKey(
   a: PlaybackSessionKey | null | undefined,
@@ -24,6 +24,7 @@ export type EventDisposition =
       adoptedKey: PlaybackSessionKey | null;
       shouldRefetchImage: boolean;
       keepLongEdge?: boolean;
+      film?: FilmQueue;
       failed?: boolean;
     };
 
@@ -64,6 +65,7 @@ export function evaluatePlaybackEvent(
       event.kind === "keepLongEdge" && typeof event.keep === "boolean"
         ? event.keep
         : undefined,
+    film: event.kind === "filmChanged" ? event.film : undefined,
     failed: isFailedEvent,
   };
 }

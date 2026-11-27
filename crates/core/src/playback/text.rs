@@ -52,7 +52,19 @@ impl PlaybackService {
             .media_content
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let bytes = content.text(&account, &entry_id).await?;
+        let cached_grant = record.cached_grant();
+        let bytes = match content
+            .text_with_grant(&account, &entry_id, cached_grant.as_ref())
+            .await
+        {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                if matches!(error, DomainError::TransferSourceExpired) {
+                    record.clear_cached_grant();
+                }
+                return Err(error);
+            }
+        };
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         decode_text(&bytes.bytes, bytes.truncated)
     }

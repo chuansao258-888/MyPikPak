@@ -45,6 +45,7 @@ fn playback_event_reaches_only_the_owner() {
                 state: None,
                 position_ms: Some(1234),
                 tracks: None,
+                film: None,
             })
             .await;
 
@@ -92,6 +93,7 @@ fn replaced_subscription_gets_nothing() {
                 state: None,
                 position_ms: Some(555),
                 tracks: None,
+                film: None,
             })
             .await;
 

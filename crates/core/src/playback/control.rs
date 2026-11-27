@@ -178,13 +178,24 @@ impl PlaybackService {
     ) -> Result<OpenedPlayback, DomainError> {
         let key = ctx.key;
         let account = ctx.account;
-        let descriptor = if next_entry.category == mypikpak_domain::playback::MediaCategory::Text {
-            super::ports::MediaDescriptor {
-                duration_ms: 0,
-                variants: Vec::new(),
+        let (descriptor, initial_grant) = match self
+            .remote
+            .resolve_open(account, &next_entry.entry_id)
+            .await?
+        {
+            Some(resolved) => (resolved.descriptor, resolved.initial_grant),
+            None => {
+                let descriptor =
+                    if next_entry.category == mypikpak_domain::playback::MediaCategory::Text {
+                        super::ports::MediaDescriptor {
+                            duration_ms: 0,
+                            variants: Vec::new(),
+                        }
+                    } else {
+                        self.remote.resolve(account, &next_entry.entry_id).await?
+                    };
+                (descriptor, None)
             }
-        } else {
-            self.remote.resolve(account, &next_entry.entry_id).await?
         };
         let selected_variant = select_initial_variant(next_entry.category, &descriptor.variants)?;
         self.session
@@ -199,11 +210,15 @@ impl PlaybackService {
             next_entry.category,
         );
         let prev_state = record.current_state();
-        let media_start = if let Some(ref variant_id) = selected_variant {
-            let grant = self
-                .remote
-                .refresh(account, &next_entry.entry_id, variant_id)
-                .await?;
+        let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
+            let grant = match initial_grant {
+                Some(grant) => grant,
+                None => {
+                    self.remote
+                        .refresh(account, &next_entry.entry_id, variant_id)
+                        .await?
+                }
+            };
             self.session.with_committed_account(
                 ctx.expected_session_id,
                 Some(ctx.epoch),
@@ -212,20 +227,23 @@ impl PlaybackService {
             if !record.holds(key) || record.account != account {
                 return Err(DomainError::StaleSession);
             }
-            Some(MediaStart {
-                account: account.to_owned(),
-                grant,
-                variant_id: variant_id.clone(),
-                position_ms: resume_from_ms.unwrap_or(0),
-                rate: prev_state.rate,
-                volume: prev_state.volume,
-                muted: prev_state.muted,
-                paused: false,
-                audio_track: None,
-                subtitle: None,
-            })
+            (
+                Some(MediaStart {
+                    account: account.to_owned(),
+                    grant,
+                    variant_id: variant_id.clone(),
+                    position_ms: resume_from_ms.unwrap_or(0),
+                    rate: prev_state.rate,
+                    volume: prev_state.volume,
+                    muted: prev_state.muted,
+                    paused: false,
+                    audio_track: None,
+                    subtitle: None,
+                }),
+                None,
+            )
         } else {
-            None
+            (None, initial_grant)
         };
         let new_key = record.key_with(key.generation + 1);
         let guard = PendingKeyGuard::new(record, new_key.clone());
@@ -260,6 +278,7 @@ impl PlaybackService {
                 stepped,
                 &descriptor,
                 selected_variant,
+                cached_grant,
                 resume_from_ms,
             );
         })

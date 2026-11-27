@@ -153,6 +153,7 @@ async fn events_are_delivered_while_a_command_waits() {
                     state: None,
                     position_ms: None,
                     tracks: None,
+                    film: None,
                 })
                 .await;
                 while rx.try_recv().is_ok() {}
@@ -215,6 +216,7 @@ async fn reconnect_still_serialized_with_commands() {
             state: None,
             position_ms: None,
             tracks: None,
+            film: None,
         })
         .await;
     });
@@ -239,6 +241,7 @@ async fn closed_session_drops_events_without_lock() {
         state: None,
         position_ms: None,
         tracks: None,
+        film: None,
     })
     .await;
     h.send_event(tick(&opened.key, 1_000)).await;

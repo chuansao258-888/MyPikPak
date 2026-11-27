@@ -6,7 +6,7 @@ import "./components/styles/components/toggle.css";
 import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
 import "./components/styles/features/viewer.css";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import {
@@ -19,6 +19,7 @@ import {
 import { closeCurrentViewerWindow, createViewerPlaybackAdapter } from "./ipc/playbackAdapter";
 import {
   minimizeCurrentViewerWindow,
+  subscribeViewerLifecycleEvents,
   toggleMaximizeCurrentViewerWindow,
 } from "./ipc/viewerWindowControls";
 import { zhCN } from "./locales/zh-CN";
@@ -47,29 +48,42 @@ export function ViewerBootstrapShell({
     | { status: "closed"; code: string }
   >({ status: "loading" });
 
+  const runBootstrap = useCallback(
+    (isCancelled: () => boolean) => {
+      setState({ status: "loading" });
+      void bootstrap().then(
+        (res) => {
+          if (!isCancelled()) {
+            setState({
+              status: "ready",
+              opened: res.opened,
+              expectedSessionId: res.expectedSessionId,
+              capabilities: res.capabilities,
+            });
+          }
+        },
+        (err: unknown) => {
+          if (isCancelled()) return;
+          const code = (err as { code?: string })?.code ?? "ipc_failed";
+          setState({ status: "closed", code });
+        },
+      );
+    },
+    [bootstrap],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    void bootstrap().then(
-      (res) => {
-        if (!cancelled) {
-          setState({
-            status: "ready",
-            opened: res.opened,
-            expectedSessionId: res.expectedSessionId,
-            capabilities: res.capabilities,
-          });
-        }
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        const code = (err as { code?: string })?.code ?? "ipc_failed";
-        setState({ status: "closed", code });
-      },
+    runBootstrap(() => cancelled);
+    const unsubscribe = subscribeViewerLifecycleEvents(
+      () => runBootstrap(() => cancelled),
+      () => setState({ status: "loading" }),
     );
     return () => {
       cancelled = true;
+      unsubscribe();
     };
-  }, [bootstrap]);
+  }, [runBootstrap]);
 
   const isMediaPlayer =
     state.status === "ready" &&

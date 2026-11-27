@@ -13,6 +13,7 @@ use mypikpak_core::playback::ports::{
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     error::DomainError,
+    playback::StreamGrant,
 };
 use serde_json::Value;
 
@@ -56,6 +57,14 @@ struct ContentLink {
     declared_size: Option<u64>,
 }
 
+pub trait ContentGrantResolver: Send + Sync {
+    fn resolve_content_grant(
+        &self,
+        account: &str,
+        grant: &StreamGrant,
+    ) -> Result<(SecretText, Option<u64>), DomainError>;
+}
+
 pub struct PikPakMediaContent<
     T: ApiTransport,
     CT: ContentTransport + ?Sized,
@@ -63,6 +72,7 @@ pub struct PikPakMediaContent<
 > {
     client: Client<T, S>,
     content: Arc<CT>,
+    grant_resolver: Option<Arc<dyn ContentGrantResolver>>,
 }
 
 impl<T: ApiTransport, CT: ContentTransport + ?Sized> PikPakMediaContent<T, CT, TokioSleeper> {
@@ -76,7 +86,13 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         Self {
             client: Client::with_sleeper(transport, sleeper),
             content,
+            grant_resolver: None,
         }
+    }
+
+    pub fn with_grant_resolver(mut self, resolver: Arc<dyn ContentGrantResolver>) -> Self {
+        self.grant_resolver = Some(resolver);
+        self
     }
 
     /// PV-39: an expired link is resolved again exactly once; a second
@@ -101,6 +117,53 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
     async fn read_text_once(&self, entry: &EntryId) -> Result<TextBytes, DomainError> {
         let link = self.resolve(entry, Purpose::Text).await?;
         self.download_text(link).await
+    }
+
+    async fn read_image_with_grant(
+        &self,
+        account: &str,
+        entry: &EntryId,
+        grant: Option<&StreamGrant>,
+    ) -> Result<MediaBytes, DomainError> {
+        if let (Some(resolver), Some(grant)) = (&self.grant_resolver, grant)
+            && let Ok((url, declared_size)) = resolver.resolve_content_grant(account, grant)
+        {
+            let link = ContentLink { url, declared_size };
+            match self.download(link, Purpose::Image.budget()).await {
+                Ok(bytes) => return Ok(bytes),
+                Err(DomainError::TransferSourceExpired) => {
+                    return self.read_once(entry, Purpose::Image).await;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        self.read(entry, Purpose::Image).await
+    }
+
+    async fn read_text_with_grant(
+        &self,
+        account: &str,
+        entry: &EntryId,
+        grant: Option<&StreamGrant>,
+    ) -> Result<TextBytes, DomainError> {
+        if let (Some(resolver), Some(grant)) = (&self.grant_resolver, grant)
+            && let Ok((url, declared_size)) = resolver.resolve_content_grant(account, grant)
+        {
+            let link = ContentLink { url, declared_size };
+            match self.download_text(link).await {
+                Ok(bytes) => return Ok(bytes),
+                Err(DomainError::TransferSourceExpired) => {
+                    return self.read_text_once(entry).await;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        let first = self.read_text_once(entry).await;
+        if matches!(first, Err(DomainError::TransferSourceExpired)) {
+            self.read_text_once(entry).await
+        } else {
+            first
+        }
     }
 
     async fn resolve(&self, entry: &EntryId, purpose: Purpose) -> Result<ContentLink, DomainError> {
@@ -231,6 +294,24 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
                 first
             }
         })
+    }
+
+    fn image_with_grant<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        grant: Option<&'a StreamGrant>,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move { self.read_image_with_grant(account, entry, grant).await })
+    }
+
+    fn text_with_grant<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        grant: Option<&'a StreamGrant>,
+    ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
+        Box::pin(async move { self.read_text_with_grant(account, entry, grant).await })
     }
 }
 

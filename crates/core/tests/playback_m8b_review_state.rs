@@ -101,6 +101,7 @@ async fn controller_state_merges_only_phase_position_duration() {
             }),
             position_ms: Some(pos),
             tracks: None,
+            film: None,
         })
         .await;
         let state = h.service.bootstrap("viewer-1").unwrap().opened.state;
@@ -145,6 +146,7 @@ async fn tracks_changed_merges_selection() {
         }),
         position_ms: None,
         tracks: Some(tracks.clone()),
+        film: None,
     })
     .await;
 
@@ -176,6 +178,7 @@ async fn phase_precondition_table() {
             }),
             position_ms: Some(1_000),
             tracks: None,
+            film: None,
         })
         .await;
 
@@ -234,6 +237,7 @@ async fn play_after_ended_restarts_from_zero() {
         }),
         position_ms: Some(60_000),
         tracks: None,
+        film: None,
     })
     .await;
 
@@ -264,6 +268,7 @@ async fn tracks_and_subtitle_are_carried_to_the_new_stream() {
             language: None,
             embedded: true,
         }]),
+        film: None,
     })
     .await;
     with_timeout(
@@ -308,6 +313,7 @@ async fn tracks_and_subtitle_are_carried_to_the_new_stream() {
         state: None,
         position_ms: None,
         tracks: None,
+        film: None,
     })
     .await;
     let started = h.ports.m8b.started_with.lock().unwrap();
@@ -348,6 +354,7 @@ async fn fallback_keeps_a_failure_that_arrived_during_the_switch() {
                 state: None,
                 position_ms: None,
                 tracks: None,
+                film: None,
             })
             .await;
     });
@@ -393,6 +400,7 @@ async fn fallback_keeps_a_failure_that_arrived_during_the_switch() {
         }),
         position_ms: Some(60_000),
         tracks: None,
+        film: None,
     })
     .await;
     gate2.finish();
@@ -429,6 +437,7 @@ async fn success_replaces_a_failure_of_the_old_stream() {
         }),
         position_ms: Some(5_000),
         tracks: None,
+        film: None,
     })
     .await;
     gate.finish();

@@ -66,7 +66,49 @@ impl PlaybackService {
             .media_content
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let media = content.image(&account, &entry_id).await?;
+        let cached_grant = record.cached_grant();
+        let media = match content
+            .image_with_grant(&account, &entry_id, cached_grant.as_ref())
+            .await
+        {
+            Ok(media) => media,
+            Err(error) => {
+                if matches!(error, DomainError::TransferSourceExpired) {
+                    record.clear_cached_grant();
+                }
+                return Err(error);
+            }
+        };
+        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
+        validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        Ok(media)
+    }
+
+    /// Reads an adjacent image entry inside the current session's film queue
+    /// for idle prefetching, fenced before and after the content port await.
+    pub async fn read_image_entry(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        entry_id: &EntryId,
+    ) -> Result<MediaBytes, DomainError> {
+        if entry_id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (account, epoch, record, current_entry) =
+            self.fence_media_read(key, expected_session_id, Some(entry_id))?;
+        let content = self
+            .media_content
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let cached_grant = if *entry_id == current_entry {
+            record.cached_grant()
+        } else {
+            None
+        };
+        let media = content
+            .image_with_grant(&account, entry_id, cached_grant.as_ref())
+            .await?;
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
         Ok(media)

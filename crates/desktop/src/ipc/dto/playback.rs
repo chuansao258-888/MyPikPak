@@ -77,6 +77,8 @@ pub struct PlaybackSessionKeyInputDto {
     #[specta(type = Number)]
     pub generation: u64,
     pub expected_session_id: String,
+    #[serde(default)]
+    pub entry_id: Option<String>,
 }
 
 impl PlaybackSessionKeyInputDto {
@@ -287,6 +289,8 @@ pub struct PlaybackEventDto {
     pub position_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tracks: Option<Vec<MediaTrack>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub film: Option<FilmQueue>,
 }
 
 impl From<PlaybackEvent> for PlaybackEventDto {
@@ -299,6 +303,7 @@ impl From<PlaybackEvent> for PlaybackEventDto {
             state: value.state.map(PlaybackStateDto::from),
             position_ms: value.position_ms,
             tracks: value.tracks,
+            film: value.film,
         }
     }
 }

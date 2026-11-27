@@ -107,4 +107,25 @@ describe("Text reader extension table and JSON pretty-print (UI-R56.10)", () => 
     expect(prettyBtn).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText((content) => content.includes('"k": 1'))).toBeInTheDocument();
   });
+
+  it("renders large text in content-visibility: auto chunks", async () => {
+    const lines = Array.from({ length: 450 }, (_, idx) => `line-${idx}`).join("\n");
+    const port = makePort(async () => ({
+      text: lines,
+      truncated: false,
+      encoding: "UTF-8",
+    }));
+    const { container } = render(
+      <TextReaderPage
+        port={port}
+        opened={makeOpened("large.log")}
+        sessionId="s-1"
+        onClose={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText("UTF-8")).toBeInTheDocument());
+    const chunks = container.querySelectorAll("pre.mp-text-reader-chunk");
+    expect(chunks.length).toBe(3);
+  });
 });

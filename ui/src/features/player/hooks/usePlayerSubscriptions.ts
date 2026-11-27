@@ -58,6 +58,9 @@ export function usePlayerSubscriptions({
         }
         if (event.kind === "keepLongEdge" && typeof event.keep === "boolean") {
           setKeepLongEdge(event.keep);
+        } else if (event.kind === "filmChanged" && event.film) {
+          const nextFilm = event.film;
+          setOpened((prev) => (prev ? { ...prev, film: nextFilm } : prev));
         } else if (!hasPlayerEvents) {
           if (event.kind === "failed" || event.state === "failed") {
             dispatch({

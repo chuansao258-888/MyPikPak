@@ -1,73 +1,121 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
-use mypikpak_domain::playback::{FilmQueue, MediaEntryRef};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{FilmQueue, MediaEntryRef, PlaybackEvent, PlaybackEventKind},
+};
 
-use super::ports::{FilmSource, SiblingsPage};
+use crate::session::SessionService;
+
+use super::{
+    ports::{SiblingSource, SiblingsPage},
+    session::SessionRecord,
+};
 
 pub const FILM_QUEUE_LIMIT: usize = 5_000;
 /// M8A-41: hard bound on sibling page fetches; beyond it the collected
 /// prefix is kept (when it contains the current item) and marked truncated.
 pub const FILM_PAGE_CAP: usize = 200;
 
-/// M8-R12/M8-R18: one category, the entry's own parent directory, all pages in
-/// the source's current order. Any listing failure degrades to the single
-/// current item instead of blocking the open.
-pub(super) async fn build_queue(
-    film_source: &dyn FilmSource,
-    account: &str,
-    current: &MediaEntryRef,
-) -> FilmQueue {
-    match collect_all(film_source, account, current).await {
-        Some((items, capped)) if items.iter().any(|i| i.entry_id == current.entry_id) => {
-            center_window(items, &current.entry_id, capped)
-        }
-        _ => FilmQueue {
-            items: vec![current.clone()],
-            index: 0,
-            total: 1,
-            truncated: false,
-        },
+pub(super) fn single_item_queue(current: &MediaEntryRef) -> FilmQueue {
+    FilmQueue {
+        items: vec![current.clone()],
+        index: 0,
+        total: 1,
+        truncated: false,
     }
 }
 
-async fn collect_all(
-    film_source: &dyn FilmSource,
-    account: &str,
-    current: &MediaEntryRef,
-) -> Option<(Vec<MediaEntryRef>, bool)> {
-    let mut items = Vec::new();
+/// PERF-F05: streams sibling pages in the background after `open` returns,
+/// updating `record`'s `FilmQueue` as page 1 and continuation pages arrive.
+pub(super) async fn stream_into_record(
+    sibling_source: Arc<dyn SiblingSource>,
+    session: Arc<SessionService>,
+    record: Arc<SessionRecord>,
+    account: String,
+    initial_entry: MediaEntryRef,
+) {
+    let mut items: Vec<MediaEntryRef> = Vec::new();
     let mut seen_cursors = HashSet::new();
     let mut cursor: Option<String> = None;
     let mut pages = 0usize;
+
     loop {
+        if record.is_released() || !owner_still_active(&session, &record) {
+            break;
+        }
         if pages >= FILM_PAGE_CAP {
-            // A provider that never terminates the chain is cut off here; the
-            // collected prefix stands as a truncated queue (M8A-41).
-            return Some((items, true));
+            let current = record.current_entry();
+            if items.iter().any(|i| i.entry_id == current.entry_id) {
+                let queue = center_window(items, &current.entry_id, true);
+                apply_and_emit_film(&record, queue);
+            }
+            break;
         }
         pages += 1;
-        let SiblingsPage {
+        let Ok(SiblingsPage {
             items: page,
             next_cursor,
-        } = film_source
-            .siblings(
-                account,
-                current.parent_id.as_ref(),
-                current.category,
+        }) = sibling_source
+            .siblings_page(
+                &account,
+                initial_entry.parent_id.as_ref(),
+                initial_entry.category,
                 cursor.as_deref(),
             )
             .await
-            .ok()?;
+        else {
+            break;
+        };
+        if record.is_released() || !owner_still_active(&session, &record) {
+            break;
+        }
         items.extend(page);
         let Some(next) = next_cursor else {
-            return Some((items, false));
+            let current = record.current_entry();
+            if items.iter().any(|i| i.entry_id == current.entry_id) {
+                let queue = center_window(items, &current.entry_id, false);
+                apply_and_emit_film(&record, queue);
+            }
+            break;
         };
         // A replayed cursor means a broken chain; stop and fall back (§6.7.3.5).
         if !seen_cursors.insert(next.clone()) {
-            return None;
+            let current = record.current_entry();
+            apply_and_emit_film(&record, single_item_queue(&current));
+            break;
+        }
+        let current = record.current_entry();
+        if items.iter().any(|i| i.entry_id == current.entry_id) {
+            let queue = center_window(items.clone(), &current.entry_id, true);
+            apply_and_emit_film(&record, queue);
         }
         cursor = Some(next);
     }
+
+    record.mark_siblings_loaded();
+}
+
+fn owner_still_active(session: &SessionService, record: &SessionRecord) -> bool {
+    session
+        .with_committed_account(&record.login_session, Some(record.login_epoch), |_, acc| {
+            (acc == &record.account)
+                .then_some(())
+                .ok_or(DomainError::SessionChanged)
+        })
+        .is_ok()
+}
+
+fn apply_and_emit_film(record: &SessionRecord, queue: FilmQueue) {
+    record.set_film(queue.clone());
+    record.send_event(PlaybackEvent {
+        session: record.key(),
+        kind: PlaybackEventKind::FilmChanged,
+        state: Some(record.current_state()),
+        position_ms: Some(record.position_and_duration().0),
+        tracks: None,
+        film: Some(queue),
+    });
 }
 
 fn center_window(

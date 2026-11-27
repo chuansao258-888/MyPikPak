@@ -260,3 +260,78 @@ fn stale_key_is_stale_session_and_side_effect_free() {
         assert_eq!(fake_pb.counts(), before);
     });
 }
+
+#[test]
+fn warm_viewer_window_is_reused_on_reopen_and_releases_media_on_hide() {
+    scenario(async {
+        let (app, _frames, session_id, _fake_pb, viewer_windows, _dir) =
+            build_playback_app(PlaybackScenario::ImageOk).await;
+        let workspace = app.get_webview_window("workspace").unwrap();
+
+        let opened1 = open_viewer(&workspace, &session_id, "demo-image").await;
+        let win1 = opened1["windowId"].as_str().unwrap().to_owned();
+        assert_eq!(
+            viewer_windows
+                .new_window_count
+                .load(std::sync::atomic::Ordering::Acquire),
+            1
+        );
+
+        let viewer = window(&app, &win1);
+        let media = invoke(
+            &viewer,
+            "playback_read_image",
+            json!({
+                "input": {
+                    "playbackId": opened1["playbackId"],
+                    "windowId": win1,
+                    "generation": 1,
+                    "expectedSessionId": session_id
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        let media_url = media["url"].as_str().unwrap().to_owned();
+        let uri: tauri::http::Uri = media_url.parse().unwrap();
+        let handle = mypikpak_desktop::wiring::extract_media_handle(&uri).unwrap();
+        let state = app.state::<mypikpak_desktop::wiring::AppState>();
+        assert!(state.media_handles.get_for_window(handle, &win1).is_some());
+
+        // Closing the viewer window hides it and releases media handles.
+        let _ = invoke(&viewer, "playback_close_window", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(
+            viewer_windows.hidden.lock().unwrap().as_slice(),
+            std::slice::from_ref(&win1)
+        );
+        assert!(state.media_handles.get_for_window(handle, &win1).is_none());
+
+        // Second open reuses the warm hidden window without creating a new window.
+        let opened2 = open_viewer(&workspace, &session_id, "demo-image").await;
+        let win2 = opened2["windowId"].as_str().unwrap().to_owned();
+        assert_eq!(win2, win1);
+        assert_eq!(
+            viewer_windows
+                .new_window_count
+                .load(std::sync::atomic::Ordering::Acquire),
+            1
+        );
+
+        // Session logout destroys warm viewer windows.
+        let _ = invoke(
+            &workspace,
+            "session_logout",
+            json!({ "input": { "expectedSessionId": session_id } }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            viewer_windows
+                .destroyed_all
+                .load(std::sync::atomic::Ordering::Acquire),
+            1
+        );
+    });
+}

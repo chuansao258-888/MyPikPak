@@ -180,6 +180,7 @@ impl PlaybackService {
                     state: Some(core.state.clone()),
                     position_ms: event.position_ms.or(Some(core.state.position_ms)),
                     tracks: None,
+                    film: None,
                 };
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(merged);
@@ -234,12 +235,13 @@ impl PlaybackService {
                     state: Some(core.state.clone()),
                     position_ms: event.position_ms,
                     tracks: Some(core.state.tracks.clone()),
+                    film: None,
                 };
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(updated);
                 }
             }
-            PlaybackEventKind::KeepLongEdge { .. } => {
+            PlaybackEventKind::KeepLongEdge { .. } | PlaybackEventKind::FilmChanged => {
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(event);
                 }
@@ -264,6 +266,7 @@ impl PlaybackService {
                     state: Some(core.state.clone()),
                     position_ms: event.position_ms,
                     tracks: None,
+                    film: None,
                 };
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(merged);
@@ -353,6 +356,7 @@ mod tests {
             }),
             position_ms: pos,
             tracks: None,
+            film: None,
         }
     }
 

@@ -301,6 +301,7 @@ async fn late_event_after_close_window_is_dropped() {
         state: None,
         position_ms: Some(30_000),
         tracks: None,
+        film: None,
     };
     harness.send_event(ghost).await;
     assert!(events.try_recv().is_err());

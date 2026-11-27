@@ -377,4 +377,56 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     await waitFor(() => expect(screen.getByText("1200 × 900")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "适应窗口" })).toBeEnabled();
   });
+
+  it("PERF-F08: shows thumbnail immediately while full image loads, then swaps to full image", async () => {
+    let resolveFull!: (v: { blobUrl: string; width: number; height: number }) => void;
+    const { port, releasedUrls } = createTestPlaybackPort({
+      readImage: vi.fn<PlaybackPort["readImage"]>(
+        () => new Promise((resolve) => { resolveFull = resolve; }),
+      ),
+      readThumbnail: vi.fn<PlaybackPort["readThumbnail"]>(async ({ entryId }) => ({
+        blobUrl: `blob:preview-${entryId}`,
+        byteSize: 2048,
+      })),
+    });
+
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => {
+      const preview = document.querySelector("img.mp-viewer-image--preview") as HTMLImageElement | null;
+      expect(preview).not.toBeNull();
+      expect(preview?.getAttribute("src")).toBe("blob:preview-e-2");
+    });
+
+    resolveFull({ blobUrl: "blob:full-e-2", width: 2000, height: 1500 });
+    await waitFor(() => expect(screen.getByText("2000 × 1500")).toBeInTheDocument());
+    expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
+    expect(document.querySelector("img.mp-viewer-image")?.getAttribute("src")).toBe("blob:full-e-2");
+    expect(releasedUrls).toContain("blob:preview-e-2");
+  });
+
+  it("PERF-F08: prefetches ±1 adjacent images on idle and cancels/releases on navigation", async () => {
+    const deferredPrefetch: Record<string, (v: { blobUrl: string; width: number; height: number }) => void> = {};
+    const { port, releasedUrls } = createTestPlaybackPort({
+      prefetchImage: vi.fn<NonNullable<PlaybackPort["prefetchImage"]>>(
+        ({ entryId }) =>
+          new Promise((resolve) => {
+            deferredPrefetch[entryId] = resolve;
+          }),
+      ),
+    });
+
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
+
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-1", "e-3"]);
+    });
+
+    // Navigate before prefetch resolves -> in-flight prefetch results must be released on arrival.
+    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+
+    deferredPrefetch["e-1"]?.({ blobUrl: "blob:stale-prefetch-e1", width: 100, height: 100 });
+    await waitFor(() => expect(releasedUrls).toContain("blob:stale-prefetch-e1"));
+  });
 });

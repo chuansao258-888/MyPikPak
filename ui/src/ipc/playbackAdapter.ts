@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import type {
+  FilmQueue,
   OpenedPlayback,
   PlaybackBootstrapResult,
   PlaybackControlAction,
@@ -48,6 +49,21 @@ function mapPhase(phase: PlaybackPhase | undefined): PlaybackStatus {
   }
 }
 
+export function mapFilmQueueDto(
+  film: OpenedPlaybackDto_Serialize["film"] | OpenedPlaybackDto_Deserialize["film"],
+): FilmQueue {
+  return {
+    items: film.items.map((item) => ({
+      entryId: item.entryId,
+      name: item.entryName,
+      category: item.category,
+      sizeBytes: null,
+    })),
+    currentIndex: film.index,
+    truncated: film.truncated,
+  };
+}
+
 export function mapOpenedPlayback(
   dto: OpenedPlaybackDto_Serialize | OpenedPlaybackDto_Deserialize,
 ): OpenedPlayback {
@@ -59,16 +75,7 @@ export function mapOpenedPlayback(
     entryId: current?.entryId ?? "",
     name: current?.entryName,
     state: mapPhase(dto.state.phase),
-    film: {
-      items: dto.film.items.map((item) => ({
-        entryId: item.entryId,
-        name: item.entryName,
-        category: item.category,
-        sizeBytes: null,
-      })),
-      currentIndex: dto.film.index,
-      truncated: dto.film.truncated,
-    },
+    film: mapFilmQueueDto(dto.film),
     resumeFromMs: dto.resumeFromMs ?? null,
   };
 }
@@ -128,6 +135,8 @@ export function mapPlaybackEventKind(
       return { kind: "ended", state: "ended" };
     case "buffering":
       return { kind: "state", state: "buffering" };
+    case "filmChanged":
+      return { kind: "filmChanged" };
     case "stateChanged":
     case "positionTick":
     case "tracksChanged":
@@ -286,6 +295,7 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
             windowId: raw.windowId,
             generation: raw.generation,
             ...mapped,
+            ...(raw.film ? { film: mapFilmQueueDto(raw.film) } : {}),
           });
         },
         onError,
@@ -294,6 +304,19 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     async readImage({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;
       const { url } = await callIpc(() => commands.playbackReadImage({ ...key, expectedSessionId }));
+      try {
+        const { width, height } = await loadDimensions(url);
+        return { blobUrl: url, width, height };
+      } catch (err) {
+        releaseUrl(url, expectedSessionId);
+        throw err;
+      }
+    },
+    async prefetchImage({ key, entryId, expectedSessionId }) {
+      activeSessionId = expectedSessionId;
+      const { url } = await callIpc(() =>
+        commands.playbackReadImage({ ...key, entryId, expectedSessionId }),
+      );
       try {
         const { width, height } = await loadDimensions(url);
         return { blobUrl: url, width, height };

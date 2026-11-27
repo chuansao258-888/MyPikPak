@@ -178,12 +178,18 @@ impl Harness {
     }
 
     pub async fn open(&self, window: &str, entry_id: &str) -> Result<OpenedPlayback, DomainError> {
-        with_timeout(
+        let opened = with_timeout(
             "open",
             self.service
                 .open(&self.session_id, window, EntryId(entry_id.into())),
         )
-        .await
+        .await?;
+        with_timeout("wait_for_siblings", self.service.wait_for_siblings(window)).await;
+        Ok(self
+            .service
+            .bootstrap(window)
+            .map(|b| b.opened)
+            .unwrap_or(opened))
     }
 
     pub async fn control(
@@ -233,6 +239,7 @@ pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
         state: None,
         position_ms: Some(position_ms),
         tracks: None,
+        film: None,
     }
 }
 

@@ -290,9 +290,8 @@ fn close_window_closes_only_the_caller() {
         assert_eq!(res, json!({ "closed": true }));
 
         let state = app.state::<AppState>();
-        assert!(!viewer_windows.exists(&label_a));
         assert!(!state.playback.has_window(&label_a));
-        assert_eq!(viewer_windows.closed.lock().unwrap().as_slice(), &[label_a]);
+        assert_eq!(viewer_windows.hidden.lock().unwrap().as_slice(), &[label_a]);
 
         assert!(viewer_windows.exists(&label_b));
         assert!(state.playback.has_window(&label_b));
@@ -401,8 +400,9 @@ fn close_window_releases_session_handles_and_streams_once() {
                 .is_none()
         );
         assert!(!state.playback.has_window(&label));
+        assert!(viewer_windows.closed.lock().unwrap().is_empty());
         assert_eq!(
-            viewer_windows.closed.lock().unwrap().as_slice(),
+            viewer_windows.hidden.lock().unwrap().as_slice(),
             &[v_label.clone(), v_label, label]
         );
 

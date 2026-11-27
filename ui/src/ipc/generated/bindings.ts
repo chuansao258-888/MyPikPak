@@ -86,26 +86,26 @@ export const commands = {
 	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
-	playbackReadImage: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_image", { input }, options),
-	playbackReadText: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
+	playbackReadImage: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_image", { input }, options),
+	playbackReadText: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
 	playbackReadThumbnail: (input: PlaybackReadThumbnailInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_thumbnail", { input }, options),
 	playbackReleaseMedia: (input: PlaybackReleaseMediaInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackReleaseMediaResultDto>("playback_release_media", { input }, options),
 	playbackFitWindow: (input: PlaybackFitWindowInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackFitWindowResultDto>("playback_fit_window", { input }, options),
 	playbackRequestHostAction: (input: PlaybackHostActionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackHostActionResultDto>("playback_request_host_action", { input }, options),
 	mediaOpenDefaultApp: (input: MediaOpenDefaultAppInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaOpenDefaultAppResultDto>("media_open_default_app", { input }, options),
-	playbackClose: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close", { input }, options),
+	playbackClose: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close", { input }, options),
 	playbackCloseWindow: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCloseResultDto>("playback_close_window", undefined, options),
-	playbackEvent: (input: PlaybackSessionKeyInputDto, onEvent: Channel<PlaybackEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_event", { input, onEvent }, options),
+	playbackEvent: (input: PlaybackSessionKeyInputDto_Deserialize, onEvent: Channel<PlaybackEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_event", { input, onEvent }, options),
 	playbackSeek: (input: PlaybackSeekInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_seek", { input }, options),
 	playbackSetRate: (input: PlaybackSetRateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_set_rate", { input }, options),
 	playbackSetVolume: (input: PlaybackSetVolumeInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_set_volume", { input }, options),
 	playbackSwitchVariant: (input: PlaybackSwitchVariantInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSwitchVariantResultDto_Serialize>("playback_switch_variant", { input }, options),
 	playbackSelectTrack: (input: PlaybackSelectTrackInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_select_track", { input }, options),
-	playbackPickSubtitle: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto | null>("playback_pick_subtitle", { input }, options),
-	playbackListServerSubtitles: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackServerSubtitlesResultDto>("playback_list_server_subtitles", { input }, options),
+	playbackPickSubtitle: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto | null>("playback_pick_subtitle", { input }, options),
+	playbackListServerSubtitles: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackServerSubtitlesResultDto>("playback_list_server_subtitles", { input }, options),
 	playbackLoadServerSubtitle: (input: PlaybackLoadServerSubtitleInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto>("playback_load_server_subtitle", { input }, options),
-	playbackRefreshStream: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
-	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
+	playbackRefreshStream: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
+	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
 	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
 	playbackSetFullscreen: (input: PlaybackSetFullscreenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSetFullscreenResultDto>("playback_set_fullscreen", { input }, options),
 	workspaceFeedback: (input: WorkspaceFeedbackSubscribeInputDto, onEvent: Channel<WorkspaceFeedbackDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_feedback", { input, onEvent }, options),
@@ -1193,6 +1193,7 @@ export type PlaybackEventDto_Deserialize = {
 	state?: PlaybackStateDto_Deserialize | null,
 	positionMs?: number | null,
 	tracks?: MediaTrack_Deserialize[] | null,
+	film?: FilmQueue_Deserialize | null,
 };
 
 export type PlaybackEventDto_Serialize = {
@@ -1203,13 +1204,16 @@ export type PlaybackEventDto_Serialize = {
 	state?: PlaybackStateDto_Serialize,
 	positionMs?: number,
 	tracks?: MediaTrack_Serialize[],
+	film?: FilmQueue_Serialize,
 };
 
 export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | "tracksChanged" | 
 /**  M8-R26: the keep-long-edge toggle reaches the viewer with its value. */
 { keepLongEdge: {
 	keep: boolean,
-} };
+} } | 
+/**  PERF-F05: background sibling queue update after open. */
+"filmChanged";
 
 export type PlaybackExternalPlayersResultDto = {
 	candidates: ExternalPlayerDto[],
@@ -1322,11 +1326,22 @@ export type PlaybackServerSubtitlesResultDto = {
 	matches: ServerSubtitleDto[],
 };
 
-export type PlaybackSessionKeyInputDto = {
+export type PlaybackSessionKeyInputDto = PlaybackSessionKeyInputDto_Serialize | PlaybackSessionKeyInputDto_Deserialize;
+
+export type PlaybackSessionKeyInputDto_Deserialize = {
 	playbackId: string,
 	windowId: string,
 	generation: number,
 	expectedSessionId: string,
+	entryId?: string | null,
+};
+
+export type PlaybackSessionKeyInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId: string | null,
 };
 
 export type PlaybackSetFullscreenInputDto = {

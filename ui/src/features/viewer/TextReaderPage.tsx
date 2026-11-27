@@ -4,6 +4,18 @@ import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { isMonospaceTextFile, prettyPrintJson } from "./state/text";
 import type { OpenedPlayback, PlaybackPort } from "./state/types";
 
+const TEXT_CHUNK_LINES = 200;
+
+export function splitTextIntoChunks(text: string, linesPerChunk = TEXT_CHUNK_LINES): string[] {
+  if (!text) return [""];
+  const lines = text.split("\n");
+  const chunks: string[] = [];
+  for (let i = 0; i < lines.length; i += linesPerChunk) {
+    chunks.push(lines.slice(i, i + linesPerChunk).join("\n"));
+  }
+  return chunks;
+}
+
 export interface TextReaderPageProps {
   port: PlaybackPort;
   opened: OpenedPlayback;
@@ -39,6 +51,9 @@ export function TextReaderPage({ port, opened, sessionId, onClose }: TextReaderP
     return prettyPrintJson(content.text).text;
   }, [content, isJson, pretty]);
 
+  const chunks = useMemo(() => (content ? splitTextIntoChunks(display) : []), [content, display]);
+  const contentClass = `${wrap ? "mp-text-reader-content--wrap" : ""}${monospace ? " mp-text-reader-content--mono" : ""}`.trim();
+
   return (
     <main className="mp-viewer-root mp-text-reader-root" aria-label={zhCN.viewer.textReaderLabel}>
       <ViewerWindowTopBar
@@ -64,11 +79,16 @@ export function TextReaderPage({ port, opened, sessionId, onClose }: TextReaderP
       <section className="mp-text-reader-stage">
         {failed ? <p role="alert">{zhCN.viewer.textLoadFailed}</p> : null}
         {!failed && !content ? <p>{zhCN.viewer.textLoading}</p> : null}
-        {content ? (
-          <pre className={`${wrap ? "mp-text-reader-content--wrap" : ""}${monospace ? " mp-text-reader-content--mono" : ""}`}>
-            {display}
-          </pre>
-        ) : null}
+        {content
+          ? chunks.map((chunk, idx) => (
+              <pre
+                key={idx}
+                className={`mp-text-reader-chunk${contentClass ? ` ${contentClass}` : ""}`}
+              >
+                {chunk}
+              </pre>
+            ))
+          : null}
       </section>
     </main>
   );
