@@ -40,6 +40,7 @@ export interface FilmItem {
   name: string;
   category: "image" | "video" | "audio" | "text";
   sizeBytes?: number | null;
+  modifiedAt?: string | null;
 }
 
 export interface FilmQueue {
@@ -78,6 +79,7 @@ export interface PlaybackImageResult {
   blobUrl: string;
   width: number;
   height: number;
+  byteSize?: number;
 }
 
 export interface PlaybackThumbnailResult {
@@ -140,6 +142,7 @@ export interface PlaybackPort {
     key: PlaybackSessionKey;
     entryId: string;
     expectedSessionId?: string;
+    large?: boolean;
   }): Promise<PlaybackThumbnailResult>;
   readText?(input: {
     key: PlaybackSessionKey;

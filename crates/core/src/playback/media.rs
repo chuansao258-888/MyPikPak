@@ -154,6 +154,30 @@ impl PlaybackService {
         Ok(media)
     }
 
+    /// Reads the `SIZE_LARGE` server thumbnail for an entry inside the current
+    /// session's film queue, used as a stage placeholder before the original
+    /// finishes downloading (I1-a).
+    pub async fn read_large_thumbnail(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        entry_id: &EntryId,
+    ) -> Result<MediaBytes, DomainError> {
+        if entry_id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (account, epoch, record, _) =
+            self.fence_media_read(key, expected_session_id, Some(entry_id))?;
+        let content = self
+            .media_content
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let media = content.large_thumbnail(&account, entry_id).await?;
+        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
+        validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        Ok(media)
+    }
+
     pub(super) fn fence_media_read(
         &self,
         key: &SessionKey,

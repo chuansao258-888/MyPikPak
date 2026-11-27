@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::ops::client::{Client, request};
 use crate::ops::download::{expired_status, parse_content_range};
+use crate::ops::media_parallel::{PARALLEL_THRESHOLD_BYTES, download_parallel};
 use crate::transport::{
     ApiTransport, ContentBody, ContentTransport, SecretText, Sleeper, TokioSleeper,
 };
@@ -32,7 +33,7 @@ const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
 /// Which content was asked for: it fixes the DRV-04 `usage` parameter, the
 /// link family and the byte budget (PV-37/PV-38).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Purpose {
+pub(super) enum Purpose {
     Image,
     Thumbnail,
     LargeThumbnail,
@@ -51,11 +52,11 @@ impl Purpose {
 }
 
 /// One resolved link plus the size that may be refused before downloading.
-struct ContentLink {
-    url: SecretText,
+pub(super) struct ContentLink {
+    pub(super) url: SecretText,
     /// Thumbnails have no declared size of their own: the entry `size` is the
     /// original image and must never veto a small thumbnail (PV-38).
-    declared_size: Option<u64>,
+    pub(super) declared_size: Option<u64>,
 }
 
 pub trait ContentGrantResolver: Send + Sync {
@@ -96,11 +97,28 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         self
     }
 
+    pub(super) fn content_transport(&self) -> &CT {
+        &self.content
+    }
+
     /// PV-39: an expired link is resolved again exactly once; a second
     /// expiry is reported and no link is carried between attempts.
     /// A large thumbnail that is not generated yet gets the same single
     /// DRV-04 refresh before the format counts as unsupported (R58-D).
     async fn read(&self, entry: &EntryId, purpose: Purpose) -> Result<MediaBytes, DomainError> {
+        if purpose == Purpose::Image {
+            let link = self.resolve(entry, Purpose::Image).await?;
+            let budget = Purpose::Image.budget();
+            if let Some(total) = link.declared_size
+                && total > PARALLEL_THRESHOLD_BYTES
+            {
+                return download_parallel(self, entry, link, total, budget).await;
+            }
+            return match self.download_single(link, budget).await {
+                Err(DomainError::TransferSourceExpired) => self.read_once(entry, purpose).await,
+                other => other,
+            };
+        }
         let first = self.read_once(entry, purpose).await;
         match first {
             Err(DomainError::TransferSourceExpired) => self.read_once(entry, purpose).await,
@@ -117,7 +135,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         purpose: Purpose,
     ) -> Result<MediaBytes, DomainError> {
         let link = self.resolve(entry, purpose).await?;
-        self.download(link, purpose.budget()).await
+        self.download_single(link, purpose.budget()).await
     }
 
     async fn read_text_once(&self, entry: &EntryId) -> Result<TextBytes, DomainError> {
@@ -135,7 +153,13 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             && let Ok((url, declared_size)) = resolver.resolve_content_grant(account, grant)
         {
             let link = ContentLink { url, declared_size };
-            match self.download(link, Purpose::Image.budget()).await {
+            let budget = Purpose::Image.budget();
+            if let Some(total) = link.declared_size
+                && total > PARALLEL_THRESHOLD_BYTES
+            {
+                return download_parallel(self, entry, link, total, budget).await;
+            }
+            match self.download_single(link, budget).await {
                 Ok(bytes) => return Ok(bytes),
                 Err(DomainError::TransferSourceExpired) => {
                     return self.read_once(entry, Purpose::Image).await;
@@ -172,7 +196,11 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         }
     }
 
-    async fn resolve(&self, entry: &EntryId, purpose: Purpose) -> Result<ContentLink, DomainError> {
+    pub(super) async fn resolve(
+        &self,
+        entry: &EntryId,
+        purpose: Purpose,
+    ) -> Result<ContentLink, DomainError> {
         let query = match purpose {
             // PV-37 / TRN-01: the download link family only appears with
             // `usage=ALL`; `medias` is never a source (PV-19).
@@ -197,7 +225,11 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
     /// PV-20/PV-28/PV-37: the declared promise is checked against the budget
     /// before a single body byte is pulled, then the body is streamed and the
     /// mime is sniffed from the file head.
-    async fn download(&self, link: ContentLink, budget: u64) -> Result<MediaBytes, DomainError> {
+    pub(super) async fn download_single(
+        &self,
+        link: ContentLink,
+        budget: u64,
+    ) -> Result<MediaBytes, DomainError> {
         if link.declared_size.is_some_and(|size| size > budget) {
             return Err(DomainError::SourceUnreadable);
         }
@@ -433,7 +465,7 @@ fn promised_window(
 /// A chunk larger than the request, or any byte past the window, is content
 /// past the promise; a dead connection or a body ending inside the window is
 /// the retryable network class. The buffer grows on demand.
-async fn collect_body(
+pub(super) async fn collect_body(
     mut body: Box<dyn ContentBody>,
     window: u64,
     budget: u64,
@@ -520,7 +552,7 @@ fn past_promise(window: u64, budget: u64) -> DomainError {
 
 /// PV-39: the mime comes from the file head alone; the server's `mime_type`
 /// and link `type` fields are never trusted. Unrecognised magic is refused.
-fn sniff_mime(bytes: &[u8]) -> Result<String, DomainError> {
+pub(super) fn sniff_mime(bytes: &[u8]) -> Result<String, DomainError> {
     let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {

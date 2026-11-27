@@ -142,6 +142,7 @@ impl FilmSource for StubFilm {
                 category: MediaCategory::Video,
                 parent_id: None,
                 size_bytes: None,
+                modified_at: None,
             })
         })
     }

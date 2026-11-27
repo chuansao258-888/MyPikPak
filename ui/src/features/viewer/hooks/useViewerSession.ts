@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { zhCN } from "../../../locales/zh-CN";
+import { computePrefetchIndices } from "../state/filmstripCache";
+import { IMAGE_LRU_MAX_BYTES, ImageLruCache, imageCacheKey } from "../state/imageCache";
 import {
   evaluatePlaybackEvent,
   isSamePlaybackKey,
@@ -28,8 +30,8 @@ export interface UseViewerSessionOptions {
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
 
-const PREFETCH_CACHE_CAP = 4;
 const PREFETCH_MAX_IN_FLIGHT = 2;
+const CROSS_FADE_MS = 120;
 
 export function useViewerSession({
   port,
@@ -68,9 +70,19 @@ export function useViewerSession({
   const staleResyncAttemptedRef = useRef(false);
   const currentImageUrlRef = useRef<string | null>(null);
   const thumbPreviewUrlRef = useRef<string | null>(null);
+  const thumbFadeTimerRef = useRef<number | null>(null);
   const fittedImageUrlRef = useRef<string | null>(null);
+  const openedRef = useRef(opened);
+  openedRef.current = opened;
   const prefetchInFlightRef = useRef<Set<string>>(new Set());
-  const prefetchCacheRef = useRef<Map<string, PlaybackImageResult>>(new Map());
+  const imageCacheRef = useRef<ImageLruCache | null>(null);
+  if (!imageCacheRef.current) {
+    imageCacheRef.current = new ImageLruCache(IMAGE_LRU_MAX_BYTES, (blobUrl) => {
+      if (blobUrl !== currentImageUrlRef.current) {
+        portRef.current.release?.(blobUrl);
+      }
+    });
+  }
   const initialOpenedRef = useRef(initialOpened);
   initialOpenedRef.current = initialOpened;
   const closedKeysRef = useRef<Set<string>>(new Set());
@@ -98,11 +110,17 @@ export function useViewerSession({
     const url = currentImageUrlRef.current;
     if (url) {
       currentImageUrlRef.current = null;
-      portRef.current.release?.(url);
+      if (!imageCacheRef.current?.hasBlobUrl(url)) {
+        portRef.current.release?.(url);
+      }
     }
   }, []);
 
   const revokeThumbPreview = useCallback(() => {
+    if (thumbFadeTimerRef.current !== null) {
+      window.clearTimeout(thumbFadeTimerRef.current);
+      thumbFadeTimerRef.current = null;
+    }
     const url = thumbPreviewUrlRef.current;
     if (url) {
       thumbPreviewUrlRef.current = null;
@@ -112,10 +130,7 @@ export function useViewerSession({
   }, []);
 
   const clearPrefetchCache = useCallback(() => {
-    for (const cached of prefetchCacheRef.current.values()) {
-      portRef.current.release?.(cached.blobUrl);
-    }
-    prefetchCacheRef.current.clear();
+    imageCacheRef.current?.clear();
     prefetchInFlightRef.current.clear();
   }, []);
 
@@ -123,13 +138,15 @@ export function useViewerSession({
     async (key: PlaybackSessionKey, reqSessionId: string, markRecovery: boolean) => {
       const seq = ++imageSeqRef.current;
       const targetEntryId = activeEntryIdRef.current;
-      const prefetched = targetEntryId ? prefetchCacheRef.current.get(targetEntryId) : undefined;
-      if (prefetched) {
-        prefetchCacheRef.current.delete(targetEntryId);
+      const currentItems = openedRef.current?.film.items ?? [];
+      const currentItem = currentItems.find((item) => item.entryId === targetEntryId);
+      const cacheKey = targetEntryId ? imageCacheKey(targetEntryId, currentItem?.modifiedAt) : "";
+      const cached = cacheKey ? imageCacheRef.current?.get(cacheKey) : undefined;
+      if (cached) {
         revokeThumbPreview();
         revokeCurrentImage();
-        currentImageUrlRef.current = prefetched.blobUrl;
-        setImage(prefetched);
+        currentImageUrlRef.current = cached.blobUrl;
+        setImage(cached);
         setLoadStatus("ready");
         if (markRecovery) setRecovered(true);
         return;
@@ -141,7 +158,7 @@ export function useViewerSession({
 
       if (targetEntryId && portRef.current.readThumbnail) {
         void portRef.current
-          .readThumbnail({ key, entryId: targetEntryId, expectedSessionId: reqSessionId })
+          .readThumbnail({ key, entryId: targetEntryId, expectedSessionId: reqSessionId, large: true })
           .then((thumb) => {
             const isCurrent =
               mountedRef.current &&
@@ -165,15 +182,38 @@ export function useViewerSession({
         const isCurrent = mountedRef.current && activeSessionIdRef.current === reqSessionId &&
           isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq;
         if (!isCurrent) {
-          portRef.current.release?.(result.blobUrl);
+          if (!imageCacheRef.current?.hasBlobUrl(result.blobUrl)) {
+            portRef.current.release?.(result.blobUrl);
+          }
           return;
         }
-        revokeThumbPreview();
+        if (cacheKey) {
+          imageCacheRef.current?.set(
+            cacheKey,
+            result,
+            result.byteSize ?? currentItem?.sizeBytes ?? 0,
+            cacheKey,
+          );
+        }
         revokeCurrentImage();
         currentImageUrlRef.current = result.blobUrl;
         setImage(result);
         setLoadStatus("ready");
         if (markRecovery) setRecovered(true);
+        if (thumbPreviewUrlRef.current) {
+          const reducedMotion =
+            typeof window !== "undefined" &&
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (reducedMotion) {
+            revokeThumbPreview();
+          } else {
+            thumbFadeTimerRef.current = window.setTimeout(() => {
+              thumbFadeTimerRef.current = null;
+              revokeThumbPreview();
+            }, CROSS_FADE_MS);
+          }
+        }
       } catch (err) {
         const isCurrent = mountedRef.current && activeSessionIdRef.current === reqSessionId &&
           isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq;
@@ -197,6 +237,11 @@ export function useViewerSession({
     [onSessionChanged, revokeCurrentImage, revokeThumbPreview],
   );
 
+  const syncOpened = useCallback((next: OpenedPlayback | null) => {
+    openedRef.current = next;
+    setOpened(next);
+  }, []);
+
   const { resyncViaBootstrap, openEntry } = useViewerBootstrapSync({
     portRef,
     mountedRef,
@@ -206,7 +251,7 @@ export function useViewerSession({
     staleResyncAttemptedRef,
     closeKeyOnce,
     fetchImageForKey,
-    setOpened,
+    setOpened: syncOpened,
     setLoadStatus,
     setActionNotice,
     setSessionClosedCode,
@@ -222,7 +267,7 @@ export function useViewerSession({
     revokeThumbPreview();
     revokeCurrentImage();
     clearPrefetchCache();
-    setOpened(null);
+    syncOpened(null);
     setImage(null);
     setBoundary(null);
     setRecovered(false);
@@ -239,7 +284,7 @@ export function useViewerSession({
       };
       activeKeyRef.current = preKey;
       activeEntryIdRef.current = preopened.entryId || entryId;
-      setOpened(preopened);
+      syncOpened(preopened);
       if (preopened.state === "failed") {
         setLoadStatus("failed");
       } else {
@@ -309,87 +354,91 @@ export function useViewerSession({
     return () => { unsubscribe(); };
   }, [currentKey?.playbackId, currentKey?.windowId, currentKey?.generation, fetchImageForKey, onSessionChanged, resyncViaBootstrap]);
 
-  // PERF-F08: ±1 adjacent full-image prefetch on idle (max 2 in flight, bounded cache, cancel on navigation).
+  // I1-c: ±2 adjacent full-image prefetch started immediately when the current image request
+  // is issued (max 2 in flight, cancelled on navigation, 256 MiB LRU keyed by entryId + modifiedAt).
   useEffect(() => {
-    if (loadStatus !== "ready" || !currentKey || !opened || !portRef.current.prefetchImage) {
+    if (!currentKey || !opened || opened.state === "failed" || !portRef.current.prefetchImage) {
       return;
     }
     const items = opened.film.items;
     const idx = opened.film.currentIndex;
     const currentItemId = opened.entryId || items[idx]?.entryId;
-    const candidates = [items[idx - 1], items[idx + 1]].filter(
-      (item): item is NonNullable<typeof item> =>
-        Boolean(
-          item &&
-            item.category === "image" &&
-            item.entryId !== currentItemId &&
-            !prefetchCacheRef.current.has(item.entryId) &&
-            !prefetchInFlightRef.current.has(item.entryId),
-        ),
-    );
+    const currentItemKey = currentItemId
+      ? imageCacheKey(currentItemId, items[idx]?.modifiedAt)
+      : undefined;
+    const candidates = computePrefetchIndices(idx, items.length, 2)
+      .map((i) => items[i])
+      .filter((item): item is NonNullable<typeof item> => {
+        if (!item || item.category !== "image" || item.entryId === currentItemId) return false;
+        const k = imageCacheKey(item.entryId, item.modifiedAt);
+        return !imageCacheRef.current?.has(k) && !prefetchInFlightRef.current.has(k);
+      });
     if (candidates.length === 0) return;
 
     const epoch = ++prefetchEpochRef.current;
     const reqSessionId = activeSessionIdRef.current;
     const keySnapshot = currentKey;
     let cancelled = false;
+    const queue = [...candidates];
+    const startedKeys: string[] = [];
 
-    const runPrefetch = () => {
+    const pumpQueue = () => {
       if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch) return;
       const prefetchFn = portRef.current.prefetchImage;
       if (!prefetchFn) return;
-      for (const candidate of candidates) {
-        if (prefetchInFlightRef.current.size >= PREFETCH_MAX_IN_FLIGHT) break;
-        if (prefetchInFlightRef.current.has(candidate.entryId) || prefetchCacheRef.current.has(candidate.entryId)) {
+      while (prefetchInFlightRef.current.size < PREFETCH_MAX_IN_FLIGHT && queue.length > 0) {
+        const candidate = queue.shift()!;
+        const candidateKey = imageCacheKey(candidate.entryId, candidate.modifiedAt);
+        if (
+          prefetchInFlightRef.current.has(candidateKey) ||
+          imageCacheRef.current?.has(candidateKey)
+        ) {
           continue;
         }
-        prefetchInFlightRef.current.add(candidate.entryId);
+        prefetchInFlightRef.current.add(candidateKey);
+        startedKeys.push(candidateKey);
         void prefetchFn({
           key: keySnapshot,
           entryId: candidate.entryId,
           expectedSessionId: reqSessionId,
         })
           .then((res) => {
-            prefetchInFlightRef.current.delete(candidate.entryId);
+            prefetchInFlightRef.current.delete(candidateKey);
             if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch) {
-              portRef.current.release?.(res.blobUrl);
+              if (!imageCacheRef.current?.hasBlobUrl(res.blobUrl)) {
+                portRef.current.release?.(res.blobUrl);
+              }
               return;
             }
-            if (prefetchCacheRef.current.size >= PREFETCH_CACHE_CAP) {
-              const oldestKey = prefetchCacheRef.current.keys().next().value;
-              if (oldestKey !== undefined) {
-                const oldest = prefetchCacheRef.current.get(oldestKey);
-                prefetchCacheRef.current.delete(oldestKey);
-                if (oldest) portRef.current.release?.(oldest.blobUrl);
-              }
-            }
-            prefetchCacheRef.current.set(candidate.entryId, res);
+            imageCacheRef.current?.set(
+              candidateKey,
+              res,
+              res.byteSize ?? candidate.sizeBytes ?? 0,
+              currentItemKey,
+            );
+            pumpQueue();
           })
           .catch(() => {
-            prefetchInFlightRef.current.delete(candidate.entryId);
+            prefetchInFlightRef.current.delete(candidateKey);
+            pumpQueue();
           });
       }
     };
 
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      const handle = window.requestIdleCallback(runPrefetch, { timeout: 500 });
-      return () => {
-        cancelled = true;
-        prefetchEpochRef.current += 1;
-        window.cancelIdleCallback(handle);
-      };
-    }
-    const timer = window.setTimeout(runPrefetch, 80);
+    pumpQueue();
+
     return () => {
       cancelled = true;
       prefetchEpochRef.current += 1;
-      window.clearTimeout(timer);
+      for (const k of startedKeys) {
+        prefetchInFlightRef.current.delete(k);
+      }
     };
   }, [
-    loadStatus,
     currentKey?.playbackId,
     currentKey?.windowId,
     currentKey?.generation,
+    opened?.state,
     opened?.film.currentIndex,
     opened?.film.items,
   ]);
@@ -449,7 +498,7 @@ export function useViewerSession({
         staleResyncAttemptedRef.current = false;
         activeKeyRef.current = nextKey;
         activeEntryIdRef.current = nextOpened.entryId || nextOpened.film.items[nextOpened.film.currentIndex]?.entryId || "";
-        setOpened(nextOpened);
+        syncOpened(nextOpened);
         dispatchTransform({ type: "reset" });
         if (nextOpened.state === "failed") {
           setActionNotice(zhCN.viewer.stepFailed);

@@ -12,6 +12,7 @@ mod drive_thumbs;
 pub mod drive_write;
 pub mod folder_path;
 pub mod media_content;
+mod media_parallel;
 pub mod operation_map;
 pub mod playback;
 pub mod share;

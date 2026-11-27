@@ -119,6 +119,7 @@ impl FilmSource for DummyFilms {
                 category: MediaCategory::Video,
                 parent_id: None,
                 size_bytes: None,
+                modified_at: None,
             })
         })
     }

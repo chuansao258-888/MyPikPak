@@ -28,6 +28,8 @@ pub struct MediaEntryRef {
     #[serde(default)]
     #[specta(type = Option<f64>)]
     pub size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

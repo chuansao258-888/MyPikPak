@@ -169,6 +169,7 @@ fn failed_reconnect_can_be_retried() {
                     category: MediaCategory::Video,
                     parent_id: None,
                     size_bytes: None,
+                    modified_at: None,
                 })
             })
         }

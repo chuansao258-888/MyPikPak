@@ -118,11 +118,19 @@ pub async fn playback_read_thumbnail<R: Runtime>(
         window_label: WindowLabel(input.window_id),
         generation: input.generation,
     };
-    let result = match state
-        .playback
-        .read_thumbnail(&key, &input.expected_session_id, &EntryId(input.entry_id))
-        .await
-    {
+    let entry_id = EntryId(input.entry_id);
+    let media_res = if input.large.unwrap_or(false) {
+        state
+            .playback
+            .read_large_thumbnail(&key, &input.expected_session_id, &entry_id)
+            .await
+    } else {
+        state
+            .playback
+            .read_thumbnail(&key, &input.expected_session_id, &entry_id)
+            .await
+    };
+    let result = match media_res {
         Ok(media) => insert_fenced_media_handle(
             &state,
             window.label(),
@@ -147,6 +155,7 @@ pub fn insert_fenced_media_handle(
     mime: String,
     operation: &'static str,
 ) -> Result<MediaHandleUrlDto, IpcError> {
+    let byte_size = bytes.len() as u64;
     let Some(handle) = state
         .media_handles
         .insert(window_label, key.clone(), bytes, mime)
@@ -162,6 +171,7 @@ pub fn insert_fenced_media_handle(
     }
     Ok(MediaHandleUrlDto {
         url: crate::wiring::media_handle_url(&handle),
+        byte_size: Some(byte_size),
     })
 }
 

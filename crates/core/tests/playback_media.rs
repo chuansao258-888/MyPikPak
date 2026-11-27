@@ -436,6 +436,7 @@ async fn image_format_routing_table_original_vs_large_thumbnail() {
             category: mypikpak_domain::playback::MediaCategory::Image,
             parent_id: Some(EntryId("root".into())),
             size_bytes: Some(4096),
+            modified_at: None,
         }];
         let before_image = content.image_calls.load(Ordering::SeqCst);
         let before_thumb = content.large_thumb_calls.load(Ordering::SeqCst);
@@ -494,6 +495,7 @@ async fn missing_large_thumbnail_reports_preview_unsupported() {
         category: mypikpak_domain::playback::MediaCategory::Image,
         parent_id: Some(EntryId("root".into())),
         size_bytes: Some(30_000_000),
+        modified_at: None,
     }];
     let opened = service
         .open(&h.session_id, "viewer-raw", EntryId("raw-1".into()))

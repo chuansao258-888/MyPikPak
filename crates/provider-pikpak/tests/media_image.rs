@@ -250,3 +250,118 @@ async fn image_sniffs_svg_avif_and_ico_originals() {
         DomainError::SourceUnreadable
     );
 }
+
+#[tokio::test]
+async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_unsupported() {
+    use std::sync::{Arc, Mutex};
+
+    use mypikpak_core::playback::ports::MediaContent;
+    use mypikpak_domain::playback::EntryId;
+    use mypikpak_provider_pikpak::PikPakMediaContent;
+    use mypikpak_provider_pikpak::transport::{
+        ContentBody, ContentBodyFuture, ContentFuture, ContentResponse, ContentTransport,
+        SecretText,
+    };
+
+    struct SliceBody(Option<Vec<u8>>);
+    impl ContentBody for SliceBody {
+        fn next<'a>(&'a mut self, _max_len: usize) -> ContentBodyFuture<'a> {
+            Box::pin(async move { Ok(self.0.take().map(Into::into)) })
+        }
+    }
+
+    struct RangedFake {
+        data: Vec<u8>,
+        ignore_range: bool,
+        calls: Mutex<Vec<(u64, u64)>>,
+    }
+
+    impl ContentTransport for RangedFake {
+        fn get_range<'a>(
+            &'a self,
+            _url: &'a SecretText,
+            offset: u64,
+            max_len: u64,
+        ) -> ContentFuture<'a> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push((offset, max_len));
+                if self.ignore_range {
+                    return Ok(ContentResponse {
+                        status: 200,
+                        content_range: None,
+                        content_length: Some(self.data.len() as u64),
+                        body: Box::new(SliceBody(Some(self.data.clone()))),
+                    });
+                }
+                let start = offset as usize;
+                let end = (offset + max_len).min(self.data.len() as u64) as usize;
+                let slice = self.data[start..end].to_vec();
+                let len = slice.len() as u64;
+                Ok(ContentResponse {
+                    status: 206,
+                    content_range: Some(format!(
+                        "bytes {}-{}/{}",
+                        offset,
+                        offset + len - 1,
+                        self.data.len()
+                    )),
+                    content_length: Some(len),
+                    body: Box::new(SliceBody(Some(slice))),
+                })
+            })
+        }
+    }
+
+    const TEN_MIB: usize = 10 * 1024 * 1024;
+    let mut payload = vec![0u8; TEN_MIB];
+    payload[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    for (idx, byte) in payload[8..].iter_mut().enumerate() {
+        *byte = ((idx * 31 + 7) & 0xFF) as u8;
+    }
+
+    let body = image_body("f-10m", |b| {
+        b["size"] = json!(TEN_MIB.to_string());
+    });
+    let api = common::Fake::ok(vec![resp(200, body.clone())]);
+    let content = Arc::new(RangedFake {
+        data: payload.clone(),
+        ignore_range: false,
+        calls: Mutex::new(Vec::new()),
+    });
+    let media = PikPakMediaContent::new(api, content.clone());
+    let got = media
+        .image("acct", &EntryId("f-10m".into()))
+        .await
+        .expect("10 MiB parallel read");
+    assert_eq!(got.mime, "image/png");
+    assert_eq!(got.bytes, payload);
+    let calls = content.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 4);
+    let slice_len = (TEN_MIB as u64) / 4;
+    assert_eq!(
+        calls,
+        vec![
+            (0, slice_len),
+            (slice_len, slice_len),
+            (slice_len * 2, slice_len),
+            (slice_len * 3, slice_len),
+        ]
+    );
+
+    // Fallback to one single request when the server ignores Range (200 without Content-Range).
+    let api_fb = common::Fake::ok(vec![resp(200, body)]);
+    let content_fb = Arc::new(RangedFake {
+        data: payload.clone(),
+        ignore_range: true,
+        calls: Mutex::new(Vec::new()),
+    });
+    let media_fb = PikPakMediaContent::new(api_fb, content_fb.clone());
+    let got_fb = media_fb
+        .image("acct", &EntryId("f-10m".into()))
+        .await
+        .expect("fallback read");
+    assert_eq!(got_fb.mime, "image/png");
+    assert_eq!(got_fb.bytes, payload);
+    let fb_calls = content_fb.calls.lock().unwrap().clone();
+    assert_eq!(fb_calls.last().copied(), Some((0, IMAGE_BUDGET)));
+}

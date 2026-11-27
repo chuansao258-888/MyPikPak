@@ -58,6 +58,7 @@ export function mapFilmQueueDto(
       name: item.entryName,
       category: item.category,
       sizeBytes: item.sizeBytes ?? null,
+      modifiedAt: item.modifiedAt ?? null,
     })),
     currentIndex: film.index,
     truncated: film.truncated,
@@ -304,10 +305,10 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     },
     async readImage({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      const { url } = await callIpc(() => commands.playbackReadImage({ ...key, expectedSessionId }));
+      const { url, byteSize } = await callIpc(() => commands.playbackReadImage({ ...key, expectedSessionId }));
       try {
         const { width, height } = await loadDimensions(url);
-        return { blobUrl: url, width, height };
+        return { blobUrl: url, width, height, ...(byteSize != null ? { byteSize } : {}) };
       } catch (err) {
         releaseUrl(url, expectedSessionId);
         throw err;
@@ -315,24 +316,29 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     },
     async prefetchImage({ key, entryId, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      const { url } = await callIpc(() =>
+      const { url, byteSize } = await callIpc(() =>
         commands.playbackReadImage({ ...key, entryId, expectedSessionId }),
       );
       try {
         const { width, height } = await loadDimensions(url);
-        return { blobUrl: url, width, height };
+        return { blobUrl: url, width, height, ...(byteSize != null ? { byteSize } : {}) };
       } catch (err) {
         releaseUrl(url, expectedSessionId);
         throw err;
       }
     },
-    async readThumbnail({ key, entryId, expectedSessionId }) {
+    async readThumbnail({ key, entryId, expectedSessionId, large }) {
       const sid = expectedSessionId ?? activeSessionId;
       activeSessionId = sid;
-      const { url } = await callIpc(() =>
-        commands.playbackReadThumbnail({ ...key, entryId, expectedSessionId: sid }),
+      const { url, byteSize } = await callIpc(() =>
+        commands.playbackReadThumbnail({
+          ...key,
+          entryId,
+          expectedSessionId: sid,
+          ...(large ? { large: true } : {}),
+        }),
       );
-      return { blobUrl: url };
+      return { blobUrl: url, ...(byteSize != null ? { byteSize } : {}) };
     },
     async readText({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;

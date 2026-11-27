@@ -302,10 +302,23 @@ export function ViewerPage({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         >
-          {loadStatus === "ready" && image ? (
-            <img src={image.blobUrl} alt={displayName} className="mp-viewer-image" style={imageStyle} draggable={false} />
-          ) : thumbPreviewUrl ? (
-            <img src={thumbPreviewUrl} alt={displayName} className="mp-viewer-image mp-viewer-image--preview" draggable={false} />
+          {thumbPreviewUrl ? (
+            <img
+              src={thumbPreviewUrl}
+              alt={hasReadyImage ? "" : displayName}
+              aria-hidden={hasReadyImage || undefined}
+              className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
+              draggable={false}
+            />
+          ) : null}
+          {hasReadyImage && image ? (
+            <img
+              src={image.blobUrl}
+              alt={displayName}
+              className={`mp-viewer-image${thumbPreviewUrl ? " mp-viewer-image--entering" : ""}`}
+              style={imageStyle}
+              draggable={false}
+            />
           ) : null}
         </div>
 

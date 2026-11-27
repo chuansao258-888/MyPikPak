@@ -158,3 +158,34 @@ fn player_init_succeeds_with_production_options_and_rejects_unquoted_lavf_commas
     let err = Player::new(api, &bad_opts, 1, Arc::new(|_| {})).unwrap_err();
     assert!(matches!(err, MpvError::Init(msg) if msg.contains("demuxer-lavf-o")));
 }
+
+#[test]
+fn mpv_wid_is_viewer_window_hwnd_without_child_surface() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(!manifest_dir.join("src/windows/video_surface.rs").exists());
+    assert!(!manifest_dir.join("src/windows/mpv_surface.rs").exists());
+
+    let viewer_src = fs::read_to_string(manifest_dir.join("src/windows/viewer.rs")).unwrap();
+    for forbidden in [
+        "video_surface",
+        "video_surfaces",
+        "RegisterClassW",
+        "CreateWindowExW",
+        "WS_CHILD",
+        "sync_surface_size",
+    ] {
+        assert!(
+            !viewer_src.contains(forbidden),
+            "viewer.rs must not contain {forbidden}"
+        );
+    }
+    let hwnd_fn_start = viewer_src
+        .find("fn hwnd(&self, label: &str)")
+        .expect("TauriViewerWindows::hwnd");
+    let hwnd_fn_body = &viewer_src[hwnd_fn_start..hwnd_fn_start + 260];
+    assert!(hwnd_fn_body.contains("get_webview_window(label)"));
+    assert!(hwnd_fn_body.contains(".hwnd()"));
+
+    let lib_src = fs::read_to_string(manifest_dir.join("src/lib.rs")).unwrap();
+    assert!(!lib_src.contains("sync_surface_size"));
+}

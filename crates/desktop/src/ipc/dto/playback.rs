@@ -139,6 +139,8 @@ pub struct PlaybackReadThumbnailInputDto {
     pub generation: u64,
     pub entry_id: String,
     pub expected_session_id: String,
+    #[serde(default)]
+    pub large: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Type)]
@@ -158,6 +160,9 @@ pub struct PlaybackReleaseMediaResultDto {
 #[serde(rename_all = "camelCase")]
 pub struct MediaHandleUrlDto {
     pub url: String,
+    #[specta(type = Option<Number>)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub byte_size: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Type)]

@@ -175,6 +175,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
                 .filter(|v| !v.is_empty())
                 .map(|v| EntryId(v.clone())),
             size_bytes: drive.size_bytes,
+            modified_at: drive.modified_at.clone(),
         };
         Ok(item)
     }
@@ -413,6 +414,7 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                                 .filter(|v| !v.is_empty())
                                 .map(EntryId),
                             size_bytes: entry.size_bytes,
+                            modified_at: entry.modified_at,
                         }
                     })
                 })

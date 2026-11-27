@@ -89,9 +89,9 @@ export const commands = {
 	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
-	playbackReadImage: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_image", { input }, options),
+	playbackReadImage: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("playback_read_image", { input }, options),
 	playbackReadText: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
-	playbackReadThumbnail: (input: PlaybackReadThumbnailInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_thumbnail", { input }, options),
+	playbackReadThumbnail: (input: PlaybackReadThumbnailInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("playback_read_thumbnail", { input }, options),
 	playbackReleaseMedia: (input: PlaybackReleaseMediaInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackReleaseMediaResultDto>("playback_release_media", { input }, options),
 	playbackFitWindow: (input: PlaybackFitWindowInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackFitWindowResultDto>("playback_fit_window", { input }, options),
 	playbackRequestHostAction: (input: PlaybackHostActionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackHostActionResultDto>("playback_request_host_action", { input }, options),
@@ -1077,6 +1077,7 @@ export type MediaEntryRef_Deserialize = {
 	category: MediaCategory,
 	parentId?: EntryId | null,
 	sizeBytes?: number | null,
+	modifiedAt?: string | null,
 };
 
 export type MediaEntryRef_Serialize = {
@@ -1085,10 +1086,19 @@ export type MediaEntryRef_Serialize = {
 	category: MediaCategory,
 	parentId: EntryId | null,
 	sizeBytes: number | null,
+	modifiedAt?: string,
 };
 
-export type MediaHandleUrlDto = {
+export type MediaHandleUrlDto = MediaHandleUrlDto_Serialize | MediaHandleUrlDto_Deserialize;
+
+export type MediaHandleUrlDto_Deserialize = {
 	url: string,
+	byteSize?: number | null,
+};
+
+export type MediaHandleUrlDto_Serialize = {
+	url: string,
+	byteSize?: number,
 };
 
 export type MediaOpenDefaultAppInputDto = {
@@ -1340,12 +1350,24 @@ export type PlaybackPhase = "loading" | "playing" | "paused" | "buffering" | "re
 
 export type PlaybackRate = "r0_5" | "r1_0" | "r1_25" | "r1_5" | "r2_0" | "r3_0";
 
-export type PlaybackReadThumbnailInputDto = {
+export type PlaybackReadThumbnailInputDto = PlaybackReadThumbnailInputDto_Serialize | PlaybackReadThumbnailInputDto_Deserialize;
+
+export type PlaybackReadThumbnailInputDto_Deserialize = {
 	playbackId: string,
 	windowId: string,
 	generation: number,
 	entryId: string,
 	expectedSessionId: string,
+	large?: boolean | null,
+};
+
+export type PlaybackReadThumbnailInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	entryId: string,
+	expectedSessionId: string,
+	large: boolean | null,
 };
 
 export type PlaybackReleaseMediaInputDto = {

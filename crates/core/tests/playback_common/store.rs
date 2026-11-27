@@ -18,6 +18,7 @@ pub fn entry(id: &str, category: MediaCategory, parent: Option<&str>) -> MediaEn
         category,
         parent_id: parent.map(|value| EntryId(value.into())),
         size_bytes: None,
+        modified_at: None,
     }
 }
 

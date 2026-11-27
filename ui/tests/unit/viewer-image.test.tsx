@@ -378,16 +378,17 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(screen.getByRole("button", { name: "适应窗口" })).toBeEnabled();
   });
 
-  it("PERF-F08: shows thumbnail immediately while full image loads, then swaps to full image", async () => {
+  it("PERF-F08 / I1-a: shows large thumbnail in fitted box while full image loads, then 120ms cross-fade", async () => {
     let resolveFull!: (v: { blobUrl: string; width: number; height: number }) => void;
+    const readThumbnail = vi.fn<PlaybackPort["readThumbnail"]>(async ({ entryId }) => ({
+      blobUrl: `blob:preview-${entryId}`,
+      byteSize: 2048,
+    }));
     const { port, releasedUrls } = createTestPlaybackPort({
       readImage: vi.fn<PlaybackPort["readImage"]>(
         () => new Promise((resolve) => { resolveFull = resolve; }),
       ),
-      readThumbnail: vi.fn<PlaybackPort["readThumbnail"]>(async ({ entryId }) => ({
-        blobUrl: `blob:preview-${entryId}`,
-        byteSize: 2048,
-      })),
+      readThumbnail,
     });
 
     render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
@@ -396,38 +397,146 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
       expect(preview).not.toBeNull();
       expect(preview?.getAttribute("src")).toBe("blob:preview-e-2");
     });
+    expect(readThumbnail).toHaveBeenCalledWith(
+      expect.objectContaining({ entryId: "e-2", large: true }),
+    );
 
     resolveFull({ blobUrl: "blob:full-e-2", width: 2000, height: 1500 });
     await waitFor(() => expect(screen.getByText("2000 × 1500")).toBeInTheDocument());
-    expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
-    expect(document.querySelector("img.mp-viewer-image")?.getAttribute("src")).toBe("blob:full-e-2");
-    expect(releasedUrls).toContain("blob:preview-e-2");
+    expect(document.querySelector("img.mp-viewer-image--preview-fading")).not.toBeNull();
+    expect(document.querySelector("img.mp-viewer-image--entering")?.getAttribute("src")).toBe("blob:full-e-2");
+
+    await waitFor(() => {
+      expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
+      expect(releasedUrls).toContain("blob:preview-e-2");
+    });
   });
 
-  it("PERF-F08: prefetches ±1 adjacent images on idle and cancels/releases on navigation", async () => {
-    const deferredPrefetch: Record<string, (v: { blobUrl: string; width: number; height: number }) => void> = {};
-    const { port, releasedUrls } = createTestPlaybackPort({
+  it("I1-a: skips cross-fade under prefers-reduced-motion: reduce", async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      let resolveFull!: (v: { blobUrl: string; width: number; height: number }) => void;
+      const { port, releasedUrls } = createTestPlaybackPort({
+        readImage: vi.fn<PlaybackPort["readImage"]>(
+          () => new Promise((resolve) => { resolveFull = resolve; }),
+        ),
+        readThumbnail: vi.fn<PlaybackPort["readThumbnail"]>(async ({ entryId }) => ({
+          blobUrl: `blob:preview-${entryId}`,
+          byteSize: 2048,
+        })),
+      });
+
+      render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+      await waitFor(() => expect(document.querySelector("img.mp-viewer-image--preview")).not.toBeNull());
+
+      resolveFull({ blobUrl: "blob:full-e-2", width: 2000, height: 1500 });
+      await waitFor(() => expect(screen.getByText("2000 × 1500")).toBeInTheDocument());
+      expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
+      expect(document.querySelector("img.mp-viewer-image--entering")).toBeNull();
+      expect(releasedUrls).toContain("blob:preview-e-2");
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
+  it("I1-c: prefetches ±2 neighbours before ready (max 2 in flight), cancels on navigation, and hits LRU when going back", async () => {
+    const fiveItems = [
+      { entryId: "e-1", name: "图1.jpg", category: "image" as const, modifiedAt: "2026-11-01T00:00:00Z", sizeBytes: 1024 },
+      { entryId: "e-2", name: "图2.jpg", category: "image" as const, modifiedAt: "2026-11-01T00:00:00Z", sizeBytes: 1024 },
+      { entryId: "e-3", name: "图3.jpg", category: "image" as const, modifiedAt: "2026-11-01T00:00:00Z", sizeBytes: 1024 },
+      { entryId: "e-4", name: "图4.jpg", category: "image" as const, modifiedAt: "2026-11-01T00:00:00Z", sizeBytes: 1024 },
+      { entryId: "e-5", name: "图5.jpg", category: "image" as const, modifiedAt: "2026-11-01T00:00:00Z", sizeBytes: 1024 },
+    ];
+    let currentIndex = 2;
+    let generation = 1;
+    let resolveCurrent!: (v: { blobUrl: string; width: number; height: number; byteSize?: number }) => void;
+    const readImage = vi.fn<PlaybackPort["readImage"]>(
+      () => new Promise((resolve) => { resolveCurrent = resolve; }),
+    );
+    const deferredPrefetch: Record<string, ((v: { blobUrl: string; width: number; height: number; byteSize?: number }) => void)[]> = {};
+    const releasedUrls: string[] = [];
+    const port: PlaybackPort = {
+      open: vi.fn(async () => ({
+        playbackId: "pb-1",
+        windowId: "viewer",
+        generation,
+        entryId: fiveItems[currentIndex]!.entryId,
+        name: fiveItems[currentIndex]!.name,
+        state: "ready" as const,
+        film: { items: fiveItems, currentIndex },
+      })),
+      control: vi.fn(async (input) => {
+        if (input.action === "step_next" && currentIndex < fiveItems.length - 1) {
+          currentIndex += 1;
+          generation += 1;
+        } else if (input.action === "step_prev" && currentIndex > 0) {
+          currentIndex -= 1;
+          generation += 1;
+        }
+        return {
+          playbackId: "pb-1",
+          windowId: "viewer",
+          generation,
+          entryId: fiveItems[currentIndex]!.entryId,
+          name: fiveItems[currentIndex]!.name,
+          state: "ready" as const,
+          film: { items: fiveItems, currentIndex },
+        };
+      }),
+      close: vi.fn(async () => ({ closed: true as const })),
+      requestHostAction: vi.fn(async () => ({ accepted: true, route: "workspace" as const })),
+      subscribeEvents: vi.fn(() => () => {}),
+      readImage,
       prefetchImage: vi.fn<NonNullable<PlaybackPort["prefetchImage"]>>(
         ({ entryId }) =>
           new Promise((resolve) => {
-            deferredPrefetch[entryId] = resolve;
+            (deferredPrefetch[entryId] ??= []).push(resolve);
           }),
       ),
-    });
+      readThumbnail: vi.fn(async ({ entryId }) => ({ blobUrl: `blob:thumb-${entryId}`, byteSize: 512 })),
+      release: vi.fn((url) => releasedUrls.push(url)),
+    };
 
-    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
-    await waitFor(() => expect(screen.getByText("4032 × 3024")).toBeInTheDocument());
-
+    render(<ViewerPage port={port} entryId="e-3" sessionId="s-1" />);
+    // Prefetch starts before readImage resolves, capped at 2 in flight (+1: e-4, -1: e-2).
     await waitFor(() => {
-      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-1", "e-3"]);
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-2", "e-4"]);
     });
 
-    // Navigate before prefetch resolves -> in-flight prefetch results must be released on arrival.
-    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
-    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    // Resolve one in-flight prefetch -> next neighbour in ±2 (e-5) starts immediately.
+    deferredPrefetch["e-4"]?.[0]?.({ blobUrl: "blob:pref-e4", width: 800, height: 600, byteSize: 1024 });
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-2", "e-4", "e-5"]);
+    });
 
-    deferredPrefetch["e-1"]?.({ blobUrl: "blob:stale-prefetch-e1", width: 100, height: 100 });
-    await waitFor(() => expect(releasedUrls).toContain("blob:stale-prefetch-e1"));
+    // Finish current e-3 image.
+    resolveCurrent({ blobUrl: "blob:full-e3", width: 1000, height: 800, byteSize: 1024 });
+    await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
+    expect(readImage).toHaveBeenCalledTimes(1);
+
+    // Step to e-4 (already prefetched -> instant LRU hit, no new readImage call; e-2 still in flight gets cancelled).
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
+    expect(readImage).toHaveBeenCalledTimes(1);
+
+    // Stale e-2 prefetch from previous position (index 0) arrives -> released, not cached.
+    deferredPrefetch["e-2"]?.[0]?.({ blobUrl: "blob:stale-e2", width: 100, height: 100, byteSize: 1024 });
+    await waitFor(() => expect(releasedUrls).toContain("blob:stale-e2"));
+
+    // Step back to e-3 -> instant LRU hit, still only 1 readImage call!
+    fireEvent.click(screen.getByRole("button", { name: "上一张" }));
+    await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
+    expect(readImage).toHaveBeenCalledTimes(1);
   });
 
   it("computes fit scale for 1524x2048 without 16% under-scaling and omits filmstrip edge group buttons (U4)", async () => {
