@@ -28,7 +28,7 @@ test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
   expect(await wallpaper(page)).toBe(src);
 });
 
-async function shellBoxes(page: Page, compact: boolean) {
+async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   const account = page.locator(".mp-toolbar-account");
   await expect(account).toHaveText("演示账号 A");
   const textWidth = await account.evaluate((element) => {
@@ -68,13 +68,14 @@ async function shellBoxes(page: Page, compact: boolean) {
       measure(page.locator(".mp-view-toggle"), "视图切换", [156, 86, 76, 32]),
     );
   } else {
+    const titleRowOffset = subdir ? 44 : 0;
     boxes.push(
       measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [16, 16, 44, 44]),
       measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [16, 84, 216, 44]),
       measure(page.locator(".mp-content-header"), "标题区", [278, 77, 1116, 64]),
       measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]),
-      measure(page.locator(".mp-sort-trigger"), "排序", [358, 77, 174, 36]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [544, 79, 76, 32]),
+      measure(page.locator(".mp-sort-trigger"), "排序", [358 + titleRowOffset, 77, 174, 36]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [544 + titleRowOffset, 79, 76, 32]),
     );
   }
   const chipX = compact ? 76 : 278;
@@ -163,9 +164,12 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     const list = scene.endsWith("list");
     if (list) await page.getByRole("button", { name: "列表视图" }).click();
     await settle(page);
-    const boxes = await shellBoxes(page, compact);
+    const boxes = await shellBoxes(page, compact, scene === "37-subdir");
     if (!compact) {
-      boxes.push(await measure(page.locator(".mp-page-title"), "标题文本", [278, 85, 68, 20]));
+      // Subfolders place the 32px back action and its 12px gap before the
+      // title; root geometry is intentionally unchanged.
+      const titleX = scene === "37-subdir" ? 322 : 278;
+      boxes.push(await measure(page.locator(".mp-page-title"), "标题文本", [titleX, 85, 68, 20]));
     }
     boxes.push(...(list ? await listBoxes(page, compact) : await gridBoxes(page, compact)));
     await record(page, scene, boxes, ".mp-toolbar-account");
@@ -178,6 +182,7 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
       await expect(ancestor).toHaveCSS("cursor", "pointer");
 
       await page.getByRole("button", { name: "列表视图" }).focus();
+      await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       await expect(ancestor).toBeFocused();
       await expect(ancestor).toHaveCSS("outline-style", "solid");

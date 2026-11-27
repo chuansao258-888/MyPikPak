@@ -113,9 +113,25 @@ pub(super) async fn download_parallel<
     if expected_total > budget {
         return Err(DomainError::SourceUnreadable);
     }
-    let slices = split_ranges(expected_total, PARALLEL_SLICES);
+    let mut slices = split_ranges(expected_total, PARALLEL_SLICES).into_iter();
     let refresh_cell = OnceCell::new();
-    let results = join_all(slices.into_iter().map(|(offset, len)| {
+    // Probe the first range before starting any other body.  A server which
+    // ignores Range returns a whole-body 200; falling back must not race that
+    // answer against three body reads (PV-40).
+    let (first_offset, first_len) = slices.next().expect("non-zero image has a first slice");
+    let first_spec = SliceSpec {
+        offset: first_offset,
+        len: first_len,
+        expected_total,
+        budget,
+    };
+    let first = fetch_slice_with_refresh(owner, entry, &link.url, &refresh_cell, first_spec).await;
+    let first = match first {
+        Ok(bytes) => bytes,
+        Err(SliceError::RangeUnsupported) => return owner.download_single(link, budget).await,
+        Err(SliceError::Domain(err)) => return Err(err),
+    };
+    let results = join_all(slices.map(|(offset, len)| {
         let spec = SliceSpec {
             offset,
             len,
@@ -126,14 +142,17 @@ pub(super) async fn download_parallel<
     }))
     .await;
 
-    let mut fallback = false;
     let mut first_domain_err: Option<DomainError> = None;
     let mut parts = Vec::with_capacity(PARALLEL_SLICES as usize);
+    parts.push(first);
     for res in results {
         match res {
             Ok(bytes) => parts.push(bytes),
             Err(SliceError::RangeUnsupported) => {
-                fallback = true;
+                // The initial probe established Range support. A later 200 is
+                // an inconsistent source, not a safe single-read fallback:
+                // other slices may already have consumed bodies.
+                first_domain_err.get_or_insert(DomainError::TransferSourceMismatch);
             }
             Err(SliceError::Domain(err)) => {
                 if first_domain_err.is_none() {
@@ -141,17 +160,6 @@ pub(super) async fn download_parallel<
                 }
             }
         }
-    }
-    if fallback {
-        let single_link = if let Some(refreshed) = refresh_cell.get() {
-            ContentLink {
-                url: refreshed.clone(),
-                declared_size: link.declared_size,
-            }
-        } else {
-            link
-        };
-        return owner.download_single(single_link, budget).await;
     }
     if let Some(err) = first_domain_err {
         return Err(err);
@@ -162,8 +170,8 @@ pub(super) async fn download_parallel<
     for part in parts {
         assembled.extend_from_slice(&part);
     }
-    if assembled.len() as u64 > budget {
-        return Err(DomainError::SourceUnreadable);
+    if assembled.len() as u64 != expected_total {
+        return Err(DomainError::TransferSourceMismatch);
     }
     let mime = sniff_mime(&assembled)?;
     Ok(MediaBytes {

@@ -493,21 +493,18 @@ fn power_wiring_emits_false_and_exits_when_last_service_arc_drops() {
         .await
         .expect("initial power state was not recorded");
 
+        // `set_prevent_sleep` enables the policy only; it does not fabricate
+        // an active transfer.  With no queued worker the published state must
+        // remain false, which is the close-guard contract this harness owns.
         transfer.set_prevent_sleep(true);
-        tokio::time::timeout(Duration::from_secs(2), async {
-            while port.0.lock().unwrap().as_slice() != [false, true] {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("power wiring did not publish the active transition");
-        transfer.set_prevent_sleep(false);
+        tokio::task::yield_now().await;
+        assert_eq!(*port.0.lock().unwrap(), vec![false]);
         drop(transfer);
         tokio::time::timeout(Duration::from_secs(2), handle)
             .await
             .expect("wire_power task did not exit after TransferService drop")
             .unwrap();
 
-        assert_eq!(*port.0.lock().unwrap(), vec![false, true, false]);
+        assert_eq!(*port.0.lock().unwrap(), vec![false]);
     });
 }

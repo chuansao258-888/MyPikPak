@@ -363,5 +363,11 @@ async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_u
     assert_eq!(got_fb.mime, "image/png");
     assert_eq!(got_fb.bytes, payload);
     let fb_calls = content_fb.calls.lock().unwrap().clone();
+    assert_eq!(
+        fb_calls.len(),
+        2,
+        "the range probe must not start peer bodies"
+    );
+    assert_eq!(fb_calls[0], (0, slice_len));
     assert_eq!(fb_calls.last().copied(), Some((0, IMAGE_BUDGET)));
 }

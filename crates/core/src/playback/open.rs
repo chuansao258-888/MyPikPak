@@ -14,7 +14,7 @@ use mypikpak_domain::{
     },
 };
 use tokio::sync::Notify;
-use tokio::time::{Duration, Instant, timeout_at};
+use tokio::time::Duration;
 
 use super::{
     HistoryService, MediaStart, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION, film,
@@ -119,7 +119,11 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         let _window_guard = self.enter_open_gate(&window).await;
-        let deadline = Instant::now() + PLAYBACK_OPEN_TIMEOUT;
+        // VWR-B01: one timer is shared by every gated remote operation.  Core
+        // owns no clock reads; Tokio's timer is also compatible with paused
+        // time in the timeout regression test.
+        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
+        tokio::pin!(deadline);
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
         let sort_config = film::resolve_parent_sort(
             self.display_store.as_deref(),
@@ -143,12 +147,10 @@ impl PlaybackService {
         let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
             let grant = match initial_grant {
                 Some(grant) => grant,
-                None => timeout_at(
-                    deadline,
-                    self.remote.refresh(&account, &entry_id, variant_id),
-                )
-                .await
-                .map_err(|_| DomainError::PlaybackOpenTimeout)??,
+                None => tokio::select! {
+                    result = self.remote.refresh(&account, &entry_id, variant_id) => result?,
+                    _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                },
             };
             (
                 Some(MediaStart {
@@ -192,14 +194,11 @@ impl PlaybackService {
             self.rollback_open(&window, &record, replaced, true).await;
             return Err(error);
         }
-        if let Err(error) = timeout_at(
-            deadline,
-            self.start_controller(metadata.category, &key, media_start),
-        )
-        .await
-        .map_err(|_| DomainError::PlaybackOpenTimeout)
-        .and_then(|result| result)
-        {
+        let started = tokio::select! {
+            result = self.start_controller(metadata.category, &key, media_start) => result,
+            _ = &mut deadline => Err(DomainError::PlaybackOpenTimeout),
+        };
+        if let Err(error) = started {
             self.history.end_session(&key);
             let plain = self.still_owned(&record).is_ok();
             self.rollback_open(&window, &record, replaced, plain).await;

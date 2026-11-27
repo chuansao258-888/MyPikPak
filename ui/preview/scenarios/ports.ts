@@ -109,6 +109,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   let detailFailedOnce = false;
   let evictedOnce = false;
   let activeSessionId: string | null = null;
+  // Preview data is deliberately session-local. Product persistence belongs
+  // to the Rust display-mode store; preview must not mutate browser storage.
+  const displayModes = new Map<string, import("../../src/features/files").FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
   let newDirectoryFailed = false;
 
@@ -338,29 +341,13 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     },
     async displayList(input) {
       const account = accountFor(input.expectedSessionId);
-      const storageKey = `mp_preview_display_modes_${options.scenario}_${account}`;
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        if (!raw) return { entries: [] };
-        const parsed = JSON.parse(raw);
-        return { entries: Array.isArray(parsed) ? parsed : [] };
-      } catch {
-        return { entries: [] };
-      }
+      const key = `${options.scenario}:${account}`;
+      return { entries: displayModes.get(key) ?? [] };
     },
     async displaySet(input) {
       const account = accountFor(input.expectedSessionId);
-      const storageKey = `mp_preview_display_modes_${options.scenario}_${account}`;
-      let entries: import("../../src/features/files").FolderDisplayMode[] = [];
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) entries = parsed;
-        }
-      } catch {
-        entries = [];
-      }
+      const key = `${options.scenario}:${account}`;
+      const entries = displayModes.get(key) ?? [];
       const isGlobal = input.folderKey === "global";
       const prev = entries.find((e) => e.folderKey === input.folderKey);
       const merged: import("../../src/features/files").FolderDisplayMode = {
@@ -375,11 +362,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       };
       const next = entries.filter((e) => e.folderKey !== input.folderKey);
       next.push(merged);
-      try {
-        window.localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors in preview mode.
-      }
+      displayModes.set(key, next);
       return merged;
     },
   };

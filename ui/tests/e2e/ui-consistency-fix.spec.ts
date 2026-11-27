@@ -127,10 +127,10 @@ test("upload menu keeps hints inside the fixed menu without changing window scro
     };
   });
 
-  // Shared menu item geometry: 32px / 13px label / icon 16 / 0 10px / radius 6px.
+  // Shared menu item geometry: 32px / 13px label / icon 16 / 0 10px / radius 8px.
   expect(Math.round(geometry.height)).toBe(32);
   expect(geometry.fontSize).toBe("13px");
-  expect(geometry.radius).toBe("6px");
+  expect(geometry.radius).toBe("8px");
   expect(geometry.padding).toBe("0px 10px");
   expect(Math.round(geometry.iconWidth)).toBe(16);
   // Heading styled like the sort popover heading.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("R59-D: per-folder sort and view memory persists across navigation and reload", async ({ page }) => {
+test("R59-D: per-folder sort and view memory persists across navigation", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=m2&chrome=hidden&delayMs=0");
@@ -39,13 +39,4 @@ test("R59-D: per-folder sort and view memory persists across navigation and relo
   await expect(page.locator(".mp-sort-trigger")).toContainText("名称（升序）");
   await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
 
-  // Reload page and re-enter folder A: persistence across reload.
-  await page.reload();
-  await page.getByRole("button", { name: "发起授权登录" }).click();
-  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-  await expect(page.locator(".mp-sort-trigger")).toContainText("修改时间（最新优先）");
-
-  await page.getByRole("option", { name: /旅行照片/ }).dblclick();
-  await expect(page.locator(".mp-sort-trigger")).toContainText("名称（升序）");
-  await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
 });
