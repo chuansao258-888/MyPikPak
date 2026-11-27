@@ -16,7 +16,7 @@ export function ArchivePasswordDialog({ passwordOpen, unlocking, passwordInput, 
 }) {
   return (
     <Dialog open={passwordOpen} labelledBy="archive-password-title" className="mp-archive-password"
-      originElement={null} closeDisabled={unlocking} onClose={() => {
+      originElement={null} closeDisabled={unlocking} pending={unlocking} dirty={passwordInput.length > 0} onClose={() => {
         setPasswordOpen(false);
         setPasswordInput("");
         setPasswordError(null);

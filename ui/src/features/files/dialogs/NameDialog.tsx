@@ -51,7 +51,7 @@ export function NameDialog({
   const submitDisabled = busy || validationError !== null || unchanged;
 
   return (
-    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} dismissOnMask={!busy} onClose={onClose} closeDisabled={busy} originElement={originElement}>
+    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} onClose={onClose} pending={busy} dirty={draft !== initialValue} closeDisabled={busy} originElement={originElement}>
       <header className="mp-dialog-header">
         <h2 id="name-dialog-title">{isCreate ? zhCN.files.newFolderDialogTitle : zhCN.files.renameDialogTitle}</h2>
       </header>

@@ -5,8 +5,13 @@ import { isReducedMotionActive, runInterruptibleAnimation, SPRING_GLASS_EASING }
 export interface DialogProps {
   open: boolean;
   closeDisabled?: boolean;
+  /** A primary action is in flight: outside dismissal is ignored. */
+  pending?: boolean;
+  /** The form has unsaved input: outside dismissal keeps the dialog open and nudges it. */
+  dirty?: boolean;
   labelledBy?: string;
   className?: string;
+  /** @deprecated Dialogs light-dismiss by default; retained for compatibility with older callers. */
   dismissOnMask?: boolean;
   /**
    * §2.5 M-02 origin: a real element wins, explicit `null` centres without reading the
@@ -69,7 +74,9 @@ export function Dialog({
   closeDisabled = false,
   labelledBy,
   className = "",
-  dismissOnMask = false,
+  pending = false,
+  dirty = false,
+  dismissOnMask = true,
   originElement,
   onClose,
   children,
@@ -86,6 +93,11 @@ export function Dialog({
   const closedRef = useRef(false);
   const originElementRef = useRef(originElement);
   originElementRef.current = originElement;
+  const maskPointerDown = useRef(false);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   const requestClose = useCallback(() => {
     if (closeDisabledRef.current || closedRef.current) {
@@ -115,6 +127,21 @@ export function Dialog({
     outAnim.current = anim;
     anim.finished?.then(() => onCloseRef.current()).catch(() => undefined);
   }, []);
+
+  const requestMaskDismiss = useCallback(() => {
+    if (pendingRef.current) return;
+    if (dirtyRef.current) {
+      if (!isReducedMotionActive()) {
+        panelRef.current?.animate?.(
+          [{ transform: "scale(1)" }, { transform: "scale(1.015)" }, { transform: "scale(1)" }],
+          { duration: 120, easing: MASK_EASING },
+        );
+      }
+      panelRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    requestClose();
+  }, [requestClose]);
 
   useEffect(() => {
     if (!open) {
@@ -207,10 +234,14 @@ export function Dialog({
       ref={maskRef}
       className="mp-dialog-mask"
       onPointerDown={(event) => {
-        if (dismissOnMask && event.target === event.currentTarget) {
-          requestClose();
-        }
+        maskPointerDown.current = dismissOnMask && event.button === 0 && event.target === event.currentTarget;
       }}
+      onPointerUp={(event) => {
+        const dismiss = maskPointerDown.current && event.button === 0 && event.target === event.currentTarget;
+        maskPointerDown.current = false;
+        if (dismiss) requestMaskDismiss();
+      }}
+      onPointerCancel={() => { maskPointerDown.current = false; }}
     >
       <div
         ref={panelRef}

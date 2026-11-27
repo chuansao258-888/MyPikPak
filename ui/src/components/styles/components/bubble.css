@@ -35,7 +35,7 @@
 
 .mp-bubble-badge {
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-primary-fg);
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
 

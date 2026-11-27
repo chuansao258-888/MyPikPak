@@ -27,7 +27,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   const hasEmpty = candidates.some((item) => item.emptyDirectoryCount > 0);
   return (
     <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title"
-      className="mp-upload-confirm" originElement={originElement} onClose={onClose} dismissOnMask>
+      className="mp-upload-confirm" originElement={originElement} onClose={onClose} pending={busy} dirty={candidates.length > 0}>
       <header className="mp-dialog-header">
         <h2 id="upload-confirm-title">{labels.confirmTitle}</h2>
         <button type="button" className="mp-detail-close" aria-label={labels.close}

@@ -38,7 +38,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--color-primary-bg);
-  color: #ffffff;
+  color: var(--color-primary-fg);
   font-weight: 500;
   box-shadow: none;
 }

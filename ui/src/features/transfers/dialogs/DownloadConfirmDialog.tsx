@@ -32,6 +32,8 @@ export function DownloadConfirmDialog({
 }: DownloadConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const outsidePointerDown = useRef(false);
   const mounted = useRef(true);
   const requestId = useRef<string | null>(null);
   const [destination, setDestination] = useState<DestinationDescriptor | null>(null);
@@ -150,8 +152,20 @@ export function DownloadConfirmDialog({
       aria-labelledby="download-confirm-title"
       onCancel={(event) => { event.preventDefault(); close(); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
-      onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div className="mp-download-content">
+      onPointerDown={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+      }}
+      onPointerUp={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        const outside = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+        if (outsidePointerDown.current && outside) close();
+        outsidePointerDown.current = false;
+      }}
+      onPointerCancel={() => { outsidePointerDown.current = false; }}>
+      <div ref={content} className="mp-download-content">
         <header className="mp-download-header">
           <h2 id="download-confirm-title">{labels.title}</h2>
           <button ref={closeButton} type="button" aria-label={labels.close} className="mp-detail-close"

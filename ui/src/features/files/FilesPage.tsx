@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FilterChips } from "../../components/FilterChips";
 import { DriveDetails } from "./DriveDetails";
-import { DriveMenu } from "./DriveMenu";
+import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
 import { NameDialog } from "./dialogs/NameDialog";
 import { TarPackDialog } from "./dialogs/TarPackDialog";
@@ -267,7 +267,7 @@ export function FilesPage({
               const { entry, anchor } = openContext; nav.setContext(null);
               if (entry.kind === "folder") nav.focusAfterNavigation.current = true; else anchor.focus({ preventScroll: true });
               nav.handleOpenEntry(entry);
-            }}>打开</button>
+            }}><Icon name="folder-open" size={16} />打开</button>
           ) : null}
           {drivePort.getEntry && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
@@ -286,6 +286,7 @@ export function FilesPage({
               <Icon name="star" size={16} />{allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
             </button>
           ) : null}
+          {(drivePort.renameEntry && state.selectedIds.length === 1) || (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || onDownload || moveToTrash ? <DriveMenuSeparator /> : null}
           {drivePort.renameEntry && state.selectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
               nav.setContext(null); nameDlg.openNameDialog("rename", selectedEntries[0], openContext.anchor);
@@ -301,17 +302,18 @@ export function FilesPage({
               <Icon name="copy" size={16} />{zhCN.files.copyTo}
             </button>
           ) : null}
-          {moveToTrash ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openTrashConfirm(); }}>
-              <Icon name="trash" size={16} />{zhCN.files.moveToTrash}
-            </button>
-          ) : null}
           {onDownload ? (
             <button type="button" role="menuitem" onClick={() => {
               const entry = state.items.find((item) => item.id === openContext.entry.id);
               openContext.anchor.focus({ preventScroll: true }); nav.setContext(null);
               if (entry) onDownload([entry]);
-            }}>{zhCN.files.download}</button>
+            }}><Icon name="download" size={16} />{zhCN.files.download}</button>
+          ) : null}
+          {moveToTrash ? <DriveMenuSeparator /> : null}
+          {moveToTrash ? (
+            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirm(); }}>
+              <Icon name="trash" size={16} />{zhCN.files.moveToTrash}
+            </button>
           ) : null}
         </DriveMenu>
       ) : null}

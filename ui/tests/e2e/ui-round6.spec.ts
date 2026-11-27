@@ -125,12 +125,22 @@ test("sort menu leaves content unblurred and uses no fullscreen backdrop", async
 
 test("LIST context menu opened over a selection bar remains the topmost hit target", async ({ page }) => {
   await signIn(page, "m7a");
-  await selectFirstFile(page);
+  const bar = await selectFirstFile(page);
   await page.getByRole("button", { name: "列表视图" }).click();
   const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
   await list.evaluate((node) => node.scrollTop = node.scrollHeight);
-  const last = page.getByRole("option").last();
-  await last.click({ button: "right", position: { x: 16, y: 18 } });
+  const selection = await bar.boundingBox();
+  expect(selection).not.toBeNull();
+  // Choose a visible row whose right-click position leaves the menu's final item over the bar.
+  const options = page.getByRole("option");
+  const targetY = selection!.y - 258;
+  const targetIndex = await options.evaluateAll((nodes, y) => nodes.reduce((closest, node, index) => {
+    const rect = node.getBoundingClientRect();
+    return Math.abs(rect.top + rect.height / 2 - y) < closest.distance
+      ? { index, distance: Math.abs(rect.top + rect.height / 2 - y) } : closest;
+  }, { index: 0, distance: Infinity }).index, targetY);
+  const row = options.nth(targetIndex);
+  await row.click({ button: "right", position: { x: 16, y: (await row.boundingBox())!.height / 2 } });
   const menu = page.locator(".mp-context-menu");
   await expect(menu).toBeVisible();
   const result = await menu.evaluate((node) => {

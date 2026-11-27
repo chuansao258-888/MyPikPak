@@ -105,7 +105,7 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
   return <Dialog open labelledBy="mp-share-create-title" originElement={originElement} onClose={() => {
     if (created || (reconciled && receipt.current)) onChanged();
     onClose();
-  }} closeDisabled={pending}
+  }} closeDisabled={pending} pending={pending} dirty={!created && (draft.option !== permanentDraft.option || draft.day !== permanentDraft.day || password)}
     className={`mp-share-dialog ${created ? resultClass : "mp-share-create"}`}>
     <header className="mp-dialog-header"><h2 id="mp-share-create-title">{title}</h2></header>
     <div className="mp-dialog-body mp-share-body">

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { formatByteSize } from "../domain/format";
 
 export interface BatchConfirmItem {
   id: string;
@@ -24,15 +25,6 @@ export interface BatchConfirmDialogProps {
   originElement?: HTMLElement | null;
   onClose: () => void;
   onConfirm: (remaining: readonly BatchConfirmItem[]) => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  return `${(mb / 1024).toFixed(2)} GB`;
 }
 
 /**
@@ -73,7 +65,7 @@ export function BatchConfirmDialog({
     }
     const parts = [countText(remaining.length)];
     if (knownTotal > 0) {
-      parts.push(formatBytes(knownTotal));
+      parts.push(formatByteSize(knownTotal, "file", ""));
     }
     if (unknown > 0) {
       parts.push(sizeUnknownText(unknown));
@@ -99,7 +91,7 @@ export function BatchConfirmDialog({
           <div key={item.id} role="listitem" className="mp-batch-item">
             <span className="mp-batch-item-name" title={item.name}>{item.name}</span>
             <span className="mp-batch-item-size">
-              {item.sizeBytes === null ? "—" : formatBytes(item.sizeBytes)}
+              {item.sizeBytes === null ? "—" : formatByteSize(item.sizeBytes, "file", "")}
             </span>
             <button
               type="button"

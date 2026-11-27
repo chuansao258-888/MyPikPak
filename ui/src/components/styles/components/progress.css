@@ -13,7 +13,7 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: #0066cc;
+  background: var(--color-primary-bg);
   transform-origin: left;
   transition: transform 400ms ease;
 }

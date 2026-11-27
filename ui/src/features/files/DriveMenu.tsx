@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isReducedMotionActive, runInterruptibleAnimation } from "../../components/motion";
 
@@ -10,6 +10,20 @@ interface DriveMenuProps {
   transformOrigin?: string;
   onClose: (restoreFocus: boolean) => void;
   children: ReactNode;
+}
+
+/** Shared visual grouping marker for contextual file actions. */
+export function DriveMenuSeparator() {
+  return <div className="mp-menu-separator" role="separator" />;
+}
+
+/** Keep conditional action groups from leaving visual separators at menu edges. */
+function visibleMenuChildren(children: ReactNode) {
+  const items = Children.toArray(children).filter((child): child is ReactElement => isValidElement(child));
+  return items.filter((child, index) => {
+    if (child.type !== DriveMenuSeparator) return true;
+    return index > 0 && index < items.length - 1 && items[index - 1]?.type !== DriveMenuSeparator;
+  });
 }
 
 export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", onClose, children }: DriveMenuProps) {
@@ -74,7 +88,7 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
           buttons[target]?.focus({ preventScroll: true });
         }
       }}>
-      {children}
+      {visibleMenuChildren(children)}
     </div>
   </>, document.body);
 }

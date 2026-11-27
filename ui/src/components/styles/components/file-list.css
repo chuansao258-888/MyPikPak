@@ -68,7 +68,7 @@
   border-radius: 10px;
   display: grid;
   place-items: center;
-  color: #ffffff;
+  color: var(--color-primary-fg);
 }
 
 .mp-type-check-badge {
@@ -79,8 +79,8 @@
   height: 14px;
   border-radius: 50%;
   background: var(--color-accent);
-  border: 1.5px solid #ffffff;
-  color: #ffffff;
+  border: 1.5px solid var(--color-primary-fg);
+  color: var(--color-primary-fg);
   display: grid;
   place-items: center;
 }

@@ -93,7 +93,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
     } catch (failure) { setError(shareError(failure, sessionId, onSessionChanged)); }
   };
   const active = detail?.record.status === "active";
-  return <Dialog open className="mp-share-dialog mp-share-details" labelledBy="mp-share-details-title" originElement={originElement} closeDisabled={pending} onClose={onClose}>
+  return <Dialog open className="mp-share-dialog mp-share-details" labelledBy="mp-share-details-title" originElement={originElement} closeDisabled={pending} pending={pending} dirty={draft.option !== "current" || draft.day !== null} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="mp-share-details-title">分享详情</h2></header>
     <div className="mp-dialog-body mp-share-body">
       {!detail && !error ? <p role="status">正在读取分享详情…</p> : null}

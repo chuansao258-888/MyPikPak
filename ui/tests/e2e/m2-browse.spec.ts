@@ -182,7 +182,8 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await file.click({ button: "right", position: { x: 16, y: 18 } });
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   const menu = await page.locator(".mp-context-menu").boundingBox();
-  expect(Math.abs(menu!.height - 80.4)).toBeLessThanOrEqual(2);
+  // The two visible action groups are separated (download vs. destructive trash).
+  expect(Math.abs(menu!.height - 91.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await file.click();
   await selectionBox(page);

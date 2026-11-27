@@ -135,7 +135,9 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(true);
         }
         if (relFrom.startsWith("src/components/")) {
-          expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(false);
+          // CA-4: components may consume the side-effect-free byte formatter only.
+          const allowedDomainImport = relTarget === "src/domain/format.ts";
+          expect(relTarget.startsWith("src/domain/") && !allowedDomainImport, `${relFrom} -> ${relTarget}`).toBe(false);
         }
 
         // Rule 1: ui/src/** must not escape ui/ or import preview/** or tests/**
@@ -149,7 +151,8 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           expect(relTarget.startsWith("src/features/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/ipc/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/locales/"), `${relFrom} -> ${relTarget}`).toBe(false);
-          expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(false);
+          const allowedDomainImport = relTarget === "src/domain/format.ts";
+          expect(relTarget.startsWith("src/domain/") && !allowedDomainImport, `${relFrom} -> ${relTarget}`).toBe(false);
         }
 
         // Rule 3: ui/src/features/<A>/** must not import features/<B>/**, app/**, ipc/**
@@ -180,6 +183,15 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
       return target !== null && isPrivateFeatureImport(toPosixRel(app), toPosixRel(target));
     });
     expect(violations).toEqual(["../features/login/types"]);
+  });
+
+  it("keeps CA-4's formatter exception narrow", () => {
+    const component = path.join(SRC_ROOT, "components", "BatchConfirmDialog.tsx");
+    const formatTarget = resolveImportTarget(component, "../domain/format");
+    const otherDomainTarget = resolveImportTarget(component, "../domain/id");
+    expect(formatTarget && toPosixRel(formatTarget)).toBe("src/domain/format.ts");
+    expect(otherDomainTarget && toPosixRel(otherDomainTarget)).toBe("src/domain/id.ts");
+    expect(otherDomainTarget && toPosixRel(otherDomainTarget) === "src/domain/format.ts").toBe(false);
   });
 
   it("normalizes framework and Rust ACL errors while dropping raw failures", () => {

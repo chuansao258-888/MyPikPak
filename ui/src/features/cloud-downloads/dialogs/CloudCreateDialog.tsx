@@ -297,7 +297,7 @@ export function CloudCreateDialog({
 
   return (
     <>
-      <Dialog open closeDisabled={busy} labelledBy="cloud-create-title" className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
+      <Dialog open closeDisabled={busy} pending={busy} dirty={text.length > 0 || grants.length > 0} labelledBy="cloud-create-title" className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
         <header className="mp-dialog-header">
           <h2 id="cloud-create-title">{labels.createDialogTitle}</h2>
           <button type="button" className="mp-detail-close" aria-label={labels.close} disabled={busy}

@@ -1,15 +1,10 @@
 import { zhCN } from "../../../locales/zh-CN";
+import { formatByteSize } from "../../../domain/format";
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 export function formatBytes(bytes: number | null): string {
-  if (bytes === null) return zhCN.unknownMeta;
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  return `${(mb / 1024).toFixed(2)} GB`;
+  return formatByteSize(bytes, "file", zhCN.unknownMeta);
 }
 
 export function formatCompletedAt(iso: string | null, now: Date): string {

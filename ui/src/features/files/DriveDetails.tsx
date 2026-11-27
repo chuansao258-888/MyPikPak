@@ -16,12 +16,18 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const outsidePointerDown = useRef(false);
   useEffect(() => {
     const node = dialog.current;
+    const restoreTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (node?.showModal) node.showModal();
     else node?.setAttribute("open", "");
     closeButton.current?.focus();
-    return () => node?.close?.();
+    return () => {
+      node?.close?.();
+      if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
+    };
   }, []);
   const data = result && "data" in result ? result.data : null;
   return createPortal(
@@ -29,8 +35,20 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
       aria-labelledby="drive-detail-title"
       onCancel={(event) => { event.preventDefault(); close(); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
-      onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div className="mp-detail-content">
+      onPointerDown={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+      }}
+      onPointerUp={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        const outside = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+        if (outsidePointerDown.current && outside) close();
+        outsidePointerDown.current = false;
+      }}
+      onPointerCancel={() => { outsidePointerDown.current = false; }}>
+      <div ref={content} className="mp-detail-content">
         <header>
           <h2 id="drive-detail-title">{zhCN.files.details}</h2>
           <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={close}>×</button>
