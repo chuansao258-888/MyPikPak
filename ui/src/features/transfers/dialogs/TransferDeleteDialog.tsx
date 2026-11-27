@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Checkbox, Dialog, Icon, InlineNotice } from "../../../components";
-import { closeNativeDialogAnimated } from "../../../components/motion";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "../state/reducer";
 import type { TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
@@ -50,16 +50,13 @@ export function TransferDeleteDialog({
     mounted.current = true;
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (node?.showModal) node.showModal();
-    else node?.setAttribute("open", "");
-    closeButton.current?.focus();
+    openNativeDialogAnimated(node, closeButton.current);
     return () => {
       mounted.current = false;
       node?.close?.();
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);
-
   const fail = (raw: unknown) => {
     if (!mounted.current) return;
     setBusy(false);

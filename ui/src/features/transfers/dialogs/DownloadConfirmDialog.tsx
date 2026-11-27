@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, InlineNotice } from "../../../components";
-import { closeNativeDialogAnimated } from "../../../components/motion";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import type { DriveEntry } from "../../../domain/drive";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
@@ -52,9 +52,7 @@ export function DownloadConfirmDialog({
     let disposed = false;
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (node?.showModal) node.showModal();
-    else node?.setAttribute("open", "");
-    closeButton.current?.focus();
+    openNativeDialogAnimated(node, closeButton.current);
     void transferPort.prepareDestination({ expectedSessionId: sessionId }).then(
       (result) => {
         if (disposed) return;
@@ -79,6 +77,9 @@ export function DownloadConfirmDialog({
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);
+  useEffect(() => {
+    if (openNativeDialogAnimated(dialog.current, closeButton.current)) closing.current = false;
+  }, [entries]);
 
   const handleChangeDestination = () => {
     if (picking || busy) return;

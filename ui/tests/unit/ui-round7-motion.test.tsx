@@ -4,7 +4,7 @@ import { BatchResultNotice } from "../../src/components/BatchResultNotice";
 import { DatePickerPopover } from "../../src/components/DatePickerPopover";
 import { FilterChips } from "../../src/components/FilterChips";
 import { Select } from "../../src/components/Select";
-import { closeNativeDialogAnimated } from "../../src/components/motion";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../src/components/motion";
 
 type FakeAnimation = Animation & { onfinish: (() => void) | null };
 const originalAnimate = HTMLElement.prototype.animate;
@@ -57,6 +57,36 @@ it("UI-R55 native dialog close leaves the modal layer and restores focus before 
   await Promise.resolve();
   expect(onFinish).toHaveBeenCalledOnce();
   expect(dialog).not.toHaveAttribute("open");
+});
+
+it("UI-R51 reopening a native dialog cancels its exit without allowing a late finish to close it", async () => {
+  vi.useFakeTimers();
+  let resolveExit!: (animation: Animation) => void;
+  const exit = new Promise<Animation>((resolve) => { resolveExit = resolve; });
+  const dialog = document.createElement("dialog");
+  const trigger = document.createElement("button");
+  const closeButton = document.createElement("button");
+  dialog.append(closeButton);
+  document.body.append(trigger, dialog);
+  const close = vi.fn(() => { dialog.removeAttribute("open"); });
+  const showModal = vi.fn(() => { dialog.setAttribute("open", ""); });
+  const animate = vi.fn(() => ({ cancel: vi.fn(), commitStyles: vi.fn(), finished: exit } as unknown as Animation));
+  Object.assign(dialog, { close, showModal, animate });
+  const onFinish = vi.fn();
+
+  closeNativeDialogAnimated(dialog, trigger, onFinish);
+  expect(dialog.inert).toBe(true);
+
+  expect(openNativeDialogAnimated(dialog, closeButton)).toBe(true);
+  expect(dialog.inert).toBe(false);
+  expect(dialog.style.pointerEvents).toBe("");
+  expect(document.activeElement).toBe(closeButton);
+
+  resolveExit({} as Animation);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(onFinish).not.toHaveBeenCalled();
+  expect(dialog).toHaveAttribute("open");
+  vi.useRealTimers();
 });
 
 it("UI-R55 Select animates its first portal open after its rect is available", () => {

@@ -45,6 +45,55 @@ export const INDICATOR_DURATION_MS = 300;
 export const SPRING_BOUNCY_EASING = createSpringEasing(158, 20);
 export const SPRING_SNAPPY_EASING = createSpringEasing(420, 38);
 
+type NativeDialogExit = {
+  animation: Animation | undefined;
+  generation: number;
+};
+
+const nativeDialogExits = new WeakMap<HTMLDialogElement, NativeDialogExit>();
+
+function showNativeDialogModal(dialog: HTMLDialogElement): void {
+  if (dialog.open) {
+    dialog.close();
+  }
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+}
+
+/**
+ * Opens a native dialog, interrupting its pending visual exit if it is reopened
+ * before the exit completes. Returns true when it opened or resumed the dialog.
+ */
+export function openNativeDialogAnimated(
+  dialog: HTMLDialogElement | null,
+  focusTarget: HTMLElement | null,
+): boolean {
+  if (!dialog) return false;
+
+  const exiting = nativeDialogExits.get(dialog);
+  if (exiting) {
+    // Preserve the in-flight exit frame so the modal resumes from its current visual state.
+    try {
+      exiting.animation?.commitStyles?.();
+    } catch {
+      // commitStyles is optional in test and older browser environments.
+    }
+    exiting.generation += 1;
+    exiting.animation?.cancel();
+    nativeDialogExits.delete(dialog);
+    dialog.inert = false;
+    dialog.style.pointerEvents = "";
+    showNativeDialogModal(dialog);
+    focusTarget?.focus({ preventScroll: true });
+    return true;
+  }
+
+  if (dialog.open) return false;
+  showNativeDialogModal(dialog);
+  focusTarget?.focus({ preventScroll: true });
+  return true;
+}
+
 /**
  * Leaves the native modal top layer before playing its visual exit so that a
  * closing dialog cannot retain focus or consume input intended for the page.
@@ -59,6 +108,9 @@ export function closeNativeDialogAnimated(
     return;
   }
 
+  const exiting = nativeDialogExits.get(dialog);
+  if (exiting) return;
+
   const close = () => {
     if (typeof dialog.close === "function") dialog.close();
     else dialog.removeAttribute("open");
@@ -70,12 +122,18 @@ export function closeNativeDialogAnimated(
   else dialog.setAttribute("open", "");
   if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
 
+  const state: NativeDialogExit = { animation: undefined, generation: 0 };
+  nativeDialogExits.set(dialog, state);
+  const generation = state.generation;
   const reduced = isReducedMotionActive();
   const exit = dialog.animate?.(
     reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.98)" }],
     { duration: reduced ? 120 : 160, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
   );
+  state.animation = exit;
   const finish = () => {
+    if (nativeDialogExits.get(dialog) !== state || state.generation !== generation) return;
+    nativeDialogExits.delete(dialog);
     close();
     dialog.inert = false;
     dialog.style.pointerEvents = "";

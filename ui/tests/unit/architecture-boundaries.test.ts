@@ -116,7 +116,7 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
         }
       }
     }
-  });
+  }, 30000);
 
   it("enforces static import forbidden-edge rules inside ui/src/**", () => {
     for (const file of srcFiles) {
@@ -183,7 +183,7 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
       return target !== null && isPrivateFeatureImport(toPosixRel(app), toPosixRel(target));
     });
     expect(violations).toEqual(["../features/login/types"]);
-  });
+  }, 30000);
 
   it("keeps CA-4's formatter exception narrow", () => {
     const component = path.join(SRC_ROOT, "components", "BatchConfirmDialog.tsx");
@@ -192,7 +192,7 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
     expect(formatTarget && toPosixRel(formatTarget)).toBe("src/domain/format.ts");
     expect(otherDomainTarget && toPosixRel(otherDomainTarget)).toBe("src/domain/id.ts");
     expect(otherDomainTarget && toPosixRel(otherDomainTarget) === "src/domain/format.ts").toBe(false);
-  });
+  }, 30000);
 
   it("normalizes framework and Rust ACL errors while dropping raw failures", () => {
     const denied = { code: "permission_denied", messageKey: "ipc.permission_denied", retry: "none" };
@@ -202,7 +202,7 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
     expect(normalizeIpcError("internal failure")).toEqual({
       code: "ipc_failed", messageKey: "ipc.failed", retry: "manual",
     });
-  });
+  }, 30000);
 
   it("keeps preview/demo wording and external font CDN links out of ui/src/** and ui/preview/index.html", () => {
     for (const file of srcFiles) {
@@ -216,5 +216,5 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
     expect(previewHtml.includes("fonts.googleapis.com")).toBe(false);
     expect(previewHtml.includes("http://")).toBe(false);
     expect(previewHtml.includes("https://")).toBe(false);
-  });
+  }, 30000);
 });

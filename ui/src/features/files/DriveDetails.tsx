@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button, InlineNotice, type BreadcrumbItem } from "../../components";
-import { closeNativeDialogAnimated } from "../../components/motion";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../components/motion";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatEntryModified, formatEntrySize } from "./format";
 import type { DriveEntryDetail, DrivePortError } from "./state/types";
@@ -24,9 +24,7 @@ export function DriveDetails({ result, now, close, retry, navigate }: {
   useEffect(() => {
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (node?.showModal) node.showModal();
-    else node?.setAttribute("open", "");
-    closeButton.current?.focus();
+    openNativeDialogAnimated(node, closeButton.current);
     return () => {
       node?.close?.();
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });

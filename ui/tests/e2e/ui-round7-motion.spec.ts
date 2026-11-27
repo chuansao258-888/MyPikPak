@@ -83,3 +83,19 @@ test("UI-R55 native DriveDetails close does not swallow an immediate search subm
   await expect(page.getByRole("heading", { name: "“灯塔” 的搜索结果" })).toBeVisible();
   await expect(dialog).toBeHidden();
 });
+
+test("UI-R51 DownloadConfirm reopens during its exit and keeps destination change actionable", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openFiles(page);
+  await page.getByRole("option", { name: /海边日记.mp4/ }).click();
+  const trigger = page.getByRole("button", { name: "下载到 PC" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "下载到 PC" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.waitForTimeout(50);
+  await trigger.click();
+  await dialog.getByRole("button", { name: "更改" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("桌面");
+});
