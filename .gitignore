@@ -50,6 +50,9 @@ desktop.ini
 /.zcode/
 /.agent-workflow/
 /.codex/
+/.qwen/
+/.qoder/
+/.gemini/
 /GEMINI.md
 /CONTEXT.md
 
