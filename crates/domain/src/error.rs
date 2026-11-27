@@ -63,4 +63,5 @@ pub enum DomainError {
     NoDefaultApp,
     SubtitleUnavailable,
     PreviewUnsupported,
+    PlaybackOpenTimeout,
 }

@@ -606,6 +606,7 @@ impl AppState {
             viewer_windows,
             mpv_controller,
             viewer_window_seq: Default::default(),
+            workspace_open_seq: Default::default(),
             post_logout: None,
         })
     }

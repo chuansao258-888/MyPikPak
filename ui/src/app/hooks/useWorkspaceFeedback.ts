@@ -62,6 +62,13 @@ export function useWorkspaceFeedback({
   const [hostActionRequest, setHostActionRequest] = useState<HostActionRequest | null>(null);
   const [historyReloadToken, setHistoryReloadToken] = useState(0);
   const tokenRef = useRef(0);
+  const openRequestTokenRef = useRef(0);
+  const pendingOpenRef = useRef<{
+    entryId: string;
+    sessionId: string;
+    token: number;
+    promise: Promise<void>;
+  } | null>(null);
   const drivePortRef = useRef(drivePort);
   drivePortRef.current = drivePort;
   const onShareRef = useRef(onShare);
@@ -78,6 +85,8 @@ export function useWorkspaceFeedback({
   useEffect(() => {
     setHostActionRequest(null);
     setHistoryReloadToken(0);
+    openRequestTokenRef.current += 1;
+    pendingOpenRef.current = null;
     if (!sessionId || !workspacePlayback) return;
 
     const reqSessionId = sessionId;
@@ -175,35 +184,56 @@ export function useWorkspaceFeedback({
   }, [sessionId, workspacePlayback, activeSessionIdRef]);
 
   const openMediaEntry = useCallback(
-    async (entryId: string, fromHistory = false) => {
-      if (!workspacePlayback || !sessionId) return;
+    (entryId: string, fromHistory = false): Promise<void> => {
+      if (!workspacePlayback || !sessionId) return Promise.resolve();
       const reqSessionId = sessionId;
-      try {
-        await workspacePlayback.openMedia({ entryId, expectedSessionId: reqSessionId });
-      } catch (err) {
-        if (activeSessionIdRef.current !== reqSessionId) return;
-        const code = (err as { code?: string })?.code;
-        if (code === "session_changed") {
-          onSessionChangedRef.current(err as DrivePortError, reqSessionId);
-          return;
-        }
-        if (code === "media_unavailable") {
-          publishRef.current(zhCN.viewer.mediaUnavailableNotice, "alert");
-          if (fromHistory) {
-            setHistoryReloadToken((n) => n + 1);
-          }
-          return;
-        }
-        if (code === "window_failed") {
-          publishRef.current(zhCN.viewer.windowFailedNotice, "alert");
-          return;
-        }
-        if (code === "too_many_viewers") {
-          publishRef.current(zhCN.viewer.tooManyViewersNotice, "alert");
-          return;
-        }
-        publishRef.current(zhCN.viewer.openMediaFailedNotice, "alert");
+      const pending = pendingOpenRef.current;
+      if (pending?.entryId === entryId && pending.sessionId === reqSessionId) {
+        return pending.promise;
       }
+      const requestToken = ++openRequestTokenRef.current;
+      const promise = Promise.resolve().then(async () => {
+        // Coalesce clicks dispatched in one UI turn; the desktop fence covers
+        // an older request that already started before a newer click arrived.
+        if (openRequestTokenRef.current !== requestToken) return;
+        try {
+          await workspacePlayback.openMedia({ entryId, expectedSessionId: reqSessionId });
+        } catch (err) {
+          if (openRequestTokenRef.current !== requestToken) return;
+          if (activeSessionIdRef.current !== reqSessionId) return;
+          const code = (err as { code?: string })?.code;
+          if (code === "session_changed") {
+            onSessionChangedRef.current(err as DrivePortError, reqSessionId);
+            return;
+          }
+          if (code === "media_unavailable") {
+            publishRef.current(zhCN.viewer.mediaUnavailableNotice, "alert");
+            if (fromHistory) {
+              setHistoryReloadToken((n) => n + 1);
+            }
+            return;
+          }
+          if (code === "window_failed") {
+            publishRef.current(zhCN.viewer.windowFailedNotice, "alert");
+            return;
+          }
+          if (code === "too_many_viewers") {
+            publishRef.current(zhCN.viewer.tooManyViewersNotice, "alert");
+            return;
+          }
+          if (code === "playback_open_timeout") {
+            publishRef.current(zhCN.viewer.openTimeoutNotice, "alert");
+            return;
+          }
+          publishRef.current(zhCN.viewer.openMediaFailedNotice, "alert");
+        }
+      }).finally(() => {
+        if (pendingOpenRef.current?.token === requestToken) {
+          pendingOpenRef.current = null;
+        }
+      });
+      pendingOpenRef.current = { entryId, sessionId: reqSessionId, token: requestToken, promise };
+      return promise;
     },
     [workspacePlayback, sessionId, activeSessionIdRef],
   );

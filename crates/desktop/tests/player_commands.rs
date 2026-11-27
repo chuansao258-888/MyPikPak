@@ -472,3 +472,21 @@ fn viewer_window_builder_disables_decorations() {
         "viewer window must be frameless (decorations(false))"
     );
 }
+
+#[test]
+fn destroyed_warm_viewer_window_is_not_reused() {
+    use mypikpak_desktop::windows::viewer::{TauriViewerWindows, ViewerKind, ViewerWindows};
+
+    let app = mock_builder().build(tauri::generate_context!()).unwrap();
+    let windows = TauriViewerWindows::new(app.handle().clone());
+    windows.create("viewer-1", "Warm", false).unwrap();
+    windows.hide_or_close("viewer-1");
+    app.get_webview_window("viewer-1")
+        .unwrap()
+        .destroy()
+        .unwrap();
+
+    assert_eq!(windows.take_warm(ViewerKind::Media), None);
+    windows.create("viewer-2", "Fresh", false).unwrap();
+    assert!(windows.exists("viewer-2"));
+}

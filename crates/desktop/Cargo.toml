@@ -57,6 +57,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Time",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
     "Win32_Security_Cryptography",
 ] }
 

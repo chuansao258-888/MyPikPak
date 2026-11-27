@@ -75,6 +75,8 @@ pub struct AppState {
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
     pub mpv_controller: Option<Arc<crate::platform::mpv::MpvController>>,
     pub viewer_window_seq: AtomicU64,
+    /// Monotonic workspace intent fence for VWR-B02 media opens.
+    pub workspace_open_seq: AtomicU64,
     /// Server-side session revoke, wired only on the real-PikPak path
     /// (core's logout owns the local clear; AUTH-05 belongs to the provider).
     pub(super) post_logout: Option<PostLogoutHook>,

@@ -154,6 +154,23 @@ impl<R: Runtime> TauriViewerWindows<R> {
             warm: Mutex::default(),
         }
     }
+
+    fn is_alive(&self, label: &str) -> bool {
+        let Some(window) = self.app.get_webview_window(label) else {
+            return false;
+        };
+        #[cfg(windows)]
+        {
+            window.hwnd().ok().is_some_and(|handle| unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(handle.0) != 0
+            })
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = window;
+            true
+        }
+    }
 }
 
 impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
@@ -195,7 +212,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             let mut warm = self.warm.lock().unwrap();
             warm.slot_mut(kind).take()
         }?;
-        if self.exists(&candidate) {
+        if self.is_alive(&candidate) {
             Some(candidate)
         } else {
             self.warm.lock().unwrap().active_kinds.remove(&candidate);

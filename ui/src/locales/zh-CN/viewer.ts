@@ -61,6 +61,7 @@ export const viewer = {
   mediaUnavailableNotice: "媒体不可用或已被删除",
   windowFailedNotice: "无法创建查看器窗口",
   tooManyViewersNotice: "已达到同时打开的查看器窗口上限",
+  openTimeoutNotice: "打开超时，请重试",
   openMediaFailedNotice: "无法打开媒体预览",
   hostEntryMissingNotice: "找不到该文件或已被删除",
   hostActionResultOk: "操作已完成",

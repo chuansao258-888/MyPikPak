@@ -14,6 +14,7 @@ use mypikpak_domain::{
     },
 };
 use tokio::sync::Notify;
+use tokio::time::{Duration, Instant, timeout_at};
 
 use super::{
     HistoryService, MediaStart, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION, film,
@@ -21,6 +22,9 @@ use super::{
     service::uses_controller,
     session::{SessionCore, SessionOwner, SessionRecord, WindowSlot},
 };
+
+/// VWR-B01: every await while an open gate is held shares this deadline.
+pub const PLAYBACK_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// M8-R56: pick the first selectable variant in Original -> 720p -> 480p order.
 /// Video/audio with no selectable variant returns `media_unavailable` (`DriveNotFound`).
@@ -115,6 +119,7 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         let _window_guard = self.enter_open_gate(&window).await;
+        let deadline = Instant::now() + PLAYBACK_OPEN_TIMEOUT;
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
         let sort_config = film::resolve_parent_sort(
             self.display_store.as_deref(),
@@ -138,7 +143,12 @@ impl PlaybackService {
         let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
             let grant = match initial_grant {
                 Some(grant) => grant,
-                None => self.remote.refresh(&account, &entry_id, variant_id).await?,
+                None => timeout_at(
+                    deadline,
+                    self.remote.refresh(&account, &entry_id, variant_id),
+                )
+                .await
+                .map_err(|_| DomainError::PlaybackOpenTimeout)??,
             };
             (
                 Some(MediaStart {
@@ -182,9 +192,13 @@ impl PlaybackService {
             self.rollback_open(&window, &record, replaced, true).await;
             return Err(error);
         }
-        if let Err(error) = self
-            .start_controller(metadata.category, &key, media_start)
-            .await
+        if let Err(error) = timeout_at(
+            deadline,
+            self.start_controller(metadata.category, &key, media_start),
+        )
+        .await
+        .map_err(|_| DomainError::PlaybackOpenTimeout)
+        .and_then(|result| result)
         {
             self.history.end_session(&key);
             let plain = self.still_owned(&record).is_ok();
