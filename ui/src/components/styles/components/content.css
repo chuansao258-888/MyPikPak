@@ -106,8 +106,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .mp-content-title-group {
@@ -115,6 +114,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .mp-page-title {
@@ -167,10 +167,21 @@
 }
 
 .mp-selection-header {
+  position: fixed;
+  top: calc(var(--topbar-height) + 16px);
+  right: calc(var(--shell-right, 46px) + 16px);
+  z-index: var(--z-selection-bar);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-notice-base-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  border: var(--surface-border-width) solid var(--surface-border-color);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow);
   font-size: 14px;
   font-weight: 500;
   color: var(--color-ink-primary);

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { FileCard, type CollectionEntry } from "../../src/components/FileCard";
 import { FileRow } from "../../src/components/FileRow";
 import { FileList } from "../../src/components/FileList";
+import { parseDriveListOutput } from "../../src/features/files/state/reducer";
+import { toCollectionEntry } from "../../src/features/files/format";
 
 const labels = {
   collectionAriaLabel: "文件列表",
@@ -125,5 +127,57 @@ describe("Thumbnails & folder previews", () => {
     expect(onVisible).toHaveBeenCalled();
     const lastBatch = onVisible.mock.calls.at(-1)?.[0] as readonly CollectionEntry[];
     expect(lastBatch.length).toBeLessThan(items.length);
+  });
+
+  it("preserves and validates previewChildren through parseDriveListOutput and toCollectionEntry (U1)", () => {
+    const parsed = parseDriveListOutput({
+      items: [
+        {
+          id: "folder-live",
+          name: "相册",
+          kind: "folder",
+          category: "folder",
+          sizeBytes: null,
+          modifiedAt: "2026-11-28T00:00:00Z",
+          starred: false,
+          previewChildren: [
+            { id: "p1", category: "image", modifiedAt: "2026-11-28T00:01:00Z" },
+            { id: " ", category: "image", modifiedAt: null },
+            { id: "p2", category: "video", modifiedAt: null },
+            { id: "p3", category: "invalid-cat", modifiedAt: null },
+            { id: "p4", category: "doc", modifiedAt: 123 },
+            { id: "p5", category: "image" },
+            { id: "p6", category: "image", modifiedAt: null },
+          ],
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed!.items[0]!.previewChildren).toEqual([
+      { id: "p1", category: "image", modifiedAt: "2026-11-28T00:01:00Z" },
+      { id: "p2", category: "video", modifiedAt: null },
+      { id: "p5", category: "image", modifiedAt: null },
+    ]);
+
+    const collectionEntry = toCollectionEntry(parsed!.items[0]!, new Date("2026-11-28T01:00:00Z"));
+    const urls = new Map<string, string>([
+      ["p1", "http://mypikpak-thumb.localhost/p1"],
+      ["p2", "http://mypikpak-thumb.localhost/p2"],
+      ["p5", "http://mypikpak-thumb.localhost/p5"],
+    ]);
+    render(
+      <FileList
+        items={[collectionEntry]}
+        selectedIds={[]}
+        viewMode="grid"
+        labels={labels}
+        thumbnailUrls={urls}
+        onSelect={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+    const tiles = screen.getByTestId("folder-preview-tiles").querySelectorAll("img.mp-folder-preview-tile");
+    expect(tiles).toHaveLength(3);
   });
 });

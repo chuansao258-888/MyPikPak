@@ -131,7 +131,7 @@ export function useDirectoryListing({
     if (!scope || !canList || scope.sessionId !== sessionId) {
       return;
     }
-    const scopeKey = `${scope.sessionId}|${scope.parentId ?? ""}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}`;
+    const scopeKey = `${scope.sessionId}|${scope.facet ?? ""}|${scope.parentId ?? ""}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}`;
     if (lastExecutedScopeRef.current === scopeKey) {
       return;
     }

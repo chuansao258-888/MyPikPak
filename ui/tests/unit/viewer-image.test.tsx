@@ -429,4 +429,22 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     deferredPrefetch["e-1"]?.({ blobUrl: "blob:stale-prefetch-e1", width: 100, height: 100 });
     await waitFor(() => expect(releasedUrls).toContain("blob:stale-prefetch-e1"));
   });
+
+  it("computes fit scale for 1524x2048 without 16% under-scaling and omits filmstrip edge group buttons (U4)", async () => {
+    expect(computeFitScale(1280, 640, 1524, 2048, 0)).toBeCloseTo(640 / 2048, 5);
+    expect(computeFitScale(1280, 640, 400, 300, 0)).toBe(1);
+
+    const { port } = createTestPlaybackPort({
+      readImage: vi.fn(async ({ key }) => ({
+        blobUrl: `blob:img-${key.generation}`,
+        width: 1524,
+        height: 2048,
+      })),
+    });
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("1524 × 2048")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "31%" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "上一组" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "下一组" })).not.toBeInTheDocument();
+  });
 });

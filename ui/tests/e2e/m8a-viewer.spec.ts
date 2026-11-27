@@ -79,9 +79,9 @@ async function assertChromeInsideViewport(page: import("@playwright/test").Page,
     page.getByRole("button", { name: "上一项" }),
     page.getByRole("button", { name: "下一项" }),
     page.locator(".mp-viewer-resolution"),
-    page.getByRole("button", { name: "上一组" }),
-    page.getByRole("button", { name: "下一组" }),
   ];
+  await expect(page.getByRole("button", { name: "上一组" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "下一组" })).toHaveCount(0);
   for (const loc of selectors) {
     const box = await loc.boundingBox();
     expect(box).not.toBeNull();
@@ -90,6 +90,17 @@ async function assertChromeInsideViewport(page: import("@playwright/test").Page,
     expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
     expect(box!.y + box!.height).toBeLessThanOrEqual(height + 0.5);
   }
+  const topbarBox = await page.locator(".mp-viewer-topbar").boundingBox();
+  const stageBox = await page.locator(".mp-viewer-stage").boundingBox();
+  const toolbarBox = await page.getByRole("toolbar", { name: "图片工具" }).boundingBox();
+  const filmBox = await page.getByRole("region", { name: "缩略图胶片" }).boundingBox();
+  expect(topbarBox).not.toBeNull();
+  expect(stageBox).not.toBeNull();
+  expect(toolbarBox).not.toBeNull();
+  expect(filmBox).not.toBeNull();
+  expect(stageBox!.y).toBeGreaterThanOrEqual(topbarBox!.y + topbarBox!.height - 0.5);
+  expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(toolbarBox!.y + 0.5);
+  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
   const thumbs = page.locator(".mp-viewer-thumb-btn");
   const thumbCount = await thumbs.count();
   expect(thumbCount).toBeGreaterThan(0);
