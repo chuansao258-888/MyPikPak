@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { SearchResultsPage, type SearchPort } from "../../src/features/search";
+import { hitsPort, readyStatus } from "./search-helpers";
+
+const richDrivePort = (getEntry = vi.fn(async (input: { entryId: string }) => ({
+  id: input.entryId, name: "海边日记.mp4", kind: "file" as const, category: "video" as const,
+  sizeBytes: 100, modifiedAt: "2026-11-22T10:00:00.000Z", createdAt: null, starred: false,
+  locationPath: [{ id: null, name: "全部文件" }], folderStats: null,
+}))) => ({
+  listDirectory: vi.fn(), getEntry,
+  setStarred: vi.fn(async () => []),
+  renameEntry: vi.fn(), listFolders: vi.fn(async () => []),
+  moveEntries: vi.fn(), copyEntries: vi.fn(),
+});
+
+function renderResults(searchPort: SearchPort, drivePort: unknown, props: Record<string, unknown> = {}) {
+  return render(
+    <SearchResultsPage sessionId="s1" active port={searchPort}
+      drivePort={drivePort as never} query={{ keyword: "海", filter: null, token: 1 }}
+      indexStatus={readyStatus()}
+      onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()} onOpenFolder={vi.fn()}
+      onSessionChanged={vi.fn()} {...props} />,
+  );
+}
+
+describe("search results selection bar (R59-E SRC-B03/B05)", () => {
+  it("one selected hit opens the shared capsule with the Files actions; two drop the single-only ones", async () => {
+    const user = userEvent.setup();
+    renderResults(hitsPort(), richDrivePort(), {
+      onShare: vi.fn(), onDownload: vi.fn(), moveToTrash: vi.fn(async () => []),
+    });
+    // The ad-hoc toolbar is gone (SRC-B03).
+    expect(document.querySelector(".mp-search-result-actions")).toBeNull();
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    const bar = await waitFor(() => document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!);
+    for (const label of ["分享", "加星标", "详细信息", "下载到 PC", "移动到", "复制到", "重命名", "移到回收站"]) {
+      expect(within(bar).queryByRole("button", { name: label })).not.toBeNull();
+    }
+    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /海岸日出\.jpg/ }), { ctrlKey: true });
+    expect(document.querySelector("[aria-label=\"已选 2 项\"]")).not.toBeNull();
+    expect(within(bar).queryByRole("button", { name: "详细信息" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "重命名" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "移到回收站" })).toBeInTheDocument();
+  });
+
+  it("详细信息 works for a folder hit", async () => {
+    const user = userEvent.setup();
+    const drivePort = richDrivePort();
+    renderResults(hitsPort(), drivePort);
+    await user.click(await screen.findByRole("option", { name: /相册文件夹/ }));
+    const bar = await waitFor(() => document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!);
+    await user.click(within(bar).getByRole("button", { name: "详细信息" }));
+    await waitFor(() => expect(drivePort.getEntry).toHaveBeenCalledWith({ entryId: "f1", expectedSessionId: "s1" }));
+    await screen.findByRole("dialog");
+  });
+
+  it("trashing a hit removes it from the results", async () => {
+    const user = userEvent.setup();
+    const drivePort = richDrivePort();
+    const moveToTrash = vi.fn(async () => [
+      { entryId: "v1", name: "海边日记.mp4", outcome: "succeeded" as const },
+    ]);
+    const onContentRevision = vi.fn();
+    renderResults(hitsPort(), drivePort, { moveToTrash, onContentRevision });
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    const bar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!;
+    await user.click(within(bar).getByRole("button", { name: "移到回收站" }));
+    await waitFor(() => expect(moveToTrash).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("option", { name: /海边日记\.mp4/ })).toBeNull());
+    expect(screen.getByRole("option", { name: /海岸日出\.jpg/ })).toBeInTheDocument();
+    await waitFor(() => expect(onContentRevision).toHaveBeenCalled());
+  });
+
+  it("N2 (SRC-B05): hiding the results page for a folder visit and coming back keeps results and scroll with zero re-queries", async () => {
+    const searchPort = hitsPort();
+    const pageProps = {
+      sessionId: "s1", port: searchPort, drivePort: { listDirectory: vi.fn() },
+      query: { keyword: "海", filter: null, token: 1 },
+      indexStatus: readyStatus(),
+      onRebuild: vi.fn(), onCancelRebuild: vi.fn(), onFilterChange: vi.fn(), onOpenFolder: vi.fn(),
+      onSessionChanged: vi.fn(),
+    };
+    const Wrapper = ({ children }: { children: ReactNode }) => (
+      <div className="mp-content-scroll">{children}</div>
+    );
+    const page = render(<SearchResultsPage {...pageProps} active />, { wrapper: Wrapper });
+    await screen.findByRole("option", { name: /海边日记\.mp4/ });
+    expect(searchPort.query).toHaveBeenCalledTimes(1);
+    const scroll = page.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    Object.defineProperty(scroll, "scrollTop", { value: 0, writable: true, configurable: true });
+    scroll.scrollTop = 140;
+    scroll.dispatchEvent(new Event("scroll"));
+    page.rerender(<SearchResultsPage {...pageProps} active={false} />);
+    scroll.scrollTop = 0; // the folder page scrolled the shared box
+    page.rerender(<SearchResultsPage {...pageProps} active />);
+    expect(screen.getAllByRole("option", { name: /海边日记\.mp4/ })[0]).toBeInTheDocument();
+    expect(searchPort.query).toHaveBeenCalledTimes(1);
+    expect(scroll.scrollTop).toBe(140);
+  });
+
+  it("N2 (SRC-B05): the kept page comes back selection-free", async () => {
+    const user = userEvent.setup();
+    const searchPort = hitsPort();
+    const pageProps = {
+      sessionId: "s1", port: searchPort, drivePort: { listDirectory: vi.fn() },
+      query: { keyword: "海", filter: null, token: 1 },
+      indexStatus: readyStatus(),
+      onRebuild: vi.fn(), onCancelRebuild: vi.fn(), onFilterChange: vi.fn(), onOpenFolder: vi.fn(),
+      onSessionChanged: vi.fn(),
+    };
+    const page = render(<SearchResultsPage {...pageProps} active />);
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).not.toBeNull();
+    page.rerender(<SearchResultsPage {...pageProps} active={false} />);
+    page.rerender(<SearchResultsPage {...pageProps} active />);
+    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).toBeNull();
+  });
+});

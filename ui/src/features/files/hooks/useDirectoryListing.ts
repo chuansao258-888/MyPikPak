@@ -10,7 +10,7 @@ import {
   settleFilesRequest,
 } from "../state/reducer";
 import { folderDisplayKey } from "../state/displayModeMemory";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../state/displayModeMemory";
 import type {
   DriveFacet,
   DrivePort,

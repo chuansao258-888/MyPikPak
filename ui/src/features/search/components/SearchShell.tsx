@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import { SEARCH_DISPLAY_KEY, type DrivePort, type DrivePortError } from "../../files";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import { SEARCH_DISPLAY_KEY, type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
@@ -17,9 +16,17 @@ interface SearchShellProps {
   shareResolve?: (input: { shareCode: string; passcode?: string | null; expectedSessionId: string }) => Promise<ShareResolveOutcome>;
   canDownload: boolean;
   onNavigate: (page: "files" | "search" | "external") => void;
-  onOpenFolder: (folderId: string | null) => void;
+  onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
+  onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
+  moveToTrash?: import("../../files").FilesPageProps["moveToTrash"];
+  onTrashSucceeded?: import("../../files").FilesPageProps["onTrashSucceeded"];
+  onUndoTrash?: import("../../files").FilesPageProps["onUndoTrash"];
+  canUndoTrash?: boolean;
+  reconcileTrashMutation?: import("../../files").FilesPageProps["reconcileTrashMutation"];
+  onPublishFeedback?: import("../../files").FilesPageProps["onPublishFeedback"];
+  onContentRevision?: () => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   now?: () => Date;
   displayModes?: DriveDisplayModesController;
@@ -44,6 +51,14 @@ export function SearchShell({
   onOpenFolder,
   onOpenMedia,
   onDownload,
+  onShare,
+  moveToTrash,
+  onTrashSucceeded,
+  onUndoTrash,
+  canUndoTrash,
+  reconcileTrashMutation,
+  onPublishFeedback,
+  onContentRevision,
   onSessionChanged,
   now,
   displayModes,
@@ -84,29 +99,43 @@ export function SearchShell({
   return <>
     {toolbarHost && toolbar ? createPortal(toolbar, toolbarHost) : null}
     {children}
-    {activePage === "search" && searchPort && workspace.searchQuery ? (
-      <SearchResultsPage
-        key={`${sessionId}:search`}
-        sessionId={sessionId}
-        port={searchPort}
-        drivePort={drivePort}
-        query={workspace.searchQuery}
-        indexStatus={workspace.indexStatus}
-        onRebuild={workspace.runSearchRebuild}
-        onCancelRebuild={workspace.runSearchCancelRebuild}
-        onFilterChange={workspace.changeSearchFilter}
-        onOpenFolder={workspace.openSearchFolder}
-        onOpenMedia={onOpenMedia}
-        onDownload={canDownload ? onDownload : undefined}
-        viewMode={workspace.searchViewMode}
-        onChannelViewMode={workspace.setSearchViewMode}
-        viewGlobalToggle={displayModes ? {
-          checked: displayModes.resolve(SEARCH_DISPLAY_KEY).viewSettingGlobal,
-          onToggle: () => displayModes.toggleViewGlobal(workspace.searchViewMode),
-        } : undefined}
-        now={now}
-        onSessionChanged={onSessionChanged}
-      />
+    {/* R59-E N2 (SRC-B05): the results page stays mounted (hidden like the
+        Files keep-alive box) while a folder opened from it is on screen. */}
+    {searchPort && workspace.searchQuery ? (
+      <div className="mp-search-keepalive" style={{ display: activePage === "search" ? undefined : "none" }}>
+        <SearchResultsPage
+          key={`${sessionId}:search`}
+          sessionId={sessionId}
+          port={searchPort}
+          drivePort={drivePort}
+          query={workspace.searchQuery}
+          indexStatus={workspace.indexStatus}
+          onRebuild={workspace.runSearchRebuild}
+          onCancelRebuild={workspace.runSearchCancelRebuild}
+          onFilterChange={workspace.changeSearchFilter}
+          onOpenFolder={workspace.openSearchFolder}
+          onOpenMedia={onOpenMedia}
+          onDownload={canDownload ? onDownload : undefined}
+          onShare={onShare}
+          moveToTrash={moveToTrash}
+          onTrashSucceeded={onTrashSucceeded}
+          onUndoTrash={onUndoTrash}
+          canUndoTrash={canUndoTrash}
+          reconcileTrashMutation={reconcileTrashMutation}
+          onPublishFeedback={onPublishFeedback}
+          onContentRevision={onContentRevision}
+          onOpenFolderById={onOpenFolder}
+          active={activePage === "search"}
+          viewMode={workspace.searchViewMode}
+          onChannelViewMode={workspace.setSearchViewMode}
+          viewGlobalToggle={displayModes ? {
+            checked: displayModes.resolve(SEARCH_DISPLAY_KEY).viewSettingGlobal,
+            onToggle: () => displayModes.toggleViewGlobal(workspace.searchViewMode),
+          } : undefined}
+          now={now}
+          onSessionChanged={onSessionChanged}
+        />
+      </div>
     ) : null}
     {workspace.overlayOpen && searchPort ? (
       <SearchOverlay

@@ -13,7 +13,7 @@ export const commands = {
 	driveDisplayList: (input: DriveDisplayListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveDisplayListOutputDto_Serialize>("drive_display_list", { input }, options),
 	driveDisplaySet: (input: DriveDisplaySetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FolderDisplayModeDto_Serialize>("drive_display_set", { input }, options),
 	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
-	driveGet: (input: DriveGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
+	driveGet: (input: DriveGetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
@@ -827,9 +827,20 @@ export type DriveForceSyncInputDto = {
 	expectedSessionId: string,
 };
 
-export type DriveGetInputDto = {
+export type DriveGetInputDto = DriveGetInputDto_Serialize | DriveGetInputDto_Deserialize;
+
+export type DriveGetInputDto_Deserialize = {
 	entryId: string,
 	expectedSessionId: string,
+	/**  Local-mirror read for folder-open breadcrumbs; skips the remote detail fill. */
+	localOnly?: boolean,
+};
+
+export type DriveGetInputDto_Serialize = {
+	entryId: string,
+	expectedSessionId: string,
+	/**  Local-mirror read for folder-open breadcrumbs; skips the remote detail fill. */
+	localOnly: boolean,
 };
 
 export type DriveListFacetInputDto = DriveListFacetInputDto_Serialize | DriveListFacetInputDto_Deserialize;

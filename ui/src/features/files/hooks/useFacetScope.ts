@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import { createInitialFilesState } from "../state/reducer";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveFacet, DrivePortError, FilesState } from "../state/types";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../state/displayModeMemory";
 
 interface ViewState {
   files: FilesState;

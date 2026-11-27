@@ -2,13 +2,12 @@ import type { IconName } from "../components";
 import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
 import { CloudTasksPage, type CloudPort } from "../features/cloud-downloads";
-import { FilesPage, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
+import { FilesPage, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
 import { HistoryPage, type HistoryEntry, type HistoryPort } from "../features/history";
 import { SharesPage, type SharePort } from "../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
 import { TrashPage, type TrashPort } from "../features/trash";
 import { UploadAdmissionNotice, type UploadMode, type UploadPort } from "../features/uploads";
-import type { DriveDisplayModesController } from "./hooks/useDriveDisplayModes";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import type { useTransferHub } from "./hooks/useTransferHub";
@@ -54,6 +53,8 @@ export interface WorkspacePagesProps {
   upload: ReturnType<typeof useUploadFlow>;
   filesNav: ReturnType<typeof useFilesNavigationRequest>;
   displayModes?: DriveDisplayModesController;
+  /** R59-E N2: set while the folder view shows a folder opened from the cached search results. */
+  backToSearch?: () => void;
   onActivePageChange: (page: AppRoute) => void;
   onDirectoryKeyChange: (key: string, direction: "forward" | "back") => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
@@ -110,6 +111,7 @@ export function WorkspacePages({
   upload,
   filesNav,
   displayModes,
+  backToSearch,
   onActivePageChange,
   onDirectoryKeyChange,
   onSessionChanged,
@@ -163,6 +165,7 @@ export function WorkspacePages({
             key={sessionId}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
             onOpenFolderOutsideFacet={filesNav.openFolderFromFacet}
+            backToSearch={activePage === "files" ? backToSearch : undefined}
             displayModes={displayModes}
             sessionId={sessionId}
             drivePort={drivePort}

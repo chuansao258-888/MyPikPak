@@ -98,10 +98,12 @@ function parseInitialParams() {
 
 function createDriveTest() {
   const calls: DriveListInput[] = [];
+  const gets: { entryId: string; localOnly: boolean }[] = [];
   let resume: (() => void) | undefined;
   let holdNext = false;
   return {
     calls,
+    gets,
     hold: () => { holdNext = true; },
     release: () => { resume?.(); resume = undefined; },
     async beforeList(input: DriveListInput) {
@@ -118,6 +120,7 @@ declare global {
   interface Window {
     previewDriveTest?: ReturnType<typeof createDriveTest>;
     previewShareCalls?: ReturnType<typeof createSyntheticShare>["calls"];
+    previewSearchCalls?: { query: number; status: number; rebuild: number; cancel: number };
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
     previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
   }
@@ -183,6 +186,11 @@ export function PreviewHost() {
     }),
     [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers],
   );
+  useEffect(() => {
+    if ((!m7a && !m7b) || !ports.searchCalls) return;
+    window.previewSearchCalls = ports.searchCalls;
+    return () => { delete window.previewSearchCalls; };
+  }, [ports, m7a, m7b]);
   // Demo aid (?uploadMenu=1): open the upload menu once the workspace toolbar has mounted.
   useEffect(() => {
     if (!initial.uploadMenu) return;

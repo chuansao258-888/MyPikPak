@@ -1,15 +1,21 @@
 export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
 export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
+export { BatchDialogs } from "./dialogs/BatchDialogs";
+export { SelectionBar } from "./components/SelectionBar";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { validateEntryName } from "./names";
-export { canOpenMediaEntry } from "./state/selectors";
+export { areAllSelected, canOpenMediaEntry, getSelectedEntries, isSelectionBarOpen } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
+export { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
+export { useBatchOperations } from "./hooks/useBatchOperations";
+export { useNameDialog } from "./hooks/useNameDialog";
 export { useThumbnails } from "./hooks/useThumbnails";
 export {
   folderDisplayKey,
   GLOBAL_DISPLAY_KEY,
   resolveDisplayMode,
   SEARCH_DISPLAY_KEY,
+  type DriveDisplayModesController,
   type ResolvedDisplayMode,
 } from "./state/displayModeMemory";
 export {
@@ -51,6 +57,8 @@ export type {
   DriveReconcileInput,
   DriveRenameInput,
   DriveSetStarredInput,
+  DriveSortDirection,
+  DriveSortField,
   DriveViewType,
   FilesLoadStatus,
   FilesState,
