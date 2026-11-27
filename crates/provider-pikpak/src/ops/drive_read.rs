@@ -16,6 +16,7 @@ use mypikpak_domain::{
 
 use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
+use crate::ops::share::{LocalOffset, UtcOffset};
 use crate::sort::sort_entries;
 use crate::transport::{ApiTransport, Sleeper, TokioSleeper};
 use crate::wire::{FileWire, decode_detail, decode_entry};
@@ -28,7 +29,8 @@ const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
 
 pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) client: Client<T, S>,
-    clock: Arc<dyn ClockSec>,
+    pub(crate) clock: Arc<dyn ClockSec>,
+    pub(crate) local_offset: Arc<dyn LocalOffset>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
@@ -36,6 +38,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
         Self {
             client: Client::new(transport),
             clock: Arc::new(SystemClock),
+            local_offset: Arc::new(UtcOffset),
         }
     }
 }
@@ -49,7 +52,13 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         Self {
             client: Client::with_sleeper(transport, sleeper),
             clock,
+            local_offset: Arc::new(UtcOffset),
         }
+    }
+
+    pub fn with_local_offset(mut self, local_offset: Arc<dyn LocalOffset>) -> Self {
+        self.local_offset = local_offset;
+        self
     }
 
     async fn collect_all_pages(

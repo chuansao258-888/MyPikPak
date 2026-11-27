@@ -10,6 +10,7 @@ use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
     share::ShareExpiration,
+    time::CalendarDate,
 };
 
 use crate::{capability::CapabilityService, drive::DriveService, session::SessionService};
@@ -17,7 +18,7 @@ use crate::{capability::CapabilityService, drive::DriveService, session::Session
 use crate::drive::ReconcileOutcome;
 
 use crate::share::{
-    ports::ShareRemote,
+    ports::{ShareClock, ShareRemote},
     state::{Digest, Observation, Settlement, ShareState},
     views::{SHARE_BATCH_MAX, TokenSource},
 };
@@ -27,6 +28,7 @@ pub struct ShareService {
     pub(in crate::share) session: Arc<SessionService>,
     pub(in crate::share) drive: Arc<DriveService>,
     pub(in crate::share) remote: Option<Arc<dyn ShareRemote>>,
+    pub(in crate::share) clock: Arc<dyn ShareClock>,
     pub(in crate::share) state: Mutex<ShareState>,
     pub(in crate::share) token_source: TokenSource,
     pub(in crate::share) write_gate: tokio::sync::Mutex<()>,
@@ -40,12 +42,14 @@ impl ShareService {
         drive: Arc<DriveService>,
         remote: Option<Arc<dyn ShareRemote>>,
         token_source: TokenSource,
+        clock: Arc<dyn ShareClock>,
     ) -> Self {
         Self {
             capability,
             session,
             drive,
             remote,
+            clock,
             state: Mutex::default(),
             token_source,
             write_gate: tokio::sync::Mutex::default(),
@@ -204,9 +208,10 @@ pub(in crate::share) fn validate_passcode(passcode: Option<&str>) -> Result<(), 
 
 pub(in crate::share) fn validate_expiration(
     expiration: &ShareExpiration,
+    today: CalendarDate,
 ) -> Result<(), DomainError> {
     expiration
-        .valid()
+        .valid_on(today)
         .then_some(())
         .ok_or(DomainError::InvalidInput)
 }

@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { Button } from "../../../components";
 import { Select } from "../../../components/Select";
 import { civilDay, dateLabel, DatePickerPopover } from "../../../components/DatePickerPopover";
-import type { ShareExpiration } from "../state/types";
+import type { CalendarDate, ShareExpiration, SharePresetDays } from "../state/types";
 
 export interface ExpirationDraft { option: string; day: number | null }
 export const permanentDraft: ExpirationDraft = { option: "forever", day: null };
@@ -10,11 +10,27 @@ const presets = [
   { value: "forever", label: "永久有效" }, { value: "7", label: "7天" },
   { value: "14", label: "14天" }, { value: "30", label: "30天" },
 ];
+const presetDays: Record<string, SharePresetDays> = {
+  "7": "seven",
+  "14": "fourteen",
+  "30": "thirty",
+};
+const DAY_MS = 86_400_000;
+
+function calendarDateFromDay(day: number): CalendarDate {
+  const date = new Date(day * DAY_MS);
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
 
 export function asExpiration(draft: ExpirationDraft, today: number): ShareExpiration | null {
   if (draft.option === "forever") return { kind: "forever" };
-  const days = draft.option === "custom" ? (draft.day === null ? 0 : draft.day - today + 1) : Number(draft.option);
-  return Number.isInteger(days) && days >= 1 && days <= 365 ? { kind: "days", days } : null;
+  const days = presetDays[draft.option];
+  if (days) return { kind: "preset", days };
+  if (draft.option === "custom") {
+    if (draft.day === null || draft.day < today) return null;
+    return { kind: "custom", date: calendarDateFromDay(draft.day) };
+  }
+  return null;
 }
 
 export function ExpirationField({ draft, today, onChange, current }: {
@@ -41,7 +57,7 @@ export function ExpirationField({ draft, today, onChange, current }: {
       {draft.option === "custom" && !open ? <Button variant="secondary" aria-expanded={false} onClick={() => setOpen(true)}>
         {draft.day === null ? "选择日期" : dateLabel(draft.day)}
       </Button> : null}
-      {open ? <DatePickerPopover firstDay={today} lastDay={today + 364} value={draft.day} onClose={closeCalendar}
+      {open ? <DatePickerPopover firstDay={today} lastDay={today + 3650} value={draft.day} onClose={closeCalendar}
         presets={presets.map(({ value, label }) => <Button key={value} variant="ghost" size="sm"
           onClick={() => { onChange({ option: value, day: null }); closeCalendar(); }}>{label}</Button>)}
         onPick={(day) => { onChange({ option: "custom", day }); closeCalendar(); }} /> : null}

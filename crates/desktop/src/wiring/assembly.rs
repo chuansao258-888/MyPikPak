@@ -502,6 +502,7 @@ impl AppState {
             drive_service.clone(),
             share,
             token_source.clone(),
+            Arc::new(crate::platform::clock::MonotonicClock::new()),
         ));
         let trash_service = TrashService::new(
             capability.clone(),

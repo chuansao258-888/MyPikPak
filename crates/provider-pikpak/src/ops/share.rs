@@ -12,6 +12,7 @@ use mypikpak_domain::{
         CreatedShare, ShareDetail, ShareExpiration, ShareId, ShareListCounts, ShareListPage,
         ShareListQuery, ShareStatus, ShareStatusFilter,
     },
+    time::CalendarDate,
 };
 use serde_json::{Value, json};
 
@@ -30,14 +31,41 @@ const SHARE_PAGE_SIZE: &str = "100";
 /// missing.
 pub const GET_SHARE_PAGE_CAP: usize = 50;
 
-/// Domain expiration onto the SHR-01/02 `expiration_days` number
-/// (`-1` = forever). Upstream officially enumerates `0/1/7/14/30/-1`; the
-/// port admits `1..=365` and the value is sent verbatim (reported gap).
+/// Local UTC offset in seconds for formatting custom share expiration dates
+/// (`YYYY-MM-DDT23:59:59±HH:MM`).
+pub trait LocalOffset: Send + Sync {
+    fn offset_secs(&self, date: CalendarDate) -> i32;
+}
+
+/// Deterministic UTC (`0`) default when no platform offset is injected.
+pub(crate) struct UtcOffset;
+
+impl LocalOffset for UtcOffset {
+    fn offset_secs(&self, _date: CalendarDate) -> i32 {
+        0
+    }
+}
+
+/// Domain expiration onto the SHR-01/02 `expiration_days` enum
+/// (`-1` = forever, `7|14|30` = preset, `1` = custom with `expiration_at`).
 pub(crate) fn expiration_days(expiration: &ShareExpiration) -> i64 {
     match expiration {
         ShareExpiration::Forever => -1,
-        ShareExpiration::Days { days } => i64::from(*days),
+        ShareExpiration::Preset { days } => days.as_i64(),
+        ShareExpiration::Custom { .. } => 1,
     }
+}
+
+fn expiration_body(
+    mut body: Value,
+    expiration: &ShareExpiration,
+    local_offset_secs: impl FnOnce(mypikpak_domain::time::CalendarDate) -> i32,
+) -> Value {
+    if let ShareExpiration::Custom { date } = expiration {
+        let offset = local_offset_secs(*date);
+        body["expiration_at"] = json!(date.format_rfc3339_end_of_day(offset));
+    }
+    body
 }
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
@@ -76,12 +104,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         expiration: &ShareExpiration,
         password: bool,
     ) -> Result<CreatedShare, DomainError> {
-        let body = json!({
-            "file_ids": string_ids(ids),
-            "share_to": if password { "encryptedlink" } else { "publiclink" },
-            "pass_code_option": if password { "REQUIRED" } else { "NOT_REQUIRED" },
-            "expiration_days": expiration_days(expiration),
-        });
+        let body = expiration_body(
+            json!({
+                "file_ids": string_ids(ids),
+                "share_to": if password { "encryptedlink" } else { "publiclink" },
+                "pass_code_option": if password { "REQUIRED" } else { "NOT_REQUIRED" },
+                "expiration_days": expiration_days(expiration),
+            }),
+            expiration,
+            |date| self.local_offset.offset_secs(date),
+        );
         let response = self
             .client
             .send_write(request("POST", "/drive/v1/share", vec![], Some(body)))
@@ -201,11 +233,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         expiration: &ShareExpiration,
     ) -> Result<ShareDetail, DomainError> {
         let current = self.share_get(id).await?;
-        let body = json!({
-            "share_id": id.0,
-            "pass_code_option": if current.passcode.is_some() { "REQUIRED" } else { "NOT_REQUIRED" },
-            "expiration_days": expiration_days(expiration),
-        });
+        let body = expiration_body(
+            json!({
+                "share_id": id.0,
+                "pass_code_option": if current.passcode.is_some() { "REQUIRED" } else { "NOT_REQUIRED" },
+                "expiration_days": expiration_days(expiration),
+            }),
+            expiration,
+            |date| self.local_offset.offset_secs(date),
+        );
         let response = self
             .client
             .send_write(request("PATCH", "/drive/v1/share", vec![], Some(body)))

@@ -1,5 +1,12 @@
 import type { BatchItemResult, ReconcileResult } from "../../src/features/files";
-import type { SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
+import type { ShareExpiration, SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
+
+const presetLabel = { seven: "7 天", fourteen: "14 天", thirty: "30 天" } as const;
+function expirationLabel(expiration: ShareExpiration): string {
+  if (expiration.kind === "forever") return "永久有效";
+  if (expiration.kind === "preset") return presetLabel[expiration.days];
+  return `${expiration.date.year}年${expiration.date.month}月${expiration.date.day}日`;
+}
 
 const externalItems: SharedFile[] = [
   { id: "item-1", name: "行程计划.pdf", kind: "file", sizeBytes: 1024 },
@@ -40,7 +47,7 @@ export function createSyntheticShare(mode: string) {
       calls.create.push(input.requestId);
       const record = {
         ...sample(1), id: `share-${++nextId}`, name: "新建分享", status: "active" as const,
-        expirationDisplayLabel: input.expiration.kind === "forever" ? "永久有效" : `${input.expiration.days} 天`,
+        expirationDisplayLabel: expirationLabel(input.expiration),
       };
       if (input.requirePassword) secrets.set(record.id, "2468");
       records.unshift(record);
@@ -73,7 +80,7 @@ export function createSyntheticShare(mode: string) {
     async get({ shareId }) { return detail(requiredRecord(shareId)); },
     async update({ shareId, expiration }) {
       const record = requiredRecord(shareId);
-      record.expirationDisplayLabel = expiration.kind === "forever" ? "永久有效" : `${expiration.days} 天`;
+      record.expirationDisplayLabel = expirationLabel(expiration);
       return { record: { ...record } };
     },
     async issueConfirmation({ shareIds, expectedSessionId }) {

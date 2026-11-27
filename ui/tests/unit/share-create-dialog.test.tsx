@@ -23,15 +23,24 @@ it("exposes four presets and forwards an inclusive custom date with explicit pas
   const success = await screen.findByRole("dialog", { name: "分享链接创建成功" });
   expect(within(success).getByText("2026年11月24日")).toBeVisible();
   expect(create).toHaveBeenCalledWith({
-    entryIds: ["file-a"], expectedSessionId: "session", requestId: expect.any(String), expiration: { kind: "days", days: 2 },
+    entryIds: ["file-a"], expectedSessionId: "session", requestId: expect.any(String),
+    expiration: { kind: "custom", date: { year: 2026, month: 11, day: 24 } },
     requirePassword: true,
   });
 });
 
-it("rejects past dates and more than 365 dates, inclusive", () => {
+it("maps forever, presets, and custom dates and rejects past dates", () => {
   const today = todayDay(now);
+  expect(asExpiration({ option: "forever", day: null }, today)).toEqual({ kind: "forever" });
+  expect(asExpiration({ option: "7", day: null }, today)).toEqual({ kind: "preset", days: "seven" });
+  expect(asExpiration({ option: "14", day: null }, today)).toEqual({ kind: "preset", days: "fourteen" });
+  expect(asExpiration({ option: "30", day: null }, today)).toEqual({ kind: "preset", days: "thirty" });
+  expect(asExpiration({ option: "custom", day: null }, today)).toBeNull();
   expect(asExpiration({ option: "custom", day: today - 1 }, today)).toBeNull();
-  expect(asExpiration({ option: "custom", day: today }, today)).toEqual({ kind: "days", days: 1 });
-  expect(asExpiration({ option: "custom", day: today + 364 }, today)).toEqual({ kind: "days", days: 365 });
-  expect(asExpiration({ option: "custom", day: today + 365 }, today)).toBeNull();
+  expect(asExpiration({ option: "custom", day: today }, today)).toEqual({
+    kind: "custom", date: { year: 2026, month: 11, day: 23 },
+  });
+  expect(asExpiration({ option: "custom", day: today + 365 }, today)).toEqual({
+    kind: "custom", date: { year: 2027, month: 11, day: 23 },
+  });
 });

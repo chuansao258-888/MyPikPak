@@ -101,6 +101,82 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year + i64::from(month <= 2), month, day)
 }
 
+/// Local calendar date (`YYYY-MM-DD`, not an instant).
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Deserialize,
+    serde::Serialize,
+    specta::Type,
+)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CalendarDate {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+}
+
+impl CalendarDate {
+    pub const fn new(year: i32, month: u8, day: u8) -> Self {
+        Self { year, month, day }
+    }
+
+    pub fn is_valid(self) -> bool {
+        if !(1..=9999).contains(&self.year)
+            || !(1..=12).contains(&self.month)
+            || !(1..=31).contains(&self.day)
+        {
+            return false;
+        }
+        let days = self.to_epoch_days();
+        civil_from_days(days)
+            == (
+                i64::from(self.year),
+                i64::from(self.month),
+                i64::from(self.day),
+            )
+    }
+
+    pub fn to_epoch_days(self) -> i64 {
+        days_from_civil(
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        )
+    }
+
+    pub fn from_epoch_days(days: i64) -> Self {
+        let (year, month, day) = civil_from_days(days);
+        Self {
+            year: year as i32,
+            month: month as u8,
+            day: day as u8,
+        }
+    }
+
+    pub fn from_local_unix_seconds(unix_seconds: i64, offset_seconds: i32) -> Self {
+        let local_days = (unix_seconds + i64::from(offset_seconds)).div_euclid(86_400);
+        Self::from_epoch_days(local_days)
+    }
+
+    /// Format as `YYYY-MM-DDT23:59:59+HH:MM` (or `-HH:MM`) for RFC 3339 with offset.
+    pub fn format_rfc3339_end_of_day(self, offset_seconds: i32) -> String {
+        let sign = if offset_seconds >= 0 { '+' } else { '-' };
+        let abs = offset_seconds.abs();
+        let hours = abs / 3_600;
+        let minutes = (abs % 3_600) / 60;
+        format!(
+            "{:04}-{:02}-{:02}T23:59:59{sign}{hours:02}:{minutes:02}",
+            self.year, self.month, self.day
+        )
+    }
+}
+
 /// Epoch milliseconds to a UTC `YYYY-MM-DDTHH:MM:SS.mmmZ` stamp.
 pub fn format_rfc3339_utc_ms(value: i64) -> String {
     let seconds = value.div_euclid(1_000);

@@ -6,7 +6,7 @@ use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
     error::DomainError,
     session::AccountScope,
-    share::{ShareExpiration, ShareId},
+    share::{ShareExpiration, ShareId, SharePresetDays},
 };
 use mypikpak_provider_pikpak::TransportError;
 use serde_json::json;
@@ -36,7 +36,9 @@ async fn share_secrets_never_in_debug_or_errors() {
         .create(
             &scope(),
             &[EntryId("f1".into())],
-            &ShareExpiration::Days { days: 7 },
+            &ShareExpiration::Preset {
+                days: SharePresetDays::Seven,
+            },
             true,
         )
         .await
@@ -137,7 +139,9 @@ async fn writes_never_send_twice_for_shares() {
             .update(
                 &scope(),
                 &ShareId("SH1".into()),
-                &ShareExpiration::Days { days: 7 },
+                &ShareExpiration::Preset {
+                    days: SharePresetDays::Seven,
+                },
             )
             .await
             .expect_err(&format!("update must be ambiguous on {label}"));

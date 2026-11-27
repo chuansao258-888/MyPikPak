@@ -337,6 +337,13 @@ export type BatchResultsDto_Serialize = {
 	results: BatchItemResultDto_Serialize[],
 };
 
+/**  Local calendar date (`YYYY-MM-DD`, not an instant). */
+export type CalendarDate = {
+	year: number,
+	month: number,
+	day: number,
+};
+
 export type CapabilityDescriptorDto = {
 	operationId: OperationId,
 	capabilityFamily: CapabilityFamily,
@@ -1814,7 +1821,7 @@ export type ShareDetailDto_Serialize = {
 	passcode: string | null,
 };
 
-export type ShareExpiration = { kind: "forever" } | { kind: "days"; days: number };
+export type ShareExpiration = { kind: "forever" } | { kind: "preset"; days: SharePresetDays } | { kind: "custom"; date: CalendarDate };
 
 export type ShareGetInputDto = {
 	shareId: string,
@@ -1861,6 +1868,8 @@ export type ShareListPageDto_Serialize = {
 	nextCursor: string | null,
 	counts: ShareListCountsDto | null,
 };
+
+export type SharePresetDays = "seven" | "fourteen" | "thirty";
 
 export type ShareRecordDto = ShareRecordDto_Serialize | ShareRecordDto_Deserialize;
 

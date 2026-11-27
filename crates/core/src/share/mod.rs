@@ -10,7 +10,7 @@ mod service;
 mod state;
 mod views;
 
-pub use ports::{ShareFuture, ShareRemote};
+pub use ports::{ShareClock, ShareFuture, ShareRemote};
 pub use service::ShareService;
 pub use state::SavedShare;
 pub use views::{

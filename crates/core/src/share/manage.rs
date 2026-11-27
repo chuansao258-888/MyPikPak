@@ -72,7 +72,7 @@ impl ShareService {
     ) -> Result<ShareRecord, DomainError> {
         let remote = self.remote(SHARE_UPDATE_OPERATION)?;
         validate_text(&id.0)?;
-        validate_expiration(&expiration)?;
+        validate_expiration(&expiration, self.clock.today_local())?;
         let digest = Digest::Update(id.clone(), expiration.clone());
         let _write = self.write_gate.lock().await;
         let (epoch, account, previous) = self.replay(session, request, &digest)?;

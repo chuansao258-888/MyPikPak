@@ -103,3 +103,61 @@ async fn fake_preserves_revoked_and_expired_states_and_reports_partial_revoke() 
         4
     );
 }
+
+#[tokio::test]
+async fn fake_create_and_update_round_trip_all_expiration_variants() {
+    use mypikpak_domain::{drive::EntryId, share::SharePresetDays, time::CalendarDate};
+
+    let share = FakeShare::new(ShareScenario::ListMixedStatuses);
+    let account = "synthetic-a".to_owned();
+    let variants = [
+        (ShareExpiration::Forever, "永久有效"),
+        (
+            ShareExpiration::Preset {
+                days: SharePresetDays::Seven,
+            },
+            "7 天",
+        ),
+        (
+            ShareExpiration::Preset {
+                days: SharePresetDays::Fourteen,
+            },
+            "14 天",
+        ),
+        (
+            ShareExpiration::Preset {
+                days: SharePresetDays::Thirty,
+            },
+            "30 天",
+        ),
+        (
+            ShareExpiration::Custom {
+                date: CalendarDate::new(2026, 12, 15),
+            },
+            "2026年12月15日",
+        ),
+    ];
+    for (expiration, expected_label) in variants {
+        let created = share
+            .create(
+                &account,
+                &[EntryId("fixture-video-1".into())],
+                &expiration,
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            created.record.expiration_display_label.as_deref(),
+            Some(expected_label)
+        );
+        let updated = share
+            .update(&account, &created.record.id, &expiration)
+            .await
+            .unwrap();
+        assert_eq!(
+            updated.record.expiration_display_label.as_deref(),
+            Some(expected_label)
+        );
+    }
+}

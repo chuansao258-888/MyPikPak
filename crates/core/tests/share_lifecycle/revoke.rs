@@ -53,7 +53,7 @@ async fn revoke_is_session_bound_and_consumed_for_success_and_failure() {
     assert_eq!(
         fixture
             .share
-            .update(&session, "cannot-update", detail.record.id, days(14))
+            .update(&session, "cannot-update", detail.record.id, preset_14())
             .await,
         Err(ShareNotFound)
     );

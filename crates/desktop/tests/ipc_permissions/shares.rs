@@ -83,7 +83,7 @@ fn ten_share_commands_have_framework_and_rust_window_fences() {
         acl!(share_get, json!({"shareId":"fixture-share-a"}));
         acl!(
             share_update,
-            json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":14},"requestId":"update"})
+            json!({"shareId":"fixture-share-a","expiration":{"kind":"preset","days":"fourteen"},"requestId":"update"})
         );
         acl!(
             share_issue_revoke_confirmation,
@@ -108,7 +108,7 @@ fn ten_share_commands_have_framework_and_rust_window_fences() {
             ("share_get", json!({"shareId":"fixture-share-a"})),
             (
                 "share_update",
-                json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":14},"requestId":"update"}),
+                json!({"shareId":"fixture-share-a","expiration":{"kind":"preset","days":"fourteen"},"requestId":"update"}),
             ),
             ("share_resolve_code", json!({"shareCode":"DEMO-external"})),
             (
@@ -153,11 +153,11 @@ fn share_create_list_update_copy_revoke_and_confirm_invalidation() {
         let (app, remote) = app(Some(ShareScenario::CreateOk));
         let workspace = window(&app, "workspace");
         let session = drive_session(&workspace).await;
-        let create = json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"days","days":365},"requirePassword":true,"requestId":"request"});
+        let create = json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"preset","days":"thirty"},"requirePassword":true,"requestId":"request"});
         for input in [
             json!({"entryIds":[],"expiration":{"kind":"forever","days":0},"requirePassword":false,"requestId":"x"}),
             json!({"entryIds":[],"expiration":{"kind":"days","days":0.5},"requirePassword":false,"requestId":"x"}),
-            json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"days","days":366},"requirePassword":false,"requestId":"x"}),
+            json!({"entryIds":["fixture-video-1"],"expiration":{"kind":"custom","date":{"year":2020,"month":1,"day":1}},"requirePassword":false,"requestId":"x"}),
         ] {
             assert!(
                 call(&workspace, &session, "share_create", input)
@@ -180,7 +180,7 @@ fn share_create_list_update_copy_revoke_and_confirm_invalidation() {
             .await
             .unwrap();
         assert_eq!(created["record"], replay["record"]);
-        assert_eq!(created["record"]["expirationDisplayLabel"], "365 天");
+        assert_eq!(created["record"]["expirationDisplayLabel"], "30 天");
         assert_eq!(created["passcode"].as_str().map(str::len), Some(4));
         assert_eq!(created["clipboardCopied"], false);
         let copy = call(
@@ -273,12 +273,12 @@ fn write_timeouts_reconcile_read_only_through_share_and_drive() {
             (
                 ShareScenario::CreateTimeoutUnknown,
                 "share_create",
-                json!({"entryIds":["fixture-doc-1"],"expiration":{"kind":"days","days":7},"requirePassword":false,"requestId":"timeout"}),
+                json!({"entryIds":["fixture-doc-1"],"expiration":{"kind":"preset","days":"seven"},"requirePassword":false,"requestId":"timeout"}),
             ),
             (
                 ShareScenario::UpdateTimeoutUnknown,
                 "share_update",
-                json!({"shareId":"fixture-share-a","expiration":{"kind":"days","days":7},"requestId":"timeout"}),
+                json!({"shareId":"fixture-share-a","expiration":{"kind":"preset","days":"seven"},"requestId":"timeout"}),
             ),
             (
                 ShareScenario::SaveTimeoutUnknown,

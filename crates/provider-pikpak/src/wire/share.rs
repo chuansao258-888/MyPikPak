@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use mypikpak_domain::share::{ShareExpiration, ShareId, ShareRecord, ShareStatus};
+use mypikpak_domain::share::{ShareExpiration, ShareId, SharePresetDays, ShareRecord, ShareStatus};
 
 use super::WireDecodeError;
 use super::file::FileWire;
@@ -259,14 +259,37 @@ pub fn record_status(
     }
 }
 
-/// Server rows carry `expiration_days` as a string number; the display
-/// label is rebuilt through the domain enum so wording stays single-sourced.
-pub fn expiration_label(days: Option<i64>) -> Option<String> {
+/// Server rows carry `expiration_days` as a string number and `expiration_at`
+/// as an RFC 3339 string; preset/forever labels use the domain enum while
+/// custom/server-normalized expirations display `expiration_at` as-is (API-I21).
+pub fn expiration_label(days: Option<i64>, expiration_at: Option<&str>) -> Option<String> {
+    let custom_at = || {
+        expiration_at
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
     match days {
         Some(-1) => Some(ShareExpiration::Forever.display_label()),
-        Some(days) if (1..=u16::MAX as i64).contains(&days) => {
-            Some(ShareExpiration::Days { days: days as u16 }.display_label())
-        }
+        Some(7) => Some(
+            ShareExpiration::Preset {
+                days: SharePresetDays::Seven,
+            }
+            .display_label(),
+        ),
+        Some(14) => Some(
+            ShareExpiration::Preset {
+                days: SharePresetDays::Fourteen,
+            }
+            .display_label(),
+        ),
+        Some(30) => Some(
+            ShareExpiration::Preset {
+                days: SharePresetDays::Thirty,
+            }
+            .display_label(),
+        ),
+        Some(1) => custom_at(),
+        Some(days) if days > 0 => custom_at().or_else(|| Some(format!("{days} 天"))),
         _ => None,
     }
 }
@@ -284,7 +307,10 @@ pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
             row.expiration_days,
             row.expiration_left_seconds,
         ),
-        expiration_display_label: expiration_label(row.expiration_days),
+        expiration_display_label: expiration_label(
+            row.expiration_days,
+            row.expiration_at.as_deref(),
+        ),
         created_at: row.create_time.clone().filter(|value| !value.is_empty()),
         // The server list exposes no modification field: `modified_at`
         // stays None and Modified sorting reuses the created order.

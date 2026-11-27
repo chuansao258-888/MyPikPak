@@ -1,12 +1,13 @@
 mod common;
 
-use common::{Fake, drive, resp, share_ids, share_row};
+use common::{Fake, drive, drive_with_offset, resp, share_ids, share_row};
 use mypikpak_core::share::ShareRemote;
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
     error::DomainError,
     session::AccountScope,
-    share::{ShareExpiration, ShareId, ShareStatus},
+    share::{ShareExpiration, ShareId, SharePresetDays, ShareStatus},
+    time::CalendarDate,
 };
 use mypikpak_provider_pikpak::TransportError;
 use serde_json::json;
@@ -27,7 +28,9 @@ async fn create_public_request_shape() {
         .create(
             &scope(),
             &[EntryId("f1".into()), EntryId("f2".into())],
-            &ShareExpiration::Days { days: 7 },
+            &ShareExpiration::Preset {
+                days: SharePresetDays::Seven,
+            },
             false,
         )
         .await
@@ -80,36 +83,74 @@ async fn create_with_passcode_request_shape() {
 }
 
 #[tokio::test]
-async fn create_forever_and_days() {
+async fn create_forever_presets_and_custom_request_bodies() {
     let fake = Fake::ok(vec![
         resp(200, json!({"share_id":"S-A"})),
         resp(200, json!({"share_id":"S-B"})),
+        resp(200, json!({"share_id":"S-C"})),
+        resp(200, json!({"share_id":"S-D"})),
+        resp(200, json!({"share_id":"S-E"})),
     ]);
-    let (d, _delays) = drive(fake.clone());
-    d.create(
-        &scope(),
-        &[EntryId("f1".into())],
-        &ShareExpiration::Forever,
-        false,
-    )
-    .await
-    .unwrap();
-    d.create(
-        &scope(),
-        &[EntryId("f1".into())],
-        &ShareExpiration::Days { days: 30 },
-        false,
-    )
-    .await
-    .unwrap();
+    let (d, _delays) = drive_with_offset(fake.clone(), 8 * 3_600);
+    for expiration in [
+        ShareExpiration::Forever,
+        ShareExpiration::Preset {
+            days: SharePresetDays::Seven,
+        },
+        ShareExpiration::Preset {
+            days: SharePresetDays::Fourteen,
+        },
+        ShareExpiration::Preset {
+            days: SharePresetDays::Thirty,
+        },
+        ShareExpiration::Custom {
+            date: CalendarDate::new(2026, 12, 1),
+        },
+    ] {
+        d.create(&scope(), &[EntryId("f1".into())], &expiration, false)
+            .await
+            .unwrap();
+    }
     let requests = fake.requests();
     assert_eq!(
         requests[0].body.as_ref().unwrap()["expiration_days"],
         json!(-1)
     );
+    assert!(
+        requests[0]
+            .body
+            .as_ref()
+            .unwrap()
+            .get("expiration_at")
+            .is_none()
+    );
     assert_eq!(
         requests[1].body.as_ref().unwrap()["expiration_days"],
+        json!(7)
+    );
+    assert!(
+        requests[1]
+            .body
+            .as_ref()
+            .unwrap()
+            .get("expiration_at")
+            .is_none()
+    );
+    assert_eq!(
+        requests[2].body.as_ref().unwrap()["expiration_days"],
+        json!(14)
+    );
+    assert_eq!(
+        requests[3].body.as_ref().unwrap()["expiration_days"],
         json!(30)
+    );
+    assert_eq!(
+        requests[4].body.as_ref().unwrap()["expiration_days"],
+        json!(1)
+    );
+    assert_eq!(
+        requests[4].body.as_ref().unwrap()["expiration_at"],
+        json!("2026-12-01T23:59:59+08:00")
     );
 }
 
@@ -188,7 +229,9 @@ async fn update_then_reads_detail() {
         .update(
             &scope(),
             &ShareId("SH9".into()),
-            &ShareExpiration::Days { days: 14 },
+            &ShareExpiration::Preset {
+                days: SharePresetDays::Fourteen,
+            },
         )
         .await
         .unwrap();
@@ -275,6 +318,44 @@ async fn update_read_failure_after_patch_is_unknown() {
 }
 
 #[tokio::test]
+async fn update_custom_date_sends_expiration_days_1_and_expiration_at() {
+    let mut row = share_row("SH-C");
+    row["expiration_days"] = json!("1");
+    row["expiration_at"] = json!("2026-12-01T23:59:59+08:00");
+    let fake = Fake::ok(vec![
+        common::share_list_body(vec![share_row("SH-C")], ""),
+        resp(200, json!({"data": {"share_id": "SH-C"}})),
+        common::share_list_body(vec![row], ""),
+    ]);
+    let (d, _delays) = drive_with_offset(fake.clone(), -5 * 3_600);
+    let detail = d
+        .update(
+            &scope(),
+            &ShareId("SH-C".into()),
+            &ShareExpiration::Custom {
+                date: CalendarDate::new(2026, 12, 1),
+            },
+        )
+        .await
+        .unwrap();
+    let patch = &fake.requests()[1];
+    assert_eq!(patch.method, "PATCH");
+    assert_eq!(
+        patch.body,
+        Some(json!({
+            "share_id": "SH-C",
+            "pass_code_option": "NOT_REQUIRED",
+            "expiration_days": 1,
+            "expiration_at": "2026-12-01T23:59:59-05:00"
+        }))
+    );
+    assert_eq!(
+        detail.record.expiration_display_label.as_deref(),
+        Some("2026-12-01T23:59:59+08:00")
+    );
+}
+
+#[tokio::test]
 async fn update_4xx_is_definite() {
     let fake = Fake::ok(vec![
         common::share_list_body(vec![share_row("SH1")], ""),
@@ -288,7 +369,9 @@ async fn update_4xx_is_definite() {
         .update(
             &scope(),
             &ShareId("SH1".into()),
-            &ShareExpiration::Days { days: 3 },
+            &ShareExpiration::Preset {
+                days: SharePresetDays::Thirty,
+            },
         )
         .await
         .expect_err("PV-17: a 4xx write is definite");

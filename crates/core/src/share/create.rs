@@ -24,7 +24,7 @@ impl ShareService {
     ) -> Result<CreatedShare, DomainError> {
         let remote = self.remote(SHARE_CREATE_OPERATION)?;
         let ids = normalize_ids(ids)?;
-        validate_expiration(&expiration)?;
+        validate_expiration(&expiration, self.clock.today_local())?;
         let digest = Digest::Create(sorted(&ids), expiration.clone(), password);
         let ids: Vec<_> = ids.into_iter().map(EntryId).collect();
         let _write = self.write_gate.lock().await;

@@ -1,5 +1,13 @@
 use super::*;
 
+pub struct FixedShareClock;
+
+impl ShareClock for FixedShareClock {
+    fn today_local(&self) -> CalendarDate {
+        CalendarDate::new(2026, 11, 27)
+    }
+}
+
 pub struct Fixture {
     pub session: Arc<SessionService>,
     pub share: Arc<ShareService>,
@@ -41,6 +49,7 @@ impl Fixture {
             drive,
             Some(probe.clone()),
             Arc::new(move || Some(format!("ticket-{}", sequence.fetch_add(1, SeqCst)))),
+            Arc::new(FixedShareClock),
         ));
         Self {
             session,

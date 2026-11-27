@@ -57,6 +57,14 @@ impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolve
     }
 }
 
+struct PikPakLocalOffset;
+
+impl mypikpak_provider_pikpak::LocalOffset for PikPakLocalOffset {
+    fn offset_secs(&self, date: mypikpak_domain::time::CalendarDate) -> i32 {
+        crate::platform::clock::SystemLocalOffset.offset_secs(date)
+    }
+}
+
 pub fn build_pikpak_state(
     instance: String,
     host: HostServices,
@@ -75,7 +83,9 @@ pub fn build_pikpak_state_with_catalog(
     catalog: &str,
 ) -> Result<AppState, CatalogError> {
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
-    let drive = Arc::new(PikPakDrive::new(ports.api.clone()));
+    let drive = Arc::new(
+        PikPakDrive::new(ports.api.clone()).with_local_offset(Arc::new(PikPakLocalOffset)),
+    );
     let download = Arc::new(PikPakDownload::new(
         ports.api.clone(),
         ports.content.clone(),

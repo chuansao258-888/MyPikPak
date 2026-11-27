@@ -1,6 +1,11 @@
 import type { BatchItemResult, DriveListFoldersInput, DrivePortError, ReconcileResult } from "../../files";
 
-export type ShareExpiration = { kind: "forever" } | { kind: "days"; days: number };
+export type SharePresetDays = "seven" | "fourteen" | "thirty";
+export interface CalendarDate { year: number; month: number; day: number }
+export type ShareExpiration =
+  | { kind: "forever" }
+  | { kind: "preset"; days: SharePresetDays }
+  | { kind: "custom"; date: CalendarDate };
 export type ShareStatus = "active" | "expired" | "revoked";
 export type ShareFilter = "all" | "active" | "expired";
 

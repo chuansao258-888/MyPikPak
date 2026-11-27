@@ -2,8 +2,10 @@ use std::time::Duration;
 
 use mypikpak_core::{
     cloud::ports::{CloudClock, CloudFuture},
+    share::ShareClock,
     transfers::ports::{Clock, TransferFuture},
 };
+use mypikpak_domain::time::CalendarDate;
 
 /// Monotonic millisecond clock; the origin is arbitrary and never wall time.
 pub struct MonotonicClock {
@@ -80,6 +82,43 @@ impl Clock for MonotonicClock {
     }
 }
 
+impl ShareClock for MonotonicClock {
+    fn today_local(&self) -> CalendarDate {
+        local_calendar_date_now()
+    }
+}
+
+fn local_calendar_date_now() -> CalendarDate {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::SYSTEMTIME;
+        use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+
+        let mut st = SYSTEMTIME {
+            wYear: 0,
+            wMonth: 0,
+            wDayOfWeek: 0,
+            wDay: 0,
+            wHour: 0,
+            wMinute: 0,
+            wSecond: 0,
+            wMilliseconds: 0,
+        };
+        // SAFETY: `st` is a valid writable `SYSTEMTIME` struct; `GetLocalTime` writes the current local date and time to it.
+        unsafe { GetLocalTime(&mut st) };
+        CalendarDate::new(i32::from(st.wYear), st.wMonth as u8, st.wDay as u8)
+    }
+    #[cfg(not(windows))]
+    {
+        // Desktop targets Windows; non-Windows builds fall back to UTC.
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        CalendarDate::from_local_unix_seconds(secs, 0)
+    }
+}
+
 impl CloudClock for MonotonicClock {
     fn now_ms(&self) -> u64 {
         <Self as Clock>::now_ms(self)
@@ -93,5 +132,104 @@ impl CloudClock for MonotonicClock {
             }
             Ok(())
         })
+    }
+}
+
+/// Platform local UTC offset resolver for custom share expiration dates.
+pub struct SystemLocalOffset;
+
+impl SystemLocalOffset {
+    pub fn offset_secs(&self, date: CalendarDate) -> i32 {
+        local_offset_secs_for(date)
+    }
+}
+
+fn local_offset_secs_for(date: CalendarDate) -> i32 {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+        use windows_sys::Win32::System::Time::{
+            GetTimeZoneInformationForYear, SystemTimeToFileTime, TIME_ZONE_INFORMATION,
+            TzSpecificLocalTimeToSystemTime,
+        };
+
+        let Ok(year) = u16::try_from(date.year) else {
+            return 0;
+        };
+        if !(1601..=30827).contains(&year) {
+            return 0;
+        }
+        let local_st = SYSTEMTIME {
+            wYear: year,
+            wMonth: u16::from(date.month),
+            wDayOfWeek: 0,
+            wDay: u16::from(date.day),
+            wHour: 23,
+            wMinute: 59,
+            wSecond: 59,
+            wMilliseconds: 0,
+        };
+        // SAFETY: `TIME_ZONE_INFORMATION` is a C POD struct; zero-init is valid before out-param write.
+        let mut tzi: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `ptzi` points to valid writable `TIME_ZONE_INFORMATION`; `pdtzi` is null per Win32 docs.
+        let has_tzi =
+            unsafe { GetTimeZoneInformationForYear(year, std::ptr::null(), &mut tzi) } != 0;
+        let tzi_ptr = if has_tzi { &tzi } else { std::ptr::null() };
+
+        let mut utc_st = SYSTEMTIME {
+            wYear: 0,
+            wMonth: 0,
+            wDayOfWeek: 0,
+            wDay: 0,
+            wHour: 0,
+            wMinute: 0,
+            wSecond: 0,
+            wMilliseconds: 0,
+        };
+        // SAFETY: `local_st` and `utc_st` are valid `SYSTEMTIME` values; `tzi_ptr` is null or initialized.
+        if unsafe { TzSpecificLocalTimeToSystemTime(tzi_ptr, &local_st, &mut utc_st) } == 0 {
+            return 0;
+        }
+
+        let mut local_ft = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut utc_ft = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        // SAFETY: Pointers reference valid initialized `SYSTEMTIME` and writable `FILETIME` structs.
+        let converted = unsafe {
+            SystemTimeToFileTime(&local_st, &mut local_ft) != 0
+                && SystemTimeToFileTime(&utc_st, &mut utc_ft) != 0
+        };
+        if !converted {
+            return 0;
+        }
+        let filetime_ticks =
+            |ft: FILETIME| ((ft.dwHighDateTime as i64) << 32) | (ft.dwLowDateTime as i64);
+        ((filetime_ticks(local_ft) - filetime_ticks(utc_ft)) / 10_000_000) as i32
+    }
+    #[cfg(not(windows))]
+    {
+        // Desktop targets Windows; non-Windows builds fall back to UTC (0).
+        let _ = date;
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_local_offset_is_within_valid_timezone_bounds() {
+        let offset = SystemLocalOffset.offset_secs(CalendarDate::new(2026, 12, 1));
+        assert!(
+            (-14 * 3_600..=14 * 3_600).contains(&offset),
+            "offset {offset} out of +-14h range"
+        );
+        assert_eq!(offset % 900, 0, "offset {offset} must be a 15-min multiple");
     }
 }

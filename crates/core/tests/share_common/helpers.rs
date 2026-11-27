@@ -42,8 +42,25 @@ pub fn result(id: &str, name: &str, outcome: MutationOutcome) -> BatchItemResult
 pub fn ids(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).into()).collect()
 }
-pub fn days(days: u16) -> ShareExpiration {
-    ShareExpiration::Days { days }
+pub fn preset_7() -> ShareExpiration {
+    ShareExpiration::Preset {
+        days: SharePresetDays::Seven,
+    }
+}
+pub fn preset_14() -> ShareExpiration {
+    ShareExpiration::Preset {
+        days: SharePresetDays::Fourteen,
+    }
+}
+pub fn preset_30() -> ShareExpiration {
+    ShareExpiration::Preset {
+        days: SharePresetDays::Thirty,
+    }
+}
+pub fn custom_date(year: i32, month: u8, day: u8) -> ShareExpiration {
+    ShareExpiration::Custom {
+        date: CalendarDate::new(year, month, day),
+    }
 }
 pub fn query() -> ShareListQuery {
     ShareListQuery {

@@ -12,7 +12,7 @@ pub use ops::archive::PikPakArchive;
 pub use ops::cloud::{PikPakCloud, TASK_ACTIVE_PAGE_LIMIT, TASK_PAGE_LIMIT};
 pub use ops::download::PikPakDownload;
 pub use ops::media_content::PikPakMediaContent;
-pub use ops::share::GET_SHARE_PAGE_CAP;
+pub use ops::share::{GET_SHARE_PAGE_CAP, LocalOffset};
 pub use ops::share_external::RESOLVE_PAGE_CAP;
 pub use ops::upload::PikPakUpload;
 pub use ops::upload_session::{UPLOAD_PARTS_MAX, WHOLE_UPLOAD_MAX_BYTES, upload_plan};

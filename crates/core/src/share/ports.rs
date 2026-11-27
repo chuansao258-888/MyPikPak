@@ -6,9 +6,15 @@ use mypikpak_domain::{
         CreatedShare, ResolveOutcome, ShareDetail, ShareExpiration, ShareId, ShareListPage,
         ShareListQuery,
     },
+    time::CalendarDate,
 };
 use std::{future::Future, pin::Pin};
 pub type ShareFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
+
+pub trait ShareClock: Send + Sync {
+    fn today_local(&self) -> CalendarDate;
+}
+
 pub trait ShareRemote: Send + Sync {
     fn create<'a>(
         &'a self,
