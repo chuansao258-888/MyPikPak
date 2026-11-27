@@ -70,7 +70,7 @@ export interface PreviewPortsOptions {
   accountMode?: PreviewAccountMode;
   webManagement?: boolean;
   activeTransfers?: boolean;
-  driveTest?: { beforeList: (input: DriveListInput) => Promise<void> };
+  driveTest?: { beforeList: (input: DriveListInput) => Promise<void>; gets: { entryId: string; localOnly: boolean }[] };
 }
 
 function wait(ms: number): Promise<void> {
@@ -95,6 +95,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   canArchive: boolean;
   canExtractArchive: boolean;
   searchPort?: SearchPort;
+  searchCalls?: { query: number; status: number; rebuild: number; cancel: number };
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
   tarNameManagedByServer: boolean;
@@ -295,6 +296,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       };
     },
     async getEntry(input) {
+      options.driveTest?.gets.push({ entryId: input.entryId, localOnly: input.localOnly === true });
       await wait(baseDelay);
       const account = accountFor(input.expectedSessionId);
       const largeFolderMatch = /^large-item-(\d+)$/.exec(input.entryId);
@@ -438,7 +440,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
-    ...(search ? { searchPort: search.searchPort } : {}),
+    ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort } : {}),
     tarNameManagedByServer: false,

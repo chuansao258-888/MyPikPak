@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SEARCH_DISPLAY_KEY } from "../../files";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import { SEARCH_DISPLAY_KEY, type DriveDisplayModesController } from "../../files";
 import type { SearchFilter, SearchIndexStatus, SearchPort } from "../state/types";
 
 export interface SearchWorkspaceQuery {
@@ -12,7 +11,7 @@ export interface SearchWorkspaceQuery {
 interface UseSearchWorkspaceOptions {
   activePage: string;
   onNavigate: (page: "files" | "search" | "external") => void;
-  onOpenFolder: (folderId: string | null) => void;
+  onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   searchPort?: SearchPort;
   sessionId?: string;
   displayModes?: DriveDisplayModesController;
@@ -160,14 +159,16 @@ export function useSearchWorkspace({
     }, () => undefined);
   }, [activeSessionIdRef, searchPort]);
 
-  const openSearchFolder = useCallback((hit: { id: string; kind: "file" | "folder"; parentId: string | null }) => {
+  const openSearchFolder = useCallback((hit: { id: string; name?: string; kind: "file" | "folder"; parentId: string | null }) => {
     const targetFolderId = hit.kind === "folder" ? hit.id : hit.parentId;
     if (!targetFolderId) {
       onOpenFolder(null);
       onNavigate("files");
       return;
     }
-    onOpenFolder(targetFolderId);
+    // R59-E N1: the hit's own name lets a mirror-miss folder still navigate
+    // immediately; the full path is patched in when the network answer lands.
+    onOpenFolder(targetFolderId, hit.kind === "folder" ? hit.name ?? null : null);
   }, [onNavigate, onOpenFolder]);
 
   const closeExternalShare = useCallback(() => {

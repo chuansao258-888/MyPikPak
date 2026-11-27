@@ -85,6 +85,8 @@ export interface DriveEntryDetail extends DriveEntry {
 export interface DriveGetInput {
   entryId: string;
   expectedSessionId: string;
+  /** Local-mirror read (breadcrumb path only); never waits for the network (R59-E N1). */
+  localOnly?: boolean;
 }
 
 export type FolderCreateOutcome =

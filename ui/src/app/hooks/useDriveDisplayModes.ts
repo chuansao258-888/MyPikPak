@@ -2,16 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   GLOBAL_DISPLAY_KEY,
   resolveDisplayMode,
-  type ResolvedDisplayMode,
-} from "../../features/files/state/displayModeMemory";
-import type {
-  DriveDisplaySetInput,
-  DrivePort,
-  DriveSortDirection,
-  DriveSortField,
-  DriveViewType,
-  FolderDisplayMode,
-} from "../../features/files/state/types";
+  type DriveDisplayModesController,
+  type DriveDisplaySetInput,
+  type DrivePort,
+  type DriveSortDirection,
+  type DriveSortField,
+  type DriveViewType,
+  type FolderDisplayMode,
+} from "../../features/files";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -20,20 +18,7 @@ interface UseDriveDisplayModesOptions {
   drivePort: DrivePort;
 }
 
-export interface DriveDisplayModesController {
-  loaded: boolean;
-  version: number;
-  resolve: (folderKey: string) => ResolvedDisplayMode;
-  saveSort: (
-    folderKey: string,
-    sort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
-  ) => void;
-  saveView: (folderKey: string, viewMode: DriveViewType) => void;
-  toggleOrderGlobal: (
-    currentSort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
-  ) => void;
-  toggleViewGlobal: (currentView: DriveViewType) => void;
-}
+export type { DriveDisplayModesController };
 
 export function useDriveDisplayModes({
   sessionId,

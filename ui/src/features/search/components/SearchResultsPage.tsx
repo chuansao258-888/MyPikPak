@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   ContentHeader,
@@ -13,7 +13,13 @@ import {
 import { runInterruptibleAnimation } from "../../../components/motion";
 import {
   canOpenMediaEntry,
+  BatchDialogs,
   DriveDetails,
+  NameDialog,
+  SelectionBar,
+  areAllSelected,
+  getSelectedEntries,
+  isSelectionBarOpen,
   parseDrivePortError,
   toCollectionEntry,
   useThumbnails,
@@ -21,8 +27,10 @@ import {
   type DriveEntry,
   type DrivePort,
   type DrivePortError,
+  type TrashUndoResult,
 } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
+import { useSearchSelectionActions } from "../hooks/useSearchSelectionActions";
 import {
   beginLoadMore,
   beginRetryInitial,
@@ -30,6 +38,7 @@ import {
   createSearchState,
   highlightSegments,
   isMatchingSearchRequest,
+  selectSearchHit,
   settleSearch,
 } from "../state/reducer";
 import type { SearchFilter, SearchHit, SearchIndexStatus, SearchPort, SearchRequest } from "../state/types";
@@ -50,6 +59,22 @@ export interface SearchResultsPageProps {
   onOpenFolder(hit: SearchHit): void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: DriveEntry[]) => void;
+  /** R59-E: shared Files selection actions on the search hits. */
+  onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
+  moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<import("../../files").BatchItemResult[]>;
+  onTrashSucceeded?: (entryIds: string[], options: { toast: boolean }) => void;
+  onUndoTrash?: () => Promise<TrashUndoResult>;
+  canUndoTrash?: boolean;
+  reconcileTrashMutation?: DrivePort["reconcileMutation"];
+  onPublishFeedback?: (
+    message: string,
+    icon?: "check" | "alert",
+    action?: { label: string; onClick: () => void },
+  ) => void;
+  onContentRevision?: () => void;
+  onOpenFolderById?: (folderId: string | null) => void;
+  /** False while a folder opened from the results is on screen (R59-E N2 keep-alive). */
+  active: boolean;
   viewMode?: CollectionViewMode;
   onChannelViewMode?(mode: CollectionViewMode): void;
   viewGlobalToggle?: { checked: boolean; onToggle: () => void };
@@ -70,6 +95,16 @@ export function SearchResultsPage({
   onOpenFolder,
   onOpenMedia,
   onDownload,
+  onShare,
+  moveToTrash,
+  onTrashSucceeded,
+  onUndoTrash,
+  canUndoTrash = false,
+  reconcileTrashMutation,
+  onPublishFeedback,
+  onContentRevision,
+  onOpenFolderById,
+  active,
   viewMode = "grid",
   onChannelViewMode,
   viewGlobalToggle,
@@ -161,7 +196,7 @@ export function SearchResultsPage({
   }, []);
 
   useEffect(() => {
-    if (state.paginationStatus !== "has_more") return;
+    if (state.paginationStatus !== "has_more" || !active) return;
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     const sentinel = tail.current;
     if (!scroll || !sentinel) return;
@@ -174,7 +209,7 @@ export function SearchResultsPage({
     check();
     scroll.addEventListener("scroll", check, { passive: true });
     return () => scroll.removeEventListener("scroll", check);
-  }, [state.paginationStatus, state.items.length, handleLoadMore]);
+  }, [active, state.paginationStatus, state.items.length, handleLoadMore]);
 
   const toEntry = useCallback((hit: SearchHit): CollectionEntry => {
     const asDriveEntry: DriveEntry = {
@@ -195,8 +230,53 @@ export function SearchResultsPage({
   }, [now]);
 
   const items = useMemo(() => state.items.map(toEntry), [state.items, toEntry]);
-  const selectedHits = state.items.filter((hit) => state.selectedIds.includes(hit.id));
-  const singleHit = selectedHits.length === 1 ? selectedHits[0] ?? null : null;
+  const selectedEntries = useMemo(
+    () => getSelectedEntries(state.items, state.selectedIds),
+    [state.items, state.selectedIds],
+  );
+  const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((entry) => entry.starred);
+  const onSessionChangedRef = useRef(onSessionChanged);
+  onSessionChangedRef.current = onSessionChanged;
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
+  const selection = useSearchSelectionActions({
+    sessionId, drivePort, state, setState, mountedRef, onSessionChangedRef,
+    selectedEntries, allSelectedStarred,
+    moveToTrash, reconcileTrashMutation, onTrashSucceeded, onUndoTrash,
+    onPublishFeedback, onOpenFolderById, onContentRevision,
+  });
+  const selectionBarOpen = isSelectionBarOpen({
+    selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, moveToTrash,
+  });
+  // R59-E N2 (SRC-B05): keep the scroll offset across the hidden folder visit.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    // R59-E (SRC-B05): the kept page comes back selection-free.
+    if (active) return;
+    setState((prev) => prev.selectedIds.length > 0 ? { ...prev, selectedIds: [] } : prev);
+  }, [active]);
+  const savedScrollTop = useRef(0);
+  useEffect(() => {
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    const record = () => {
+      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
+    };
+    scroll.addEventListener("scroll", record, { passive: true });
+    return () => scroll.removeEventListener("scroll", record);
+  }, []);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    scroll.scrollTop = savedScrollTop.current;
+    const raf = requestAnimationFrame(() => {
+      scroll.scrollTop = savedScrollTop.current;
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
 
   const openDetails = (hitId: string, anchor: HTMLElement) => {
     if (!drivePort.getEntry) return;
@@ -268,7 +348,7 @@ export function SearchResultsPage({
         viewMode={viewMode}
         viewGlobalToggle={viewGlobalToggle}
         selectedCount={state.selectedIds.length}
-        allSelected={false}
+        allSelected={areAllSelected(state.items, state.selectedIds)}
         totalLoadedCount={items.length}
         meta={`本地索引 · ${items.length} 个结果`}
         labels={{
@@ -283,7 +363,10 @@ export function SearchResultsPage({
         }}
         onNavigateCrumb={() => undefined}
         onChangeViewMode={(mode) => onChannelViewMode?.(mode)}
-        onToggleSelectAll={() => undefined}
+        onToggleSelectAll={() => setState((prev) => {
+          const all = prev.items.length > 0 && prev.selectedIds.length === prev.items.length;
+          return { ...prev, selectedIds: all ? [] : prev.items.map((hit) => hit.id) };
+        })}
       />
       {coverageLabel || building || failed ? (
         <div className="mp-search-results-meta">
@@ -356,14 +439,7 @@ export function SearchResultsPage({
             }}
             onSelect={(entryId, additive) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
               ? prev
-              : {
-                ...prev,
-                selectedIds: additive
-                  ? (prev.selectedIds.includes(entryId)
-                    ? prev.selectedIds.filter((id) => id !== entryId)
-                    : [...prev.selectedIds, entryId])
-                  : [entryId],
-              })}
+              : selectSearchHit(prev, entryId, additive))}
             onOpen={handleOpen}
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}
@@ -391,28 +467,38 @@ export function SearchResultsPage({
       )}
       </div>
 
-      {/* Selection actions: results reuse existing details/download capability only. */}
-      {singleHit ? (
-        <div className="mp-search-result-actions" role="toolbar" aria-label={zhCN.search.resultActionsAriaLabel}>
-          {singleHit.kind === "file" && drivePort.getEntry ? (
-            <Button variant="secondary" size="sm" onClick={(event) => openDetails(singleHit.id, event.currentTarget)}>
-              <Icon name="info" size={16} />
-              <span>{zhCN.files.details}</span>
-            </Button>
-          ) : null}
-          {onDownload ? (
-            <Button variant="secondary" size="sm" onClick={() => onDownload([
-              {
-                id: singleHit.id, name: singleHit.name, kind: singleHit.kind, category: singleHit.category,
-                sizeBytes: singleHit.sizeBytes, modifiedAt: singleHit.modifiedAt, starred: singleHit.starred,
-              },
-            ])}>
-              <Icon name="download" size={16} />
-              <span>{zhCN.files.download}</span>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {/* R59-E SRC-B03: the SAME bottom-centre capsule as the Files page. */}
+      <SelectionBar
+        open={selectionBarOpen} drivePort={drivePort} selectedIds={state.selectedIds}
+        selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
+        hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={false}
+        onShare={onShare} onRunStar={selection.batchOps.runStar}
+        onRequestDetails={(entryId, anchor) => openDetails(entryId, anchor)}
+        onDownload={onDownload} onOpenTarDialog={() => undefined}
+        onOpenPicker={selection.batchOps.openPicker}
+        onOpenRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
+        onOpenTrashConfirm={selection.batchOps.openTrashConfirm}
+      />
+      <div className="mp-sr-only" aria-live="polite">
+        {selection.announcement ? <span key={selection.announcement.key}>{selection.announcement.text}</span> : null}
+      </div>
+      <NameDialog
+        open={selection.nameDlg.nameDialog !== null} mode={selection.nameDlg.nameDialog?.mode ?? "create"}
+        initialValue={selection.nameDlg.nameDialog?.initialValue ?? ""} errorText={selection.nameDlg.nameError}
+        suggestion={selection.nameDlg.nameSuggestion} busy={selection.nameDlg.nameBusy}
+        originElement={selection.nameDlg.nameDialog?.origin ?? null}
+        onClose={() => selection.nameDlg.setNameDialog(null)} onSubmit={selection.nameDlg.submitName}
+      />
+      <BatchDialogs
+        sessionId={sessionId} drivePort={drivePort} picker={selection.batchOps.picker}
+        confirm={selection.batchOps.confirm} batch={selection.batchOps.batch}
+        canUndoTrash={canUndoTrash} hasUndoTrash={Boolean(onUndoTrash)} canReconcile={selection.batchOps.canReconcile}
+        onSessionChanged={onSessionChanged} onClosePicker={() => selection.batchOps.setPicker(null)}
+        onConfirmPicker={selection.batchOps.confirmPicker} onCloseConfirm={() => selection.batchOps.setConfirm(null)}
+        onSubmitConfirm={selection.batchOps.submitConfirm} onUndoTrash={selection.batchOps.handleUndoBatchTrash}
+        onRetryFailedBatch={selection.batchOps.retryFailedBatch} onReconcileBatch={selection.batchOps.reconcileBatch}
+        onCloseBatch={() => selection.batchOps.setBatch(null)}
+      />
 
       {details ? (
         <DriveDetails

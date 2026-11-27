@@ -10,45 +10,16 @@ import {
   highlightSegments,
   parseSearchResult,
   type SearchPort,
-  type SearchFilter,
   type SearchCoverage,
 } from "../../src/features/search";
 import type { DriveEntryDetail } from "../../src/features/files";
-
-const hit = (id: string, name: string, overrides = {}) => ({
-  id, name, kind: "file" as const, category: "video" as const, sizeBytes: 10,
-  modifiedAt: "2026-11-22T10:00:00.000Z", starred: false, parentId: "p1",
-  locationLabel: "全部文件 / 旅行照片", matchedRanges: [], ...overrides,
-});
-
-function port(overrides: Partial<SearchPort> = {}): SearchPort {
-  return {
-    query: vi.fn(async () => ({ items: [], nextCursor: null, coverage: { source: "local" as const, completeness: "complete" as const, reason: null } })),
-    historyList: vi.fn(async () => []),
-    historyRemove: vi.fn(async () => []),
-    historyClear: vi.fn(async () => []),
-    indexStatus: vi.fn(async () => ({
-      phase: "active" as const, generation: 1, coverage: { source: "local" as const, completeness: "complete" as const, reason: null },
-      scannedDirectories: 3, indexedEntries: 9,
-      supportedFilters: ["starred", "audio", "image", "video", "folder", "shared", "uploaded"] as SearchFilter[],
-      lastError: null,
-    })),
-    rebuild: vi.fn(async () => ({
-      phase: "building" as const, generation: 2, coverage: { source: "none" as const, completeness: "none" as const, reason: null },
-      scannedDirectories: 0, indexedEntries: 0, supportedFilters: [], lastError: null,
-    })),
-    cancelRebuild: vi.fn(async () => ({
-      phase: "failed" as const, generation: 2, coverage: { source: "none" as const, completeness: "none" as const, reason: null },
-      scannedDirectories: 0, indexedEntries: 0, supportedFilters: [], lastError: "cancelled",
-    })),
-    ...overrides,
-  };
-}
+import { hit, port } from "./search-helpers";
 
 function renderPage(searchPort: SearchPort, query = { keyword: "海边", filter: null, token: 1 }) {
   return render(
     <SearchResultsPage
       sessionId="s1"
+      active
       port={searchPort}
       drivePort={{ listDirectory: vi.fn() }}
       query={query}
@@ -168,7 +139,7 @@ describe("search results page (M7-AC-06)", () => {
     });
     const onRebuild = vi.fn();
     render(
-      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      <SearchResultsPage sessionId="s1" active port={searchPort} drivePort={{ listDirectory: vi.fn() }}
         query={{ keyword: "海边", filter: null, token: 1 }}
         indexStatus={{
           phase: "not_built", generation: null, coverage: { source: "none", completeness: "none", reason: null },
@@ -192,7 +163,7 @@ describe("search results page (M7-AC-06)", () => {
     });
     const onCancel = vi.fn();
     render(
-      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      <SearchResultsPage sessionId="s1" active port={searchPort} drivePort={{ listDirectory: vi.fn() }}
         query={{ keyword: "海边", filter: null, token: 1 }}
         indexStatus={{
           phase: "building", generation: 1, coverage: { source: "none", completeness: "none", reason: null },
@@ -216,7 +187,7 @@ describe("search results page (M7-AC-06)", () => {
     });
     const onRebuild = vi.fn();
     render(
-      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      <SearchResultsPage sessionId="s1" active port={searchPort} drivePort={{ listDirectory: vi.fn() }}
         query={{ keyword: "海边", filter: null, token: 1 }}
         indexStatus={{
           phase: "failed", generation: 1, coverage: { source: "none", completeness: "none", reason: null },
@@ -250,7 +221,7 @@ describe("search results page (M7-AC-06)", () => {
       })) as SearchPort["query"],
     });
     render(
-      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      <SearchResultsPage sessionId="s1" active port={searchPort} drivePort={{ listDirectory: vi.fn() }}
         query={{ keyword: "海", filter: null, token: 1 }}
         indexStatus={{
           phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
@@ -274,7 +245,7 @@ describe("search results page (M7-AC-06)", () => {
       })) as SearchPort["query"],
     });
     render(
-      <SearchResultsPage sessionId="s1" port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      <SearchResultsPage sessionId="s1" active port={searchPort} drivePort={{ listDirectory: vi.fn() }}
         query={{ keyword: "相册", filter: null, token: 1 }}
         indexStatus={{
           phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
@@ -324,6 +295,7 @@ describe("search results page (M7-AC-06)", () => {
     render(
       <SearchResultsPage
         sessionId="s1"
+        active
         port={searchPort}
         drivePort={{ listDirectory: vi.fn(), getEntry }}
         query={{ keyword: "海", filter: null, token: 1 }}
@@ -397,6 +369,7 @@ describe("search results page (M7-AC-06)", () => {
     render(
       <SearchResultsPage
         sessionId="s1"
+        active
         port={searchPort}
         drivePort={{ listDirectory: vi.fn(), getEntry }}
         query={{ keyword: "海边", filter: null, token: 1 }}
@@ -433,6 +406,7 @@ describe("search results page (M7-AC-06)", () => {
     render(
       <SearchResultsPage
         sessionId="s1"
+        active
         port={searchPort}
         drivePort={{ listDirectory: vi.fn(), getEntry }}
         query={{ keyword: "拍摄", filter: null, token: 1 }}
@@ -486,23 +460,25 @@ describe("useSearchWorkspace folder navigation (E1)", () => {
       }),
     );
 
-    // Folder hit with parentId: must open hit.id, not hit.parentId.
+    // Folder hit with parentId: must open hit.id, not hit.parentId, and carry
+    // the hit name so a mirror-miss folder can still navigate instantly (N1).
     act(() => {
-      result.current.openSearchFolder({ id: "folder-child", kind: "folder", parentId: "folder-parent" });
+      result.current.openSearchFolder({ id: "folder-child", name: "海岸与灯塔", kind: "folder", parentId: "folder-parent" });
     });
-    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-child");
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-child", "海岸与灯塔");
 
     // Folder hit at root (parentId: null): must open hit.id, not root.
     act(() => {
       result.current.openSearchFolder({ id: "folder-root-child", kind: "folder", parentId: null });
     });
-    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-root-child");
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-root-child", null);
 
-    // File hit in subfolder: opens its parent folder.
+    // File hit in subfolder: opens its parent folder; the parent name is
+    // unknown, so local-only lookup falls back to the network fill.
     act(() => {
       result.current.openSearchFolder({ id: "file-1", kind: "file", parentId: "folder-parent" });
     });
-    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-parent");
+    expect(onOpenFolder).toHaveBeenLastCalledWith("folder-parent", null);
 
     // File hit at root: navigates to root Files view.
     act(() => {
@@ -510,5 +486,29 @@ describe("useSearchWorkspace folder navigation (E1)", () => {
     });
     expect(onOpenFolder).toHaveBeenLastCalledWith(null);
     expect(onNavigate).toHaveBeenCalledWith("files");
+  });
+
+  // R59-E N3 (SRC-B07/DSP-B05): search only touches the `search` display row.
+  it("R59-E N3: view changes write the search key only; the sort memory is never touched", () => {
+    const saveView = vi.fn();
+    const saveSort = vi.fn();
+    const displayModes = {
+      loaded: true, version: 0,
+      resolve: () => ({ sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true, viewMode: "grid", orderSettingGlobal: false, viewSettingGlobal: false }),
+      saveView, saveSort, toggleOrderGlobal: vi.fn(), toggleViewGlobal: vi.fn(),
+    };
+    const { result } = renderHook(() =>
+      useSearchWorkspace({
+        activePage: "search",
+        onNavigate: vi.fn(),
+        onOpenFolder: vi.fn(),
+        searchPort: port(),
+        sessionId: "s1",
+        displayModes: displayModes as never,
+      }),
+    );
+    act(() => result.current.setSearchViewMode("list"));
+    expect(saveView).toHaveBeenCalledWith("search", "list");
+    expect(saveSort).not.toHaveBeenCalled();
   });
 });

@@ -27,7 +27,7 @@ import {
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
 import { folderDisplayKey } from "./state/displayModeMemory";
-import type { DriveDisplayModesController } from "../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
 
@@ -77,6 +77,8 @@ export interface FilesPageProps {
   facet?: DriveFacet | null;
   /** Folders inside a facet always open through the all-files directory view. */
   onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
+  /** R59-E N2: the folder view was opened from the search results page; the title-row back returns there. */
+  backToSearch?: () => void;
   displayModes?: DriveDisplayModesController;
 }
 
@@ -87,7 +89,7 @@ export function FilesPage({
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
-  facet = null, onOpenFolderOutsideFacet, displayModes,
+  facet = null, onOpenFolderOutsideFacet, backToSearch, displayModes,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -226,7 +228,9 @@ export function FilesPage({
         toolbarActionsHost,
       ) : null}
       <ContentHeader
-        titleLeading={parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
+        titleLeading={backToSearch
+          ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch} />
+          : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
         sortControl={!compact && canList ? (
           <DriveSort
             compact={false}

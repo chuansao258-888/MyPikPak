@@ -282,6 +282,13 @@ pub async fn drive_get<R: Runtime>(
     input: DriveGetInputDto,
 ) -> Result<DriveEntryDetailDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
+    if input.local_only {
+        return state
+            .search
+            .local_detail_for_session(&input.expected_session_id, &input.entry_id)
+            .and_then(DriveEntryDetailDto::try_from)
+            .map_err(|error| IpcError::drive(error, DriveContext::Details, GET_OPERATION));
+    }
     state
         .drive
         .get_entry(&input.expected_session_id, &EntryId(input.entry_id))

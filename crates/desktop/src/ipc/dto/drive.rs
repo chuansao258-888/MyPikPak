@@ -117,6 +117,9 @@ impl From<DriveListInputDto> for DriveListQuery {
 pub struct DriveGetInputDto {
     pub entry_id: String,
     pub expected_session_id: String,
+    /// Local-mirror read for folder-open breadcrumbs; skips the remote detail fill.
+    #[serde(default)]
+    pub local_only: bool,
 }
 
 #[derive(Serialize, Type)]

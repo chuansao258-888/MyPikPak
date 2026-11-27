@@ -80,6 +80,8 @@ export function App({
   const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
   const [trashRevision, setTrashRevision] = useState<number>(0);
   const [contentRevision, setContentRevision] = useState<number>(0);
+  // R59-E N2: a folder opened from the cached search results offers 返回搜索结果.
+  const [filesSearchOrigin, setFilesSearchOrigin] = useState(false);
   const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
 
@@ -141,7 +143,7 @@ export function App({
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
   });
   const filesNav = useFilesNavigationRequest({
-    sessionId, activeSessionIdRef, activePage, drivePort, setActivePage, setContentRevision,
+    sessionId, activeSessionIdRef, activePage, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
   const mediaFeedback = useWorkspaceFeedback({
@@ -245,14 +247,16 @@ export function App({
         showTrash: canListTrash && Boolean(trashPort),
         canListShares: Boolean(sharePort?.list),
         hasHistory: Boolean(historyPort),
-        onFiles: filesNav.handleFilesNav,
+        onFiles: () => { setFilesSearchOrigin(false); filesNav.handleFilesNav(); },
         onTransfers: transfers.handleTransfersNav,
         onTrash: handleTrashNav,
         onNavigate: (page) => {
           if (page === "recent" || page === "starred") {
+            setFilesSearchOrigin(false);
             filesNav.handleFacetNav(page);
             return;
           }
+          setFilesSearchOrigin(false);
           setActivePage(page);
         },
       })}
@@ -294,10 +298,19 @@ export function App({
         shareResolve={sharePort?.resolve}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
-        onOpenFolder={(folderId) => {
+        onOpenFolder={(folderId, folderName) => {
+          setFilesSearchOrigin(true);
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
-          filesNav.handleOpenExtractFolder(folderId);
+          filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
+        onShare={(entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin })}
+        moveToTrash={!isRestoring ? trashPort?.moveToTrash : undefined}
+        onTrashSucceeded={trashPort?.restore && !isRestoring ? trash.handleTrashSucceeded : undefined}
+        onUndoTrash={trashPort?.restore && !isRestoring ? trash.handleUndoTrash : undefined}
+        canUndoTrash={Boolean(trash.trashUndo)}
+        reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
+        onPublishFeedback={feedback.publishFeedback}
+        onContentRevision={() => setContentRevision((n) => n + 1)}
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false) : undefined}
         onDownload={transfers.handleDownload}
         onSessionChanged={sessionLife.handleSessionChanged}
@@ -354,6 +367,9 @@ export function App({
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           displayModes={displayModes}
+          backToSearch={filesSearchOrigin
+            ? () => { setFilesSearchOrigin(false); setActivePage("search"); }
+            : undefined}
           tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage} onDirectoryKeyChange={(key, direction) => {
             setTransitionDirection(direction);

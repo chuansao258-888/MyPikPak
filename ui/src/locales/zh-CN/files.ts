@@ -26,6 +26,7 @@ export const files = {
   retryLoad: "重试加载",
   backToRoot: "返回全部文件",
   backToParent: "返回上一级",
+  backToSearch: "返回搜索结果",
   loadingMore: "正在加载下一页…",
   retryAppend: "重试下一页",
   reloadInitial: "重新载入首屏",

@@ -157,7 +157,9 @@ mark.mp-search-mark {
   border-radius: 3px;
   padding: 0 1px;
 }
-.mp-search-result-actions { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
+/* R59-E N2: keeps the cached results page mounted while a folder opened from
+   it is on screen (same box model as the Files keep-alive). */
+.mp-search-keepalive { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 
 .mp-share-code { width: min(620px, calc(100vw - 32px)); }
 .mp-share-code .mp-dialog-footer { min-height: 77px; }

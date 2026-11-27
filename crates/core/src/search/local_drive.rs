@@ -249,6 +249,22 @@ impl SearchService {
         }))
     }
 
+    /// DRV-04 `localOnly` read: the local mirror's location path without the
+    /// remote fill, so opening a folder from search never waits for network.
+    pub fn local_detail_for_session(
+        &self,
+        expected_session_id: &str,
+        entry_id: &str,
+    ) -> Result<DriveEntryDetail, DomainError> {
+        let account =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, account| {
+                    Ok(account.to_owned())
+                })?;
+        self.local_detail(&account, &EntryId(entry_id.to_string()))?
+            .ok_or(DomainError::DriveNotFound)
+    }
+
     pub(crate) async fn local_folder_stats(
         &self,
         account: &AccountScope,

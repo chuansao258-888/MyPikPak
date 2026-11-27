@@ -61,5 +61,4 @@ export const search = {
   retryBuild: "重试",
   cancelBuild: "取消构建",
   rebuild: "重建索引",
-  resultActionsAriaLabel: "结果操作",
 } as const;

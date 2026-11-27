@@ -78,7 +78,7 @@ export function WorkspaceDialogs({
 
   return (
     <>
-      {activePage === "files" && sharePort?.create && shareRequest?.sessionId === sessionId ? (
+      {(activePage === "files" || activePage === "search") && sharePort?.create && shareRequest?.sessionId === sessionId ? (
         <ShareCreateDialog
           key={`${sessionId}:share-create`}
           entries={shareRequest.entries}

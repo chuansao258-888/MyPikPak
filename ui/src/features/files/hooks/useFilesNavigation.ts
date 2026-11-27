@@ -13,7 +13,7 @@ import {
 import { canOpenMediaEntry } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../state/displayModeMemory";
 import type { DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 interface UseFilesNavigationOptions {
@@ -142,6 +142,17 @@ export function useFilesNavigation({
     lastNavigateToken.current = navigateRequest.token;
     const target = navigateRequest.path.at(-1);
     if (target) {
+      if (stateRef.current.parentId === target.id
+        && navigateRequest.path.length > stateRef.current.breadcrumbs.length) {
+        // R59-E N1: same folder, fuller breadcrumb from the late network fill —
+        // patch the path row only, never a reload. An open of the folder the
+        // user already sees keeps the normal reload (fresh extract results).
+        updateFiles((prev) => prev.parentId === target.id
+          ? { ...prev, breadcrumbs: navigateRequest.path }
+          : prev);
+        onNavigateConsumed?.();
+        return;
+      }
       prepareNavigation(navigateRequest.path.length > stateRef.current.breadcrumbs.length ? "forward" : "back");
       focusAfterNavigation.current = true;
       updateFiles((prev) => beginDirectoryNavigation(prev, {

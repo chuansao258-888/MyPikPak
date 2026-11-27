@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { BreadcrumbItem } from "../../components";
 import type { DrivePort, DrivePortError } from "../../features/files";
+import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 
 interface UseFilesNavigationRequestOptions {
@@ -9,7 +10,6 @@ interface UseFilesNavigationRequestOptions {
   activePage: AppRoute;
   drivePort: DrivePort;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
-  setContentRevision: Dispatch<SetStateAction<number>>;
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
 }
 
@@ -19,7 +19,6 @@ export function useFilesNavigationRequest({
   activePage,
   drivePort,
   setActivePage,
-  setContentRevision,
   handleSessionChanged,
 }: UseFilesNavigationRequestOptions) {
   const [rootResetSignal, setRootResetSignal] = useState<number>(0);
@@ -47,27 +46,37 @@ export function useFilesNavigationRequest({
     setActivePage(page);
   }, [activePage, setActivePage]);
 
-  const handleOpenExtractFolder = useCallback((folderId: string) => {
+  // R59-E N1 (SRC-B04): opening a folder never bumps contentRevision and never
+  // waits on the network. The breadcrumb comes from the local mirror
+  // (drive_get localOnly); on a mirror miss we navigate with the known name and
+  // re-send the same target so the full path fills in without a reload.
+  const handleOpenExtractFolder = useCallback((folderId: string, folderName?: string | null) => {
     const expected = activeSessionIdRef.current;
-    setContentRevision((n) => n + 1);
-    const goFiles = () => setActivePage("files");
     if (!expected) {
-      goFiles();
+      setActivePage("files");
       return;
     }
     if (!drivePort.getEntry) {
       setRootResetSignal((n) => n + 1);
-      goFiles();
+      setActivePage("files");
       return;
     }
-    void drivePort.getEntry({ entryId: folderId, expectedSessionId: expected }).then((detail) => {
-      if (activeSessionIdRef.current !== expected) return;
+    const navigateTo = (path: BreadcrumbItem[]) => {
       filesNavToken.current += 1;
-      setFilesNavigate({
-        token: filesNavToken.current,
-        path: [...detail.locationPath, { id: folderId, name: detail.name }],
-      });
-      goFiles();
+      setFilesNavigate({ token: filesNavToken.current, path });
+      setActivePage("files");
+    };
+    const fillFromNetwork = () => void drivePort.getEntry!({ entryId: folderId, expectedSessionId: expected }).then((detail) => {
+      if (activeSessionIdRef.current !== expected) return;
+      navigateTo([...detail.locationPath, { id: folderId, name: detail.name }]);
+    }, () => {
+      if (activeSessionIdRef.current !== expected) return;
+      setRootResetSignal((n) => n + 1);
+      setActivePage("files");
+    });
+    void drivePort.getEntry({ entryId: folderId, expectedSessionId: expected, localOnly: true }).then((detail) => {
+      if (activeSessionIdRef.current !== expected) return;
+      navigateTo([...detail.locationPath, { id: folderId, name: detail.name }]);
     }, (raw: unknown) => {
       if (activeSessionIdRef.current !== expected) return;
       const parsed = raw as DrivePortError;
@@ -75,13 +84,17 @@ export function useFilesNavigationRequest({
         handleSessionChanged(parsed, expected);
         return;
       }
-      setRootResetSignal((n) => n + 1);
-      goFiles();
+      if (!folderName) {
+        fillFromNetwork();
+        return;
+      }
+      navigateTo([{ id: null, name: zhCN.files.rootAncestor }, { id: folderId, name: folderName }]);
+      fillFromNetwork();
     });
-  }, [activeSessionIdRef, drivePort, handleSessionChanged, setActivePage, setContentRevision]);
+  }, [activeSessionIdRef, drivePort, handleSessionChanged, setActivePage]);
 
-  const openFolderFromFacet = useCallback((entry: { id: string }) => {
-    handleOpenExtractFolder(entry.id);
+  const openFolderFromFacet = useCallback((entry: { id: string; name: string }) => {
+    handleOpenExtractFolder(entry.id, entry.name);
   }, [handleOpenExtractFolder]);
 
   return {

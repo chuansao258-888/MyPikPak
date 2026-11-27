@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function signIn(page: Page, searchState?: string) {
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function signIn(page: Page, searchState?: string, extra = "", viewport = { width: 1440, height: 900 }) {
+  await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const state = searchState ? `&searchState=${searchState}` : "";
-  await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}`);
+  await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}${extra}`);
   await page.getByRole("button", { name: "发起授权登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
@@ -123,4 +123,71 @@ test("E1: double-clicking or pressing Enter on a folder hit opens the folder its
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: /海湾清晨\.jpg/ })).toBeVisible();
+});
+
+// R59-E (SRC-B03): the results page runs the shared Files selection bar; no ad-hoc toolbar.
+const barGeometry = (page: Page) => page.locator('.mp-selection-bar[data-open="true"]')
+  .evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return { centerX: rect.x + rect.width / 2, bottom: rect.y + rect.height, height: rect.height };
+  });
+
+async function selectOneHit(page: Page) {
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "“海边” 的搜索结果" })).toBeVisible();
+  await expect(page.locator(".mp-search-result-actions")).toHaveCount(0);
+  await page.getByRole("option", { name: /海边日记/ }).first().click();
+  return barGeometry(page);
+}
+
+for (const width of [1440, 980]) {
+  test(`R59-E SRC-B03: the search selection bar matches the Files bar geometry at ${width}`, async ({ page }) => {
+    await signIn(page, undefined, "", { width, height: 900 });
+    const searchBar = await selectOneHit(page);
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    await page.getByRole("option", { name: /海边日记/ }).first().click();
+    const filesBar = await barGeometry(page);
+    // Same component, same bottom-centre slot of the main column (the bar is fixed
+    // at the shared --main-col-center with a 40px floor).
+    expect(Math.abs(filesBar.centerX - searchBar.centerX)).toBeLessThan(1);
+    expect(Math.abs(filesBar.bottom - searchBar.bottom)).toBeLessThan(1);
+    expect(Math.abs(filesBar.bottom - (900 - 40))).toBeLessThan(1);
+    expect(filesBar.height).toBe(56);
+  });
+}
+
+// R59-E (SRC-B04/B05, N1/N2): folder hit opens from the local mirror; back restores the cached page.
+test("R59-E: folder hit opens without a remote detail or a root reload, and 返回搜索结果 reuses the cached results", async ({ page }) => {
+  await signIn(page, undefined, "&driveTest=1");
+  await field(page).fill("海岸与灯塔");
+  await page.keyboard.press("Enter");
+  const folderHit = page.getByRole("option", { name: /海岸与灯塔/ }).first();
+  await expect(folderHit).toBeVisible();
+  const queriesBefore = await page.evaluate(() => window.previewSearchCalls!.query);
+  const rootLoadsBefore = await page.evaluate(() =>
+    window.previewDriveTest!.calls.filter((call) => call.parentId === null).length);
+
+  await folderHit.dblclick();
+  await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /灯塔晨光\.jpg/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "目录路径" })).toContainText("旅行照片");
+
+  // N1: only the local-mirror read ran for this folder; no remote detail round trip.
+  const detailCalls = await page.evaluate(() =>
+    window.previewDriveTest!.gets.filter((get) => get.entryId === "travel-folder-sub"));
+  expect(detailCalls.length).toBeGreaterThan(0);
+  expect(detailCalls.every((get) => get.localOnly)).toBe(true);
+  // N1: no contentRevision invalidation — the root list was not re-fetched.
+  const rootLoadsAfter = await page.evaluate(() =>
+    window.previewDriveTest!.calls.filter((call) => call.parentId === null).length);
+  expect(rootLoadsAfter).toBe(rootLoadsBefore);
+
+  // N2: back returns to the cached results instantly with zero re-queries.
+  await page.getByRole("button", { name: "返回搜索结果" }).click();
+  await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /海岸与灯塔/ }).first()).toBeVisible();
+  const queriesAfter = await page.evaluate(() => window.previewSearchCalls!.query);
+  expect(queriesAfter).toBe(queriesBefore);
 });

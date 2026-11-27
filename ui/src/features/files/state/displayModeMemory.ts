@@ -19,6 +19,23 @@ export interface ResolvedDisplayMode {
 export const GLOBAL_DISPLAY_KEY = "global";
 export const SEARCH_DISPLAY_KEY = "search";
 
+/** Session-scoped display-mode store controller (owned by app, typed in the
+ * files feature so no feature needs to import app/**). */
+export interface DriveDisplayModesController {
+  loaded: boolean;
+  version: number;
+  resolve: (folderKey: string) => ResolvedDisplayMode;
+  saveSort: (
+    folderKey: string,
+    sort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
+  ) => void;
+  saveView: (folderKey: string, viewMode: DriveViewType) => void;
+  toggleOrderGlobal: (
+    currentSort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
+  ) => void;
+  toggleViewGlobal: (currentView: DriveViewType) => void;
+}
+
 export function folderDisplayKey(parentId: string | null, facet: DriveFacet | null): string {
   if (facet === "recent") return "facet:recent";
   if (facet === "starred") return "facet:starred";
