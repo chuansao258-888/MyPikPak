@@ -66,10 +66,17 @@ impl PlaybackService {
                 return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
             }
         };
-        let descriptor = match self.remote.resolve(&account, &entry_id).await {
-            Ok(descriptor) => descriptor,
-            Err(error) => {
-                return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
+        let descriptor = if metadata.category == MediaCategory::Text {
+            MediaDescriptor {
+                duration_ms: 0,
+                variants: Vec::new(),
+            }
+        } else {
+            match self.remote.resolve(&account, &entry_id).await {
+                Ok(descriptor) => descriptor,
+                Err(error) => {
+                    return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
+                }
             }
         };
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
@@ -237,7 +244,7 @@ impl PlaybackService {
         entry_id: &EntryId,
         category: MediaCategory,
     ) -> Option<u64> {
-        if matches!(category, MediaCategory::Image) {
+        if matches!(category, MediaCategory::Image | MediaCategory::Text) {
             return None;
         }
         history

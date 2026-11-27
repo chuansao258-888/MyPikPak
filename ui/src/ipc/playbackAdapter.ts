@@ -310,6 +310,10 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
       );
       return { blobUrl: url };
     },
+    async readText({ key, expectedSessionId }) {
+      activeSessionId = expectedSessionId;
+      return callIpc(() => commands.playbackReadText({ ...key, expectedSessionId }));
+    },
     async fitWindow({ key, width, height, expectedSessionId }) {
       activeSessionId = expectedSessionId;
       return callIpc(() => commands.playbackFitWindow({ ...key, width, height, expectedSessionId }));

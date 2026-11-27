@@ -95,7 +95,7 @@ impl PlaybackService {
         Ok(media)
     }
 
-    fn fence_media_read(
+    pub(super) fn fence_media_read(
         &self,
         key: &SessionKey,
         expected_session_id: &str,
@@ -123,7 +123,7 @@ impl PlaybackService {
         Ok((account, epoch, record, current_entry))
     }
 
-    fn verify_media_read_after(
+    pub(super) fn verify_media_read_after(
         &self,
         key: &SessionKey,
         expected_session_id: &str,

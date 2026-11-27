@@ -10,12 +10,17 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import {
+  TextReaderPage,
   ViewerPage,
   type PlaybackBootstrapResult,
   type PlaybackPort,
   type ViewerHostAction,
 } from "./features/viewer";
 import { closeCurrentViewerWindow, createViewerPlaybackAdapter } from "./ipc/playbackAdapter";
+import {
+  minimizeCurrentViewerWindow,
+  toggleMaximizeCurrentViewerWindow,
+} from "./ipc/viewerWindowControls";
 import { zhCN } from "./locales/zh-CN";
 
 export interface ViewerBootstrapShellProps {
@@ -72,6 +77,8 @@ export function ViewerBootstrapShell({
       const cat = state.opened.film.items[state.opened.film.currentIndex]?.category;
       return cat === "video" || cat === "audio";
     })();
+  const isTextReader = state.status === "ready"
+    && state.opened.film.items[state.opened.film.currentIndex]?.category === "text";
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -136,6 +143,17 @@ export function ViewerBootstrapShell({
     );
   }
 
+  if (isTextReader) {
+    return (
+      <TextReaderPage
+        port={port}
+        opened={state.opened}
+        sessionId={state.expectedSessionId}
+        onClose={onCloseWindow}
+      />
+    );
+  }
+
   return (
     <ViewerPage
       port={port}
@@ -156,10 +174,15 @@ if (typeof document !== "undefined") {
   const element = document.getElementById("root");
   if (element) {
     const { port, bootstrap, playerPort } = createViewerPlaybackAdapter();
+    const windowPort: PlaybackPort = {
+      ...port,
+      minimizeWindow: minimizeCurrentViewerWindow,
+      toggleMaximizeWindow: toggleMaximizeCurrentViewerWindow,
+    };
     createRoot(element).render(
       <ViewerBootstrapShell
         bootstrap={bootstrap}
-        port={port}
+        port={windowPort}
         playerPort={playerPort}
         onCloseWindow={closeCurrentViewerWindow}
       />,

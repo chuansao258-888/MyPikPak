@@ -28,6 +28,7 @@ fn category_str(category: MediaCategory) -> &'static str {
         MediaCategory::Video => "video",
         MediaCategory::Image => "image",
         MediaCategory::Audio => "audio",
+        MediaCategory::Text => "text",
     }
 }
 
@@ -36,6 +37,7 @@ fn category_from(value: &str) -> Result<MediaCategory, PlayHistoryStoreError> {
         "video" => Ok(MediaCategory::Video),
         "image" => Ok(MediaCategory::Image),
         "audio" => Ok(MediaCategory::Audio),
+        "text" => Ok(MediaCategory::Text),
         _ => Err(PlayHistoryStoreError::Failed),
     }
 }

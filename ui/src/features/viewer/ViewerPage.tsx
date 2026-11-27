@@ -4,6 +4,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
 import { ViewerClosedCard } from "./components/ViewerClosedCard";
 import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
+import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { useViewerSession } from "./hooks/useViewerSession";
 import { getEffectiveScale } from "./state/transform";
 import type { OpenedPlayback, PlaybackPort, ViewerHostAction } from "./state/types";
@@ -54,16 +55,36 @@ export function ViewerPage({
   const [menuOpen, setMenuOpen] = useState(false);
   const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [chromeHidden, setChromeHidden] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const chromeTimerRef = useRef<number | null>(null);
 
   const items = opened?.film.items ?? [];
   const currentIndex = opened?.film.currentIndex ?? 0;
   const currentItem = items[currentIndex];
   const displayName = opened?.name ?? currentItem?.name ?? zhCN.viewer.regionLabel;
   const mergedCapabilities = capabilities ?? opened?.capabilities;
+
+  const revealChrome = useCallback(() => {
+    setChromeHidden(false);
+    if (chromeTimerRef.current !== null) window.clearTimeout(chromeTimerRef.current);
+    chromeTimerRef.current = window.setTimeout(() => setChromeHidden(true), 2_000);
+  }, []);
+
+  useEffect(() => {
+    if (menuOpen) {
+      if (chromeTimerRef.current !== null) window.clearTimeout(chromeTimerRef.current);
+      setChromeHidden(false);
+      return;
+    }
+    revealChrome();
+    return () => {
+      if (chromeTimerRef.current !== null) window.clearTimeout(chromeTimerRef.current);
+    };
+  }, [menuOpen, revealChrome]);
 
   const getDims = useCallback(() => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -219,7 +240,7 @@ export function ViewerPage({
   const hasReadyImage = loadStatus === "ready" && Boolean(image);
   const effectiveScale = getEffectiveScale(transform, dims);
   const zoomPercent = Math.round(effectiveScale * 100);
-  const zoomText = hasReadyImage ? zhCN.viewer.zoomPercent(zoomPercent) : "—";
+  const zoomText = hasReadyImage ? `${zoomPercent}%` : "—";
   if (sessionClosedCode) {
     return <ViewerClosedCard onClose={() => void closeViewer()} />;
   }
@@ -232,12 +253,20 @@ export function ViewerPage({
     : undefined;
 
   return (
-    <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
-      <header className="mp-viewer-topbar">
-        <h1 className="mp-viewer-title" title={displayName}>
-          {displayName}
-        </h1>
-        <div className="mp-viewer-topbar-actions">
+    <main className="mp-viewer-root mp-image-viewer-root" aria-label={zhCN.viewer.regionLabel} onPointerMove={revealChrome}>
+      <div className="mp-viewer-top-reveal" onPointerEnter={revealChrome} aria-hidden="true" />
+      <ViewerWindowTopBar
+        title={displayName}
+        hidden={chromeHidden}
+        onClose={() => void closeViewer()}
+        onMinimize={() => void port.minimizeWindow?.().catch(() => undefined)}
+        onToggleMaximize={() => void port.toggleMaximizeWindow?.().catch(() => undefined)}
+        onPointerEnter={() => {
+          setChromeHidden(false);
+          if (chromeTimerRef.current !== null) window.clearTimeout(chromeTimerRef.current);
+        }}
+        onPointerLeave={revealChrome}
+        extraActions={
           <button
             ref={moreBtnRef}
             type="button"
@@ -249,16 +278,8 @@ export function ViewerPage({
           >
             <Icon name="ellipsis" size={20} />
           </button>
-          <button
-            type="button"
-            className="mp-viewer-icon-btn"
-            aria-label={zhCN.viewer.closeWindow}
-            onClick={() => void closeViewer()}
-          >
-            <Icon name="x" size={20} />
-          </button>
-        </div>
-      </header>
+        }
+      />
 
       <ViewerMoreMenu
         open={menuOpen}
@@ -271,10 +292,6 @@ export function ViewerPage({
       />
 
       <div ref={stageRef} className="mp-viewer-stage">
-        <button type="button" className="mp-viewer-side-nav mp-viewer-side-nav--prev" aria-label={zhCN.viewer.prevItem} onClick={stepPrev}>
-          <Icon name="chevron-left" size={20} />
-        </button>
-
         <div
           className={`mp-viewer-canvas${dragging ? " mp-viewer-canvas--dragging" : ""}`}
           onPointerDown={handlePointerDown}
@@ -286,10 +303,6 @@ export function ViewerPage({
             <img src={image.blobUrl} alt={displayName} className="mp-viewer-image" style={imageStyle} draggable={false} />
           ) : null}
         </div>
-
-        <button type="button" className="mp-viewer-side-nav mp-viewer-side-nav--next" aria-label={zhCN.viewer.nextItem} onClick={stepNext}>
-          <Icon name="chevron-right" size={20} />
-        </button>
 
         {recovered && loadStatus === "ready" ? (
           <div className="mp-viewer-recovered-pill" role="status">
@@ -346,12 +359,20 @@ export function ViewerPage({
         ) : null}
       </div>
 
-      <div className="mp-viewer-bottom-bar">
-        <div className="mp-viewer-bottom-group">
+      <div className="mp-viewer-floating-toolbar" role="toolbar" aria-label={zhCN.viewer.imageToolbarLabel}>
+          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomOut}
+            disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_out", ...dims })}>
+            <span aria-hidden="true">−</span>
+          </button>
+          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomIn}
+            disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_in", ...dims })}>
+            <span aria-hidden="true">+</span>
+          </button>
           <button
             type="button"
             className="mp-viewer-zoom-label"
             aria-label={zoomText}
+            title={zhCN.viewer.actualSize}
             disabled={!hasReadyImage}
             onClick={() => dispatchTransform({ type: "set_actual_size" })}
           >
@@ -374,11 +395,19 @@ export function ViewerPage({
           >
             <Icon name="rotate-cw" size={18} />
           </button>
-        </div>
-
-        <span className="mp-viewer-resolution">
-          {image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
-        </span>
+          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.prevItem} onClick={stepPrev}>
+            <Icon name="chevron-left" size={18} />
+          </button>
+          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.nextItem} onClick={stepNext}>
+            <Icon name="chevron-right" size={18} />
+          </button>
+          <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.menuDownload}
+            onClick={() => void handleMoreSelect("download")}>
+            <Icon name="download" size={18} />
+          </button>
+          <span className="mp-viewer-resolution">
+            {hasReadyImage && image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
+          </span>
       </div>
 
       <Filmstrip

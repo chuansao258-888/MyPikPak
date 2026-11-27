@@ -16,8 +16,8 @@ use crate::{
             PlaybackFitWindowInputDto, PlaybackFitWindowResultDto, PlaybackHostActionInputDto,
             PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackReadThumbnailInputDto,
             PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto,
-            PlaybackSessionKeyInputDto, WorkspaceFeedbackDto, WorkspaceFeedbackSubscribeInputDto,
-            playback::ViewerHostActionNameDto,
+            PlaybackSessionKeyInputDto, TextReadDto, WorkspaceFeedbackDto,
+            WorkspaceFeedbackSubscribeInputDto, playback::ViewerHostActionNameDto,
         },
         error::IpcError,
     },
@@ -167,6 +167,39 @@ pub async fn playback_read_image<R: Runtime>(
         Err(error) => Err(IpcError::playback(error, "playback_read_image")),
     };
     state.diag_report("playback_read_image", started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn playback_read_text<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: PlaybackSessionKeyInputDto,
+) -> Result<TextReadDto, IpcError> {
+    access::require_viewer_window(window.label())?;
+    let started = Instant::now();
+    if input.window_id != window.label() {
+        let result = Err(IpcError::playback(
+            DomainError::StaleSession,
+            "playback_read_text",
+        ));
+        state.diag_report("playback_read_text", started, &result);
+        return result;
+    }
+    let expected_session_id = input.expected_session_id.clone();
+    let key = input.into_key();
+    let result = state
+        .playback
+        .read_text(&key, &expected_session_id)
+        .await
+        .map(|read| TextReadDto {
+            text: read.text,
+            truncated: read.truncated,
+            encoding: read.encoding,
+        })
+        .map_err(|error| IpcError::playback(error, "playback_read_text"));
+    state.diag_report("playback_read_text", started, &result);
     result
 }
 

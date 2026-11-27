@@ -33,6 +33,7 @@ pub enum MediaCategory {
     Video,
     Image,
     Audio,
+    Text,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

@@ -9,7 +9,7 @@ import "../src/components/styles/features/viewer.css";
 import "./PreviewHost.css";
 import { createRoot } from "react-dom/client";
 import { PlayerPage } from "../src/features/player";
-import { ViewerPage } from "../src/features/viewer";
+import { TextReaderPage, ViewerPage } from "../src/features/viewer";
 import {
   createSyntheticPlaybackPort,
   createSyntheticPlayerPorts,
@@ -23,6 +23,8 @@ const VALID_VIEWER_SCENARIOS: PreviewViewerScenario[] = [
   "viewer-single",
   "viewer-portrait",
   "viewer-boundary",
+  "viewer-text-ok",
+  "viewer-text-truncated",
 ];
 
 const params = new URLSearchParams(window.location.search);
@@ -52,12 +54,23 @@ if (isPlayerScenario(raw)) {
       ? (raw as PreviewViewerScenario)
       : "viewer-image-ok";
   const setup = createSyntheticPlaybackPort(scenario);
-  createRoot(element).render(
-    <ViewerPage
-      port={setup.port}
-      entryId={setup.initialEntryId}
-      sessionId="preview-session"
-      portrait={setup.portrait}
-    />,
-  );
+  if (scenario === "viewer-text-ok" || scenario === "viewer-text-truncated") {
+    createRoot(element).render(
+      <TextReaderPage
+        port={setup.port}
+        opened={setup.initialOpened}
+        sessionId="preview-session"
+        onClose={() => undefined}
+      />,
+    );
+  } else {
+    createRoot(element).render(
+      <ViewerPage
+        port={setup.port}
+        entryId={setup.initialEntryId}
+        sessionId="preview-session"
+        portrait={setup.portrait}
+      />,
+    );
+  }
 }

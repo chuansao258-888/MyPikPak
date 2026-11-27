@@ -131,6 +131,9 @@ impl HistoryService {
         if state.stale {
             return Ok(HistoryWriteVerdict::StaleSession);
         }
+        if entry.category == MediaCategory::Text {
+            return Ok(HistoryWriteVerdict::Recorded);
+        }
         let is_image = entry.category == MediaCategory::Image;
         if !is_image && duration_ms == 0 {
             return Ok(HistoryWriteVerdict::Recorded);
@@ -167,7 +170,8 @@ impl HistoryService {
         }
         // M8-R22 as covered by M8-R27: images never record progress, and a
         // zero duration (unknown length) can never become a resumable row.
-        if duration_ms == 0 || entry.category == MediaCategory::Image {
+        if duration_ms == 0 || matches!(entry.category, MediaCategory::Image | MediaCategory::Text)
+        {
             return Ok(HistoryWriteVerdict::StaleSession);
         }
         let changed = state

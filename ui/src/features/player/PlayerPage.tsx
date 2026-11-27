@@ -6,6 +6,7 @@ import {
   Filmstrip,
   ViewerClosedCard,
   ViewerMoreMenu,
+  ViewerWindowTopBar,
   type OpenedPlayback,
   type PlaybackPort,
   type ViewerHostAction,
@@ -287,17 +288,17 @@ export function PlayerPage({
         />
       </div>
 
-      <header
-        className={`mp-viewer-topbar mp-player-topbar mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
-        inert={controlsHidden || undefined}
-        aria-hidden={controlsHidden || undefined}
+      <div className="mp-viewer-top-reveal" onPointerEnter={revealControls} aria-hidden="true" />
+      <ViewerWindowTopBar
+        title={displayName}
+        className="mp-player-topbar mp-player-chrome"
+        hidden={controlsHidden}
+        onClose={() => void closeViewer()}
+        onMinimize={() => void port.minimizeWindow?.().catch(() => undefined)}
+        onToggleMaximize={() => void port.toggleMaximizeWindow?.().catch(() => undefined)}
         onPointerEnter={handleControlsPointerEnter}
         onPointerLeave={handleControlsPointerLeave}
-      >
-        <h1 className="mp-viewer-title" title={displayName}>
-          {displayName}
-        </h1>
-        <div className="mp-viewer-topbar-actions">
+        extraActions={
           <button
             ref={moreBtnRef}
             type="button"
@@ -313,17 +314,8 @@ export function PlayerPage({
           >
             <Icon name="ellipsis" size={20} />
           </button>
-          <button
-            type="button"
-            className="mp-viewer-icon-btn"
-            aria-label={zhCN.viewer.closeWindow}
-            tabIndex={hiddenTabIndex}
-            onClick={() => void closeViewer()}
-          >
-            <Icon name="x" size={20} />
-          </button>
-        </div>
-      </header>
+        }
+      />
 
       <ViewerMoreMenu
         open={moreMenuOpen}

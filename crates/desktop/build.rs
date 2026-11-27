@@ -83,6 +83,7 @@ fn main() {
             "playback_bootstrap",
             "playback_control",
             "playback_read_image",
+            "playback_read_text",
             "playback_read_thumbnail",
             "playback_release_media",
             "playback_fit_window",

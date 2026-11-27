@@ -8,7 +8,7 @@ use std::{
 
 use mypikpak_core::playback::{
     DefaultAppOpener, FilmSource, HostActionSink, MediaBytes, MediaContent, MediaStart,
-    PlaybackRemote, SubtitleSource,
+    PlaybackRemote, SubtitleSource, TextBytes,
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
 use mypikpak_domain::{
@@ -57,6 +57,9 @@ fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
         EntryCategory::Video => MediaCategory::Video,
         EntryCategory::Image => MediaCategory::Image,
         EntryCategory::Audio => MediaCategory::Audio,
+        EntryCategory::Doc | EntryCategory::Other if is_text_like_name(&node.entry.name) => {
+            MediaCategory::Text
+        }
         _ => return None,
     };
     Some(MediaEntryRef {
@@ -134,11 +137,11 @@ impl FakePlayback {
         MediaDescriptor {
             // M8-R22: images carry no duration, so they never become resumable.
             duration_ms: match entry.category {
-                MediaCategory::Image => 0,
+                MediaCategory::Image | MediaCategory::Text => 0,
                 _ => DEMO_DURATION_MS,
             },
             variants: match entry.category {
-                MediaCategory::Image => Vec::new(),
+                MediaCategory::Image | MediaCategory::Text => Vec::new(),
                 _ => vec![
                     MediaVariant {
                         variant_id: "original".into(),
@@ -359,4 +362,31 @@ impl MediaContent for FakePlayback {
             })
         })
     }
+
+    fn text<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
+        let found = self.find_entry(account, entry);
+        Box::pin(async move {
+            let entry = found.ok_or(DomainError::DriveNotFound)?;
+            if entry.category != MediaCategory::Text {
+                return Err(DomainError::InvalidInput);
+            }
+            Ok(TextBytes {
+                bytes: b"Synthetic text viewer content".to_vec(),
+                truncated: false,
+            })
+        })
+    }
+}
+
+fn is_text_like_name(name: &str) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "nfo",
+        "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
+    ];
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }

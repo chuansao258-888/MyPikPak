@@ -35,7 +35,7 @@ export interface PlaybackSessionKey {
 export interface FilmItem {
   entryId: string;
   name: string;
-  category: "image" | "video" | "audio";
+  category: "image" | "video" | "audio" | "text";
   sizeBytes?: number | null;
 }
 
@@ -79,6 +79,12 @@ export interface PlaybackImageResult {
 export interface PlaybackThumbnailResult {
   blobUrl: string;
   byteSize?: number;
+}
+
+export interface PlaybackTextResult {
+  text: string;
+  truncated: boolean;
+  encoding: string;
 }
 
 export interface PlaybackBootstrapResult {
@@ -126,6 +132,12 @@ export interface PlaybackPort {
     entryId: string;
     expectedSessionId?: string;
   }): Promise<PlaybackThumbnailResult>;
+  readText?(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<PlaybackTextResult>;
+  minimizeWindow?(): Promise<void>;
+  toggleMaximizeWindow?(): Promise<void>;
   fitWindow?(input: {
     key: PlaybackSessionKey;
     width: number;

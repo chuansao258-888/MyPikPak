@@ -159,6 +159,14 @@ pub struct MediaHandleUrlDto {
 
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct TextReadDto {
+    pub text: String,
+    pub truncated: bool,
+    pub encoding: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaybackCloseResultDto {
     pub closed: bool,
 }

@@ -11,7 +11,9 @@ export type PreviewViewerScenario =
   | "viewer-load-fail"
   | "viewer-single"
   | "viewer-portrait"
-  | "viewer-boundary";
+  | "viewer-boundary"
+  | "viewer-text-ok"
+  | "viewer-text-truncated";
 
 export function makeSyntheticSvgUrl(
   label: string,
@@ -50,10 +52,19 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
   port: PlaybackPort;
   initialEntryId: string;
   portrait: boolean;
+  initialOpened: OpenedPlayback;
 } {
+  const isText = scenario === "viewer-text-ok" || scenario === "viewer-text-truncated";
   const portrait = scenario === "viewer-portrait";
   const count = scenario === "viewer-single" ? 1 : portrait ? 6 : 16;
-  const items = buildItems(count, portrait);
+  const items: FilmItem[] = isText
+    ? [{
+        entryId: "txt-1",
+        name: scenario === "viewer-text-truncated" ? "server.log" : "config.json",
+        category: "text",
+        sizeBytes: scenario === "viewer-text-truncated" ? 3_000_000 : 128,
+      }]
+    : buildItems(count, portrait);
   let currentIndex =
     scenario === "viewer-image-ok"
       ? 2
@@ -156,12 +167,27 @@ export function createSyntheticPlaybackPort(scenario: PreviewViewerScenario): {
         URL.revokeObjectURL(blobUrl);
       }
     },
+    async readText() {
+      if (scenario === "viewer-text-truncated") {
+        return {
+          text: "2026-11-27 INFO server started\nline 2\nline 3",
+          truncated: true,
+          encoding: "UTF-8",
+        };
+      }
+      return {
+        text: '{"hello":"world","count":2}',
+        truncated: false,
+        encoding: "UTF-8",
+      };
+    },
   };
 
   return {
     port,
     initialEntryId: items[currentIndex]!.entryId,
     portrait,
+    initialOpened: buildOpened(),
   };
 }
 

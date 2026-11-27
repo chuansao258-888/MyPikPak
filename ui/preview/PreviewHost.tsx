@@ -3,7 +3,7 @@ import { App } from "../src/app";
 import { AppShell, Toast } from "../src/components";
 import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
 import { PlayerPage } from "../src/features/player";
-import { ViewerPage } from "../src/features/viewer";
+import { TextReaderPage, ViewerPage } from "../src/features/viewer";
 import brandMarkImg from "../src/assets/mypikpak-mark.png";
 import wallpaperImg from "../src/assets/wallpaper";
 import { zhCN } from "../src/locales/zh-CN";
@@ -27,6 +27,7 @@ import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
   "viewer-image-ok", "viewer-load-fail", "viewer-single", "viewer-portrait", "viewer-boundary",
+  "viewer-text-ok", "viewer-text-truncated",
 ];
 
 const HISTORY_SCENARIOS: PreviewHistoryMode[] = [
@@ -271,6 +272,17 @@ export function PreviewHost() {
   }
 
   if (isViewer && viewerSetup) {
+    if (scenario === "viewer-text-ok" || scenario === "viewer-text-truncated") {
+      return (
+        <TextReaderPage
+          key={`${scenario}:${resetTick}`}
+          port={viewerSetup.port}
+          opened={viewerSetup.initialOpened}
+          sessionId="preview-session"
+          onClose={() => undefined}
+        />
+      );
+    }
     return (
       <ViewerPage
         key={`${scenario}:${resetTick}`}
@@ -363,6 +375,8 @@ export function PreviewHost() {
               <option value="viewer-single">查看器 · 单项</option>
               <option value="viewer-portrait">查看器 · 竖屏</option>
               <option value="viewer-boundary">查看器 · 边界</option>
+              <option value="viewer-text-ok">查看器 · 文本阅读</option>
+              <option value="viewer-text-truncated">查看器 · 文本截断</option>
               <option value="history-list">播放历史 · 列表</option>
               <option value="history-grid">播放历史 · 网格</option>
               <option value="history-empty">播放历史 · 空状态</option>

@@ -5,6 +5,14 @@ export {
   type EventDisposition,
 } from "./state/sessionHelpers";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
+export { TextReaderPage, type TextReaderPageProps } from "./TextReaderPage";
+export { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
+export {
+  isMonospaceTextFile,
+  isTextLikeFileName,
+  prettyPrintJson,
+  TEXT_LIKE_EXTENSIONS,
+} from "./state/text";
 export { Filmstrip, type FilmstripProps } from "./components/Filmstrip";
 export { ViewerClosedCard, type ViewerClosedCardProps } from "./components/ViewerClosedCard";
 export { ViewerMoreMenu, type ViewerMoreMenuProps } from "./components/ViewerMoreMenu";

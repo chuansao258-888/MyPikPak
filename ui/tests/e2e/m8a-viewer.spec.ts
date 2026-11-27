@@ -161,3 +161,44 @@ test("199 load failure recovers to 200 and 201 boundary does not wrap", async ({
   expect(filmBox!.y + filmBox!.height).toBeLessThanOrEqual(860);
   await page.screenshot({ path: "dist/screenshots/viewer-boundary.png" });
 });
+
+test("UI-R56.8 & UI-R56.10: frameless top bar, borderless image stage, floating toolbar, keyboard zoom, and text reader", async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=viewer-image-ok&chrome=hidden&delayMs=0");
+
+  await expect(page.getByRole("button", { name: "最小化窗口" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "最大化或还原窗口" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "关闭窗口" })).toBeVisible();
+
+  const stageBorders = await page.locator(".mp-viewer-stage").evaluate((el) => {
+    const s = getComputedStyle(el);
+    return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
+  });
+  expect(stageBorders).toEqual(["0px", "0px", "0px", "0px"]);
+
+  const toolbar = page.getByRole("toolbar", { name: "图片工具" });
+  await expect(toolbar).toBeVisible();
+  for (const label of ["缩小", "放大", "适应窗口", "向右旋转", "上一项", "下一项", "下载"]) {
+    await expect(toolbar.getByRole("button", { name: label })).toBeVisible();
+  }
+
+  const zoomLabel = toolbar.locator(".mp-viewer-zoom-label");
+  const fitText = await zoomLabel.innerText();
+  await page.keyboard.press("=");
+  expect(await zoomLabel.innerText()).not.toBe(fitText);
+  await page.keyboard.press("0");
+  expect(await zoomLabel.innerText()).toBe(fitText);
+
+  await page.goto("/?scenario=viewer-text-truncated&chrome=hidden&delayMs=0");
+  await expect(page.getByRole("button", { name: "最小化窗口" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "最大化或还原窗口" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "关闭窗口" })).toBeVisible();
+  await expect(page.getByText(/2026-11-27 INFO server started/)).toBeVisible();
+  await expect(page.getByText("仅显示前 2 MB")).toBeVisible();
+
+  const wrapBtn = page.getByRole("button", { name: "自动换行" });
+  await expect(wrapBtn).toHaveAttribute("aria-pressed", "true");
+  await wrapBtn.click();
+  await expect(wrapBtn).toHaveAttribute("aria-pressed", "false");
+});

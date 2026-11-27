@@ -87,6 +87,7 @@ export const commands = {
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
 	playbackReadImage: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_image", { input }, options),
+	playbackReadText: (input: PlaybackSessionKeyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
 	playbackReadThumbnail: (input: PlaybackReadThumbnailInputDto, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto>("playback_read_thumbnail", { input }, options),
 	playbackReleaseMedia: (input: PlaybackReleaseMediaInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackReleaseMediaResultDto>("playback_release_media", { input }, options),
 	playbackFitWindow: (input: PlaybackFitWindowInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackFitWindowResultDto>("playback_fit_window", { input }, options),
@@ -1003,7 +1004,7 @@ export type LogoutFailureDto_Serialize = {
 	revision: number,
 };
 
-export type MediaCategory = "video" | "image" | "audio";
+export type MediaCategory = "video" | "image" | "audio" | "text";
 
 export type MediaEntryRef = MediaEntryRef_Serialize | MediaEntryRef_Deserialize;
 
@@ -2087,6 +2088,12 @@ export type TarTaskStateDto = "pending" | "running" | "confirmed" | "failed" | "
 export type TextRangeDto = {
 	start: number,
 	end: number,
+};
+
+export type TextReadDto = {
+	text: string,
+	truncated: boolean,
+	encoding: string,
 };
 
 export type TorrentPickDto = TorrentPickDto_Serialize | TorrentPickDto_Deserialize;

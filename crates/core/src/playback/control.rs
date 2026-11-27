@@ -178,7 +178,14 @@ impl PlaybackService {
     ) -> Result<OpenedPlayback, DomainError> {
         let key = ctx.key;
         let account = ctx.account;
-        let descriptor = self.remote.resolve(account, &next_entry.entry_id).await?;
+        let descriptor = if next_entry.category == mypikpak_domain::playback::MediaCategory::Text {
+            super::ports::MediaDescriptor {
+                duration_ms: 0,
+                variants: Vec::new(),
+            }
+        } else {
+            self.remote.resolve(account, &next_entry.entry_id).await?
+        };
         let selected_variant = select_initial_variant(next_entry.category, &descriptor.variants)?;
         self.session
             .with_committed_account(ctx.expected_session_id, Some(ctx.epoch), |_, _| Ok(()))?;

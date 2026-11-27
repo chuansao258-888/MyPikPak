@@ -8,7 +8,9 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use mypikpak_core::playback::ports::{IMAGE_MAX_BYTES, MediaBytes, MediaContent, THUMB_MAX_BYTES};
+use mypikpak_core::playback::ports::{
+    IMAGE_MAX_BYTES, MediaBytes, MediaContent, THUMB_MAX_BYTES, TextBytes,
+};
 use mypikpak_domain::{drive::EntryId, error::DomainError};
 use mypikpak_provider_pikpak::PikPakMediaContent;
 use mypikpak_provider_pikpak::transport::{
@@ -408,6 +410,15 @@ pub fn thumb_body(id: &str, mutation: impl FnOnce(&mut Value)) -> Value {
     })
 }
 
+pub fn text_body(id: &str, name: &str, size: u64) -> Value {
+    drv04_file(|body| {
+        body["id"] = json!(id);
+        body["name"] = json!(name);
+        body["mime_type"] = json!("text/plain");
+        body["size"] = json!(size.to_string());
+    })
+}
+
 pub fn drop(body: &mut Value, key: &str) {
     body.as_object_mut().expect("synthetic body").remove(key);
 }
@@ -452,4 +463,8 @@ pub async fn read_image(media: &dyn MediaContent, id: &str) -> Result<MediaBytes
 
 pub async fn read_thumbnail(media: &dyn MediaContent, id: &str) -> Result<MediaBytes, DomainError> {
     crate::common::timed(media.thumbnail(&account(), &entry(id))).await
+}
+
+pub async fn read_text(media: &dyn MediaContent, id: &str) -> Result<TextBytes, DomainError> {
+    crate::common::timed(media.text(&account(), &entry(id))).await
 }

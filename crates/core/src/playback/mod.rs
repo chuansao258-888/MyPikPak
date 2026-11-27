@@ -12,6 +12,7 @@ mod seek_rate;
 mod server_subtitle;
 mod service;
 mod session;
+mod text;
 mod tracks;
 mod variant;
 
@@ -25,7 +26,7 @@ pub use ports::{
     OpenedPlayback, PickedSubtitle, PinFuture, PlayHistoryStore, PlayHistoryStoreError,
     PlaybackClock, PlaybackRemote, SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher,
     SiblingsPage, SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult,
-    THUMB_MAX_BYTES,
+    TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead,
 };
 pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{

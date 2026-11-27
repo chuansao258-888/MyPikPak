@@ -67,7 +67,7 @@ fn row(entry: &MediaEntryRef, position_ms: u64, status: HistoryStatus) -> Histor
         entry_name: entry.entry_name.clone(),
         category: entry.category,
         position_ms,
-        duration_ms: if entry.category == MediaCategory::Image {
+        duration_ms: if matches!(entry.category, MediaCategory::Image | MediaCategory::Text) {
             0
         } else {
             60_000
@@ -140,7 +140,10 @@ impl mypikpak_core::playback::PlayHistoryStore for FixtureHistory {
                         // M8-R27 mirrors the sqlite filter.
                         HistoryFilter::Resumable => {
                             entry.status == HistoryStatus::Resumable
-                                && entry.category != MediaCategory::Image
+                                && !matches!(
+                                    entry.category,
+                                    MediaCategory::Image | MediaCategory::Text
+                                )
                                 && entry.position_ms > 0
                         }
                         HistoryFilter::Unavailable => entry.status == HistoryStatus::Unavailable,

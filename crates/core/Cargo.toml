@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+encoding_rs.workspace = true
 mypikpak-domain.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time"] }

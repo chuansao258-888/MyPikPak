@@ -452,3 +452,21 @@ fn refresh_returns_the_new_key() {
         assert_eq!(boot["opened"]["generation"], 2);
     });
 }
+
+#[test]
+fn viewer_window_builder_disables_decorations() {
+    use mypikpak_desktop::windows::viewer::{TauriViewerWindows, ViewerWindows};
+
+    let app = mock_builder().build(tauri::generate_context!()).unwrap();
+    let windows = TauriViewerWindows::new(app.handle().clone());
+    windows
+        .create("viewer-1", "Test Viewer", false)
+        .expect("mock viewer window creation");
+    let win = app
+        .get_webview_window("viewer-1")
+        .expect("created viewer window");
+    assert!(
+        !win.is_decorated().expect("is_decorated"),
+        "viewer window must be frameless (decorations(false))"
+    );
+}

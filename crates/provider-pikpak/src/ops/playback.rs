@@ -148,8 +148,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         file: &FileWire,
         drive: &mypikpak_domain::drive::DriveEntry,
     ) -> Result<MediaEntryRef, DomainError> {
-        let category =
-            to_media_category(drive.category).ok_or(DomainError::UnsupportedCapability)?;
+        let category = to_media_category(drive.category, &drive.name)
+            .ok_or(DomainError::UnsupportedCapability)?;
         let item = MediaEntryRef {
             entry_id: drive.id.clone(),
             entry_name: drive.name.clone(),
@@ -280,15 +280,17 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                 .iter()
                 .filter_map(|file| {
                     let entry = decode_entry(file).ok()?;
-                    (Some(wanted) == to_media_category(entry.category)).then(|| MediaEntryRef {
-                        entry_id: entry.id,
-                        entry_name: entry.name,
-                        category: wanted,
-                        parent_id: file
-                            .parent_id
-                            .clone()
-                            .filter(|v| !v.is_empty())
-                            .map(EntryId),
+                    (Some(wanted) == to_media_category(entry.category, &entry.name)).then(|| {
+                        MediaEntryRef {
+                            entry_id: entry.id,
+                            entry_name: entry.name,
+                            category: wanted,
+                            parent_id: file
+                                .parent_id
+                                .clone()
+                                .filter(|v| !v.is_empty())
+                                .map(EntryId),
+                        }
                     })
                 })
                 .collect();
@@ -300,11 +302,23 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
     }
 }
 
-fn to_media_category(category: EntryCategory) -> Option<MediaCategory> {
+fn to_media_category(category: EntryCategory, name: &str) -> Option<MediaCategory> {
     match category {
         EntryCategory::Video => Some(MediaCategory::Video),
         EntryCategory::Image => Some(MediaCategory::Image),
         EntryCategory::Audio => Some(MediaCategory::Audio),
+        EntryCategory::Doc | EntryCategory::Other if is_text_like_name(name) => {
+            Some(MediaCategory::Text)
+        }
         _ => None,
     }
+}
+
+pub(crate) fn is_text_like_name(name: &str) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "nfo",
+        "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
+    ];
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }

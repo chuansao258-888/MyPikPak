@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use mypikpak_core::playback::ports::{
-    IMAGE_MAX_BYTES, MediaBytes, MediaContent, PinFuture, THUMB_MAX_BYTES,
+    IMAGE_MAX_BYTES, MediaBytes, MediaContent, PinFuture, TEXT_MAX_BYTES, THUMB_MAX_BYTES,
+    TextBytes,
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
@@ -33,6 +34,7 @@ const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
 enum Purpose {
     Image,
     Thumbnail,
+    Text,
 }
 
 impl Purpose {
@@ -40,6 +42,7 @@ impl Purpose {
         let bytes = match self {
             Purpose::Image => IMAGE_MAX_BYTES,
             Purpose::Thumbnail => THUMB_MAX_BYTES,
+            Purpose::Text => TEXT_MAX_BYTES,
         };
         u64::try_from(bytes).unwrap_or(u64::MAX)
     }
@@ -95,6 +98,11 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         self.download(link, purpose.budget()).await
     }
 
+    async fn read_text_once(&self, entry: &EntryId) -> Result<TextBytes, DomainError> {
+        let link = self.resolve(entry, Purpose::Text).await?;
+        self.download_text(link).await
+    }
+
     async fn resolve(&self, entry: &EntryId, purpose: Purpose) -> Result<ContentLink, DomainError> {
         let query = match purpose {
             // PV-37 / TRN-01: the download link family only appears with
@@ -104,6 +112,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             // gateway populates `thumbnail_link` only when `thumbnail_size` is
             // non-empty (P02 phase-2 live: empty size => empty link).
             Purpose::Thumbnail => vec![("thumbnail_size".to_owned(), "SIZE_SMALL".to_owned())],
+            Purpose::Text => vec![("usage".to_owned(), "ALL".to_owned())],
         };
         let mut request = request("GET", "/drive/v1/files", query, None);
         request.push_segment(&entry.0);
@@ -111,6 +120,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         match purpose {
             Purpose::Image => image_link(&response.body),
             Purpose::Thumbnail => thumbnail_link(&response.body),
+            Purpose::Text => text_link(&response.body),
         }
     }
 
@@ -150,6 +160,41 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         let mime = sniff_mime(&bytes)?;
         Ok(MediaBytes { bytes, mime })
     }
+
+    async fn download_text(&self, link: ContentLink) -> Result<TextBytes, DomainError> {
+        let budget = TEXT_MAX_BYTES as u64;
+        let response = self
+            .content
+            .get_range(&link.url, 0, budget)
+            .await
+            .map_err(|_| DomainError::NetworkFailed)?;
+        if expired_status(response.status) {
+            return Err(DomainError::TransferSourceExpired);
+        }
+        match response.status {
+            206 => {
+                let (first, last, total) = parse_content_range(response.content_range.as_deref())
+                    .ok_or(DomainError::TransferSourceMismatch)?;
+                let window = last.saturating_sub(first).saturating_add(1);
+                if first != 0 || window == 0 || window > budget || window != total.min(budget) {
+                    return Err(DomainError::TransferSourceMismatch);
+                }
+                if response
+                    .content_length
+                    .is_some_and(|length| length != window)
+                {
+                    return Err(DomainError::TransferSourceMismatch);
+                }
+                let bytes = collect_body(response.body, window, budget).await?;
+                Ok(TextBytes {
+                    truncated: total > budget,
+                    bytes,
+                })
+            }
+            200 => collect_text_prefix(response.body, budget).await,
+            _ => Err(DomainError::NetworkFailed),
+        }
+    }
 }
 
 impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
@@ -171,6 +216,21 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
         Box::pin(async move { self.read(entry, Purpose::Thumbnail).await })
+    }
+
+    fn text<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
+        Box::pin(async move {
+            let first = self.read_text_once(entry).await;
+            if matches!(first, Err(DomainError::TransferSourceExpired)) {
+                self.read_text_once(entry).await
+            } else {
+                first
+            }
+        })
     }
 }
 
@@ -198,6 +258,20 @@ fn thumbnail_link(body: &Value) -> Result<ContentLink, DomainError> {
     Ok(ContentLink {
         url: https_link(link)?,
         declared_size: None,
+    })
+}
+
+fn text_link(body: &Value) -> Result<ContentLink, DomainError> {
+    let wire = decode_file(body).map_err(|_| DomainError::DriveInvalidResponse)?;
+    let entry = decode_entry(&wire).map_err(|_| DomainError::DriveInvalidResponse)?;
+    if !super::playback::is_text_like_name(&entry.name) {
+        return Err(DomainError::InvalidInput);
+    }
+    let link = links::parse_download(body).map_err(|_| DomainError::DriveInvalidResponse)?;
+    let url = https_link(link.link_url.ok_or(DomainError::DriveInvalidResponse)?)?;
+    Ok(ContentLink {
+        url,
+        declared_size: link.size,
     })
 }
 
@@ -304,6 +378,32 @@ async fn collect_to_end(
         }
     }
     Err(DomainError::SourceUnreadable)
+}
+
+async fn collect_text_prefix(
+    mut body: Box<dyn ContentBody>,
+    budget: u64,
+) -> Result<TextBytes, DomainError> {
+    let mut bytes = Vec::new();
+    while (bytes.len() as u64) <= budget {
+        let want = usize::try_from(budget - bytes.len() as u64 + 1).unwrap_or(usize::MAX);
+        match body.next(want).await {
+            Err(_) => return Err(DomainError::NetworkFailed),
+            Ok(None) => {
+                return Ok(TextBytes {
+                    bytes,
+                    truncated: false,
+                });
+            }
+            Ok(Some(chunk)) if chunk.is_empty() => return Err(DomainError::NetworkFailed),
+            Ok(Some(chunk)) => bytes.extend_from_slice(&chunk),
+        }
+    }
+    bytes.truncate(budget as usize);
+    Ok(TextBytes {
+        bytes,
+        truncated: true,
+    })
 }
 
 /// PV-37/PV-40: content that overruns the registered budget does not fit the

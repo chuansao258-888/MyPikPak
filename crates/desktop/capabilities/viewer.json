@@ -8,6 +8,7 @@
     "allow-playback-bootstrap",
     "allow-playback-control",
     "allow-playback-read-image",
+    "allow-playback-read-text",
     "allow-playback-read-thumbnail",
     "allow-playback-release-media",
     "allow-playback-fit-window",
@@ -27,6 +28,9 @@
     "allow-playback-list-external-players",
     "allow-playback-launch-external",
     "allow-playback-set-fullscreen",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

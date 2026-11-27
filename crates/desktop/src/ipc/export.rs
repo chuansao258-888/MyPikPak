@@ -91,6 +91,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::playback::playback_bootstrap::<tauri::Wry>,
             crate::commands::playback::playback_control::<tauri::Wry>,
             crate::commands::playback::playback_read_image::<tauri::Wry>,
+            crate::commands::playback::playback_read_text::<tauri::Wry>,
             crate::commands::playback::playback_read_thumbnail::<tauri::Wry>,
             crate::commands::playback::playback_release_media::<tauri::Wry>,
             crate::commands::playback::playback_fit_window::<tauri::Wry>,

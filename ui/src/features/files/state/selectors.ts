@@ -5,6 +5,7 @@ import {
   removeFilesEntries,
 } from "./reducer";
 import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState } from "./types";
+import { isTextLikeFileName } from "../../../domain/textFiles";
 
 export function applyBatchStateChange(
   prev: FilesState,
@@ -130,8 +131,10 @@ export function getFilesPageTitle(options: {
 const PLAYABLE_MEDIA_CATEGORIES = new Set(["image", "video", "audio"]);
 
 export function canOpenMediaEntry(
-  entry: { kind: string; category: string },
+  entry: { kind: string; category: string; name?: string },
   onOpenMedia?: unknown,
 ): boolean {
-  return Boolean(onOpenMedia) && entry.kind === "file" && PLAYABLE_MEDIA_CATEGORIES.has(entry.category);
+  return Boolean(onOpenMedia)
+    && entry.kind === "file"
+    && (PLAYABLE_MEDIA_CATEGORIES.has(entry.category) || isTextLikeFileName(entry.name ?? ""));
 }

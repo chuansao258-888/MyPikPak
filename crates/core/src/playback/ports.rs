@@ -11,11 +11,25 @@ use std::{fmt, future::Future, pin::Pin};
 
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
+pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaBytes {
     pub bytes: Vec<u8>,
     pub mime: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextBytes {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextRead {
+    pub text: String,
+    pub truncated: bool,
+    pub encoding: String,
 }
 
 impl fmt::Debug for MediaBytes {
@@ -38,6 +52,13 @@ pub trait MediaContent: Send + Sync {
         account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>>;
+    fn text<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<TextBytes, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
 }
 
 pub type PinFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

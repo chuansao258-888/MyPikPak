@@ -45,6 +45,62 @@
   color: var(--v-glass-fg);
 }
 
+.mp-viewer-topbar--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mp-viewer-window-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mp-viewer-window-btn:hover,
+.mp-viewer-window-btn:focus-visible { background: rgba(255, 255, 255, 0.14); }
+.mp-viewer-window-btn--close:hover,
+.mp-viewer-window-btn--close:focus-visible { background: #c42b1c; color: #fff; }
+
+.mp-viewer-top-reveal {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
+.mp-image-viewer-root {
+  display: block;
+  background: #17191d;
+}
+.mp-image-viewer-root > .mp-viewer-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.mp-image-viewer-root > .mp-viewer-stage {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: #17191d;
+}
+.mp-image-viewer-root > .mp-viewer-filmstrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
 .mp-viewer-title {
   margin: 0;
   min-width: 91px;
@@ -228,6 +284,54 @@
   border-top: 1px solid var(--v-glass-border);
   color: var(--v-glass-fg);
 }
+
+.mp-viewer-floating-toolbar {
+  position: absolute;
+  z-index: 14;
+  left: 50%;
+  bottom: 128px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  transform: translateX(-50%);
+  border: 1px solid var(--v-glass-border);
+  border-radius: 16px;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+}
+
+.mp-text-reader-root {
+  display: flex;
+  flex-direction: column;
+  background: #17191d;
+  user-select: text;
+}
+.mp-text-reader-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(20, 24, 32, 0.92);
+  border-bottom: 1px solid var(--v-glass-border);
+}
+.mp-text-reader-toolbar button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--v-glass-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+}
+.mp-text-reader-toolbar button[aria-pressed="true"] { background: rgba(0, 122, 255, 0.36); }
+.mp-text-reader-encoding { margin-left: auto; color: var(--v-glass-fg-muted); font-size: 12px; }
+.mp-text-reader-truncated { color: #ffd28a; font-size: 12px; }
+.mp-text-reader-stage { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 36px; }
+.mp-text-reader-stage pre { margin: 0; white-space: pre; font: 14px/1.65 var(--font-body); }
+.mp-text-reader-stage .mp-text-reader-content--wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-text-reader-stage .mp-text-reader-content--mono { font-family: var(--font-mono); }
 
 .mp-viewer-bottom-group { display: flex; align-items: center; gap: 8px; }
 
@@ -477,6 +581,10 @@
   .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-filmstrip, .mp-viewer-side-nav, .mp-viewer-more-menu, .mp-viewer-overlay-card {
     border-color: CanvasText;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-viewer-topbar { transition-duration: 120ms; }
 }
 :root[data-high-contrast="true"] .mp-viewer-root {
   --v-glass-bg: #141820; --v-glass-filter: none; --v-glass-fg: #ffffff; --v-glass-fg-muted: #ffffff;

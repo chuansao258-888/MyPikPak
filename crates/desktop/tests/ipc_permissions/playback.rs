@@ -72,6 +72,10 @@ fn viewer_commands_reject_workspace_and_lookalike_labels() {
                 json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
             ),
             (
+                "playback_read_text",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
                 "playback_read_thumbnail",
                 json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "entryId": "e-1", "expectedSessionId": session_id } }),
             ),
@@ -186,6 +190,7 @@ fn capabilities_files_match_the_command_list() {
         "allow-playback-bootstrap",
         "allow-playback-control",
         "allow-playback-read-image",
+        "allow-playback-read-text",
         "allow-playback-read-thumbnail",
         "allow-playback-release-media",
         "allow-playback-fit-window",
@@ -207,21 +212,31 @@ fn capabilities_files_match_the_command_list() {
         "allow-playback-set-fullscreen",
         "core:event:allow-listen",
         "core:event:allow-unlisten",
+        "core:window:allow-minimize",
+        "core:window:allow-start-dragging",
+        "core:window:allow-toggle-maximize",
     ]
     .into_iter()
     .map(str::to_owned)
     .collect();
     assert_eq!(viewer_perms, expected_viewer);
 
-    // Viewer must never contain drive/share/transfer/settings/play_history/core:window permissions.
+    // Viewer must never contain drive/share/transfer/settings/play_history or unapproved core:window permissions.
+    let allowed_viewer_window_perms = [
+        "core:window:allow-minimize",
+        "core:window:allow-start-dragging",
+        "core:window:allow-toggle-maximize",
+    ];
     for perm in &viewer_perms {
+        let forbidden_window_perm = perm.starts_with("core:window:")
+            && !allowed_viewer_window_perms.contains(&perm.as_str());
         assert!(
             !perm.starts_with("allow-drive-")
                 && !perm.starts_with("allow-share-")
                 && !perm.starts_with("allow-transfer-")
                 && !perm.starts_with("allow-settings-")
                 && !perm.starts_with("allow-play-history-")
-                && !perm.starts_with("core:window:"),
+                && !forbidden_window_perm,
             "forbidden viewer permission: {perm}"
         );
     }
