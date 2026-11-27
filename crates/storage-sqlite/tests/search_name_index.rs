@@ -1,8 +1,8 @@
 mod common;
 
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashSet, fs, sync::Arc, time::Instant};
 
-use common::search::{A, build, open, row};
+use common::search::{A, build, coverage, open, row};
 use mypikpak_core::search::{
     escape_like_pattern, fold_name,
     ports::{IndexedEntry, SearchIndexStore},
@@ -291,4 +291,109 @@ fn dense_short_keyword_falls_back_to_ordered_scan() {
     let want = like_page(&conn, A, generation, "文", None, None, total as i64 + 1);
     assert_eq!(got, want);
     assert_eq!(got.len(), total);
+}
+
+/// Wall-clock base for the 1 M-row corpus: unique, strictly decreasing
+/// `modified_at` per row, so the sort index order is the insertion order.
+const BASE_MODIFIED_AT: i64 = 1_761_600_000_000;
+
+/// SRC-B02 latency contract: on a 1 000 000-entry index, 1- and 2-character
+/// keywords answer their first page within 300 ms warm.
+///
+/// Each keyword gets one untimed warm run (index pages and the statement plan
+/// settle) followed by 3 timed runs; the median of the 3 is compared with the
+/// budget, so a single scheduler hiccup cannot make the proof flaky. The corpus
+/// is the deterministic generator used by the correctness tests above, so a run
+/// is reproducible.
+///
+/// Opt-in: it writes a roughly 1 GB temporary database and takes minutes. From
+/// the worktree root:
+///
+/// ```text
+/// set CARGO_TARGET_DIR=<worktree>\target
+/// cargo test -p mypikpak-storage-sqlite --test search_name_index -- ^
+///     --ignored --exact ^
+///     warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows ^
+///     --nocapture
+/// ```
+///
+/// Through the shared compile lock (PowerShell):
+///
+/// ```powershell
+/// & <repo>\.local\tools\heavy.ps1 cmd /c "set CARGO_TARGET_DIR=<worktree>\target&& cd /d <worktree>&& cargo test -p mypikpak-storage-sqlite --test search_name_index -- --ignored --exact warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows --nocapture"
+/// ```
+#[test]
+#[ignore = "SRC-B02 benchmark: builds a ~1 GB 1 000 000-row temporary index (minutes)"]
+fn warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows() {
+    const ROWS: usize = 1_000_000;
+    const BATCH: usize = 20_000;
+    const PAGE: u64 = 50;
+    const RUNS: usize = 3;
+    const BUDGET_MS: u128 = 300;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let names = fixture_names(ROWS);
+    let generation = store.begin_generation(A, 1).unwrap();
+    for (chunk, group) in names.chunks(BATCH).enumerate() {
+        let entries: Vec<IndexedEntry> = group
+            .iter()
+            .enumerate()
+            .map(|(inner, name)| {
+                let index = (chunk * BATCH + inner) as i64;
+                row(
+                    &format!("m{index:07}"),
+                    name,
+                    Some(BASE_MODIFIED_AT - index),
+                )
+            })
+            .collect();
+        store.insert_batch(A, generation, &entries).unwrap();
+    }
+    store
+        .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+        .unwrap();
+    let db_bytes = fs::metadata(dir.path().join("mypikpak.sqlite3"))
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    eprintln!("SRC-B02 index: {ROWS} rows, {} MiB", db_bytes / 1024 / 1024);
+
+    // 1 and 2 characters, CJK and ASCII, including LIKE metacharacters.
+    for keyword in ["文", "海", "海边", "ab", "%_", "z7"] {
+        let warm = store
+            .query_page(A, generation, keyword, None, None, PAGE)
+            .unwrap();
+        assert_eq!(
+            warm.len() as u64,
+            PAGE,
+            "keyword {keyword:?} must fill the first page of the warm index"
+        );
+
+        let want: Vec<String> = warm.iter().map(|entry| entry.entry_id.clone()).collect();
+        let mut timings = Vec::with_capacity(RUNS);
+        for _ in 0..RUNS {
+            let started = Instant::now();
+            let page = store
+                .query_page(A, generation, keyword, None, None, PAGE)
+                .unwrap();
+            timings.push(started.elapsed().as_millis());
+            assert_eq!(
+                page.iter()
+                    .map(|entry| entry.entry_id.clone())
+                    .collect::<Vec<_>>(),
+                want,
+                "keyword {keyword:?} first page is not stable across warm runs"
+            );
+        }
+        timings.sort_unstable();
+        let median = timings[RUNS / 2];
+        eprintln!(
+            "SRC-B02 {keyword:?}: median {median} ms (runs {:?})",
+            timings.iter().map(|ms| ms.to_string()).collect::<Vec<_>>()
+        );
+        assert!(
+            median <= BUDGET_MS,
+            "keyword {keyword:?} warm median {median} ms exceeds the 300 ms SRC-B02 budget"
+        );
+    }
 }

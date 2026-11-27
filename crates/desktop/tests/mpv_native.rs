@@ -18,6 +18,9 @@ mod fake_ffi;
 #[path = "mpv_native/loader_and_static.rs"]
 mod loader_and_static;
 
+#[path = "mpv_native/wid_surface.rs"]
+mod wid_surface;
+
 #[path = "mpv_native/controller_ops.rs"]
 mod controller_ops;
 

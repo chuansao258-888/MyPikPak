@@ -402,14 +402,20 @@ impl SqliteTransferStore {
 
 #[cfg(test)]
 mod tests {
+    use mypikpak_core::search::escape_like_pattern;
     use rusqlite::{Connection, params};
 
     use crate::migrations;
 
     use super::{NAME_INDEX_CANDIDATE_SQL, build_query_sql};
 
+    /// SRC-B02: the 1-2 character candidate query must ride the covering name
+    /// index. Measured on the same scale as the latency contract (50 000 rows in
+    /// one generation, so the plan is the one the planner picks at 1 M, not an
+    /// artefact of a tiny table). The 1 M warm threshold itself is opt-in:
+    /// `crates/storage-sqlite/tests/search_name_index.rs`.
     #[test]
-    fn name_index_candidate_query_uses_covering_name_index() {
+    fn name_index_candidate_query_uses_covering_name_index_on_50k_rows() {
         let mut conn = Connection::open_in_memory().unwrap();
         migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
         conn.execute(
@@ -426,35 +432,42 @@ mod tests {
                  VALUES ('acc', 1, ?1, ?2, ?2, 'file', 'doc', ?3)",
             )
             .unwrap();
-        for i in 0..1_000i64 {
-            stmt.execute(params![format!("id-{i:04}"), format!("名称-{i:04}"), i])
+        for i in 0..50_000i64 {
+            stmt.execute(params![format!("id-{i:05}"), format!("名称-{i:05}"), i])
                 .unwrap();
         }
         drop(stmt);
         tx.commit().unwrap();
         conn.execute_batch("ANALYZE;").unwrap();
 
-        let details: Vec<String> = conn
-            .prepare(&format!("EXPLAIN QUERY PLAN {NAME_INDEX_CANDIDATE_SQL}"))
-            .unwrap()
-            .query_map(
-                params!["acc", 1i64, "名", (super::FTS_CANDIDATE_LIMIT + 1) as i64],
-                |row| row.get::<_, String>(3),
-            )
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        let joined = details.join(" | ");
-        assert!(
-            joined.contains("search_index_entries_name"),
-            "expected search_index_entries_name in candidate plan, got: {joined}"
-        );
-        assert!(
-            !joined
-                .to_ascii_uppercase()
-                .contains("SCAN TABLE SEARCH_INDEX_ENTRIES "),
-            "candidate plan must not scan the table: {joined}"
-        );
+        for keyword in ["名", "名称"] {
+            let details: Vec<String> = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {NAME_INDEX_CANDIDATE_SQL}"))
+                .unwrap()
+                .query_map(
+                    params![
+                        "acc",
+                        1i64,
+                        escape_like_pattern(keyword),
+                        (super::FTS_CANDIDATE_LIMIT + 1) as i64
+                    ],
+                    |row| row.get::<_, String>(3),
+                )
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let joined = details.join(" | ");
+            assert!(
+                joined.contains("USING COVERING INDEX search_index_entries_name"),
+                "keyword {keyword:?} must ride the covering name index, got: {joined}"
+            );
+            assert!(
+                !joined
+                    .to_ascii_uppercase()
+                    .contains("SCAN TABLE SEARCH_INDEX_ENTRIES "),
+                "keyword {keyword:?} candidate plan must not scan the table: {joined}"
+            );
+        }
     }
 
     #[test]

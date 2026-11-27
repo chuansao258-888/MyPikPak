@@ -188,4 +188,29 @@ fn mpv_wid_is_viewer_window_hwnd_without_child_surface() {
 
     let lib_src = fs::read_to_string(manifest_dir.join("src/lib.rs")).unwrap();
     assert!(!lib_src.contains("sync_surface_size"));
+
+    // The windows port is the only surface supplier: production wires the
+    // controller's wid lookup to `ViewerWindows::hwnd`, and `playback_open`
+    // attaches with the same port for the label it just created.
+    let wiring = fs::read_to_string(manifest_dir.join("src/wiring/playback.rs")).unwrap();
+    assert!(
+        wiring.contains("move |label| vw.hwnd(label)"),
+        "MpvController wid_lookup must come from the viewer windows port"
+    );
+    let open_cmd = fs::read_to_string(manifest_dir.join("src/commands/playback.rs")).unwrap();
+    assert!(
+        open_cmd.contains("state.viewer_windows.hwnd(&viewer_label)"),
+        "attach_window must use the viewer windows port handle"
+    );
+    let ops = fs::read_to_string(manifest_dir.join("src/platform/mpv/ops.rs")).unwrap();
+    for invented in ["wid_lookup(&\"", "wid: 0", "unwrap_or(0)"] {
+        assert!(
+            !ops.contains(invented),
+            "ops.rs must not invent a surface: {invented}"
+        );
+    }
+    assert!(
+        ops.contains("let Some(wid) = (self.wid_lookup)(&key.window_label.0)"),
+        "start must resolve the surface from the viewer window label"
+    );
 }

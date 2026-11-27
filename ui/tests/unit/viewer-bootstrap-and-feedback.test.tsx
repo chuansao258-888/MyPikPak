@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ViewerBootstrapShell } from "../../src/viewerMain";
 import { useWorkspaceFeedback } from "../../src/app/hooks/useWorkspaceFeedback";
-import type { PlaybackPort } from "../../src/features/viewer";
+import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
 import type { DrivePort } from "../../src/features/files";
 import type { WorkspaceFeedbackEvent, WorkspacePlaybackPort } from "../../src/ipc/playbackAdapter";
 
@@ -402,6 +402,129 @@ describe("useWorkspaceFeedback", () => {
     openMedia.mockRejectedValueOnce({ code: "playback_open_timeout" });
     await act(async () => { await result.current.openMediaEntry("image-4"); });
     expect(publishFeedback).toHaveBeenCalledWith("打开超时，请重试", "alert");
+  });
+
+  // VWR-B02: repeated clicks coalesce, the newest click owns the open, and an
+  // older request that finishes last cannot displace it.
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  const openedPlayback = (entryId: string, windowId: string): OpenedPlayback => ({
+    playbackId: `p-${entryId}`,
+    windowId,
+    generation: 1,
+    entryId,
+    state: "playing",
+    film: { items: [], currentIndex: 0, truncated: false },
+    resumeFromMs: null,
+  });
+
+  function renderOpenHook(
+    impl: (input: { entryId: string; expectedSessionId: string }) => Promise<OpenedPlayback>,
+  ) {
+    const openMedia = vi.fn(impl);
+    const publishFeedback = vi.fn();
+    const workspacePlayback: WorkspacePlaybackPort = {
+      openMedia,
+      openDefaultApp: vi.fn(async () => ({ opened: true })),
+      subscribeFeedback: vi.fn(() => () => undefined),
+    };
+    const { result } = renderHook(() => useWorkspaceFeedback({
+      sessionId: "s-1",
+      activeSessionIdRef: { current: "s-1" as string | null },
+      workspacePlayback,
+      drivePort: {} as DrivePort,
+      setActivePage: vi.fn(),
+      onShare: vi.fn(),
+      onDownload: vi.fn(),
+      publishFeedback,
+      onSessionChanged: vi.fn(),
+    }));
+    return { result, openMedia, publishFeedback };
+  }
+
+  it("VWR-B02: a duplicate click on the pending entry reuses it, and an older open that completes last is not shown", async () => {
+    const older = deferred<OpenedPlayback>();
+    const newer = deferred<OpenedPlayback>();
+    const { result, openMedia, publishFeedback } = renderOpenHook((input) =>
+      input.entryId === "entry-a" ? older.promise : newer.promise,
+    );
+
+    let olderSettled!: Promise<void>;
+    await act(async () => {
+      olderSettled = result.current.openMediaEntry("entry-a");
+    });
+    // A second click on the same entry while its open is pending is one open.
+    await act(async () => {
+      expect(result.current.openMediaEntry("entry-a")).toBe(olderSettled);
+    });
+    expect(openMedia).toHaveBeenCalledTimes(1);
+
+    // A click on a different entry takes ownership.
+    let newerSettled!: Promise<void>;
+    await act(async () => {
+      newerSettled = result.current.openMediaEntry("entry-b");
+    });
+    expect(openMedia).toHaveBeenCalledTimes(2);
+    expect(openMedia).toHaveBeenNthCalledWith(2, { entryId: "entry-b", expectedSessionId: "s-1" });
+
+    // The newer entry answers first, so it is the one that gets a viewer.
+    await act(async () => {
+      newer.resolve(openedPlayback("entry-b", "viewer-2"));
+      await newerSettled;
+    });
+
+    // The older request completes last: nothing about it may be presented.
+    await act(async () => {
+      older.resolve(openedPlayback("entry-a", "viewer-1"));
+      await olderSettled;
+    });
+    expect(publishFeedback).not.toHaveBeenCalled();
+    expect(openMedia).toHaveBeenCalledTimes(2);
+
+    // The slot belongs to no stale request: the next click opens again.
+    const reopened = renderOpenHook(async () => openedPlayback("entry-a", "viewer-3"));
+    await act(async () => {
+      await reopened.result.current.openMediaEntry("entry-a");
+    });
+    expect(reopened.openMedia).toHaveBeenCalledTimes(1);
+    expect(reopened.publishFeedback).not.toHaveBeenCalled();
+  });
+
+  it("VWR-B02: an older open that fails after a newer one succeeded raises no notice", async () => {
+    const older = deferred<OpenedPlayback>();
+    const newer = deferred<OpenedPlayback>();
+    const { result, openMedia, publishFeedback } = renderOpenHook((input) =>
+      input.entryId === "entry-a" ? older.promise : newer.promise,
+    );
+
+    let olderSettled!: Promise<void>;
+    let newerSettled!: Promise<void>;
+    await act(async () => {
+      olderSettled = result.current.openMediaEntry("entry-a");
+    });
+    await act(async () => {
+      newerSettled = result.current.openMediaEntry("entry-b");
+    });
+    await act(async () => {
+      newer.resolve(openedPlayback("entry-b", "viewer-2"));
+      await newerSettled;
+    });
+    // The desktop closes the superseded session and reports it as stale.
+    await act(async () => {
+      older.reject({ code: "stale_request" });
+      await olderSettled;
+    });
+
+    expect(publishFeedback).not.toHaveBeenCalled();
+    expect(openMedia).toHaveBeenCalledTimes(2);
   });
 
   it("handles subscribeFeedback errors without swallowing them (VI-05)", async () => {

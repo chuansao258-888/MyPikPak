@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   SearchResultsPage,
   createSearchState,
@@ -12,7 +12,13 @@ import {
   type SearchPort,
   type SearchCoverage,
 } from "../../src/features/search";
-import type { DriveEntryDetail } from "../../src/features/files";
+import {
+  SEARCH_DISPLAY_KEY,
+  type DriveEntryDetail,
+  type DrivePort,
+  type FolderDisplayMode,
+} from "../../src/features/files";
+import { useDriveDisplayModes } from "../../src/app/hooks/useDriveDisplayModes";
 import { hit, port } from "./search-helpers";
 
 function renderPage(searchPort: SearchPort, query = { keyword: "海边", filter: null, token: 1 }) {
@@ -510,5 +516,165 @@ describe("useSearchWorkspace folder navigation (E1)", () => {
     act(() => result.current.setSearchViewMode("list"));
     expect(saveView).toHaveBeenCalledWith("search", "list");
     expect(saveSort).not.toHaveBeenCalled();
+  });
+});
+
+// R60-B2b T4 (SRC-B07 / DSP-B05): the results page lives on the `search` row,
+// and a folder opened from search (and the way back) leaves every stored folder
+// row exactly as it was.
+describe("search display row and folder isolation (SRC-B07/DSP-B05)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const row = (
+    folderKey: string,
+    over: Partial<FolderDisplayMode> = {},
+  ): FolderDisplayMode => ({
+    folderKey,
+    sortField: "name",
+    sortDirection: "asc",
+    pinFoldersTop: true,
+    viewType: "grid",
+    orderSettingGlobal: false,
+    viewSettingGlobal: false,
+    updatedAtMs: 10,
+    ...over,
+  });
+
+  function harness(rows: FolderDisplayMode[]) {
+    const stored = new Map(rows.map((entry) => [entry.folderKey, entry]));
+    const displayList = vi.fn(async () => ({ entries: [...stored.values()] }));
+    const displaySet = vi.fn(async (input: Record<string, unknown>) => {
+      const key = String(input.folderKey);
+      const previous = stored.get(key);
+      const next = {
+        folderKey: key,
+        sortField: (input.sortField ?? previous?.sortField ?? null) as FolderDisplayMode["sortField"],
+        sortDirection: (input.sortDirection ?? previous?.sortDirection ?? null) as FolderDisplayMode["sortDirection"],
+        pinFoldersTop: (input.pinFoldersTop ?? previous?.pinFoldersTop ?? null) as boolean | null,
+        viewType: (input.viewType ?? previous?.viewType ?? null) as FolderDisplayMode["viewType"],
+        orderSettingGlobal: Boolean(input.orderSettingGlobal),
+        viewSettingGlobal: Boolean(input.viewSettingGlobal),
+        updatedAtMs: 99,
+      };
+      stored.set(key, next);
+      return next;
+    });
+    const drivePort = { listDirectory: vi.fn(), displayList, displaySet } as unknown as DrivePort;
+    return { stored, displaySet, drivePort };
+  }
+
+  it("the search row drives the results page and folder rows survive a folder visit", async () => {
+    vi.useFakeTimers();
+    const trip = row("folder:trip", { sortField: "sizeBytes", sortDirection: "desc", viewType: "list", pinFoldersTop: false });
+    const root = row("folder:root", { sortField: "modifiedAt", viewType: "grid" });
+    // The `search` row is the only row the results page reads.
+    const searchRow = row(SEARCH_DISPLAY_KEY, { sortField: "name", sortDirection: "asc", viewType: "grid" });
+    const { stored, displaySet, drivePort } = harness([trip, root, searchRow]);
+
+    const { result: modes } = renderHook(() =>
+      useDriveDisplayModes({ sessionId: "s1", drivePort }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const before = {
+      trip: modes.current.resolve("folder:trip"),
+      root: modes.current.resolve("folder:root"),
+      search: modes.current.resolve(SEARCH_DISPLAY_KEY),
+    };
+    expect(before.trip.sortField).toBe("sizeBytes");
+
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [
+          hit("f1", "相册文件夹", { kind: "folder", category: "folder", sizeBytes: null }),
+          hit("v1", "海边日记.mp4", { category: "video" }),
+        ],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+    const onOpenFolder = vi.fn();
+    const { result: search } = renderHook(() =>
+      useSearchWorkspace({
+        activePage: "search",
+        onNavigate: vi.fn(),
+        onOpenFolder,
+        searchPort,
+        sessionId: "s1",
+        displayModes: modes.current,
+      }),
+    );
+
+    // The `search` row (name asc, list) is what the results page reads and writes.
+    act(() => search.current.setSearchViewMode("list"));
+    expect(modes.current.resolve(SEARCH_DISPLAY_KEY).viewMode).toBe("list");
+    expect(modes.current.resolve(SEARCH_DISPLAY_KEY).sortField).toBe("name");
+
+    // Leave search for a folder hit, then come back.
+    act(() =>
+      search.current.openSearchFolder({ id: "trip", name: "旅行照片", kind: "folder", parentId: null }),
+    );
+    expect(onOpenFolder).toHaveBeenCalledWith("trip", "旅行照片");
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    // Only the search row was ever written; both folder rows are untouched.
+    expect(displaySet.mock.calls.map((call) => call[0].folderKey)).toEqual([
+      SEARCH_DISPLAY_KEY,
+    ]);
+    expect(stored.get("folder:trip")).toEqual(trip);
+    expect(stored.get("folder:root")).toEqual(root);
+    expect(modes.current.resolve("folder:trip")).toEqual(before.trip);
+    expect(modes.current.resolve("folder:root")).toEqual(before.root);
+  });
+
+  it("the results list renders the hits in the order the search answered them", async () => {
+    const { drivePort } = harness([row(SEARCH_DISPLAY_KEY)]);
+    const { result: modes } = renderHook(() =>
+      useDriveDisplayModes({ sessionId: "s1", drivePort }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const searchPort = port({
+      query: vi.fn(async () => ({
+        items: [
+          hit("a", "alpha.mp4"),
+          hit("b", "bravo.mp4"),
+          hit("c", "charlie.mp4"),
+        ],
+        nextCursor: null,
+        coverage: { source: "local", completeness: "complete", reason: null } as SearchCoverage,
+      })) as SearchPort["query"],
+    });
+    render(
+      <SearchResultsPage
+        sessionId="s1"
+        active
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "a", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+        viewMode={modes.current.resolve(SEARCH_DISPLAY_KEY).viewMode}
+      />,
+    );
+    await screen.findByText("alpha.mp4");
+    const order = Array.from(document.querySelectorAll("[data-entry-id]")).map(
+      (node) => node.getAttribute("data-entry-id"),
+    );
+    expect(order).toEqual(["a", "b", "c"]);
   });
 });

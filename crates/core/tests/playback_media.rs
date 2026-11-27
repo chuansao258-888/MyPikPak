@@ -408,7 +408,7 @@ async fn image_format_routing_table_original_vs_large_thumbnail() {
     // image format reads the server-rendered large thumbnail.
     let original = [
         "a.jpg", "a.jpeg", "a.png", "a.gif", "a.webp", "a.bmp", "a.avif", "a.svg", "a.ico",
-        "A.JPG", "A.SVG",
+        "A.JPG", "A.SVG", "A.WebP", "A.ICO", "a.JpEg",
     ];
     let thumbnail = [
         "a.heic", "a.heif", "a.tif", "a.tiff", "a.dng", "a.cr2", "a.cr3", "a.nef", "a.arw",
@@ -489,20 +489,50 @@ async fn missing_large_thumbnail_reports_preview_unsupported() {
 
     let h = Harness::new().await;
     let service = build_service(&h, Arc::new(NoThumbnailContent));
-    *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
-        entry_id: EntryId("raw-1".into()),
-        entry_name: "shoot.CR3".into(),
-        category: mypikpak_domain::playback::MediaCategory::Image,
-        parent_id: Some(EntryId("root".into())),
-        size_bytes: Some(30_000_000),
-        modified_at: None,
-    }];
-    let opened = service
-        .open(&h.session_id, "viewer-raw", EntryId("raw-1".into()))
-        .await
-        .unwrap();
-    assert_eq!(
-        service.read_image(&opened.key, &h.session_id).await,
-        Err(DomainError::PreviewUnsupported)
-    );
+
+    // VWR-B05: every server-thumbnail format without a server thumbnail ends in
+    // the unsupported code, in either spelling of the extension.
+    for (idx, name) in [
+        "shoot.heic",
+        "photo.heif",
+        "scan.tif",
+        "scan.tiff",
+        "raw.dng",
+        "raw.cr2",
+        "raw.cr3",
+        "raw.nef",
+        "raw.arw",
+        "raw.raf",
+        "raw.orf",
+        "raw.rw2",
+        "master.psd",
+        "pic.jxl",
+        "UPPER.HEIC",
+        "Upper.TIFF",
+        "Master.PSD",
+        "PIC.JXL",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+            entry_id: EntryId("raw-1".into()),
+            entry_name: name.to_owned(),
+            category: mypikpak_domain::playback::MediaCategory::Image,
+            parent_id: Some(EntryId("root".into())),
+            size_bytes: Some(30_000_000),
+            modified_at: None,
+        }];
+        let window = format!("viewer-nothumb-{idx}");
+        let opened = service
+            .open(&h.session_id, &window, EntryId("raw-1".into()))
+            .await
+            .unwrap();
+        assert_eq!(
+            service.read_image(&opened.key, &h.session_id).await,
+            Err(DomainError::PreviewUnsupported),
+            "{name} must report the unsupported code when no thumbnail exists"
+        );
+        service.close_window(&window).await;
+    }
 }
