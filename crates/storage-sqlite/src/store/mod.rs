@@ -161,7 +161,10 @@ impl SqliteTransferStore {
                         return;
                     }
                 };
-                let mut dirty = false;
+                // PERF-R3 D1 inherited WAL: treat any WAL left behind by a prior
+                // crashed/killed process as needing a TRUNCATE checkpoint after
+                // the first idle period, even if this process performs no writes.
+                let mut dirty = true;
                 let mut last_write = Instant::now();
                 loop {
                     let idle_delay =

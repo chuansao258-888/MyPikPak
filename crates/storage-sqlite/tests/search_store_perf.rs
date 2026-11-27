@@ -445,3 +445,74 @@ fn idle_checkpoint_busy_does_not_spin_and_succeeds_after_reader_releases() {
         "expected no extra idle checkpoint attempts after WAL was truncated"
     );
 }
+
+#[test]
+fn inherited_wal_from_unclean_exit_is_truncated_on_idle_without_writes() {
+    const MIN_WAL_BYTES: u64 = 4 * 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mypikpak.sqlite3");
+    let wal_path = dir.path().join("mypikpak.sqlite3-wal");
+
+    // Initialize schema first, then drop the store cleanly so no background threads remain.
+    let init_store = SqliteTransferStore::open(&db_path).unwrap();
+    drop(init_store);
+
+    // Simulate a prior process that wrote > 4 MiB to the WAL and exited without
+    // a clean close/checkpoint (wal_autocheckpoint=0 + mem::forget skips close-time
+    // checkpointing while leaving no active transaction lock).
+    let raw_conn = rusqlite::Connection::open(&db_path).unwrap();
+    raw_conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+    raw_conn
+        .pragma_update(None, "wal_autocheckpoint", 0)
+        .unwrap();
+    raw_conn
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS wal_seed (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);",
+        )
+        .unwrap();
+    let pad = "x".repeat(4096);
+    for batch in 0..2000 {
+        raw_conn
+            .execute(
+                "INSERT INTO wal_seed (id, payload) VALUES (?1, ?2)",
+                rusqlite::params![batch, &pad],
+            )
+            .unwrap();
+        if batch % 200 == 199
+            && std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) >= MIN_WAL_BYTES
+        {
+            break;
+        }
+    }
+    let inherited_wal = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+    assert!(
+        inherited_wal >= MIN_WAL_BYTES,
+        "expected inherited WAL >= {MIN_WAL_BYTES} bytes, got {inherited_wal}"
+    );
+    std::mem::forget(raw_conn);
+
+    // Reopen the store, configure a short idle delay, and perform NO writes.
+    let store = SqliteTransferStore::open(&db_path).unwrap();
+    store.set_idle_checkpoint_delay_for_test(std::time::Duration::from_millis(80));
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0) == 0
+            && store.idle_checkpoint_attempts_for_test() >= 1
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+
+    let final_wal = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+    let attempts = store.idle_checkpoint_attempts_for_test();
+    assert_eq!(
+        final_wal, 0,
+        "expected inherited WAL ({inherited_wal} bytes) to be truncated to 0 without writes, got {final_wal}"
+    );
+    assert!(
+        attempts >= 1,
+        "expected idle_checkpoint_attempts >= 1, got {attempts}"
+    );
+}
