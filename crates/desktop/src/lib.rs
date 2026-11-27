@@ -199,11 +199,12 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) if window.label() == "workspace" => {
-                window
+                let search = window
                     .app_handle()
                     .state::<wiring::AppState>()
                     .search
-                    .on_app_focused();
+                    .clone();
+                tauri::async_runtime::spawn(async move { search.on_app_focused().await });
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 windows::viewer::on_window_close_requested(window, api);

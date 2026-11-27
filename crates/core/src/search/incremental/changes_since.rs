@@ -62,17 +62,16 @@ impl SearchService {
     /// Triggered when the desktop workspace window gains focus (M7-R4):
     /// requests one L3 `list_changes_since` pass through the shared one-second
     /// throttle. No periodic timer or polling is installed.
-    pub fn on_app_focused(self: &Arc<Self>) {
-        let service = Arc::clone(self);
-        tokio::spawn(async move {
-            let event = {
-                let mut sub = service.session.observe_commits();
-                sub.recv().await
-            };
-            if let Some(snapshot) = event.and_then(|e| e.projection.session) {
-                service.on_app_focused_for_session(&snapshot.session_id);
-            }
-        });
+    /// The host awaits this on its own async runtime (window events arrive on
+    /// the UI thread, which has no Tokio reactor). Uses the session that is
+    /// current now; does nothing while signed out.
+    pub async fn on_app_focused(self: &Arc<Self>) {
+        let Ok(projection) = self.session.restore_or_get_session().await else {
+            return;
+        };
+        if let Some(snapshot) = projection.session {
+            self.on_app_focused_for_session(&snapshot.session_id);
+        }
     }
 
     pub fn on_app_focused_for_session(self: &Arc<Self>, expected_session_id: &str) {

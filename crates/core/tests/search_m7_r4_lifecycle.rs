@@ -140,9 +140,11 @@ async fn focus_trigger_uses_shared_one_second_throttle_with_injected_clock() {
 
     let baseline_calls = source.changes_calls.load(Relaxed);
 
-    // Focus triggers immediately when the shared throttle is clear.
+    // Focus triggers immediately when the shared throttle is clear. The host
+    // entry point resolves the *current* session itself (regression: it used to
+    // wait for the next session commit and needed an ambient Tokio reactor).
     h.clock.advance(10 * 60 * 1000);
-    h.service.on_app_focused_for_session(&sid);
+    h.service.on_app_focused().await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
