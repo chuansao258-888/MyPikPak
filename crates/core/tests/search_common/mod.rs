@@ -7,6 +7,7 @@ mod source;
 pub mod store;
 mod store_patch;
 mod store_query;
+mod store_stats;
 
 #[allow(unused_imports)]
 pub use fixture::Fixture;

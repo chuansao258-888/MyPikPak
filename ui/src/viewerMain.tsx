@@ -5,6 +5,7 @@ import "./components/styles/components/select.css";
 import "./components/styles/components/toggle.css";
 import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
+import "./components/styles/features/viewer-filmstrip.css";
 import "./components/styles/features/viewer.css";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";

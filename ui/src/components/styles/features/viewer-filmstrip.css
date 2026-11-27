@@ -1,0 +1,133 @@
+/* Viewer filmstrip (split from viewer.css; imported BEFORE viewer.css so its reduced-transparency/forced-colors overrides still win). */
+/* Collapsible filmstrip (1320x112 landscape, 544x112 portrait) */
+.mp-viewer-filmstrip {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 112px;
+  padding: 8px 22px 10px;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  border-top: 1px solid var(--v-glass-border);
+  color: var(--v-glass-fg);
+}
+
+.mp-viewer-filmstrip--collapsed {
+  height: 44px;
+  justify-content: center;
+  padding: 4px 22px;
+}
+
+.mp-viewer-filmstrip-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+}
+
+.mp-viewer-filmstrip-page {
+  min-width: 28px;
+  height: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--v-glass-fg-muted);
+}
+
+.mp-viewer-filmstrip-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mp-viewer-filmstrip-toggle:hover { background: rgba(255, 255, 255, 0.14); }
+
+.mp-viewer-filmstrip-track-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 58px;
+}
+
+.mp-viewer-filmstrip-group-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  cursor: pointer;
+}
+
+.mp-viewer-filmstrip-group-btn:disabled { opacity: 0.4; cursor: default; }
+
+.mp-viewer-filmstrip-items {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  justify-content: flex-start;
+  cursor: grab;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+/* UI-R58-B2: wheel + drag drive the strip, so the horizontal bar is hidden to keep the glass band clean. */
+.mp-viewer-filmstrip-items::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+.mp-viewer-thumb-btn {
+  flex: 0 0 auto;
+  width: 92px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.mp-viewer-thumb-btn--active { border-color: var(--color-accent); }
+.mp-viewer-thumb-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.mp-viewer-thumb-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 640px) {
+  .mp-viewer-bottom-band { padding: 3px 12px 8px; }
+  .mp-viewer-bottom-band--collapsed { padding: 3px 12px 4px; }
+  .mp-viewer-bottom-band-row1 { grid-template-columns: minmax(0, 1fr) auto; }
+  .mp-viewer-bottom-band-row1 > .mp-viewer-floating-toolbar { grid-column: 1; justify-self: start; }
+  .mp-viewer-bottom-counter { grid-column: 2; }
+  .mp-viewer-bottom-band .mp-viewer-filmstrip-track-row { height: 61px; }
+  .mp-viewer-thumb-btn { width: 96px; height: 61px; }
+}

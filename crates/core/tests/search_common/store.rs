@@ -13,7 +13,7 @@ use mypikpak_domain::{
     search::{SearchCoverage, SearchFilter},
 };
 
-use super::{store_patch, store_query};
+use super::{store_patch, store_query, store_stats};
 
 // ---------------------------------------------------------------- store
 
@@ -121,57 +121,7 @@ impl SearchIndexStore for MemStore {
         max_rows: u64,
         _timeout_ms: u64,
     ) -> Result<Option<mypikpak_domain::drive::FolderStats>, DomainError> {
-        let Some(generation) = self.active(account).map(|active| active.generation) else {
-            return Ok(None);
-        };
-        let guard = self.rows.lock().unwrap();
-        let rows: Vec<&IndexedRow> = guard
-            .get(account)
-            .into_iter()
-            .flatten()
-            .filter(|stored| stored.generation == generation)
-            .map(|stored| &stored.row)
-            .collect();
-        if !rows.iter().any(|row| row.entry_id == folder_id) {
-            return Ok(None);
-        }
-        let mut stack = vec![folder_id.to_owned()];
-        let mut seen = std::collections::HashSet::from([folder_id.to_owned()]);
-        let mut folder_count = 0u64;
-        let mut file_count = 0u64;
-        let mut total_size_bytes = 0u64;
-        let mut visited = 0u64;
-        let mut partial = false;
-        while let Some(parent) = stack.pop() {
-            for row in rows
-                .iter()
-                .filter(|row| row.parent_id.as_deref() == Some(parent.as_str()))
-            {
-                if visited >= max_rows {
-                    partial = true;
-                    break;
-                }
-                visited += 1;
-                if row.entry_kind == mypikpak_domain::drive::EntryKind::Folder {
-                    folder_count += 1;
-                    if seen.insert(row.entry_id.clone()) {
-                        stack.push(row.entry_id.clone());
-                    }
-                } else {
-                    file_count += 1;
-                    total_size_bytes = total_size_bytes.saturating_add(row.size_bytes.unwrap_or(0));
-                }
-            }
-            if partial {
-                break;
-            }
-        }
-        Ok(Some(mypikpak_domain::drive::FolderStats {
-            folder_count,
-            file_count,
-            total_size_bytes,
-            partial,
-        }))
+        store_stats::folder_stats(self, account, folder_id, max_rows)
     }
 
     fn facet_entries(
