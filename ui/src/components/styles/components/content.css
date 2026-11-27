@@ -66,15 +66,10 @@
 }
 
 /* Page roots carry the column down to the bottom of the visible scroll area so
-   a page-level state can centre itself in the height that remains (UI-R56-12).
-   The files page deliberately keeps a single grown box (the keep-alive
-   wrapper): a second grown shrinkable flex box down the column makes the
-   scroller oscillate under pointer hit checks while a list is at its end.
-   Its state container therefore fills the viewport itself (--state-page-chrome
-   = toolbar + scroll padding + header + chip row, see r56-empty-centering and
-   the R56-12 contract test). */
+   a page-level state can centre itself in the real remaining height (UI-R56-12,
+   see r56-empty-centering and the R56-12 contract test). The files column uses
+   the same grown chain: keep-alive wrapper, page root, canvas, state region. */
 .mp-page {
-  --state-page-chrome: 0px;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -88,9 +83,15 @@
   flex-direction: column;
 }
 
-.mp-files-keepalive .mp-empty-region {
-  /* toolbar + scroll padding (varies with the shell breakpoints) + header + chip row */
-  --state-page-fill: calc(100vh - var(--topbar-height) - var(--content-top) - 115px);
+/* While a page-level state is on screen the files root joins the grown chain (it
+   sits inside the grown keep-alive box) so the state reaches the bottom of the
+   visible scroll area (UI-R56-12). A list never does: a grown box around the
+   virtual list makes the scroller oscillate under pointer hit checks while a
+   list is at its end. */
+.mp-files-root:has(.mp-empty-region) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
 }
 
 /* Content Header (Figma 306 / 229 / 400:3513 + DESIGN-PREF-36) */
@@ -376,7 +377,7 @@
    */
 .mp-empty-region {
   flex: 1 1 auto;
-  min-height: var(--state-page-fill, 0px);
+  min-height: 0;
   display: flex;
   pointer-events: none;
 }

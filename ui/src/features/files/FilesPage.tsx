@@ -179,6 +179,7 @@ export function FilesPage({
   return (
     <div
       ref={page}
+      className="mp-files-root"
       onKeyDown={(event) => {
         if (event.key === "Delete" && state.selectedIds.length > 0 && moveToTrash) {
           const target = event.target as HTMLElement;
