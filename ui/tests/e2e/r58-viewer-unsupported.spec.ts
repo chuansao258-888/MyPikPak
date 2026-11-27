@@ -51,7 +51,8 @@ test("R58-D unsupported format shows the stage card with name, size, download an
   await page.screenshot({ path: "dist/screenshots/viewer-preview-unsupported.png" });
 
   // Stepping to a supported neighbour leaves the unsupported state.
-  await page.getByRole("button", { name: "下一项" }).click();
+  // R58-E: step via the stage edge 下一张 button (the toolbar ‹ › buttons were removed).
+  await page.getByRole("button", { name: "下一张" }).click();
   await expect(page.getByText("此格式暂不支持预览")).toHaveCount(0);
   await expect(page.locator(".mp-viewer-image")).toBeVisible();
   await expect(page.getByText("2 / 2")).toBeVisible();

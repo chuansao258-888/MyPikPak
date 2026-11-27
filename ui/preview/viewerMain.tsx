@@ -5,6 +5,7 @@ import "../src/components/styles/components/select.css";
 import "../src/components/styles/components/toggle.css";
 import "../src/components/styles/components/slider.css";
 import "../src/components/styles/components/radio.css";
+import "../src/components/styles/features/viewer-filmstrip.css";
 import "../src/components/styles/features/viewer.css";
 import "./PreviewHost.css";
 import { createRoot } from "react-dom/client";

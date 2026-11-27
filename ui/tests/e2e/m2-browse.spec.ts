@@ -100,8 +100,10 @@ test("query change fences a pending append, and details retry and ancestor navig
   await expect(tile).toBeFocused();
   await tile.press("Shift+F10");
   await page.getByRole("menuitem", { name: "详细信息" }).click();
-  await dialog.getByRole("button", { name: "全部文件" }).click();
-  await expect(page.getByRole("heading", { name: "全部文件" })).toBeFocused();
+  // R58-C: the details dialog shows a 文件位置 link labelled with the parent folder name
+  // (旅行照片); clicking it opens that folder and focus lands on its own heading.
+  await dialog.getByRole("button", { name: "旅行照片" }).click();
+  await expect(page.getByRole("heading", { name: "旅行照片" })).toBeFocused();
 });
 
 async function box(locator: Locator, expected: [number, number, number, number], tolerance = 2) {
@@ -154,7 +156,11 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await folder.click();
   await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
-  await box(page.getByRole("dialog"), [460, 278, 520, 343.6]);
+  // R58-C details dialog: width min(460px, 100vw-32px) (was the adopted 520) and content height
+  // (was the fixed 343.6). The modal centers, so x = (1440-460)/2 = 490 (was 460, +30 from the
+  // narrower width) and y = (900-377.28)/2 = 261.4 (was 278, +16.84 up from the taller content);
+  // 377.3 is the measured fit-content height of this folder's hero + 文件位置/修改时间 rows.
+  await box(page.getByRole("dialog"), [490, 261.4, 460, 377.3]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
@@ -188,6 +194,8 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await file.click();
   await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
-  await box(page.getByRole("dialog"), [230, 178.2, 520, 343.6]);
+  // Same R58-C dialog at 980x700: x = (980-460)/2 = 260 (was 230 with 520 width),
+  // y = (700-377.28)/2 = 161.4 (was 178.2 with 343.6 fixed height), width 460, content height 377.3.
+  await box(page.getByRole("dialog"), [260, 161.4, 460, 377.3]);
 });
 

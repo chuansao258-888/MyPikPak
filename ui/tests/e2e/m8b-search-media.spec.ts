@@ -71,13 +71,14 @@ test("search results open video, audio, and image via onOpenMedia; doc opens det
   expect(await page.evaluate(() => window.previewPlaybackOpens)).toEqual([]);
   await page.keyboard.press("Escape");
 
-  // Folder opens folder view and no media
+  // R58-E ruling: a FOLDER hit opens the folder itself (not its parent), so the folder's own
+  // heading is shown and no media playback is requested.
   await clearPreviewOpens(page);
   await submitSearch(page, "旅行照片");
   const folder = page.getByRole("option", { name: /旅行照片/ });
   await expect(folder).toBeVisible();
   await folder.dblclick();
-  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
   expect(await page.evaluate(() => window.previewPlaybackOpens)).toEqual([]);
 });
 

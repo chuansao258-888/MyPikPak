@@ -106,7 +106,8 @@ describe("ViewerPage unsupported preview state (R58-D)", () => {
     render(<ViewerPage port={port} entryId="raw-1" sessionId="s-1" />);
     await waitFor(() => expect(screen.getByText("此格式暂不支持预览")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "下一项" }));
+    // R58-E: the toolbar ‹ › buttons were replaced by the stage edge 上一张/下一张 buttons.
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.queryByText("此格式暂不支持预览")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByAltText("风景照片_1.jpg")).toBeInTheDocument());
   });
