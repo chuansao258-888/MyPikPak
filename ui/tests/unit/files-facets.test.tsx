@@ -168,5 +168,33 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     expect(within(nav).queryByRole("button", { name: /最近添加/ })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("button", { name: /已加星标/ })).not.toBeInTheDocument();
   });
+
+  it("renders 108 starred items when drive_list_facet returns nextCursor '<sessionId>:0' (U2)", async () => {
+    const page1Items: DriveEntry[] = Array.from({ length: 108 }, (_, idx) => ({
+      id: `star-${idx}`,
+      name: `星标文件-${idx}.jpg`,
+      kind: "file",
+      category: "image",
+      sizeBytes: 2048 + idx,
+      modifiedAt: "2026-11-28T00:00:00Z",
+      starred: true,
+    }));
+    const listFacet = vi.fn(async ({ cursor }: { cursor?: string | null }) =>
+      cursor
+        ? { items: [], nextCursor: null }
+        : { items: page1Items, nextCursor: "session-live:0" },
+    );
+    const drivePort: DrivePort = { listDirectory: vi.fn(), listFacet };
+    render(
+      <FilesPage sessionId="session-live" drivePort={drivePort} rootResetSignal={0} facet="starred"
+        onSessionChanged={vi.fn()} />,
+    );
+    await screen.findByText("108 个项目");
+    expect(screen.getByRole("listbox", { name: "文件与文件夹列表" })).toBeInTheDocument();
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
+    await waitFor(() => expect(listFacet).toHaveBeenCalledWith(
+      expect.objectContaining({ facet: "starred", cursor: "session-live:0", expectedSessionId: "session-live" }),
+    ));
+  });
 });
 

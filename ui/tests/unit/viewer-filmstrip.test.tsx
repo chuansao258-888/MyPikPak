@@ -140,7 +140,7 @@ describe("FilmstripThumbnailCache and windowing", () => {
       release: vi.fn(),
     } as unknown as PlaybackPort;
 
-    render(
+    const { rerender } = render(
       <Filmstrip
         items={items}
         currentIndex={0}
@@ -154,17 +154,27 @@ describe("FilmstripThumbnailCache and windowing", () => {
 
     await waitFor(() => expect(callCounts.size).toBeGreaterThan(0));
     deferFirstWave = false;
-    fireEvent.click(screen.getByRole("button", { name: "下一组" }));
+    rerender(
+      <Filmstrip
+        items={items}
+        currentIndex={10}
+        sessionId="s-1"
+        sessionKey={{ playbackId: "pb-1", windowId: "viewer", generation: 1 }}
+        port={port}
+        collapsed={false}
+        onToggleCollapse={() => undefined}
+      />,
+    );
 
     await waitFor(() => {
       const imgs = document.querySelectorAll(".mp-viewer-thumb-img");
       expect(imgs.length).toBe(6); // items 10..15
     });
 
-    // Resolve old wave and verify every entry was requested at most twice.
+    // Resolve old wave and verify every entry was requested at most 3 times (wave 1 + currentIndex rerender + settled group).
     for (const r of pendingResolvers) r();
     for (const count of callCounts.values()) {
-      expect(count).toBeLessThanOrEqual(2);
+      expect(count).toBeLessThanOrEqual(3);
     }
   });
 });

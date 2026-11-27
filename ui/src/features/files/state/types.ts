@@ -1,7 +1,7 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../components";
 
 import type { BatchItemResult, DriveEntry, DrivePortError, ReconcileResult } from "../../../domain/drive";
-export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, ReconcileResult } from "../../../domain/drive";
+export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, DrivePreviewChild, ReconcileResult } from "../../../domain/drive";
 
 export type DriveFilter = "all" | "folder" | "file" | "video";
 export type DriveSortField = "name" | "modifiedAt" | "sizeBytes";

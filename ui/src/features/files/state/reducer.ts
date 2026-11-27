@@ -5,6 +5,7 @@ import type {
   DriveCategory,
   DriveFacet,
   DriveEntryDetail,
+  DrivePreviewChild,
   DriveQueryOptions,
   DriveEntry,
   DriveListOutput,
@@ -48,6 +49,43 @@ export function parseDrivePortError(raw: unknown): DrivePortError {
   return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
 }
 
+function parsePreviewChildren(raw: unknown): DrivePreviewChild[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const result: DrivePreviewChild[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    if (
+      typeof item.id !== "string" ||
+      item.id.trim().length === 0 ||
+      typeof item.category !== "string" ||
+      !VALID_CATEGORIES.has(item.category as DriveCategory)
+    ) {
+      continue;
+    }
+    let modifiedAt: string | null;
+    if (item.modifiedAt === undefined || item.modifiedAt === null) {
+      modifiedAt = null;
+    } else if (typeof item.modifiedAt === "string") {
+      modifiedAt = item.modifiedAt;
+    } else {
+      continue;
+    }
+    result.push({
+      id: item.id,
+      category: item.category as DriveCategory,
+      modifiedAt,
+    });
+    if (result.length >= 3) {
+      break;
+    }
+  }
+  return result.length > 0 ? result : undefined;
+}
+
 function parseDriveEntry(raw: unknown): DriveEntry | null {
   if (!isRecord(raw)) {
     return null;
@@ -82,6 +120,8 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
     return null;
   }
 
+  const previewChildren = parsePreviewChildren(raw.previewChildren);
+
   return {
     id: raw.id,
     name: raw.name,
@@ -90,6 +130,7 @@ function parseDriveEntry(raw: unknown): DriveEntry | null {
     sizeBytes,
     modifiedAt,
     starred: raw.starred,
+    ...(previewChildren ? { previewChildren } : {}),
   };
 }
 
@@ -223,6 +264,18 @@ function dedupeEntries(existing: readonly DriveEntry[], incoming: readonly Drive
 
 const LOCAL_RECONCILE_CURSOR_PREFIX = "lr1:";
 
+function samePreviewChildren(
+  a?: readonly DrivePreviewChild[],
+  b?: readonly DrivePreviewChild[],
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((item, idx) => {
+    const other = b[idx]!;
+    return item.id === other.id && item.category === other.category && (item.modifiedAt ?? null) === (other.modifiedAt ?? null);
+  });
+}
+
 function reconcileEntries(existing: readonly DriveEntry[], incoming: readonly DriveEntry[]): DriveEntry[] {
   const previous = new Map(existing.map((item) => [item.id, item]));
   return dedupeEntries([], incoming).map((item) => {
@@ -230,6 +283,7 @@ function reconcileEntries(existing: readonly DriveEntry[], incoming: readonly Dr
     return old
       && old.name === item.name && old.kind === item.kind && old.category === item.category
       && old.sizeBytes === item.sizeBytes && old.modifiedAt === item.modifiedAt && old.starred === item.starred
+      && samePreviewChildren(old.previewChildren, item.previewChildren)
       ? old
       : item;
   });

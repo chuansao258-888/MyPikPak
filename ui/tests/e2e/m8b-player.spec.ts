@@ -50,7 +50,6 @@ async function assertNoOverflowAndChromeInside(page: Page, width: number, height
     page.getByTestId("player-current-time"),
     page.getByTestId("player-duration-time"),
     page.getByRole("button", { name: "播放设置" }),
-    page.getByRole("button", { name: "下一组" }),
   ];
   for (const loc of criticalLocators) {
     const box = await loc.boundingBox();

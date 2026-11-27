@@ -78,27 +78,22 @@
 }
 
 .mp-image-viewer-root {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   background: #17191d;
 }
 .mp-image-viewer-root > .mp-viewer-topbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-image-viewer-root > .mp-viewer-stage {
-  position: absolute;
-  inset: 0;
+  position: relative;
   border: 0;
   background: #17191d;
 }
 .mp-image-viewer-root > .mp-viewer-filmstrip {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
 }
 
 .mp-viewer-title {
@@ -286,21 +281,20 @@
 }
 
 .mp-viewer-floating-toolbar {
-  position: absolute;
-  z-index: 14;
-  left: 50%;
-  bottom: 128px;
+  position: relative;
+  z-index: 12;
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 4px;
-  padding: 6px;
-  transform: translateX(-50%);
-  border: 1px solid var(--v-glass-border);
-  border-radius: 16px;
+  width: 100%;
+  padding: 6px 16px;
+  border-top: 1px solid var(--v-glass-border);
   background: var(--v-glass-bg);
   -webkit-backdrop-filter: var(--v-glass-filter);
   backdrop-filter: var(--v-glass-filter);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+  color: var(--v-glass-fg);
 }
 
 .mp-text-reader-root {
