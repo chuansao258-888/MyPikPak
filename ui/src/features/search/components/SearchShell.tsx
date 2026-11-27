@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { SEARCH_DISPLAY_KEY, type DrivePort, type DrivePortError } from "../../files";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../../files";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";

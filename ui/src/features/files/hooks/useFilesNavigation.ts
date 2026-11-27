@@ -13,7 +13,7 @@ import {
 import { canOpenMediaEntry } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "./useDriveDisplayModes";
 import type { DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 interface UseFilesNavigationOptions {

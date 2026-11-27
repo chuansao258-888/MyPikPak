@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SEARCH_DISPLAY_KEY } from "../../files";
-import type { DriveDisplayModesController } from "../../../app/hooks/useDriveDisplayModes";
+import type { DriveDisplayModesController } from "../../files";
 import type { SearchFilter, SearchIndexStatus, SearchPort } from "../state/types";
 
 export interface SearchWorkspaceQuery {

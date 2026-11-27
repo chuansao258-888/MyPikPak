@@ -23,7 +23,7 @@ import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
 import { useCloseGuard } from "./hooks/useCloseGuard";
 import { usePreferences } from "./hooks/usePreferences";
-import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
+import { useDriveDisplayModes } from "../features/files";
 import type { WindowClosePort } from "../domain/windowClose";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";

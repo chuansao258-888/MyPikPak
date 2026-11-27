@@ -5,6 +5,7 @@ export { validateEntryName } from "./names";
 export { canOpenMediaEntry } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export { useThumbnails } from "./hooks/useThumbnails";
+export { useDriveDisplayModes, type DriveDisplayModesController } from "./hooks/useDriveDisplayModes";
 export {
   folderDisplayKey,
   GLOBAL_DISPLAY_KEY,
@@ -51,6 +52,8 @@ export type {
   DriveReconcileInput,
   DriveRenameInput,
   DriveSetStarredInput,
+  DriveSortDirection,
+  DriveSortField,
   DriveViewType,
   FilesLoadStatus,
   FilesState,
