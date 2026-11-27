@@ -1,12 +1,9 @@
 use crate::{
-    auth::{
-        captcha::{self, CaptchaCache},
-        tokens,
-    },
+    auth::{captcha::CaptchaCache, tokens},
     manifest,
     model::{
         EffectSummary, Error, Evidence, EvidenceRecord, Identity, Operation, Pagination, Result,
-        Tokens, spans,
+        Tokens,
     },
     redact,
 };
@@ -15,10 +12,18 @@ use mypikpak_provider_pikpak::{
     auth::tokens::looks_like_unauthenticated,
     http_port::ReqwestHttpPort,
 };
-use reqwest::{Client, StatusCode};
-use serde_json::{Map, Value};
+use reqwest::StatusCode;
+use serde_json::Value;
+
+#[path = "runner_state.rs"]
+mod runner_state;
+#[path = "runner_transport.rs"]
+mod runner_transport;
+
+use runner_state::RunState;
+use runner_transport::LiveTransport;
+
 use std::{
-    collections::HashMap,
     fs,
     path::Path,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -56,88 +61,6 @@ trait ProbeTransport {
     async fn refresh_tokens(&self, previous: Tokens) -> Result<Tokens>;
 
     async fn send_range(&self, url: &str, range: &str) -> Result<(StatusCode, bool, usize)>;
-}
-
-struct LiveTransport {
-    client: Client,
-    identity: Identity,
-    device: String,
-    http: ReqwestHttpPort,
-}
-
-impl ProbeTransport for LiveTransport {
-    async fn send(
-        &self,
-        method: &str,
-        url: &str,
-        body: Option<&Value>,
-        access_token: &str,
-        captcha_token: &str,
-    ) -> Result<(StatusCode, String, Value)> {
-        let mut request = match method {
-            "POST" => self.client.post(url),
-            "PATCH" => self.client.patch(url),
-            "DELETE" => self.client.delete(url),
-            _ => self.client.get(url),
-        };
-        if let Some(body) = body {
-            request = request.json(body);
-        }
-        let response = request
-            .bearer_auth(access_token)
-            .header("x-device-id", &self.device)
-            .header("x-client-id", &self.identity.client_id)
-            .header("x-client-version", &self.identity.client_version)
-            .header("x-captcha-token", captcha_token)
-            .send()
-            .await
-            .map_err(|_| Error("network request failed".into()))?;
-        let status = response.status();
-        let raw = response
-            .text()
-            .await
-            .map_err(|_| Error("response read failed".into()))?;
-        let value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-        Ok((status, raw, value))
-    }
-
-    async fn init_captcha(
-        &self,
-        access_token: &str,
-        action: &str,
-        previous_token: &str,
-    ) -> Result<(String, u64)> {
-        captcha::init(
-            &self.client,
-            &self.identity,
-            &self.device,
-            access_token,
-            action,
-            previous_token,
-        )
-        .await
-    }
-
-    async fn refresh_tokens(&self, previous: Tokens) -> Result<Tokens> {
-        tokens::refresh_and_save(&self.http, &self.identity, &self.device, &previous).await
-    }
-
-    async fn send_range(&self, url: &str, range: &str) -> Result<(StatusCode, bool, usize)> {
-        let response = self
-            .client
-            .get(url)
-            .header("Range", range)
-            .send()
-            .await
-            .map_err(|_| Error("range request failed".into()))?;
-        let status = response.status();
-        let has_content_range = response.headers().contains_key("content-range");
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|_| Error("range body read failed".into()))?;
-        Ok((status, has_content_range, bytes.len()))
-    }
 }
 
 pub async fn run(path: &Path) -> Result<()> {
@@ -202,172 +125,6 @@ fn base_host<'a>(identity: &'a Identity, host: &str) -> &'a str {
     } else {
         &identity.drive_host
     }
-}
-
-/// Values handed from one row to the next (file ids, page tokens). They are account data, so they
-/// live only for the duration of a run and never reach the evidence file.
-#[derive(Default)]
-struct RunState {
-    values: HashMap<String, String>,
-    pages: HashMap<(String, String), String>,
-    last_ids: HashMap<String, Vec<String>>,
-}
-
-impl RunState {
-    /// Replace every `{name}` placeholder, or `None` when a value is still missing. In a query
-    /// string a substituted value is percent-encoded: page tokens and timestamps are opaque and
-    /// can carry `+`, `/`, `=` or `:`, which the server would otherwise read as separators.
-    fn resolve(&self, op: &Operation, text: &str, url_encode: bool) -> Option<String> {
-        let mut out = String::new();
-        let mut last = 0usize;
-        for (start, end, name) in spans(text) {
-            let value = if name == "pageToken" {
-                self.pages.get(&(op.host.clone(), manifest::page_key(op)))
-            } else {
-                self.values.get(&name)
-            }?;
-            out.push_str(&text[last..start]);
-            if url_encode {
-                out.push_str(&encode_query_value(value));
-            } else {
-                out.push_str(value);
-            }
-            last = end;
-        }
-        out.push_str(&text[last..]);
-        Some(out)
-    }
-
-    fn resolve_json(&self, op: &Operation, value: &Value) -> Option<Value> {
-        Some(match value {
-            Value::String(text) => Value::String(self.resolve(op, text, false)?),
-            Value::Array(items) => Value::Array(
-                items
-                    .iter()
-                    .map(|i| self.resolve_json(op, i))
-                    .collect::<Option<_>>()?,
-            ),
-            Value::Object(entries) => {
-                let mut out = Map::new();
-                for (key, item) in entries {
-                    out.insert(key.clone(), self.resolve_json(op, item)?);
-                }
-                Value::Object(out)
-            }
-            other => other.clone(),
-        })
-    }
-
-    fn capture(&mut self, op: &Operation, value: &Value) {
-        for name in &op.captures {
-            let found = match name.as_str() {
-                "fileId" => first_id(value, "files", |_| true),
-                "nonFolderFileId" => first_id(value, "files", |f| {
-                    f.get("kind").and_then(Value::as_str) == Some("drive#file")
-                        && f.get("size")
-                            .and_then(Value::as_str)
-                            .and_then(|s| s.parse::<u64>().ok())
-                            .is_some_and(|sz| sz > 0)
-                }),
-                "folderId" => first_id(value, "files", |f| {
-                    f.get("kind").and_then(Value::as_str) == Some("drive#folder")
-                }),
-                "zipFileId" => first_id(value, "files", |f| {
-                    f.get("name")
-                        .and_then(Value::as_str)
-                        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
-                }),
-                "taskId" => first_id(value, "tasks", |_| true),
-                "shareId" => first_id(value, "shares", |_| true),
-                "eventId" => first_id(value, "events", |_| true),
-                "createdFolderId" => value
-                    .pointer("/file/id")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "createdSubId" => value
-                    .pointer("/file/id")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "createdShareId" => value
-                    .get("share_id")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "createdEventId" => value
-                    .get("id")
-                    .or_else(|| value.pointer("/event/id"))
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "createdTaskId" => value
-                    .pointer("/task/id")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "passCodeToken" => value
-                    .get("pass_code_token")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "downloadUrl" => value
-                    .get("web_content_link")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| {
-                        value
-                            .pointer("/links/application~1octet-stream/url")
-                            .and_then(Value::as_str)
-                            .filter(|s| !s.is_empty())
-                    })
-                    .map(str::to_string),
-                "mediaUrl" => value
-                    .pointer("/medias/0/link/url")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string),
-                "syncTime" => value
-                    .get("sync_time")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                "pageToken" => value
-                    .get("next_page_token")
-                    .and_then(Value::as_str)
-                    .filter(|token| !token.is_empty())
-                    .map(str::to_string),
-                _ => None,
-            };
-            if let Some(value) = found {
-                if name == "pageToken" {
-                    self.pages
-                        .insert((op.host.clone(), manifest::page_key(op)), value);
-                } else {
-                    // First row that finds it wins, so a later filtered listing cannot retarget
-                    // a placeholder onto, say, a trashed file.
-                    self.values.entry(name.clone()).or_insert(value);
-                }
-            }
-        }
-    }
-}
-
-fn first_id(value: &Value, collection: &str, pick: impl Fn(&Value) -> bool) -> Option<String> {
-    value
-        .get(collection)
-        .and_then(Value::as_array)
-        .and_then(|items| items.iter().find(|item| pick(item)))
-        .and_then(|item| item.get("id"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
-fn encode_query_value(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for ch in value.chars() {
-        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '~') {
-            out.push(ch);
-        } else {
-            for byte in ch.to_string().as_bytes() {
-                out.push_str(&format!("%{byte:02X}"));
-            }
-        }
-    }
-    out
 }
 
 #[allow(clippy::too_many_arguments)] // The runner coordinates short-lived per-run transport, cache, and selection state.

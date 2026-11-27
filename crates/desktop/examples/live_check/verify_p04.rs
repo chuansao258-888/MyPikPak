@@ -8,13 +8,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mypikpak_core::cloud::ports::{
-    ArchiveListRequest, ArchiveRemote, CloudCreateRequest, CloudListRequest, CloudListScope,
-    CloudRemote, ExtractRequest,
+    CloudCreateRequest, CloudListRequest, CloudListScope, CloudRemote,
 };
 use mypikpak_core::share::ShareRemote;
 use mypikpak_desktop::platform::clock::SystemLocalOffset;
 use mypikpak_domain::{
-    cloud::{ArchiveExtractState, CloudTaskKind, CloudTaskState},
+    cloud::{CloudTaskKind, CloudTaskState},
     drive::{EntryId, MutationOutcome},
     error::DomainError,
     session::AccountScope,
@@ -22,19 +21,16 @@ use mypikpak_domain::{
     time::{CalendarDate, parse_rfc3339_utc_ms},
     transfers::OperationId,
 };
-use mypikpak_provider_pikpak::{
-    ApiTransport, LocalOffset, PikPakArchive, PikPakCloud, PikPakDrive,
-};
+use mypikpak_provider_pikpak::{ApiTransport, LocalOffset, PikPakCloud, PikPakDrive};
 
 use super::copy::{create_fixture, fixture_payload, random_nonce};
 use super::p03_observer::{Observer, days_class};
 use super::upload::{CONTROL_TIMEOUT, build_live_upload, run_bounded, run_whole, trash_folder};
+use super::verify_p04_decompress::run_decompress_failure_check;
 
 const FIXTURE_FILE_NAME: &str = "p04-fixture.txt";
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const CLOUD_POLL_BUDGET: Duration = Duration::from_secs(60);
-const DECOMPRESS_POLL_BUDGET: Duration = Duration::from_secs(90);
-const CORRUPT_ZIP_LEN: usize = 2048;
 
 struct DesktopLocalOffset;
 
@@ -56,26 +52,6 @@ async fn bounded<T, F: Future<Output = Result<T, DomainError>>>(stage: &str, fut
             None
         }
     }
-}
-
-fn corrupt_zip_payload(nonce: u128) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(CORRUPT_ZIP_LEN);
-    bytes.extend_from_slice(b"PK\x03\x04");
-    let mut state = (nonce as u64) ^ ((nonce >> 64) as u64) ^ 0x9e37_79b9_7f4a_7c15;
-    if state == 0 {
-        state = 0x517c_c1b7_2722_0a95;
-    }
-    while bytes.len() < CORRUPT_ZIP_LEN {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        let remaining = CORRUPT_ZIP_LEN - bytes.len();
-        let chunk = z.to_le_bytes();
-        bytes.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
-    }
-    bytes
 }
 
 async fn readback_share<T: ApiTransport>(
@@ -383,162 +359,6 @@ async fn run_cloud_check<T: ApiTransport>(
         super::verdict("p04.cloud.delete", "PASS delete_files=false");
     }
     poll_ok && delete_ok
-}
-
-async fn poll_decompress_failure<T: ApiTransport>(
-    archive: &PikPakArchive<Arc<Observer<T>>>,
-    scope: &AccountScope,
-    operation: &OperationId,
-) -> bool {
-    let started = Instant::now();
-    let mut last_state: Option<ArchiveExtractState> = None;
-    loop {
-        match run_bounded(
-            CONTROL_TIMEOUT,
-            archive.get_extract_status(scope, operation),
-        )
-        .await
-        {
-            Ok(Ok(status)) => {
-                if last_state != Some(status.state) {
-                    super::verdict(
-                        "p04.decompress.extract.state",
-                        &format!("state={:?}", status.state),
-                    );
-                    last_state = Some(status.state);
-                }
-                match status.state {
-                    ArchiveExtractState::Extracting => {
-                        let elapsed = started.elapsed();
-                        if elapsed >= DECOMPRESS_POLL_BUDGET {
-                            super::verdict("p04.decompress.extract", "FAIL (budget-exhausted)");
-                            return false;
-                        }
-                        tokio::time::sleep(POLL_INTERVAL.min(DECOMPRESS_POLL_BUDGET - elapsed))
-                            .await;
-                    }
-                    ArchiveExtractState::Failed => {
-                        super::verdict("p04.decompress.extract", "PASS state=Failed");
-                        return true;
-                    }
-                    other => {
-                        super::verdict("p04.decompress.extract", &format!("FAIL state={other:?}"));
-                        return false;
-                    }
-                }
-            }
-            Ok(Err(err)) => {
-                super::verdict("p04.decompress.extract", &format!("FAIL ({err:?})"));
-                return false;
-            }
-            Err(()) => {
-                super::verdict("p04.decompress.extract", "FAIL (timeout)");
-                return false;
-            }
-        }
-    }
-}
-
-async fn run_decompress_failure_check<T: ApiTransport + 'static>(
-    transport: Arc<T>,
-    observer: Arc<Observer<T>>,
-    scope: &AccountScope,
-    root_id: &EntryId,
-    nonce: u128,
-) -> bool {
-    let Some(upload) = build_live_upload(Arc::clone(&transport), "live-p04-zip-h") else {
-        super::verdict("p04.decompress.upload", "FAIL (oss-init)");
-        return false;
-    };
-    let zip_bytes = corrupt_zip_payload(nonce);
-    let zip_name = format!("broken-{nonce:032x}.zip");
-    let op_upload = OperationId(format!("live-p04-broken-zip-{nonce:032x}"));
-    let Some(receipt) = run_whole(&upload, scope, root_id, &zip_bytes, zip_name, op_upload).await
-    else {
-        super::verdict("p04.decompress.upload", "FAIL (whole-upload-failed)");
-        return false;
-    };
-    super::verdict(
-        "p04.decompress.upload",
-        &format!("PASS bytes={}", zip_bytes.len()),
-    );
-
-    let archive = PikPakArchive::new(Arc::clone(&observer));
-    let archive_id = receipt.remote_entry_id.0;
-    let list_req = ArchiveListRequest {
-        archive_file_id: archive_id.clone(),
-        inner_path: String::new(),
-        cursor: None,
-        password: None,
-    };
-    let page = match run_bounded(CONTROL_TIMEOUT, archive.list_entries(scope, list_req)).await {
-        Ok(Ok(page)) => {
-            let obs = observer.observed.lock().unwrap();
-            let ds = &obs.decompress_statuses;
-            let (dstat, dhttp) = if ds.len() >= 2 {
-                (ds[ds.len() - 1].as_str(), ds[ds.len() - 2].as_str())
-            } else {
-                ("none", "none")
-            };
-            let msg = format!(
-                "PASS entries={} default_dest={} decompress_status={dstat} http={dhttp}",
-                page.entries.len(),
-                page.uses_default_destination
-            );
-            super::verdict("p04.decompress.list", &msg);
-            page
-        }
-        Ok(Err(err)) => {
-            let ds = observer
-                .observed
-                .lock()
-                .unwrap()
-                .decompress_statuses
-                .clone();
-            let (dstat, dhttp) = if ds.len() >= 2 {
-                (ds[ds.len() - 1].as_str(), ds[ds.len() - 2].as_str())
-            } else {
-                ("none", "none")
-            };
-            super::verdict(
-                "p04.decompress.list",
-                &format!("INFO (error={err:?} decompress_status={dstat} http={dhttp})"),
-            );
-            return true;
-        }
-        Err(()) => {
-            super::verdict("p04.decompress.list", "FAIL (timeout)");
-            return false;
-        }
-    };
-
-    let op_extract = OperationId(format!("live-p04-extract-{nonce:032x}"));
-    let extract_req = ExtractRequest {
-        operation: op_extract.clone(),
-        archive_file_id: archive_id,
-        target_folder_id: (!page.uses_default_destination).then(|| root_id.0.clone()),
-        selected_paths: Vec::new(),
-        password: None,
-    };
-    match run_bounded(CONTROL_TIMEOUT, archive.start_extract(scope, extract_req)).await {
-        Ok(Ok(r)) if !r.extract_id.is_empty() => {
-            super::verdict("p04.decompress.extract.submit", "PASS")
-        }
-        Ok(Ok(_)) => {
-            super::verdict("p04.decompress.extract.submit", "FAIL (empty-extract-id)");
-            return false;
-        }
-        Ok(Err(err)) => {
-            super::verdict("p04.decompress.extract.submit", &format!("FAIL ({err:?})"));
-            return false;
-        }
-        Err(()) => {
-            super::verdict("p04.decompress.extract.submit", "FAIL (timeout)");
-            return false;
-        }
-    }
-
-    poll_decompress_failure(&archive, scope, &op_extract).await
 }
 
 pub(crate) async fn run_p04_check<T: ApiTransport + 'static>(

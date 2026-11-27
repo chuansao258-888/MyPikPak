@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const SHOTS_DIR = "C:/Users/guany/Desktop/MyPikPak/.local/m8b-ui-shots";
+const SHOTS_DIR = path.resolve(import.meta.dirname, "../../../.local/m8b-ui-shots");
 
 function srgbToLuminance(r: number, g: number, b: number): number {
   const linear = [r, g, b].map((c) => {

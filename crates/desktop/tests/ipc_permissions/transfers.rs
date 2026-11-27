@@ -7,7 +7,7 @@ fn destination_grants_expire_and_bind_window_and_session() {
     let grant = registry.issue(
         "workspace",
         "s1",
-        std::path::PathBuf::from("C:\\Users\\tester\\Downloads"),
+        std::path::PathBuf::from("C:\\Data\\Downloads"),
         "下载".into(),
     );
     assert!(!grant.contains("Downloads") && !grant.contains("C:"));

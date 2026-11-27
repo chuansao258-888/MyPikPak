@@ -32,6 +32,8 @@ use mypikpak_provider_pikpak::{
 mod archive;
 #[path = "live_check/copy.rs"]
 mod copy;
+#[path = "live_check/mode.rs"]
+mod mode;
 #[path = "live_check/p03_diag.rs"]
 mod p03_diag;
 #[path = "live_check/p03_observer.rs"]
@@ -42,22 +44,15 @@ mod purge;
 mod tar;
 #[path = "live_check/upload.rs"]
 mod upload;
+#[path = "live_check/upload_diagnostics.rs"]
+mod upload_diagnostics;
 #[path = "live_check/verify_p03.rs"]
 mod verify_p03;
 #[path = "live_check/verify_p04.rs"]
 mod verify_p04;
-
-enum LiveMode {
-    Legacy,
-    Upload,
-    Archive(Vec<u8>),
-    Purge,
-    Tar,
-    Copy,
-    P03,
-    P03Diag,
-    P04,
-}
+#[path = "live_check/verify_p04_decompress.rs"]
+mod verify_p04_decompress;
+use mode::LiveMode;
 
 fn data_dir() -> PathBuf {
     PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("com.mypikpak.dev")
