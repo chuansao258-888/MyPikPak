@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import {
   Button,
   EmptyState,
@@ -9,6 +9,7 @@ import {
   type CollectionEntry,
 } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import type { FilesState } from "../state/types";
 
 interface FilesBodyProps {
@@ -26,6 +27,7 @@ interface FilesBodyProps {
   onBlankContext: (anchor: HTMLElement, x: number, y: number) => void;
   thumbnailUrls?: ReadonlyMap<string, string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
+  suppressArrivalFade?: boolean;
 }
 
 export function FilesBody({
@@ -43,18 +45,33 @@ export function FilesBody({
   onBlankContext,
   thumbnailUrls,
   onVisibleEntriesChange,
+  suppressArrivalFade = false,
 }: FilesBodyProps) {
+  const loading = state.loadStatus === "loading";
+  // R59-F C6: the notice is mounted only after FAST_PAINT_MS without data;
+  // before that the region stays blank (the local answer usually wins).
+  const [showLoadingNotice, setShowLoadingNotice] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setShowLoadingNotice(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowLoadingNotice(true), FAST_PAINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
   if (!canList) {
     return <EmptyState icon="alert" title={zhCN.files.loadErrorTitle} description={resolveMessage("ipc.unsupported_capability")} />;
   }
-  if (state.loadStatus === "loading") {
+  if (loading) {
     return (
       <div className="mp-files-loading-placeholder">
-        <EmptyState
-          icon="clock"
-          title={zhCN.files.loadingTitle}
-          description={zhCN.files.loadingDesc}
-        />
+        {showLoadingNotice ? (
+          <EmptyState
+            icon="clock"
+            title={zhCN.files.loadingTitle}
+            description={zhCN.files.loadingDesc}
+          />
+        ) : null}
       </div>
     );
   }
@@ -128,6 +145,7 @@ export function FilesBody({
         onBlankContext={onBlankContext}
         thumbnailUrls={thumbnailUrls}
         onVisibleEntriesChange={onVisibleEntriesChange}
+        suppressArrivalFade={suppressArrivalFade}
       />
 
       <div ref={tailRef} data-pagination-status={state.paginationStatus}>

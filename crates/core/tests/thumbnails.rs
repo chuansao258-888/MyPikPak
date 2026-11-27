@@ -14,7 +14,7 @@ use mypikpak_core::{
     drive::{DriveFuture, ThumbnailContentRemote},
     search::{IndexPatch, IndexedEntry},
     session::SessionService,
-    thumbnails::{ThumbnailCacheStore, ThumbnailService},
+    thumbnails::{ThumbnailCacheStore, ThumbnailService, normalize_modified_at},
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId, EntryKind},
@@ -210,6 +210,76 @@ async fn persistent_cache_hits_on_second_session_and_misses_on_modified_time_cha
     assert!(svc2.cache_bytes_for_session(&sid2).unwrap() > 0);
     svc2.clear_account_for_session(&sid2).unwrap();
     assert_eq!(svc2.cache_bytes_for_session(&sid2).unwrap(), 0);
+}
+
+#[test]
+fn normalize_modified_at_folds_spellings_of_the_same_instant() {
+    // R59-F C1: "…Z" (local index rows) and "…+08:00" (server rows) of the same
+    // instant produce one key; unparseable values keep their raw string.
+    let zulu = normalize_modified_at(Some("2026-11-01T00:00:00Z"));
+    assert_eq!(
+        normalize_modified_at(Some("2026-11-01T08:00:00+08:00")),
+        zulu
+    );
+    assert_ne!(
+        normalize_modified_at(Some("2026-10-31T08:00:00+08:00")),
+        zulu
+    );
+    assert_eq!(normalize_modified_at(Some("t1")).as_deref(), Some("t1"));
+    assert_eq!(normalize_modified_at(None), None);
+    // Idempotent: the normalised form survives a second pass unchanged.
+    assert_eq!(normalize_modified_at(zulu.as_deref()), zulu);
+}
+
+#[tokio::test]
+async fn same_instant_in_zulu_and_offset_spelling_shares_one_key_across_restart() {
+    // R59-F C1: memory and persistent-store keys use the normalised modified
+    // time, so the same thumbnail is never cached (or missed) twice.
+    let store = Arc::new(MemPersistentStore::default());
+    let remote1 = Arc::new(CountingRemote::default());
+    let (cap1, session1, _sid1) = make_session("acct-1").await;
+    let svc1 = ThumbnailService::new(cap1, session1, Some(remote1.clone()), Some(store.clone()));
+    let acct = AccountScope::from("acct-1");
+    let zulu = "2026-11-01T00:00:00Z";
+    let offset = "2026-11-01T08:00:00+08:00";
+
+    svc1.fetch_thumbnail(&acct, &EntryId("f-n".into()), Some(zulu), None)
+        .await
+        .unwrap();
+    assert_eq!(remote1.calls.load(Ordering::SeqCst), 1);
+    svc1.fetch_thumbnail(&acct, &EntryId("f-n".into()), Some(offset), None)
+        .await
+        .unwrap();
+    assert_eq!(remote1.calls.load(Ordering::SeqCst), 1);
+    svc1.fetch_thumbnail(
+        &acct,
+        &EntryId("f-n".into()),
+        Some("2026-10-31T08:00:00+08:00"),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(remote1.calls.load(Ordering::SeqCst), 2);
+
+    // Restart: a fresh service over the same persistent store hits the entry
+    // under either spelling with zero remote calls.
+    let remote2 = Arc::new(CountingRemote::default());
+    let (cap2, session2, _sid2) = make_session("acct-1").await;
+    let svc2 = ThumbnailService::new(cap2, session2, Some(remote2.clone()), Some(store.clone()));
+    for spelling in [zulu, offset] {
+        svc2.fetch_thumbnail(&acct, &EntryId("f-n".into()), Some(spelling), None)
+            .await
+            .unwrap();
+    }
+    assert_eq!(remote2.calls.load(Ordering::SeqCst), 0);
+
+    // prepare_batch skips normalised hits instead of re-refreshing links.
+    let remote3 = Arc::new(CountingRemote::default());
+    let (cap3, session3, sid3) = make_session("acct-1").await;
+    let svc3 = ThumbnailService::new(cap3, session3, Some(remote3), Some(store));
+    svc3.prepare_batch(&sid3, &[(EntryId("f-n".into()), Some(offset.to_owned()))])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

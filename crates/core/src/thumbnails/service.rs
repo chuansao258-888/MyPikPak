@@ -6,7 +6,9 @@ use std::{
     },
 };
 
-use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
+use mypikpak_domain::{
+    drive::EntryId, error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms,
+};
 use tokio::sync::{Notify, Semaphore};
 
 use crate::{
@@ -14,6 +16,17 @@ use crate::{
     drive::{LIST_OPERATION, ThumbnailContentRemote},
     session::SessionService,
 };
+
+/// R59-F C1: cache keys store the modified time as UTC epoch milliseconds so
+/// the Zulu and `+08:00` spellings of the same instant share one key;
+/// unparseable values keep their raw string (idempotent for normalised input).
+pub fn normalize_modified_at(value: Option<&str>) -> Option<String> {
+    let raw = value?;
+    Some(match parse_rfc3339_utc_ms(Some(raw)) {
+        Some(epoch_ms) => epoch_ms.to_string(),
+        None => raw.to_owned(),
+    })
+}
 
 pub const THUMBNAIL_CONCURRENCY: usize = 8;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
@@ -244,16 +257,17 @@ impl ThumbnailService {
         if external_cancel.is_some_and(ThumbnailCancelToken::is_cancelled) {
             return Err(DomainError::Cancelled);
         }
+        let modified_key = normalize_modified_at(modified_at);
         let key = CacheKey {
             account_id: account.clone(),
             entry_id: entry_id.0.clone(),
-            modified_at: modified_at.map(str::to_owned),
+            modified_at: modified_key.clone(),
         };
         if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
             return Ok(hit.as_ref().to_vec());
         }
         if let Some(disk) = &self.disk_cache
-            && let Some(bytes) = disk.get(account, &entry_id.0, modified_at)
+            && let Some(bytes) = disk.get(account, &entry_id.0, modified_key.as_deref())
         {
             self.mem_cache
                 .lock()
@@ -299,7 +313,7 @@ impl ThumbnailService {
                 .unwrap()
                 .insert(key, Arc::from(bytes.as_slice()));
             if let Some(disk) = &self.disk_cache {
-                disk.put(account, &entry_id.0, modified_at, &bytes);
+                disk.put(account, &entry_id.0, modified_key.as_deref(), &bytes);
             }
         }
         Ok(bytes)
@@ -370,17 +384,18 @@ impl ThumbnailService {
     }
 
     fn is_cached(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
+        let modified_key = normalize_modified_at(modified_at);
         let key = CacheKey {
             account_id: account_id.to_owned(),
             entry_id: entry_id.to_owned(),
-            modified_at: modified_at.map(str::to_owned),
+            modified_at: modified_key.clone(),
         };
         if self.mem_cache.lock().unwrap().get(&key).is_some() {
             return true;
         }
         self.disk_cache
             .as_ref()
-            .is_some_and(|disk| disk.contains(account_id, entry_id, modified_at))
+            .is_some_and(|disk| disk.contains(account_id, entry_id, modified_key.as_deref()))
     }
 
     fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) {

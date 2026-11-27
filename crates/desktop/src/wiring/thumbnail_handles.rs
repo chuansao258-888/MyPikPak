@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Mutex};
 
-use mypikpak_core::thumbnails::ThumbnailCancelToken;
+use mypikpak_core::thumbnails::{ThumbnailCancelToken, normalize_modified_at};
 use mypikpak_domain::{drive::EntryId, session::AccountScope};
 
 use super::media_handles::is_valid_media_handle;
@@ -24,6 +24,10 @@ pub struct ThumbnailHandleRegistry {
 }
 
 impl ThumbnailHandleRegistry {
+    /// Registers a handle for (window, session, entry, normalised modified time).
+    /// R59-F C2: while a matching registration is alive the SAME handle is
+    /// returned, so the thumbnail URL is stable and WebView2's HTTP cache (the
+    /// protocol answers with a long max-age) can reuse the decoded image.
     pub fn insert(
         &self,
         window_label: &str,
@@ -33,8 +37,20 @@ impl ThumbnailHandleRegistry {
         modified_at: Option<String>,
         cancel_token: ThumbnailCancelToken,
     ) -> Option<String> {
-        let handle = crate::platform::token::confirmation_token()?;
+        let modified_at = normalize_modified_at(modified_at.as_deref());
         let mut entries = self.entries.lock().unwrap();
+        if let Some(pos) = entries.iter().position(|entry| {
+            entry.window_label == window_label
+                && entry.session_id == session_id
+                && entry.entry_id == entry_id
+                && entry.modified_at == modified_at
+        }) {
+            let entry = entries.remove(pos).expect("position from iter");
+            let handle = entry.handle.clone();
+            entries.push_back(entry);
+            return Some(handle);
+        }
+        let handle = crate::platform::token::confirmation_token()?;
         while entries.len() >= THUMB_HANDLE_MAX_ITEMS {
             let Some(evicted) = entries.pop_front() else {
                 break;

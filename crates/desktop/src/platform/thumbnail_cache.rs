@@ -6,14 +6,16 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use mypikpak_core::thumbnails::ThumbnailCacheStore;
+use mypikpak_core::thumbnails::{ThumbnailCacheStore, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Account-scoped persistent LRU disk cache for thumbnail bytes.
 ///
-/// Layout: `<root>/thumbnails/<sha256(account)>/<sha256(entry_id + "\0" + modified_at)>`.
+/// Layout: `<root>/thumbnails/<sha256(account)>/<sha256(entry_id + "\0" + normalised_modified_at)>`
+/// (R59-F C1: the modified time is normalised to UTC epoch milliseconds so the
+/// same instant caches under one key regardless of `Z` / `+08:00` spelling).
 #[derive(Clone, Debug)]
 pub struct DiskThumbnailCache {
     root: PathBuf,
@@ -33,11 +35,12 @@ impl DiskThumbnailCache {
     }
 
     fn entry_path(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> PathBuf {
+        let modified = normalize_modified_at(modified_at);
         let mut key_bytes =
-            Vec::with_capacity(entry_id.len() + 1 + modified_at.map_or(0, str::len));
+            Vec::with_capacity(entry_id.len() + 1 + modified.as_ref().map_or(0, String::len));
         key_bytes.extend_from_slice(entry_id.as_bytes());
         key_bytes.push(0);
-        if let Some(modified) = modified_at {
+        if let Some(modified) = &modified {
             key_bytes.extend_from_slice(modified.as_bytes());
         }
         self.account_dir(account_id).join(sha256_hex(&key_bytes))

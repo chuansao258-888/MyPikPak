@@ -165,14 +165,19 @@
 .mp-batch-group--ok svg {
   color: #1f8a5b;
 }
-/* DRV-R1.5: suppress a placeholder flash for sub-120 ms local paints, while
-   keeping the grown flex chain intact for UI-R56-12 empty-state centering. */
+/* R59-F O3 (C6): FilesBody mounts the loading notice only after 200 ms without
+   data (the local answer usually paints first); the 120 ms reveal keeps the
+   late notice from snapping in while the grown flex chain stays intact for
+   UI-R56-12 empty-state centering. */
 .mp-files-loading-placeholder {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: mp-files-placeholder-reveal 0ms linear 120ms both;
+}
+
+.mp-files-loading-placeholder .mp-empty-region {
+  animation: mp-files-placeholder-reveal 120ms ease-out both;
 }
 
 @keyframes mp-files-placeholder-reveal {
@@ -181,10 +186,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mp-files-loading-placeholder { animation: none; }
+  .mp-files-loading-placeholder .mp-empty-region { animation: none; }
 }
 
-:root[data-reduced-motion="true"] .mp-files-loading-placeholder { animation: none; }
+:root[data-reduced-motion="true"] .mp-files-loading-placeholder .mp-empty-region { animation: none; }
 
 /* R59-C: 32x32 round glass 返回上一级 at the start of the Files title row, left of the folder title.
    The title group centres it vertically with the title; tokens carry the reduced-transparency /

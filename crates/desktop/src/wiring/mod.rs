@@ -21,6 +21,7 @@ mod setup;
 mod state;
 mod streams;
 mod subtitle_link;
+mod thumb_assembly;
 mod thumbnail_handles;
 
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};

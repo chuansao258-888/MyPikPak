@@ -236,6 +236,7 @@ export function FilesPage({
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+          suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {

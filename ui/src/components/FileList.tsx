@@ -42,6 +42,11 @@ export interface FileListProps {
   rowActions?: (entry: CollectionEntry) => ReactNode;
   thumbnailUrls?: ReadonlyMap<string, string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
+  /**
+   * R59-F C6: the content arrived from the local answer within 200 ms, so the
+   * mount/append fade-in is skipped (the DRV-R1.5 fade stays for later content).
+   */
+  suppressArrivalFade?: boolean;
 }
 
 export function FileList({
@@ -57,6 +62,7 @@ export function FileList({
   rowActions,
   thumbnailUrls,
   onVisibleEntriesChange,
+  suppressArrivalFade = false,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const listBodyRef = useRef<HTMLDivElement>(null);
@@ -164,11 +170,13 @@ export function FileList({
         exitTimersRef.current.add(timer);
       }
       if (!firstContentPaintedRef.current && items.length > 0) {
-        containerRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
-          duration: 140, easing: "ease-out",
-        });
+        if (!suppressArrivalFade) {
+          containerRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 140, easing: "ease-out",
+          });
+        }
         firstContentPaintedRef.current = true;
-      } else {
+      } else if (!suppressArrivalFade) {
         for (const id of current) {
           if (!paintedIdsRef.current.has(id)) {
             itemRefs.current.get(id)?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
@@ -182,7 +190,7 @@ export function FileList({
     mountedSnapshotsRef.current = new Map(
       [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
     );
-  }, [items]);
+  }, [items, suppressArrivalFade]);
 
   const focusEntryByIndex = useCallback(
     (targetIndex: number) => {

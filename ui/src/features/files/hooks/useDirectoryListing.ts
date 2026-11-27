@@ -18,6 +18,9 @@ import type {
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
 
+/** R59-F C6: answers painted within this window count as "from the local cache". */
+export const FAST_PAINT_MS = 200;
+
 interface UseDirectoryListingOptions {
   sessionId: string;
   drivePort: DrivePort;
@@ -66,6 +69,10 @@ export function useDirectoryListing({
   const lastContentRevisionRef = useRef<number>(contentRevision);
   const lastSessionPropRef = useRef<string>(sessionId);
   const lastFacetPropRef = useRef<DriveFacet | null>(facet);
+  // R59-F C6: an initial page painted within FAST_PAINT_MS is rendered without
+  // the content fade-in (the local answer behaves like the official client's).
+  const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
+  const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
 
   const updateFiles = useCallback((updater: (prev: FilesState) => FilesState) => {
     setViewState((prev) => {
@@ -141,12 +148,27 @@ export function useDirectoryListing({
       return;
     }
     lastExecutedScopeRef.current = scopeKey;
+    if (scope.kind === "initial") {
+      initialRequestAtRef.current = { scopeKey, at: performance.now() };
+      setSuppressArrivalFade(false);
+    }
 
     const applyOutcome = (
       outcome: { ok: true; data: unknown } | { ok: false; error: unknown },
     ) => {
       if (!mountedRef.current) {
         return;
+      }
+      if (scope.kind === "initial") {
+        const started = initialRequestAtRef.current;
+        setSuppressArrivalFade(
+          outcome.ok
+          && started !== null
+          && started.scopeKey === scopeKey
+          && performance.now() - started.at < FAST_PAINT_MS,
+        );
+      } else {
+        setSuppressArrivalFade(false);
       }
       // Functional updater prevents a same-frame stale response from overwriting a queued newer state
       setViewState((prev) => {
@@ -247,5 +269,6 @@ export function useDirectoryListing({
     handleRetryInitial,
     handleLoadMore,
     handleRetryAppend,
+    suppressArrivalFade,
   };
 }
