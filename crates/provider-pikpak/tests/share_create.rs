@@ -1,6 +1,8 @@
 mod common;
 
-use common::{Fake, drive, drive_with_offset, resp, share_ids, share_row};
+use common::{
+    Fake, drive, drive_with_clock_and_offset, drive_with_offset, resp, share_ids, share_row,
+};
 use mypikpak_core::share::ShareRemote;
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
@@ -221,14 +223,13 @@ async fn update_then_reads_detail() {
     let mut row = share_row("SH9");
     row["share_url"] = json!("https://mypikpak.com/s/SH9");
     let fake = Fake::ok(vec![
-        common::share_list_body(vec![share_row("SH8"), row.clone()], ""),
         resp(
             200,
             json!({"data": {"share_id": "SH9", "share_status": "OK"}}),
         ),
         common::share_list_body(vec![share_row("SH8"), row.clone()], ""),
     ]);
-    let (d, _delays) = drive(fake.clone());
+    let (d, _delays) = drive_with_clock_and_offset(fake.clone(), 1_795_744_800, 8 * 3_600);
     let detail = d
         .update(
             &scope(),
@@ -240,32 +241,25 @@ async fn update_then_reads_detail() {
         .await
         .unwrap();
     let requests = fake.requests();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].method, "GET");
-    assert_eq!(requests[0].path, "/drive/v1/share/list");
-    assert_eq!(requests[1].method, "PATCH");
-    assert_eq!(requests[1].path, "/drive/v1/share");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "PATCH");
+    assert_eq!(requests[0].path, "/drive/v1/share");
     assert_eq!(
-        requests[1].body,
-        Some(
-            json!({"share_id": "SH9", "pass_code_option": "NOT_REQUIRED",
-                    "expiration_days": 14})
-        )
+        requests[0].body,
+        Some(json!({"share_id": "SH9",
+                    "expiration_at": "2026-12-11T23:59:59.000+08:00"}))
     );
-    assert_eq!(requests[2].method, "GET");
+    assert_eq!(requests[1].method, "GET");
     assert_eq!(detail.record.id, ShareId("SH9".into()));
     assert_eq!(detail.share_url, "https://mypikpak.com/s/SH9");
     assert_eq!(detail.record.name, "share-SH9");
 }
 
 #[tokio::test]
-async fn update_keeps_required_passcode() {
-    // PV3-04: the observed PATCH body carries pass_code_option; a share
-    // whose row has a passcode keeps REQUIRED.
+async fn update_forever_sends_only_the_official_body() {
     let mut row = share_row("SH-P");
     row["pass_code"] = json!("4821");
     let fake = Fake::ok(vec![
-        common::share_list_body(vec![row.clone()], ""),
         resp(200, json!({"data": {"share_id": "SH-P"}})),
         common::share_list_body(vec![row], ""),
     ]);
@@ -273,20 +267,19 @@ async fn update_keeps_required_passcode() {
     d.update(&scope(), &ShareId("SH-P".into()), &ShareExpiration::Forever)
         .await
         .unwrap();
-    let patch = &fake.requests()[1];
+    let patch = &fake.requests()[0];
     assert_eq!(patch.method, "PATCH");
     assert_eq!(
         patch.body,
-        Some(json!({"share_id": "SH-P", "pass_code_option": "REQUIRED",
-                    "expiration_days": -1}))
+        Some(json!({"share_id": "SH-P", "expiration_at": "-1"}))
     );
 }
 
 #[tokio::test]
-async fn update_missing_share_sends_no_write() {
-    let fake = Fake::ok(vec![common::share_list_body(
-        vec![share_row("SH-OTHER")],
-        "",
+async fn update_missing_share_surfaces_from_patch() {
+    let fake = Fake::ok(vec![resp(
+        404,
+        json!({"error":"file_not_found","error_code":5,"error_description":"gone"}),
     )]);
     let (d, _delays) = drive(fake.clone());
     let error = d
@@ -296,16 +289,15 @@ async fn update_missing_share_sends_no_write() {
             &ShareExpiration::Forever,
         )
         .await
-        .expect_err("the pre-write read is definite");
+        .expect_err("the patch response is definite");
     assert_eq!(error, DomainError::ShareNotFound);
     assert_eq!(fake.count(), 1);
-    assert_eq!(fake.requests()[0].method, "GET");
+    assert_eq!(fake.requests()[0].method, "PATCH");
 }
 
 #[tokio::test]
 async fn update_read_failure_after_patch_is_unknown() {
     let fake = Fake::ok(vec![
-        common::share_list_body(vec![share_row("SH1")], ""),
         resp(200, json!({"data": {"share_id": "SH1"}})),
         resp(
             404,
@@ -318,31 +310,30 @@ async fn update_read_failure_after_patch_is_unknown() {
         .await
         .expect_err("a failed read-back after an accepted patch is never definite");
     assert_eq!(error, DomainError::MutationUnknown);
-    assert_eq!(fake.count(), 3);
+    assert_eq!(fake.count(), 2);
 }
 
 #[tokio::test]
 async fn update_custom_date_sends_only_expiration_at_with_millis() {
     let mut row = share_row("SH-C");
     row["expiration_days"] = json!("1");
-    row["expiration_at"] = json!("2026-12-01T23:59:59.000+08:00");
+    row["expiration_at"] = json!("2026-12-02T23:59:59.000+08:00");
     let fake = Fake::ok(vec![
-        common::share_list_body(vec![share_row("SH-C")], ""),
         resp(200, json!({"data": {"share_id": "SH-C"}})),
         common::share_list_body(vec![row], ""),
     ]);
-    let (d, _delays) = drive_with_offset(fake.clone(), -5 * 3_600);
+    let (d, _delays) = drive_with_offset(fake.clone(), 8 * 3_600);
     let detail = d
         .update(
             &scope(),
             &ShareId("SH-C".into()),
             &ShareExpiration::Custom {
-                date: CalendarDate::new(2026, 12, 1),
+                date: CalendarDate::new(2026, 12, 2),
             },
         )
         .await
         .unwrap();
-    let patch = &fake.requests()[1];
+    let patch = &fake.requests()[0];
     assert_eq!(patch.method, "PATCH");
     assert!(
         patch
@@ -356,25 +347,46 @@ async fn update_custom_date_sends_only_expiration_at_with_millis() {
         patch.body,
         Some(json!({
             "share_id": "SH-C",
-            "pass_code_option": "NOT_REQUIRED",
-            "expiration_at": "2026-12-01T23:59:59.000-05:00"
+            "expiration_at": "2026-12-02T23:59:59.000+08:00"
         }))
     );
     assert_eq!(
         detail.record.expiration_display_label.as_deref(),
-        Some("2026-12-01T23:59:59.000+08:00")
+        Some("2026-12-02T23:59:59.000+08:00")
+    );
+}
+
+#[tokio::test]
+async fn update_uses_local_today_after_offset_rollover() {
+    let fake = Fake::ok(vec![
+        resp(200, json!({"data": {"share_id": "SH-R"}})),
+        common::share_list_body(vec![share_row("SH-R")], ""),
+    ]);
+    let (d, _delays) = drive_with_clock_and_offset(fake.clone(), 1_795_809_600, 8 * 3_600);
+    d.update(
+        &scope(),
+        &ShareId("SH-R".into()),
+        &ShareExpiration::Preset {
+            days: SharePresetDays::Seven,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        fake.requests()[0].body,
+        Some(json!({
+            "share_id": "SH-R",
+            "expiration_at": "2026-12-05T23:59:59.000+08:00"
+        }))
     );
 }
 
 #[tokio::test]
 async fn update_4xx_is_definite() {
-    let fake = Fake::ok(vec![
-        common::share_list_body(vec![share_row("SH1")], ""),
-        resp(
-            400,
-            json!({"error":"invalid_argument","error_code":3,"error_description":""}),
-        ),
-    ]);
+    let fake = Fake::ok(vec![resp(
+        400,
+        json!({"error":"invalid_argument","error_code":3,"error_description":""}),
+    )]);
     let (d, _delays) = drive(fake.clone());
     let error = d
         .update(
@@ -387,7 +399,7 @@ async fn update_4xx_is_definite() {
         .await
         .expect_err("PV-17: a 4xx write is definite");
     assert_eq!(error, DomainError::InvalidInput);
-    assert_eq!(fake.count(), 2);
+    assert_eq!(fake.count(), 1);
 }
 
 #[tokio::test]

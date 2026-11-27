@@ -46,10 +46,10 @@ impl LocalOffset for UtcOffset {
     }
 }
 
-/// Domain expiration onto the SHR-01/02 wire body (API-I38):
+/// Domain expiration onto the SHR-01 wire body (API-I38):
 /// `Forever` -> `expiration_days: -1`, `Preset` -> `expiration_days: 7|14|30`,
 /// `Custom` -> `expiration_at` only (no `expiration_days`).
-fn expiration_body(
+fn create_expiration_body(
     mut body: Value,
     expiration: &ShareExpiration,
     local_offset_secs: impl FnOnce(CalendarDate) -> i32,
@@ -67,6 +67,28 @@ fn expiration_body(
         }
     }
     body
+}
+
+fn update_expiration_body(
+    id: &ShareId,
+    expiration: &ShareExpiration,
+    unix_seconds: i64,
+    local_offset_secs: impl Fn(CalendarDate) -> i32,
+) -> Value {
+    let expiration_at = match expiration {
+        ShareExpiration::Forever => "-1".to_owned(),
+        ShareExpiration::Preset { days } => {
+            let utc_date = CalendarDate::from_local_unix_seconds(unix_seconds, 0);
+            let initial_offset = local_offset_secs(utc_date);
+            let local_date = CalendarDate::from_local_unix_seconds(unix_seconds, initial_offset);
+            let today =
+                CalendarDate::from_local_unix_seconds(unix_seconds, local_offset_secs(local_date));
+            let date = today.add_days(days.as_i64());
+            date.format_end_of_day_ms(local_offset_secs(date))
+        }
+        ShareExpiration::Custom { date } => date.format_end_of_day_ms(local_offset_secs(*date)),
+    };
+    json!({ "share_id": id.0, "expiration_at": expiration_at })
 }
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
@@ -105,7 +127,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         expiration: &ShareExpiration,
         password: bool,
     ) -> Result<CreatedShare, DomainError> {
-        let body = expiration_body(
+        let body = create_expiration_body(
             json!({
                 "file_ids": string_ids(ids),
                 "share_to": if password { "encryptedlink" } else { "publiclink" },
@@ -220,10 +242,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         Err(DomainError::ShareNotFound)
     }
 
-    /// SHR-02: the current row is read first so the observed body keeps
-    /// `pass_code_option` at the share's present setting (PV3-04) — this
-    /// pre-write read fails definitely, nothing was sent yet. The PATCH
-    /// answer only proves acceptance (`data` present); the trustworthy
+    /// SHR-02 (API-I41): PATCH sends only `share_id` and `expiration_at`.
+    /// The answer only proves acceptance (`data` present); the trustworthy
     /// detail comes from reading the list back. Any failure of that read is
     /// `MutationUnknown` — the patch already reached the server, so it must
     /// never surface as a definite failure (PV2-11).
@@ -232,19 +252,17 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         id: &ShareId,
         expiration: &ShareExpiration,
     ) -> Result<ShareDetail, DomainError> {
-        let current = self.share_get(id).await?;
-        let body = expiration_body(
-            json!({
-                "share_id": id.0,
-                "pass_code_option": if current.passcode.is_some() { "REQUIRED" } else { "NOT_REQUIRED" },
-            }),
-            expiration,
-            |date| self.local_offset.offset_secs(date),
-        );
+        let body = update_expiration_body(id, expiration, self.clock.now_secs() as i64, |date| {
+            self.local_offset.offset_secs(date)
+        });
         let response = self
             .client
             .send_write(request("PATCH", "/drive/v1/share", vec![], Some(body)))
-            .await?;
+            .await
+            .map_err(|error| match error {
+                DomainError::DriveNotFound => DomainError::ShareNotFound,
+                other => other,
+            })?;
         if !response.body.get("data").is_some_and(Value::is_object) {
             return Err(DomainError::MutationUnknown);
         }

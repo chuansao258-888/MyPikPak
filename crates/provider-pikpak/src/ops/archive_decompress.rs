@@ -19,6 +19,7 @@ use crate::wire::{TaskPhase, decode_task};
 const STATUS_OK: &str = "OK";
 const STATUS_PASSWORD_EMPTY: &str = "PASS_WORD_EMPTY";
 const STATUS_PASSWORD_ERROR: &str = "PASS_WORD_ERROR";
+const STATUS_INVALID_FORMAT: &str = "INVALID_FILE_FORMAT";
 
 /// One verified ARC-01 row. Deliberately not `Debug` (`raw` is account data).
 pub(crate) struct MemberRow {
@@ -35,10 +36,11 @@ pub(crate) struct DecompressTarget<'a> {
     pub(crate) password: &'a str,
 }
 
-fn password_status(status: Option<&str>) -> Option<DomainError> {
+fn status_error(status: Option<&str>) -> Option<DomainError> {
     match status {
         Some(STATUS_PASSWORD_EMPTY) => Some(DomainError::ArchivePasswordRequired),
         Some(STATUS_PASSWORD_ERROR) => Some(DomainError::ArchivePasswordIncorrect),
+        Some(STATUS_INVALID_FORMAT) => Some(DomainError::ArchiveCorrupted),
         _ => None,
     }
 }
@@ -73,7 +75,7 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
         .await
         .map_err(|(error, _)| error)?;
     let status = response.body.get("status").and_then(Value::as_str);
-    if let Some(error) = password_status(status) {
+    if let Some(error) = status_error(status) {
         return Err(error);
     }
     let current = response.body.get("current_path").and_then(Value::as_str);
@@ -189,7 +191,7 @@ pub(crate) async fn submit<T: ApiTransport, S: Sleeper>(
         .await
         .map_err(ambiguous_as_unknown)?;
     let status = response.body.get("status").and_then(Value::as_str);
-    if let Some(error) = password_status(status) {
+    if let Some(error) = status_error(status) {
         return Err(error);
     }
     response

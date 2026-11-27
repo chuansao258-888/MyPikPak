@@ -164,6 +164,11 @@ impl CalendarDate {
         Self::from_epoch_days(local_days)
     }
 
+    /// Return the calendar date the given number of days before or after this date.
+    pub fn add_days(self, days: i64) -> Self {
+        Self::from_epoch_days(self.to_epoch_days().saturating_add(days))
+    }
+
     /// Format as `YYYY-MM-DDT23:59:59.000+HH:MM` (or `-HH:MM`) for RFC 3339 with offset.
     pub fn format_end_of_day_ms(self, offset_seconds: i32) -> String {
         let offset = format_offset(offset_seconds);
@@ -265,6 +270,26 @@ mod tests {
         assert_eq!(
             date.format_end_of_day_ms(5 * 3_600 + 30 * 60),
             "2026-12-01T23:59:59.000+05:30"
+        );
+    }
+
+    #[test]
+    fn calendar_date_add_days_crosses_calendar_boundaries() {
+        assert_eq!(
+            CalendarDate::new(2024, 2, 28).add_days(1),
+            CalendarDate::new(2024, 2, 29)
+        );
+        assert_eq!(
+            CalendarDate::new(2024, 2, 29).add_days(1),
+            CalendarDate::new(2024, 3, 1)
+        );
+        assert_eq!(
+            CalendarDate::new(2026, 11, 30).add_days(1),
+            CalendarDate::new(2026, 12, 1)
+        );
+        assert_eq!(
+            CalendarDate::new(2026, 12, 31).add_days(1),
+            CalendarDate::new(2027, 1, 1)
         );
     }
 

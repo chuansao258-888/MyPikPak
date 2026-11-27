@@ -92,6 +92,32 @@ pub fn drive_with_offset(
     )
 }
 
+#[allow(dead_code)]
+pub fn drive_with_clock_and_offset(
+    fake: Fake,
+    now_secs: u64,
+    offset_secs: i32,
+) -> (PikPakDrive<Fake, Clock>, Arc<Mutex<Vec<u64>>>) {
+    struct FixedClock(u64);
+    impl mypikpak_provider_pikpak::auth::ClockSec for FixedClock {
+        fn now_secs(&self) -> u64 {
+            self.0
+        }
+    }
+    struct FixedOffset(i32);
+    impl mypikpak_provider_pikpak::LocalOffset for FixedOffset {
+        fn offset_secs(&self, _date: mypikpak_domain::time::CalendarDate) -> i32 {
+            self.0
+        }
+    }
+    let (delays, sleeper) = clocked();
+    (
+        PikPakDrive::with_sleeper_and_clock(fake, sleeper, Arc::new(FixedClock(now_secs)))
+            .with_local_offset(Arc::new(FixedOffset(offset_secs))),
+        delays,
+    )
+}
+
 pub fn resp(status: u16, body: Value) -> ApiResponse {
     ApiResponse { status, body }
 }

@@ -145,7 +145,7 @@ async fn list_answers_are_read_from_status_path_and_folder() {
             failure("PASS_WORD_ERROR"),
             DomainError::ArchivePasswordIncorrect,
         ),
-        (failure("SOMETHING_NEW"), DomainError::DriveInvalidResponse),
+        (failure("SOMETHING_ELSE"), DomainError::DriveInvalidResponse),
         (listed("other", vec![]), DomainError::DriveInvalidResponse),
         (
             listed("", vec![row("x/a.txt", "a.txt", "drive#file", "1")]),
@@ -158,6 +158,29 @@ async fn list_answers_are_read_from_status_path_and_folder() {
             .unwrap_err();
         assert_eq!(error, expected);
     }
+}
+
+#[tokio::test]
+async fn invalid_file_format_is_corrupted_and_the_list_is_not_retried() {
+    let failure = resp(
+        200,
+        json!({ "status": "INVALID_FILE_FORMAT", "files": [], "task_id": "",
+                "current_path": "", "title": "" }),
+    );
+    let (fake, archive) = build(vec![detail(), failure]);
+    let error = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::ArchiveCorrupted);
+    let requests = fake.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/decompress/v1/list")
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
