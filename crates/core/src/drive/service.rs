@@ -8,9 +8,11 @@ use mypikpak_domain::{
     error::DomainError,
 };
 
-use crate::{capability::CapabilityService, session::SessionService};
+use crate::{
+    capability::CapabilityService, session::SessionService, shared::cursor_chain::CursorChains,
+};
 
-use super::{DriveRemote, cursors::CursorChains, ledger, write, write::ReconcileOutcome};
+use super::{DriveRemote, ledger, write, write::ReconcileOutcome};
 
 pub struct DriveService {
     pub(super) capability: Arc<CapabilityService>,

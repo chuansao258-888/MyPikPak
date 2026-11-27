@@ -3,12 +3,12 @@ use mypikpak_domain::{
     error::DomainError,
     share::{CreatedShare, ShareExpiration, ShareId, ShareListQuery, ShareRecord},
 };
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+
+use crate::shared::cursor_chain::CursorChains;
 
 const MAX_LEDGER: usize = 512;
 const MAX_TICKETS: usize = 128;
-const MAX_CHAINS: usize = 16;
-const MAX_CURSORS: usize = 4096;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Digest {
@@ -61,15 +61,7 @@ pub(super) struct ShareState {
     sequence: u64,
     ledger: VecDeque<(String, LedgerEntry)>,
     tickets: VecDeque<(String, Vec<ShareId>)>,
-    chains: VecDeque<Chain>,
-}
-
-struct Chain {
-    id: u64,
-    query: ShareListQuery,
-    upstream: HashMap<u64, String>,
-    references: HashMap<String, u64>,
-    exhausted: bool,
+    chains: CursorChains<ShareListQuery>,
 }
 
 impl ShareState {
@@ -80,6 +72,7 @@ impl ShareState {
                 sequence: self.sequence,
                 ..Self::default()
             };
+            self.chains.select_session(session);
         }
     }
 
@@ -192,38 +185,11 @@ impl ShareState {
         query: &ShareListQuery,
         reference: &str,
     ) -> Result<(u64, String), DomainError> {
-        let (session, number) = reference
-            .rsplit_once(":share:")
-            .ok_or(DomainError::InvalidInput)?;
-        let number: u64 = number.parse().map_err(|_| DomainError::InvalidInput)?;
-        if session != self.session || reference != format!("{session}:share:{number}") {
-            return Err(DomainError::InvalidInput);
-        }
-        let index = self
-            .chains
-            .iter()
-            .position(|chain| chain.query == *query && chain.upstream.contains_key(&number))
-            .ok_or(DomainError::InvalidInput)?;
-        let chain = self.chains.remove(index).unwrap();
-        let result = if chain.exhausted {
-            Err(DomainError::DrivePaginationLimit)
-        } else {
-            Ok((chain.id, chain.upstream[&number].clone()))
-        };
-        self.chains.push_back(chain);
-        result
+        self.chains.resolve(query, reference)
     }
 
     pub fn check_chain(&self, id: u64) -> Result<(), DomainError> {
-        let chain = self
-            .chains
-            .iter()
-            .find(|chain| chain.id == id)
-            .ok_or(DomainError::InvalidInput)?;
-        if chain.exhausted {
-            return Err(DomainError::DrivePaginationLimit);
-        }
-        Ok(())
+        self.chains.check_live(Some(id))
     }
 
     pub fn next(
@@ -232,43 +198,6 @@ impl ShareState {
         id: Option<u64>,
         upstream: String,
     ) -> Result<String, DomainError> {
-        if upstream.trim().is_empty() || upstream.len() > MAX_CURSORS {
-            return Err(DomainError::DriveInvalidResponse);
-        }
-        let index = match id {
-            Some(id) => self
-                .chains
-                .iter()
-                .position(|chain| chain.id == id)
-                .ok_or(DomainError::InvalidInput)?,
-            None => {
-                if self.chains.len() == MAX_CHAINS {
-                    self.chains.pop_front();
-                }
-                let id = self.sequence();
-                self.chains.push_back(Chain {
-                    id,
-                    query,
-                    upstream: HashMap::new(),
-                    references: HashMap::new(),
-                    exhausted: false,
-                });
-                self.chains.len() - 1
-            }
-        };
-        let mut chain = self.chains.remove(index).unwrap();
-        let result = if let Some(reference) = chain.references.get(&upstream) {
-            Ok(*reference)
-        } else if chain.upstream.len() >= MAX_CURSORS {
-            chain.exhausted = true;
-            Err(DomainError::DrivePaginationLimit)
-        } else {
-            let reference = self.sequence();
-            chain.upstream.insert(reference, upstream.clone());
-            chain.references.insert(upstream, reference);
-            Ok(reference)
-        };
-        self.chains.push_back(chain);
-        result.map(|reference| format!("{}:share:{reference}", self.session))
+        self.chains.issue(query, id, None, upstream)
     }
 }

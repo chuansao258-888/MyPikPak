@@ -1,6 +1,5 @@
 //! Trash listing, restore, purge and scope-epoch confirmation orchestration.
 
-mod cursors;
 mod ledger;
 mod listing;
 mod move_to_trash;

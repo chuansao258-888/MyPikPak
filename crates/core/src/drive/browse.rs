@@ -59,7 +59,7 @@ impl DriveService {
                 let mut page = result?;
                 page.next_cursor = page
                     .next_cursor
-                    .map(|upstream| chains.issue(scope, chain, upstream))
+                    .map(|upstream| chains.issue(scope, chain, None, upstream))
                     .transpose()?;
                 Ok(page)
             })
@@ -115,7 +115,7 @@ impl DriveService {
                 let mut page = result?;
                 page.next_cursor = page
                     .next_cursor
-                    .map(|upstream| chains.issue(key.clone(), chain, upstream))
+                    .map(|upstream| chains.issue(key.clone(), chain, None, upstream))
                     .transpose()?;
                 Ok(page)
             })

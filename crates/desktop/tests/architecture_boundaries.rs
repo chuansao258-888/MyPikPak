@@ -255,6 +255,9 @@ fn violations(
                                 // `ledger` is the shared submission ledger every
                                 // capability may depend on (M5 Architecture Contract).
                                 && edge[0] != "ledger"
+                                // CA-1: `shared` is the non-capability utility area
+                                // (cursor chain) importable by every core area.
+                                && edge[0] != "shared"
                                 && matches!(
                                     edge[1].as_str(),
                                     "state" | "ports" | "cursors" | "ledger"
@@ -427,6 +430,18 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "drive/mod.rs",
             "use crate::trash::ledger::TrashLedger;",
         ),
+        // CA-1: the `shared` carve-out must not widen the whitelist: a chain
+        // import from any other area name is still a violation.
+        (
+            "core",
+            "shared/mod.rs",
+            "use crate::drive::cursors::CursorChains;",
+        ),
+        (
+            "core",
+            "search/mod.rs",
+            "use crate::trash::cursors::TrashCursorChains;",
+        ),
         (
             "provider-fake",
             "drive.rs",
@@ -442,5 +457,26 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             !violations(layer, Path::new(path), mutation, &core_areas).is_empty(),
             "{mutation}"
         );
+    }
+    // CA-1: `shared` is the one cross-area whitelist for every core area. The
+    // inner segment deliberately uses a guarded name (`cursors`) so removing
+    // the carve-out flips these assertions into violations.
+    for path in [
+        "drive/mod.rs",
+        "trash/mod.rs",
+        "share/mod.rs",
+        "search/mod.rs",
+        "cloud/mod.rs",
+        "transfers/mod.rs",
+    ] {
+        for mutation in [
+            "use crate::shared::cursors::CursorChains;",
+            "use crate::shared::cursor_chain::MAX_CHAINS;",
+        ] {
+            assert!(
+                violations("core", Path::new(path), mutation, &core_areas).is_empty(),
+                "{path}: {mutation}"
+            );
+        }
     }
 }

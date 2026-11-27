@@ -9,5 +9,6 @@ pub mod search;
 pub mod session;
 pub mod settings;
 pub mod share;
+pub(crate) mod shared;
 pub mod transfers;
 pub mod trash;

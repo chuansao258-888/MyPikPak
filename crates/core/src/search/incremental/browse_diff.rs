@@ -1,11 +1,10 @@
 use std::collections::{HashSet, VecDeque};
 
+use crate::shared::cursor_chain::MAX_CHAINS;
 use mypikpak_domain::{
     drive::{DriveEntry, DriveListQuery, DrivePage, EntryId, FilterCategory},
     session::AccountScope,
 };
-
-const MAX_CHAINS: usize = 16;
 
 #[derive(Clone, PartialEq, Eq)]
 struct ChainKey {

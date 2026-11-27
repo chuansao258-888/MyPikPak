@@ -12,10 +12,12 @@ use mypikpak_domain::{
     trash::{ConfirmationScope, RestoreOutcome, TrashListQuery, TrashScope},
 };
 
-use crate::{capability::CapabilityService, drive::DriveService, session::SessionService};
+use crate::{
+    capability::CapabilityService, drive::DriveService, session::SessionService,
+    shared::cursor_chain::CursorChains,
+};
 
 use crate::trash::{
-    cursors::TrashCursorChains,
     ledger::{Capture, TrashLedgerEntry, TrashOutcome, TrashWriteLedger},
     ports::{TokenSource, TrashRemote},
     views::{DISCOVERY_MAX_ITEMS, DISCOVERY_MAX_PAGES, MAX_TOKENS, TRASH_BATCH_MAX},
@@ -117,7 +119,7 @@ pub struct TrashService {
     pub(in crate::trash) session: Arc<SessionService>,
     pub(in crate::trash) drive: Arc<DriveService>,
     pub(in crate::trash) remote: Option<Arc<dyn TrashRemote>>,
-    pub(in crate::trash) cursors: Mutex<TrashCursorChains>,
+    pub(in crate::trash) cursors: Mutex<CursorChains<TrashListQuery>>,
     pub(in crate::trash) ledger: Mutex<TrashWriteLedger>,
     pub(in crate::trash) scope: Mutex<ScopeState>,
     pub(in crate::trash) tokens: Mutex<TokenRegistry>,

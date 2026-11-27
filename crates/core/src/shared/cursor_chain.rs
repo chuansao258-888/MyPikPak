@@ -1,41 +1,56 @@
+//! The single cursor-chain registry shared by drive, trash and share (CA-1).
+//!
+//! A chain binds a query to upstream provider tokens; a client-visible cursor
+//! is `"{session}:{number}"` and resolves back to `(chain id, upstream token)`.
+//! Eviction is LRU-by-chain (resolved/issued chains move to the back).
+
 use std::{
     collections::{HashMap, VecDeque},
     sync::Arc,
 };
 
-use mypikpak_domain::{error::DomainError, trash::TrashListQuery};
+use mypikpak_domain::error::DomainError;
 
-const MAX_CHAINS: usize = 16;
-const MAX_CURSORS: usize = 4096;
-const MAX_UPSTREAM_BYTES: usize = 4096;
+pub(crate) const MAX_CHAINS: usize = 16;
+pub(crate) const MAX_CURSORS: usize = 4096;
+pub(crate) const MAX_UPSTREAM_BYTES: usize = 4096;
 
-struct Chain {
+struct Chain<Q> {
     id: u64,
-    query: TrashListQuery,
+    query: Q,
     upstream: HashMap<u64, Arc<str>>,
     references: HashMap<Arc<str>, u64>,
     positions: HashMap<Arc<str>, usize>,
     limit_reached: bool,
 }
 
-#[derive(Default)]
-pub(super) struct TrashCursorChains {
+pub(crate) struct CursorChains<Q> {
     session_id: String,
     sequence: u64,
-    chains: VecDeque<Chain>,
+    chains: VecDeque<Chain<Q>>,
 }
 
-impl TrashCursorChains {
-    pub(super) fn select_session(&mut self, session_id: &str) {
+impl<Q> Default for CursorChains<Q> {
+    fn default() -> Self {
+        Self {
+            session_id: String::new(),
+            sequence: 0,
+            chains: VecDeque::new(),
+        }
+    }
+}
+
+impl<Q: PartialEq + Clone> CursorChains<Q> {
+    pub(crate) fn select_session(&mut self, session_id: &str) {
         if self.session_id != session_id {
             self.chains.clear();
             self.session_id = session_id.to_owned();
         }
     }
 
-    pub(super) fn resolve(
+    pub(crate) fn resolve(
         &mut self,
-        query: &TrashListQuery,
+        query: &Q,
         reference: &str,
     ) -> Result<(u64, String), DomainError> {
         let (session, number) = reference
@@ -67,7 +82,7 @@ impl TrashCursorChains {
         Ok((id, upstream))
     }
 
-    pub(super) fn check_live(&self, chain: Option<u64>) -> Result<(), DomainError> {
+    pub(crate) fn check_live(&self, chain: Option<u64>) -> Result<(), DomainError> {
         if let Some(id) = chain {
             let live = self
                 .chains
@@ -81,9 +96,9 @@ impl TrashCursorChains {
         Ok(())
     }
 
-    pub(super) fn issue(
+    pub(crate) fn issue(
         &mut self,
-        query: TrashListQuery,
+        query: Q,
         chain: Option<u64>,
         from: Option<&str>,
         upstream: String,
@@ -136,7 +151,7 @@ impl TrashCursorChains {
             self.sequence = self
                 .sequence
                 .checked_add(1)
-                .expect("trash cursor sequence exhausted");
+                .expect("cursor chain sequence exhausted");
             let upstream: Arc<str> = upstream.into();
             chain
                 .positions
@@ -157,7 +172,10 @@ impl TrashCursorChains {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mypikpak_domain::drive::{FilterCategory, SortDirection};
+    use mypikpak_domain::{
+        drive::{FilterCategory, SortDirection},
+        trash::TrashListQuery,
+    };
 
     fn query(cursor: &str) -> TrashListQuery {
         TrashListQuery {
@@ -169,7 +187,7 @@ mod tests {
 
     #[test]
     fn evicts_oldest_chain_at_sixteen() {
-        let mut chains = TrashCursorChains::default();
+        let mut chains: CursorChains<TrashListQuery> = CursorChains::default();
         chains.select_session("s");
         let mut cursors = Vec::new();
         for n in 0..17 {
@@ -196,7 +214,7 @@ mod tests {
     #[test]
     fn two_token_cycle_is_rejected() {
         // PV2-08: T1 -> T2 -> T1 pages backwards in the same chain.
-        let mut chains = TrashCursorChains::default();
+        let mut chains: CursorChains<TrashListQuery> = CursorChains::default();
         chains.select_session("s");
         let base = query("same");
         let k1 = chains.issue(base.clone(), None, None, "T1".into()).unwrap();
@@ -214,7 +232,7 @@ mod tests {
     #[test]
     fn repeating_a_page_reissues_the_same_reference() {
         // Re-reading page T1 with the same cursor still yields T2 -> k2.
-        let mut chains = TrashCursorChains::default();
+        let mut chains: CursorChains<TrashListQuery> = CursorChains::default();
         chains.select_session("s");
         let base = query("same");
         let k1 = chains.issue(base.clone(), None, None, "T1".into()).unwrap();
