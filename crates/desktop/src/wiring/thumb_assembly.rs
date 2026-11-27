@@ -59,7 +59,6 @@ impl AppState {
                 display_store: None,
                 thumbnail_remote,
                 thumbnail_data_dir,
-                display_store: None,
             },
         )
     }
