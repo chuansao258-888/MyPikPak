@@ -6,7 +6,10 @@ use std::{
     },
 };
 
-use mypikpak_core::{playback::MediaContent, transfers::ports::Clock};
+use mypikpak_core::{
+    playback::{MediaContent, PlaybackRemote},
+    transfers::ports::Clock,
+};
 use mypikpak_desktop::{
     ipc::error::IpcError,
     platform::{clock::MonotonicClock, credentials::FakeCredentialStore},
@@ -186,10 +189,45 @@ pub async fn build_playback_app_with_media(
     Arc<RecordingViewerWindows>,
     tempfile::TempDir,
 ) {
+    build_playback_app_with_remote_on(media_override, None, Arc::new(FakePlayback::new(scenario)))
+        .await
+}
+
+/// Same assembly, with the playback remote port replaced. `remote_for` receives
+/// the very `FakePlayback` the other ports use, so one `counts()` snapshot still
+/// covers the whole open (a gated remote parks one open while another lands).
+pub async fn build_playback_app_with_remote(
+    scenario: PlaybackScenario,
+    remote_for: impl FnOnce(Arc<FakePlayback>) -> Arc<dyn PlaybackRemote>,
+) -> (
+    tauri::App<MockRuntime>,
+    Frames,
+    String,
+    Arc<FakePlayback>,
+    Arc<RecordingViewerWindows>,
+    tempfile::TempDir,
+) {
+    let fake = Arc::new(FakePlayback::new(scenario));
+    let remote = remote_for(fake.clone());
+    build_playback_app_with_remote_on(None, Some(remote), fake).await
+}
+
+#[allow(clippy::type_complexity)]
+async fn build_playback_app_with_remote_on(
+    media_override: Option<Arc<dyn MediaContent>>,
+    remote_override: Option<Arc<dyn PlaybackRemote>>,
+    fake_pb: Arc<FakePlayback>,
+) -> (
+    tauri::App<MockRuntime>,
+    Frames,
+    String,
+    Arc<FakePlayback>,
+    Arc<RecordingViewerWindows>,
+    tempfile::TempDir,
+) {
     let dir = tempfile::tempdir().unwrap();
     let db = SqliteTransferStore::open(&dir.path().join("playback.sqlite3")).unwrap();
     let sqlite = Arc::new(db);
-    let fake_pb = Arc::new(FakePlayback::new(scenario));
     let viewer_windows = Arc::new(RecordingViewerWindows::default());
     let state = AppState::with_playback_services(
         "playback-test".into(),
@@ -197,7 +235,7 @@ pub async fn build_playback_app_with_media(
         Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
         Some(Arc::new(FakeDrive::default())),
         PlaybackAssembly {
-            remote: Some(fake_pb.clone()),
+            remote: Some(remote_override.unwrap_or_else(|| fake_pb.clone())),
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             media_content: Some(media_override.unwrap_or_else(|| fake_pb.clone())),

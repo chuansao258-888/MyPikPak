@@ -346,3 +346,168 @@ fn warm_viewer_window_is_reused_on_reopen_and_releases_media_on_hide() {
         );
     });
 }
+
+/// VWR-B02: an open that lands after a newer click already owns presentation is
+/// rolled back — no viewer window, its session released once, `stale_request`
+/// to the workspace — instead of being presented over the newer one.
+mod late_open {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    use mypikpak_core::playback::{MediaDescriptor, PinFuture, PlaybackRemote, ResolvedOpen};
+    use mypikpak_domain::{
+        error::DomainError,
+        playback::{EntryId, ServerSubtitleMatch, StreamGrant},
+    };
+    use mypikpak_provider_fake::playback::{FakePlayback, PlaybackScenario};
+    use tokio::sync::{Mutex, oneshot};
+
+    use super::*;
+
+    /// Forwards to the fake; the stream resolve of one entry parks until the
+    /// test releases it, so that open completes after a newer click's open.
+    struct LateRemote {
+        inner: Arc<FakePlayback>,
+        late: EntryId,
+        entered: Arc<AtomicBool>,
+        release: Mutex<Option<oneshot::Receiver<()>>>,
+    }
+
+    impl PlaybackRemote for LateRemote {
+        fn resolve<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaDescriptor, DomainError>> {
+            let inner = self.inner.clone();
+            let late = *entry == self.late;
+            let entered = self.entered.clone();
+            let release = &self.release;
+            Box::pin(async move {
+                let resolved = inner.resolve(account, entry).await;
+                if late {
+                    entered.store(true, Ordering::Release);
+                    let waiter = release.lock().await.take();
+                    if let Some(waiter) = waiter {
+                        let _ = waiter.await;
+                    }
+                }
+                resolved
+            })
+        }
+
+        fn refresh<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a EntryId,
+            variant_id: &'a str,
+        ) -> PinFuture<'a, Result<StreamGrant, DomainError>> {
+            self.inner.refresh(account, entry, variant_id)
+        }
+
+        fn resolve_open<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<Option<ResolvedOpen>, DomainError>> {
+            self.inner.resolve_open(account, entry)
+        }
+
+        fn content_id<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<String, DomainError>> {
+            self.inner.content_id(account, entry)
+        }
+
+        fn server_subtitles<'a>(
+            &'a self,
+            account: &'a str,
+            gcid: &'a str,
+            name: &'a str,
+            duration_ms: u64,
+        ) -> PinFuture<'a, Result<Vec<ServerSubtitleMatch>, DomainError>> {
+            self.inner
+                .server_subtitles(account, gcid, name, duration_ms)
+        }
+    }
+
+    #[test]
+    fn an_open_that_lands_last_is_closed_and_never_presented() {
+        let entered = Arc::new(AtomicBool::new(false));
+        let (release_tx, release_rx) = oneshot::channel();
+        scenario(async {
+            let (app, _frames, session_id, fake_pb, viewer_windows, _dir) =
+                build_playback_app_with_remote(PlaybackScenario::ImageOk, {
+                    let entered = entered.clone();
+                    move |inner: Arc<FakePlayback>| {
+                        Arc::new(LateRemote {
+                            inner,
+                            late: EntryId("demo-video".into()),
+                            entered,
+                            release: Mutex::new(Some(release_rx)),
+                        }) as Arc<dyn PlaybackRemote>
+                    }
+                })
+                .await;
+            let workspace = app.get_webview_window("workspace").unwrap();
+            let state = app.state::<AppState>();
+
+            // Click A: its open is in flight, parked inside the stream resolve.
+            let older = {
+                let workspace = workspace.clone();
+                let session_id = session_id.clone();
+                tokio::spawn(async move {
+                    invoke(
+                        &workspace,
+                        "playback_open",
+                        json!({ "input": {
+                            "entryId": "demo-video", "expectedSessionId": session_id
+                        } }),
+                    )
+                    .await
+                })
+            };
+            for _ in 0..600 {
+                if entered.load(Ordering::Acquire) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            assert!(entered.load(Ordering::Acquire), "gated open never started");
+
+            // Click B: completes first and owns presentation.
+            let newer = open_viewer(&workspace, &session_id, "demo-video-2").await;
+            let newer_win = newer["windowId"].as_str().unwrap().to_owned();
+            assert_eq!(viewer_windows.created.lock().unwrap().len(), 1);
+            assert_eq!(state.playback.active_window_count(), 1);
+
+            // A lands now, after B already owns the workspace.
+            release_tx
+                .send(())
+                .expect("the parked open still waits for its release");
+            let late = older.await.expect("the parked open task ran");
+            let err = late.expect_err("a superseded open must not answer with a session");
+            assert_eq!(err["code"], "stale_request");
+
+            // Only B's viewer was ever created; A's session was closed before it
+            // could present, and B is untouched.
+            let created: Vec<String> = viewer_windows
+                .created
+                .lock()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+            assert_eq!(created, vec![newer_win.clone()]);
+            assert!(!state.playback.has_window("viewer-2"));
+            assert!(state.playback.has_window(&newer_win));
+            assert_eq!(state.playback.active_window_count(), 1);
+            assert_eq!(fake_pb.counts().start, 2);
+            assert_eq!(fake_pb.counts().release, 1);
+        });
+    }
+}
