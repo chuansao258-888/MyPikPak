@@ -262,6 +262,9 @@ impl MpvApi for FakeMpvApi {
     ) -> c_int {
         let name = read_cstr(n);
         let val = read_cstr(v);
+        if name == "demuxer-lavf-o" && has_unquoted_keyval_comma(&val) {
+            return -11;
+        }
         let gate = lock_ok(&self.block_set_prop_name)
             .as_ref()
             .and_then(|(target, g)| (target == &name).then(|| g.clone()));
@@ -445,4 +448,18 @@ impl MpvApi for FakeMpvApi {
     fn client_api_version(&self) -> u64 {
         EXPECTED_CLIENT_API_VERSION
     }
+}
+
+fn has_unquoted_keyval_comma(val: &str) -> bool {
+    let mut in_quotes = false;
+    for part in val.split(',') {
+        let quote_count = part.bytes().filter(|&b| b == b'"').count();
+        if !in_quotes && !part.contains('=') {
+            return true;
+        }
+        if quote_count % 2 == 1 {
+            in_quotes = !in_quotes;
+        }
+    }
+    false
 }

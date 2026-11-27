@@ -52,6 +52,13 @@ pub trait MediaContent: Send + Sync {
         account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>>;
+    fn large_thumbnail<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.thumbnail(account, entry)
+    }
     fn text<'a>(
         &'a self,
         _account: &'a str,

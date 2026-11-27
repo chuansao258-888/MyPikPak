@@ -119,7 +119,8 @@ fn extension_category(extension: &str) -> Option<EntryCategory> {
     match extension {
         "mp4" | "mkv" | "avi" | "mov" | "webm" | "flv" => Some(EntryCategory::Video),
         "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" => Some(EntryCategory::Audio),
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" => Some(EntryCategory::Image),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "heic" | "heif" | "avif"
+        | "tif" | "tiff" | "ico" | "dng" | "cr2" | "nef" | "arw" => Some(EntryCategory::Image),
         "pdf" | "txt" | "md" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "csv"
         | "epub" => Some(EntryCategory::Doc),
         "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" => Some(EntryCategory::Archive),

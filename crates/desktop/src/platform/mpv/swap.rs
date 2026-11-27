@@ -82,10 +82,39 @@ pub trait GrantResolver: Send + Sync {
 
 pub type WidLookup = Arc<dyn Fn(&str) -> Option<u64> + Send + Sync>;
 
+pub(crate) fn redact_init_detail(msg: &str) -> String {
+    let mut out = String::with_capacity(msg.len());
+    for token in msg.split_whitespace() {
+        if !out.is_empty() {
+            out.push('_');
+        }
+        if token.contains("://") {
+            out.push_str("[REDACTED]");
+        } else {
+            for ch in token.chars() {
+                if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | ':' | '(' | ')') {
+                    out.push(ch);
+                } else {
+                    out.push('_');
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        "unknown".to_owned()
+    } else {
+        out
+    }
+}
+
 pub(crate) fn map_cmd_err(err: MpvError) -> DomainError {
     match err {
         MpvError::Closed => DomainError::StaleSession,
-        MpvError::Init(_) => DomainError::UnsupportedCapability,
+        MpvError::Init(ref msg) => {
+            let detail = redact_init_detail(msg);
+            crate::platform::diag::record_detail("playback_open", "player_init_failed", &detail);
+            DomainError::UnsupportedCapability
+        }
         MpvError::Timeout(_) => DomainError::NetworkFailed,
         MpvError::InvalidInput(_) => DomainError::InvalidInput,
         MpvError::Api(_) => DomainError::DriveNotFound,
@@ -425,4 +454,29 @@ pub(crate) fn parse_track_list(
         });
     }
     (tracks, audio_track, subtitle_track)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redact_init_detail_strips_urls_and_normalizes_whitespace() {
+        assert_eq!(
+            redact_init_detail("set demuxer-lavf-o: error accessing property (-11)"),
+            "set_demuxer-lavf-o:_error_accessing_property_(-11)"
+        );
+        let redacted = redact_init_detail("failed https://secret.example/path?token=abc init");
+        assert!(!redacted.contains("secret.example"));
+        assert!(!redacted.contains("token=abc"));
+        assert_eq!(redacted, "failed_[REDACTED]_init");
+    }
+
+    #[test]
+    fn map_cmd_err_maps_init_to_unsupported_capability() {
+        assert_eq!(
+            map_cmd_err(MpvError::Init("mpv_initialize: error (-11)".into())),
+            DomainError::UnsupportedCapability
+        );
+    }
 }

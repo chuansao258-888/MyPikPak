@@ -55,6 +55,8 @@ impl PlaybackService {
 
     /// Reads the current image bytes for the owning viewer session, fenced
     /// before and after the content port await (M8-R32).
+    /// Non-web image formats (e.g. HEIC/HEIF) use the server-rendered large
+    /// thumbnail instead of the original bytes.
     pub async fn read_image(
         &self,
         key: &SessionKey,
@@ -66,17 +68,22 @@ impl PlaybackService {
             .media_content
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let cached_grant = record.cached_grant();
-        let media = match content
-            .image_with_grant(&account, &entry_id, cached_grant.as_ref())
-            .await
-        {
-            Ok(media) => media,
-            Err(error) => {
-                if matches!(error, DomainError::TransferSourceExpired) {
-                    record.clear_cached_grant();
+        let entry = record.current_entry();
+        let media = if uses_large_thumbnail_for_view(&entry.entry_name) {
+            content.large_thumbnail(&account, &entry_id).await?
+        } else {
+            let cached_grant = record.cached_grant();
+            match content
+                .image_with_grant(&account, &entry_id, cached_grant.as_ref())
+                .await
+            {
+                Ok(media) => media,
+                Err(error) => {
+                    if matches!(error, DomainError::TransferSourceExpired) {
+                        record.clear_cached_grant();
+                    }
+                    return Err(error);
                 }
-                return Err(error);
             }
         };
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
@@ -101,14 +108,24 @@ impl PlaybackService {
             .media_content
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let cached_grant = if *entry_id == current_entry {
-            record.cached_grant()
+        let use_large_thumb = record
+            .current_film()
+            .items
+            .iter()
+            .find(|item| item.entry_id == *entry_id)
+            .is_some_and(|item| uses_large_thumbnail_for_view(&item.entry_name));
+        let media = if use_large_thumb {
+            content.large_thumbnail(&account, entry_id).await?
         } else {
-            None
+            let cached_grant = if *entry_id == current_entry {
+                record.cached_grant()
+            } else {
+                None
+            };
+            content
+                .image_with_grant(&account, entry_id, cached_grant.as_ref())
+                .await?
         };
-        let media = content
-            .image_with_grant(&account, entry_id, cached_grant.as_ref())
-            .await?;
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
         Ok(media)
@@ -189,6 +206,16 @@ impl PlaybackService {
         }
         Ok(())
     }
+}
+
+pub(crate) fn uses_large_thumbnail_for_view(entry_name: &str) -> bool {
+    let Some((_, ext)) = entry_name.rsplit_once('.') else {
+        return false;
+    };
+    !matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp"
+    )
 }
 
 pub(crate) fn validate_media_bytes(

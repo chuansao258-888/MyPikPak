@@ -77,7 +77,7 @@ fn options_are_exactly_the_registered_set() {
 fn production_protocol_whitelist_has_no_file() {
     let opts: BTreeMap<&str, &str> = fixed_options(false).into_iter().collect();
     let wl = opts["demuxer-lavf-o"];
-    assert_eq!(wl, "protocol_whitelist=https,tls,tcp,httpproxy");
+    assert_eq!(wl, r#"protocol_whitelist="https,tls,tcp,httpproxy""#);
     assert!(!wl.contains("file"));
 }
 
@@ -96,7 +96,7 @@ fn dev_whitelist_only_in_debug_builds() {
     } else {
         assert_eq!(
             opts["demuxer-lavf-o"],
-            "protocol_whitelist=https,tls,tcp,httpproxy"
+            r#"protocol_whitelist="https,tls,tcp,httpproxy""#
         );
     }
 }
@@ -133,4 +133,28 @@ fn release_build_has_no_probe_code() {
         }
     }
     scan(&src_dir);
+}
+
+#[test]
+fn player_init_succeeds_with_production_options_and_rejects_unquoted_lavf_commas() {
+    use std::sync::Arc;
+
+    use mypikpak_desktop::platform::mpv::player::{MpvError, Player};
+
+    use super::fake_ffi::FakeMpvApi;
+
+    let api = Arc::new(FakeMpvApi::default());
+    let prod_opts = fixed_options(false);
+    let player = Player::new(api.clone(), &prod_opts, 1, Arc::new(|_| {}))
+        .expect("quoted demuxer-lavf-o must pass OPT_KEYVALUELIST validation");
+    let _ = player.close();
+
+    let mut bad_opts = prod_opts;
+    for (k, v) in &mut bad_opts {
+        if *k == "demuxer-lavf-o" {
+            *v = "protocol_whitelist=https,tls,tcp,httpproxy";
+        }
+    }
+    let err = Player::new(api, &bad_opts, 1, Arc::new(|_| {})).unwrap_err();
+    assert!(matches!(err, MpvError::Init(msg) if msg.contains("demuxer-lavf-o")));
 }

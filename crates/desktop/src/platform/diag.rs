@@ -30,6 +30,12 @@ pub fn record(operation: &str, code: &str, elapsed_ms: u64) {
     }
 }
 
+pub fn record_detail(operation: &str, code: &str, detail: &str) {
+    if cfg!(debug_assertions) {
+        eprintln!("mypikpak-diag op={operation} code={code} detail={detail}");
+    }
+}
+
 pub fn count(operation: &str) -> u64 {
     OPERATIONS
         .iter()

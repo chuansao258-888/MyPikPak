@@ -35,13 +35,14 @@ const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
 enum Purpose {
     Image,
     Thumbnail,
+    LargeThumbnail,
     Text,
 }
 
 impl Purpose {
     fn budget(self) -> u64 {
         let bytes = match self {
-            Purpose::Image => IMAGE_MAX_BYTES,
+            Purpose::Image | Purpose::LargeThumbnail => IMAGE_MAX_BYTES,
             Purpose::Thumbnail => THUMB_MAX_BYTES,
             Purpose::Text => TEXT_MAX_BYTES,
         };
@@ -175,6 +176,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             // gateway populates `thumbnail_link` only when `thumbnail_size` is
             // non-empty (P02 phase-2 live: empty size => empty link).
             Purpose::Thumbnail => vec![("thumbnail_size".to_owned(), "SIZE_SMALL".to_owned())],
+            Purpose::LargeThumbnail => vec![("thumbnail_size".to_owned(), "SIZE_LARGE".to_owned())],
             Purpose::Text => vec![("usage".to_owned(), "ALL".to_owned())],
         };
         let mut request = request("GET", "/drive/v1/files", query, None);
@@ -182,7 +184,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         let response = self.client.read(request).await?;
         match purpose {
             Purpose::Image => image_link(&response.body),
-            Purpose::Thumbnail => thumbnail_link(&response.body),
+            Purpose::Thumbnail | Purpose::LargeThumbnail => thumbnail_link(&response.body),
             Purpose::Text => text_link(&response.body),
         }
     }
@@ -279,6 +281,14 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
         Box::pin(async move { self.read(entry, Purpose::Thumbnail).await })
+    }
+
+    fn large_thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move { self.read(entry, Purpose::LargeThumbnail).await })
     }
 
     fn text<'a>(

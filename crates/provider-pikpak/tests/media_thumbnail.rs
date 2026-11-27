@@ -241,3 +241,27 @@ async fn unknown_entry_is_not_found() {
     assert_eq!(api.requests()[0].segments, vec!["f-x".to_owned()]);
     assert!(content.calls().is_empty());
 }
+
+#[tokio::test]
+async fn large_thumbnail_requests_size_large_and_uses_thumbnail_link() {
+    use mypikpak_core::playback::ports::MediaContent;
+
+    let payload = png_body();
+    let (media, api, content) = harness(
+        vec![resp(200, thumb_body("f-heic", |_| {}))],
+        MediaFake::scripts(vec![served(&payload)]),
+    );
+    let got = media
+        .large_thumbnail("acc", &mypikpak_domain::playback::EntryId("f-heic".into()))
+        .await
+        .expect("large thumbnail read");
+    assert_eq!(got.mime, "image/png");
+    assert_eq!(got.bytes, payload);
+    let requests = api.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].path_and_query(),
+        "/drive/v1/files/f-heic?thumbnail_size=SIZE_LARGE"
+    );
+    assert_eq!(content.urls(), vec![THUMB_URL.to_owned()]);
+}

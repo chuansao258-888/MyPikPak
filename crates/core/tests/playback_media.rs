@@ -323,3 +323,101 @@ async fn image_limit_and_mime_mismatch_are_rejected() {
         );
     }
 }
+
+#[tokio::test]
+async fn heic_entry_uses_large_thumbnail_while_jpeg_uses_original_image() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingMediaContent {
+        image_calls: AtomicUsize,
+        large_thumb_calls: AtomicUsize,
+    }
+
+    impl MediaContent for CountingMediaContent {
+        fn image<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            self.image_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(MediaBytes {
+                    bytes: vec![0xFF, 0xD8, 0xFF, 0xE0],
+                    mime: "image/jpeg".to_owned(),
+                })
+            })
+        }
+
+        fn thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes {
+                    bytes: b"\x89PNG\r\n\x1a\n".to_vec(),
+                    mime: "image/png".to_owned(),
+                })
+            })
+        }
+
+        fn large_thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            self.large_thumb_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(MediaBytes {
+                    bytes: vec![0xFF, 0xD8, 0xFF, 0xE0],
+                    mime: "image/jpeg".to_owned(),
+                })
+            })
+        }
+    }
+
+    let h = Harness::new().await;
+    let content = Arc::new(CountingMediaContent {
+        image_calls: AtomicUsize::new(0),
+        large_thumb_calls: AtomicUsize::new(0),
+    });
+    let service = build_service(&h, content.clone());
+    *h.ports.entries.lock().unwrap() = vec![
+        mypikpak_domain::playback::MediaEntryRef {
+            entry_id: EntryId("heic-1".into()),
+            entry_name: "IMG_0001.HEIC".into(),
+            category: mypikpak_domain::playback::MediaCategory::Image,
+            parent_id: Some(EntryId("root".into())),
+        },
+        mypikpak_domain::playback::MediaEntryRef {
+            entry_id: EntryId("jpg-1".into()),
+            entry_name: "IMG_0002.jpg".into(),
+            category: mypikpak_domain::playback::MediaCategory::Image,
+            parent_id: Some(EntryId("root".into())),
+        },
+    ];
+
+    let opened_heic = service
+        .open(&h.session_id, "viewer-heic", EntryId("heic-1".into()))
+        .await
+        .unwrap();
+    let heic_bytes = service
+        .read_image(&opened_heic.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(heic_bytes.mime, "image/jpeg");
+    assert_eq!(content.large_thumb_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 0);
+
+    let opened_jpg = service
+        .open(&h.session_id, "viewer-jpg", EntryId("jpg-1".into()))
+        .await
+        .unwrap();
+    let jpg_bytes = service
+        .read_image(&opened_jpg.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(jpg_bytes.mime, "image/jpeg");
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(content.large_thumb_calls.load(Ordering::SeqCst), 1);
+}

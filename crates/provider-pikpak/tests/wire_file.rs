@@ -116,4 +116,14 @@ fn vnd_mime_families() {
     )
     .unwrap();
     assert_eq!(rar.category, EntryCategory::Archive);
+    for ext in ["heic", "heif", "avif", "tiff"] {
+        let img = decode_entry(
+            &decode_file(
+                &json!({"id": ext, "mime_type": "application/octet-stream", "file_extension": ext}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(img.category, EntryCategory::Image, "{ext}");
+    }
 }
