@@ -47,12 +47,15 @@ function createHarness() {
     }),
   };
   const cloudPort: CloudPort = {
-    precheckLinks: vi.fn(),
+    pickTorrent: vi.fn(),
+    precheck: vi.fn(),
     createTasks: vi.fn(),
     listTasks: vi.fn().mockResolvedValue({ tasks: [], tarTasks: [], nextPollMs: 15000 }),
     reconcileSubmission: vi.fn(),
     removeTask: vi.fn(),
+    subscribe: vi.fn(() => () => {}),
     setPolling: vi.fn().mockResolvedValue(undefined),
+    readClipboardMagnet: vi.fn(),
   };
   return {
     sessionPort,
@@ -90,7 +93,7 @@ describe("PERF-F12 optimistic startup UI", () => {
     expect(cloudBtn).toBeDisabled();
     expect(cloudBtn).toHaveAttribute("title", zhCN.account.restoringSession);
     expect(h.accountPort.getSecuritySummary).not.toHaveBeenCalled();
-    expect(h.cloudPort.listTasks).not.toHaveBeenCalled();
+    expect(h.cloudPort.subscribe).not.toHaveBeenCalled();
 
     // Network failure -> stays in Restoring with retry indicator
     act(() => {
@@ -118,7 +121,7 @@ describe("PERF-F12 optimistic startup UI", () => {
     });
     await waitFor(() => {
       expect(h.accountPort.getSecuritySummary).toHaveBeenCalledTimes(1);
-      expect(h.cloudPort.listTasks).toHaveBeenCalled();
+      expect(h.cloudPort.subscribe).toHaveBeenCalled();
     });
   });
 });

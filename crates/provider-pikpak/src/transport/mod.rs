@@ -124,6 +124,38 @@ impl<T: ApiTransport + ?Sized> ApiTransport for Arc<T> {
     }
 }
 
+pub type GateFuture<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+
+pub trait RestoreGate: Send + Sync {
+    fn wait_ready(&self) -> GateFuture<'_>;
+}
+
+/// Single choke point gating all authenticated PikPak `ApiTransport` requests
+/// on session restore completion. OSS and content planes obtain their
+/// pre-signed URLs / STS credentials through authenticated `ApiTransport` calls
+/// first, so gating here covers every remote family and background poller.
+pub struct GatedApiTransport {
+    gate: Arc<dyn RestoreGate>,
+    inner: Arc<dyn ApiTransport>,
+}
+
+impl GatedApiTransport {
+    pub fn new(inner: Arc<dyn ApiTransport>, gate: Arc<dyn RestoreGate>) -> Self {
+        Self { gate, inner }
+    }
+}
+
+impl ApiTransport for GatedApiTransport {
+    fn send<'a>(&'a self, request: ApiRequest) -> TransportFuture<'a> {
+        Box::pin(async move {
+            if !self.gate.wait_ready().await {
+                return Ok(http::unauthenticated());
+            }
+            self.inner.send(request).await
+        })
+    }
+}
+
 pub trait Sleeper: Send + Sync {
     fn sleep<'a>(&'a self, millis: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 }

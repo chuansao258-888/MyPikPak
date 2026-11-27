@@ -1681,7 +1681,7 @@ export type SessionLogoutInput_Serialize = {
 	retryRevision: number | null,
 };
 
-export type SessionPhase = "signed_out" | "launching" | "waiting_browser" | "verifying" | "authenticated" | "failed";
+export type SessionPhase = "signed_out" | "launching" | "waiting_browser" | "verifying" | "restoring" | "authenticated" | "failed";
 
 export type SessionProjectionDto = SessionProjectionDto_Serialize | SessionProjectionDto_Deserialize;
 
@@ -1690,6 +1690,7 @@ export type SessionProjectionDto_Deserialize = {
 	session?: SessionSnapshotDto | null,
 	sessionId?: string | null,
 	revision: number,
+	restoreRetrying: boolean,
 	logoutFailure?: LogoutFailureDto_Deserialize | null,
 	signedOutReason?: SignedOutReasonDto | null,
 };
@@ -1699,6 +1700,7 @@ export type SessionProjectionDto_Serialize = {
 	session: SessionSnapshotDto | null,
 	sessionId: string | null,
 	revision: number,
+	restoreRetrying: boolean,
 	logoutFailure?: LogoutFailureDto_Serialize,
 	signedOutReason?: SignedOutReasonDto,
 };

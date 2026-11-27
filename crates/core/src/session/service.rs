@@ -348,17 +348,15 @@ impl SessionService {
 
     pub async fn refresh_active_session(self: &Arc<Self>, session_id: &str) -> RefreshResult {
         let _ = self.initialized().await;
-        let mut result = {
+        let result = {
             let mut state = self.state();
             if !state.is_session(session_id, state.epoch) {
                 return Err(DomainError::SessionChanged);
             }
             if state.phase == SessionPhase::Restoring {
-                drop(state);
-                return self.wait_authenticated(session_id).await;
-            }
-            if let Some(pending) = &state.refresh {
-                pending.subscribe()
+                None
+            } else if let Some(pending) = &state.refresh {
+                Some(pending.subscribe())
             } else {
                 let (done, pending) = watch::channel(None);
                 state.refresh = Some(done.clone());
@@ -369,8 +367,11 @@ impl SessionService {
                 tokio::spawn(async move {
                     service.run_refresh(id, epoch, credential, done).await;
                 });
-                pending
+                Some(pending)
             }
+        };
+        let Some(mut result) = result else {
+            return self.wait_authenticated(session_id).await;
         };
         *result
             .wait_for(Option::is_some)

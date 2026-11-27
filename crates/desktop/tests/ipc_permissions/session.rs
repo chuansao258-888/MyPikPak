@@ -181,7 +181,13 @@ fn cold_restore_saves_rotated_token_and_a_second_cold_start_authenticates() {
         for generation in 1..=2 {
             let (app, _) = assemble(auth.clone(), store.clone(), true);
             let login = window(&app, "login");
-            let projection = invoke(&login, "session_get", json!({})).await.unwrap();
+            let mut projection = invoke(&login, "session_get", json!({})).await.unwrap();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            while projection["phase"] == "restoring" {
+                assert!(tokio::time::Instant::now() < deadline);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                projection = invoke(&login, "session_get", json!({})).await.unwrap();
+            }
             assert_eq!(projection["phase"], "authenticated");
             let stored = store.load().await.unwrap().unwrap();
             assert!(stored.refresh_token == format!("{}-{generation}", seed.refresh_token));

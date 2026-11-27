@@ -82,35 +82,34 @@ pub fn build_pikpak_state_with_catalog(
     ports: PikPakPorts,
     catalog: &str,
 ) -> Result<AppState, CatalogError> {
+    let (session_slot, api) = super::restore_gate::wrap_api_transport(ports.api);
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
-    let drive = Arc::new(
-        PikPakDrive::new(ports.api.clone()).with_local_offset(Arc::new(PikPakLocalOffset)),
-    );
+    let drive =
+        Arc::new(PikPakDrive::new(api.clone()).with_local_offset(Arc::new(PikPakLocalOffset)));
     let download = Arc::new(PikPakDownload::new(
-        ports.api.clone(),
+        api.clone(),
         ports.content.clone(),
         host.clock.clone(),
         token_source.clone(),
     ));
     let uploads = host.upload_picker.map(|picker| DesktopUploads {
         remote: Arc::new(PikPakUpload::new(
-            ports.api.clone(),
+            api.clone(),
             ports.objects,
             token_source.clone(),
         )),
         picker,
         source_change: false,
     });
-    let cloud = Arc::new(PikPakCloud::new(ports.api.clone()));
-    let archive = Arc::new(PikPakArchive::new(ports.api.clone()));
-    let account = Arc::new(PikPakAccount::new(ports.api.clone()));
+    let cloud = Arc::new(PikPakCloud::new(api.clone()));
+    let archive = Arc::new(PikPakArchive::new(api.clone()));
+    let account = Arc::new(PikPakAccount::new(api.clone()));
     let subtitle_fetcher = Arc::new(DownloadingSubtitleFetcher::new(Arc::new(
         ContentLinkReader(ports.content.clone()),
     )));
-    let playback = Arc::new(PikPakPlayback::new(ports.api.clone(), token_source.clone()));
-    let media_content = Arc::new(
-        PikPakMediaContent::new(ports.api, ports.content).with_grant_resolver(playback.clone()),
-    );
+    let playback = Arc::new(PikPakPlayback::new(api.clone(), token_source.clone()));
+    let media_content =
+        Arc::new(PikPakMediaContent::new(api, ports.content).with_grant_resolver(playback.clone()));
 
     let transfers = TransferAssembly {
         remote: Some(download),
@@ -166,6 +165,7 @@ pub fn build_pikpak_state_with_catalog(
         services,
         catalog,
     )?;
+    let _ = session_slot.set(Arc::clone(&state.session));
     if let Some(hook) = ports.post_logout {
         state.set_post_logout(hook);
     }

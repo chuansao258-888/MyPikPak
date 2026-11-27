@@ -32,6 +32,7 @@ async fn cold_start_restores_once_before_get_subscribe_and_start() {
     assert_pending(logout.as_mut()).await;
     assert_eq!(fixture.calls(Step::Save), 0);
     assert_eq!(fixture.calls(Step::Launch), 0);
+    let refresh = fixture.pause(Step::Refresh);
     release.send(()).unwrap();
     let a = get.await.unwrap();
     assert_eq!(a.phase, Restoring);
@@ -43,6 +44,8 @@ async fn cold_start_restores_once_before_get_subscribe_and_start() {
     assert!(matches!(start.await, Err(RequestConflict)));
     assert_eq!(cancel.await, Err(SessionChanged));
     assert_eq!(logout.await, Err(InvalidInput));
+    refresh.entered.await.unwrap();
+    refresh.release.send(()).unwrap();
     let authenticated = sub.recv().await.unwrap();
     assert_eq!(authenticated.projection.phase, Authenticated);
     assert_eq!(fixture.calls(Step::Load), 1);

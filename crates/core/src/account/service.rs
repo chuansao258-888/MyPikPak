@@ -55,7 +55,6 @@ impl AccountService {
             return Ok(unavailable_summary(label));
         };
 
-        self.session.wait_authenticated(expected_session_id).await?;
         let remote_summary = match remote.get_summary(&scope).await {
             Ok(summary) => summary,
             Err(DomainError::UnsupportedCapability) => {
