@@ -434,7 +434,8 @@ a:focus-visible,
     --surface-glass-bg: #f4f6f9;
     --surface-toolbar-bg: var(--surface-glass-bg);
     --surface-login-bg: var(--surface-glass-bg);
-    --surface-menu-bg: #ffffff;
+    /* menu background keeps its single definition above (STI-05); opaque via its alpha */
+    --glass-el-alpha: 1;
     --surface-elevated-bg: #ffffff;
     --surface-elevated-filter: none;
     --surface-card-bg: #ffffff;

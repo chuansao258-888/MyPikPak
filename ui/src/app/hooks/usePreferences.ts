@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import defaultWallpaperImg from "../../assets/wallpaper";
 import type { IconName } from "../../components";
 import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
-import { transparencyToGlassAlphaScale } from "../../features/settings/state/helpers";
+import { transparencyToGlassAlphaScale } from "../../features/settings";
 import type { AccountPort } from "../../features/account";
 import { zhCN } from "../../locales/zh-CN";
 

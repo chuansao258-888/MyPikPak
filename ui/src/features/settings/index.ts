@@ -1,5 +1,6 @@
 export { SettingsModal, type SettingsModalProps } from "./SettingsModal";
 export { useSettings, type KeyFeedback, type LiveAppearance } from "./hooks/useSettings";
+export { transparencyToGlassAlphaScale } from "./state/helpers";
 export type {
   ClearCacheResult,
   DirectoryPreference,
