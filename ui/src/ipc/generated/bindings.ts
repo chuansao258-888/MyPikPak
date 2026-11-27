@@ -1211,9 +1211,7 @@ export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | 
 /**  M8-R26: the keep-long-edge toggle reaches the viewer with its value. */
 { keepLongEdge: {
 	keep: boolean,
-} } | 
-/**  PERF-F05: background sibling queue update after open. */
-"filmChanged";
+} } | "filmChanged";
 
 export type PlaybackExternalPlayersResultDto = {
 	candidates: ExternalPlayerDto[],
