@@ -150,7 +150,7 @@ export function TransfersPage({
   };
 
   return (
-    <div ref={page} className="mp-transfers-page">
+    <div ref={page} className="mp-transfers-page mp-page">
       <PageHeader
         title={zhCN.transfers.title}
         meta={undefined}

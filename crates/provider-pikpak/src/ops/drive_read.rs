@@ -26,6 +26,7 @@ const FULL_SCAN_PAGE_SIZE: u32 = 500;
 const DIRECTORY_ITEM_CAP: usize = 10_000;
 const ANCESTOR_DEPTH_CAP: usize = 32;
 const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
+const RECENT_CURSOR_TAG: &str = "r1";
 const PIKPAK_SERVER_OFFSET_SECS: i32 = 28_800;
 
 pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
@@ -156,21 +157,25 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     }
 
     async fn facet_page(&self, query: &DriveFacetQuery) -> Result<DrivePage, DomainError> {
-        let created_after = (query.facet == DriveFacet::Recent).then(|| {
-            let cutoff_secs = self.clock.now_secs().saturating_sub(RECENT_WINDOW_SECS);
-            format_rfc3339_ms_with_offset(
-                (cutoff_secs as i64).saturating_mul(1_000),
-                PIKPAK_SERVER_OFFSET_SECS,
-            )
-        });
+        // DRV-R3: the Recent cutoff is picked once when the cursor chain opens and
+        // travels inside the outgoing cursor, so a continuation re-sends the exact
+        // created_time filter the server page_token was issued against.
+        let (cutoff_ms, server_token) = match (query.facet == DriveFacet::Recent, &query.cursor) {
+            (false, cursor) => (None, cursor.as_deref()),
+            (true, None) => (Some(self.recent_cutoff_ms()), None),
+            (true, Some(cursor)) => {
+                let (cutoff_ms, token) = decode_recent_cursor(cursor)?;
+                (Some(cutoff_ms), Some(token))
+            }
+        };
         let filter_json = filters_with_created(
             Some(false),
             Some(query.facet),
             None,
-            created_after.as_deref(),
+            cutoff_ms.map(recent_cutoff_filter).as_deref(),
         );
-        if query.facet == DriveFacet::Recent && query.cursor.is_none() {
-            return self
+        if let (Some(cutoff_ms), None) = (cutoff_ms, server_token) {
+            let mut page = self
                 .collect_all_pages(
                     "*",
                     filter_json,
@@ -179,16 +184,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     query.sort_direction,
                     true,
                 )
-                .await;
+                .await?;
+            if let Some(token) = page.next_cursor {
+                page.next_cursor = Some(encode_recent_cursor(cutoff_ms, &token));
+            }
+            return Ok(page);
         }
         let (files, next, _) = self
             .client
-            .list_files(
-                "*",
-                DIRECTORY_PAGE_SIZE,
-                filter_json,
-                query.cursor.as_deref(),
-            )
+            .list_files("*", DIRECTORY_PAGE_SIZE, filter_json, server_token)
             .await?;
         let mut items = files
             .iter()
@@ -199,8 +203,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         sort_entries(&mut items, query.sort_field, query.sort_direction, true);
         Ok(DrivePage {
             items,
-            next_cursor: next,
+            next_cursor: match (cutoff_ms, next) {
+                (Some(cutoff_ms), Some(token)) => Some(encode_recent_cursor(cutoff_ms, &token)),
+                (_, token) => token,
+            },
         })
+    }
+
+    fn recent_cutoff_ms(&self) -> i64 {
+        let cutoff_secs = self.clock.now_secs().saturating_sub(RECENT_WINDOW_SECS);
+        (cutoff_secs as i64).saturating_mul(1_000)
     }
 
     async fn detail_with_ancestors(&self, id: &EntryId) -> Result<DriveEntryDetail, DomainError> {
@@ -239,6 +251,34 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         detail.location_path = ancestors;
         Ok(detail)
     }
+}
+
+fn recent_cutoff_filter(cutoff_ms: i64) -> String {
+    format_rfc3339_ms_with_offset(cutoff_ms, PIKPAK_SERVER_OFFSET_SECS)
+}
+
+/// DRV-R3: `r1:<cutoff_ms>:<server page_token>`. The token may itself contain
+/// separators, so it is decoded as the remainder after the two fixed fields.
+fn encode_recent_cursor(cutoff_ms: i64, token: &str) -> String {
+    format!("{RECENT_CURSOR_TAG}:{cutoff_ms}:{token}")
+}
+
+fn decode_recent_cursor(cursor: &str) -> Result<(i64, &str), DomainError> {
+    let mut fields = cursor.splitn(3, ':');
+    let (Some(tag), Some(cutoff), Some(token)) = (fields.next(), fields.next(), fields.next())
+    else {
+        return Err(DomainError::InvalidInput);
+    };
+    if tag != RECENT_CURSOR_TAG || token.is_empty() {
+        return Err(DomainError::InvalidInput);
+    }
+    let cutoff_ms = cutoff
+        .parse::<i64>()
+        .map_err(|_| DomainError::InvalidInput)?;
+    if cutoff_ms <= 0 {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok((cutoff_ms, token))
 }
 
 fn listed_entry(file: &FileWire) -> Result<ListedEntry, DomainError> {

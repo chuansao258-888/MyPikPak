@@ -250,7 +250,7 @@ export function SearchResultsPage({
   const chips = CHIP_ORDER.filter((chip) => (indexStatus?.supportedFilters ?? CHIP_ORDER).includes(chip));
 
   return (
-    <div className="mp-search-results">
+    <div className="mp-search-results mp-page">
       <ContentHeader
         breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
         viewMode={viewMode}

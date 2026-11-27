@@ -141,7 +141,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     ],
   }));
 
-  return <div className="mp-shares-page" ref={page}>
+  return <div className="mp-shares-page mp-page" ref={page}>
     <PageHeader className="mp-share-page-header" title="我的分享" meta={`${rows.length} 个分享链接`} />
     <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">

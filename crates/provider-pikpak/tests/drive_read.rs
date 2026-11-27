@@ -484,6 +484,172 @@ async fn recent_facet_respects_directory_item_cap() {
     };
     let result = drive.list_facet(&"acct".into(), &query).await.unwrap();
     assert_eq!(result.items.len(), 10_000);
-    assert_eq!(result.next_cursor.as_deref(), Some("next-2"));
+    // DRV-R3: the cap cursor is the opaque r1 envelope, not the bare server token.
+    assert_eq!(
+        result.next_cursor.as_deref(),
+        Some("r1:1767225600000:next-2")
+    );
     assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+}
+
+struct TickClock(std::sync::atomic::AtomicU64);
+impl TickClock {
+    fn advance_secs(&self, secs: u64) {
+        self.0.fetch_add(secs, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+impl mypikpak_provider_pikpak::auth::ClockSec for TickClock {
+    fn now_secs(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+fn query_value(request: &ApiRequest, key: &str) -> Option<String> {
+    request
+        .query
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.clone())
+}
+
+fn sent_filters(request: &ApiRequest) -> serde_json::Value {
+    serde_json::from_str(&query_value(request, "filters").unwrap()).unwrap()
+}
+
+fn recent_query(cursor: Option<&str>) -> mypikpak_domain::drive::DriveFacetQuery {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+    DriveFacetQuery {
+        facet: DriveFacet::Recent,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: cursor.map(str::to_owned),
+    }
+}
+
+#[tokio::test]
+async fn recent_facet_continuation_reuses_the_cutoff_from_its_cursor() {
+    let batch = |prefix: &str| -> Vec<serde_json::Value> {
+        (0..5_000)
+            .map(|i| file(&format!("{prefix}-{i}"), "f", json!("1")))
+            .collect()
+    };
+    let fake = Fake::make(vec![
+        page(batch("a"), Some("next-1")),
+        page(batch("b"), Some("next-2")),
+        page(vec![file("c-0", "c", json!("1"))], Some("next-3")),
+    ]);
+    let clock = Arc::new(TickClock(std::sync::atomic::AtomicU64::new(1_769_817_600)));
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        fake.clone(),
+        Clock(Arc::new(Mutex::new(Vec::new()))),
+        clock.clone(),
+    );
+    // 1_769_817_600 - 30 days = 1_767_225_600 s = 2026-01-01T08:00:00.000+08:00.
+    let first = drive
+        .list_facet(&"acct".into(), &recent_query(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        first.next_cursor.as_deref(),
+        Some("r1:1767225600000:next-2")
+    );
+
+    clock.advance_secs(600);
+    let second = drive
+        .list_facet(&"acct".into(), &recent_query(first.next_cursor.as_deref()))
+        .await
+        .unwrap();
+    assert_eq!(second.items.len(), 1);
+    assert_eq!(
+        second.next_cursor.as_deref(),
+        Some("r1:1767225600000:next-3")
+    );
+
+    let requests = fake.0.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    let cutoff = json!("2026-01-01T08:00:00.000+08:00");
+    assert_eq!(sent_filters(&requests[0])["created_time"]["gt"], cutoff);
+    // The continuation must re-send the filter the page_token was issued under,
+    // even though the clock has moved on by ten minutes.
+    assert_eq!(sent_filters(&requests[2]), sent_filters(&requests[0]));
+    assert_eq!(sent_filters(&requests[2])["created_time"]["gt"], cutoff);
+    assert_eq!(
+        query_value(&requests[2], "page_token").as_deref(),
+        Some("next-2")
+    );
+}
+
+#[tokio::test]
+async fn malformed_recent_cursor_is_invalid_input_without_a_request() {
+    for cursor in [
+        "",
+        "next-2",
+        "r1:1767225600000",
+        "r1::next-2",
+        "r1:soon:next-2",
+        "r1:-1:next-2",
+        "r1:1767225600000:",
+        "r2:1767225600000:next-2",
+    ] {
+        let fake = Fake::make(vec![page(vec![], None)]);
+        let drive = PikPakDrive::with_sleeper_and_clock(
+            fake.clone(),
+            Clock(Arc::new(Mutex::new(Vec::new()))),
+            Arc::new(FixedClockSec(1_769_817_600)),
+        );
+        let result = drive
+            .list_facet(&"acct".into(), &recent_query(Some(cursor)))
+            .await;
+        assert_eq!(result, Err(DomainError::InvalidInput), "cursor {cursor:?}");
+        assert!(
+            fake.0.requests.lock().unwrap().is_empty(),
+            "cursor {cursor:?} sent a request"
+        );
+    }
+}
+
+#[tokio::test]
+async fn starred_facet_keeps_plain_server_tokens_and_no_created_time() {
+    use mypikpak_domain::drive::{DriveFacet, DriveFacetQuery, FilterCategory};
+    let starred = |cursor: Option<&str>| DriveFacetQuery {
+        facet: DriveFacet::Starred,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: cursor.map(str::to_owned),
+    };
+    let fake = Fake::make(vec![
+        page(vec![file("1", "a", json!("1"))], Some("star:1")),
+        page(vec![file("2", "b", json!("2"))], None),
+    ]);
+    let clock = Arc::new(TickClock(std::sync::atomic::AtomicU64::new(1_769_817_600)));
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        fake.clone(),
+        Clock(Arc::new(Mutex::new(Vec::new()))),
+        clock.clone(),
+    );
+    let first = drive
+        .list_facet(&"acct".into(), &starred(None))
+        .await
+        .unwrap();
+    assert_eq!(first.next_cursor.as_deref(), Some("star:1"));
+    clock.advance_secs(600);
+    let second = drive
+        .list_facet(&"acct".into(), &starred(first.next_cursor.as_deref()))
+        .await
+        .unwrap();
+    assert_eq!(second.next_cursor, None);
+
+    let requests = fake.0.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        query_value(&requests[1], "page_token").as_deref(),
+        Some("star:1")
+    );
+    for request in requests.iter() {
+        let filters = sent_filters(request);
+        assert!(filters.get("created_time").is_none());
+        assert_eq!(filters["system_tag"]["in"], json!("STAR"));
+    }
 }

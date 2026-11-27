@@ -94,7 +94,7 @@ export function ArchivePreviewPage({
   };
 
   return (
-    <div className="mp-archive-page">
+    <div className="mp-archive-page mp-page">
       <div className="mp-content-header">
         <div className="mp-content-title-row">
           <div className="mp-content-title-group">

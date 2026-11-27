@@ -10,13 +10,15 @@ export interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="mp-empty-state">
-      <div className="mp-empty-icon mp-glass">
-        <Icon name={icon} size={28} />
+    <div className="mp-empty-region">
+      <div className="mp-empty-state">
+        <div className="mp-empty-icon mp-glass">
+          <Icon name={icon} size={28} />
+        </div>
+        <h2 className="mp-empty-title">{title}</h2>
+        <p className="mp-empty-desc">{description}</p>
+        {action ? <div>{action}</div> : null}
       </div>
-      <h2 className="mp-empty-title">{title}</h2>
-      <p className="mp-empty-desc">{description}</p>
-      {action ? <div>{action}</div> : null}
     </div>
   );
 }

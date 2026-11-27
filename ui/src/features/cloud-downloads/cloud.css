@@ -223,8 +223,6 @@
 
 /* Keep the page gap rhythm inside the canvas (chips → list spacing matches the pre-canvas flex gap). */
 .mp-cloud-page .mp-page-canvas {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
 }
 

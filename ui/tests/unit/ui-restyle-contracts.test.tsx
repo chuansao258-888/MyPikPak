@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { AppShell, Dialog, Select, Sidebar, Toast } from "../../src/components";
+import { AppShell, Dialog, EmptyState, Select, Sidebar, Toast } from "../../src/components";
 import { FilterChips } from "../../src/components/FilterChips";
 import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, createSpringEasing } from "../../src/components/motion";
 import { DriveMenu } from "../../src/features/files/DriveMenu";
@@ -77,6 +77,39 @@ it("UI-R51 DriveMenu exits before unmounting and Select exposes expanded chevron
   expect(trigger).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute("aria-expanded", "true");
+});
+
+it("UI-R56-12 routes every page state through the shared centering container", () => {
+  const source = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
+  const { container } = render(<EmptyState icon="folder" title="此文件夹为空" description="空目录" />);
+  const region = container.querySelector(".mp-empty-region");
+  expect(region?.firstElementChild?.classList.contains("mp-empty-state")).toBe(true);
+  expect(container.querySelectorAll(".mp-empty-region")).toHaveLength(1);
+
+  const content = source("src/components/styles/components/content.css");
+  expect(content).toMatch(/\.mp-page\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*display:\s*flex;/);
+  expect(content).toMatch(/\.mp-page-canvas\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*display:\s*flex;/);
+  expect(content).toMatch(/\.mp-empty-region\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*display:\s*flex;/);
+  expect(content).toMatch(/\.mp-empty-region > \.mp-empty-state\s*\{[^}]*translateY\(var\(--empty-optical-offset\)\)/);
+  // The old fixed-height overlay is gone: the state centres in the real remaining height.
+  expect(content).not.toContain(":has(> .mp-empty-state)");
+  expect(content).not.toContain("min-height: 480px");
+  expect(source("src/components/styles/tokens.css")).toContain("--empty-optical-offset: -4%");
+  expect(source("src/components/styles/features/history.css")).not.toContain(".mp-history-empty");
+  expect(source("src/components/styles/features/transfers.css")).not.toContain(".mp-page-canvas { margin-top");
+
+  for (const page of [
+    "src/features/files/FilesPage.tsx", // the files column owns exactly one .mp-page (its keep-alive wrapper in WorkspacePages)
+    "src/features/trash/TrashPage.tsx",
+    "src/features/history/HistoryPage.tsx",
+    "src/features/shares/SharesPage.tsx",
+    "src/features/transfers/TransfersPage.tsx",
+    "src/features/cloud-downloads/CloudTasksPage.tsx",
+    "src/features/search/components/SearchResultsPage.tsx",
+    "src/features/archive/ArchivePreviewPage.tsx",
+  ]) {
+    expect(source(page), page).toContain("mp-page");
+  }
 });
 
 it("STI-05 keeps restyle rules with their CSS owners", () => {

@@ -169,7 +169,7 @@ export function CloudTasksPage({
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
   return (
-    <div className="mp-cloud-page">
+    <div className="mp-cloud-page mp-page">
       <PageHeader
         title={labels.tasksTitle}
         meta={labels.tasksSubtitle}

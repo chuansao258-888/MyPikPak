@@ -65,6 +65,34 @@
   min-height: 100%;
 }
 
+/* Page roots carry the column down to the bottom of the visible scroll area so
+   a page-level state can centre itself in the height that remains (UI-R56-12).
+   The files page deliberately keeps a single grown box (the keep-alive
+   wrapper): a second grown shrinkable flex box down the column makes the
+   scroller oscillate under pointer hit checks while a list is at its end.
+   Its state container therefore fills the viewport itself (--state-page-chrome
+   = toolbar + scroll padding + header + chip row, see r56-empty-centering and
+   the R56-12 contract test). */
+.mp-page {
+  --state-page-chrome: 0px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-files-keepalive {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-files-keepalive .mp-empty-region {
+  /* toolbar + scroll padding (varies with the shell breakpoints) + header + chip row */
+  --state-page-fill: calc(100vh - var(--topbar-height) - var(--content-top) - 115px);
+}
+
 /* Content Header (Figma 306 / 229 / 400:3513 + DESIGN-PREF-36) */
 .mp-content-header {
   display: flex;
@@ -332,7 +360,7 @@
 /* Empty & Load More */
 .mp-empty-state {
   flex: 1 1 auto;
-  min-height: 360px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -342,26 +370,31 @@
   padding: 28px 20px;
 }
 
-/* Page-level empty/error states center in the content canvas below the page header,
-   independent of how many filter-chip rows sit in flow at the top of that canvas.
-   The min-height guard keeps the centered block clear of the chip rows at short heights. */
-.mp-page-canvas {
-  position: relative;
-}
-
-.mp-page-canvas:has(> .mp-empty-state) {
-  min-height: 480px;
-}
-
-.mp-page-canvas > .mp-empty-state {
-  position: absolute;
-  inset: 0;
-  min-height: 0;
+/* UI-R56-12: the shared centering container. It takes the whole content area
+   that is left under the page header and the chip rows and centres the state in
+   it, raised by the optical offset so it does not read as sitting too low.
+   */
+.mp-empty-region {
+  flex: 1 1 auto;
+  min-height: var(--state-page-fill, 0px);
+  display: flex;
   pointer-events: none;
 }
 
-.mp-page-canvas > .mp-empty-state > * {
+.mp-empty-region > .mp-empty-state {
+  transform: translateY(var(--empty-optical-offset));
+}
+
+.mp-empty-region > .mp-empty-state > * {
   pointer-events: auto;
+}
+
+.mp-page-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .mp-empty-icon {

@@ -170,17 +170,11 @@ export function HistoryPage({
       ) : null}
 
       {loadStatus === "ready" && entries.length === 0 ? (
-        <div className="mp-history-empty">
-          <EmptyState
-            icon="clock"
-            title={
-              filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle
-            }
-            description={
-              filter === "all" ? zhCN.history.emptyDesc : zhCN.history.filteredEmptyDesc
-            }
-          />
-        </div>
+        <EmptyState
+          icon="clock"
+          title={filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle}
+          description={filter === "all" ? zhCN.history.emptyDesc : zhCN.history.filteredEmptyDesc}
+        />
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (

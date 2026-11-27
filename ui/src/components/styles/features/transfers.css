@@ -18,7 +18,6 @@
 .mp-transfer-scope { width: auto; }
 .mp-transfer-scope .mp-view-toggle-btn { width: auto; padding: 0 10px; font-size: var(--font-size-control); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
-.mp-transfers-page .mp-page-canvas { margin-top: 0; }
 .mp-transfers-page .mp-transfers-actions .mp-btn--secondary:not(:disabled) { color: var(--color-ink-primary); }
 .mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
 .mp-task-list { overflow: hidden; border-radius: 14px; }
