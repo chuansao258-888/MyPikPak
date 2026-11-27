@@ -104,13 +104,9 @@ async fn image_total_must_match_declared_size() {
         ("size absent", Value::Null, ENTRY_SIZE / 2, Ok(())),
         ("size empty", json!(""), ENTRY_SIZE / 2, Ok(())),
         ("size as number", json!(ENTRY_SIZE), ENTRY_SIZE, Ok(())),
-        // PV-01: an unparsable number is an invalid response, never a guess.
-        (
-            "size unparsable",
-            json!("not-a-number"),
-            ENTRY_SIZE,
-            Err(DomainError::DriveInvalidResponse),
-        ),
+        // R59-B/R60-M1: `size` is parsed leniently (`wire/flex.rs u64_lenient`),
+        // so an unparsable size counts as absent and the answer's own total governs.
+        ("size unparsable", json!("not-a-number"), ENTRY_SIZE, Ok(())),
     ];
     for (label, size, answer_total, expected) in rows {
         let body = image_body("f-1", |body| body["size"] = size.clone());

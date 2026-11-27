@@ -71,9 +71,10 @@ async fn image_declared_size_over_limit_downloads_nothing() {
     assert_eq!(content.pulled(), 0);
 
     // Boundary: exactly the budget is accepted (PV-37 says `> limit`).
+    // R60-M2: drop declared `size` so this PV-37 boundary proof stays on the single path.
     let (media, _api, content) = one(
         image_body("f-1", |body| {
-            body["size"] = json!(IMAGE_BUDGET.to_string());
+            media_common::drop(body, "size");
         }),
         served_at(IMAGE_BUDGET, &payload),
     );
@@ -93,9 +94,10 @@ async fn image_body_over_limit_stops_pulling() {
         &payload,
         IMAGE_BUDGET + 4096 - payload.len() as u64,
     );
+    // R60-M2: drop declared `size` so this PV-37 overrun proof stays on the single path.
     let (media, api, content) = one(
         image_body("f-1", |body| {
-            body["size"] = json!(IMAGE_BUDGET.to_string());
+            media_common::drop(body, "size");
         }),
         script,
     );

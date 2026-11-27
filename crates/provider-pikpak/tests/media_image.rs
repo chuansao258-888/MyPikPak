@@ -9,7 +9,14 @@ use media_common::{
     ENTRY_SIZE, IMAGE_BUDGET, MediaFake, MediaScript, harness, image_body, png_body, read_image,
     served_full,
 };
-use mypikpak_domain::error::DomainError;
+use std::sync::{Arc, Mutex};
+
+use mypikpak_core::playback::ports::MediaContent;
+use mypikpak_domain::{error::DomainError, playback::EntryId};
+use mypikpak_provider_pikpak::PikPakMediaContent;
+use mypikpak_provider_pikpak::transport::{
+    ContentBody, ContentBodyFuture, ContentFuture, ContentResponse, ContentTransport, SecretText,
+};
 use serde_json::{Value, json};
 use tcommon::{ContentCall, MEDIA_URL, OCTET_URL, WEB_URL};
 
@@ -251,83 +258,95 @@ async fn image_sniffs_svg_avif_and_ico_originals() {
     );
 }
 
-#[tokio::test]
-async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_unsupported() {
-    use std::sync::{Arc, Mutex};
+struct SliceBody(Option<Vec<u8>>);
+impl ContentBody for SliceBody {
+    fn next<'a>(&'a mut self, _max_len: usize) -> ContentBodyFuture<'a> {
+        Box::pin(async move { Ok(self.0.take().map(Into::into)) })
+    }
+}
 
-    use mypikpak_core::playback::ports::MediaContent;
-    use mypikpak_domain::playback::EntryId;
-    use mypikpak_provider_pikpak::PikPakMediaContent;
-    use mypikpak_provider_pikpak::transport::{
-        ContentBody, ContentBodyFuture, ContentFuture, ContentResponse, ContentTransport,
-        SecretText,
-    };
+struct RangedFake {
+    data: Vec<u8>,
+    ignore_range: bool,
+    override_total: Option<(u64, u64)>,
+    calls: Mutex<Vec<(u64, u64)>>,
+}
 
-    struct SliceBody(Option<Vec<u8>>);
-    impl ContentBody for SliceBody {
-        fn next<'a>(&'a mut self, _max_len: usize) -> ContentBodyFuture<'a> {
-            Box::pin(async move { Ok(self.0.take().map(Into::into)) })
+impl RangedFake {
+    fn new(data: Vec<u8>) -> Self {
+        Self {
+            data,
+            ignore_range: false,
+            override_total: None,
+            calls: Mutex::new(Vec::new()),
         }
     }
 
-    struct RangedFake {
-        data: Vec<u8>,
-        ignore_range: bool,
-        calls: Mutex<Vec<(u64, u64)>>,
+    fn with_ignore_range(mut self) -> Self {
+        self.ignore_range = true;
+        self
     }
 
-    impl ContentTransport for RangedFake {
-        fn get_range<'a>(
-            &'a self,
-            _url: &'a SecretText,
-            offset: u64,
-            max_len: u64,
-        ) -> ContentFuture<'a> {
-            Box::pin(async move {
-                self.calls.lock().unwrap().push((offset, max_len));
-                if self.ignore_range {
-                    return Ok(ContentResponse {
-                        status: 200,
-                        content_range: None,
-                        content_length: Some(self.data.len() as u64),
-                        body: Box::new(SliceBody(Some(self.data.clone()))),
-                    });
-                }
-                let start = offset as usize;
-                let end = (offset + max_len).min(self.data.len() as u64) as usize;
-                let slice = self.data[start..end].to_vec();
-                let len = slice.len() as u64;
-                Ok(ContentResponse {
-                    status: 206,
-                    content_range: Some(format!(
-                        "bytes {}-{}/{}",
-                        offset,
-                        offset + len - 1,
-                        self.data.len()
-                    )),
-                    content_length: Some(len),
-                    body: Box::new(SliceBody(Some(slice))),
-                })
+    fn with_override_total(mut self, slice_offset: u64, total: u64) -> Self {
+        self.override_total = Some((slice_offset, total));
+        self
+    }
+}
+
+impl ContentTransport for RangedFake {
+    fn get_range<'a>(
+        &'a self,
+        _url: &'a SecretText,
+        offset: u64,
+        max_len: u64,
+    ) -> ContentFuture<'a> {
+        Box::pin(async move {
+            self.calls.lock().unwrap().push((offset, max_len));
+            if self.ignore_range {
+                return Ok(ContentResponse {
+                    status: 200,
+                    content_range: None,
+                    content_length: Some(self.data.len() as u64),
+                    body: Box::new(SliceBody(Some(self.data.clone()))),
+                });
+            }
+            let start = offset as usize;
+            let end = (offset + max_len).min(self.data.len() as u64) as usize;
+            let slice = self.data[start..end].to_vec();
+            let len = slice.len() as u64;
+            let total = match self.override_total {
+                Some((target_offset, total)) if target_offset == offset => total,
+                _ => self.data.len() as u64,
+            };
+            Ok(ContentResponse {
+                status: 206,
+                content_range: Some(format!("bytes {}-{}/{}", offset, offset + len - 1, total)),
+                content_length: Some(len),
+                body: Box::new(SliceBody(Some(slice))),
             })
-        }
+        })
     }
+}
 
-    const TEN_MIB: usize = 10 * 1024 * 1024;
-    let mut payload = vec![0u8; TEN_MIB];
+fn png_payload(size: usize) -> Vec<u8> {
+    let mut payload = vec![0u8; size];
     payload[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
     for (idx, byte) in payload[8..].iter_mut().enumerate() {
         *byte = ((idx * 31 + 7) & 0xFF) as u8;
     }
+    payload
+}
+
+#[tokio::test]
+async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_unsupported() {
+    const TEN_MIB: usize = 10 * 1024 * 1024;
+    let payload = png_payload(TEN_MIB);
 
     let body = image_body("f-10m", |b| {
         b["size"] = json!(TEN_MIB.to_string());
     });
     let api = common::Fake::ok(vec![resp(200, body.clone())]);
-    let content = Arc::new(RangedFake {
-        data: payload.clone(),
-        ignore_range: false,
-        calls: Mutex::new(Vec::new()),
-    });
+    let content = Arc::new(RangedFake::new(payload.clone()));
     let media = PikPakMediaContent::new(api, content.clone());
     let got = media
         .image("acct", &EntryId("f-10m".into()))
@@ -350,11 +369,7 @@ async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_u
 
     // Fallback to one single request when the server ignores Range (200 without Content-Range).
     let api_fb = common::Fake::ok(vec![resp(200, body)]);
-    let content_fb = Arc::new(RangedFake {
-        data: payload.clone(),
-        ignore_range: true,
-        calls: Mutex::new(Vec::new()),
-    });
+    let content_fb = Arc::new(RangedFake::new(payload.clone()).with_ignore_range());
     let media_fb = PikPakMediaContent::new(api_fb, content_fb.clone());
     let got_fb = media_fb
         .image("acct", &EntryId("f-10m".into()))
@@ -370,4 +385,65 @@ async fn large_image_downloads_in_four_ranged_slices_and_falls_back_when_range_u
     );
     assert_eq!(fb_calls[0], (0, slice_len));
     assert_eq!(fb_calls.last().copied(), Some((0, IMAGE_BUDGET)));
+}
+
+#[tokio::test]
+async fn parallel_image_declared_size_over_budget_downloads_nothing() {
+    let body = image_body("f-over", |b| {
+        b["size"] = json!((IMAGE_BUDGET + 1).to_string());
+    });
+    let api = common::Fake::ok(vec![resp(200, body)]);
+    let content = Arc::new(RangedFake::new(Vec::new()));
+    let media = PikPakMediaContent::new(api, content.clone());
+    assert_eq!(
+        media
+            .image("acct", &EntryId("f-over".into()))
+            .await
+            .unwrap_err(),
+        DomainError::SourceUnreadable
+    );
+    assert!(
+        content.calls.lock().unwrap().is_empty(),
+        "R60-M2: declared size > IMAGE_BUDGET refuses before any content call"
+    );
+}
+
+#[tokio::test]
+async fn parallel_image_short_body_is_source_mismatch() {
+    const TEN_MIB: usize = 10 * 1024 * 1024;
+    let payload = png_payload(TEN_MIB - 1);
+    let body = image_body("f-short", |b| {
+        b["size"] = json!(TEN_MIB.to_string());
+    });
+    let api = common::Fake::ok(vec![resp(200, body)]);
+    let content = Arc::new(RangedFake::new(payload));
+    let media = PikPakMediaContent::new(api, content);
+    assert_eq!(
+        media
+            .image("acct", &EntryId("f-short".into()))
+            .await
+            .unwrap_err(),
+        DomainError::TransferSourceMismatch
+    );
+}
+
+#[tokio::test]
+async fn parallel_image_slice_total_mismatch_is_source_mismatch() {
+    const TEN_MIB: usize = 10 * 1024 * 1024;
+    let payload = png_payload(TEN_MIB);
+    let body = image_body("f-total", |b| {
+        b["size"] = json!(TEN_MIB.to_string());
+    });
+    let slice_len = (TEN_MIB as u64) / 4;
+    let api = common::Fake::ok(vec![resp(200, body)]);
+    let content =
+        Arc::new(RangedFake::new(payload).with_override_total(slice_len * 2, (TEN_MIB - 1) as u64));
+    let media = PikPakMediaContent::new(api, content);
+    assert_eq!(
+        media
+            .image("acct", &EntryId("f-total".into()))
+            .await
+            .unwrap_err(),
+        DomainError::TransferSourceMismatch
+    );
 }
