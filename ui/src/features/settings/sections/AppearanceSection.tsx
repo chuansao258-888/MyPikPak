@@ -1,9 +1,41 @@
+import { useEffect, useState } from "react";
 import defaultWallpaperImg from "../../../assets/wallpaper";
 import { Slider, WallpaperTile } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback, LiveAppearance } from "../hooks/useSettings";
 import type { PreferenceKey, SettingsValues } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
+
+function useReducedTransparency(): boolean {
+  const [reduced, setReduced] = useState(() => {
+    if (typeof document !== "undefined" && document.documentElement.getAttribute("data-reduced-transparency") === "true") {
+      return true;
+    }
+    return typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-transparency: reduce)").matches
+      : false;
+  });
+
+  useEffect(() => {
+    const mq = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-transparency: reduce)")
+      : null;
+    const check = () => {
+      const attr = document.documentElement.getAttribute("data-reduced-transparency") === "true";
+      setReduced(attr || Boolean(mq?.matches));
+    };
+    check();
+    mq?.addEventListener("change", check);
+    const observer = new MutationObserver(check);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-reduced-transparency"] });
+    return () => {
+      mq?.removeEventListener("change", check);
+      observer.disconnect();
+    };
+  }, []);
+
+  return reduced;
+}
 
 export interface AppearanceSectionProps {
   values: SettingsValues;
@@ -25,6 +57,7 @@ export function AppearanceSection({
   onPickWallpaper,
 }: AppearanceSectionProps) {
   const t = zhCN.settings.appearance;
+  const reducedTransparency = useReducedTransparency();
   const wallpaper = values["appearance.wallpaper"];
   const isCustom = wallpaper.kind === "custom";
   const wallpaperFeedback = feedback["appearance.wallpaper"];
@@ -102,6 +135,30 @@ export function AppearanceSection({
               onCommit={(brightness) => onUpdate("appearance.brightness", brightness)}
             />
             <span className="mp-slider-value">{t.brightnessValue(values["appearance.brightness"])}</span>
+          </div>
+        )}
+      />
+      <SettingRow
+        title={t.transparencyTitle}
+        description={t.transparencyDesc}
+        saving={savingKeys["appearance.transparency"]}
+        feedback={feedback["appearance.transparency"]}
+        persistentNotice={reducedTransparency ? { tone: "info", message: t.transparencyReducedNotice } : undefined}
+        control={(labelId) => (
+          <div className="mp-slider-control">
+            <Slider
+              labelledBy={labelId}
+              min={0}
+              max={100}
+              step={1}
+              disabled={reducedTransparency}
+              value={values["appearance.transparency"]}
+              valueText={t.transparencyValue(values["appearance.transparency"])}
+              busy={Boolean(savingKeys["appearance.transparency"])}
+              onChange={(transparency) => onPreview({ transparency })}
+              onCommit={(transparency) => onUpdate("appearance.transparency", transparency)}
+            />
+            <span className="mp-slider-value">{t.transparencyValue(values["appearance.transparency"])}</span>
           </div>
         )}
       />

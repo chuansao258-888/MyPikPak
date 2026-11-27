@@ -60,6 +60,7 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::AppearanceWallpaper
         | PreferenceKey::AppearanceBlur
         | PreferenceKey::AppearanceBrightness
+        | PreferenceKey::AppearanceTransparency
         | PreferenceKey::TransferMaxConcurrent
         | PreferenceKey::TransferGlobalRateLimitKib
         | PreferenceKey::DownloadDefaultDirectory
@@ -83,6 +84,7 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         )),
         PreferenceKey::AppearanceBlur => Some(StoredPreferenceValue::Int(0)),
         PreferenceKey::AppearanceBrightness => Some(StoredPreferenceValue::Int(100)),
+        PreferenceKey::AppearanceTransparency => Some(StoredPreferenceValue::Int(50)),
         PreferenceKey::TransferMaxConcurrent => {
             Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_TRANSFERS))
         }
@@ -113,6 +115,11 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
         (PreferenceKey::AppearanceBlur, PreferenceValue::Int(v)) if (0..=24).contains(v) => Ok(()),
         (PreferenceKey::AppearanceBrightness, PreferenceValue::Int(v))
             if (60..=120).contains(v) && (v - 60) % 5 == 0 =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceTransparency, PreferenceValue::Int(v))
+            if (0..=100).contains(v) =>
         {
             Ok(())
         }
@@ -178,6 +185,11 @@ pub fn validate_stored(
         }
         (PreferenceKey::AppearanceBrightness, StoredPreferenceValue::Int(v))
             if (60..=120).contains(v) && (v - 60) % 5 == 0 =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceTransparency, StoredPreferenceValue::Int(v))
+            if (0..=100).contains(v) =>
         {
             Ok(())
         }

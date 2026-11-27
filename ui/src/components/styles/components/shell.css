@@ -119,7 +119,7 @@ a:focus-visible,
   gap: 8px;
   height: 40px;
   padding: 0 18px;
-  border-radius: 20px;
+  border-radius: var(--radius-control);
   font-size: 15px;
   font-weight: 500;
   line-height: 24px;
@@ -136,7 +136,7 @@ a:focus-visible,
 .mp-btn--sm {
   height: 32px;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   font-size: 13px;
   line-height: 20px;
 }
@@ -144,7 +144,7 @@ a:focus-visible,
 .mp-btn--md {
   height: 36px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   font-size: 14px;
   line-height: 20px;
 }
@@ -207,7 +207,7 @@ a:focus-visible,
   width: 100%;
   height: 40px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--surface-hair-color);
   background: rgba(255, 255, 255, 0.82);
   color: var(--color-ink-primary);
@@ -358,8 +358,8 @@ a:focus-visible,
   --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
 
   /* Cards: soft drop, no gradient stroke */
-  --surface-card-hover-bg: rgba(255, 255, 255, 0.92);
-  --surface-card-selected-bg: #eaf4fb;
+  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
+  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))));
   --surface-card-stroke: none;
   --surface-card-border-color: transparent;
   --surface-row-separator: rgba(15, 23, 42, 0.07);
@@ -387,7 +387,7 @@ a:focus-visible,
 /* TD-UI-01: the .mp-btn--primary font-weight restyle merged into the base rule above. The .mp-btn border-radius restyle stays an override (it must follow .mp-btn--sm/--md which re-declare radius at equal specificity); the .mp-btn--secondary restyle stays an override (it must follow .mp-btn--danger-tint above, whose elements it shares at equal specificity); the shared .mp-glass/.mp-glass-panel shadow restatement above stays an override too (it must follow .mp-list-panel which sets its own box-shadow). */
 /* ---------- buttons ---------- */
 .mp-btn {
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   font-weight: 500;
 }
 
@@ -404,7 +404,7 @@ a:focus-visible,
   --tint-folder: #e3f1f6;
   --hue-folder: #1f7fa3;
   --color-ok-icon: #1f8a5b;
-  --surface-content-bg: rgba(255, 255, 255, 0.86);
+  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
   --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
@@ -413,8 +413,8 @@ a:focus-visible,
 :root {
   --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
   --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
-  --glass-alpha: min(0.96, calc(0.42 * var(--glass-opacity-eff)));
-  --glass-el-alpha: min(0.97, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff))));
+  --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
+  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
 }
 /* UI-R45 (§8, §13.2): thin glass ink switch applies to the `glass` tier only.
    glass-el consumers keep their ink; floor-0.5 contrast is asserted via e2e. */
@@ -427,4 +427,29 @@ a:focus-visible,
   --color-ink-muted: var(--color-ink-primary);
   --color-ink-subtle: var(--color-ink-primary);
   --color-ink-location: var(--color-ink-primary);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-glass-bg: #f4f6f9;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    --surface-menu-bg: #ffffff;
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f8fafc;
+    --surface-card-selected-bg: #e8f3fd;
+    --surface-panel-bg: #ffffff;
+    --surface-content-bg: #ffffff;
+    --surface-secondary-btn-bg: #edf0f5;
+    --surface-secondary-btn-hover: #e2e7ef;
+    --surface-secondary-btn-press: #d7dee8;
+    --surface-notice-base-bg: #ffffff;
+  }
+}
+
+:root[data-reduced-transparency="true"] {
+  --surface-elevated-bg: #ffffff;
+  --surface-elevated-filter: none;
 }

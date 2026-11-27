@@ -20,12 +20,26 @@ export interface LiveAppearance {
   wallpaper: WallpaperPreference;
   blur: number;
   brightness: number;
+  transparency: number;
+}
+
+/**
+ * Map `appearance.transparency` (0..100, default 50) to `--glass-alpha-scale`:
+ * 0 -> 1.6x, 50 -> 1.0x, 100 -> 0.35x.
+ */
+export function transparencyToGlassAlphaScale(value: number): number {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 50));
+  if (clamped <= 50) {
+    return Number((1.6 - (clamped / 50) * 0.6).toFixed(4));
+  }
+  return Number((1.0 - ((clamped - 50) / 50) * 0.65).toFixed(4));
 }
 
 export function toPreferenceValue(key: PreferenceKey, raw: SettingsValues[PreferenceKey]): UserPreferenceValue {
   if (
     key === "appearance.blur" ||
     key === "appearance.brightness" ||
+    key === "appearance.transparency" ||
     key === "transfer.max_concurrent" ||
     key === "transfer.global_rate_limit_kib"
   ) {

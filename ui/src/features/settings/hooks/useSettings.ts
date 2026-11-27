@@ -91,6 +91,7 @@ export function useSettings({
       wallpaper: nextValues["appearance.wallpaper"],
       blur: nextValues["appearance.blur"],
       brightness: nextValues["appearance.brightness"],
+      transparency: nextValues["appearance.transparency"],
     });
   }, []);
 
@@ -190,6 +191,7 @@ export function useSettings({
         ...(patch.wallpaper !== undefined ? { "appearance.wallpaper": patch.wallpaper } : {}),
         ...(patch.blur !== undefined ? { "appearance.blur": patch.blur } : {}),
         ...(patch.brightness !== undefined ? { "appearance.brightness": patch.brightness } : {}),
+        ...(patch.transparency !== undefined ? { "appearance.transparency": patch.transparency } : {}),
       };
       valuesRef.current = next;
       setValues(next);

@@ -17,6 +17,7 @@ export type PreferenceKey =
   | "appearance.wallpaper"
   | "appearance.blur"
   | "appearance.brightness"
+  | "appearance.transparency"
   | "transfer.max_concurrent"
   | "transfer.global_rate_limit_kib"
   | "download.default_directory"
@@ -65,6 +66,7 @@ export interface SettingsValues {
   "appearance.wallpaper": WallpaperPreference;
   "appearance.blur": number;
   "appearance.brightness": number;
+  "appearance.transparency": number;
   "transfer.max_concurrent": number;
   "transfer.global_rate_limit_kib": number;
   "download.default_directory": DirectoryPreference;

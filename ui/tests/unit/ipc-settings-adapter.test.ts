@@ -50,6 +50,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
       { key: "appearance.wallpaper", value: { kind: "wallpaper", value: { kind: "custom", token: "wp-1", display_name: "海风", previewUrl: "asset://wp-1" } } },
       { key: "appearance.blur", value: { kind: "int", value: 6 } },
       { key: "appearance.brightness", value: { kind: "int", value: 95 } },
+      { key: "appearance.transparency", value: { kind: "int", value: 75 } },
       { key: "transfer.max_concurrent", value: { kind: "int", value: 3 } },
       { key: "transfer.global_rate_limit_kib", value: { kind: "int", value: 2048 } },
       { key: "download.default_directory", value: { kind: "directory", value: { grantId: "grant-dl", label: "下载" } } },

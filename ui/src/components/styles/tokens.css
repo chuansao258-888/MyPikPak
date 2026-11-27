@@ -47,18 +47,19 @@
   --color-success-tint: rgba(31, 138, 76, 0.11);
 
   /* Liquid Glass surface tokens (HTML prototype + Figma baseline) */
+  --glass-alpha-scale: 1;
   --surface-wall-image-opacity: 1;
-  --surface-glass-bg: rgb(255 255 255 / 7%);
-  --surface-toolbar-bg: rgb(255 255 255 / 4%);
-  --surface-login-bg: rgb(255 255 255 / 37%);
-  --surface-card-bg: rgba(255, 255, 255, 0.86);
-  --surface-card-hover-bg: rgb(255 255 255 / 32%);
-  --surface-card-selected-bg: rgba(234, 244, 251, 0.92);
-  --surface-panel-bg: rgb(255 255 255 / 23%);
-  --surface-secondary-btn-bg: rgba(237, 240, 245, 0.78);
+  --surface-glass-bg: rgb(255 255 255 / clamp(0, calc(0.07 * var(--glass-alpha-scale)), 0.98));
+  --surface-toolbar-bg: rgb(255 255 255 / clamp(0, calc(0.04 * var(--glass-alpha-scale)), 0.98));
+  --surface-login-bg: rgb(255 255 255 / clamp(0, calc(0.37 * var(--glass-alpha-scale)), 0.98));
+  --surface-card-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.32 * var(--glass-alpha-scale)))));
+  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
+  --surface-panel-bg: rgb(255 255 255 / clamp(0, calc(0.23 * var(--glass-alpha-scale)), 0.98));
+  --surface-secondary-btn-bg: rgb(237 240 245 / clamp(0, calc(0.78 * var(--glass-alpha-scale)), 0.98));
   --surface-secondary-btn-hover: rgba(237, 240, 245, 0.94);
   --surface-secondary-btn-press: rgba(226, 231, 238, 0.9);
-  --surface-notice-base-bg: rgba(255, 255, 255, 0.72);
+  --surface-notice-base-bg: rgb(255 255 255 / clamp(0, calc(0.72 * var(--glass-alpha-scale)), 0.98));
   --surface-row-separator: rgba(64, 84, 98, 0.11);
 
   --surface-backdrop-filter: blur(22px) saturate(1.35);
@@ -87,6 +88,13 @@
   --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
   --motion-press-scale: 0.97;
 
+  /* Radii */
+  --radius-shell: 24px;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-inner: 8px;
+  --radius-pill: 999px;
+
   /* Geometry (1440x900 Figma baseline) */
   --shell-pad: 20px;
   --sidebar-width: 248px;
@@ -96,6 +104,12 @@
   /* UI-R56-12: a centred page state is raised by 4% of its own height. */
   --empty-optical-offset: -4%;
   --main-col-center: calc((100% + var(--sidebar-width) + var(--content-gap)) / 2);
+}
+
+@media (max-width: 1120px) {
+  :root {
+    --radius-shell: 20px;
+  }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
