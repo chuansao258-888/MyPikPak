@@ -1,0 +1,5 @@
+/* B13 pending folders are visual confirmation only; actions wait for the real entry. */
+.mp-files-root [data-entry-id^="pending:"] {
+  opacity: 0.58;
+  pointer-events: none;
+}

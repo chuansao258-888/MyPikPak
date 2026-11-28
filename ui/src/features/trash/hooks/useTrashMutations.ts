@@ -7,6 +7,8 @@ import {
   applyTrashEmptyResult,
   beginTrashRetryInitial,
   parseTrashPortError,
+  removeTrashEntries,
+  restoreTrashEntries,
 } from "../state/reducer";
 import type {
   BatchPanelState,
@@ -100,12 +102,16 @@ export function useTrashMutations({
     lastActionRef.current = { kind: "restore", ids: entryIds, targetFolderId, origin: null };
     lastRestoreTargetRef.current = targetFolderId;
     setBatch(null);
+    const originals = state.items.flatMap((item, optimisticIndex) =>
+      entryIds.includes(item.id) ? [{ ...item, optimisticIndex }] : []);
+    updateTrash((prev) => removeTrashEntries(prev, entryIds));
     trashPortRef.current
       .restore({ entryIds, targetFolderId, expectedSessionId: sessionId, requestId: newRequestId() })
       .then(
         (outcome) => {
           if (!mountedRef.current) return;
           if (outcome.status === "original_parent_missing") {
+            updateTrash((prev) => restoreTrashEntries(prev, originals));
             setMissingParent({
               entryIds,
               originalPathLabel: outcome.originalPathLabel,
@@ -115,6 +121,7 @@ export function useTrashMutations({
           const succeeded = outcome.results.filter((item) => item.outcome === "succeeded");
           const failed = outcome.results.filter((item) => item.outcome === "failed");
           const unknown = outcome.results.filter((item) => item.outcome === "unknown");
+          if (failed.length) updateTrash((prev) => restoreTrashEntries(prev, originals.filter((item) => failed.some((result) => result.entryId === item.id))));
           setMissingParent(null);
           onContentRevisionRef.current?.();
           refreshAfterMutation();
@@ -129,10 +136,11 @@ export function useTrashMutations({
           if (!mountedRef.current) return;
           const parsed = resolveWriteError(error);
           if (parsed.code === "session_changed") return;
+          if (parsed.retry !== "reconcile") updateTrash((prev) => restoreTrashEntries(prev, originals));
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, refreshAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
+  }, [sessionId, state.items, updateTrash, refreshAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
 
   const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }, origin: HTMLElement | null = null): Promise<void> => {
     if (!trashPortRef.current.issueConfirmation) {
@@ -192,6 +200,10 @@ export function useTrashMutations({
 
   const runPermanentDelete = useCallback((confirmationToken: string) => {
     if (!trashPortRef.current.deletePermanently) return;
+    const action = lastActionRef.current;
+    const originals = state.items.flatMap((item, optimisticIndex) =>
+      action?.ids.includes(item.id) ? [{ ...item, optimisticIndex }] : []);
+    if (action?.ids.length) updateTrash((prev) => removeTrashEntries(prev, action.ids));
     trashPortRef.current
       .deletePermanently({ confirmationToken, expectedSessionId: sessionId })
       .then(
@@ -214,6 +226,7 @@ export function useTrashMutations({
           if (!mountedRef.current) return;
           const parsed = resolveWriteError(error);
           if (parsed.code === "session_changed") return;
+          if (parsed.retry !== "reconcile") updateTrash((prev) => restoreTrashEntries(prev, originals));
           if (parsed.code === "confirmation_invalidated") {
             showToast(resolveMessage(parsed.messageKey), "alert");
             refreshAfterMutation();
@@ -226,7 +239,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, updateTrash, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
+  }, [sessionId, state.items, updateTrash, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
 
   const runEmpty = useCallback((confirmationToken: string) => {
     if (!trashPortRef.current.empty) return;

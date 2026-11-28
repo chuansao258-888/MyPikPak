@@ -208,6 +208,7 @@ export interface FilesState {
   query: DriveQueryOptions;
   collectionEpoch: number;
   items: DriveEntry[];
+  pendingOverlay: import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>;
   selectedIds: string[];
   requestEpoch: number;
   inFlight: RequestScope | null;

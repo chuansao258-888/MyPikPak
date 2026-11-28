@@ -50,6 +50,7 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
     sessionId: s.sessionId,
     parentId: SEARCH_SCOPE_PARENT,
     items: s.items,
+    pendingOverlay: s.pendingOverlay,
     selectedIds: s.selectedIds,
   });
   const mirrorRef = useRef<FilesState>(toMirror(o.state));
@@ -85,6 +86,7 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
               : { ...hit, name: merged.name, starred: merged.starred };
           }),
         selectedIds: next.selectedIds,
+        pendingOverlay: next.pendingOverlay as typeof prev.pendingOverlay,
       };
     });
   };

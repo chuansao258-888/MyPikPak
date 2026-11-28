@@ -1,4 +1,5 @@
 import type { DrivePortError } from "../../files";
+import type { PendingOverlay } from "../../../domain/pendingOverlay";
 
 /** Locally mirrored resolve outcome (feature isolation rule 3). */
 export type ShareResolveOutcome =
@@ -95,6 +96,8 @@ export interface SearchPageState {
   epoch: number;
   request: SearchRequest | null;
   items: SearchHit[];
+  /** B13 operations share the Files overlay so re-queries cannot resurrect a pending hit. */
+  pendingOverlay: PendingOverlay<SearchHit>;
   selectedIds: string[];
   seenCursors: string[];
   nextCursor: string | null;

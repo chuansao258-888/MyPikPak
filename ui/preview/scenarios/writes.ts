@@ -33,6 +33,7 @@ export function attachSyntheticWrites(
   rows: DriveRow[],
   accountFor: (session: string) => string,
   changeScopeOnce: boolean,
+  options: { delayMs?: number; fail?: "trash" | "rename" | "star" } = {},
 ): TrashPort {
   let sequence = 0;
   const trash = trashFixtures.map((row) => ({ ...row }));
@@ -52,6 +53,10 @@ export function attachSyntheticWrites(
       row.account === account && row.parent === parent && row.entry.name === name && row.entry.id !== exclude));
   const failed = (id: string, code: string): BatchItemResult => ({ entryId: id, name: id, outcome: "failed", code });
   const invalidated = { code: "confirmation_invalidated", messageKey: "trash.confirmation_invalidated", retry: "none" };
+  const beforeWrite = async (kind: "trash" | "rename" | "star" | "create" | "restore" | "delete") => {
+    if (options.delayMs && options.delayMs > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, options.delayMs));
+    if (options.fail === kind) throw { code: "write_failed", messageKey: "drive.not_found", retry: "manual" };
+  };
 
   function subtree(account: string, root: string): DriveRow[] {
     return rows.filter((row) => row.account === account && row.parent === root)
@@ -88,6 +93,7 @@ export function attachSyntheticWrites(
   };
 
   drive.createFolder = async (input) => {
+    await beforeWrite("create");
     const account = accountFor(input.expectedSessionId);
     const entry: DriveEntry = {
       id: `preview-new-${++sequence}`, name: input.name, kind: "folder", category: "folder",
@@ -99,6 +105,7 @@ export function attachSyntheticWrites(
     return { status: "created", entry };
   };
   drive.renameEntry = async (input) => {
+    await beforeWrite("rename");
     const account = accountFor(input.expectedSessionId);
     const row = lookup(account, input.entryId);
     if (!row) throw { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
@@ -109,6 +116,7 @@ export function attachSyntheticWrites(
     return { status: "renamed", entry };
   };
   drive.setStarred = async (input) => {
+    await beforeWrite("star");
     const account = accountFor(input.expectedSessionId);
     return input.entryIds.map((id) => {
       const row = lookup(account, id);
@@ -140,6 +148,7 @@ export function attachSyntheticWrites(
       return { items: entries.slice(start, start + 4), nextCursor: start + 4 < entries.length ? String(start + 4) : null, discoveredTotalCount: all.length, scopeEpoch: epoch(account) };
     },
     async moveToTrash(input) {
+      await beforeWrite("trash");
       const account = accountFor(input.expectedSessionId);
       const results = input.entryIds.map((id) => {
         const row = lookup(account, id);
@@ -158,6 +167,7 @@ export function attachSyntheticWrites(
       return results;
     },
     async restore(input) {
+      await beforeWrite("restore");
       const account = accountFor(input.expectedSessionId);
       const entries = trashRows(account).filter(({ entry }) => input.entryIds.includes(entry.id));
       const missing = entries.filter(({ entry }) => input.targetFolderId == null && entry.originalParentId && !lookup(account, entry.originalParentId));
@@ -192,6 +202,7 @@ export function attachSyntheticWrites(
       return { confirmationToken, scope };
     },
     async deletePermanently(input) {
+      await beforeWrite("delete");
       const account = accountFor(input.expectedSessionId);
       const ticket = tickets.get(input.confirmationToken);
       tickets.delete(input.confirmationToken);

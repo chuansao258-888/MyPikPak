@@ -47,6 +47,7 @@ export function FilesBody({
   onVisibleEntriesChange,
   suppressArrivalFade = false,
 }: FilesBodyProps) {
+  const isPendingFolder = (entry: CollectionEntry) => entry.id.startsWith("pending:");
   const loading = state.loadStatus === "loading";
   // R59-F C6: the notice is mounted only after FAST_PAINT_MS without data;
   // before that the region stays blank (the local answer usually wins).
@@ -138,10 +139,10 @@ export function FilesBody({
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}
         labels={listLabels}
-        onSelect={onSelectEntry}
-        onOpen={onOpenEntry}
+        onSelect={(entryId, additive) => { if (!entryId.startsWith("pending:")) onSelectEntry(entryId, additive); }}
+        onOpen={(entry) => { if (!isPendingFolder(entry)) onOpenEntry(entry); }}
         onTailFocus={onLoadMore}
-        onContext={onContext}
+        onContext={(entry, anchor, x, y) => { if (!isPendingFolder(entry)) onContext(entry, anchor, x, y); }}
         onBlankContext={onBlankContext}
         thumbnailUrls={thumbnailUrls}
         onVisibleEntriesChange={onVisibleEntriesChange}

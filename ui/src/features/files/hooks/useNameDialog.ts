@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { newRequestId } from "../../../domain/id";
 import { zhCN } from "../../../locales/zh-CN";
 import type { BatchKind } from "../dialogs/BatchDialogs";
-import { beginDirectoryNavigation, parseDrivePortError, patchFilesEntry } from "../state/reducer";
+import { beginDirectoryNavigation, beginOptimisticFilesOperation, parseDrivePortError, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, FilesState } from "../state/types";
 
 interface UseNameDialogOptions {
@@ -56,6 +56,19 @@ export function useNameDialog({
     const { mode, entryId } = nameDialog;
     const parentId = stateRef.current.parentId;
     const input = { expectedSessionId: sessionId, requestId: newRequestId() };
+    const original = entryId ? stateRef.current.items.find((item) => item.id === entryId) : undefined;
+    const pendingId = `${input.requestId}:${entryId ?? "new"}`;
+    if (mode === "rename" && original) {
+      updateFiles((prev) => beginOptimisticFilesOperation(prev, pendingId, { id: pendingId, kind: "patch", entry: original, patch: { name } }));
+      announce(zhCN.files.renamedToast);
+    }
+    if (mode === "create") {
+      const pendingEntry: DriveEntry = {
+        id: `pending:${input.requestId}`, name, kind: "folder", category: "folder",
+        sizeBytes: null, modifiedAt: null, starred: false,
+      };
+      updateFiles((prev) => beginOptimisticFilesOperation(prev, pendingId, { id: pendingId, kind: "add", entry: pendingEntry }));
+    }
     nameInFlight.current = true;
     setNameBusy(true);
     try {
@@ -64,21 +77,21 @@ export function useNameDialog({
         : entryId ? await drivePort.renameEntry?.({ ...input, entryId, newName: name }) : undefined;
       if (!outcome || !mountedRef.current) return;
       if (outcome.status === "name_conflict") {
+        updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
         setNameError("该位置已存在同名条目。");
         setNameSuggestion(outcome.suggestedName);
         return;
       }
       setNameDialog(null);
       if (outcome.status === "created") {
-        updateFiles((prev) => prev.parentId !== parentId ? prev : beginDirectoryNavigation(prev, {
-          parentId: outcome.entry.id,
-          breadcrumbs: [...prev.breadcrumbs, { id: outcome.entry.id, name: outcome.entry.name }],
-        }));
+        updateFiles((prev) => prev.parentId !== parentId ? prev : beginDirectoryNavigation(
+          settleOptimisticFilesOperation(prev, [pendingId]),
+          { parentId: outcome.entry.id, breadcrumbs: [...prev.breadcrumbs, { id: outcome.entry.id, name: outcome.entry.name }] },
+        ));
         // §9 T0: the new folder appears in place; announce politely instead of a toast.
         announce(zhCN.files.folderCreatedToast);
       } else {
-        updateFiles((prev) => patchFilesEntry(prev, outcome.entry.id, { name: outcome.entry.name }));
-        announce(zhCN.files.renamedToast);
+        updateFiles((prev) => settleOptimisticFilesOperation(prev, [pendingId]));
       }
     } catch (error) {
       const parsed = parseDrivePortError(error);
@@ -87,6 +100,7 @@ export function useNameDialog({
         finishBatch("name", [{ entryId: entryId ?? name, name, outcome: "unknown", operationId: parsed.operationId }],
           null, parentId, false, parsed.operationId);
       } else {
+        updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
         handleWriteError(error);
       }
     } finally {

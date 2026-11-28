@@ -16,6 +16,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
+import "./files.css";
 import { useFilesNavigation } from "./hooks/useFilesNavigation";
 import { useThumbnails } from "./hooks/useThumbnails";
 import { useBatchOperations, type TrashUndoResult } from "./hooks/useBatchOperations";

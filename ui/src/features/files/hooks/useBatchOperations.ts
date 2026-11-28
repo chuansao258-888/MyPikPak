@@ -3,8 +3,9 @@ import type { BatchConfirmItem } from "../../../components";
 import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { BatchKind, BatchPanelState, ConfirmState, PickerState } from "../dialogs/BatchDialogs";
-import { beginRetryInitial, parseDrivePortError } from "../state/reducer";
+import { beginOptimisticFilesOperation, beginRetryInitial, parseDrivePortError, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import { applyBatchStateChange } from "../state/selectors";
+import { markPendingUnknown } from "../../../domain/pendingOverlay";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 export type TrashUndoResult = { status: "restored"; count: number } | { status: "failed" | "stale" };
@@ -52,11 +53,6 @@ export function useBatchOperations({
         if (kind === "move" || kind === "copy") {
           showToast(kind === "move" ? zhCN.files.movedToast(succeededCount) : zhCN.files.copiedToast(succeededCount),
             "check", { label: zhCN.files.viewAction, onClick: () => navigateToFolder(targetFolderId) });
-        } else if (kind === "trash") {
-          onTrashSucceeded?.(succeededIds, { toast: true });
-        } else if (kind === "star") {
-          // §9 T0: the ★ appears in place; screen readers get a polite announcement, no toast.
-          announce(zhCN.files.starredAnnouncement(starred, succeededCount));
         }
       } else {
         if (kind === "trash" && succeededIds.length > 0) onTrashSucceeded?.(succeededIds, { toast: false });
@@ -79,16 +75,43 @@ export function useBatchOperations({
     (kind: BatchKind, entryIds: string[], targetFolderId: string | null, starred: boolean, previous?: BatchPanelState) => {
       const currentParentId = stateRef.current.parentId;
       const input = { entryIds, expectedSessionId: sessionId, requestId: newRequestId() };
-      const items = new Map(stateRef.current.items.map((item) => [item.id, item.name]));
+      const entries = new Map(stateRef.current.items.map((item) => [item.id, item]));
+      const indexes = new Map(stateRef.current.items.map((item, index) => [item.id, index]));
+      const operationIds = new Map(entryIds.map((entryId) => [entryId, `${input.requestId}:${entryId}`]));
+      updateFiles((prev) => entryIds.reduce((next, entryId) => {
+        const entry = entries.get(entryId);
+        if (!entry) return next;
+        const id = operationIds.get(entryId)!;
+        const snapshotIndex = indexes.get(entryId);
+        if (kind === "star" && next.facet === "starred" && !starred) return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
+        if (kind === "star") return beginOptimisticFilesOperation(next, id, { id, kind: "patch", entry, patch: { starred }, snapshotIndex });
+        if (kind === "move" && targetFolderId === currentParentId) return next;
+        if (kind === "copy") return next;
+        return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
+      }, prev));
+      if (kind === "trash") onTrashSucceeded?.(entryIds, { toast: true });
+      if (kind === "star") announce(zhCN.files.starredAnnouncement(starred, entryIds.length));
       const settle = (results: BatchItemResult[]) => {
+        const succeeded = results.filter((item) => item.outcome === "succeeded").map((item) => operationIds.get(item.entryId)!).filter(Boolean);
+        const failed = results.filter((item) => item.outcome === "failed").map((item) => operationIds.get(item.entryId)!).filter(Boolean);
+        updateFiles((prev) => {
+          const settled = rollbackOptimisticFilesOperation(settleOptimisticFilesOperation(prev, succeeded), failed);
+          const unknown = results.filter((item) => item.outcome === "unknown")
+            .map((item) => operationIds.get(item.entryId)!).filter(Boolean);
+          return unknown.length ? { ...settled, pendingOverlay: markPendingUnknown(settled.pendingOverlay, unknown) } : settled;
+        });
         const retained = previous?.results.filter((item) => !entryIds.includes(item.entryId)) ?? [];
         finishBatch(kind, [...retained, ...results], targetFolderId, currentParentId, starred, null);
       };
       const fail = (error: unknown) => {
         const parsed = parseDrivePortError(error);
-        if (parsed.retry !== "reconcile" || !parsed.operationId) { handleWriteError(error); return; }
+        if (parsed.retry !== "reconcile" || !parsed.operationId) {
+          updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [...operationIds.values()]));
+          handleWriteError(error);
+          return;
+        }
         settle(entryIds.map((entryId) => ({
-          entryId, name: items.get(entryId) ?? entryId, outcome: "unknown", operationId: parsed.operationId,
+          entryId, name: entries.get(entryId)?.name ?? entryId, outcome: "unknown", operationId: parsed.operationId,
         })));
       };
       if (kind === "move" && drivePort.moveEntries) {
@@ -105,7 +128,7 @@ export function useBatchOperations({
       }
       if (kind === "trash" && moveToTrash) void moveToTrash(input).then(settle, fail);
     },
-    [drivePort, finishBatch, handleWriteError, moveToTrash, sessionId, stateRef],
+    [drivePort, finishBatch, handleWriteError, moveToTrash, sessionId, stateRef, updateFiles],
   );
 
   const retryFailedBatch = useCallback(() => {
