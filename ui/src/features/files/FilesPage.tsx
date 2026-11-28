@@ -27,7 +27,6 @@ import {
   areAllSelected, canOpenMediaEntry, getAvailableFilters, getContextItemCount, getFilesPageTitle,
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
-import { folderDisplayKey } from "./state/displayModeMemory";
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
@@ -125,17 +124,6 @@ export function FilesPage({
     pageRef: page, navigationDirectionRef, updateFiles, navigateRequest, onNavigateConsumed,
     onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia, displayModes,
   });
-  const resolvedDisplay = displayModes?.resolve(folderDisplayKey(state.parentId, state.facet));
-  const handleToggleOrderGlobal = displayModes
-    ? () => displayModes.toggleOrderGlobal({
-      sortField: state.query.sortField,
-      sortDirection: state.query.sortDirection,
-      foldersFirst: state.query.foldersFirst,
-    })
-    : undefined;
-  const handleToggleViewGlobal = displayModes
-    ? () => displayModes.toggleViewGlobal(state.viewMode)
-    : undefined;
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
 
@@ -215,8 +203,6 @@ export function FilesPage({
     >
       {compact && canList ? createPortal(
         <DriveSort compact query={state.query} onChange={listing.changeQuery}
-          orderSettingGlobal={resolvedDisplay?.orderSettingGlobal ?? false}
-          onToggleOrderGlobal={handleToggleOrderGlobal}
           onCreate={drivePort.createFolder ? (origin) => nameDlg.openNameDialog("create", undefined, origin) : undefined}
           onUpload={onUpload} />,
         compact,
@@ -237,16 +223,10 @@ export function FilesPage({
             compact={false}
             query={state.query}
             onChange={listing.changeQuery}
-            orderSettingGlobal={resolvedDisplay?.orderSettingGlobal ?? false}
-            onToggleOrderGlobal={handleToggleOrderGlobal}
           />
         ) : undefined}
         breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
         meta={state.facet ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
-        viewGlobalToggle={handleToggleViewGlobal ? {
-          checked: resolvedDisplay?.viewSettingGlobal ?? false,
-          onToggle: handleToggleViewGlobal,
-        } : undefined}
         selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
         compactBreadcrumbs={isCompactViewport}
         labels={{

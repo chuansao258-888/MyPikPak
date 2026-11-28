@@ -80,11 +80,8 @@ export interface SearchResultsPageProps {
   active: boolean;
   sort?: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean };
   onChangeSort?: (patch: Partial<{ sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean }>) => void;
-  orderSettingGlobal?: boolean;
-  onToggleOrderGlobal?: () => void;
   viewMode?: CollectionViewMode;
   onChannelViewMode?(mode: CollectionViewMode): void;
-  viewGlobalToggle?: { checked: boolean; onToggle: () => void };
   now?: () => Date;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
 }
@@ -114,11 +111,8 @@ export function SearchResultsPage({
   active,
   sort,
   onChangeSort,
-  orderSettingGlobal = false,
-  onToggleOrderGlobal,
   viewMode = "grid",
   onChannelViewMode,
-  viewGlobalToggle,
   now = systemNow,
   onSessionChanged,
 }: SearchResultsPageProps) {
@@ -365,12 +359,9 @@ export function SearchResultsPage({
             compact={false}
             query={{ ...resolvedSort, filterCategory: "all" }}
             onChange={onChangeSort}
-            orderSettingGlobal={orderSettingGlobal}
-            onToggleOrderGlobal={onToggleOrderGlobal}
           />
         ) : undefined}
         viewMode={viewMode}
-        viewGlobalToggle={viewGlobalToggle}
         selectedCount={state.selectedIds.length}
         allSelected={areAllSelected(state.items, state.selectedIds)}
         totalLoadedCount={items.length}

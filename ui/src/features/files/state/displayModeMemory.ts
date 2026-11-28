@@ -31,9 +31,9 @@ export interface DriveDisplayModesController {
   ) => void;
   saveView: (folderKey: string, viewMode: DriveViewType) => void;
   toggleOrderGlobal: (
-    currentSort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
+    currentSort?: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
   ) => void;
-  toggleViewGlobal: (currentView: DriveViewType) => void;
+  toggleViewGlobal: (currentView?: DriveViewType) => void;
   flush?: (folderKey: string) => Promise<void>;
 }
 

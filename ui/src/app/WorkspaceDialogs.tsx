@@ -1,6 +1,6 @@
 import { Button, Dialog, FolderPickerDialog } from "../components";
 import { CloudCreateDialog, type CloudPort } from "../features/cloud-downloads";
-import type { DriveEntry, DrivePort, DrivePortError } from "../features/files";
+import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import { SettingsModal, type SettingsPort } from "../features/settings";
 import { AccountDialog, type AccountPort } from "../features/account";
@@ -44,6 +44,7 @@ export interface WorkspaceDialogsProps {
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
   preferences: ReturnType<typeof usePreferences>;
+  displayModes?: DriveDisplayModesController;
   upload: ReturnType<typeof useUploadFlow>;
   cloud: ReturnType<typeof useCloudFeed>;
   logoutGuard: ReturnType<typeof useLogoutGuard>;
@@ -67,6 +68,7 @@ export function WorkspaceDialogs({
   settingsPort,
   accountPort,
   preferences,
+  displayModes,
   upload,
   cloud,
   logoutGuard,
@@ -209,6 +211,10 @@ export function WorkspaceDialogs({
           open
           port={settingsPort}
           settings={preferences.settings}
+          orderSettingGlobal={displayModes?.resolve(GLOBAL_DISPLAY_KEY).orderSettingGlobal ?? false}
+          viewSettingGlobal={displayModes?.resolve(GLOBAL_DISPLAY_KEY).viewSettingGlobal ?? false}
+          onToggleOrderGlobal={displayModes ? () => displayModes.toggleOrderGlobal() : undefined}
+          onToggleViewGlobal={displayModes ? () => displayModes.toggleViewGlobal() : undefined}
           originElement={preferences.settingsOrigin}
           onClose={() => preferences.setSettingsOpen(false)}
         />

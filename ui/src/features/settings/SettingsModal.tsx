@@ -17,6 +17,10 @@ export interface SettingsModalProps {
   open: boolean;
   port: SettingsPort;
   settings: ReturnType<typeof useSettings>;
+  orderSettingGlobal?: boolean;
+  viewSettingGlobal?: boolean;
+  onToggleOrderGlobal?: () => void;
+  onToggleViewGlobal?: () => void;
   originElement?: HTMLElement | null;
   onClose: () => void;
 }
@@ -25,6 +29,10 @@ export function SettingsModal({
   open,
   port,
   settings,
+  orderSettingGlobal = false,
+  viewSettingGlobal = false,
+  onToggleOrderGlobal,
+  onToggleViewGlobal,
   originElement,
   onClose,
 }: SettingsModalProps) {
@@ -94,6 +102,10 @@ export function SettingsModal({
             values={values}
             savingKeys={settings.savingKeys}
             feedback={settings.feedback}
+            orderSettingGlobal={orderSettingGlobal}
+            viewSettingGlobal={viewSettingGlobal}
+            onToggleOrderGlobal={onToggleOrderGlobal}
+            onToggleViewGlobal={onToggleViewGlobal}
             onUpdate={(k, v) => void settings.updatePreference(k, v)}
           />
         );
