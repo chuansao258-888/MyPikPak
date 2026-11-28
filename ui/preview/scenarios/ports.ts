@@ -6,6 +6,7 @@ import type { CloudPort } from "../../src/features/cloud-downloads";
 import type { ArchivePort } from "../../src/features/archive";
 import { directoryEntries, driveFixtures, entryDetails } from "../fixtures/drive";
 import { createSyntheticTransferPort } from "./transfers";
+import { makeSyntheticSvgUrl } from "./viewer";
 import type { TrashPort } from "../../src/features/trash";
 import { attachSyntheticWrites } from "./writes";
 import { createSyntheticCloud } from "./cloud";
@@ -248,10 +249,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return detail;
     },
     async requestThumbnailHandles(input) {
-      const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      // A gradient per entry (stable hue from the id) so screenshots and the pixel
+      // gate show a realistic thumbnail instead of a stretched 1x1 pixel.
+      const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
       return input.entries.map((item) => ({
         entryId: item.entryId,
-        url: item.entryId === "thumb-fail" ? "invalid://broken" : tinyPng,
+        url: item.entryId === "thumb-fail" ? "invalid://broken" : makeSyntheticSvgUrl("", 320, 200, hueOf(item.entryId)),
       }));
     },
     async cancelThumbnails() {

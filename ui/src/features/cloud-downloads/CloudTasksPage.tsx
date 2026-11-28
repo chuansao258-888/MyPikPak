@@ -304,7 +304,6 @@ export function CloudTasksPage({
           ))}
         </div>
       )}
-      </div>
 
       {status === "ready" && nextCursor !== null ? (
         <div className="mp-cloud-load-more">
@@ -325,6 +324,7 @@ export function CloudTasksPage({
       {status === "ready" ? (
         <p className="mp-cloud-loaded-count">{labels.loadedCount(liveTasks.length)}</p>
       ) : null}
+      </div>
 
       <Dialog open={removeTarget !== null} closeDisabled={busyRemove} labelledBy="cloud-remove-title"
         className="mp-cloud-confirm" originElement={removeOrigin} onClose={() => setRemoveTarget(null)}>
