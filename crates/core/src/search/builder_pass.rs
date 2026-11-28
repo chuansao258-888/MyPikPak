@@ -150,6 +150,7 @@ impl SearchService {
                     indexed,
                 )
                 .map_err(|error| ListAllOutcome::Failed(error_code(&error)))?;
+            self.invalidate_cache_bytes(&build.account);
             batch.clear();
 
             if hit_limit {
@@ -239,6 +240,7 @@ impl SearchService {
                         .store
                         .insert_batch(&build.account, build.generation, &batch)
                         .map_err(|error| error_code(&error))?;
+                    self.invalidate_cache_bytes(&build.account);
                     indexed += batch.len() as u64;
                     batch.clear();
                 }
@@ -275,6 +277,7 @@ impl SearchService {
                 .store
                 .insert_batch(&build.account, build.generation, &batch)
                 .map_err(|error| error_code(&error))?;
+            self.invalidate_cache_bytes(&build.account);
             indexed += batch.len() as u64;
         }
         let coverage = SearchCoverage {

@@ -24,6 +24,16 @@ use super::{
     query::assemble_state,
 };
 
+/// PERF-R5: memoizes the per-account `cache_bytes` estimate in memory so
+/// `settings_get` does not run a full index scan when the index is unchanged.
+/// `version` is bumped after each committed index write and compared before
+/// storing a lazily computed value so a racing recompute never caches stale bytes.
+#[derive(Default)]
+pub(super) struct CacheBytesEntry {
+    pub(super) version: u64,
+    pub(super) value: Option<u64>,
+}
+
 pub(super) struct ServiceState {
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
@@ -34,6 +44,7 @@ pub(super) struct ServiceState {
     pub(super) full_rebuild_attempted: HashSet<String>,
     pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
     pub(super) skipped_entries: HashMap<AccountScope, u64>,
+    pub(super) cache_bytes: HashMap<AccountScope, CacheBytesEntry>,
     pub(super) entry_limit: u64,
     pub(super) drive_change_subscribers: Vec<DriveChangeSubscriber>,
 }
@@ -50,6 +61,7 @@ impl Default for ServiceState {
             full_rebuild_attempted: HashSet::new(),
             l2_entries: HashMap::new(),
             skipped_entries: HashMap::new(),
+            cache_bytes: HashMap::new(),
             entry_limit: INDEX_ENTRY_LIMIT,
             drive_change_subscribers: Vec::new(),
         }
@@ -273,9 +285,37 @@ impl SearchService {
         Ok(snapshot)
     }
 
+    pub(super) fn invalidate_cache_bytes(&self, account: &str) {
+        let mut state = self.state.lock().unwrap();
+        Self::invalidate_cache_bytes_locked(&mut state, account);
+    }
+
+    pub(super) fn invalidate_cache_bytes_locked(state: &mut ServiceState, account: &str) {
+        let entry = state.cache_bytes.entry(account.to_owned()).or_default();
+        entry.version = entry.version.wrapping_add(1);
+        entry.value = None;
+    }
+
     pub fn cache_bytes(&self, expected_session_id: &str) -> Result<u64, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        self.store_ref()?.cache_bytes(&account)
+        let start_version = {
+            let state = self.state.lock().unwrap();
+            if let Some(entry) = state.cache_bytes.get(&account) {
+                if let Some(value) = entry.value {
+                    return Ok(value);
+                }
+                entry.version
+            } else {
+                0
+            }
+        };
+        let bytes = self.store_ref()?.cache_bytes(&account)?;
+        let mut state = self.state.lock().unwrap();
+        let entry = state.cache_bytes.entry(account).or_default();
+        if entry.version == start_version {
+            entry.value = Some(bytes);
+        }
+        Ok(bytes)
     }
 
     /// Cancels any in-flight build for this account, fences late batches,
@@ -295,8 +335,19 @@ impl SearchService {
             }
         }
         self.store_ref()?.clear_account(&account)?;
+        let post_clear_version = {
+            let mut state = self.state.lock().unwrap();
+            Self::invalidate_cache_bytes_locked(&mut state, &account);
+            state.cache_bytes.get(&account).map_or(0, |e| e.version)
+        };
         self.store_ref()?.compact_after_clear()?;
-        self.store_ref()?.cache_bytes(&account)
+        let bytes = self.store_ref()?.cache_bytes(&account)?;
+        let mut state = self.state.lock().unwrap();
+        let entry = state.cache_bytes.entry(account).or_default();
+        if entry.version == post_clear_version {
+            entry.value = Some(bytes);
+        }
+        Ok(bytes)
     }
 
     pub(super) fn is_auto_build_suppressed(&self, account: &str) -> bool {
