@@ -57,6 +57,12 @@ export const settings = {
     gpuAccelerationDesc: "使用 GPU 加速界面渲染（关闭需重启生效）。",
     compatRenderingTitle: "兼容渲染模式",
     compatRenderingDesc: "禁用 DirectComposition 以排查显卡驱动兼容问题（需重启生效）。",
+    orderPreferTitle: "排序偏好",
+    orderPreferFolder: "调整排序方式仅针对当前文件夹生效",
+    orderPreferGlobal: "全部文件夹使用相同的排序",
+    viewPreferTitle: "视图模式偏好",
+    viewPreferFolder: "调整视图仅针对当前文件夹生效",
+    viewPreferGlobal: "全部文件夹使用相同的视图模式",
   },
   appearance: {
     sectionWallpaper: "背景壁纸",

@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import { SEARCH_DISPLAY_KEY, type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
+import { type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
@@ -128,14 +128,8 @@ export function SearchShell({
           active={activePage === "search"}
           sort={workspace.searchSort}
           onChangeSort={workspace.changeSearchSort}
-          orderSettingGlobal={displayModes ? displayModes.resolve(SEARCH_DISPLAY_KEY).orderSettingGlobal : false}
-          onToggleOrderGlobal={displayModes ? workspace.toggleSearchOrderGlobal : undefined}
           viewMode={workspace.searchViewMode}
           onChannelViewMode={workspace.setSearchViewMode}
-          viewGlobalToggle={displayModes ? {
-            checked: displayModes.resolve(SEARCH_DISPLAY_KEY).viewSettingGlobal,
-            onToggle: () => displayModes.toggleViewGlobal(workspace.searchViewMode),
-          } : undefined}
           now={now}
           onSessionChanged={onSessionChanged}
         />

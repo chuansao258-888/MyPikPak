@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  GLOBAL_DISPLAY_KEY,
   SEARCH_DISPLAY_KEY,
   type DriveDisplayModesController,
   type DriveSortDirection,
@@ -180,21 +179,6 @@ export function useSearchWorkspace({
     }
   }, [bumpSearchQuery, displayModes]);
 
-  const toggleSearchOrderGlobal = useCallback(() => {
-    if (!displayModes) return;
-    const current = displayModes.resolve(SEARCH_DISPLAY_KEY);
-    displayModes.toggleOrderGlobal({
-      sortField: current.sortField,
-      sortDirection: current.sortDirection,
-      foldersFirst: current.foldersFirst,
-    });
-    if (displayModes.flush) {
-      void displayModes.flush(GLOBAL_DISPLAY_KEY).then(bumpSearchQuery, bumpSearchQuery);
-    } else {
-      bumpSearchQuery();
-    }
-  }, [bumpSearchQuery, displayModes]);
-
   const clearSearchDraft = useCallback(() => {
     setSearchDraft("");
     setSearchFilter(null);
@@ -269,6 +253,6 @@ export function useSearchWorkspace({
     refreshHistory, refreshIndexStatus, runSearchCancelRebuild, runSearchHistoryClear,
     runSearchHistoryRemove, runSearchRebuild, searchDraft, searchFieldRef, searchFilter,
     searchHistory, searchQuery, searchSort, searchViewMode, setOverlayOpen, setSearchDraft,
-    setSearchViewMode, shareCodeDialog, setShareCodeDialog, submitSearch, toggleSearchOrderGlobal,
+    setSearchViewMode, shareCodeDialog, setShareCodeDialog, submitSearch,
   };
 }

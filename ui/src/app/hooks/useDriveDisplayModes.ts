@@ -156,18 +156,19 @@ export function useDriveDisplayModes({
   );
 
   const toggleOrderGlobal = useCallback(
-    (currentSort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean }) => {
+    (currentSort?: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean }) => {
       const prevGlobal = mapRef.current.get(GLOBAL_DISPLAY_KEY)?.orderSettingGlobal ?? false;
       const nextGlobal = !prevGlobal;
+      const sortPatch = nextGlobal && currentSort
+        ? {
+            sortField: currentSort.sortField,
+            sortDirection: currentSort.sortDirection,
+            pinFoldersTop: currentSort.foldersFirst,
+          }
+        : {};
       upsertLocal(GLOBAL_DISPLAY_KEY, {
         orderSettingGlobal: nextGlobal,
-        ...(nextGlobal
-          ? {
-              sortField: currentSort.sortField,
-              sortDirection: currentSort.sortDirection,
-              pinFoldersTop: currentSort.foldersFirst,
-            }
-          : {}),
+        ...sortPatch,
       });
       const expected = sessionRef.current;
       const setFn = drivePortRef.current.displaySet;
@@ -176,13 +177,7 @@ export function useDriveDisplayModes({
           expectedSessionId: expected,
           folderKey: GLOBAL_DISPLAY_KEY,
           orderSettingGlobal: nextGlobal,
-          ...(nextGlobal
-            ? {
-                sortField: currentSort.sortField,
-                sortDirection: currentSort.sortDirection,
-                pinFoldersTop: currentSort.foldersFirst,
-              }
-            : {}),
+          ...sortPatch,
         }).then(undefined, () => undefined);
       }
     },
@@ -190,12 +185,13 @@ export function useDriveDisplayModes({
   );
 
   const toggleViewGlobal = useCallback(
-    (currentView: DriveViewType) => {
+    (currentView?: DriveViewType) => {
       const prevGlobal = mapRef.current.get(GLOBAL_DISPLAY_KEY)?.viewSettingGlobal ?? false;
       const nextGlobal = !prevGlobal;
+      const viewPatch = nextGlobal && currentView ? { viewType: currentView } : {};
       upsertLocal(GLOBAL_DISPLAY_KEY, {
         viewSettingGlobal: nextGlobal,
-        ...(nextGlobal ? { viewType: currentView } : {}),
+        ...viewPatch,
       });
       const expected = sessionRef.current;
       const setFn = drivePortRef.current.displaySet;
@@ -204,7 +200,7 @@ export function useDriveDisplayModes({
           expectedSessionId: expected,
           folderKey: GLOBAL_DISPLAY_KEY,
           viewSettingGlobal: nextGlobal,
-          ...(nextGlobal ? { viewType: currentView } : {}),
+          ...viewPatch,
         }).then(undefined, () => undefined);
       }
     },

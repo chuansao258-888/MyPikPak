@@ -1,4 +1,5 @@
-import { Toggle } from "../../../components";
+import { useId } from "react";
+import { Radio, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback } from "../hooks/useSettings";
 import type { PreferenceKey, SettingsValues } from "../state/types";
@@ -8,11 +9,26 @@ export interface BasicSectionProps {
   values: SettingsValues;
   savingKeys: Partial<Record<PreferenceKey, boolean>>;
   feedback: Partial<Record<PreferenceKey, KeyFeedback>>;
+  orderSettingGlobal?: boolean;
+  viewSettingGlobal?: boolean;
+  onToggleOrderGlobal?: () => void;
+  onToggleViewGlobal?: () => void;
   onUpdate: <K extends PreferenceKey>(key: K, value: SettingsValues[K]) => void;
 }
 
-export function BasicSection({ values, savingKeys, feedback, onUpdate }: BasicSectionProps) {
+export function BasicSection({
+  values,
+  savingKeys,
+  feedback,
+  orderSettingGlobal = false,
+  viewSettingGlobal = false,
+  onToggleOrderGlobal,
+  onToggleViewGlobal,
+  onUpdate,
+}: BasicSectionProps) {
   const t = zhCN.settings.basic;
+  const orderRadioName = useId();
+  const viewRadioName = useId();
   return (
     <div className="mp-settings-section">
       <h3 className="mp-settings-group-title">{t.sectionGeneral}</h3>
@@ -88,6 +104,46 @@ export function BasicSection({ values, savingKeys, feedback, onUpdate }: BasicSe
           />
         )}
       />
+
+      <h3 className="mp-settings-group-title">{t.orderPreferTitle}</h3>
+      <div className="mp-radio-group" role="radiogroup" aria-label={t.orderPreferTitle}>
+        <Radio
+          name={orderRadioName}
+          label={t.orderPreferFolder}
+          checked={!orderSettingGlobal}
+          onChange={() => {
+            if (orderSettingGlobal) onToggleOrderGlobal?.();
+          }}
+        />
+        <Radio
+          name={orderRadioName}
+          label={t.orderPreferGlobal}
+          checked={orderSettingGlobal}
+          onChange={() => {
+            if (!orderSettingGlobal) onToggleOrderGlobal?.();
+          }}
+        />
+      </div>
+
+      <h3 className="mp-settings-group-title">{t.viewPreferTitle}</h3>
+      <div className="mp-radio-group" role="radiogroup" aria-label={t.viewPreferTitle}>
+        <Radio
+          name={viewRadioName}
+          label={t.viewPreferFolder}
+          checked={!viewSettingGlobal}
+          onChange={() => {
+            if (viewSettingGlobal) onToggleViewGlobal?.();
+          }}
+        />
+        <Radio
+          name={viewRadioName}
+          label={t.viewPreferGlobal}
+          checked={viewSettingGlobal}
+          onChange={() => {
+            if (!viewSettingGlobal) onToggleViewGlobal?.();
+          }}
+        />
+      </div>
     </div>
   );
 }

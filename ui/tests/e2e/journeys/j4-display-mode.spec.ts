@@ -31,7 +31,7 @@ for (const vp of VIEWPORTS) {
   test(`DSP-B01..B05: per-folder sort/view persists across reload, global flag applies to B, search never mutates folder modes (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/?scenario=m7a&persistDisplayModes=1&chrome=hidden&delayMs=0");
+    await page.goto("/?scenario=m7b&persistDisplayModes=1&chrome=hidden&delayMs=0");
     await page.evaluate(() => window.sessionStorage.clear());
     await page.reload();
 
@@ -75,9 +75,21 @@ for (const vp of VIEWPORTS) {
     await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件" }).click();
     await expectSortSelected(page, "名称（升序）");
 
-    // DSP-B02: "应用到所有文件夹" sort flag applies A's sort to B (root).
+    // DSP-B02: enabling 全部文件夹使用相同的排序 in 设置 applies A's new sort to B (root).
+    const settingsBtn = page.getByRole("button", { name: "设置" });
+    if (!(await settingsBtn.isVisible())) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await settingsBtn.click();
+      await page.setViewportSize(vp);
+    } else {
+      await settingsBtn.click();
+    }
+    const settingsDialog = page.getByRole("dialog", { name: "设置" });
+    await settingsDialog.getByRole("radio", { name: "全部文件夹使用相同的排序" }).click();
+    await settingsDialog.getByRole("button", { name: "关闭" }).click();
+
     await openSortMenu(page);
-    await page.getByRole("menuitemcheckbox", { name: "应用到所有文件夹" }).click();
+    await page.getByRole("menuitemradio", { name: "名称（升序）" }).click();
     await page.waitForTimeout(450);
 
     await page.getByRole("navigation", { name: "目录路径" }).getByRole("button", { name: "全部文件" }).click();

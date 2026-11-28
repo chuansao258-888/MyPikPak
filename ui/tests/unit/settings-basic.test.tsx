@@ -1,11 +1,34 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SettingsModal, useSettings, type SettingsApplyStatus, type SettingsPort } from "../../src/features/settings";
 import { createSyntheticSettingsPort } from "../../preview/scenarios/settings";
 
-function Harness({ port }: { port: SettingsPort }) {
+function Harness({
+  port,
+  orderSettingGlobal = false,
+  viewSettingGlobal = false,
+  onToggleOrderGlobal,
+  onToggleViewGlobal,
+}: {
+  port: SettingsPort;
+  orderSettingGlobal?: boolean;
+  viewSettingGlobal?: boolean;
+  onToggleOrderGlobal?: () => void;
+  onToggleViewGlobal?: () => void;
+}) {
   const settings = useSettings({ port, sessionId: "s1", open: true });
-  return <SettingsModal open port={port} settings={settings} onClose={() => {}} />;
+  return (
+    <SettingsModal
+      open
+      port={port}
+      settings={settings}
+      orderSettingGlobal={orderSettingGlobal}
+      viewSettingGlobal={viewSettingGlobal}
+      onToggleOrderGlobal={onToggleOrderGlobal}
+      onToggleViewGlobal={onToggleViewGlobal}
+      onClose={() => {}}
+    />
+  );
 }
 
 describe("Settings basic section", () => {
@@ -137,5 +160,39 @@ describe("Settings basic section", () => {
     fireEvent.click(magnetToggle);
     await waitFor(() => expect(screen.getByText("保存失败，已恢复原设置。")).toBeInTheDocument());
     expect(magnetToggle).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("DSP-B05: renders 排序偏好 and 视图模式偏好 radio groups with official labels and calls toggles", async () => {
+    const port = createSyntheticSettingsPort("default");
+    const onToggleOrderGlobal = vi.fn();
+    const onToggleViewGlobal = vi.fn();
+    render(
+      <Harness
+        port={port}
+        onToggleOrderGlobal={onToggleOrderGlobal}
+        onToggleViewGlobal={onToggleViewGlobal}
+      />,
+    );
+
+    const orderGroup = await screen.findByRole("radiogroup", { name: "排序偏好" });
+    const viewGroup = screen.getByRole("radiogroup", { name: "视图模式偏好" });
+    expect(orderGroup).toBeInTheDocument();
+    expect(viewGroup).toBeInTheDocument();
+
+    const orderFolder = screen.getByRole("radio", { name: "调整排序方式仅针对当前文件夹生效" });
+    const orderGlobal = screen.getByRole("radio", { name: "全部文件夹使用相同的排序" });
+    expect(orderFolder).toBeChecked();
+    expect(orderGlobal).not.toBeChecked();
+
+    const viewFolder = screen.getByRole("radio", { name: "调整视图仅针对当前文件夹生效" });
+    const viewGlobal = screen.getByRole("radio", { name: "全部文件夹使用相同的视图模式" });
+    expect(viewFolder).toBeChecked();
+    expect(viewGlobal).not.toBeChecked();
+
+    fireEvent.click(orderGlobal);
+    expect(onToggleOrderGlobal).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(viewGlobal);
+    expect(onToggleViewGlobal).toHaveBeenCalledTimes(1);
   });
 });
