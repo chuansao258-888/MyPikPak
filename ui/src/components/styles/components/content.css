@@ -16,7 +16,8 @@
   left: 0;
   right: 0;
   height: 24px;
-  z-index: 5;
+  /* Behind the floating toolbar (z 4): never blur the bar's own controls. */
+  z-index: 3;
   border-radius: 0 0 var(--radius-shell) var(--radius-shell);
   overflow: hidden;
   pointer-events: none;

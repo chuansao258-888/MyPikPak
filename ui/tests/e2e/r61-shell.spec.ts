@@ -54,6 +54,28 @@ for (const width of widths) {
       return { toolbarBottom: toolbar.getBoundingClientRect().bottom, cardTop: card.getBoundingClientRect().top };
     });
     expect(scrolled.cardTop).toBeLessThan(scrolled.toolbarBottom);
+    // Live regression (user, 2026-11-29): the visible scroll-edge layer must stay behind the
+    // toolbar, so the lower edge of every toolbar control is still the control itself.
+    // (elementFromPoint skips the pointer-events:none edge layer, so compare effective stacking
+    // order: the edge sits in .mp-scroll-wrap, a sibling of the toolbar; if the wrap does not form
+    // a stacking context, the edge's own z-index competes with the toolbar's.)
+    await expect(page.locator(".mp-scroll-edge--visible")).toHaveCount(1);
+    const layers = await page.evaluate(() => {
+      const edge = document.querySelector<HTMLElement>(".mp-scroll-edge")!;
+      const wrap = document.querySelector<HTMLElement>(".mp-scroll-wrap")!;
+      const bar = document.querySelector<HTMLElement>(".mp-toolbar")!;
+      const e = edge.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const wrapZ = getComputedStyle(wrap).zIndex;
+      return {
+        overlaps: e.top < b.bottom && e.bottom > b.top,
+        siblings: wrap.parentElement === bar.parentElement,
+        effectiveEdgeZ: Number(wrapZ === "auto" ? getComputedStyle(edge).zIndex : wrapZ),
+        barZ: Number(getComputedStyle(bar).zIndex),
+      };
+    });
+    expect(layers.siblings).toBe(true);
+    if (layers.overlaps) expect(layers.effectiveEdgeZ).toBeLessThan(layers.barZ);
   });
 }
 
