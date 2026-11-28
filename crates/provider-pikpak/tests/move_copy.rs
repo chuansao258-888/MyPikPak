@@ -79,7 +79,7 @@ async fn multi_id_task_error_is_unknown() {
 #[tokio::test]
 async fn move_task_timeout_is_unknown_after_60s_with_exact_delays() {
     let mut responses = vec![task_batch("task-9")];
-    responses.extend((0..15).map(|_| task("PHASE_TYPE_RUNNING")));
+    responses.extend((0..17).map(|_| task("PHASE_TYPE_RUNNING")));
     let fake = Fake::ok(responses);
     let (d, delays) = drive(fake.clone());
     let ids = [EntryId("a".into())];
@@ -94,11 +94,12 @@ async fn move_task_timeout_is_unknown_after_60s_with_exact_delays() {
     assert_eq!(
         &*delays.lock().unwrap(),
         &[
-            1_000, 2_000, 4_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000,
-            5_000, 3_000
+            300, 600, 1_200, 2_400, 4_800, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000, 5_000,
+            5_000, 5_000, 700
         ]
     );
-    assert_eq!(fake.count(), 16, "one submit plus 15 polls");
+    // BRW-B13: first poll after 300 ms (doubling to 5 s, same 60 s budget).
+    assert_eq!(fake.count(), 18, "one submit plus 17 polls");
 }
 
 #[tokio::test]

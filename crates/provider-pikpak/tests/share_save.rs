@@ -93,7 +93,7 @@ async fn save_waits_for_the_restore_task() {
         .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
         .await
         .unwrap();
-    assert_eq!(delays.lock().unwrap().as_slice(), &[1_000]);
+    assert_eq!(delays.lock().unwrap().as_slice(), &[300]);
     assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
     // Root target stays an explicit empty folder_id (SHR-11).
     let restore = fake

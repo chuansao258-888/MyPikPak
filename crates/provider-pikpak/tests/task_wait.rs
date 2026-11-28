@@ -10,7 +10,7 @@ use std::time::Duration;
 async fn task_phase_unknown_keeps_polling_until_the_limit() {
     let mut responses = vec![task_batch("task-u")];
     responses.extend(
-        (0..15)
+        (0..17)
             .map(|index| {
                 if index % 2 == 0 {
                     task("PHASE_TYPE_UNKNOW")
@@ -36,7 +36,7 @@ async fn task_phase_unknown_keeps_polling_until_the_limit() {
     // PV-02: `Unknown` never counts as success; the 60 s budget ends the wait.
     assert_eq!(results[0].outcome, MutationOutcome::Unknown);
     assert_eq!(delays.lock().unwrap().iter().sum::<u64>(), 60_000);
-    assert_eq!(fake.count(), 16);
+    assert_eq!(fake.count(), 18);
 }
 
 #[tokio::test]
@@ -60,8 +60,8 @@ async fn task_poll_read_errors_are_retried_as_reads() {
     .unwrap()
     .unwrap();
     assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
-    // 100 ms comes from the read-retry backoff, 1000 ms from the poll interval.
-    assert_eq!(&*delays.lock().unwrap(), &[100, 1_000]);
+    // 100 ms comes from the read-retry backoff, 300 ms from the first poll interval (BRW-B13).
+    assert_eq!(&*delays.lock().unwrap(), &[100, 300]);
     assert_eq!(fake.count(), 4);
     for request in &fake.requests()[1..] {
         assert_eq!(request.path, "/drive/v1/tasks");
