@@ -13,7 +13,9 @@ export interface SliderProps {
   valueText?: string;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
+  onDragChange?: (dragging: boolean) => void;
   className?: string;
+  tabIndex?: number;
 }
 
 /**
@@ -33,7 +35,9 @@ export function Slider({
   valueText,
   onChange,
   onCommit,
+  onDragChange,
   className = "",
+  tabIndex,
 }: SliderProps) {
   const draggingRef = useRef(false);
   const lastCommittedRef = useRef(value);
@@ -60,18 +64,22 @@ export function Slider({
       aria-labelledby={labelledBy}
       aria-label={ariaLabel}
       aria-valuetext={valueText}
+      tabIndex={tabIndex}
       className={`mp-slider ${className}`.trim()}
       style={{ "--mp-slider-pct": `${pct}%` } as CSSProperties}
       onPointerDown={() => {
         draggingRef.current = true;
         lastCommittedRef.current = value;
+        onDragChange?.(true);
       }}
       onPointerUp={(event) => {
         draggingRef.current = false;
+        onDragChange?.(false);
         commit(Number(event.currentTarget.value));
       }}
       onPointerCancel={() => {
         draggingRef.current = false;
+        onDragChange?.(false);
       }}
       onChange={(event) => {
         if (busy) return;
@@ -84,6 +92,7 @@ export function Slider({
       onBlur={(event) => {
         if (draggingRef.current) {
           draggingRef.current = false;
+          onDragChange?.(false);
           commit(Number(event.currentTarget.value));
         }
       }}

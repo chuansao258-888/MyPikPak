@@ -49,7 +49,10 @@ export type IconName =
   | "skip-back"
   | "skip-forward"
   | "external-link"
-  | "minimize";
+  | "minimize"
+  | "volume-muted"
+  | "volume-low"
+  | "volume-high";
 
 export interface IconProps {
   name: IconName;
@@ -380,5 +383,26 @@ function renderIconPaths(name: IconName) {
       );
     case "minimize":
       return <path d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4" />;
+    case "volume-muted":
+      return (
+        <>
+          <path d="M5 10h4l5-4v12l-5-4H5z" />
+          <path d="m17 10 4 4m0-4-4 4" />
+        </>
+      );
+    case "volume-low":
+      return (
+        <>
+          <path d="M5 10h4l5-4v12l-5-4H5z" />
+          <path d="M17 10.5a4 4 0 0 1 0 3" />
+        </>
+      );
+    case "volume-high":
+      return (
+        <>
+          <path d="M5 10h4l5-4v12l-5-4H5z" />
+          <path d="M17 8a7 7 0 0 1 0 8m3-11a11 11 0 0 1 0 14" />
+        </>
+      );
   }
 }

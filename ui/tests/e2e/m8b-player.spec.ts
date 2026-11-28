@@ -259,3 +259,43 @@ test("auto hide with fake timers hides all chrome to opacity 0 without resizing 
   await expect(root).not.toHaveClass(/mp-player-root--controls-hidden/);
   await expect(page.locator(".mp-player-bottom-bar")).toHaveCSS("opacity", "1");
 });
+
+test("bottom bar volume control expands on hover, drags to change preview volume, and captures 1440/980 shots", async ({ page }) => {
+  const shotsDir = "C:/Users/guany/Desktop/MyPikPak/.local/executor-logs/r97-shots";
+  fs.mkdirSync(shotsDir, { recursive: true });
+
+  for (const width of [1440, 980]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto("/viewer.html?scenario=player-landscape-playing");
+
+    const volumeGroup = page.locator(".mp-player-volume-group");
+    const volumeSlider = page.locator(".mp-player-bottom-volume-slider");
+    await volumeGroup.hover();
+    await expect(volumeGroup).toHaveClass(/mp-player-volume-group--expanded/);
+    await expect(volumeSlider).toBeVisible();
+    await expect.poll(async () => Math.round((await volumeSlider.boundingBox())?.width ?? 0)).toBe(88);
+
+    await page.locator(".mp-player-bottom-bar").screenshot({
+      path: path.join(shotsDir, `volume-expanded-${width}.png`),
+    });
+
+    if (width === 1440) {
+      await expect(volumeSlider).toHaveValue("80");
+      const box = await volumeSlider.boundingBox();
+      expect(box).not.toBeNull();
+      const startX = box!.x + box!.width * 0.8;
+      const targetX = box!.x + box!.width * 0.25;
+      const y = box!.y + box!.height / 2;
+
+      await page.mouse.move(startX, y);
+      await page.mouse.down();
+      await page.mouse.move(targetX, y, { steps: 6 });
+      await page.mouse.up();
+
+      const afterVal = Number(await volumeSlider.inputValue());
+      expect(afterVal).toBeLessThan(50);
+      await page.getByRole("button", { name: "播放设置" }).click();
+      await expect(page.getByRole("tabpanel", { name: "声音" }).getByRole("slider", { name: "音量" })).toHaveValue(String(afterVal));
+    }
+  }
+});

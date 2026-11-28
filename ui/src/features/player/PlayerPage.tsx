@@ -347,6 +347,7 @@ export function PlayerPage({
           onNext={stepNext}
           onSeek={(ms) => void seekTo(ms)}
           onDragChange={handleDragChange}
+          onSetVolume={(vol, muted) => void setVolume(vol, muted)}
           onToggleMenu={handleToggleMenu}
           onOpenExternalDialog={() => {
             setActiveMenu(null);
