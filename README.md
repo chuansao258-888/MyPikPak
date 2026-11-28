@@ -11,3 +11,17 @@ The previous Electron client is preserved at Git commit `63aa6fc`. The Rust vers
 [DESIGN.md](DESIGN.md) is the sole visual style reference for the new client. Figma screens are applications of that reference.
 
 See [Engineering standards](ENGINEERING_STANDARDS.md) and the [GPL-2.0-or-later license](LICENSE).
+
+## Release build
+
+1. Vendor the pinned `libmpv-2.dll` (verified against `REGISTERED_DLL_SHA256` in `crates/desktop/src/platform/mpv/lib.rs`):
+
+   ```powershell
+   pwsh -File scripts/vendor-libmpv.ps1 -Archive <path-to-mpv-dev-lgpl-7z>
+   ```
+
+2. Build the release bundle with the release Tauri configuration:
+
+   ```powershell
+   pwsh -File scripts/build-release.ps1
+   ```

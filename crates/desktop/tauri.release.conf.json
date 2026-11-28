@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../../third_party/mpv/libmpv-2.dll": "libmpv-2.dll",
+      "third-party/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    }
+  }
+}
