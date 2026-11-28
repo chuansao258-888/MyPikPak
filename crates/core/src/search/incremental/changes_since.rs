@@ -63,10 +63,11 @@ impl SearchService {
         } else {
             PatchOutcome::default()
         };
-        if outcome.applied
-            && let Some(change) = change
-        {
-            self.publish_drive_change(change);
+        if outcome.applied {
+            self.invalidate_cache_bytes(account);
+            if let Some(change) = change {
+                self.publish_drive_change(change);
+            }
         }
         Ok(outcome)
     }

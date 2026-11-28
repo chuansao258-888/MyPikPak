@@ -76,9 +76,13 @@ impl SearchService {
             flag.store(true, Relaxed);
             // Fail the new generation now; the builder's late batches and
             // activation attempt are fenced by the same flag.
-            let _ =
-                self.store_ref()?
-                    .fail_generation(&account, generation, "cancelled", self.now_ms());
+            if self
+                .store_ref()?
+                .fail_generation(&account, generation, "cancelled", self.now_ms())
+                .is_ok()
+            {
+                self.invalidate_cache_bytes(&account);
+            }
         }
         self.status_snapshot(expected_session_id)
     }
@@ -118,13 +122,9 @@ impl SearchService {
                     existing.sync_time,
                 )
             } else {
-                (
-                    store.begin_generation(&account, self.now_ms())?,
-                    None,
-                    0,
-                    0,
-                    None,
-                )
+                let gen_id = store.begin_generation(&account, self.now_ms())?;
+                Self::invalidate_cache_bytes_locked(&mut state, &account);
+                (gen_id, None, 0, 0, None)
             };
         let cancel = Arc::new(AtomicBool::new(false));
         let patch_log = Arc::new(Mutex::new(Vec::new()));
@@ -159,8 +159,11 @@ impl SearchService {
                 // section so an older logged patch can never overwrite a newer
                 // direct one (M7A-IR-18).
                 let late_patches = std::mem::take(&mut *patch_log.lock().unwrap());
-                if !late_patches.is_empty() {
-                    let _ = store.apply_active_patches(&account, &late_patches, None);
+                if !late_patches.is_empty()
+                    && let Ok(outcome) = store.apply_active_patches(&account, &late_patches, None)
+                    && outcome.applied
+                {
+                    Self::invalidate_cache_bytes_locked(&mut state, &account);
                 }
                 state.l2_entries.remove(&account);
             } else {
@@ -212,13 +215,13 @@ impl SearchService {
                             }
                         }
                         Err(reason) => {
-                            if !build.cancel.load(Relaxed) {
-                                let _ = build.store.fail_generation(
-                                    &build.account,
-                                    build.generation,
-                                    reason,
-                                    now,
-                                );
+                            if !build.cancel.load(Relaxed)
+                                && build
+                                    .store
+                                    .fail_generation(&build.account, build.generation, reason, now)
+                                    .is_ok()
+                            {
+                                self.invalidate_cache_bytes(&build.account);
                             }
                             return false;
                         }
@@ -237,12 +240,13 @@ impl SearchService {
                     })
                     .is_ok();
                 if !fenced || self.is_fenced(&build) {
-                    let _ = build.store.fail_generation(
-                        &build.account,
-                        build.generation,
-                        "cancelled",
-                        now,
-                    );
+                    if build
+                        .store
+                        .fail_generation(&build.account, build.generation, "cancelled", now)
+                        .is_ok()
+                    {
+                        self.invalidate_cache_bytes(&build.account);
+                    }
                     false
                 } else {
                     let mut patches = catchup_patches;
@@ -258,14 +262,21 @@ impl SearchService {
                         now,
                         &patches,
                     ) {
-                        let _ = build.store.fail_generation(
-                            &build.account,
-                            build.generation,
-                            error_code(&error),
-                            now,
-                        );
+                        if build
+                            .store
+                            .fail_generation(
+                                &build.account,
+                                build.generation,
+                                error_code(&error),
+                                now,
+                            )
+                            .is_ok()
+                        {
+                            self.invalidate_cache_bytes(&build.account);
+                        }
                         false
                     } else {
+                        self.invalidate_cache_bytes(&build.account);
                         true
                     }
                 }
@@ -273,11 +284,13 @@ impl SearchService {
             Err(reason) => {
                 // An explicit cancel already failed the generation with its
                 // own code; never overwrite it with a late error.
-                if !build.cancel.load(Relaxed) {
-                    let _ =
-                        build
-                            .store
-                            .fail_generation(&build.account, build.generation, reason, now);
+                if !build.cancel.load(Relaxed)
+                    && build
+                        .store
+                        .fail_generation(&build.account, build.generation, reason, now)
+                        .is_ok()
+                {
+                    self.invalidate_cache_bytes(&build.account);
                 }
                 false
             }
