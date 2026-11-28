@@ -233,8 +233,14 @@ async fn registry_validation_rejects_bad_ranges_steps_and_mismatched_types() {
             PreferenceKey::AppearanceTransparency,
             PreferenceValue::Int(101),
         ),
-        (PreferenceKey::AppearanceSidebarBlur, PreferenceValue::Int(-1)),
-        (PreferenceKey::AppearanceSidebarBlur, PreferenceValue::Int(41)),
+        (
+            PreferenceKey::AppearanceSidebarBlur,
+            PreferenceValue::Int(-1),
+        ),
+        (
+            PreferenceKey::AppearanceSidebarBlur,
+            PreferenceValue::Int(41),
+        ),
         (
             PreferenceKey::TransferMaxConcurrent,
             PreferenceValue::Int(4),
