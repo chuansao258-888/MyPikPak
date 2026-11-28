@@ -369,6 +369,10 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
   };
 }
 
+export async function notifyViewerStageReady(): Promise<void> {
+  await callIpc(() => commands.playbackViewerReady());
+}
+
 export async function closeCurrentViewerWindow(): Promise<void> {
   await callIpc(() => commands.playbackCloseWindow()).catch(() => undefined);
 }

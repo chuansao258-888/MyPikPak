@@ -63,6 +63,7 @@ fn viewer_commands_reject_workspace_and_lookalike_labels() {
 
         let viewer_cmds: Vec<(&str, Value)> = vec![
             ("playback_bootstrap", json!({})),
+            ("playback_viewer_ready", json!({})),
             (
                 "playback_control",
                 json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "action": { "kind": "play" }, "expectedSessionId": session_id } }),
@@ -188,6 +189,7 @@ fn capabilities_files_match_the_command_list() {
         .collect();
     let expected_viewer: BTreeSet<String> = [
         "allow-playback-bootstrap",
+        "allow-playback-viewer-ready",
         "allow-playback-control",
         "allow-playback-read-image",
         "allow-playback-read-text",

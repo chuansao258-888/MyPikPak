@@ -6,6 +6,7 @@
   ],
   "permissions": [
     "allow-playback-bootstrap",
+    "allow-playback-viewer-ready",
     "allow-playback-control",
     "allow-playback-read-image",
     "allow-playback-read-text",
