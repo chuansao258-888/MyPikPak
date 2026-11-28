@@ -23,6 +23,7 @@ export interface ClearConfirmState {
 export interface UseHistoryOptions {
   port: HistoryPort;
   sessionId: string;
+  active?: boolean;
   reloadToken?: number;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
@@ -33,9 +34,39 @@ function applyFilter(entries: readonly HistoryEntry[], filter: HistoryFilter): H
   return entries.filter((entry) => entry.status === filter);
 }
 
+function entriesEqual(a: HistoryEntry, b: HistoryEntry): boolean {
+  return (
+    a.entryId === b.entryId &&
+    a.name === b.name &&
+    a.category === b.category &&
+    a.status === b.status &&
+    a.updatedAt === b.updatedAt &&
+    a.positionMs === b.positionMs &&
+    a.durationMs === b.durationMs &&
+    a.thumbnailUrl === b.thumbnailUrl
+  );
+}
+
+function reconcileHistoryEntries(prev: HistoryEntry[], next: HistoryEntry[]): HistoryEntry[] {
+  if (prev.length === 0) return next;
+  const prevById = new Map(prev.map((item) => [item.entryId, item]));
+  let changed = prev.length !== next.length;
+  const merged = next.map((item, idx) => {
+    const existing = prevById.get(item.entryId);
+    if (existing && entriesEqual(existing, item)) {
+      if (prev[idx] !== existing) changed = true;
+      return existing;
+    }
+    changed = true;
+    return item;
+  });
+  return changed ? merged : prev;
+}
+
 export function useHistory({
   port,
   sessionId,
+  active = true,
   reloadToken = 0,
   onSessionChanged,
   onPublishFeedback,
@@ -49,6 +80,11 @@ export function useHistory({
 
   const activeSessionIdRef = useRef(sessionId);
   activeSessionIdRef.current = sessionId;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const hasLoadedRef = useRef(false);
+  const pendingInitialLoadRef = useRef(false);
+  const prevActiveRef = useRef(active);
   const listSeqRef = useRef(0);
   const tokenSeqRef = useRef(0);
   const clearSeqRef = useRef(0);
@@ -56,16 +92,22 @@ export function useHistory({
   filterRef.current = filter;
   const portRef = useRef(port);
   portRef.current = port;
+  const onSessionChangedRef = useRef(onSessionChanged);
+  onSessionChangedRef.current = onSessionChanged;
 
   const loadList = useCallback(
     async (
       reqFilter: HistoryFilter,
       reqSessionId: string,
       readViewPrefFirst: boolean,
+      options?: { silent?: boolean },
     ) => {
       const seq = ++listSeqRef.current;
-      setLoadStatus("loading");
-      setError(null);
+      const silent = Boolean(options?.silent) && hasLoadedRef.current;
+      if (!silent) {
+        setLoadStatus("loading");
+        setError(null);
+      }
 
       try {
         let resolvedFilter: HistoryFilter = reqFilter;
@@ -116,7 +158,9 @@ export function useHistory({
           }
         }
 
-        setEntries(result.entries);
+        hasLoadedRef.current = true;
+        setEntries((prev) => reconcileHistoryEntries(prev, result.entries));
+        setError(null);
         setLoadStatus("ready");
       } catch (err) {
         if (
@@ -127,26 +171,34 @@ export function useHistory({
         }
         const parsed = normalizeHistoryError(err);
         if (parsed.code === "session_changed" || parsed.code === "stale_session") {
-          onSessionChanged?.(parsed, reqSessionId);
+          onSessionChangedRef.current?.(parsed, reqSessionId);
           return;
         }
         setError(parsed);
-        setLoadStatus("error");
+        if (!silent) {
+          setLoadStatus("error");
+        }
       }
     },
-    [onSessionChanged],
+    [],
   );
 
   useEffect(() => {
     listSeqRef.current += 1;
     tokenSeqRef.current += 1;
     clearSeqRef.current += 1;
+    hasLoadedRef.current = false;
     setEntries([]);
     setFilter("all");
     setViewMode("list");
     setError(null);
     setConfirm(null);
-    void loadList("all", sessionId, true);
+    if (activeRef.current) {
+      pendingInitialLoadRef.current = false;
+      void loadList("all", sessionId, true);
+    } else {
+      pendingInitialLoadRef.current = true;
+    }
 
     return () => {
       listSeqRef.current += 1;
@@ -154,6 +206,18 @@ export function useHistory({
       clearSeqRef.current += 1;
     };
   }, [sessionId, loadList]);
+
+  useEffect(() => {
+    const activated = !prevActiveRef.current && active;
+    prevActiveRef.current = active;
+    if (!activated) return;
+    if (pendingInitialLoadRef.current || !hasLoadedRef.current) {
+      pendingInitialLoadRef.current = false;
+      void loadList(filterRef.current, activeSessionIdRef.current, true);
+    } else {
+      void loadList(filterRef.current, activeSessionIdRef.current, false, { silent: true });
+    }
+  }, [active, loadList]);
 
   const changeFilter = useCallback(
     (nextFilter: HistoryFilter) => {
@@ -196,14 +260,15 @@ export function useHistory({
   );
 
   const retryLoad = useCallback(() => {
-    void loadList(filter, activeSessionIdRef.current, false);
+    void loadList(filter, activeSessionIdRef.current, false, { silent: hasLoadedRef.current });
   }, [filter, loadList]);
 
   const lastReloadTokenRef = useRef(reloadToken);
   useEffect(() => {
     if (reloadToken === 0 || reloadToken === lastReloadTokenRef.current) return;
     lastReloadTokenRef.current = reloadToken;
-    void loadList(filterRef.current, activeSessionIdRef.current, false);
+    if (!activeRef.current) return;
+    void loadList(filterRef.current, activeSessionIdRef.current, false, { silent: hasLoadedRef.current });
   }, [reloadToken, loadList]);
 
   const requestClearToken = useCallback(

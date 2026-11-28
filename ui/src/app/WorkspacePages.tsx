@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { IconName } from "../components";
 import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
@@ -125,6 +126,25 @@ export function WorkspacePages({
 }: WorkspacePagesProps) {
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
+  const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
+  const [historyVisitedSession, setHistoryVisitedSession] = useState<string | null>(null);
+  const isSharesActive = activePage === "shares" && Boolean(sharePort?.list);
+  const isHistoryActive = activePage === "history" && Boolean(historyPort);
+
+  if (isSharesActive && sharesVisitedSession !== sessionId) {
+    setSharesVisitedSession(sessionId);
+  } else if (!isSharesActive && sharesVisitedSession !== null && sharesVisitedSession !== sessionId) {
+    setSharesVisitedSession(null);
+  }
+
+  if (isHistoryActive && historyVisitedSession !== sessionId) {
+    setHistoryVisitedSession(sessionId);
+  } else if (!isHistoryActive && historyVisitedSession !== null && historyVisitedSession !== sessionId) {
+    setHistoryVisitedSession(null);
+  }
+
+  const mountShares = Boolean(sharePort?.list) && (isSharesActive || sharesVisitedSession === sessionId);
+  const mountHistory = Boolean(historyPort) && (isHistoryActive || historyVisitedSession === sessionId);
 
   return (
     <>
@@ -227,16 +247,29 @@ export function WorkspacePages({
           onPublishFeedback={onPublishFeedback}
         />
       ) : null}
-      {activePage === "shares" && sharePort?.list ? (
-        <SharesPage
+      {mountShares && sharePort?.list ? (
+        <div
           key={`${sessionId}:shares`}
-          sessionId={sessionId}
-          port={sharePort}
-          now={now}
-          contentRevision={contentRevision}
-          onSessionChanged={onSessionChanged}
-          onPublishFeedback={onPublishFeedback}
-        />
+          className="mp-shares-keepalive"
+          style={{
+            display: isSharesActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isSharesActive || undefined}
+          inert={!isSharesActive}
+        >
+          <SharesPage
+            sessionId={sessionId}
+            port={sharePort}
+            active={isSharesActive}
+            now={now}
+            contentRevision={contentRevision}
+            onSessionChanged={onSessionChanged}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
       ) : null}
       {activePage === "cloud" && cloudPort && canListCloud ? (
         <CloudTasksPage
@@ -270,17 +303,30 @@ export function WorkspacePages({
           onPublishFeedback={onPublishFeedback}
         />
       ) : null}
-      {activePage === "history" && historyPort ? (
-        <HistoryPage
+      {mountHistory && historyPort ? (
+        <div
           key={`${sessionId}:history`}
-          sessionId={sessionId}
-          historyPort={historyPort}
-          reloadToken={historyReloadToken}
-          now={now}
-          onPlayEntry={onPlayHistoryEntry}
-          onSessionChanged={onSessionChanged}
-          onPublishFeedback={onPublishFeedback}
-        />
+          className="mp-history-keepalive"
+          style={{
+            display: isHistoryActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isHistoryActive || undefined}
+          inert={!isHistoryActive}
+        >
+          <HistoryPage
+            sessionId={sessionId}
+            historyPort={historyPort}
+            active={isHistoryActive}
+            reloadToken={historyReloadToken}
+            now={now}
+            onPlayEntry={onPlayHistoryEntry}
+            onSessionChanged={onSessionChanged}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
       ) : null}
     </>
   );

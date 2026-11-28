@@ -5,57 +5,153 @@ import type { SessionChanged, ShareFilter, SharePage, SharePort } from "../state
 
 interface LoadState {
   page: SharePage | null;
-  status: "loading" | "ready" | "appending" | "initial_error" | "append_error" | "reload" | "duplicate";
+  status: "loading" | "ready" | "appending" | "initial_error" | "append_error" | "reload" | "duplicate" | "refresh_error";
   error: DrivePortError | null;
 }
 
 const loading: LoadState = { page: null, status: "loading", error: null };
 
-export function useSharePages(list: SharePort["list"], sessionId: string, filter: ShareFilter,
-  onSessionChanged: SessionChanged, revision: number) {
+export function useSharePages(
+  list: SharePort["list"],
+  sessionId: string,
+  filter: ShareFilter,
+  onSessionChanged: SessionChanged,
+  revision: number,
+  active = true,
+) {
   const [load, setLoad] = useState(loading);
+  const loadRef = useRef(load);
+  loadRef.current = load;
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
   const epoch = useRef(0);
   const inFlight = useRef(false);
   const used = useRef(new Set<string>());
-  const fetch = useCallback(async (cursor: string | null) => {
-    if (!list || inFlight.current) return;
+  const page1Ids = useRef(new Set<string>());
+  const prevKey = useRef<{
+    sessionId: string;
+    filter: ShareFilter;
+    list: SharePort["list"];
+  } | null>(null);
+  const onSessionChangedRef = useRef(onSessionChanged);
+  onSessionChangedRef.current = onSessionChanged;
+  const prevRevision = useRef(revision);
+  const prevActive = useRef(active);
+  const pendingFullLoad = useRef(false);
+
+  const fetch = useCallback(async (cursor: string | null, options?: { silent?: boolean }) => {
+    if (!list) return;
+    const silent = Boolean(options?.silent) && !cursor && loadRef.current.page !== null;
+    if (!silent && inFlight.current) return;
+    if (silent && inFlight.current) {
+      epoch.current += 1;
+      inFlight.current = false;
+    }
     inFlight.current = true;
     const requested = epoch.current;
-    setLoad((previous) => cursor ? { ...previous, status: "appending", error: null } : loading);
+    if (!silent) {
+      setLoad((previous) => cursor ? { ...previous, status: "appending", error: null } : loading);
+    }
     try {
       const result = await list({ expectedSessionId: sessionId, statusFilter: filter, cursor });
       if (epoch.current !== requested) return;
-      if (cursor) used.current.add(cursor);
-      const duplicate = result.nextCursor !== null && used.current.has(result.nextCursor);
-      setLoad((previous) => {
-        const items = new Map(cursor ? previous.page?.items.map((item) => [item.id, item]) : undefined);
-        for (const item of result.items) items.set(item.id, item);
-        return { page: { ...result, items: [...items.values()], nextCursor: duplicate ? null : result.nextCursor },
-          status: duplicate ? "duplicate" : "ready", error: null };
-      });
+      if (cursor) {
+        used.current.add(cursor);
+        const duplicate = result.nextCursor !== null && used.current.has(result.nextCursor);
+        setLoad((previous) => {
+          const items = new Map(previous.page?.items.map((item) => [item.id, item]));
+          for (const item of result.items) items.set(item.id, item);
+          return {
+            page: { ...result, items: [...items.values()], nextCursor: duplicate ? null : result.nextCursor },
+            status: duplicate ? "duplicate" : "ready",
+            error: null,
+          };
+        });
+      } else {
+        const newPage1Ids = new Set(result.items.map((item) => item.id));
+        const prevPage1Ids = page1Ids.current;
+        page1Ids.current = newPage1Ids;
+        setLoad((previous) => {
+          if (silent && previous.page) {
+            const hasLaterPages = used.current.size > 0;
+            if (hasLaterPages && result.nextCursor !== null) {
+              const laterItems = previous.page.items.filter(
+                (item) => !prevPage1Ids.has(item.id) && !newPage1Ids.has(item.id),
+              );
+              return {
+                page: {
+                  ...result,
+                  items: [...result.items, ...laterItems],
+                  nextCursor: previous.page.nextCursor,
+                },
+                status: "ready",
+                error: null,
+              };
+            }
+            used.current.clear();
+          }
+          return { page: result, status: "ready", error: null };
+        });
+      }
     } catch (failure) {
       if (epoch.current !== requested) return;
-      const error = shareError(failure, sessionId, onSessionChanged);
-      const invalidCursor = cursor && ["invalid_input", "pagination_limit"].includes(error.code);
-      setLoad((previous) => ({ ...previous, error, status: invalidCursor ? "reload" : cursor ? "append_error" : "initial_error" }));
+      const error = shareError(failure, sessionId, onSessionChangedRef.current);
+      if (silent) {
+        setLoad((previous) => ({ ...previous, error, status: "refresh_error" }));
+      } else {
+        const invalidCursor = cursor && ["invalid_input", "pagination_limit"].includes(error.code);
+        setLoad((previous) => ({ ...previous, error, status: invalidCursor ? "reload" : cursor ? "append_error" : "initial_error" }));
+      }
     } finally { if (epoch.current === requested) inFlight.current = false; }
-  }, [filter, sessionId, list, onSessionChanged]);
+  }, [filter, sessionId, list]);
 
   useLayoutEffect(() => {
+    const keyChanged =
+      prevKey.current === null ||
+      prevKey.current.sessionId !== sessionId ||
+      prevKey.current.filter !== filter ||
+      prevKey.current.list !== list;
+    const revisionChanged = prevRevision.current !== revision;
+    const activated = !prevActive.current && active;
+
+    prevKey.current = { sessionId, filter, list };
+    prevRevision.current = revision;
+    prevActive.current = active;
+
+    if (keyChanged) {
+      epoch.current += 1;
+      used.current.clear();
+      page1Ids.current.clear();
+      inFlight.current = false;
+      if (active) {
+        pendingFullLoad.current = false;
+        void fetch(null, { silent: false });
+      } else {
+        pendingFullLoad.current = true;
+      }
+    } else if (activated) {
+      if (pendingFullLoad.current || loadRef.current.page === null) {
+        pendingFullLoad.current = false;
+        void fetch(null, { silent: false });
+      } else {
+        void fetch(null, { silent: true });
+      }
+    } else if (revisionChanged && active) {
+      void fetch(null, { silent: loadRef.current.page !== null });
+    }
+  }, [fetch, revision, active, sessionId, filter, list]);
+
+  useEffect(() => () => {
     epoch.current += 1;
-    used.current.clear();
+    prevKey.current = null;
     inFlight.current = false;
-    void fetch(null);
-    return () => { epoch.current += 1; };
-  }, [fetch, revision]);
+  }, []);
 
   useEffect(() => {
     const cursor = load.page?.nextCursor;
     const scroll = page.current?.closest(".mp-content-scroll");
     const sentinel = tail.current;
-    if (!cursor || load.status !== "ready" || !scroll || !sentinel) return;
+    if (!active || !cursor || load.status !== "ready" || !scroll || !sentinel) return;
     const check = () => {
       if (scroll.clientHeight > 0 && sentinel.getBoundingClientRect().top <= scroll.getBoundingClientRect().bottom) {
         void fetch(cursor);
@@ -66,7 +162,7 @@ export function useSharePages(list: SharePort["list"], sessionId: string, filter
     resize?.observe(scroll);
     check();
     return () => { scroll.removeEventListener("scroll", check); resize?.disconnect(); };
-  }, [load, fetch]);
+  }, [load, fetch, active]);
 
   return { load, page, tail, fetch };
 }

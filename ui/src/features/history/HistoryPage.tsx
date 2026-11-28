@@ -1,4 +1,4 @@
-import { useMemo, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent } from "react";
 import {
   Button,
   EmptyState,
@@ -22,6 +22,7 @@ const systemNow = () => new Date();
 export interface HistoryPageProps {
   sessionId: string;
   historyPort: HistoryPort;
+  active?: boolean;
   reloadToken?: number;
   now?: () => Date;
   onPlayEntry?: (entry: HistoryEntry) => void;
@@ -38,6 +39,7 @@ const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
 export function HistoryPage({
   sessionId,
   historyPort,
+  active = true,
   reloadToken = 0,
   now = systemNow,
   onPlayEntry,
@@ -60,10 +62,36 @@ export function HistoryPage({
   } = useHistory({
     port: historyPort,
     sessionId,
+    active,
     reloadToken,
     onSessionChanged,
     onPublishFeedback,
   });
+
+  const pageRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const savedScrollTop = useRef(0);
+  useEffect(() => {
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    const record = () => {
+      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
+    };
+    scroll.addEventListener("scroll", record, { passive: true });
+    return () => scroll.removeEventListener("scroll", record);
+  }, []);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    scroll.scrollTop = savedScrollTop.current;
+    const raf = requestAnimationFrame(() => {
+      scroll.scrollTop = savedScrollTop.current;
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
 
   const groups = useMemo(
     () => groupHistoryEntries(entries, now()),
@@ -94,7 +122,7 @@ export function HistoryPage({
     entry.category === "image" ? zhCN.history.openItem : zhCN.history.resumePlay;
 
   return (
-    <div className="mp-page mp-history-page">
+    <div className="mp-page mp-history-page" ref={pageRef}>
       <div className="mp-content-header mp-history-header">
         <div className="mp-content-title-row">
           <div className="mp-content-title-group">
@@ -155,7 +183,7 @@ export function HistoryPage({
         </FilterChips>
       </div>
 
-      {loadStatus === "error" && error ? (
+      {error ? (
         <div className="mp-history-error">
           <InlineNotice
             tone="error"
@@ -169,7 +197,7 @@ export function HistoryPage({
         </div>
       ) : null}
 
-      {loadStatus === "ready" && entries.length === 0 ? (
+      {loadStatus === "ready" && !error && entries.length === 0 ? (
         <EmptyState
           icon="clock"
           title={filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle}

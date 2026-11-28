@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
@@ -32,9 +32,10 @@ interface Confirmation {
   origin: HTMLElement | null;
 }
 
-export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now, onPublishFeedback }: {
+export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now, onPublishFeedback, active = true }: {
   port: SharePort; sessionId: string; contentRevision: number; onSessionChanged: SessionChanged; now?: () => Date;
   onPublishFeedback?: (message: string, icon?: IconName) => void;
+  active?: boolean;
 }) {
   const [filter, setFilter] = useState<ShareFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -48,7 +49,30 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [revision, setRevision] = useState(0);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const busy = useRef(false);
-  const { load, page, tail, fetch } = useSharePages(port.list, sessionId, filter, onSessionChanged, contentRevision + revision);
+  const { load, page, tail, fetch } = useSharePages(port.list, sessionId, filter, onSessionChanged, contentRevision + revision, active);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const savedScrollTop = useRef(0);
+  useEffect(() => {
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    const record = () => {
+      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
+    };
+    scroll.addEventListener("scroll", record, { passive: true });
+    return () => scroll.removeEventListener("scroll", record);
+  }, [page]);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    scroll.scrollTop = savedScrollTop.current;
+    const raf = requestAnimationFrame(() => {
+      scroll.scrollTop = savedScrollTop.current;
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [active, page]);
   const reload = () => setRevision((n) => n + 1);
   const removeSucceeded = (results: BatchItemResult[]) => {
     const succeeded = results.filter((item) => item.outcome === "succeeded");
@@ -157,7 +181,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       {load.status === "appending" ? <p role="status">正在加载更多…</p> : null}
       {load.status === "duplicate" ? <InlineNotice tone="warning" message="已停止加载重复的分享分页。" /> : null}
       {load.error ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
-        load.status === "reload" || (load.status === "initial_error" && load.error.retry === "manual")
+        load.status === "reload" || ((load.status === "initial_error" || load.status === "refresh_error") && load.error.retry === "manual")
           ? <Button variant="secondary" onClick={reload}>重新读取</Button>
           : load.status === "append_error" && load.error.retry === "manual"
             ? <Button variant="secondary" onClick={() => void fetch(load.page?.nextCursor ?? null)}>重试加载更多</Button>
