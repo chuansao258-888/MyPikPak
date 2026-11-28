@@ -400,6 +400,108 @@ fn prune_wallpapers_keeps_referenced_and_removes_unreferenced_hex_orphan() {
     });
 }
 
+/// DSP-B06 counterpart to the Settings cache clear: logout is the path that
+/// removes the account's display modes (the command, not the store call).
+#[test]
+fn dsp_f1_logout_ipc_clears_folder_display_modes() {
+    use mypikpak_desktop::ipc::export;
+    use mypikpak_domain::drive::{FolderDisplayModeUpdate, SortDirection, SortField, ViewType};
+    use serde_json::json;
+    use tauri::{
+        Manager, WebviewWindowBuilder,
+        ipc::{CallbackFn, InvokeResponseBody},
+        test::{INVOKE_KEY, MockRuntime, mock_builder},
+        webview::InvokeRequest,
+    };
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let state = runtime.block_on(async {
+        AppState::with_settings_services(
+            "dsp-f1-logout".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: None,
+                login_item: None,
+                notifications: None,
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            None,
+            None,
+        )
+        .unwrap()
+    });
+    let (sid, account) = runtime.block_on(async {
+        let sid = state
+            .session
+            .restore_or_get_session()
+            .await
+            .unwrap()
+            .session
+            .unwrap()
+            .session_id;
+        let account = state.session.committed_account(&sid).unwrap();
+        state
+            .display_store
+            .set(
+                &account,
+                &FolderDisplayModeUpdate {
+                    folder_key: "folder:docs".to_owned(),
+                    sort_field: Some(SortField::Name),
+                    sort_direction: Some(SortDirection::Asc),
+                    pin_folders_top: None,
+                    view_type: Some(ViewType::List),
+                    order_setting_global: None,
+                    view_setting_global: None,
+                    updated_at_ms: 100,
+                },
+            )
+            .unwrap();
+        (sid, account)
+    });
+    assert_eq!(state.display_store.list(&account).unwrap().len(), 1);
+
+    let app = mock_builder()
+        .invoke_handler(export::builder::<MockRuntime>().invoke_handler())
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    app.manage(state);
+    let workspace = WebviewWindowBuilder::new(&app, "workspace", Default::default())
+        .build()
+        .unwrap();
+    let response = tauri::test::get_ipc_response(
+        &workspace,
+        InvokeRequest {
+            cmd: "session_logout".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "http://tauri.localhost".parse().unwrap(),
+            body: tauri::ipc::InvokeBody::Json(json!({ "input": { "expectedSessionId": sid } })),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        },
+    )
+    .unwrap();
+    let logged_out = match response {
+        InvokeResponseBody::Json(body) => body == "null",
+        InvokeResponseBody::Raw(_) => false,
+    };
+    assert!(logged_out, "session_logout must return Ok");
+
+    let wired = app.state::<AppState>();
+    assert!(
+        wired.display_store.list(&account).unwrap().is_empty(),
+        "logout must clear the account's display modes"
+    );
+}
+
 #[test]
 fn default_destination_uses_stored_directory_and_falls_back_when_removed() {
     let runtime = tokio::runtime::Builder::new_current_thread()

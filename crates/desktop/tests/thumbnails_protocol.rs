@@ -394,3 +394,110 @@ async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_c
         0
     );
 }
+
+/// DSP-B06: `folder_display_modes` lives in the same database as the search
+/// index, but it is user preference, not derived cache — the Settings
+/// "清理本地索引缓存" path must empty the index and leave every mode row.
+#[tokio::test]
+async fn dsp_f1_settings_clear_local_index_cache_keeps_folder_display_modes() {
+    use mypikpak_core::{
+        capability::CapabilityService,
+        drive::FolderDisplayStore,
+        search::{SearchClock, SearchIndexStore, SearchService},
+        settings::SearchCachePort,
+    };
+    use mypikpak_desktop::wiring::settings::DesktopSearchCachePort;
+    use mypikpak_domain::{
+        drive::{FolderDisplayModeUpdate, SortDirection, SortField, ViewType},
+        search::SearchIndexPhase,
+    };
+    use mypikpak_provider_fake::search::{FakeSearchSource, SearchScenario};
+    use mypikpak_storage_sqlite::SqliteTransferStore;
+
+    struct TestClock;
+    impl SearchClock for TestClock {
+        fn now_ms(&self) -> i64 {
+            1_762_000_000_000
+        }
+    }
+
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let dir = tempfile::tempdir().unwrap();
+    let db_store =
+        Arc::new(SqliteTransferStore::open(&dir.path().join("display-and-index.sqlite")).unwrap());
+    let remote = Arc::new(StaticThumbRemote::default());
+    let state = AppState::with_thumbnail_services(
+        "dsp-f1-clear-test".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        Arc::new(FakeDrive::new(DriveScenario::Normal)),
+        Some(remote),
+        Some(dir.path().to_path_buf()),
+    )
+    .unwrap();
+    let capability = Arc::new(
+        CapabilityService::new(
+            include_str!("../../../specs/providers/pikpak/catalog.json"),
+            &[],
+        )
+        .unwrap(),
+    );
+    let search = Arc::new(SearchService::new(
+        capability,
+        state.session.clone(),
+        Some(Arc::new(FakeSearchSource::new(
+            SearchScenario::Normal,
+            None,
+        ))),
+        Some(db_store.clone() as Arc<dyn SearchIndexStore>),
+        None,
+        Arc::new(TestClock),
+    ));
+    let cache_port = DesktopSearchCachePort::new(search.clone(), state.thumbnails.clone());
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+    let account = state.session.committed_account(&sess.session_id).unwrap();
+
+    for _ in 0..200 {
+        if search.status(&sess.session_id).unwrap().phase == SearchIndexPhase::Active {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        search.status(&sess.session_id).unwrap().phase,
+        SearchIndexPhase::Active
+    );
+    assert!(search.cache_bytes(&sess.session_id).unwrap() > 0);
+
+    for (folder_key, view_type) in [("folder:docs", ViewType::List), ("global", ViewType::Grid)] {
+        db_store
+            .set(
+                &account,
+                &FolderDisplayModeUpdate {
+                    folder_key: folder_key.to_owned(),
+                    sort_field: Some(SortField::Name),
+                    sort_direction: Some(SortDirection::Asc),
+                    pin_folders_top: Some(true),
+                    view_type: Some(view_type),
+                    order_setting_global: None,
+                    view_setting_global: None,
+                    updated_at_ms: 100,
+                },
+            )
+            .unwrap();
+    }
+    assert_eq!(db_store.list(&account).unwrap().len(), 2);
+
+    let remaining_bytes = cache_port.clear_account(&sess.session_id).await.unwrap();
+    assert_eq!(remaining_bytes, 0);
+    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), 0);
+
+    let kept = db_store.list(&account).unwrap();
+    assert_eq!(kept.len(), 2, "display modes must survive a cache clear");
+    let folder = db_store.get(&account, "folder:docs").unwrap().unwrap();
+    assert_eq!(folder.sort_field, Some(SortField::Name));
+    assert_eq!(folder.sort_direction, Some(SortDirection::Asc));
+    assert_eq!(folder.pin_folders_top, Some(true));
+    assert_eq!(folder.view_type, Some(ViewType::List));
+}
