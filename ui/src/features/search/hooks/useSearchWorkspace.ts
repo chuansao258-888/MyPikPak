@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SEARCH_DISPLAY_KEY, type DriveDisplayModesController } from "../../files";
+import {
+  GLOBAL_DISPLAY_KEY,
+  SEARCH_DISPLAY_KEY,
+  type DriveDisplayModesController,
+  type DriveSortDirection,
+  type DriveSortField,
+} from "../../files";
 import type { SearchFilter, SearchIndexStatus, SearchPort } from "../state/types";
 
 export interface SearchWorkspaceQuery {
@@ -46,6 +52,30 @@ export function useSearchWorkspace({
     setSearchViewModeState(mode);
     displayModes?.saveView(SEARCH_DISPLAY_KEY, mode);
   }, [displayModes]);
+  const [searchSort, setSearchSortState] = useState<{
+    sortField: DriveSortField;
+    sortDirection: DriveSortDirection;
+    foldersFirst: boolean;
+  }>(() => {
+    if (!displayModes) {
+      return { sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true };
+    }
+    const resolved = displayModes.resolve(SEARCH_DISPLAY_KEY);
+    return {
+      sortField: resolved.sortField,
+      sortDirection: resolved.sortDirection,
+      foldersFirst: resolved.foldersFirst,
+    };
+  });
+  useEffect(() => {
+    if (!displayModes) return;
+    const resolved = displayModes.resolve(SEARCH_DISPLAY_KEY);
+    setSearchSortState({
+      sortField: resolved.sortField,
+      sortDirection: resolved.sortDirection,
+      foldersFirst: resolved.foldersFirst,
+    });
+  }, [displayModes, displayModes?.version]);
   const searchQueryToken = useRef(0);
   const searchFieldRef = useRef<HTMLInputElement>(null);
 
@@ -120,6 +150,51 @@ export function useSearchWorkspace({
     });
   }, []);
 
+  const bumpSearchQuery = useCallback(() => {
+    setSearchQuery((current) => {
+      if (!current) return current;
+      searchQueryToken.current += 1;
+      return { ...current, token: searchQueryToken.current };
+    });
+  }, []);
+
+  const changeSearchSort = useCallback((patch: Partial<{
+    sortField: DriveSortField;
+    sortDirection: DriveSortDirection;
+    foldersFirst: boolean;
+  }>) => {
+    const current = displayModes
+      ? displayModes.resolve(SEARCH_DISPLAY_KEY)
+      : { sortField: "modifiedAt" as const, sortDirection: "desc" as const, foldersFirst: true };
+    const next = {
+      sortField: patch.sortField ?? current.sortField,
+      sortDirection: patch.sortDirection ?? current.sortDirection,
+      foldersFirst: patch.foldersFirst ?? current.foldersFirst,
+    };
+    setSearchSortState(next);
+    displayModes?.saveSort(SEARCH_DISPLAY_KEY, next);
+    if (displayModes?.flush) {
+      void displayModes.flush(SEARCH_DISPLAY_KEY).then(bumpSearchQuery, bumpSearchQuery);
+    } else {
+      bumpSearchQuery();
+    }
+  }, [bumpSearchQuery, displayModes]);
+
+  const toggleSearchOrderGlobal = useCallback(() => {
+    if (!displayModes) return;
+    const current = displayModes.resolve(SEARCH_DISPLAY_KEY);
+    displayModes.toggleOrderGlobal({
+      sortField: current.sortField,
+      sortDirection: current.sortDirection,
+      foldersFirst: current.foldersFirst,
+    });
+    if (displayModes.flush) {
+      void displayModes.flush(GLOBAL_DISPLAY_KEY).then(bumpSearchQuery, bumpSearchQuery);
+    } else {
+      bumpSearchQuery();
+    }
+  }, [bumpSearchQuery, displayModes]);
+
   const clearSearchDraft = useCallback(() => {
     setSearchDraft("");
     setSearchFilter(null);
@@ -189,11 +264,11 @@ export function useSearchWorkspace({
   }, [onNavigate]);
 
   return {
-    acceptShareCode, changeSearchFilter, clearSearchDraft, closeExternalShare,
+    acceptShareCode, changeSearchFilter, changeSearchSort, clearSearchDraft, closeExternalShare,
     externalShare, indexStatus, openShareCode, openSearchFolder, overlayOpen,
     refreshHistory, refreshIndexStatus, runSearchCancelRebuild, runSearchHistoryClear,
     runSearchHistoryRemove, runSearchRebuild, searchDraft, searchFieldRef, searchFilter,
-    searchHistory, searchQuery, searchViewMode, setOverlayOpen, setSearchDraft,
-    setSearchViewMode, shareCodeDialog, setShareCodeDialog, submitSearch,
+    searchHistory, searchQuery, searchSort, searchViewMode, setOverlayOpen, setSearchDraft,
+    setSearchViewMode, shareCodeDialog, setShareCodeDialog, submitSearch, toggleSearchOrderGlobal,
   };
 }

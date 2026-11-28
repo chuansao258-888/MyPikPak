@@ -342,3 +342,169 @@ fn query_generations_dedupes_with_building_winning_over_active() {
         ]
     );
 }
+
+#[test]
+fn gap_src_1_bounded_name_asc_across_3_pages_matches_full_sort() {
+    use mypikpak_domain::{
+        drive::{DriveEntry, EntryCategory, EntryId, EntryKind, SortDirection, SortField},
+        drive_sort::sort_entries,
+        search::{SearchSortKey, SearchSortSpec},
+        time::format_rfc3339_utc_ms,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let mut entries = Vec::new();
+    for i in 0..14 {
+        let mut e = row(
+            &format!("id-{i:02}"),
+            &format!("海边_{:02}", 14 - i),
+            Some(1000 + i),
+        );
+        if i % 4 == 0 {
+            e.entry_kind = EntryKind::Folder;
+            e.category = EntryCategory::Folder;
+        }
+        e.size_bytes = Some((i as u64 + 1) * 100);
+        entries.push(e);
+    }
+    let generation = build(&store, A, &entries);
+    let spec = SearchSortSpec {
+        field: SortField::Name,
+        direction: SortDirection::Asc,
+        folders_first: true,
+    };
+
+    let mut expected: Vec<DriveEntry> = entries
+        .iter()
+        .map(|e| DriveEntry {
+            id: EntryId(e.entry_id.clone()),
+            name: e.display_name.clone(),
+            kind: e.entry_kind,
+            category: e.category,
+            size_bytes: e.size_bytes,
+            modified_at: e.modified_at_ms.map(format_rfc3339_utc_ms),
+            created_at: e.created_at_ms.map(format_rfc3339_utc_ms),
+            starred: e.starred,
+        })
+        .collect();
+    sort_entries(
+        &mut expected,
+        spec.field,
+        spec.direction,
+        spec.folders_first,
+    );
+    let expected_ids: Vec<String> = expected.into_iter().map(|e| e.id.0).collect();
+
+    let mut collected = Vec::new();
+    let mut after: Option<SearchSortKey> = None;
+    for _ in 0..3 {
+        let (rows, applied) = store
+            .query_generations_sorted(A, &[generation], "海边", None, spec, after.as_ref(), 5)
+            .unwrap();
+        assert!(applied);
+        if let Some(last) = rows.last() {
+            after = Some(SearchSortKey {
+                kind: last.entry_kind,
+                category: last.category,
+                name: last.display_name.clone(),
+                size_bytes: last.size_bytes,
+                modified_at_ms: last.modified_at_ms,
+                entry_id: last.entry_id.clone(),
+            });
+        }
+        collected.extend(rows.into_iter().map(|r| r.entry_id));
+    }
+    assert_eq!(collected, expected_ids);
+}
+
+#[test]
+fn gap_src_1_size_desc_with_folders_first_and_default_spec_and_unbounded() {
+    use mypikpak_domain::{
+        drive::{EntryCategory, EntryKind, SortDirection, SortField},
+        search::SearchSortSpec,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let mut folder = row("f1", "海边目录", Some(100));
+    folder.entry_kind = EntryKind::Folder;
+    folder.category = EntryCategory::Folder;
+    folder.size_bytes = Some(0);
+    let mut small = row("a1", "海边小文件", Some(300));
+    small.size_bytes = Some(10);
+    let mut large = row("a2", "海边大文件", Some(200));
+    large.size_bytes = Some(999);
+    let generation = build(&store, A, &[folder, small, large]);
+
+    let (rows, applied) = store
+        .query_generations_sorted(
+            A,
+            &[generation],
+            "海边",
+            None,
+            SearchSortSpec {
+                field: SortField::SizeBytes,
+                direction: SortDirection::Desc,
+                folders_first: true,
+            },
+            None,
+            10,
+        )
+        .unwrap();
+    assert!(applied);
+    let ids: Vec<&str> = rows.iter().map(|r| r.entry_id.as_str()).collect();
+    assert_eq!(ids, vec!["f1", "a2", "a1"]);
+
+    // Default spec is identical to old query_generations.
+    let old = store
+        .query_generations(A, &[generation], "海边", None, None, 10)
+        .unwrap();
+    let (default_rows, default_applied) = store
+        .query_generations_sorted(
+            A,
+            &[generation],
+            "海边",
+            None,
+            SearchSortSpec::default(),
+            None,
+            10,
+        )
+        .unwrap();
+    assert!(default_applied);
+    assert_eq!(default_rows, old);
+
+    // Unbounded path (> FTS_CANDIDATE_LIMIT): sort_applied = false and today's order.
+    let dir_big = tempfile::tempdir().unwrap();
+    let big_store = open(&dir_big);
+    let many: Vec<_> = (0..5_050)
+        .map(|i| {
+            row(
+                &format!("m-{i:04}"),
+                &format!("海边_{i:04}"),
+                Some(i as i64),
+            )
+        })
+        .collect();
+    let big_gen = build(&big_store, A, &many);
+    let old_big = big_store
+        .query_generations(A, &[big_gen], "海边", None, None, 20)
+        .unwrap();
+    let (unbounded_rows, unbounded_applied) = big_store
+        .query_generations_sorted(
+            A,
+            &[big_gen],
+            "海边",
+            None,
+            SearchSortSpec {
+                field: SortField::Name,
+                direction: SortDirection::Asc,
+                folders_first: true,
+            },
+            None,
+            20,
+        )
+        .unwrap();
+    assert!(!unbounded_applied);
+    assert_eq!(unbounded_rows, old_big);
+}

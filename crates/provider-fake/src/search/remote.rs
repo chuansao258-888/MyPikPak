@@ -115,6 +115,7 @@ impl SearchRemote for FakeSearchRemote {
                     completeness: CoverageCompleteness::Complete,
                     reason: None,
                 },
+                sort_applied: true,
             })
         })
     }

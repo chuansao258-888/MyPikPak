@@ -211,6 +211,31 @@ export function useDriveDisplayModes({
     [upsertLocal],
   );
 
+  const flush = useCallback(
+    (folderKey: string): Promise<void> => {
+      const setFn = drivePortRef.current.displaySet;
+      if (!setFn) return Promise.resolve();
+      const keys = folderKey === GLOBAL_DISPLAY_KEY
+        ? [GLOBAL_DISPLAY_KEY]
+        : [folderKey, GLOBAL_DISPLAY_KEY];
+      const promises: Promise<void>[] = [];
+      for (const key of keys) {
+        const timer = timersRef.current.get(key);
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timersRef.current.delete(key);
+        }
+        const payload = pendingRef.current.get(key);
+        pendingRef.current.delete(key);
+        if (payload && sessionRef.current === payload.expectedSessionId) {
+          promises.push(setFn(payload).then(() => undefined, () => undefined));
+        }
+      }
+      return promises.length > 0 ? Promise.all(promises).then(() => undefined) : Promise.resolve();
+    },
+    [],
+  );
+
   return {
     loaded,
     version,
@@ -219,5 +244,6 @@ export function useDriveDisplayModes({
     saveView,
     toggleOrderGlobal,
     toggleViewGlobal,
+    flush,
   };
 }

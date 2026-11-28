@@ -268,3 +268,105 @@ async fn cross_account_isolation_and_server_routing_without_silent_fallback() {
     let failure = routed.service.query(&session, "账号A", None, None).await;
     assert_eq!(failure, Err(NetworkFailed));
 }
+
+#[tokio::test]
+async fn gap_src_1_spec_resolution_folder_rows_unchanged_and_stale_cursor() {
+    use mypikpak_core::drive::{FolderDisplayStore, InMemoryFolderDisplayStore};
+    use mypikpak_domain::drive::{FolderDisplayModeUpdate, SortDirection, SortField};
+    use std::sync::Arc;
+
+    let display_store = Arc::new(InMemoryFolderDisplayStore::default());
+    let fixture = Fixture::with_display_store(display_store.clone());
+
+    let session = fixture.login("synthetic-a").await;
+    for i in 0..55 {
+        fixture.source.add(
+            "synthetic-a",
+            "__root__",
+            entry(
+                &format!("id-{i:02}"),
+                &format!("排序项_{i:02}"),
+                EntryKind::File,
+                Some(&format!("2026-11-{:02}T00:00:00Z", (i % 28) + 1)),
+            ),
+            false,
+            false,
+        );
+    }
+    fixture.settled_build(&session).await;
+
+    // Seed a folder row that must remain untouched by searches.
+    display_store
+        .set(
+            "synthetic-a",
+            &FolderDisplayModeUpdate {
+                folder_key: "folder:f1".into(),
+                sort_field: Some(SortField::SizeBytes),
+                sort_direction: Some(SortDirection::Asc),
+                pin_folders_top: Some(false),
+                view_type: None,
+                order_setting_global: None,
+                view_setting_global: None,
+                updated_at_ms: 1,
+            },
+        )
+        .unwrap();
+
+    // Set `search` row to Name Asc.
+    display_store
+        .set(
+            "synthetic-a",
+            &FolderDisplayModeUpdate {
+                folder_key: "search".into(),
+                sort_field: Some(SortField::Name),
+                sort_direction: Some(SortDirection::Asc),
+                pin_folders_top: Some(true),
+                view_type: None,
+                order_setting_global: None,
+                view_setting_global: None,
+                updated_at_ms: 2,
+            },
+        )
+        .unwrap();
+
+    let page1 = fixture
+        .service
+        .query(&session, "排序项", None, None)
+        .await
+        .unwrap();
+    assert!(page1.sort_applied);
+    let cursor = page1.next_cursor.expect("cursor");
+
+    // Flip `global` order_setting_global = true with Name Desc: cursor must be rejected as stale.
+    display_store
+        .set(
+            "synthetic-a",
+            &FolderDisplayModeUpdate {
+                folder_key: "global".into(),
+                sort_field: Some(SortField::Name),
+                sort_direction: Some(SortDirection::Desc),
+                pin_folders_top: Some(true),
+                view_type: None,
+                order_setting_global: Some(true),
+                view_setting_global: None,
+                updated_at_ms: 3,
+            },
+        )
+        .unwrap();
+
+    let err = fixture
+        .service
+        .query(&session, "排序项", None, Some(&cursor))
+        .await
+        .unwrap_err();
+    assert_eq!(err, SearchCursorExpired);
+
+    // Folder row is completely unchanged after searches.
+    let folder_row = display_store
+        .get("synthetic-a", "folder:f1")
+        .unwrap()
+        .unwrap();
+    assert_eq!(folder_row.sort_field, Some(SortField::SizeBytes));
+    assert_eq!(folder_row.sort_direction, Some(SortDirection::Asc));
+    assert_eq!(folder_row.pin_folders_top, Some(false));
+}

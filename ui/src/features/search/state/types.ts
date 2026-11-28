@@ -41,6 +41,7 @@ export interface SearchQueryResult {
   items: SearchHit[];
   nextCursor: string | null;
   coverage: SearchCoverage;
+  sortApplied?: boolean;
 }
 
 export interface SearchIndexStatus {
@@ -107,5 +108,6 @@ export interface SearchPageState {
     | "reload_required"
     | "stopped_duplicate_cursor";
   coverage: SearchCoverage;
+  sortApplied: boolean;
   error: DrivePortError | null;
 }

@@ -3,6 +3,7 @@ export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { BatchDialogs } from "./dialogs/BatchDialogs";
 export { SelectionBar } from "./components/SelectionBar";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
+export { DriveSort } from "./DriveSort";
 export { validateEntryName } from "./names";
 export { areAllSelected, canOpenMediaEntry, getSelectedEntries, isSelectionBarOpen } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";

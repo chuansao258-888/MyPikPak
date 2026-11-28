@@ -677,4 +677,120 @@ describe("search display row and folder isolation (SRC-B07/DSP-B05)", () => {
     );
     expect(order).toEqual(["a", "b", "c"]);
   });
+
+  it("GAP-SRC-1: shows muted fallback notice only when sortApplied=false and sort != modified-desc", async () => {
+    const queryFn = vi.fn(async () => ({
+      items: [hit("a", "alpha.mp4")],
+      nextCursor: null,
+      coverage: { source: "local" as const, completeness: "complete" as const, reason: null },
+      sortApplied: false,
+    }));
+    const searchPort = port({ query: queryFn });
+
+    const { rerender } = render(
+      <SearchResultsPage
+        sessionId="s1"
+        active
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "a", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        sort={{ sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}
+        onChangeSort={vi.fn()}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("alpha.mp4");
+    expect(screen.queryByText("结果较多，已按修改时间排列")).toBeNull();
+
+    rerender(
+      <SearchResultsPage
+        sessionId="s1"
+        active
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "a", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        sort={{ sortField: "name", sortDirection: "asc", foldersFirst: true }}
+        onChangeSort={vi.fn()}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("结果较多，已按修改时间排列");
+  });
+
+  it("GAP-SRC-1: changing search sort re-queries page 1", async () => {
+    const queryFn = vi.fn(async (_input: unknown) => ({
+      items: [hit("a", "alpha.mp4")],
+      nextCursor: null,
+      coverage: { source: "local" as const, completeness: "complete" as const, reason: null },
+      sortApplied: true,
+    }));
+    const searchPort = port({ query: queryFn });
+    const onChangeSort = vi.fn();
+
+    const { rerender } = render(
+      <SearchResultsPage
+        sessionId="s1"
+        active
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "a", filter: null, token: 1 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        sort={{ sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}
+        onChangeSort={onChangeSort}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText("alpha.mp4");
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "排序" }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
+    expect(onChangeSort).toHaveBeenCalledWith({ sortField: "name", sortDirection: "asc" });
+
+    rerender(
+      <SearchResultsPage
+        sessionId="s1"
+        active
+        port={searchPort}
+        drivePort={{ listDirectory: vi.fn() }}
+        query={{ keyword: "a", filter: null, token: 2 }}
+        indexStatus={{
+          phase: "active", generation: 1, coverage: { source: "local", completeness: "complete", reason: null },
+          scannedDirectories: 3, indexedEntries: 9, supportedFilters: [], lastError: null,
+        }}
+        sort={{ sortField: "name", sortDirection: "asc", foldersFirst: true }}
+        onChangeSort={onChangeSort}
+        onRebuild={vi.fn()}
+        onCancelRebuild={vi.fn()}
+        onFilterChange={vi.fn()}
+        onOpenFolder={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+    expect(queryFn.mock.calls[1]?.[0]).toMatchObject({ keyword: "a", cursor: undefined });
+  });
 });

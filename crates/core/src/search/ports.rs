@@ -3,7 +3,7 @@ use std::{future::Future, pin::Pin};
 use mypikpak_domain::{
     drive::{DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind, FolderStats},
     error::DomainError,
-    search::{SearchCoverage, SearchFilter},
+    search::{SearchCoverage, SearchFilter, SearchSortKey, SearchSortSpec},
     session::AccountScope,
 };
 
@@ -350,6 +350,31 @@ pub trait SearchIndexStore: Send + Sync {
             return Ok(Vec::new());
         };
         self.query_page(account, first, folded_keyword, filter, after, limit)
+    }
+
+    /// Queries across generations ordered by `sort` when the candidate set is
+    /// bounded; returns `(rows, sort_applied)`.
+    #[allow(clippy::too_many_arguments)]
+    fn query_generations_sorted(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        sort: SearchSortSpec,
+        after: Option<&SearchSortKey>,
+        limit: u64,
+    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+        let sql_after = after.map(|key| (key.modified_at_ms.unwrap_or(-1), key.entry_id.as_str()));
+        let rows = self.query_generations(
+            account,
+            generations,
+            folded_keyword,
+            filter,
+            sql_after,
+            limit,
+        )?;
+        Ok((rows, sort.is_sql_default()))
     }
 
     fn children(

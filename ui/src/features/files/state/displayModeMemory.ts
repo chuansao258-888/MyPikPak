@@ -34,6 +34,7 @@ export interface DriveDisplayModesController {
     currentSort: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean },
   ) => void;
   toggleViewGlobal: (currentView: DriveViewType) => void;
+  flush?: (folderKey: string) => Promise<void>;
 }
 
 export function folderDisplayKey(parentId: string | null, facet: DriveFacet | null): string {

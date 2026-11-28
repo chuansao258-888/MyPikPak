@@ -1778,12 +1778,14 @@ export type SearchPageDto_Deserialize = {
 	items: SearchHitDto_Deserialize[],
 	nextCursor?: string | null,
 	coverage: SearchCoverageDto_Deserialize,
+	sortApplied: boolean,
 };
 
 export type SearchPageDto_Serialize = {
 	items: SearchHitDto_Serialize[],
 	nextCursor: string | null,
 	coverage: SearchCoverageDto_Serialize,
+	sortApplied: boolean,
 };
 
 export type SearchQueryInputDto = SearchQueryInputDto_Serialize | SearchQueryInputDto_Deserialize;

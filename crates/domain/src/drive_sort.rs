@@ -12,7 +12,7 @@ pub fn sort_entries(
     items.sort_by(|left, right| compare_entries(left, right, field, direction, folders_first));
 }
 
-fn compare_entries(
+pub fn compare_entries(
     left: &DriveEntry,
     right: &DriveEntry,
     field: SortField,

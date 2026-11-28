@@ -1,10 +1,13 @@
+use std::cmp::Ordering;
 use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::search::IndexedRow;
 use mypikpak_domain::{
-    drive::{EntryCategory, EntryKind},
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    drive_sort::compare_entries,
     error::DomainError,
-    search::SearchFilter,
+    search::{SearchFilter, SearchSortKey, SearchSortSpec},
+    time::format_rfc3339_utc_ms,
 };
 
 use super::store::{MemStore, StoredRow};
@@ -81,6 +84,89 @@ pub(super) fn query_page(
             row
         })
         .collect())
+}
+
+fn row_to_drive_entry(row: &IndexedRow) -> DriveEntry {
+    DriveEntry {
+        id: EntryId(row.entry_id.clone()),
+        name: row.display_name.clone(),
+        kind: row.entry_kind,
+        category: row.category,
+        size_bytes: row.size_bytes,
+        modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+        created_at: None,
+        starred: row.starred,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn query_generations_sorted(
+    store: &MemStore,
+    account: &str,
+    generations: &[i64],
+    folded_keyword: &str,
+    filter: Option<SearchFilter>,
+    sort: SearchSortSpec,
+    after: Option<&SearchSortKey>,
+    limit: u64,
+) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+    let Some(&generation) = generations.first() else {
+        return Ok((Vec::new(), true));
+    };
+    if sort.is_sql_default() {
+        let sql_after = after.map(|k| (k.modified_at_ms.unwrap_or(-1), k.entry_id.as_str()));
+        let rows = query_page(
+            store,
+            account,
+            generation,
+            folded_keyword,
+            filter,
+            sql_after,
+            limit,
+        )?;
+        return Ok((rows, true));
+    }
+    let mut all = query_page(
+        store,
+        account,
+        generation,
+        folded_keyword,
+        filter,
+        None,
+        u64::MAX,
+    )?;
+    all.sort_by(|a, b| {
+        compare_entries(
+            &row_to_drive_entry(a),
+            &row_to_drive_entry(b),
+            sort.field,
+            sort.direction,
+            sort.folders_first,
+        )
+    });
+    if let Some(after_key) = after {
+        let after_entry = DriveEntry {
+            id: EntryId(after_key.entry_id.clone()),
+            name: after_key.name.clone(),
+            kind: after_key.kind,
+            category: after_key.category,
+            size_bytes: after_key.size_bytes,
+            modified_at: after_key.modified_at_ms.map(format_rfc3339_utc_ms),
+            created_at: None,
+            starred: false,
+        };
+        all.retain(|row| {
+            compare_entries(
+                &row_to_drive_entry(row),
+                &after_entry,
+                sort.field,
+                sort.direction,
+                sort.folders_first,
+            ) == Ordering::Greater
+        });
+    }
+    all.truncate(limit as usize);
+    Ok((all, true))
 }
 
 pub(super) fn query_generations(

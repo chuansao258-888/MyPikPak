@@ -126,6 +126,10 @@ export function SearchShell({
           onContentRevision={onContentRevision}
           onOpenFolderById={onOpenFolder}
           active={activePage === "search"}
+          sort={workspace.searchSort}
+          onChangeSort={workspace.changeSearchSort}
+          orderSettingGlobal={displayModes ? displayModes.resolve(SEARCH_DISPLAY_KEY).orderSettingGlobal : false}
+          onToggleOrderGlobal={displayModes ? workspace.toggleSearchOrderGlobal : undefined}
           viewMode={workspace.searchViewMode}
           onChannelViewMode={workspace.setSearchViewMode}
           viewGlobalToggle={displayModes ? {

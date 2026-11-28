@@ -85,6 +85,9 @@ export function parseSearchResult(raw: unknown): SearchQueryResult | null {
   if (raw.nextCursor !== null && (typeof raw.nextCursor !== "string" || !raw.nextCursor.trim())) {
     return null;
   }
+  if (raw.sortApplied !== undefined && typeof raw.sortApplied !== "boolean") {
+    return null;
+  }
   const coverage = parseCoverage(raw.coverage);
   if (!coverage) return null;
   const items: SearchHit[] = [];
@@ -93,7 +96,12 @@ export function parseSearchResult(raw: unknown): SearchQueryResult | null {
     if (!hit) return null;
     items.push(hit);
   }
-  return { items, nextCursor: raw.nextCursor, coverage };
+  return {
+    items,
+    nextCursor: raw.nextCursor,
+    coverage,
+    sortApplied: typeof raw.sortApplied === "boolean" ? raw.sortApplied : true,
+  };
 }
 
 export function parseSearchPortError(raw: unknown): DrivePortError {
@@ -126,6 +134,7 @@ export function createSearchState(sessionId: string): SearchPageState {
     loadStatus: "idle",
     paginationStatus: "idle",
     coverage: { source: "none", completeness: "none", reason: null },
+    sortApplied: true,
     error: null,
   } as SearchPageState;
 }
@@ -156,6 +165,7 @@ export function beginSearch(
     loadStatus: "loading",
     paginationStatus: "idle",
     coverage: { source: "none", completeness: "none", reason: null },
+    sortApplied: true,
     error: null,
   };
 }
@@ -268,6 +278,7 @@ export function settleSearch(
         seenCursors: [],
         nextCursor: parsed.nextCursor,
         coverage: parsed.coverage,
+        sortApplied: parsed.sortApplied ?? true,
         loadStatus: items.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
         paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
         error: null,
@@ -300,6 +311,7 @@ export function settleSearch(
       items: merged,
       loadStatus: merged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
       coverage: parsed.coverage,
+      sortApplied: parsed.sortApplied ?? true,
       seenCursors,
       nextCursor: parsed.nextCursor,
       paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",

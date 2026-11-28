@@ -15,6 +15,7 @@ import {
   canOpenMediaEntry,
   BatchDialogs,
   DriveDetails,
+  DriveSort,
   NameDialog,
   SelectionBar,
   areAllSelected,
@@ -27,6 +28,8 @@ import {
   type DriveEntry,
   type DrivePort,
   type DrivePortError,
+  type DriveSortDirection,
+  type DriveSortField,
   type TrashUndoResult,
 } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
@@ -75,6 +78,10 @@ export interface SearchResultsPageProps {
   onOpenFolderById?: (folderId: string | null) => void;
   /** False while a folder opened from the results is on screen (R59-E N2 keep-alive). */
   active: boolean;
+  sort?: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean };
+  onChangeSort?: (patch: Partial<{ sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean }>) => void;
+  orderSettingGlobal?: boolean;
+  onToggleOrderGlobal?: () => void;
   viewMode?: CollectionViewMode;
   onChannelViewMode?(mode: CollectionViewMode): void;
   viewGlobalToggle?: { checked: boolean; onToggle: () => void };
@@ -105,6 +112,10 @@ export function SearchResultsPage({
   onContentRevision,
   onOpenFolderById,
   active,
+  sort,
+  onChangeSort,
+  orderSettingGlobal = false,
+  onToggleOrderGlobal,
   viewMode = "grid",
   onChannelViewMode,
   viewGlobalToggle,
@@ -339,12 +350,25 @@ export function SearchResultsPage({
     && state.loadStatus !== "loading"
     && state.loadStatus !== "error";
 
+  const resolvedSort = sort ?? { sortField: "modifiedAt" as const, sortDirection: "desc" as const, foldersFirst: true };
+  const isDefaultModifiedDescSort = resolvedSort.sortField === "modifiedAt" && resolvedSort.sortDirection === "desc";
+  const showSortFallbackNotice = !state.sortApplied && !isDefaultModifiedDescSort;
+
   const chips = CHIP_ORDER.filter((chip) => (indexStatus?.supportedFilters ?? CHIP_ORDER).includes(chip));
 
   return (
     <div className="mp-search-results mp-page">
       <ContentHeader
         breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
+        sortControl={onChangeSort ? (
+          <DriveSort
+            compact={false}
+            query={{ ...resolvedSort, filterCategory: "all" }}
+            onChange={onChangeSort}
+            orderSettingGlobal={orderSettingGlobal}
+            onToggleOrderGlobal={onToggleOrderGlobal}
+          />
+        ) : undefined}
         viewMode={viewMode}
         viewGlobalToggle={viewGlobalToggle}
         selectedCount={state.selectedIds.length}
@@ -368,9 +392,10 @@ export function SearchResultsPage({
           return { ...prev, selectedIds: all ? [] : prev.items.map((hit) => hit.id) };
         })}
       />
-      {coverageLabel || building || failed ? (
+      {coverageLabel || building || failed || showSortFallbackNotice ? (
         <div className="mp-search-results-meta">
           {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={coverage.completeness}>{coverageLabel}</span> : null}
+          {showSortFallbackNotice ? <p className="mp-search-history-empty">结果较多，已按修改时间排列</p> : null}
           {building ? (
             <InlineNotice
               tone="info"

@@ -148,7 +148,67 @@ fn fetch_name_index_candidates(
         .map_err(|_| storage_error())
 }
 
-fn build_query_sql(
+pub(super) fn generation_is_live(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+) -> Result<bool, DomainError> {
+    let is_live: i64 = conn
+        .query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM search_index_generations
+               WHERE account_scope = ?1 AND generation = ?2 AND state IN ('building', 'active')
+             )",
+            params![account, generation],
+            |row| row.get(0),
+        )
+        .map_err(|_| storage_error())?;
+    Ok(is_live == 1)
+}
+
+pub(super) fn collect_candidate_rowids(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    folded_keyword: &str,
+    escaped_pattern: &str,
+) -> Result<Option<Vec<i64>>, DomainError> {
+    let kw_chars = folded_keyword.chars().count();
+    if kw_chars >= 3 {
+        let candidates = fetch_fts_candidates(conn, account, generation, folded_keyword)?;
+        if candidates.len() <= FTS_CANDIDATE_LIMIT {
+            Ok(Some(candidates))
+        } else {
+            Ok(None)
+        }
+    } else if kw_chars >= 1 {
+        let candidates = fetch_name_index_candidates(conn, account, generation, escaped_pattern)?;
+        if candidates.len() <= FTS_CANDIDATE_LIMIT {
+            Ok(Some(candidates))
+        } else {
+            Ok(None)
+        }
+    } else {
+        Ok(None)
+    }
+}
+
+pub(super) fn exclude_generations_clause(exclude_generations: &[i64]) -> String {
+    if exclude_generations.is_empty() {
+        String::new()
+    } else {
+        let joined = exclude_generations
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "AND NOT EXISTS (SELECT 1 FROM search_index_entries b WHERE b.account_scope = search_index_entries.account_scope AND b.generation IN ({joined}) AND b.entry_id = search_index_entries.entry_id)"
+        )
+    }
+}
+
+pub(super) fn build_query_sql(
     candidate_rowids: Option<&[i64]>,
     exclude_generations: &[i64],
     filter: Option<SearchFilter>,
@@ -165,18 +225,7 @@ fn build_query_sql(
         }
         None => String::new(),
     };
-    let exclude_clause = if exclude_generations.is_empty() {
-        String::new()
-    } else {
-        let joined = exclude_generations
-            .iter()
-            .map(i64::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        format!(
-            "AND NOT EXISTS (SELECT 1 FROM search_index_entries b WHERE b.account_scope = search_index_entries.account_scope AND b.generation IN ({joined}) AND b.entry_id = search_index_entries.entry_id)"
-        )
-    };
+    let exclude_clause = exclude_generations_clause(exclude_generations);
     let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
     let (after_clause, limit_param) = if has_after {
         (
@@ -199,7 +248,7 @@ fn build_query_sql(
     )
 }
 
-fn execute_page_query(
+pub(super) fn execute_page_query(
     conn: &rusqlite::Connection,
     sql: &str,
     account: &str,
@@ -245,52 +294,17 @@ impl SqliteTransferStore {
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         let limit = i64::try_from(limit).map_err(|_| storage_error())?;
-        let is_live: i64 = conn
-            .query_row(
-                "SELECT EXISTS(
-                   SELECT 1 FROM search_index_generations
-                   WHERE account_scope = ?1 AND generation = ?2 AND state IN ('building', 'active')
-                 )",
-                params![account, generation],
-                |row| row.get(0),
-            )
-            .map_err(|_| storage_error())?;
-        if is_live != 1 {
+        if !generation_is_live(conn, account, generation)? {
             return Ok(Vec::new());
         }
         let escaped_pattern = escape_like_pattern(folded_keyword);
-
-        let kw_chars = folded_keyword.chars().count();
-        let candidate_rowids = if kw_chars >= 3 {
-            let candidates = fetch_fts_candidates(conn, account, generation, folded_keyword)?;
-            if candidates.is_empty() {
-                return Ok(Vec::new());
-            }
-            if candidates.len() <= FTS_CANDIDATE_LIMIT {
-                Some(candidates)
-            } else {
-                // Dense keyword (> 5000 candidates): fall back to ordered scan.
-                None
-            }
-        } else if kw_chars >= 1 {
-            // PERF-F14: 1-2 character keywords collect candidate rowids with a
-            // LIKE scan over the covering search_index_entries_name index.
-            // Same predicate as build_query_sql's LIKE filter, so the candidate
-            // set is exactly the keyword-matching rows of this generation.
-            let candidates =
-                fetch_name_index_candidates(conn, account, generation, &escaped_pattern)?;
-            if candidates.is_empty() {
-                return Ok(Vec::new());
-            }
-            if candidates.len() <= FTS_CANDIDATE_LIMIT {
-                Some(candidates)
-            } else {
-                // Dense keyword (> 5000 candidates): fall back to ordered scan.
-                None
-            }
-        } else {
-            None
-        };
+        let candidate_rowids =
+            collect_candidate_rowids(conn, account, generation, folded_keyword, &escaped_pattern)?;
+        if let Some(rowids) = candidate_rowids.as_ref()
+            && rowids.is_empty()
+        {
+            return Ok(Vec::new());
+        }
 
         let sql = build_query_sql(
             candidate_rowids.as_deref(),
