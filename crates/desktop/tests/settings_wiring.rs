@@ -121,9 +121,10 @@ fn settings_wiring_connects_runtime_consumers_grants_cache_and_release_defaults(
             .unwrap();
         assert_eq!(status, SettingsApplyStatus::Applied);
 
-        // SearchCachePort wiring: clear_account succeeds against SearchService.
+        // SearchCachePort wiring: clear_account succeeds against SearchService and compacts storage.
         let cleared = release_like_state.settings.clear_cache(&sid).await.unwrap();
         assert!(cleared.cleared);
+        assert_eq!(db_store.compact_after_clear_count_for_test(), 1);
     });
 }
 

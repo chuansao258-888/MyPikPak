@@ -23,6 +23,7 @@ mod rows;
 mod search;
 mod transfers;
 mod uploads;
+mod vacuum;
 
 pub use preferences::read_boot_render_flags;
 
@@ -115,6 +116,7 @@ pub struct SqliteTransferStore {
     writer_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     idle_checkpoint_ms: Arc<AtomicU64>,
     idle_checkpoint_attempts: Arc<AtomicU64>,
+    compact_after_clear_count: Arc<AtomicU64>,
 }
 
 impl Drop for SqliteTransferStore {
@@ -187,7 +189,11 @@ impl SqliteTransferStore {
                             if dirty && last_write.elapsed() >= idle_delay {
                                 idle_checkpoint_attempts_bg.fetch_add(1, Ordering::Relaxed);
                                 match Self::wal_checkpoint_truncate(&conn) {
-                                    Ok((0, _, _)) => dirty = false,
+                                    Ok((0, _, _)) => match Self::idle_incremental_vacuum(&conn) {
+                                        Ok(true) => last_write = Instant::now(),
+                                        Ok(false) => dirty = false,
+                                        Err(_) => last_write = Instant::now(),
+                                    },
                                     // Busy (a reader still holds a snapshot) or failed:
                                     // wait a full idle period before retrying instead of
                                     // spinning on a zero timeout.
@@ -222,6 +228,7 @@ impl SqliteTransferStore {
             writer_thread: Mutex::new(Some(writer_handle)),
             idle_checkpoint_ms,
             idle_checkpoint_attempts,
+            compact_after_clear_count: Arc::new(AtomicU64::new(0)),
         };
         // Resume any retiring/failed-entry cleanup left over from a prior run.
         store.notify_purge();
@@ -270,6 +277,7 @@ impl SqliteTransferStore {
 
     fn initialize(path: &Path) -> Result<Connection, StorageError> {
         let mut conn = Connection::open(path).map_err(|_| StorageError::Failed)?;
+        Self::enable_incremental_auto_vacuum(&conn)?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|_| StorageError::Failed)?;
         conn.pragma_update(None, "foreign_keys", "ON")

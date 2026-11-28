@@ -460,6 +460,11 @@ pub trait SearchIndexStore: Send + Sync {
         Ok(())
     }
 
+    /// Reclaims free pages after an explicit cache clear (PERF-R4-S1-b).
+    fn compact_after_clear(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     /// Returns the byte size of `account`'s cached index rows.
     fn cache_bytes(&self, _account: &str) -> Result<u64, DomainError> {
         Ok(0)

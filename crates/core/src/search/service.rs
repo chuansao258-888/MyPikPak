@@ -283,6 +283,7 @@ impl SearchService {
             }
         }
         self.store_ref()?.clear_account(&account)?;
+        self.store_ref()?.compact_after_clear()?;
         self.store_ref()?.cache_bytes(&account)
     }
 

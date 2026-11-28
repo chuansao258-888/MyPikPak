@@ -247,6 +247,10 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_clear_account(account)
     }
 
+    fn compact_after_clear(&self) -> Result<(), DomainError> {
+        SqliteTransferStore::compact_after_clear(self)
+    }
+
     fn cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
         self.store_cache_bytes(account)
     }
