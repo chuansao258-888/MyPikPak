@@ -97,6 +97,12 @@ function parseInitialParams() {
     facetFailRaw === "initial" || facetFailRaw === "append" ? facetFailRaw : undefined;
   const facetPaging = params.get("facetPaging") === "contract" ? "contract" as const : undefined;
   const persistDisplayModes = params.get("persistDisplayModes") === "1";
+  const writeDelayRaw = Number(params.get("writeDelayMs") ?? "0");
+  const writeDelayMs = Number.isFinite(writeDelayRaw) && writeDelayRaw > 0 ? writeDelayRaw : undefined;
+  const writeFailureRaw = params.get("writeFailure");
+  const writeFailure: "trash" | "rename" | "star" | undefined = writeFailureRaw === "trash" || writeFailureRaw === "rename" || writeFailureRaw === "star"
+    ? writeFailureRaw
+    : undefined;
   const mediaFailParam = params.get("mediaFail");
   const mediaFail: boolean | "timeout" = mediaFailParam === "timeout" ? "timeout" : mediaFailParam === "1";
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
@@ -116,6 +122,8 @@ function parseInitialParams() {
     facetFail,
     facetPaging,
     persistDisplayModes,
+    writeDelayMs,
+    writeFailure,
   };
 }
 
@@ -213,8 +221,10 @@ export function PreviewHost() {
       facetFail: initial.facetFail,
       facetPaging: initial.facetPaging,
       persistDisplayModes: initial.persistDisplayModes,
+      writeDelayMs: initial.writeDelayMs,
+      writeFailure: initial.writeFailure,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes, initial.writeDelayMs, initial.writeFailure],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

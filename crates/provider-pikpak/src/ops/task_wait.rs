@@ -4,7 +4,7 @@ use crate::ops::client::Client;
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{TaskPhase, decode_task};
 
-const POLL_INITIAL_DELAY_MS: u64 = 1_000;
+const POLL_INITIAL_DELAY_MS: u64 = 300;
 const POLL_MAX_DELAY_MS: u64 = 5_000;
 const POLL_TOTAL_BUDGET_MS: u64 = 60_000;
 
@@ -17,7 +17,7 @@ pub enum TaskOutcome {
     TimedOut,
 }
 
-/// PV-08: poll `GET /drive/v1/tasks/{id}` at 1 s doubling to 5 s within a
+/// PV-08: poll `GET /drive/v1/tasks/{id}` at 300 ms doubling to 5 s within a
 /// total 60 s budget on the injected sleeper.
 /// PV-15: once a `task_id` exists the write was accepted, so no polling
 /// answer ever surfaces as a definite failure. PV-09 rule (review PV2-09):

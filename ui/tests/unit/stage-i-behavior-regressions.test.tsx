@@ -56,8 +56,9 @@ describe("§2.7 App-owned trash undo", () => {
     ]);
     renderApp({ trashPort: undoTrashPort({ moveToTrash, restore }) });
     await trashEntries(2);
-    const notice = await screen.findByRole("status");
-    expect(notice.closest(".mp-batch-result")).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".mp-batch-result")).not.toBeNull());
+    const notice = document.querySelector<HTMLElement>(".mp-batch-result")!;
+    expect(notice).toHaveAttribute("role", "status");
     expect(document.querySelectorAll(".mp-batch-result")).toHaveLength(1);
     expect(screen.queryByText("已移到回收站 2 项")).toBeNull();
 
@@ -78,10 +79,11 @@ describe("§2.7 App-owned trash undo", () => {
       entryIds.map((entryId) => ({ entryId, name: entryId, outcome: "failed" as const })));
     renderApp({ trashPort: undoTrashPort({ moveToTrash, restore }) });
     await trashEntries(1);
-    const notice = await screen.findByRole("status");
-    expect(notice.closest(".mp-batch-result")).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".mp-batch-result")).not.toBeNull());
+    const notice = document.querySelector<HTMLElement>(".mp-batch-result")!;
+    expect(notice).toHaveAttribute("role", "status");
     expect(screen.queryByRole("button", { name: "撤销已移入项" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "撤销" })).toBeNull();
+    expect(within(notice).queryByRole("button", { name: "撤销" })).toBeNull();
     expect(restore).not.toHaveBeenCalled();
   });
 
@@ -201,7 +203,8 @@ describe("§2.7 App-owned trash undo", () => {
       list: vi.fn(async () => ({ items: [entry], nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 1 })),
     } });
     await trashEntries(2);
-    expect((await screen.findByRole("status")).closest(".mp-batch-result")).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".mp-batch-result")).not.toBeNull());
+    expect(document.querySelector<HTMLElement>(".mp-batch-result")!.getAttribute("role")).toBe("status");
     expect(screen.getByRole("button", { name: "撤销已移入项" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "回收站" }));

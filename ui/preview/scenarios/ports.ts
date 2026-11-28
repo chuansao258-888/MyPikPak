@@ -84,6 +84,9 @@ export interface PreviewPortsOptions {
   facetFail?: "initial" | "append";
   facetPaging?: "contract";
   persistDisplayModes?: boolean;
+  /** BRW-B13 preview harness: hold write receipts so tests can observe optimistic UI. */
+  writeDelayMs?: number;
+  writeFailure?: "trash" | "rename" | "star";
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];
@@ -340,7 +343,10 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
   const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview
-    ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change")
+    ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change", {
+      delayMs: options.writeDelayMs,
+      fail: options.writeFailure,
+    })
     : undefined;
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
   const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;

@@ -407,6 +407,21 @@ export function removeTrashEntries(state: TrashState, entryIds: readonly string[
   };
 }
 
+/** B13: failed optimistic departures return only their original rows. */
+export function restoreTrashEntries(state: TrashState, entries: readonly (TrashEntry & { optimisticIndex?: number })[]): TrashState {
+  const existing = new Set(state.items.map((item) => item.id));
+  const originals = entries.filter((item) => !existing.has(item.id));
+  // Callers snapshot selected rows in the rendered order.  Restore their positions rather
+  // than imposing a client-side name order that differs from the authoritative trash list.
+  const positions = new Map(entries.map((item, index) => [item.id, item.optimisticIndex ?? index]));
+  const items = [...state.items];
+  for (const item of originals.sort((left, right) => (positions.get(left.id) ?? 0) - (positions.get(right.id) ?? 0))) {
+    const index = Math.min(Math.max(positions.get(item.id) ?? items.length, 0), items.length);
+    items.splice(index, 0, item);
+  }
+  return { ...state, items };
+}
+
 export function applyTrashDeleteResult(
   state: TrashState,
   results: readonly BatchItemResult[],

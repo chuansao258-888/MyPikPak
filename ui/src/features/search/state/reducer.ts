@@ -1,5 +1,6 @@
 import { parseDrivePortError } from "../../files";
 import type { DrivePortError } from "../../files";
+import { applyPendingOverlay, dropResolvedUnknown, EMPTY_PENDING_OVERLAY } from "../../../domain/pendingOverlay";
 import type {
   SearchCoverage,
   SearchFilter,
@@ -14,6 +15,15 @@ const COMPLETENESS = new Set(["none", "complete", "partial"]);
 const REASONS = new Set(["limit"]);
 const CATEGORIES = new Set(["folder", "video", "image", "audio", "doc", "archive", "other"]);
 const PAGINATION_LIMIT_CODES = ["search_cursor_expired", "session_changed", "invalid_input"];
+const SEARCH_COLLECTION = { parentId: "__search_results__", facet: null } as const;
+
+function projectPending(state: SearchPageState, authoritative: readonly SearchHit[]) {
+  const pendingOverlay = dropResolvedUnknown(state.pendingOverlay, authoritative, SEARCH_COLLECTION);
+  return {
+    pendingOverlay,
+    items: applyPendingOverlay(authoritative, pendingOverlay, SEARCH_COLLECTION) as SearchHit[],
+  };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -128,6 +138,7 @@ export function createSearchState(sessionId: string): SearchPageState {
     epoch: 0,
     request: null,
     items: [],
+    pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../domain/pendingOverlay").PendingOverlay<SearchHit>,
     selectedIds: [],
     seenCursors: [],
     nextCursor: null,
@@ -158,7 +169,7 @@ export function beginSearch(
     filter: next.filter,
     epoch,
     request,
-    items: [],
+        items: [],
     selectedIds: [],
     seenCursors: [],
     nextCursor: null,
@@ -268,11 +279,12 @@ export function settleSearch(
     };
   }
   if (request.kind === "initial") {
-    const items = dedupe([], parsed.items);
+    const projected = projectPending(state, dedupe([], parsed.items));
+    const items = projected.items;
     return {
       state: {
         ...state,
-        request: null,
+        request: null, ...projected,
         items,
         selectedIds: [],
         seenCursors: [],
@@ -289,12 +301,13 @@ export function settleSearch(
   const seenCursors = request.cursor && !state.seenCursors.includes(request.cursor)
     ? [...state.seenCursors, request.cursor]
     : state.seenCursors;
-  const merged = dedupe(state.items, parsed.items);
+  const projected = projectPending(state, dedupe(state.items, parsed.items));
+  const merged = projected.items;
   if (parsed.nextCursor !== null && seenCursors.includes(parsed.nextCursor)) {
     return {
       state: {
         ...state,
-        request: null,
+        request: null, ...projected,
         items: merged,
         seenCursors,
         nextCursor: null,
@@ -307,7 +320,7 @@ export function settleSearch(
   return {
     state: {
       ...state,
-      request: null,
+      request: null, ...projected,
       items: merged,
       loadStatus: merged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
       coverage: parsed.coverage,

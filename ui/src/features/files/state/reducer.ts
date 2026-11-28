@@ -11,8 +11,19 @@ import type {
   RequestScope,
 } from "./types";
 import { parseDriveListOutput, parseDrivePortError } from "./parse";
+import { applyPendingOverlay, dropResolvedUnknown, EMPTY_PENDING_OVERLAY, optimisticOverlay, settlePendingOverlay } from "../../../domain/pendingOverlay";
 
 export { parseDriveDetail, parseDriveListOutput, parseDrivePortError } from "./parse";
+
+function collectionOf(state: Pick<FilesState, "parentId" | "facet">) {
+  return { parentId: state.parentId, facet: state.facet };
+}
+
+function projectPending(state: FilesState, authoritative: readonly DriveEntry[]): Pick<FilesState, "items" | "pendingOverlay"> {
+  const collection = collectionOf(state);
+  const pendingOverlay = dropResolvedUnknown(state.pendingOverlay, authoritative, collection);
+  return { pendingOverlay, items: applyPendingOverlay(authoritative, pendingOverlay, collection) };
+}
 
 function categoryRank(category: DriveEntry["category"]): number {
   switch (category) {
@@ -148,6 +159,7 @@ export function createInitialFilesState(
     query: initialQuery,
     collectionEpoch: 1,
     items: [],
+    pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>,
     selectedIds: [],
     requestEpoch: 1,
     inFlight: scope,
@@ -355,10 +367,12 @@ export function settleFilesRequest(
     const deduped = dedupeEntries([], parsed.items);
     if (scope.preserveVisible) {
       const reconciled = reconcileEntries(state.items, deduped);
-      const liveIds = new Set(reconciled.map((item) => item.id));
+      const projected = projectPending(state, reconciled);
+      const visible = projected.items;
+      const liveIds = new Set(visible.map((item) => item.id));
       return {
         state: {
-          ...state, inFlight: null, items: reconciled,
+          ...state, ...projected, inFlight: null, items: visible,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
           seenCursors: [], nextCursor: parsed.nextCursor,
           loadStatus: reconciled.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
@@ -370,7 +384,7 @@ export function settleFilesRequest(
       state: {
         ...state,
         inFlight: null,
-        items: deduped,
+        ...projectPending(state, deduped),
         selectedIds: [],
         seenCursors: [],
         nextCursor: parsed.nextCursor,
@@ -388,12 +402,14 @@ export function settleFilesRequest(
       : state.seenCursors;
   if (scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:")) {
     const reconciled = reconcileEntries(state.items, parsed.items);
-    const liveIds = new Set(reconciled.map((item) => item.id));
+    const projected = projectPending(state, reconciled);
+    const visible = projected.items;
+    const liveIds = new Set(visible.map((item) => item.id));
     return {
       state: {
-        ...state,
+        ...state, ...projected,
         inFlight: null,
-        items: reconciled,
+        items: visible,
         selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
         seenCursors: nextSeen,
         nextCursor: parsed.nextCursor,
@@ -413,7 +429,7 @@ export function settleFilesRequest(
       state: {
         ...state,
         inFlight: null,
-        items: merged,
+        ...projectPending(state, merged),
         seenCursors: nextSeen,
         nextCursor: null,
         paginationStatus: "stopped_duplicate_cursor",
@@ -431,7 +447,7 @@ export function settleFilesRequest(
     state: {
       ...state,
       inFlight: null,
-      items: merged,
+      ...projectPending(state, merged),
       loadStatus: merged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
       seenCursors: nextSeen,
       nextCursor: parsed.nextCursor,
@@ -511,6 +527,40 @@ export function removeFilesEntries(state: FilesState, entryIds: readonly string[
     ...state,
     items: state.items.filter((item) => !removed.has(item.id)),
     selectedIds: state.selectedIds.filter((id) => !removed.has(id)),
+  };
+}
+
+export function beginOptimisticFilesOperation(
+  state: FilesState,
+  operationId: string,
+  operation: import("../../../domain/pendingOverlay").PendingOperationInput<DriveEntry>,
+): FilesState {
+  const index = state.items.findIndex((item) => item.id === operation.entry.id);
+  const pendingOverlay = optimisticOverlay(state.pendingOverlay, operationId, operation, collectionOf(state), index < 0 ? state.items.length : index);
+  const items = applyPendingOverlay(state.items, pendingOverlay, collectionOf(state));
+  const ids = new Set(items.map((item) => item.id));
+  return { ...state, pendingOverlay, items, selectedIds: state.selectedIds.filter((id) => ids.has(id)) };
+}
+
+/** Drops settled intents; failed intents restore their original snapshot via the next overlay projection. */
+export function settleOptimisticFilesOperation(state: FilesState, operationIds: readonly string[]): FilesState {
+  const pendingOverlay = settlePendingOverlay(state.pendingOverlay, operationIds);
+  return { ...state, pendingOverlay, items: applyPendingOverlay(state.items, pendingOverlay, collectionOf(state)) };
+}
+
+export function rollbackOptimisticFilesOperation(state: FilesState, operationIds: readonly string[]): FilesState {
+  const pendingOverlay = settlePendingOverlay(state.pendingOverlay, operationIds);
+  const wanted = new Set(operationIds);
+  const operations = state.pendingOverlay.filter((operation) => wanted.has(operation.id));
+  const restore = operations.filter((operation) => operation.kind !== "add");
+  let items = state.items.filter((item) => !restore.some((operation) => operation.entry.id === item.id));
+  for (const operation of [...restore].sort((left, right) => left.index - right.index)) {
+    items.splice(Math.min(Math.max(operation.index, 0), items.length), 0, operation.entry);
+  }
+  return {
+    ...state,
+    pendingOverlay,
+    items: applyPendingOverlay(items, pendingOverlay, collectionOf(state)),
   };
 }
 

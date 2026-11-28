@@ -22,8 +22,12 @@ fn trashed_file(id: &str, parent: &str, deleted: &str) -> serde_json::Value {
 
 #[tokio::test]
 async fn trash_move_waits_for_the_task() {
-    let fake = Fake::ok(vec![task_batch("task-tr"), task("PHASE_TYPE_COMPLETE")]);
-    let (d, _delays) = drive(fake.clone());
+    let fake = Fake::ok(vec![
+        task_batch("task-tr"),
+        task("PHASE_TYPE_RUNNING"),
+        task("PHASE_TYPE_COMPLETE"),
+    ]);
+    let (d, delays) = drive(fake.clone());
     let ids = [EntryId("a".into()), EntryId("b".into())];
     let results = d.move_to_trash(&scope(), &ids).await.unwrap();
     assert!(
@@ -36,6 +40,11 @@ async fn trash_move_waits_for_the_task() {
     assert_eq!(requests[0].path, "/drive/v1/files:batchTrash");
     assert_eq!(requests[0].body, Some(json!({"ids": ["a", "b"]})));
     assert_eq!(requests[1].segments, vec!["task-tr".to_string()]);
+    assert_eq!(
+        *delays.lock().unwrap(),
+        vec![300],
+        "B13 first task poll delay"
+    );
 }
 
 #[tokio::test]
