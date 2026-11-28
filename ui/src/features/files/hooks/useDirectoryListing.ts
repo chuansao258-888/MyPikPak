@@ -243,10 +243,12 @@ export function useDirectoryListing({
       });
     };
 
+    // drive_list_facet rejects unknown fields; facets have no folders-on-top.
+    const { foldersFirst: _foldersFirst, ...facetQuery } = scope.query;
     const list = scope.facet && drivePortRef.current.listFacet
       ? drivePortRef.current.listFacet({
         facet: scope.facet,
-        ...scope.query,
+        ...facetQuery,
         cursor: scope.cursor,
         expectedSessionId: scope.sessionId,
         localOnly: scope.localOnly,

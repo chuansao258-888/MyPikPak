@@ -50,6 +50,8 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     );
     await screen.findByText("海边日记.mp4");
     expect(listFacet).toHaveBeenCalledWith(expect.objectContaining({ facet: "recent", expectedSessionId: "s1" }));
+    // drive_list_facet denies unknown fields: foldersFirst must never be sent.
+    expect(listFacet.mock.calls.every((call) => !("foldersFirst" in ((call as unknown[])[0] as object)))).toBe(true);
     expect(listDirectory).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "最近添加" })).toBeInTheDocument();
   });
