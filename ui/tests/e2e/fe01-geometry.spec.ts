@@ -182,7 +182,7 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
       await expect(ancestor).toHaveCSS("cursor", "pointer");
 
       await page.getByRole("button", { name: "列表视图" }).focus();
-      await page.keyboard.press("Tab");
+      // DSP-B05: the 应用到所有文件夹 switch moved to 设置, so the breadcrumb is the next stop.
       await page.keyboard.press("Tab");
       await expect(ancestor).toBeFocused();
       await expect(ancestor).toHaveCSS("outline-style", "solid");

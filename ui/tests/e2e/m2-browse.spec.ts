@@ -137,7 +137,8 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(sortMenu).toHaveCSS("width", "248px");
   // R59-D adds the 文件夹置顶 toggle row to the sort menu: 266 -> 304 px; the menu now
   // carries multiple toggles, so the size contract is checked on the first one.
-  await expect(sortMenu).toHaveCSS("height", "304px");
+  // DSP-B05 removes the 应用到所有文件夹 row (moved to 设置): 304 -> 266 px.
+  await expect(sortMenu).toHaveCSS("height", "266px");
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("width", "40px");
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("height", "24px");
   // U5: menus are local surfaces and must not dim or blur the workspace.
@@ -183,7 +184,7 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await page.getByRole("menuitem", { name: "排序" }).click();
   // R59-D folders-first toggle row: 266 -> 304 px.
-  await box(page.locator(".mp-sort-popover"), [568, 59, 248, 304]);
+  await box(page.locator(".mp-sort-popover"), [568, 59, 248, 266]); // DSP-B05: 304 -> 266 px
   await box(page.locator(".mp-filter-chip").first(), [76, 160, 52, 30]);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
