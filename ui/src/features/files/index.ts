@@ -22,6 +22,7 @@ export {
 export {
   applyFilesFinalNames,
   beginDirectoryNavigation,
+  beginLocalRefresh,
   beginLoadMore,
   beginRetryInitial,
   createInitialFilesState,
@@ -44,6 +45,7 @@ export type {
   DriveBatchInput,
   DriveBatchResult,
   DriveCategory,
+  DriveChangeEvent,
   DriveCreateFolderInput,
   DriveDisplaySetInput,
   DriveEntry,

@@ -6,26 +6,65 @@ use mypikpak_core::{
     thumbnails::ThumbnailCancelToken,
 };
 use mypikpak_domain::drive::{EntryId, EntryKind, MutationReceiptId};
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
         access,
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
-            DriveCancelThumbnailsInputDto, DriveCreateFolderInputDto, DriveDisplayListInputDto,
-            DriveDisplayListOutputDto, DriveDisplaySetInputDto, DriveEntryDetailDto,
-            DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
-            DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DriveRenameInputDto,
-            DriveSetStarredInputDto, DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto,
-            FolderDisplayModeDto, ReconcileInputDto, ReconcileResultDto, RenameResultDto,
+            DriveCancelThumbnailsInputDto, DriveChangeDto, DriveCreateFolderInputDto,
+            DriveDisplayListInputDto, DriveDisplayListOutputDto, DriveDisplaySetInputDto,
+            DriveEntryDetailDto, DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto,
+            DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
+            DriveRenameInputDto, DriveSetStarredInputDto, DriveSubscribeChangesInputDto,
+            DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto, FolderDisplayModeDto,
+            ReconcileInputDto, ReconcileResultDto, RenameResultDto,
         },
         error::{DriveContext, IpcError},
     },
-    wiring::{AppState, thumb_handle_url},
+    wiring::{AppState, StreamKind, thumb_handle_url},
 };
 
 const ROOT_LABEL: &str = "全部文件";
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_subscribe_changes<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveSubscribeChangesInputDto,
+    on_event: Channel<DriveChangeDto>,
+) -> Result<(), IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected_session_id = input.expected_session_id;
+    state
+        .session
+        .committed_account(&expected_session_id)
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
+    let label = window.label().to_owned();
+    state.streams.abort(&label, StreamKind::DriveChanges);
+    let search = state.search.clone();
+    let session = state.session.clone();
+    let mut events = search.subscribe_drive_changes();
+    let generation = state.streams.next_generation();
+    state
+        .streams
+        .replace(&label, StreamKind::DriveChanges, generation, async move {
+            while let Some(change) = events.recv().await {
+                let Ok(account) = session.committed_account(&expected_session_id) else {
+                    break;
+                };
+                if account != change.account_scope {
+                    continue;
+                }
+                if on_event.send(change.into()).is_err() {
+                    break;
+                }
+            }
+        });
+    Ok(())
+}
 
 #[tauri::command]
 #[specta::specta]
@@ -167,12 +206,17 @@ pub async fn drive_list<R: Runtime>(
         DriveContext::Initial
     };
     let expected = input.expected_session_id.clone();
-    let mut page = state
-        .drive
-        .list_directory(&expected, input.into())
-        .await
-        .and_then(DrivePageDto::try_from)
-        .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
+    let local_only = input.local_only;
+    let query = input.into();
+    let mut page = (if local_only {
+        state
+            .search
+            .local_folder_page_for_session(&expected, &query)
+    } else {
+        state.drive.list_directory(&expected, query).await
+    })
+    .and_then(DrivePageDto::try_from)
+    .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
     attach_folder_previews(&state, &expected, &mut page);
     Ok(page)
 }
@@ -191,12 +235,15 @@ pub async fn drive_list_facet<R: Runtime>(
         DriveContext::Initial
     };
     let expected = input.expected_session_id.clone();
-    let mut page = state
-        .drive
-        .list_facet(&expected, input.into())
-        .await
-        .and_then(DrivePageDto::try_from)
-        .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
+    let local_only = input.local_only;
+    let query = input.into();
+    let mut page = (if local_only {
+        state.search.local_facet_page_for_session(&expected, &query)
+    } else {
+        state.drive.list_facet(&expected, query).await
+    })
+    .and_then(DrivePageDto::try_from)
+    .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
     attach_folder_previews(&state, &expected, &mut page);
     Ok(page)
 }

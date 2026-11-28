@@ -1,7 +1,8 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { Channel } from "@tauri-apps/api/core";
 import type { DrivePort } from "../features/files";
 import { callIpc } from "./client";
-import { commands, type CapabilitySnapshotDto } from "./generated/bindings";
+import { commands, type CapabilitySnapshotDto, type DriveChangeDto } from "./generated/bindings";
 
 export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
   const enabled = (id: string) => capabilities.operations.some((operation) =>
@@ -26,6 +27,14 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       ? (input) => callIpc(() => commands.driveCopy(input)) : undefined,
     listFacet: enabled("drive.list.facet")
       ? (input) => callIpc(() => commands.driveListFacet(input)) : undefined,
+    subscribeChanges: (input, onEvent) => {
+      let active = true;
+      const channel = new Channel<DriveChangeDto>((event) => {
+        if (active) onEvent(event);
+      });
+      void callIpc(() => commands.driveSubscribeChanges(input, channel));
+      return () => { active = false; channel.onmessage = () => {}; };
+    },
     requestThumbnailHandles: (input) => callIpc(() => commands.driveThumbnailHandles(input)),
     cancelThumbnails: (input) => callIpc(() => commands.driveCancelThumbnails(input)).then(() => undefined),
     reconcileMutation: (input) => callIpc(() => commands.driveReconcileMutation(input)),

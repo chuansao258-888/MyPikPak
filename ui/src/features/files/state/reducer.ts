@@ -227,6 +227,22 @@ export function beginRetryInitial(state: FilesState): FilesState {
   };
 }
 
+/** BRW-B12: refresh an open scope from the local index without clearing UI state. */
+export function beginLocalRefresh(state: FilesState): FilesState {
+  if (state.inFlight !== null) return state;
+  const nextEpoch = state.requestEpoch + 1;
+  return {
+    ...state,
+    requestEpoch: nextEpoch,
+    inFlight: {
+      sessionId: state.sessionId, parentId: state.parentId, facet: state.facet,
+      epoch: nextEpoch, cursor: undefined, kind: "initial", query: state.query,
+      localOnly: true, preserveVisible: true,
+    },
+    error: null,
+  };
+}
+
 export function beginLoadMore(state: FilesState, retry = false): FilesState {
   if (
     state.inFlight !== null ||
@@ -292,6 +308,14 @@ export function settleFilesRequest(
     // through the session channel, and a continuation failure must never wipe the loaded view.
     const reload = ["invalid_input", "drive_pagination_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
+      if (scope.preserveVisible) {
+        return {
+          state: {
+            ...state, inFlight: null, paginationStatus: "append_error", error: parsedError,
+          },
+          notifySessionChanged: parsedError.code === "session_changed",
+        };
+      }
       return {
         state: {
           ...state,
@@ -329,6 +353,19 @@ export function settleFilesRequest(
 
   if (scope.kind === "initial") {
     const deduped = dedupeEntries([], parsed.items);
+    if (scope.preserveVisible) {
+      const reconciled = reconcileEntries(state.items, deduped);
+      const liveIds = new Set(reconciled.map((item) => item.id));
+      return {
+        state: {
+          ...state, inFlight: null, items: reconciled,
+          selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
+          seenCursors: [], nextCursor: parsed.nextCursor,
+          loadStatus: reconciled.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
+          paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more", error: null,
+        }, notifySessionChanged: false,
+      };
+    }
     return {
       state: {
         ...state,

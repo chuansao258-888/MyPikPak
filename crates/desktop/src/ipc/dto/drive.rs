@@ -19,6 +19,54 @@ pub struct DriveForceSyncInputDto {
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveSubscribeChangesInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DriveFacetChangeDto {
+    Recent,
+    Starred,
+}
+
+impl From<DriveFacet> for DriveFacetChangeDto {
+    fn from(value: DriveFacet) -> Self {
+        match value {
+            DriveFacet::Recent => Self::Recent,
+            DriveFacet::Starred => Self::Starred,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveChangeDto {
+    pub account_scope: String,
+    pub parents: Vec<Option<String>>,
+    pub facets: Vec<DriveFacetChangeDto>,
+}
+
+impl From<mypikpak_core::search::DriveChange> for DriveChangeDto {
+    fn from(value: mypikpak_core::search::DriveChange) -> Self {
+        Self {
+            account_scope: value.account_scope,
+            parents: value
+                .parents
+                .into_iter()
+                .map(|parent| parent.map(|id| id.0))
+                .collect(),
+            facets: value
+                .facets
+                .into_iter()
+                .map(DriveFacetChangeDto::from)
+                .collect(),
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DriveDisplayListInputDto {
     pub expected_session_id: String,
 }
@@ -97,6 +145,8 @@ pub struct DriveListInputDto {
     #[serde(default)]
     folders_first: Option<bool>,
     pub expected_session_id: String,
+    #[serde(default)]
+    pub local_only: bool,
 }
 
 impl From<DriveListInputDto> for DriveListQuery {
@@ -450,6 +500,8 @@ pub struct DriveListFacetInputDto {
     #[serde(default)]
     pub cursor: Option<String>,
     pub expected_session_id: String,
+    #[serde(default)]
+    pub local_only: bool,
 }
 
 impl From<DriveListFacetInputDto> for DriveFacetQuery {

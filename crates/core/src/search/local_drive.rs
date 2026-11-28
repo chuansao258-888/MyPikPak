@@ -27,6 +27,28 @@ use super::{
 };
 
 impl SearchService {
+    pub fn local_folder_page_for_session(
+        &self,
+        expected_session_id: &str,
+        query: &DriveListQuery,
+    ) -> Result<DrivePage, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        let (_, _, items) = self.local_folder(&account, query)?;
+        Ok(DrivePage {
+            items,
+            next_cursor: None,
+        })
+    }
+
+    pub fn local_facet_page_for_session(
+        &self,
+        expected_session_id: &str,
+        query: &DriveFacetQuery,
+    ) -> Result<DrivePage, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.local_facet(&account, query)
+    }
+
     pub(crate) fn local_facet(
         &self,
         account: &AccountScope,
