@@ -3,6 +3,7 @@ use std::sync::Arc;
 use mypikpak_domain::{
     error::DomainError,
     playback::{EntryId, SessionKey},
+    session::AccountScope,
 };
 
 use super::{
@@ -144,11 +145,34 @@ impl PlaybackService {
         }
         let (account, epoch, record, _) =
             self.fence_media_read(key, expected_session_id, Some(entry_id))?;
-        let content = self
-            .media_content
-            .as_ref()
-            .ok_or(DomainError::UnsupportedCapability)?;
-        let media = content.thumbnail(&account, entry_id).await?;
+        let modified_at = record
+            .current_film()
+            .items
+            .iter()
+            .find(|item| item.entry_id == *entry_id)
+            .and_then(|item| item.modified_at.clone());
+        let media = if let Some(thumbnails) = &self.thumbnail_service {
+            let bytes = thumbnails
+                .fetch_thumbnail(
+                    &AccountScope::from(account.as_str()),
+                    entry_id,
+                    modified_at.as_deref(),
+                    None,
+                )
+                .await?;
+            MediaBytes {
+                mime: thumbnail_mime(&bytes)
+                    .ok_or(DomainError::InvalidInput)?
+                    .to_owned(),
+                bytes,
+            }
+        } else {
+            let content = self
+                .media_content
+                .as_ref()
+                .ok_or(DomainError::UnsupportedCapability)?;
+            content.thumbnail(&account, entry_id).await?
+        };
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, THUMB_MAX_BYTES)?;
         Ok(media)
@@ -229,6 +253,28 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         Ok(())
+    }
+}
+
+fn thumbnail_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if has_avif_brand(bytes) {
+        Some("image/avif")
+    } else if is_svg_markup(bytes) {
+        Some("image/svg+xml")
+    } else if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        Some("image/x-icon")
+    } else {
+        None
     }
 }
 

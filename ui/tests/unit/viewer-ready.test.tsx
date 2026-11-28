@@ -102,7 +102,8 @@ describe("ViewerBootstrapShell ready signal", () => {
 
     await waitFor(() => expect(screen.getByTestId("player-native-surface")).toBeInTheDocument());
     await act(async () => await Promise.resolve());
-    await new Promise((resolve) => window.setTimeout(resolve, 260));
+    await new Promise((resolve) => window.setTimeout(resolve, 610));
+    await act(async () => await Promise.resolve());
     await act(async () => {
       flushAnimationFrames();
       flushAnimationFrames();
@@ -116,7 +117,8 @@ describe("ViewerBootstrapShell ready signal", () => {
     await act(async () => resolveSecond?.({ expectedSessionId: "session-1", opened: opened(2) }));
     await waitFor(() => expect(screen.getByTestId("player-native-surface")).toBeInTheDocument());
     await act(async () => await Promise.resolve());
-    await new Promise((resolve) => window.setTimeout(resolve, 260));
+    await new Promise((resolve) => window.setTimeout(resolve, 610));
+    await act(async () => await Promise.resolve());
     await act(async () => {
       flushAnimationFrames();
       flushAnimationFrames();

@@ -15,7 +15,7 @@ use super::{
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
 };
-use crate::{capability::CapabilityService, session::SessionService};
+use crate::{capability::CapabilityService, session::SessionService, thumbnails::ThumbnailService};
 
 pub const STREAM_RESOLVE_OPERATION: &str = "media.stream.resolve";
 /// Gates the user-requested stream refresh. Grants issued as part of open,
@@ -47,6 +47,7 @@ pub struct PlaybackService {
     pub(super) opener: Arc<dyn DefaultAppOpener>,
     pub(super) host_sink: Arc<dyn HostActionSink>,
     pub(super) media_content: Option<Arc<dyn MediaContent>>,
+    pub(super) thumbnail_service: Option<Arc<ThumbnailService>>,
     pub(super) subtitle_picker: Option<Arc<dyn SubtitlePicker>>,
     pub(super) external_launcher: Option<Arc<dyn ExternalLauncher>>,
     pub(super) subtitle_fetcher: Option<Arc<dyn ServerSubtitleFetcher>>,
@@ -84,6 +85,7 @@ impl PlaybackService {
             opener,
             host_sink,
             media_content: None,
+            thumbnail_service: None,
             subtitle_picker: None,
             external_launcher: None,
             subtitle_fetcher: None,
@@ -117,6 +119,11 @@ impl PlaybackService {
 
     pub fn with_media_content(mut self, media_content: Arc<dyn MediaContent>) -> Self {
         self.media_content = Some(media_content);
+        self
+    }
+
+    pub fn with_thumbnail_service(mut self, thumbnail_service: Arc<ThumbnailService>) -> Self {
+        self.thumbnail_service = Some(thumbnail_service);
         self
     }
 

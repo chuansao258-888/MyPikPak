@@ -21,6 +21,7 @@ export interface FilmstripProps {
   portrait?: boolean;
   collapsed: boolean;
   hideHeader?: boolean;
+  thumbnailsDeferred?: boolean;
   onToggleCollapse: () => void;
   onSelectEntry?: (entryId: string) => void;
 }
@@ -43,6 +44,7 @@ export const Filmstrip = memo(function Filmstrip({
   portrait = false,
   collapsed,
   hideHeader = false,
+  thumbnailsDeferred = false,
   onToggleCollapse,
   onSelectEntry,
 }: FilmstripProps) {
@@ -143,7 +145,7 @@ export const Filmstrip = memo(function Filmstrip({
   }, [items, windowRange.start, windowRange.end]);
 
   useEffect(() => {
-    if (collapsed || !sessionKey || items.length === 0) return;
+    if (thumbnailsDeferred || collapsed || !sessionKey || items.length === 0) return;
 
     const cache = cacheRef.current!;
     const reqSessionId = sessionId;
@@ -224,6 +226,7 @@ export const Filmstrip = memo(function Filmstrip({
     };
   }, [
     collapsed,
+    thumbnailsDeferred,
     currentIndex,
     items,
     sessionId,

@@ -49,6 +49,28 @@ describe("FilmstripThumbnailCache and windowing", () => {
     expect(computePrefetchIndices(0, 20)).toEqual([1, 2]);
   });
 
+  it("does not request thumbnails while deferred, then loads them when released", async () => {
+    const items: FilmItem[] = [{ entryId: "item-0", name: "img.jpg", category: "image" }];
+    const port = {
+      readThumbnail: vi.fn(async () => ({ blobUrl: "blob:item-0", byteSize: 42 })),
+      release: vi.fn(),
+    } as unknown as PlaybackPort;
+    const props = {
+      items,
+      currentIndex: 0,
+      sessionId: "s-1",
+      sessionKey: { playbackId: "pb-1", windowId: "viewer", generation: 1 },
+      port,
+      collapsed: false,
+      onToggleCollapse: () => undefined,
+    };
+    const { rerender } = render(<Filmstrip {...props} thumbnailsDeferred />);
+
+    expect(port.readThumbnail).not.toHaveBeenCalled();
+    rerender(<Filmstrip {...props} thumbnailsDeferred={false} />);
+    await waitFor(() => expect(port.readThumbnail).toHaveBeenCalledTimes(1));
+  });
+
   it("selects entry on click, never requests outside window, and ignores late gen-1 results", async () => {
     const items: FilmItem[] = Array.from({ length: 30 }, (_, idx) => ({
       entryId: `item-${idx}`,

@@ -346,6 +346,31 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     expect(screen.getByTestId("player-current-time")).toHaveTextContent("2:02");
   });
 
+  it("M8-R96b: releases the filmstrip after the poster settles or its 300ms cap", async () => {
+    vi.useFakeTimers();
+    const poster = vi.fn<PlaybackPort["readThumbnail"]>(async () => ({ blobUrl: "blob:poster" }));
+    const { opened, playbackPort, playerPort } = createChromePorts({ stateOverrides: { phase: "loading" } });
+    playbackPort.readThumbnail = poster;
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+
+    await act(async () => await Promise.resolve());
+    expect(poster).toHaveBeenCalledTimes(1);
+    expect(poster.mock.calls[0]?.[0]).toMatchObject({ entryId: "e-1" });
+    fireEvent.load(document.querySelector(".mp-player-loading-poster")!);
+    await act(async () => await Promise.resolve());
+    expect(poster.mock.calls.length).toBeGreaterThan(1);
+
+    cleanup();
+    const pending = vi.fn(() => new Promise<{ blobUrl: string }>(() => undefined));
+    const timeoutSetup = createChromePorts({ stateOverrides: { phase: "loading" } });
+    timeoutSetup.playbackPort.readThumbnail = pending;
+    render(<PlayerPage port={timeoutSetup.playbackPort} playerPort={timeoutSetup.playerPort} entryId="e-1" sessionId="s1" initialOpened={timeoutSetup.opened} />);
+    await act(async () => await Promise.resolve());
+    expect(pending).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(300));
+    expect(pending.mock.calls.length).toBeGreaterThan(1);
+  });
+
   it("reduced motion and reduced transparency", () => {
     document.documentElement.dataset.reducedMotion = "true";
     document.documentElement.dataset.reducedTransparency = "true";
