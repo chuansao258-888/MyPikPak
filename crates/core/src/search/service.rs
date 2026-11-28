@@ -7,7 +7,7 @@ use mypikpak_domain::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, atomic::Ordering::Relaxed},
+    sync::{Arc, Mutex, Weak, atomic::Ordering::Relaxed},
 };
 
 use crate::{capability::CapabilityService, session::SessionService};
@@ -24,16 +24,6 @@ use super::{
     query::assemble_state,
 };
 
-/// PERF-R5: memoizes the per-account `cache_bytes` estimate in memory so
-/// `settings_get` does not run a full index scan when the index is unchanged.
-/// `version` is bumped after each committed index write and compared before
-/// storing a lazily computed value so a racing recompute never caches stale bytes.
-#[derive(Default)]
-pub(super) struct CacheBytesEntry {
-    pub(super) version: u64,
-    pub(super) value: Option<u64>,
-}
-
 pub(super) struct ServiceState {
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
@@ -44,7 +34,7 @@ pub(super) struct ServiceState {
     pub(super) full_rebuild_attempted: HashSet<String>,
     pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
     pub(super) skipped_entries: HashMap<AccountScope, u64>,
-    pub(super) cache_bytes: HashMap<AccountScope, CacheBytesEntry>,
+    pub(super) cache_bytes: HashMap<AccountScope, super::cache_bytes::CacheBytesEntry>,
     pub(super) entry_limit: u64,
     pub(super) drive_change_subscribers: Vec<DriveChangeSubscriber>,
 }
@@ -79,6 +69,8 @@ pub struct SearchService {
     pub(super) clock: Arc<dyn SearchClock>,
     pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
     pub(super) state: Arc<Mutex<ServiceState>>,
+    pub(super) cache_bytes_service: Mutex<Weak<SearchService>>,
+    pub(super) cache_bytes_debounce_ms: std::sync::atomic::AtomicU64,
 }
 
 impl SearchService {
@@ -99,6 +91,8 @@ impl SearchService {
             clock,
             display_store: None,
             state: Arc::new(Mutex::new(ServiceState::default())),
+            cache_bytes_service: Mutex::new(Weak::new()),
+            cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
         }
     }
 
@@ -181,6 +175,7 @@ impl SearchService {
     /// Called after sign-in (M7-R4): automatically starts the first full build
     /// or resumes an interrupted `building` generation in the background.
     pub fn on_sign_in(self: &Arc<Self>, expected_session_id: &str) {
+        self.remember_cache_bytes_service();
         let Ok(account) = self.with_account(expected_session_id, |_, account| Ok(account.clone()))
         else {
             return;
@@ -194,6 +189,7 @@ impl SearchService {
         let Ok(record) = store.status(&account) else {
             return;
         };
+        self.schedule_cache_bytes(&account);
         let should_start = if let Some(active) = record.active.as_ref() {
             let partial_under_limit = active.coverage.completeness == CoverageCompleteness::Partial
                 && active.coverage.reason == Some(CoverageReason::Limit)
@@ -237,6 +233,7 @@ impl SearchService {
         self: &Arc<Self>,
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {
+        self.remember_cache_bytes_service();
         let snapshot = self.status_snapshot(expected_session_id)?;
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         let record = self.store_ref()?.status(&account)?;
@@ -285,39 +282,6 @@ impl SearchService {
         Ok(snapshot)
     }
 
-    pub(super) fn invalidate_cache_bytes(&self, account: &str) {
-        let mut state = self.state.lock().unwrap();
-        Self::invalidate_cache_bytes_locked(&mut state, account);
-    }
-
-    pub(super) fn invalidate_cache_bytes_locked(state: &mut ServiceState, account: &str) {
-        let entry = state.cache_bytes.entry(account.to_owned()).or_default();
-        entry.version = entry.version.wrapping_add(1);
-        entry.value = None;
-    }
-
-    pub fn cache_bytes(&self, expected_session_id: &str) -> Result<u64, DomainError> {
-        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        let start_version = {
-            let state = self.state.lock().unwrap();
-            if let Some(entry) = state.cache_bytes.get(&account) {
-                if let Some(value) = entry.value {
-                    return Ok(value);
-                }
-                entry.version
-            } else {
-                0
-            }
-        };
-        let bytes = self.store_ref()?.cache_bytes(&account)?;
-        let mut state = self.state.lock().unwrap();
-        let entry = state.cache_bytes.entry(account).or_default();
-        if entry.version == start_version {
-            entry.value = Some(bytes);
-        }
-        Ok(bytes)
-    }
-
     /// Cancels any in-flight build for this account, fences late batches,
     /// deletes only this account's index generations/entries, and suppresses
     /// automatic rebuilds until an explicit `rebuild`.
@@ -335,18 +299,10 @@ impl SearchService {
             }
         }
         self.store_ref()?.clear_account(&account)?;
-        let post_clear_version = {
-            let mut state = self.state.lock().unwrap();
-            Self::invalidate_cache_bytes_locked(&mut state, &account);
-            state.cache_bytes.get(&account).map_or(0, |e| e.version)
-        };
+        self.invalidate_cache_bytes(&account);
         self.store_ref()?.compact_after_clear()?;
         let bytes = self.store_ref()?.cache_bytes(&account)?;
-        let mut state = self.state.lock().unwrap();
-        let entry = state.cache_bytes.entry(account).or_default();
-        if entry.version == post_clear_version {
-            entry.value = Some(bytes);
-        }
+        self.store_exact_cache_bytes(&account, bytes);
         Ok(bytes)
     }
 

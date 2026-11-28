@@ -112,20 +112,27 @@ impl SearchService {
             latest.state == GenerationState::Building
                 && (latest.resume_page_token.is_some() || latest.indexed_entries > 0)
         });
-        let (generation, resume_page_token, initial_scanned, initial_indexed, initial_sync_time) =
-            if let Some(existing) = existing_building {
-                (
-                    existing.generation,
-                    existing.resume_page_token,
-                    existing.scanned_directories,
-                    existing.indexed_entries,
-                    existing.sync_time,
-                )
-            } else {
-                let gen_id = store.begin_generation(&account, self.now_ms())?;
-                Self::invalidate_cache_bytes_locked(&mut state, &account);
-                (gen_id, None, 0, 0, None)
-            };
+        let (
+            generation,
+            resume_page_token,
+            initial_scanned,
+            initial_indexed,
+            initial_sync_time,
+            invalidated,
+        ) = if let Some(existing) = existing_building {
+            (
+                existing.generation,
+                existing.resume_page_token,
+                existing.scanned_directories,
+                existing.indexed_entries,
+                existing.sync_time,
+                false,
+            )
+        } else {
+            let gen_id = store.begin_generation(&account, self.now_ms())?;
+            Self::invalidate_cache_bytes_locked(&mut state, &account);
+            (gen_id, None, 0, 0, None, true)
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         let patch_log = Arc::new(Mutex::new(Vec::new()));
         state.building = Some(Building {
@@ -135,6 +142,9 @@ impl SearchService {
             patch_log: patch_log.clone(),
         });
         drop(state);
+        if invalidated {
+            self.schedule_cache_bytes(&account);
+        }
         let build = BuildRun {
             source,
             store: store.clone(),
@@ -154,6 +164,7 @@ impl SearchService {
         tokio::spawn(async move {
             let activated = service.run_build(build).await;
             let mut state = service.state.lock().unwrap();
+            let mut invalidated = false;
             if activated {
                 // Replay late patches and clear `building` inside one state-lock
                 // section so an older logged patch can never overwrite a newer
@@ -164,6 +175,7 @@ impl SearchService {
                     && outcome.applied
                 {
                     Self::invalidate_cache_bytes_locked(&mut state, &account);
+                    invalidated = true;
                 }
                 state.l2_entries.remove(&account);
             } else {
@@ -177,6 +189,10 @@ impl SearchService {
                 .is_some_and(|build| build.generation == generation)
             {
                 state.building = None;
+            }
+            drop(state);
+            if invalidated {
+                service.schedule_cache_bytes(&account);
             }
         });
         Ok(())

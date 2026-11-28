@@ -3,9 +3,10 @@ mod search_common;
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering::Relaxed},
     },
+    time::Duration,
 };
 
 use mypikpak_core::{
@@ -87,12 +88,53 @@ impl SearchIndexSource for FakeSource {
 
 type CacheBytesHook = Box<dyn FnOnce(&str) + Send>;
 
+struct ScanGate {
+    started: (Mutex<bool>, Condvar),
+    released: (Mutex<bool>, Condvar),
+}
+
+impl ScanGate {
+    fn new() -> Self {
+        Self {
+            started: (Mutex::new(false), Condvar::new()),
+            released: (Mutex::new(false), Condvar::new()),
+        }
+    }
+
+    fn block_scan(&self) {
+        *self.started.0.lock().unwrap() = true;
+        self.started.1.notify_all();
+        let released = self.released.0.lock().unwrap();
+        let _ = self
+            .released
+            .1
+            .wait_timeout_while(released, Duration::from_secs(2), |released| !*released)
+            .unwrap();
+    }
+
+    fn wait_until_started(&self) -> bool {
+        let started = self.started.0.lock().unwrap();
+        self.started
+            .1
+            .wait_timeout_while(started, Duration::from_secs(1), |started| !*started)
+            .unwrap()
+            .0
+            .to_owned()
+    }
+
+    fn release(&self) {
+        *self.released.0.lock().unwrap() = true;
+        self.released.1.notify_all();
+    }
+}
+
 #[derive(Default)]
 struct CountingStore {
     inner: MemStore,
     cache_bytes_calls: AtomicUsize,
     per_account_calls: Mutex<HashMap<String, usize>>,
     on_cache_bytes: Mutex<Option<CacheBytesHook>>,
+    scan_gate: Mutex<Option<Arc<ScanGate>>>,
 }
 
 impl CountingStore {
@@ -111,6 +153,12 @@ impl CountingStore {
 
     fn arm_cache_bytes_hook(&self, hook: impl FnOnce(&str) + Send + 'static) {
         *self.on_cache_bytes.lock().unwrap() = Some(Box::new(hook));
+    }
+
+    fn arm_scan_gate(&self) -> Arc<ScanGate> {
+        let gate = Arc::new(ScanGate::new());
+        *self.scan_gate.lock().unwrap() = Some(gate.clone());
+        gate
     }
 
     fn active(&self, account: &str) -> Option<ActiveGeneration> {
@@ -393,6 +441,9 @@ impl SearchIndexStore for CountingStore {
             .unwrap()
             .entry(account.to_owned())
             .or_insert(0) += 1;
+        if let Some(gate) = self.scan_gate.lock().unwrap().clone() {
+            gate.block_scan();
+        }
         let bytes = self.inner.cache_bytes(account)?;
         if let Some(hook) = self.on_cache_bytes.lock().unwrap().take() {
             hook(account);
@@ -485,6 +536,34 @@ impl CountingFixture {
     }
 }
 
+async fn wait_for_calls(store: &CountingStore, expected: usize) {
+    for _ in 0..200 {
+        if store.calls() >= expected {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("cache-byte background scan did not run");
+}
+
+async fn cached_fixture() -> (CountingFixture, String, u64) {
+    let fx = CountingFixture::new();
+    let sid = fx.login("acc-a").await;
+    fx.source.add(
+        "acc-a",
+        entry(
+            "f1",
+            "Alpha.pdf",
+            EntryKind::File,
+            Some("2026-11-20T00:00:00Z"),
+        ),
+    );
+    assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
+    let bytes = fx.service.cache_bytes(&sid).unwrap();
+    assert_eq!(fx.store.calls(), 1);
+    (fx, sid, bytes)
+}
+
 fn indexed_entry(id: &str, name: &str) -> IndexedEntry {
     IndexedEntry {
         entry_id: id.into(),
@@ -542,12 +621,17 @@ async fn write_through_apply_invalidates_and_forces_one_recompute() {
     let before = fx.service.cache_bytes(&sid).unwrap();
     assert_eq!(fx.store.calls(), 1);
 
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     let outcome = fx.service.apply_changes(
         &"acc-a".to_owned(),
         vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
     );
     assert!(outcome.applied);
 
+    // PERF-R5b serves the previous estimate until the debounced scan finishes.
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    wait_for_calls(&fx.store, 2).await;
     let after = fx.service.cache_bytes(&sid).unwrap();
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
@@ -585,10 +669,14 @@ async fn build_commit_invalidates_memo() {
         ),
     );
     let gen_one = fx.store.active("acc-a").unwrap().generation;
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     fx.service.rebuild(&sid).unwrap();
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
     assert_ne!(fx.store.active("acc-a").unwrap().generation, gen_one);
 
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    wait_for_calls(&fx.store, 2).await;
     let after = fx.service.cache_bytes(&sid).unwrap();
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
@@ -653,8 +741,7 @@ async fn concurrent_write_during_recompute_leaves_memo_invalid() {
     let stale_observed = fx.service.cache_bytes(&sid).unwrap();
     assert_eq!(fx.store.calls(), 1);
 
-    // Because the write bumped the account's version in flight, the memo must
-    // stay invalid and the next call must recompute from the store.
+    // The first synchronous scan raced the write, so the next lazy call refreshes it.
     let fresh = fx.service.cache_bytes(&sid).unwrap();
     assert!(fresh > stale_observed);
     assert_eq!(fx.store.calls(), 2);
@@ -697,6 +784,8 @@ async fn cache_bytes_memo_isolates_accounts() {
     assert_eq!(fx.store.calls_for("acc-b"), 1);
 
     // Mutate account A only.
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     let outcome = fx.service.apply_changes(
         &"acc-a".to_owned(),
         vec![IndexPatch::Upsert(indexed_entry("a2", "Alpha2.pdf"))],
@@ -708,10 +797,169 @@ async fn cache_bytes_memo_isolates_accounts() {
     assert_eq!(fx.store.calls_for("acc-b"), 1);
     fx.logout(&sid_b).await;
 
-    // Switch back to A and verify A recomputes.
+    // Switch back to A and let its background recompute finish.
     let sid_a2 = fx.login("acc-a").await;
+    wait_for_calls(&fx.store, 3).await;
     assert!(fx.service.cache_bytes(&sid_a2).unwrap() > a_before);
     assert_eq!(fx.store.calls_for("acc-a"), 2);
     assert_eq!(fx.store.calls_for("acc-b"), 1);
     fx.drain().await;
+}
+
+#[tokio::test]
+async fn stale_value_is_returned_without_scanning_after_invalidation() {
+    let (fx, sid, before) = cached_fixture().await;
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_secs(1));
+    assert!(
+        fx.service
+            .apply_changes(
+                &"acc-a".to_owned(),
+                vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
+            )
+            .applied
+    );
+
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    assert_eq!(fx.store.calls(), 1);
+}
+
+#[tokio::test]
+async fn burst_of_invalidations_triggers_one_background_scan() {
+    let (fx, _sid, _) = cached_fixture().await;
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(10));
+    for id in ["f2", "f3", "f4"] {
+        assert!(
+            fx.service
+                .apply_changes(
+                    &"acc-a".to_owned(),
+                    vec![IndexPatch::Upsert(indexed_entry(id, id))],
+                )
+                .applied
+        );
+    }
+    wait_for_calls(&fx.store, 2).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert_eq!(fx.store.calls(), 2);
+}
+
+#[tokio::test]
+async fn background_result_is_stored_and_served() {
+    let (fx, sid, before) = cached_fixture().await;
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert!(
+        fx.service
+            .apply_changes(
+                &"acc-a".to_owned(),
+                vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
+            )
+            .applied
+    );
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    wait_for_calls(&fx.store, 2).await;
+    let fresh = fx.service.cache_bytes(&sid).unwrap();
+    assert!(fresh > before);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), fresh);
+    assert_eq!(fx.store.calls(), 2);
+}
+
+#[tokio::test]
+async fn write_during_scan_reschedules_and_discards_stale_result() {
+    let (fx, sid, before) = cached_fixture().await;
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    let gate = fx.store.arm_scan_gate();
+    assert!(
+        fx.service
+            .apply_changes(
+                &"acc-a".to_owned(),
+                vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
+            )
+            .applied
+    );
+    let waiting = gate.clone();
+    assert!(
+        tokio::task::spawn_blocking(move || waiting.wait_until_started())
+            .await
+            .unwrap()
+    );
+    assert!(
+        fx.service
+            .apply_changes(
+                &"acc-a".to_owned(),
+                vec![IndexPatch::Upsert(indexed_entry("f3", "Gamma.pdf"))],
+            )
+            .applied
+    );
+    gate.release();
+    wait_for_calls(&fx.store, 3).await;
+    assert!(fx.service.cache_bytes(&sid).unwrap() > before);
+    assert_eq!(fx.store.calls(), 3);
+}
+
+#[test]
+fn without_runtime_falls_back_to_lazy_scan() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (fx, sid) = runtime.block_on(async {
+        let fx = CountingFixture::new();
+        let sid = fx.login("acc-a").await;
+        fx.source.add(
+            "acc-a",
+            entry(
+                "f1",
+                "Alpha.pdf",
+                EntryKind::File,
+                Some("2026-11-20T00:00:00Z"),
+            ),
+        );
+        assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
+        (fx, sid)
+    });
+    drop(runtime);
+    assert!(
+        fx.service
+            .apply_changes(
+                &"acc-a".to_owned(),
+                vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
+            )
+            .applied
+    );
+    let fresh = fx.service.cache_bytes(&sid).unwrap();
+    assert!(fresh > 0);
+    assert_eq!(fx.store.calls(), 1);
+}
+
+#[tokio::test]
+async fn sign_in_prefetch_makes_first_call_hit_memory() {
+    let fx = CountingFixture::new();
+    let sid = fx.login("acc-a").await;
+    fx.source.add(
+        "acc-a",
+        entry(
+            "f1",
+            "Alpha.pdf",
+            EntryKind::File,
+            Some("2026-11-20T00:00:00Z"),
+        ),
+    );
+    assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    fx.service.clone().on_sign_in(&sid);
+    wait_for_calls(&fx.store, 1).await;
+    assert!(fx.service.cache_bytes(&sid).unwrap() > 0);
+    assert_eq!(fx.store.calls(), 1);
+}
+
+#[tokio::test]
+async fn clear_returns_exact_value() {
+    let (fx, sid, _) = cached_fixture().await;
+    assert_eq!(fx.service.clear_account(&sid).unwrap(), 0);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), 0);
+    assert_eq!(fx.store.calls(), 2);
 }

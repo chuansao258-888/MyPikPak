@@ -94,7 +94,19 @@ async fn clear_account_isolates_accounts_cancels_build_and_suppresses_auto_rebui
         search_fixture.settled_build(&sid_a2).await,
         SearchIndexPhase::Active
     );
-    assert!(svc.cache_bytes(&sid_a2).unwrap() > 0);
+    // PERF-R5b: cache_bytes serves the last estimate at once and refreshes in the
+    // background after the debounce; wait (bounded) for the recomputed value.
+    svc.set_cache_bytes_debounce_for_test(std::time::Duration::from_millis(1));
+    svc.cache_bytes(&sid_a2).unwrap();
+    let mut refreshed = 0;
+    for _ in 0..500 {
+        refreshed = svc.cache_bytes(&sid_a2).unwrap();
+        if refreshed > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(refreshed > 0);
     search_fixture.logout(&sid_a2).await;
 
     // Account B was never touched.

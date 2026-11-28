@@ -5,6 +5,7 @@ pub mod repair;
 mod builder;
 mod builder_catchup;
 mod builder_pass;
+mod cache_bytes;
 mod drive_changes;
 mod fold;
 mod history;
