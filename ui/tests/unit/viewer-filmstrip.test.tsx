@@ -49,7 +49,7 @@ describe("FilmstripThumbnailCache and windowing", () => {
     expect(computePrefetchIndices(0, 20)).toEqual([1, 2]);
   });
 
-  it("does not request thumbnails while deferred, then loads them when released", async () => {
+  it("requests thumbnails immediately when the filmstrip mounts", async () => {
     const items: FilmItem[] = [{ entryId: "item-0", name: "img.jpg", category: "image" }];
     const port = {
       readThumbnail: vi.fn(async () => ({ blobUrl: "blob:item-0", byteSize: 42 })),
@@ -64,10 +64,7 @@ describe("FilmstripThumbnailCache and windowing", () => {
       collapsed: false,
       onToggleCollapse: () => undefined,
     };
-    const { rerender } = render(<Filmstrip {...props} thumbnailsDeferred />);
-
-    expect(port.readThumbnail).not.toHaveBeenCalled();
-    rerender(<Filmstrip {...props} thumbnailsDeferred={false} />);
+    render(<Filmstrip {...props} />);
     await waitFor(() => expect(port.readThumbnail).toHaveBeenCalledTimes(1));
   });
 

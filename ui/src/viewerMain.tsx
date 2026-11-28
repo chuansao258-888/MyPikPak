@@ -55,7 +55,6 @@ export function ViewerBootstrapShell({
     | { status: "closed"; code: string }
   >({ status: "loading" });
   const readyOpenRef = useRef<string | null>(null);
-  const [mediaCoverReady, setMediaCoverReady] = useState<string | null>(null);
 
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
@@ -102,12 +101,6 @@ export function ViewerBootstrapShell({
     })();
   const isTextReader = state.status === "ready"
     && state.opened.film.items[state.opened.film.currentIndex]?.category === "text";
-  const markMediaCoverReady = useCallback(() => {
-    if (state.status === "ready") {
-      setMediaCoverReady(`${state.opened.playbackId}:${state.opened.generation}`);
-    }
-  }, [state]);
-
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.classList.toggle("mp-player-transparent", isMediaPlayer);
@@ -120,11 +113,6 @@ export function ViewerBootstrapShell({
     if (state.status !== "ready") return;
     const openId = `${state.opened.playbackId}:${state.opened.generation}`;
     if (readyOpenRef.current === openId) return;
-
-    if (isMediaPlayer && mediaCoverReady !== openId) {
-      const timeout = window.setTimeout(() => setMediaCoverReady(openId), 600);
-      return () => window.clearTimeout(timeout);
-    }
 
     let cancelled = false;
     let secondFrame: number | undefined;
@@ -141,7 +129,7 @@ export function ViewerBootstrapShell({
       cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [isMediaPlayer, mediaCoverReady, onStageReady, state]);
+  }, [onStageReady, state]);
 
   if (state.status === "loading") {
     return (
@@ -194,7 +182,6 @@ export function ViewerBootstrapShell({
           const code = (err as { code?: string })?.code ?? "session_changed";
           setState({ status: "closed", code });
         }}
-        onLoadingCoverReady={markMediaCoverReady}
       />
     );
   }
