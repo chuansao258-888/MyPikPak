@@ -471,14 +471,17 @@ impl AppState {
         ));
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
         let search_store_for_playback = search.store.clone();
-        let search_service = Arc::new(SearchService::new(
-            capability.clone(),
-            session.clone(),
-            search.source,
-            search.store,
-            search.remote,
-            search.clock,
-        ));
+        let search_service = Arc::new(
+            SearchService::new(
+                capability.clone(),
+                session.clone(),
+                search.source,
+                search.store,
+                search.remote,
+                search.clock,
+            )
+            .with_display_store(display_store.clone()),
+        );
         let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
         let drive_service = Arc::new(DriveService::new(
             capability.clone(),

@@ -52,6 +52,19 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn wired(search_query: bool) -> Self {
+        Self::wired_with_display_store(search_query, None)
+    }
+
+    pub fn with_display_store(
+        display_store: Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+    ) -> Self {
+        Self::wired_with_display_store(false, Some(display_store))
+    }
+
+    fn wired_with_display_store(
+        search_query: bool,
+        display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
+    ) -> Self {
         let mut wired = vec![
             (LOGIN_OPERATION, AdapterKind::Fake),
             ("drive.list.children", AdapterKind::Fake),
@@ -71,14 +84,18 @@ impl Fixture {
         let source = Arc::new(SpySource::new());
         let remote: Option<Arc<dyn SearchRemote>> =
             search_query.then(|| Arc::new(SpyRemote::default()) as _);
-        let service = Arc::new(SearchService::new(
+        let mut service = SearchService::new(
             capability,
             session.clone(),
             Some(source.clone()),
             Some(store.clone()),
             remote,
             Arc::new(TickClock(AtomicUsize::new(0))),
-        ));
+        );
+        if let Some(ds) = display_store {
+            service = service.with_display_store(ds);
+        }
+        let service = Arc::new(service);
         Self {
             identity,
             session,

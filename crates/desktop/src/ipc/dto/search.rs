@@ -104,6 +104,7 @@ pub struct SearchPageDto {
     items: Vec<SearchHitDto>,
     next_cursor: Option<String>,
     coverage: SearchCoverageDto,
+    sort_applied: bool,
 }
 
 impl TryFrom<mypikpak_domain::search::SearchPage> for SearchPageDto {
@@ -122,6 +123,7 @@ impl TryFrom<mypikpak_domain::search::SearchPage> for SearchPageDto {
                 completeness: page.coverage.completeness,
                 reason: page.coverage.reason,
             },
+            sort_applied: page.sort_applied,
         })
     }
 }

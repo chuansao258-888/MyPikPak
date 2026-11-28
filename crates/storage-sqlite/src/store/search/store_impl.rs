@@ -7,7 +7,7 @@ use mypikpak_core::search::ports::{
 };
 use mypikpak_domain::{
     error::DomainError,
-    search::{SearchCoverage, SearchFilter},
+    search::{SearchCoverage, SearchFilter, SearchSortKey, SearchSortSpec},
 };
 
 use crate::store::SqliteTransferStore;
@@ -136,6 +136,27 @@ impl SearchIndexStore for SqliteTransferStore {
         limit: u64,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         self.store_query_generations(account, generations, folded_keyword, filter, after, limit)
+    }
+
+    fn query_generations_sorted(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        sort: SearchSortSpec,
+        after: Option<&SearchSortKey>,
+        limit: u64,
+    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+        self.store_query_generations_sorted(
+            account,
+            generations,
+            folded_keyword,
+            filter,
+            sort,
+            after,
+            limit,
+        )
     }
 
     fn children(

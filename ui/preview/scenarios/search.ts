@@ -106,6 +106,7 @@ export function createSyntheticSearch(
         items: mapped,
         nextCursor: start + width < hits.length ? String(start + width) : null,
         coverage: coverage(),
+        sortApplied: true,
       };
     },
     async historyList(input) {

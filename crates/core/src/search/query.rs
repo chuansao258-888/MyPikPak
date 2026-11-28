@@ -1,11 +1,17 @@
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use mypikpak_domain::{
-    drive::{EntryCategory, EntryKind},
+    drive::{
+        DriveEntry, EntryCategory, EntryId, EntryKind, SortDirection, SortField,
+        resolve_folder_sort,
+    },
+    drive_sort::compare_entries,
     error::DomainError,
     search::{
         CoverageCompleteness, CoverageSource, DriveEntrySummary, SearchCoverage, SearchFilter,
-        SearchHit, SearchIndexPhase, SearchIndexState, SearchKeyword, SearchPage,
+        SearchHit, SearchIndexPhase, SearchIndexState, SearchKeyword, SearchPage, SearchSortKey,
+        SearchSortSpec,
     },
     time::format_rfc3339_utc_ms,
 };
@@ -73,12 +79,14 @@ impl SearchService {
                 hits: Vec::new(),
                 next_cursor: None,
                 coverage: SearchCoverage::NOT_BUILT,
+                sort_applied: true,
             });
         }
 
+        let sort_spec = self.resolve_search_sort(account);
         let cursor_gen = building_gen.or(active_gen).unwrap_or(0);
         let folded = fold_name(keyword.as_str());
-        let digest = query_digest(&folded, filter);
+        let digest = query_digest(&folded, filter, sort_spec);
         let after = match cursor {
             None => None,
             Some(cursor) => Some(parse_cursor(cursor, cursor_gen, &digest)?),
@@ -92,15 +100,16 @@ impl SearchService {
             generations.push(a);
         }
 
-        let mut rows = if generations.is_empty() {
-            Vec::new()
+        let (mut rows, mut sort_applied) = if generations.is_empty() {
+            (Vec::new(), true)
         } else {
-            store.query_generations(
+            store.query_generations_sorted(
                 account,
                 &generations,
                 &folded,
                 filter,
-                after.as_ref().map(|(time, id)| (*time, id.as_str())),
+                sort_spec,
+                after.as_ref(),
                 SEARCH_PAGE_SIZE,
             )?
         };
@@ -112,6 +121,7 @@ impl SearchService {
                 .iter()
                 .map(|entry| (entry.entry_id.as_str(), entry))
                 .collect();
+            let after_entry = after.as_ref().map(sort_key_to_drive_entry);
             for entry in &l2_snapshot {
                 if seen_ids.contains(&entry.entry_id) {
                     continue;
@@ -119,16 +129,7 @@ impl SearchService {
                 if !entry.folded_name.contains(&folded) || !matches_l2_filter(entry, filter) {
                     continue;
                 }
-                if let Some((after_time, after_id)) = &after {
-                    let t = entry.modified_at_ms.unwrap_or(-1);
-                    if t > *after_time
-                        || (t == *after_time && entry.entry_id.as_str() <= after_id.as_str())
-                    {
-                        continue;
-                    }
-                }
-                seen_ids.insert(entry.entry_id.clone());
-                rows.push(IndexedRow {
+                let candidate = IndexedRow {
                     entry_id: entry.entry_id.clone(),
                     parent_id: entry.parent_id.clone(),
                     display_name: entry.display_name.clone(),
@@ -140,23 +141,71 @@ impl SearchService {
                     created_at_ms: entry.created_at_ms,
                     starred: entry.starred,
                     location_label: resolve_l2_location(&by_id, entry.parent_id.as_deref()),
+                };
+                if let Some(after_key) = &after {
+                    if sort_applied {
+                        let after_ref = after_entry.as_ref().expect("after_entry");
+                        let entry_cmp = row_to_drive_entry(&candidate);
+                        if compare_entries(
+                            &entry_cmp,
+                            after_ref,
+                            sort_spec.field,
+                            sort_spec.direction,
+                            sort_spec.folders_first,
+                        ) != Ordering::Greater
+                        {
+                            continue;
+                        }
+                    } else {
+                        let t = candidate.modified_at_ms.unwrap_or(-1);
+                        let after_time = after_key.modified_at_ms.unwrap_or(-1);
+                        if t > after_time
+                            || (t == after_time
+                                && candidate.entry_id.as_str() <= after_key.entry_id.as_str())
+                        {
+                            continue;
+                        }
+                    }
+                }
+                seen_ids.insert(candidate.entry_id.clone());
+                rows.push(candidate);
+            }
+            if sort_applied {
+                rows.sort_by(|a, b| {
+                    compare_entries(
+                        &row_to_drive_entry(a),
+                        &row_to_drive_entry(b),
+                        sort_spec.field,
+                        sort_spec.direction,
+                        sort_spec.folders_first,
+                    )
+                });
+            } else {
+                rows.sort_by(|a, b| {
+                    b.modified_at_ms
+                        .unwrap_or(-1)
+                        .cmp(&a.modified_at_ms.unwrap_or(-1))
+                        .then_with(|| a.entry_id.cmp(&b.entry_id))
                 });
             }
-            rows.sort_by(|a, b| {
-                b.modified_at_ms
-                    .unwrap_or(-1)
-                    .cmp(&a.modified_at_ms.unwrap_or(-1))
-                    .then_with(|| a.entry_id.cmp(&b.entry_id))
-            });
             rows.truncate(SEARCH_PAGE_SIZE as usize);
+            if generations.is_empty() {
+                sort_applied = true;
+            }
         }
 
         let next_cursor = match (rows.len() as u64, rows.last()) {
             (count, Some(row)) if count >= SEARCH_PAGE_SIZE => Some(encode_cursor(
                 cursor_gen,
                 &digest,
-                row.modified_at_ms.unwrap_or(-1),
-                &row.entry_id,
+                &SearchSortKey {
+                    kind: row.entry_kind,
+                    category: row.category,
+                    name: row.display_name.clone(),
+                    size_bytes: row.size_bytes,
+                    modified_at_ms: row.modified_at_ms,
+                    entry_id: row.entry_id.clone(),
+                },
             )),
             _ => None,
         };
@@ -189,7 +238,23 @@ impl SearchService {
             hits,
             next_cursor,
             coverage,
+            sort_applied,
         })
+    }
+
+    fn resolve_search_sort(&self, account: &str) -> SearchSortSpec {
+        let Some(display_store) = self.display_store.as_ref() else {
+            return SearchSortSpec::default();
+        };
+        let global = display_store.get(account, "global").ok().flatten();
+        let search = display_store.get(account, "search").ok().flatten();
+        let (field, direction, folders_first) =
+            resolve_folder_sort(global.as_ref(), search.as_ref());
+        SearchSortSpec {
+            field,
+            direction,
+            folders_first,
+        }
     }
 }
 
@@ -292,7 +357,37 @@ pub(super) fn error_code(error: &DomainError) -> &'static str {
     }
 }
 
-fn query_digest(folded_keyword: &str, filter: Option<SearchFilter>) -> String {
+fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
+    DriveEntry {
+        id: EntryId(key.entry_id.clone()),
+        name: key.name.clone(),
+        kind: key.kind,
+        category: key.category,
+        size_bytes: key.size_bytes,
+        modified_at: key.modified_at_ms.map(format_rfc3339_utc_ms),
+        created_at: None,
+        starred: false,
+    }
+}
+
+fn row_to_drive_entry(row: &IndexedRow) -> DriveEntry {
+    DriveEntry {
+        id: EntryId(row.entry_id.clone()),
+        name: row.display_name.clone(),
+        kind: row.entry_kind,
+        category: row.category,
+        size_bytes: row.size_bytes,
+        modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+        created_at: None,
+        starred: row.starred,
+    }
+}
+
+fn query_digest(
+    folded_keyword: &str,
+    filter: Option<SearchFilter>,
+    sort: SearchSortSpec,
+) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     fn feed(hash: &mut u64, value: &str) {
         for byte in value.as_bytes() {
@@ -316,41 +411,109 @@ fn query_digest(folded_keyword: &str, filter: Option<SearchFilter>) -> String {
             Some(SearchFilter::Uploaded) => "uploaded",
         },
     );
+    feed(
+        &mut hash,
+        match sort.field {
+            SortField::Name => "name",
+            SortField::ModifiedAt => "modified_at",
+            SortField::SizeBytes => "size_bytes",
+        },
+    );
+    feed(
+        &mut hash,
+        match sort.direction {
+            SortDirection::Asc => "asc",
+            SortDirection::Desc => "desc",
+        },
+    );
+    feed(&mut hash, if sort.folders_first { "ff1" } else { "ff0" });
     format!("{hash:016x}")
 }
 
-/// Opaque page cursor: generation + query digest + keyset tail. Clients may
-/// only reload the first page when any of them changes (M7-D01).
-fn encode_cursor(generation: i64, digest: &str, last_time: i64, last_id: &str) -> String {
-    format!("sc1:{generation}:{digest}:{last_time}:{last_id}")
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn decode_hex(hex: &str) -> Option<Vec<u8>> {
+    if !hex.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    for chunk in hex.as_bytes().as_chunks::<2>().0 {
+        let hi = (chunk[0] as char).to_digit(16)? as u8;
+        let lo = (chunk[1] as char).to_digit(16)? as u8;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+/// Opaque page cursor: generation + query/sort digest + keyset tail. Clients
+/// may only reload the first page when any of them changes (M7-D01, SRC-B07).
+fn encode_cursor(generation: i64, digest: &str, key: &SearchSortKey) -> String {
+    let encoded = encode_hex(&serde_json::to_vec(key).expect("serialize sort key"));
+    format!("sc2:{generation}:{digest}:{encoded}")
 }
 
 fn parse_cursor(
     cursor: &str,
     active_generation: i64,
     digest: &str,
-) -> Result<(i64, String), DomainError> {
-    let mut parts = cursor.splitn(5, ':');
-    let (Some(tag), Some(generation), Some(query), Some(time), Some(id)) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
+) -> Result<SearchSortKey, DomainError> {
+    if cursor.starts_with("sc1:") {
+        let mut parts = cursor.splitn(5, ':');
+        let (Some(tag), Some(generation), Some(query), Some(time), Some(id)) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            return Err(DomainError::InvalidInput);
+        };
+        if tag != "sc1" || id.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let Ok(generation) = generation.parse::<i64>() else {
+            return Err(DomainError::InvalidInput);
+        };
+        let Ok(_time) = time.parse::<i64>() else {
+            return Err(DomainError::InvalidInput);
+        };
+        if generation != active_generation || query != digest {
+            return Err(DomainError::SearchCursorExpired);
+        }
+        return Err(DomainError::SearchCursorExpired);
+    }
+
+    let mut parts = cursor.splitn(4, ':');
+    let (Some(tag), Some(generation), Some(query), Some(payload)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
         return Err(DomainError::InvalidInput);
     };
-    if tag != "sc1" || id.trim().is_empty() {
+    if tag != "sc2" {
         return Err(DomainError::InvalidInput);
     }
     let Ok(generation) = generation.parse::<i64>() else {
         return Err(DomainError::InvalidInput);
     };
-    let Ok(time) = time.parse::<i64>() else {
+    let Some(bytes) = decode_hex(payload) else {
         return Err(DomainError::InvalidInput);
     };
+    let Ok(key) = serde_json::from_slice::<SearchSortKey>(&bytes) else {
+        return Err(DomainError::InvalidInput);
+    };
+    if key.entry_id.trim().is_empty() {
+        return Err(DomainError::InvalidInput);
+    }
     if generation != active_generation || query != digest {
         return Err(DomainError::SearchCursorExpired);
     }
-    Ok((time, id.to_owned()))
+    Ok(key)
 }

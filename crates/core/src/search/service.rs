@@ -63,6 +63,7 @@ pub struct SearchService {
     pub(super) store: Option<Arc<dyn SearchIndexStore>>,
     pub(super) remote: Option<Arc<dyn SearchRemote>>,
     pub(super) clock: Arc<dyn SearchClock>,
+    pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
     pub(super) state: Arc<Mutex<ServiceState>>,
 }
 
@@ -82,8 +83,17 @@ impl SearchService {
             store,
             remote,
             clock,
+            display_store: None,
             state: Arc::new(Mutex::new(ServiceState::default())),
         }
+    }
+
+    pub fn with_display_store(
+        mut self,
+        display_store: Arc<dyn crate::drive::FolderDisplayStore>,
+    ) -> Self {
+        self.display_store = Some(display_store);
+        self
     }
 
     pub(super) fn now_ms(&self) -> i64 {

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::drive::{EntryCategory, EntryKind};
+use crate::drive::{EntryCategory, EntryKind, SortDirection, SortField};
 
 /// Upper bound for a submitted keyword; registered here because the plan
 /// leaves the exact value to implementation (M7-D01, `实施前核验`).
@@ -109,11 +109,47 @@ pub struct SearchHit {
     pub parent_id: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchSortSpec {
+    pub field: SortField,
+    pub direction: SortDirection,
+    pub folders_first: bool,
+}
+
+impl Default for SearchSortSpec {
+    fn default() -> Self {
+        Self {
+            field: SortField::ModifiedAt,
+            direction: SortDirection::Desc,
+            folders_first: false,
+        }
+    }
+}
+
+impl SearchSortSpec {
+    pub fn is_sql_default(self) -> bool {
+        self.field == SortField::ModifiedAt
+            && self.direction == SortDirection::Desc
+            && !self.folders_first
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SearchSortKey {
+    pub kind: EntryKind,
+    pub category: EntryCategory,
+    pub name: String,
+    pub size_bytes: Option<u64>,
+    pub modified_at_ms: Option<i64>,
+    pub entry_id: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchPage {
     pub hits: Vec<SearchHit>,
     pub next_cursor: Option<String>,
     pub coverage: SearchCoverage,
+    pub sort_applied: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]

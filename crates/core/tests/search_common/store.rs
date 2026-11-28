@@ -540,6 +540,28 @@ impl SearchIndexStore for MemStore {
         )
     }
 
+    fn query_generations_sorted(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        sort: mypikpak_domain::search::SearchSortSpec,
+        after: Option<&mypikpak_domain::search::SearchSortKey>,
+        limit: u64,
+    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+        store_query::query_generations_sorted(
+            self,
+            account,
+            generations,
+            folded_keyword,
+            filter,
+            sort,
+            after,
+            limit,
+        )
+    }
+
     fn query_generations(
         &self,
         account: &str,

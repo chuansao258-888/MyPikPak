@@ -6,6 +6,7 @@ mod labels;
 mod patches;
 mod query;
 mod rows;
+mod sorted_page;
 mod store_impl;
 
 use mypikpak_domain::error::DomainError;
