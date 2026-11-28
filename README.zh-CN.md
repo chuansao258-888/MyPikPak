@@ -11,3 +11,17 @@ MyPikPak 是非官方 PikPak Windows 客户端。本分支正在设计 Rust 重�
 [DESIGN.md](DESIGN.md) 是新版客户端唯一的视觉风格规范。Figma 页面是该规范的应用实例。
 
 参见[工程标准](ENGINEERING_STANDARDS.md)和 [GPL-2.0-or-later 许可证](LICENSE)。
+
+## 发布构建
+
+1. 提取并校验固定版本的 `libmpv-2.dll`（与 `crates/desktop/src/platform/mpv/lib.rs` 中的 `REGISTERED_DLL_SHA256` 核对）：
+
+   ```powershell
+   pwsh -File scripts/vendor-libmpv.ps1 -Archive <mpv-dev-lgpl-7z-路径>
+   ```
+
+2. 使用发布配置构建桌面端安装包：
+
+   ```powershell
+   pwsh -File scripts/build-release.ps1
+   ```
