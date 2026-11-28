@@ -138,6 +138,7 @@ html.mp-player-transparent #root {
   width: 100%;
   min-width: 0;
 }
+.mp-player-left-group,
 .mp-player-transport-group,
 .mp-player-right-group {
   display: flex;
@@ -188,6 +189,37 @@ html.mp-player-transparent #root {
 .mp-player-volume-slider {
   width: 100%;
 }
+.mp-player-volume-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  min-width: 44px;
+}
+.mp-player-volume-slider-wrap {
+  display: flex;
+  align-items: center;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    width 160ms var(--motion-ease-standard),
+    opacity 160ms var(--motion-ease-standard),
+    visibility 0ms linear 160ms;
+}
+.mp-player-volume-group--expanded .mp-player-volume-slider-wrap {
+  width: 88px;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    width 160ms var(--motion-ease-standard),
+    opacity 160ms var(--motion-ease-standard),
+    visibility 0ms linear 0ms;
+}
+.mp-player-bottom-volume-slider {
+  flex: 0 0 88px;
+  width: 88px;
+}
 /* Portrait geometry (frame 14, 544x992 & 480x480) */
 @media (max-width: 640px) {
   .mp-player-bottom-bar {
@@ -207,7 +239,8 @@ html.mp-player-transparent #root {
   .mp-player-subtitle-btn,
   .mp-player-settings-btn,
   .mp-player-external-btn,
-  .mp-player-fullscreen-btn {
+  .mp-player-fullscreen-btn,
+  .mp-player-volume-btn {
     width: 29px;
     height: 32px;
   }
@@ -364,11 +397,13 @@ html.mp-player-transparent #root {
   .mp-player-bottom-bar {
     transition-duration: 120ms;
   }
+  .mp-player-volume-slider-wrap { transition: none; }
 }
 :root[data-reduced-motion="true"] .mp-player-chrome,
 :root[data-reduced-motion="true"] .mp-player-bottom-bar {
   transition-duration: 120ms;
 }
+:root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
 :root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
 :root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-transparency: reduce) {

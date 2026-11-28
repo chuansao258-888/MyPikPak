@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
+import { PlayerVolumeControl } from "./PlayerVolumeControl";
 import { formatPlayerTime, getRateLabel, getVariantLabel } from "../state/format";
 import type { ExternalPlayer, PlayerMenuKind, PlayerSettingsTab, PlayerState } from "../state/types";
 
@@ -22,6 +23,7 @@ export interface PlayerBottomBarProps {
   onNext: () => void;
   onSeek: (positionMs: number) => void;
   onDragChange: (dragging: boolean) => void;
+  onSetVolume: (volume: number, muted: boolean) => void;
   onToggleMenu: (menu: PlayerMenuKind, tab?: PlayerSettingsTab) => void;
   onOpenExternalDialog: () => void;
   onToggleFullscreen: () => void;
@@ -47,6 +49,7 @@ export function PlayerBottomBar({
   onNext,
   onSeek,
   onDragChange,
+  onSetVolume,
   onToggleMenu,
   onOpenExternalDialog,
   onToggleFullscreen,
@@ -126,34 +129,43 @@ export function PlayerBottomBar({
       </div>
 
       <div className="mp-player-controls-row">
-        <div className="mp-player-transport-group">
-          <button
-            type="button"
-            className="mp-player-icon-btn mp-player-transport-btn"
-            aria-label={zhCN.player.prevItem}
+        <div className="mp-player-left-group">
+          <div className="mp-player-transport-group">
+            <button
+              type="button"
+              className="mp-player-icon-btn mp-player-transport-btn"
+              aria-label={zhCN.player.prevItem}
+              tabIndex={hiddenTabIndex}
+              onClick={onPrev}
+            >
+              <Icon name="skip-back" size={18} />
+            </button>
+            <button
+              type="button"
+              className="mp-player-icon-btn mp-player-transport-btn mp-player-play-btn"
+              aria-label={isPlaying ? zhCN.player.pause : zhCN.player.play}
+              tabIndex={hiddenTabIndex}
+              onClick={onTogglePlayPause}
+            >
+              <Icon name={isPlaying ? "pause" : "play"} size={20} />
+            </button>
+            <button
+              type="button"
+              className="mp-player-icon-btn mp-player-transport-btn"
+              aria-label={zhCN.player.nextItem}
+              tabIndex={hiddenTabIndex}
+              onClick={onNext}
+            >
+              <Icon name="skip-forward" size={18} />
+            </button>
+          </div>
+          <PlayerVolumeControl
+            volume={playerState.volume}
+            muted={playerState.muted}
             tabIndex={hiddenTabIndex}
-            onClick={onPrev}
-          >
-            <Icon name="skip-back" size={18} />
-          </button>
-          <button
-            type="button"
-            className="mp-player-icon-btn mp-player-transport-btn mp-player-play-btn"
-            aria-label={isPlaying ? zhCN.player.pause : zhCN.player.play}
-            tabIndex={hiddenTabIndex}
-            onClick={onTogglePlayPause}
-          >
-            <Icon name={isPlaying ? "pause" : "play"} size={20} />
-          </button>
-          <button
-            type="button"
-            className="mp-player-icon-btn mp-player-transport-btn"
-            aria-label={zhCN.player.nextItem}
-            tabIndex={hiddenTabIndex}
-            onClick={onNext}
-          >
-            <Icon name="skip-forward" size={18} />
-          </button>
+            onSetVolume={onSetVolume}
+            onDragChange={onDragChange}
+          />
         </div>
 
         <div className="mp-player-right-group">
