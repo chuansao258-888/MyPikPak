@@ -96,15 +96,16 @@ impl ObservedDriveRemote {
             .is_current(account, parent_id, epoch)
     }
 
-    fn local_rows_or_empty(
+    /// GAP-BRW-2: a failing local read surfaces as an error (the UI keeps the
+    /// open list and offers retry) instead of an empty page that wipes it.
+    fn local_rows(
         &self,
         account: &AccountScope,
         query: &DriveListQuery,
-    ) -> Vec<DriveEntry> {
-        match self.search.local_folder(account, query) {
-            Ok((_, _, items)) => items,
-            Err(_) => Vec::new(),
-        }
+    ) -> Result<Vec<DriveEntry>, DomainError> {
+        self.search
+            .local_folder(account, query)
+            .map(|(_, _, items)| items)
     }
 }
 
@@ -188,7 +189,7 @@ impl DriveRemote for ObservedDriveRemote {
                 // would visibly wipe an open folder.
                 if superseded {
                     return Ok(DrivePage {
-                        items: self.local_rows_or_empty(account, query),
+                        items: self.local_rows(account, query)?,
                         next_cursor: None,
                     });
                 }
