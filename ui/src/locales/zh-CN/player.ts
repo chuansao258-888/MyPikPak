@@ -1,6 +1,7 @@
 export const player = {
   regionLabel: "视频播放器",
   audioRegionLabel: "音频播放器",
+  loading: "正在加载",
   play: "播放",
   pause: "暂停",
   prevItem: "上一项",

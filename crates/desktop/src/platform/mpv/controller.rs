@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use mypikpak_core::playback::PinFuture;
 use mypikpak_domain::{
     error::DomainError,
-    playback::{PlaybackEvent, SessionKey},
+    playback::{PlaybackEvent, PlaybackPhase, SessionKey},
 };
 use tokio::sync::mpsc;
 
@@ -301,6 +301,7 @@ impl MpvController {
                 &resolved_url,
                 false,
                 true,
+                PlaybackPhase::Loading,
                 obs,
             )
         })

@@ -65,6 +65,18 @@ test.beforeAll(() => {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
 });
 
+test("loading cover shows poster and indicator at 1440 and 980", async ({ page }) => {
+  const shotsDir = "C:/Users/guany/Desktop/MyPikPak/.local/executor-logs/r96-shots";
+  fs.mkdirSync(shotsDir, { recursive: true });
+  for (const width of [1440, 980]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto("/viewer.html?scenario=player-loading");
+    await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+    await expect(page.locator(".mp-player-loading-poster")).toBeVisible();
+    await page.screenshot({ path: path.join(shotsDir, `loading-cover-${width}.png`) });
+  }
+});
+
 test("landscape playing, viewport matrix (1320x860, 1100x700, 480x480), no video element, no console errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

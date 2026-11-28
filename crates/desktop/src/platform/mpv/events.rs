@@ -205,8 +205,9 @@ pub(crate) fn event_loop(
     shared.stopped.store(true, Ordering::SeqCst);
 }
 
-#[derive(Default)]
 pub(crate) struct EventTrackState {
+    not_started_phase: PlaybackPhase,
+    started: bool,
     position_ms: u64,
     duration_ms: u64,
     paused: bool,
@@ -218,12 +219,39 @@ pub(crate) struct EventTrackState {
     snapshot_sent: bool,
 }
 
+impl Default for EventTrackState {
+    fn default() -> Self {
+        Self {
+            not_started_phase: PlaybackPhase::Loading,
+            started: false,
+            position_ms: 0,
+            duration_ms: 0,
+            paused: false,
+            eof_reached: false,
+            last_tick_at: None,
+            tracks: Vec::new(),
+            audio_track: None,
+            subtitle_track: None,
+            snapshot_sent: false,
+        }
+    }
+}
+
 impl EventTrackState {
+    pub(crate) fn new(not_started_phase: PlaybackPhase) -> Self {
+        Self {
+            not_started_phase,
+            ..Self::default()
+        }
+    }
     pub(crate) fn position_ms(&self) -> u64 {
         self.position_ms
     }
 
     fn current_phase(&self) -> PlaybackPhase {
+        if !self.started {
+            return self.not_started_phase;
+        }
         if self.eof_reached && self.paused {
             PlaybackPhase::Ended
         } else if self.paused {
@@ -304,24 +332,28 @@ pub(crate) fn translate_event(
             "pause" => {
                 if let MpvValue::Flag(paused) = value {
                     st.paused = paused;
-                    let phase = if st.eof_reached && paused {
-                        PlaybackPhase::Ended
-                    } else if paused {
-                        PlaybackPhase::Paused
-                    } else {
-                        st.eof_reached = false;
-                        PlaybackPhase::Playing
-                    };
-                    out.push(state_changed_event(
-                        key,
-                        phase,
-                        st.position_ms,
-                        st.duration_ms,
-                    ));
+                    if st.started {
+                        let phase = if st.eof_reached && paused {
+                            PlaybackPhase::Ended
+                        } else if paused {
+                            PlaybackPhase::Paused
+                        } else {
+                            st.eof_reached = false;
+                            PlaybackPhase::Playing
+                        };
+                        out.push(state_changed_event(
+                            key,
+                            phase,
+                            st.position_ms,
+                            st.duration_ms,
+                        ));
+                    }
                 }
             }
             "paused-for-cache" => {
-                if let MpvValue::Flag(buffering) = value {
+                if let MpvValue::Flag(buffering) = value
+                    && st.started
+                {
                     if buffering {
                         out.push(PlaybackEvent {
                             session: key.clone(),
@@ -385,6 +417,7 @@ pub(crate) fn translate_event(
             _ => {}
         },
         MpvDecodedEvent::EndFile { reason, error } => {
+            st.started = true;
             if reason == MPV_END_FILE_REASON_EOF {
                 st.eof_reached = true;
                 out.push(state_changed_event(
@@ -421,6 +454,7 @@ pub(crate) fn translate_event(
             });
         }
         MpvDecodedEvent::PlaybackRestart => {
+            st.started = true;
             st.last_tick_at = None;
             out.push(state_changed_event(
                 key,
@@ -452,5 +486,94 @@ pub(crate) fn state_changed_event(
         position_ms: Some(position_ms),
         tracks: None,
         film: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use mypikpak_domain::playback::{PlaybackId, WindowLabel};
+
+    fn key() -> SessionKey {
+        SessionKey {
+            playback_id: PlaybackId("playback".into()),
+            window_label: WindowLabel("viewer".into()),
+            generation: 1,
+        }
+    }
+
+    fn phase(events: Vec<PlaybackEvent>) -> PlaybackPhase {
+        events
+            .into_iter()
+            .find_map(|event| event.state.map(|state| state.phase))
+            .expect("state event")
+    }
+
+    #[test]
+    fn pause_property_before_restart_emits_no_playing() {
+        let state = Mutex::new(EventTrackState::default());
+        let events = translate_event(
+            &key(),
+            &state,
+            false,
+            MpvDecodedEvent::Property("pause".into(), MpvValue::Flag(false)),
+        );
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn first_playback_restart_emits_playing() {
+        let state = Mutex::new(EventTrackState::default());
+        let events = translate_event(&key(), &state, false, MpvDecodedEvent::PlaybackRestart);
+        assert_eq!(phase(events), PlaybackPhase::Playing);
+    }
+
+    #[test]
+    fn paused_start_reports_paused_after_restart() {
+        let state = Mutex::new(EventTrackState::default());
+        let _ = translate_event(
+            &key(),
+            &state,
+            false,
+            MpvDecodedEvent::Property("pause".into(), MpvValue::Flag(true)),
+        );
+        let events = translate_event(&key(), &state, false, MpvDecodedEvent::PlaybackRestart);
+        assert_eq!(phase(events), PlaybackPhase::Paused);
+    }
+
+    #[test]
+    fn snapshot_before_restart_reports_not_started_phase() {
+        let key = key();
+        let mut first = EventTrackState::new(PlaybackPhase::Loading);
+        assert_eq!(
+            phase(first.snapshot_if_needed(&key)),
+            PlaybackPhase::Loading
+        );
+
+        let mut candidate = EventTrackState::new(PlaybackPhase::Buffering);
+        assert_eq!(
+            phase(candidate.snapshot_if_needed(&key)),
+            PlaybackPhase::Buffering
+        );
+    }
+
+    #[test]
+    fn error_end_file_before_restart_still_fails() {
+        let state = Mutex::new(EventTrackState::default());
+        let events = translate_event(
+            &key(),
+            &state,
+            false,
+            MpvDecodedEvent::EndFile {
+                reason: MPV_END_FILE_REASON_ERROR,
+                error: MPV_ERROR_LOADING_FAILED,
+            },
+        );
+        assert_eq!(
+            phase(events),
+            PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
+        );
     }
 }
