@@ -92,6 +92,7 @@ export function useSettings({
       blur: nextValues["appearance.blur"],
       brightness: nextValues["appearance.brightness"],
       transparency: nextValues["appearance.transparency"],
+      sidebarBlur: nextValues["appearance.sidebar_blur"],
     });
   }, []);
 
@@ -192,6 +193,7 @@ export function useSettings({
         ...(patch.blur !== undefined ? { "appearance.blur": patch.blur } : {}),
         ...(patch.brightness !== undefined ? { "appearance.brightness": patch.brightness } : {}),
         ...(patch.transparency !== undefined ? { "appearance.transparency": patch.transparency } : {}),
+        ...(patch.sidebarBlur !== undefined ? { "appearance.sidebar_blur": patch.sidebarBlur } : {}),
       };
       valuesRef.current = next;
       setValues(next);

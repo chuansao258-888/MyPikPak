@@ -1598,7 +1598,7 @@ export type PlaybackSwitchVariantResultDto_Serialize = {
 	fellBack: SwitchVariantFellBackDto,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 

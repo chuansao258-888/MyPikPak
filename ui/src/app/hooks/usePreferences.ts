@@ -30,6 +30,7 @@ export function usePreferences({
     blur: 0,
     brightness: 100,
     transparency: 50,
+    sidebarBlur: 28,
   });
 
   const prevWallpaperRef = useRef<string>("default");
@@ -40,7 +41,7 @@ export function usePreferences({
     setAskBeforeDownload(true);
     setWallpaperFallback(false);
     prevWallpaperRef.current = "default";
-    setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50 });
+    setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50, sidebarBlur: 28 });
   }, [sessionId]);
 
   useEffect(() => {
@@ -57,6 +58,14 @@ export function usePreferences({
       root.removeAttribute("data-glass-thin");
     };
   }, [liveAppearance.transparency]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--sidebar-blur", String(liveAppearance.sidebarBlur));
+    return () => {
+      root.style.removeProperty("--sidebar-blur");
+    };
+  }, [liveAppearance.sidebarBlur]);
 
   const handleLiveAppearance = useCallback((next: LiveAppearance) => {
     const key =

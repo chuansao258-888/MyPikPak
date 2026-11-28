@@ -21,6 +21,7 @@ export interface LiveAppearance {
   blur: number;
   brightness: number;
   transparency: number;
+  sidebarBlur: number;
 }
 
 /**
@@ -40,6 +41,7 @@ export function toPreferenceValue(key: PreferenceKey, raw: SettingsValues[Prefer
     key === "appearance.blur" ||
     key === "appearance.brightness" ||
     key === "appearance.transparency" ||
+    key === "appearance.sidebar_blur" ||
     key === "transfer.max_concurrent" ||
     key === "transfer.global_rate_limit_kib"
   ) {

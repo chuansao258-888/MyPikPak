@@ -61,6 +61,7 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::AppearanceBlur
         | PreferenceKey::AppearanceBrightness
         | PreferenceKey::AppearanceTransparency
+        | PreferenceKey::AppearanceSidebarBlur
         | PreferenceKey::TransferMaxConcurrent
         | PreferenceKey::TransferGlobalRateLimitKib
         | PreferenceKey::DownloadDefaultDirectory
@@ -85,6 +86,8 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::AppearanceBlur => Some(StoredPreferenceValue::Int(0)),
         PreferenceKey::AppearanceBrightness => Some(StoredPreferenceValue::Int(100)),
         PreferenceKey::AppearanceTransparency => Some(StoredPreferenceValue::Int(50)),
+        // Keep the pre-R61 sidebar material unchanged until the user adjusts it.
+        PreferenceKey::AppearanceSidebarBlur => Some(StoredPreferenceValue::Int(28)),
         PreferenceKey::TransferMaxConcurrent => {
             Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_TRANSFERS))
         }
@@ -121,6 +124,9 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
         (PreferenceKey::AppearanceTransparency, PreferenceValue::Int(v))
             if (0..=100).contains(v) =>
         {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceSidebarBlur, PreferenceValue::Int(v)) if (0..=40).contains(v) => {
             Ok(())
         }
         (PreferenceKey::TransferMaxConcurrent, PreferenceValue::Int(v))
@@ -190,6 +196,11 @@ pub fn validate_stored(
         }
         (PreferenceKey::AppearanceTransparency, StoredPreferenceValue::Int(v))
             if (0..=100).contains(v) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::AppearanceSidebarBlur, StoredPreferenceValue::Int(v))
+            if (0..=40).contains(v) =>
         {
             Ok(())
         }

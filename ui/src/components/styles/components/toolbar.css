@@ -1,9 +1,9 @@
 /* Toolbar: top bar, account label, action and more button (REF-1c). */
 
 .mp-toolbar {
-  position: relative;
-  z-index: 3;
-  flex: 0 0 auto;
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 auto;
   height: var(--topbar-height);
   border-radius: 0 0 var(--radius-shell) var(--radius-shell);
   background: var(--surface-toolbar-bg);
@@ -12,6 +12,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 0 calc(var(--toolbar-inset) - var(--surface-border-width));
+  border-width: 0 0 var(--surface-border-width);
+  box-shadow: var(--surface-panel-shadow), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .mp-toolbar-leading {
@@ -85,3 +87,9 @@
 }
 
 /* TD-UI-01: .mp-toolbar border-radius merged into the base rule above. */
+
+/* UI-R61 A1: beat .mp-glass (loaded later in the dev build); flush top edge has no stroke. */
+.mp-toolbar.mp-glass {
+  border-width: 0 0 var(--surface-border-width);
+  box-shadow: var(--surface-panel-shadow), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+}

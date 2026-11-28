@@ -11,6 +11,9 @@
   overflow: hidden;
 }
 
+
+:root[data-reduced-transparency="true"] .mp-sidebar.mp-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
 .mp-brand-lockup {
   display: flex;
   align-items: center;
@@ -228,4 +231,17 @@
   gap: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--surface-row-separator);
+}
+
+/* UI-R61: .mp-glass (shell.css) loads after this file in the dev build, so the
+   flush-edge and blur overrides need the compound selector to win in every build. */
+.mp-sidebar.mp-glass {
+  -webkit-backdrop-filter: blur(calc(var(--sidebar-blur, 28) * 1px * var(--glass-blur-scale))) saturate(1.4);
+  backdrop-filter: blur(calc(var(--sidebar-blur, 28) * 1px * var(--glass-blur-scale))) saturate(1.4);
+  border-width: 0 var(--surface-border-width) 0 0;
+  box-shadow: var(--surface-panel-shadow), inset -1px 0 0 rgba(255, 255, 255, 0.9);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mp-sidebar.mp-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

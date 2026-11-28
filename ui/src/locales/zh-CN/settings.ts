@@ -21,6 +21,7 @@ export const settings = {
     "appearance.blur": "背景模糊",
     "appearance.brightness": "背景亮度",
     "appearance.transparency": "界面透明度",
+    "appearance.sidebar_blur": "侧栏模糊度",
     "transfer.max_concurrent": "同时传输任务数",
     "transfer.global_rate_limit_kib": "全局下载限速",
     "download.default_directory": "默认下载目录",
@@ -74,6 +75,9 @@ export const settings = {
     transparencyDesc: "调整侧栏、顶栏、卡片与浮层的玻璃透明度（0%–100%）。",
     transparencyValue: (pct: number) => `${pct}%`,
     transparencyReducedNotice: "已开启系统“降低透明度”，界面透明度不可调整",
+    sidebarBlurTitle: "侧栏模糊度",
+    sidebarBlurDesc: "调整侧栏玻璃的模糊程度（0–40 px）。",
+    sidebarBlurValue: (px: number) => `${px} px`,
   },
   transfer: {
     sectionQueue: "队列并发",
