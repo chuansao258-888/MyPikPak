@@ -202,13 +202,15 @@ impl SearchCachePort for DesktopSearchCachePort {
         })
     }
 
-    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64> {
+    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, Option<u64>> {
         Box::pin(async move {
-            let search_bytes = self.search.cache_bytes(expected_session_id)?;
+            let Some(search_bytes) = self.search.cache_bytes(expected_session_id)? else {
+                return Ok(None);
+            };
             let thumb_bytes = self
                 .thumbnails
                 .cache_bytes_for_session(expected_session_id)?;
-            Ok(search_bytes.saturating_add(thumb_bytes))
+            Ok(Some(search_bytes.saturating_add(thumb_bytes)))
         })
     }
 }

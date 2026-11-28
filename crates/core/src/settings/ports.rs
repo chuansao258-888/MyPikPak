@@ -147,7 +147,7 @@ pub trait UpdateFeed: Send + Sync {
 
 pub trait SearchCachePort: Send + Sync {
     fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64>;
-    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64>;
+    fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, Option<u64>>;
 }
 
 pub trait SettingsClock: Send + Sync {

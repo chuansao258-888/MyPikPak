@@ -81,11 +81,11 @@ export function NotificationsSection({
           <h3 className="mp-settings-group-title">{t.sectionCache}</h3>
           <SettingRow
             title={t.clearCacheTitle}
-            description={
+            description={`${t.clearCacheDesc} ${t.clearCacheSize(
               cacheBytes !== null
-                ? `${t.clearCacheDesc} ${t.clearCacheSize(`${(cacheBytes / (1024 * 1024)).toFixed(1)} MB`)}`
-                : t.clearCacheDesc
-            }
+                ? `${(cacheBytes / (1024 * 1024)).toFixed(1)} MB`
+                : t.clearCacheCalculating,
+            )}`}
             persistentNotice={
               cacheClearedMsg ? { tone: "info", message: cacheClearedMsg } : undefined
             }

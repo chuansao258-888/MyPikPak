@@ -260,4 +260,10 @@ describe("settingsAdapter", () => {
     unknownDto.summary.loginItemState = "unknown";
     expect(mapSnapshotDto(unknownDto).summary.values["desktop.launch_at_login"]).toBe(true);
   });
+
+  it("PERF-R5c: maps null searchCacheBytes to null cacheBytes", () => {
+    const dto = makeSnapshotDto();
+    dto.summary.searchCacheBytes = null;
+    expect(mapSnapshotDto(dto).summary.cacheBytes).toBeNull();
+  });
 });

@@ -167,8 +167,8 @@ pub struct SettingsReadonlySummaryDto {
     pub active_proxy_label: String,
     pub proxy_available: bool,
     pub proxy_has_password: bool,
-    #[specta(type = Number)]
-    pub search_cache_bytes: u64,
+    #[specta(type = Option<Number>)]
+    pub search_cache_bytes: Option<u64>,
     pub update_available: bool,
 }
 
@@ -291,5 +291,34 @@ impl From<ClearCacheOutcome> for ClearCacheResultDto {
             cleared: value.cleared,
             cache_bytes: value.cache_bytes,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mypikpak_domain::settings::{
+        LoginItemState, NotificationPermission, SettingsReadonlySummary,
+    };
+
+    use super::SettingsReadonlySummaryDto;
+
+    #[test]
+    fn settings_readonly_summary_dto_maps_none_search_cache_bytes_to_null() {
+        let summary = SettingsReadonlySummary {
+            version: "0.7.0".to_owned(),
+            build_channel: "dev".to_owned(),
+            default_directory_label: "下载".to_owned(),
+            notification_permission: NotificationPermission::Unknown,
+            login_item_state: LoginItemState::Unknown,
+            active_proxy_label: String::new(),
+            proxy_available: false,
+            proxy_has_password: false,
+            search_cache_bytes: None,
+            update_available: false,
+        };
+        let dto = SettingsReadonlySummaryDto::from(summary);
+        assert_eq!(dto.search_cache_bytes, None);
+        let json = serde_json::to_value(&dto).unwrap();
+        assert_eq!(json["searchCacheBytes"], serde_json::Value::Null);
     }
 }

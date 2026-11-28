@@ -1910,7 +1910,9 @@ export type SettingsEntryDto_Serialize = {
 	value: PreferenceValueDto_Serialize,
 };
 
-export type SettingsReadonlySummaryDto = {
+export type SettingsReadonlySummaryDto = SettingsReadonlySummaryDto_Serialize | SettingsReadonlySummaryDto_Deserialize;
+
+export type SettingsReadonlySummaryDto_Deserialize = {
 	version: string,
 	buildChannel: string,
 	defaultDirectoryLabel: string,
@@ -1919,7 +1921,20 @@ export type SettingsReadonlySummaryDto = {
 	activeProxyLabel: string,
 	proxyAvailable: boolean,
 	proxyHasPassword: boolean,
-	searchCacheBytes: number,
+	searchCacheBytes?: number | null,
+	updateAvailable: boolean,
+};
+
+export type SettingsReadonlySummaryDto_Serialize = {
+	version: string,
+	buildChannel: string,
+	defaultDirectoryLabel: string,
+	notificationPermission: NotificationPermission,
+	loginItemState: LoginItemState,
+	activeProxyLabel: string,
+	proxyAvailable: boolean,
+	proxyHasPassword: boolean,
+	searchCacheBytes: number | null,
 	updateAvailable: boolean,
 };
 
@@ -1932,14 +1947,14 @@ export type SettingsSnapshotDto = SettingsSnapshotDto_Serialize | SettingsSnapsh
 export type SettingsSnapshotDto_Deserialize = {
 	categories: SettingsCategory[],
 	entries: SettingsEntryDto_Deserialize[],
-	summary: SettingsReadonlySummaryDto,
+	summary: SettingsReadonlySummaryDto_Deserialize,
 	recoveredKeys: PreferenceKey[],
 };
 
 export type SettingsSnapshotDto_Serialize = {
 	categories: SettingsCategory[],
 	entries: SettingsEntryDto_Serialize[],
-	summary: SettingsReadonlySummaryDto,
+	summary: SettingsReadonlySummaryDto_Serialize,
 	recoveredKeys: PreferenceKey[],
 };
 

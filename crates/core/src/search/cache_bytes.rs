@@ -137,28 +137,18 @@ impl SearchService {
         }
     }
 
-    pub fn cache_bytes(&self, expected_session_id: &str) -> Result<u64, DomainError> {
+    pub fn cache_bytes(&self, expected_session_id: &str) -> Result<Option<u64>, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        let version = {
+        {
             let state = self.state.lock().unwrap();
-            if let Some(entry) = state.cache_bytes.get(&account) {
-                if let Some(value) = entry.value.or(entry.last_value) {
-                    return Ok(value);
-                }
-                entry.version
-            } else {
-                0
+            if let Some(entry) = state.cache_bytes.get(&account)
+                && let Some(value) = entry.value.or(entry.last_value)
+            {
+                return Ok(Some(value));
             }
-        };
-        let bytes = self.store_ref()?.cache_bytes(&account)?;
-        let mut state = self.state.lock().unwrap();
-        let entry = state.cache_bytes.entry(account).or_default();
-        if entry.version == version {
-            entry.value = Some(bytes);
-            entry.last_value = Some(bytes);
-            entry.scheduled = false;
         }
-        Ok(bytes)
+        self.schedule_cache_bytes(&account);
+        Ok(None)
     }
 
     pub(super) fn store_exact_cache_bytes(&self, account: &str, bytes: u64) {

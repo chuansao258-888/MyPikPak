@@ -357,8 +357,8 @@ impl SettingsService {
             None => false,
         };
         let search_cache_bytes = match &self.search_cache {
-            Some(cache) => cache.cache_bytes(expected_session_id).await.unwrap_or(0),
-            None => 0,
+            Some(cache) => cache.cache_bytes(expected_session_id).await.ok().flatten(),
+            None => None,
         };
         let update_available =
             self.capability.require_enabled(UPDATE_OPERATION).is_ok() && self.update_feed.is_some();

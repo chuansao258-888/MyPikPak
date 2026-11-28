@@ -559,7 +559,11 @@ async fn cached_fixture() -> (CountingFixture, String, u64) {
         ),
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
-    let bytes = fx.service.cache_bytes(&sid).unwrap();
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    let bytes = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert_eq!(fx.store.calls(), 1);
     (fx, sid, bytes)
 }
@@ -596,8 +600,12 @@ async fn two_cache_bytes_calls_without_writes_hit_store_once() {
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
 
-    let first = fx.service.cache_bytes(&sid).unwrap();
-    let second = fx.service.cache_bytes(&sid).unwrap();
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    let first = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let second = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert!(first > 0);
     assert_eq!(first, second);
     assert_eq!(fx.store.calls(), 1);
@@ -618,11 +626,13 @@ async fn write_through_apply_invalidates_and_forces_one_recompute() {
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
 
-    let before = fx.service.cache_bytes(&sid).unwrap();
-    assert_eq!(fx.store.calls(), 1);
-
     fx.service
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    let before = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    assert_eq!(fx.store.calls(), 1);
+
     let outcome = fx.service.apply_changes(
         &"acc-a".to_owned(),
         vec![IndexPatch::Upsert(indexed_entry("f2", "Beta.pdf"))],
@@ -630,14 +640,14 @@ async fn write_through_apply_invalidates_and_forces_one_recompute() {
     assert!(outcome.applied);
 
     // PERF-R5b serves the previous estimate until the debounced scan finishes.
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let after = fx.service.cache_bytes(&sid).unwrap();
+    let after = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
 
     // Subsequent read without another write hits the memo again.
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), after);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(after));
     assert_eq!(fx.store.calls(), 2);
 }
 
@@ -656,7 +666,11 @@ async fn build_commit_invalidates_memo() {
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
 
-    let before = fx.service.cache_bytes(&sid).unwrap();
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    let before = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert_eq!(fx.store.calls(), 1);
 
     fx.source.add(
@@ -669,19 +683,17 @@ async fn build_commit_invalidates_memo() {
         ),
     );
     let gen_one = fx.store.active("acc-a").unwrap().generation;
-    fx.service
-        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     fx.service.rebuild(&sid).unwrap();
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
     assert_ne!(fx.store.active("acc-a").unwrap().generation, gen_one);
 
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let after = fx.service.cache_bytes(&sid).unwrap();
+    let after = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
 
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), after);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(after));
     assert_eq!(fx.store.calls(), 2);
 }
 
@@ -700,7 +712,11 @@ async fn clear_account_returns_exact_value_and_memoizes_it() {
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
 
-    assert!(fx.service.cache_bytes(&sid).unwrap() > 0);
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
     assert_eq!(fx.store.calls(), 1);
 
     let cleared = fx.service.clear_account(&sid).unwrap();
@@ -709,7 +725,7 @@ async fn clear_account_returns_exact_value_and_memoizes_it() {
     assert_eq!(fx.store.calls(), 2);
 
     // Next cache_bytes call must use the memoized post-clear value without hitting the store.
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), 0);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(0));
     assert_eq!(fx.store.calls(), 2);
 }
 
@@ -728,6 +744,8 @@ async fn concurrent_write_during_recompute_leaves_memo_invalid() {
     );
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
 
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     let service_for_hook = Arc::clone(&fx.service);
     fx.store.arm_cache_bytes_hook(move |account| {
         let outcome = service_for_hook.apply_changes(
@@ -737,17 +755,18 @@ async fn concurrent_write_during_recompute_leaves_memo_invalid() {
         assert!(outcome.applied);
     });
 
-    // First call reads the pre-write size while the write lands in flight.
-    let stale_observed = fx.service.cache_bytes(&sid).unwrap();
-    assert_eq!(fx.store.calls(), 1);
+    // First call schedules background recompute without scanning synchronously.
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    assert_eq!(fx.store.calls(), 0);
 
-    // The first synchronous scan raced the write, so the next lazy call refreshes it.
-    let fresh = fx.service.cache_bytes(&sid).unwrap();
-    assert!(fresh > stale_observed);
+    // Background scan 1 races the write, discards its stale result, and reschedules scan 2.
+    wait_for_calls(&fx.store, 2).await;
+    let fresh = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    assert!(fresh > 0);
     assert_eq!(fx.store.calls(), 2);
 
     // Now the fresh value is memoized.
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), fresh);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(fresh));
     assert_eq!(fx.store.calls(), 2);
 }
 
@@ -765,7 +784,11 @@ async fn cache_bytes_memo_isolates_accounts() {
         ),
     );
     assert_eq!(fx.settled_build(&sid_a).await, SearchIndexPhase::Active);
-    let a_before = fx.service.cache_bytes(&sid_a).unwrap();
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+    assert_eq!(fx.service.cache_bytes(&sid_a).unwrap(), None);
+    wait_for_calls(&fx.store, 1).await;
+    let a_before = fx.service.cache_bytes(&sid_a).unwrap().unwrap();
     assert_eq!(fx.store.calls_for("acc-a"), 1);
     fx.logout(&sid_a).await;
 
@@ -780,12 +803,12 @@ async fn cache_bytes_memo_isolates_accounts() {
         ),
     );
     assert_eq!(fx.settled_build(&sid_b).await, SearchIndexPhase::Active);
-    let b_before = fx.service.cache_bytes(&sid_b).unwrap();
+    assert_eq!(fx.service.cache_bytes(&sid_b).unwrap(), None);
+    wait_for_calls(&fx.store, 2).await;
+    let b_before = fx.service.cache_bytes(&sid_b).unwrap().unwrap();
     assert_eq!(fx.store.calls_for("acc-b"), 1);
 
     // Mutate account A only.
-    fx.service
-        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     let outcome = fx.service.apply_changes(
         &"acc-a".to_owned(),
         vec![IndexPatch::Upsert(indexed_entry("a2", "Alpha2.pdf"))],
@@ -793,14 +816,19 @@ async fn cache_bytes_memo_isolates_accounts() {
     assert!(outcome.applied);
 
     // Account B's memo remains valid and does not hit the store.
-    assert_eq!(fx.service.cache_bytes(&sid_b).unwrap(), b_before);
+    assert_eq!(fx.service.cache_bytes(&sid_b).unwrap(), Some(b_before));
     assert_eq!(fx.store.calls_for("acc-b"), 1);
     fx.logout(&sid_b).await;
 
     // Switch back to A and let its background recompute finish.
     let sid_a2 = fx.login("acc-a").await;
     wait_for_calls(&fx.store, 3).await;
-    assert!(fx.service.cache_bytes(&sid_a2).unwrap() > a_before);
+    assert!(
+        fx.service
+            .cache_bytes(&sid_a2)
+            .unwrap()
+            .is_some_and(|b| b > a_before)
+    );
     assert_eq!(fx.store.calls_for("acc-a"), 2);
     assert_eq!(fx.store.calls_for("acc-b"), 1);
     fx.drain().await;
@@ -820,7 +848,7 @@ async fn stale_value_is_returned_without_scanning_after_invalidation() {
             .applied
     );
 
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     assert_eq!(fx.store.calls(), 1);
 }
 
@@ -857,11 +885,11 @@ async fn background_result_is_stored_and_served() {
             )
             .applied
     );
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), before);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let fresh = fx.service.cache_bytes(&sid).unwrap();
+    let fresh = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert!(fresh > before);
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), fresh);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(fresh));
     assert_eq!(fx.store.calls(), 2);
 }
 
@@ -895,12 +923,17 @@ async fn write_during_scan_reschedules_and_discards_stale_result() {
     );
     gate.release();
     wait_for_calls(&fx.store, 3).await;
-    assert!(fx.service.cache_bytes(&sid).unwrap() > before);
+    assert!(
+        fx.service
+            .cache_bytes(&sid)
+            .unwrap()
+            .is_some_and(|b| b > before)
+    );
     assert_eq!(fx.store.calls(), 3);
 }
 
 #[test]
-fn without_runtime_falls_back_to_lazy_scan() {
+fn without_runtime_returns_none_without_scanning() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -929,9 +962,8 @@ fn without_runtime_falls_back_to_lazy_scan() {
             )
             .applied
     );
-    let fresh = fx.service.cache_bytes(&sid).unwrap();
-    assert!(fresh > 0);
-    assert_eq!(fx.store.calls(), 1);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    assert_eq!(fx.store.calls(), 0);
 }
 
 #[tokio::test]
@@ -952,14 +984,39 @@ async fn sign_in_prefetch_makes_first_call_hit_memory() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     fx.service.clone().on_sign_in(&sid);
     wait_for_calls(&fx.store, 1).await;
-    assert!(fx.service.cache_bytes(&sid).unwrap() > 0);
+    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
     assert_eq!(fx.store.calls(), 1);
 }
 
 #[tokio::test]
-async fn clear_returns_exact_value() {
+async fn first_call_without_value_returns_none_and_does_not_scan() {
+    let fx = CountingFixture::new();
+    let sid = fx.login("acc-a").await;
+    fx.source.add(
+        "acc-a",
+        entry(
+            "f1",
+            "Alpha.pdf",
+            EntryKind::File,
+            Some("2026-11-20T00:00:00Z"),
+        ),
+    );
+    assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
+
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
+    assert_eq!(fx.store.calls(), 0);
+
+    wait_for_calls(&fx.store, 1).await;
+    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
+    assert_eq!(fx.store.calls(), 1);
+}
+
+#[tokio::test]
+async fn clear_returns_exact_and_next_read_is_some() {
     let (fx, sid, _) = cached_fixture().await;
     assert_eq!(fx.service.clear_account(&sid).unwrap(), 0);
-    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), 0);
+    assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(0));
     assert_eq!(fx.store.calls(), 2);
 }

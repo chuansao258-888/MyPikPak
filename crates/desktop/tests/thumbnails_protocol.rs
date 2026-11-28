@@ -348,8 +348,18 @@ async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_c
         search.status(&sess.session_id).unwrap().phase,
         SearchIndexPhase::Active
     );
+    search.set_cache_bytes_debounce_for_test(Duration::from_millis(1));
+    let _ = search.cache_bytes(&sess.session_id).unwrap();
+    let mut initial_bytes = None;
+    for _ in 0..500 {
+        if let Some(bytes) = search.cache_bytes(&sess.session_id).unwrap() {
+            initial_bytes = Some(bytes);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     assert!(
-        search.cache_bytes(&sess.session_id).unwrap() > 0,
+        initial_bytes.is_some_and(|b| b > 0),
         "search index should have non-zero cache bytes before clear"
     );
 
@@ -384,7 +394,7 @@ async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_c
     assert_eq!(remaining_bytes, 0);
 
     // 4. Verify index, disk cache, and in-memory thumbnail cache are all cleared.
-    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), 0);
+    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), Some(0));
     assert_eq!(disk_probe.account_bytes(&account), 0);
     assert_eq!(
         state
@@ -468,7 +478,17 @@ async fn dsp_f1_settings_clear_local_index_cache_keeps_folder_display_modes() {
         search.status(&sess.session_id).unwrap().phase,
         SearchIndexPhase::Active
     );
-    assert!(search.cache_bytes(&sess.session_id).unwrap() > 0);
+    search.set_cache_bytes_debounce_for_test(Duration::from_millis(1));
+    let _ = search.cache_bytes(&sess.session_id).unwrap();
+    let mut initial_bytes = None;
+    for _ in 0..500 {
+        if let Some(bytes) = search.cache_bytes(&sess.session_id).unwrap() {
+            initial_bytes = Some(bytes);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(initial_bytes.is_some_and(|b| b > 0));
 
     for (folder_key, view_type) in [("folder:docs", ViewType::List), ("global", ViewType::Grid)] {
         db_store
@@ -491,7 +511,7 @@ async fn dsp_f1_settings_clear_local_index_cache_keeps_folder_display_modes() {
 
     let remaining_bytes = cache_port.clear_account(&sess.session_id).await.unwrap();
     assert_eq!(remaining_bytes, 0);
-    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), 0);
+    assert_eq!(search.cache_bytes(&sess.session_id).unwrap(), Some(0));
 
     let kept = db_store.list(&account).unwrap();
     assert_eq!(kept.len(), 2, "display modes must survive a cache clear");

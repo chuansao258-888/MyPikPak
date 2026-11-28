@@ -116,6 +116,7 @@ export const settings = {
     clearCacheTitle: "清理本地搜索索引缓存",
     clearCacheDesc: "仅清理当前账号的可重建本地搜索索引，不影响偏好设置、历史记录、任务或凭据。",
     clearCacheSize: (sizeText: string) => `当前缓存占用：${sizeText}`,
+    clearCacheCalculating: "计算中…",
     clearCacheButton: "清理缓存",
     clearCacheConfirmTitle: "确认清理索引缓存？",
     clearCacheConfirmBody: "将清理当前账号的可重建本地搜索索引，并取消进行中的索引构建。偏好设置、历史记录、传输任务和登录凭据不受影响。",

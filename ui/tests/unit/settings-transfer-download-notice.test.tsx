@@ -86,6 +86,25 @@ describe("Settings transfer, download and notifications sections", () => {
     await waitFor(() => expect(screen.getByText(/已清理本地索引缓存/)).toBeInTheDocument());
   });
 
+  it("shows 计算中… when cacheBytes is null and keeps clear button usable (PERF-R5c)", async () => {
+    const base = createSyntheticSettingsPort("default");
+    const port: SettingsPort = {
+      ...base,
+      async get(input) {
+        const snap = await base.get(input);
+        return { ...snap, summary: { ...snap.summary, cacheBytes: null } };
+      },
+    };
+    render(<Harness port={port} />);
+    fireEvent.click(await screen.findByRole("button", { name: "通知" }));
+
+    expect(await screen.findByText(/当前缓存占用：计算中…/)).toBeInTheDocument();
+    const clearBtn = screen.getByRole("button", { name: "清理缓存" });
+    expect(clearBtn).toBeEnabled();
+    fireEvent.click(clearBtn);
+    expect(await screen.findByRole("dialog", { name: "确认清理索引缓存？" })).toBeInTheDocument();
+  });
+
   it("M7B-U-12 & M7B-U-13: unknown outcome does not open dialog; definite failure/rejection opens dialog with fresh requestId", async () => {
     const seenRequestIds: string[] = [];
     const unknownPort = createTransferMock(async ({ requestId }) => {

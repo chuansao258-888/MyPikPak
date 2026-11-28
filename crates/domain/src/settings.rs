@@ -392,7 +392,7 @@ pub struct SettingsReadonlySummary {
     pub active_proxy_label: String,
     pub proxy_available: bool,
     pub proxy_has_password: bool,
-    pub search_cache_bytes: u64,
+    pub search_cache_bytes: Option<u64>,
     pub update_available: bool,
 }
 
