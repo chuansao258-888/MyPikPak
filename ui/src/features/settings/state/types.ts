@@ -18,6 +18,7 @@ export type PreferenceKey =
   | "appearance.blur"
   | "appearance.brightness"
   | "appearance.transparency"
+  | "appearance.sidebar_blur"
   | "transfer.max_concurrent"
   | "transfer.global_rate_limit_kib"
   | "download.default_directory"
@@ -67,6 +68,7 @@ export interface SettingsValues {
   "appearance.blur": number;
   "appearance.brightness": number;
   "appearance.transparency": number;
+  "appearance.sidebar_blur": number;
   "transfer.max_concurrent": number;
   "transfer.global_rate_limit_kib": number;
   "download.default_directory": DirectoryPreference;

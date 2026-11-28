@@ -186,6 +186,16 @@ async fn restart_and_immediate_preference_rows_cover_success_and_storage_failure
     assert_eq!(
         with_timeout(f.service.update(
             &sid,
+            PreferenceKey::AppearanceSidebarBlur,
+            PreferenceValue::Int(40),
+        ))
+        .await
+        .unwrap(),
+        SettingsApplyStatus::Applied
+    );
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
             PreferenceKey::TransferAskBeforeDownload,
             PreferenceValue::Bool(false),
         ))
@@ -223,6 +233,8 @@ async fn registry_validation_rejects_bad_ranges_steps_and_mismatched_types() {
             PreferenceKey::AppearanceTransparency,
             PreferenceValue::Int(101),
         ),
+        (PreferenceKey::AppearanceSidebarBlur, PreferenceValue::Int(-1)),
+        (PreferenceKey::AppearanceSidebarBlur, PreferenceValue::Int(41)),
         (
             PreferenceKey::TransferMaxConcurrent,
             PreferenceValue::Int(4),
@@ -267,6 +279,19 @@ async fn corruption_recovery_reports_recovered_keys_and_falls_back_to_defaults()
         .find(|e| e.key == PreferenceKey::AppearanceBlur)
         .unwrap();
     assert_eq!(blur.value, PreferenceValue::Int(0));
+
+    f.store
+        .corrupted
+        .lock()
+        .unwrap()
+        .push(PreferenceKey::AppearanceSidebarBlur);
+    let sidebar_snap = with_timeout(f.service.get(&sid)).await.unwrap();
+    let sidebar_blur = sidebar_snap
+        .entries
+        .iter()
+        .find(|e| e.key == PreferenceKey::AppearanceSidebarBlur)
+        .unwrap();
+    assert_eq!(sidebar_blur.value, PreferenceValue::Int(28));
 }
 
 #[tokio::test]

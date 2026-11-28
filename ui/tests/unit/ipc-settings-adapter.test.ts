@@ -51,6 +51,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
       { key: "appearance.blur", value: { kind: "int", value: 6 } },
       { key: "appearance.brightness", value: { kind: "int", value: 95 } },
       { key: "appearance.transparency", value: { kind: "int", value: 75 } },
+      { key: "appearance.sidebar_blur", value: { kind: "int", value: 28 } },
       { key: "transfer.max_concurrent", value: { kind: "int", value: 3 } },
       { key: "transfer.global_rate_limit_kib", value: { kind: "int", value: 2048 } },
       { key: "download.default_directory", value: { kind: "directory", value: { grantId: "grant-dl", label: "下载" } } },

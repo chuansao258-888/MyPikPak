@@ -139,6 +139,28 @@ export function AppearanceSection({
         )}
       />
       <SettingRow
+        title={t.sidebarBlurTitle}
+        description={t.sidebarBlurDesc}
+        saving={savingKeys["appearance.sidebar_blur"]}
+        feedback={feedback["appearance.sidebar_blur"]}
+        control={(labelId) => (
+          <div className="mp-slider-control">
+            <Slider
+              labelledBy={labelId}
+              min={0}
+              max={40}
+              step={1}
+              value={values["appearance.sidebar_blur"]}
+              valueText={t.sidebarBlurValue(values["appearance.sidebar_blur"])}
+              busy={Boolean(savingKeys["appearance.sidebar_blur"])}
+              onChange={(sidebarBlur) => onPreview({ sidebarBlur })}
+              onCommit={(sidebarBlur) => onUpdate("appearance.sidebar_blur", sidebarBlur)}
+            />
+            <span className="mp-slider-value">{t.sidebarBlurValue(values["appearance.sidebar_blur"])}</span>
+          </div>
+        )}
+      />
+      <SettingRow
         title={t.transparencyTitle}
         description={t.transparencyDesc}
         saving={savingKeys["appearance.transparency"]}

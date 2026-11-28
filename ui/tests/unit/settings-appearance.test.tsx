@@ -138,4 +138,20 @@ describe("Settings appearance section", () => {
     expect(screen.getByText("已开启系统“降低透明度”，界面透明度不可调整")).toBeInTheDocument();
     document.documentElement.removeAttribute("data-reduced-transparency");
   });
+
+  it("previews and commits the sidebar blur slider", async () => {
+    const onLive = vi.fn();
+    const port = createSyntheticSettingsPort("default");
+    render(<Harness port={port} onLive={onLive} />);
+    fireEvent.click(await screen.findByRole("button", { name: "外观" }));
+
+    const slider = await screen.findByRole("slider", { name: "侧栏模糊度" });
+    expect(slider).toHaveValue("28");
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: "8" } });
+    expect(onLive).toHaveBeenLastCalledWith(expect.objectContaining({ sidebarBlur: 8 }));
+    fireEvent.pointerUp(slider, { target: { value: "8" } });
+    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    expect(slider).toHaveValue("8");
+  });
 });

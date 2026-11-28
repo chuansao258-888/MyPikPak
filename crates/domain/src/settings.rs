@@ -66,6 +66,8 @@ pub enum PreferenceKey {
     AppearanceBrightness,
     #[serde(rename = "appearance.transparency")]
     AppearanceTransparency,
+    #[serde(rename = "appearance.sidebar_blur")]
+    AppearanceSidebarBlur,
     #[serde(rename = "transfer.max_concurrent")]
     TransferMaxConcurrent,
     #[serde(rename = "transfer.global_rate_limit_kib")]
@@ -87,7 +89,7 @@ pub enum PreferenceKey {
 }
 
 impl PreferenceKey {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
@@ -97,6 +99,7 @@ impl PreferenceKey {
         Self::AppearanceBlur,
         Self::AppearanceBrightness,
         Self::AppearanceTransparency,
+        Self::AppearanceSidebarBlur,
         Self::TransferMaxConcurrent,
         Self::TransferGlobalRateLimitKib,
         Self::DownloadDefaultDirectory,
@@ -119,6 +122,7 @@ impl PreferenceKey {
             Self::AppearanceBlur => "appearance.blur",
             Self::AppearanceBrightness => "appearance.brightness",
             Self::AppearanceTransparency => "appearance.transparency",
+            Self::AppearanceSidebarBlur => "appearance.sidebar_blur",
             Self::TransferMaxConcurrent => "transfer.max_concurrent",
             Self::TransferGlobalRateLimitKib => "transfer.global_rate_limit_kib",
             Self::DownloadDefaultDirectory => "download.default_directory",

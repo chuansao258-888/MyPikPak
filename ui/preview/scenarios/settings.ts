@@ -32,6 +32,7 @@ function createDefaultValues(): SettingsValues {
     "appearance.blur": 0,
     "appearance.brightness": 100,
     "appearance.transparency": 50,
+    "appearance.sidebar_blur": 28,
     "transfer.max_concurrent": 3,
     "transfer.global_rate_limit_kib": 0,
     "download.default_directory": {
