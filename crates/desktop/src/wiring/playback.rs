@@ -8,6 +8,7 @@ use mypikpak_core::{
         PlaybackRemote, PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
     },
     session::SessionService,
+    thumbnails::ThumbnailService,
     trash::TokenSource,
 };
 use mypikpak_domain::{
@@ -240,6 +241,7 @@ pub async fn run_event_pump(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_playback_services(
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
@@ -248,6 +250,7 @@ pub fn build_playback_services(
     assembly: PlaybackAssembly,
     display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
     local_index: Option<Arc<dyn mypikpak_core::search::ports::SearchIndexStore>>,
+    thumbnails: Arc<ThumbnailService>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
@@ -317,6 +320,7 @@ pub fn build_playback_services(
     if let Some(media_content) = assembly.media_content {
         service = service.with_media_content(media_content);
     }
+    service = service.with_thumbnail_service(thumbnails);
     if let Some(subtitle_picker) = assembly.subtitle_picker {
         service = service.with_subtitle_picker(subtitle_picker);
     }

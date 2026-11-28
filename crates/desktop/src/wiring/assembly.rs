@@ -533,16 +533,6 @@ impl AppState {
             trash,
             token_source.clone(),
         );
-        let (playback, play_history, feedback_hub, mpv_controller) =
-            super::playback::build_playback_services(
-                capability.clone(),
-                session.clone(),
-                token_source,
-                viewer_windows.clone(),
-                playback,
-                Some(display_store.clone()),
-                search_store_for_playback,
-            );
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
         let notification_port = settings_assembly
@@ -562,6 +552,17 @@ impl AppState {
             thumbnail_remote,
             disk_cache,
         ));
+        let (playback, play_history, feedback_hub, mpv_controller) =
+            super::playback::build_playback_services(
+                capability.clone(),
+                session.clone(),
+                token_source,
+                viewer_windows.clone(),
+                playback,
+                Some(display_store.clone()),
+                search_store_for_playback,
+                thumbnails.clone(),
+            );
         let settings = build_settings_service(
             capability.clone(),
             session.clone(),

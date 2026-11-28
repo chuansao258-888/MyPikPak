@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components";
 import "../../components/styles/features/player.css";
 import { zhCN } from "../../locales/zh-CN";
@@ -19,6 +19,8 @@ import { useControlsAutoHide } from "./hooks/useControlsAutoHide";
 import { usePlayerKeyboard } from "./hooks/usePlayerKeyboard";
 import { usePlayerSession } from "./hooks/usePlayerSession";
 import type { PlayerMenuKind, PlayerPort, PlayerSettingsTab, PlayerState } from "./state/types";
+
+const NOOP = () => undefined;
 
 export interface PlayerPageProps {
   port: PlaybackPort;
@@ -45,7 +47,7 @@ export function PlayerPage({
   capabilities,
   onClose,
   onSessionChanged,
-  onLoadingCoverReady = () => undefined,
+  onLoadingCoverReady = NOOP,
 }: PlayerPageProps) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<PlayerMenuKind>(null);
@@ -53,6 +55,19 @@ export function PlayerPage({
   const [externalDialogOpen, setExternalDialogOpen] = useState(false);
   const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
   const [isSeeking, setIsSeeking] = useState(false);
+  const [thumbnailsDeferred, setThumbnailsDeferred] = useState(true);
+
+  useEffect(() => {
+    setThumbnailsDeferred(true);
+    const timer = window.setTimeout(() => setThumbnailsDeferred(false), 300);
+    return () => window.clearTimeout(timer);
+  }, [entryId, initialOpened?.generation]);
+
+  const releaseFilmstripThumbnails = useCallback(() => setThumbnailsDeferred(false), []);
+  const handleLoadingCoverReady = useCallback(() => {
+    releaseFilmstripThumbnails();
+    onLoadingCoverReady();
+  }, [onLoadingCoverReady, releaseFilmstripThumbnails]);
 
   const closeActiveMenu = useCallback(() => {
     setActiveMenu(null);
@@ -219,7 +234,7 @@ export function PlayerPage({
           sessionKey={currentKey}
           item={currentItem}
           phase={playerState.phase}
-          onReady={onLoadingCoverReady}
+          onReady={handleLoadingCoverReady}
         />
 
         <button
@@ -383,6 +398,7 @@ export function PlayerPage({
             port={port}
             portrait={portrait}
             collapsed={filmstripCollapsed}
+            thumbnailsDeferred={thumbnailsDeferred}
             onToggleCollapse={handleToggleCollapse}
             onSelectEntry={selectEntry}
           />

@@ -122,7 +122,7 @@ export function ViewerBootstrapShell({
     if (readyOpenRef.current === openId) return;
 
     if (isMediaPlayer && mediaCoverReady !== openId) {
-      const timeout = window.setTimeout(() => setMediaCoverReady(openId), 250);
+      const timeout = window.setTimeout(() => setMediaCoverReady(openId), 600);
       return () => window.clearTimeout(timeout);
     }
 

@@ -1,10 +1,14 @@
 #[path = "playback_common/mod.rs"]
 mod playback_common;
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
+    drive::{DriveFuture, LIST_OPERATION, ThumbnailContentRemote},
     playback::{
         IMAGE_MAX_BYTES, MediaBytes, MediaContent, PinFuture, PlaybackService,
         STREAM_RESOLVE_OPERATION, THUMB_MAX_BYTES,
@@ -13,8 +17,9 @@ use mypikpak_core::{
         },
     },
     session::LOGIN_OPERATION,
+    thumbnails::ThumbnailService,
 };
-use mypikpak_domain::{error::DomainError, playback::EntryId};
+use mypikpak_domain::{error::DomainError, playback::EntryId, session::AccountScope};
 use playback_common::{Harness, with_timeout};
 use tokio::sync::{Notify, oneshot};
 
@@ -113,6 +118,256 @@ fn build_service(h: &Harness, content: Arc<dyn MediaContent>) -> Arc<PlaybackSer
         )
         .with_media_content(content),
     )
+}
+
+fn build_thumbnail_service(
+    h: &Harness,
+    remote: Arc<dyn ThumbnailContentRemote>,
+) -> Arc<ThumbnailService> {
+    let cap = Arc::new(
+        CapabilityService::new(
+            CATALOG,
+            &[
+                (LOGIN_OPERATION, AdapterKind::Fake),
+                (STREAM_RESOLVE_OPERATION, AdapterKind::Fake),
+                (LIST_OPERATION, AdapterKind::Fake),
+            ],
+        )
+        .unwrap(),
+    );
+    Arc::new(ThumbnailService::new(
+        cap,
+        h.session.clone(),
+        Some(remote),
+        None,
+    ))
+}
+
+struct CountingThumbnailRemote {
+    calls: AtomicUsize,
+}
+
+impl ThumbnailContentRemote for CountingThumbnailRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec()) })
+    }
+}
+
+struct CountingThumbnailMediaContent {
+    calls: AtomicUsize,
+}
+
+impl MediaContent for CountingThumbnailMediaContent {
+    fn image<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    fn thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async {
+            Ok(MediaBytes {
+                bytes: b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec(),
+                mime: "image/png".to_owned(),
+            })
+        })
+    }
+}
+
+fn build_service_with_thumbnail_cache(
+    h: &Harness,
+    content: Arc<dyn MediaContent>,
+    thumbnails: Arc<ThumbnailService>,
+) -> Arc<PlaybackService> {
+    Arc::new(
+        PlaybackService::new(
+            Arc::new(
+                CapabilityService::new(
+                    CATALOG,
+                    &[
+                        (LOGIN_OPERATION, AdapterKind::Fake),
+                        (STREAM_RESOLVE_OPERATION, AdapterKind::Fake),
+                    ],
+                )
+                .unwrap(),
+            ),
+            h.session.clone(),
+            h.ports.clone() as Arc<dyn PlaybackRemote>,
+            h.ports.clone() as Arc<dyn FilmSource>,
+            h.ports.clone() as Arc<dyn MediaSessionController>,
+            h.history.clone(),
+            h.ports.clone() as Arc<dyn DefaultAppOpener>,
+            h.ports.clone() as Arc<dyn HostActionSink>,
+        )
+        .with_media_content(content)
+        .with_thumbnail_service(thumbnails),
+    )
+}
+
+#[tokio::test]
+async fn read_thumbnail_hits_thumbnail_cache_without_media_content() {
+    let h = Harness::new().await;
+    let remote = Arc::new(CountingThumbnailRemote {
+        calls: AtomicUsize::new(0),
+    });
+    let thumbnails = build_thumbnail_service(&h, remote.clone());
+    let entry = EntryId("p1".into());
+    thumbnails
+        .fetch_thumbnail(&AccountScope::from("account-a"), &entry, None, None)
+        .await
+        .unwrap();
+    let content = Arc::new(CountingThumbnailMediaContent {
+        calls: AtomicUsize::new(0),
+    });
+    let service = build_service_with_thumbnail_cache(&h, content.clone(), thumbnails);
+    let opened = service
+        .open(&h.session_id, "viewer-cache", entry.clone())
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-cache").await;
+
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &entry)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        remote.calls.load(Ordering::SeqCst),
+        1,
+        "the pre-seeded LRU must satisfy playback"
+    );
+    assert_eq!(
+        content.calls.load(Ordering::SeqCst),
+        0,
+        "MediaContent is bypassed when ThumbnailService is wired"
+    );
+}
+
+#[tokio::test]
+async fn read_thumbnail_uses_film_modified_at_as_cache_key() {
+    let h = Harness::new().await;
+    *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+        entry_id: EntryId("p1".into()),
+        entry_name: "movie.mp4".into(),
+        category: mypikpak_domain::playback::MediaCategory::Video,
+        parent_id: Some(EntryId("root".into())),
+        size_bytes: None,
+        modified_at: Some("2026-11-29T12:00:00Z".into()),
+    }];
+    let remote = Arc::new(CountingThumbnailRemote {
+        calls: AtomicUsize::new(0),
+    });
+    let thumbnails = build_thumbnail_service(&h, remote.clone());
+    let content = Arc::new(CountingThumbnailMediaContent {
+        calls: AtomicUsize::new(0),
+    });
+    let service = build_service_with_thumbnail_cache(&h, content, thumbnails);
+    let opened = service
+        .open(&h.session_id, "viewer-modified", EntryId("p1".into()))
+        .await
+        .unwrap();
+
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+        .await
+        .unwrap();
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        remote.calls.load(Ordering::SeqCst),
+        1,
+        "the film modified_at value must select one shared cache key"
+    );
+}
+
+#[tokio::test]
+async fn read_thumbnail_miss_fetches_once_and_caches() {
+    let h = Harness::new().await;
+    let remote = Arc::new(CountingThumbnailRemote {
+        calls: AtomicUsize::new(0),
+    });
+    let thumbnails = build_thumbnail_service(&h, remote.clone());
+    let content = Arc::new(CountingThumbnailMediaContent {
+        calls: AtomicUsize::new(0),
+    });
+    let service = build_service_with_thumbnail_cache(&h, content, thumbnails);
+    let opened = service
+        .open(&h.session_id, "viewer-miss", EntryId("p1".into()))
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-miss").await;
+
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+        .await
+        .unwrap();
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn read_thumbnail_without_thumbnail_service_uses_media_content() {
+    let h = Harness::new().await;
+    let content = Arc::new(CountingThumbnailMediaContent {
+        calls: AtomicUsize::new(0),
+    });
+    let service = build_service(&h, content.clone());
+    let opened = service
+        .open(&h.session_id, "viewer-fallback", EntryId("p1".into()))
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-fallback").await;
+
+    service
+        .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(content.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn read_thumbnail_cache_path_still_rejects_a_stale_key() {
+    let h = Harness::new().await;
+    let remote = Arc::new(CountingThumbnailRemote {
+        calls: AtomicUsize::new(0),
+    });
+    let thumbnails = build_thumbnail_service(&h, remote);
+    let content = Arc::new(CountingThumbnailMediaContent {
+        calls: AtomicUsize::new(0),
+    });
+    let service = build_service_with_thumbnail_cache(&h, content, thumbnails);
+    let opened = service
+        .open(&h.session_id, "viewer-stale", EntryId("p1".into()))
+        .await
+        .unwrap();
+    service.close_window("viewer-stale").await;
+
+    assert_eq!(
+        service
+            .read_thumbnail(&opened.key, &h.session_id, &EntryId("p1".into()))
+            .await,
+        Err(DomainError::StaleSession),
+    );
 }
 
 #[tokio::test]
