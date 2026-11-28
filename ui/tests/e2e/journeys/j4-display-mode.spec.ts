@@ -6,17 +6,17 @@ const VIEWPORTS = [
 ] as const;
 
 async function openSortMenu(page: import("@playwright/test").Page) {
-  const trigger = page.locator(".mp-sort-trigger");
+  const trigger = page.locator(".mp-sort-trigger:visible");
   if (await trigger.isVisible()) {
     await trigger.click();
     return;
   }
-  await page.locator(".mp-toolbar-more").click();
+  await page.locator(".mp-toolbar-more:visible").click();
   await page.getByRole("menuitem", { name: "排序" }).click();
 }
 
 async function expectSortSelected(page: import("@playwright/test").Page, label: string) {
-  const trigger = page.locator(".mp-sort-trigger");
+  const trigger = page.locator(".mp-sort-trigger:visible");
   if (await trigger.isVisible()) {
     await expect(trigger).toContainText(label);
     return;

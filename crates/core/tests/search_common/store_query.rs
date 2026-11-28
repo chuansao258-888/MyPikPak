@@ -110,15 +110,15 @@ pub(super) fn query_generations_sorted(
     after: Option<&SearchSortKey>,
     limit: u64,
 ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
-    let Some(&generation) = generations.first() else {
+    if generations.is_empty() {
         return Ok((Vec::new(), true));
-    };
+    }
     if sort.is_sql_default() {
         let sql_after = after.map(|k| (k.modified_at_ms.unwrap_or(-1), k.entry_id.as_str()));
-        let rows = query_page(
+        let rows = query_generations(
             store,
             account,
-            generation,
+            generations,
             folded_keyword,
             filter,
             sql_after,
@@ -126,15 +126,23 @@ pub(super) fn query_generations_sorted(
         )?;
         return Ok((rows, true));
     }
-    let mut all = query_page(
-        store,
-        account,
-        generation,
-        folded_keyword,
-        filter,
-        None,
-        u64::MAX,
-    )?;
+    let mut seen = std::collections::HashSet::new();
+    let mut all = Vec::new();
+    for &gen_id in generations {
+        for row in query_page(
+            store,
+            account,
+            gen_id,
+            folded_keyword,
+            filter,
+            None,
+            u64::MAX,
+        )? {
+            if seen.insert(row.entry_id.clone()) {
+                all.push(row);
+            }
+        }
+    }
     all.sort_by(|a, b| {
         compare_entries(
             &row_to_drive_entry(a),

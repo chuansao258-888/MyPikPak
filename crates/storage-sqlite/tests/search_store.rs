@@ -508,3 +508,78 @@ fn gap_src_1_size_desc_with_folders_first_and_default_spec_and_unbounded() {
     assert!(!unbounded_applied);
     assert_eq!(unbounded_rows, old_big);
 }
+
+#[test]
+fn gap_src_1_sorted_query_over_building_and_active_dedupes_building_wins() {
+    use mypikpak_domain::{
+        drive::{SortDirection, SortField},
+        search::{SearchSortKey, SearchSortSpec},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+
+    let mut active_shared = row("e-shared", "海边-旧版", Some(100));
+    active_shared.size_bytes = Some(100);
+    let mut active_only = row("e-active", "海边-仅旧代", Some(200));
+    active_only.size_bytes = Some(300);
+    let active_gen = build(&store, A, &[active_shared, active_only]);
+
+    let building_gen = store.begin_generation(A, 10).unwrap();
+    let mut building_shared = row("e-shared", "海边-新版", Some(500));
+    building_shared.size_bytes = Some(500);
+    let mut building_only = row("e-building", "海边-仅新代", Some(400));
+    building_only.size_bytes = Some(200);
+    store
+        .commit_build_page(
+            A,
+            building_gen,
+            &[building_shared, building_only],
+            None,
+            None,
+            1,
+            2,
+        )
+        .unwrap();
+
+    let spec = SearchSortSpec {
+        field: SortField::SizeBytes,
+        direction: SortDirection::Desc,
+        folders_first: true,
+    };
+
+    // Page 1 (limit 2): e-shared (500, building wins) then e-active (300, active).
+    let (page1, applied1) = store
+        .query_generations_sorted(A, &[building_gen, active_gen], "海边", None, spec, None, 2)
+        .unwrap();
+    assert!(applied1);
+    let p1_ids: Vec<&str> = page1.iter().map(|r| r.entry_id.as_str()).collect();
+    assert_eq!(p1_ids, vec!["e-shared", "e-active"]);
+    assert_eq!(page1[0].display_name, "海边-新版");
+    assert_eq!(page1[0].size_bytes, Some(500));
+
+    // Page 2 using keyset cursor from page 1: e-building (200), no duplicate e-shared.
+    let last = page1.last().unwrap();
+    let after = SearchSortKey {
+        kind: last.entry_kind,
+        category: last.category,
+        name: last.display_name.clone(),
+        size_bytes: last.size_bytes,
+        modified_at_ms: last.modified_at_ms,
+        entry_id: last.entry_id.clone(),
+    };
+    let (page2, applied2) = store
+        .query_generations_sorted(
+            A,
+            &[building_gen, active_gen],
+            "海边",
+            None,
+            spec,
+            Some(&after),
+            2,
+        )
+        .unwrap();
+    assert!(applied2);
+    let p2_ids: Vec<&str> = page2.iter().map(|r| r.entry_id.as_str()).collect();
+    assert_eq!(p2_ids, vec!["e-building"]);
+}
