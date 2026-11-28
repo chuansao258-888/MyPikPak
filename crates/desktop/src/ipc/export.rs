@@ -95,6 +95,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::window::window_cancel_close::<tauri::Wry>,
             crate::commands::playback::playback_open::<tauri::Wry>,
             crate::commands::playback::playback_bootstrap::<tauri::Wry>,
+            crate::commands::playback::playback_viewer_ready::<tauri::Wry>,
             crate::commands::playback::playback_control::<tauri::Wry>,
             crate::commands::playback_media::playback_read_image::<tauri::Wry>,
             crate::commands::playback_media::playback_read_text::<tauri::Wry>,

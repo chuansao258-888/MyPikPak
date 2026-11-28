@@ -123,6 +123,17 @@ pub async fn playback_bootstrap<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn playback_viewer_ready<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    access::require_viewer_window(window.label())?;
+    state.viewer_windows.show_when_ready(window.label());
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn playback_control<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,

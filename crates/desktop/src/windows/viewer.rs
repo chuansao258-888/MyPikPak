@@ -1,13 +1,17 @@
 use std::{
     collections::HashMap,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use mypikpak_domain::playback::MediaCategory;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder,
+    webview::Color,
+};
 
 use crate::{
     ipc::{access, error::IpcError},
@@ -17,6 +21,54 @@ use crate::{
 pub const LANDSCAPE_SIZE: (f64, f64) = (1320.0, 860.0);
 pub const MIN_VIEWER_DIM: f64 = 480.0;
 pub const VIEWER_MAX_WINDOWS: usize = 16;
+pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);
+const VIEWER_STAGE_BACKGROUND_RGBA: (u8, u8, u8, u8) = (20, 24, 32, 255);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewerWindowBuildOptions {
+    pub visible: bool,
+    pub background_rgba: (u8, u8, u8, u8),
+}
+
+pub const fn viewer_window_build_options() -> ViewerWindowBuildOptions {
+    ViewerWindowBuildOptions {
+        visible: false,
+        background_rgba: VIEWER_STAGE_BACKGROUND_RGBA,
+    }
+}
+
+/// Owns the one-shot permission to reveal a viewer window. A newer open replaces
+/// the prior token, so an old fallback cannot reveal a reset warm window.
+#[derive(Default)]
+pub struct ViewerRevealGate {
+    next_token: u64,
+    pending: HashMap<String, u64>,
+}
+
+impl ViewerRevealGate {
+    pub fn arm(&mut self, label: &str) -> u64 {
+        self.next_token = self.next_token.wrapping_add(1).max(1);
+        self.pending.insert(label.to_owned(), self.next_token);
+        self.next_token
+    }
+
+    pub fn ready(&mut self, label: &str) -> bool {
+        self.pending.remove(label).is_some()
+    }
+
+    pub fn fallback(&mut self, label: &str, token: u64) -> bool {
+        if self.pending.get(label) == Some(&token) {
+            self.pending.remove(label);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn cancel(&mut self, label: &str) {
+        self.pending.remove(label);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowFitInput {
@@ -135,6 +187,7 @@ pub trait ViewerWindows: Send + Sync {
     fn hide_or_close(&self, label: &str) {
         self.close(label);
     }
+    fn show_when_ready(&self, _label: &str) {}
     fn close(&self, label: &str);
     fn destroy_all(&self) {}
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
@@ -145,6 +198,7 @@ pub trait ViewerWindows: Send + Sync {
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
     warm: Mutex<WarmSlots>,
+    reveal: Arc<Mutex<ViewerRevealGate>>,
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
@@ -152,7 +206,23 @@ impl<R: Runtime> TauriViewerWindows<R> {
         Self {
             app,
             warm: Mutex::default(),
+            reveal: Arc::new(Mutex::new(ViewerRevealGate::default())),
         }
+    }
+
+    fn arm_reveal(&self, label: &str) -> u64 {
+        self.reveal.lock().unwrap().arm(label)
+    }
+
+    fn schedule_fallback(&self, label: String, token: u64) {
+        let app = self.app.clone();
+        let reveal = self.reveal.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(VIEWER_READY_FALLBACK).await;
+            if reveal.lock().unwrap().fallback(&label, token) {
+                show_and_focus(&app, &label);
+            }
+        });
     }
 
     fn is_alive(&self, label: &str) -> bool {
@@ -187,21 +257,31 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.insert(label.to_owned(), kind);
         }
         if let Some(existing) = self.app.get_webview_window(label) {
+            let token = self.arm_reveal(label);
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
-            let _ = existing.show();
-            let _ = existing.set_focus();
             let _ = existing.emit("viewer:reopen", ());
+            self.schedule_fallback(label.to_owned(), token);
             return Ok(());
         }
+        let token = self.arm_reveal(label);
+        let options = viewer_window_build_options();
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
             .title(title)
             .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
             .decorations(false)
             .transparent(transparent)
+            .background_color(Color(
+                options.background_rgba.0,
+                options.background_rgba.1,
+                options.background_rgba.2,
+                options.background_rgba.3,
+            ))
+            .visible(options.visible)
             .build()
-            .map(|_| ())
+            .map(|_| self.schedule_fallback(label.to_owned(), token))
             .map_err(|_| {
+                self.reveal.lock().unwrap().cancel(label);
                 self.warm.lock().unwrap().active_kinds.remove(label);
                 IpcError::window_failed()
             })
@@ -221,6 +301,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn hide_or_close(&self, label: &str) {
+        self.reveal.lock().unwrap().cancel(label);
         let Some(window) = self.app.get_webview_window(label) else {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -271,6 +352,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn close(&self, label: &str) {
+        self.reveal.lock().unwrap().cancel(label);
         {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -278,6 +360,12 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         }
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = window.destroy();
+        }
+    }
+
+    fn show_when_ready(&self, label: &str) {
+        if self.reveal.lock().unwrap().ready(label) {
+            show_and_focus(&self.app, label);
         }
     }
 
@@ -298,6 +386,12 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.clear();
             labels
         };
+        {
+            let mut reveal = self.reveal.lock().unwrap();
+            for label in &labels {
+                reveal.cancel(label);
+            }
+        }
         for label in labels {
             if let Some(window) = self.app.get_webview_window(&label) {
                 let _ = window.destroy();
@@ -355,6 +449,14 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             let _ = workspace.show();
             let _ = workspace.set_focus();
         }
+    }
+}
+
+fn show_and_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -432,5 +534,52 @@ pub async fn on_window_destroyed_async<R: Runtime>(app: &AppHandle<R>, label: &s
     state.media_handles.remove_window(label);
     if access::is_valid_viewer_label(label) {
         state.playback.close_window(label).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn r95_new_window_waits_for_ready_before_show() {
+        let mut gate = ViewerRevealGate::default();
+        let token = gate.arm("viewer-1");
+
+        assert!(!gate.fallback("viewer-1", token.wrapping_add(1)));
+        assert!(gate.ready("viewer-1"));
+        assert!(!gate.fallback("viewer-1", token));
+    }
+
+    #[test]
+    fn r95_fallback_reveals_after_the_ready_timeout() {
+        let mut gate = ViewerRevealGate::default();
+        let token = gate.arm("viewer-1");
+
+        assert_eq!(VIEWER_READY_FALLBACK, Duration::from_millis(1_500));
+        assert!(gate.fallback("viewer-1", token));
+        assert!(!gate.ready("viewer-1"));
+    }
+
+    #[test]
+    fn r95_warm_reuse_waits_for_its_new_ready_signal() {
+        let mut gate = ViewerRevealGate::default();
+        let old_token = gate.arm("viewer-1");
+        let new_token = gate.arm("viewer-1");
+
+        assert!(!gate.fallback("viewer-1", old_token));
+        assert!(gate.ready("viewer-1"));
+        assert!(!gate.fallback("viewer-1", new_token));
+    }
+
+    #[test]
+    fn r95_builder_contract_is_hidden_with_the_stage_background() {
+        assert_eq!(
+            viewer_window_build_options(),
+            ViewerWindowBuildOptions {
+                visible: false,
+                background_rgba: (20, 24, 32, 255),
+            }
+        );
     }
 }

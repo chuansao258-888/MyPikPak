@@ -83,6 +83,10 @@ test("landscape playing, viewport matrix (1320x860, 1100x700, 480x480), no video
     await page.setViewportSize({ width: w, height: h });
     await page.goto("/viewer.html?scenario=player-landscape-playing");
     await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
+    const nativeSurface = page.getByTestId("player-native-surface");
+    await expect(nativeSurface).toHaveCSS("border-top-width", "0px");
+    await expect(nativeSurface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(page.locator(".mp-player-placeholder, .mp-viewer-overlay-card")).toHaveCount(0);
     await expect(page.getByTestId("player-current-time")).toHaveText("0:03:18");
     await expect(page.getByTestId("player-duration-time")).toHaveText("1:12:24");
 

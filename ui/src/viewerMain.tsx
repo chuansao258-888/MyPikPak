@@ -7,7 +7,7 @@ import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
 import "./components/styles/features/viewer-filmstrip.css";
 import "./components/styles/features/viewer.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import {
@@ -17,7 +17,11 @@ import {
   type PlaybackPort,
   type ViewerHostAction,
 } from "./features/viewer";
-import { closeCurrentViewerWindow, createViewerPlaybackAdapter } from "./ipc/playbackAdapter";
+import {
+  closeCurrentViewerWindow,
+  createViewerPlaybackAdapter,
+  notifyViewerStageReady,
+} from "./ipc/playbackAdapter";
 import {
   minimizeCurrentViewerWindow,
   subscribeViewerLifecycleEvents,
@@ -30,6 +34,7 @@ export interface ViewerBootstrapShellProps {
   port: PlaybackPort;
   playerPort?: PlayerPort;
   onCloseWindow: () => void;
+  onStageReady?: () => Promise<void> | void;
 }
 
 export function ViewerBootstrapShell({
@@ -37,6 +42,7 @@ export function ViewerBootstrapShell({
   port,
   playerPort,
   onCloseWindow,
+  onStageReady,
 }: ViewerBootstrapShellProps) {
   const [state, setState] = useState<
     | { status: "loading" }
@@ -48,6 +54,7 @@ export function ViewerBootstrapShell({
       }
     | { status: "closed"; code: string }
   >({ status: "loading" });
+  const readyOpenRef = useRef<string | null>(null);
 
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
@@ -102,6 +109,28 @@ export function ViewerBootstrapShell({
       document.documentElement.classList.remove("mp-player-transparent");
     };
   }, [isMediaPlayer]);
+
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const openId = `${state.opened.playbackId}:${state.opened.generation}`;
+    if (readyOpenRef.current === openId) return;
+
+    let cancelled = false;
+    let secondFrame: number | undefined;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        if (cancelled || readyOpenRef.current === openId) return;
+        readyOpenRef.current = openId;
+        void onStageReady?.();
+      });
+      if (cancelled) cancelAnimationFrame(secondFrame);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+    };
+  }, [onStageReady, state]);
 
   if (state.status === "loading") {
     return (
@@ -200,6 +229,7 @@ if (typeof document !== "undefined") {
         port={windowPort}
         playerPort={playerPort}
         onCloseWindow={closeCurrentViewerWindow}
+        onStageReady={notifyViewerStageReady}
       />,
     );
   }

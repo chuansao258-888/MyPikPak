@@ -85,6 +85,7 @@ fn main() {
             "window_cancel_close",
             "playback_open",
             "playback_bootstrap",
+            "playback_viewer_ready",
             "playback_control",
             "playback_read_image",
             "playback_read_text",

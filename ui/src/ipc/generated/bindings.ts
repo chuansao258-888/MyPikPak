@@ -91,6 +91,7 @@ export const commands = {
 	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
 	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
+	playbackViewerReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_viewer_ready", undefined, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
 	playbackReadImage: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("playback_read_image", { input }, options),
 	playbackReadText: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
