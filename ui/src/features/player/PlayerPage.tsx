@@ -12,6 +12,7 @@ import {
   type ViewerHostAction,
 } from "../viewer";
 import { PlayerBottomBar } from "./components/PlayerBottomBar";
+import { PlayerLoadingCover } from "./components/PlayerLoadingCover";
 import { PlayerOverlays } from "./components/PlayerOverlays";
 import { PlayerPopovers } from "./components/PlayerPopovers";
 import { useControlsAutoHide } from "./hooks/useControlsAutoHide";
@@ -30,6 +31,7 @@ export interface PlayerPageProps {
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
+  onLoadingCoverReady?: () => void;
 }
 
 export function PlayerPage({
@@ -43,6 +45,7 @@ export function PlayerPage({
   capabilities,
   onClose,
   onSessionChanged,
+  onLoadingCoverReady = () => undefined,
 }: PlayerPageProps) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<PlayerMenuKind>(null);
@@ -210,6 +213,14 @@ export function PlayerPage({
     >
       <div className="mp-viewer-stage mp-player-stage">
         <div className="mp-player-surface" data-testid="player-native-surface" />
+        <PlayerLoadingCover
+          port={port}
+          sessionId={sessionId}
+          sessionKey={currentKey}
+          item={currentItem}
+          phase={playerState.phase}
+          onReady={onLoadingCoverReady}
+        />
 
         <button
           type="button"

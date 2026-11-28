@@ -277,6 +277,7 @@ pub(crate) fn build_player_sync(
     resolved_url: &SecretText,
     force_muted_paused: bool,
     initial_forward: bool,
+    not_started_phase: PlaybackPhase,
     on_pause: Option<PauseObserver>,
 ) -> Result<BuiltPlayer, DomainError> {
     let mut options = fixed_options(allow_file_in_debug);
@@ -284,7 +285,7 @@ pub(crate) fn build_player_sync(
         options.push(("ao", "null"));
     }
     let forward_enabled = Arc::new(AtomicBool::new(initial_forward));
-    let track_state = Arc::new(Mutex::new(EventTrackState::default()));
+    let track_state = Arc::new(Mutex::new(EventTrackState::new(not_started_phase)));
     let forwarder = make_forwarder(
         sink,
         key.clone(),
@@ -334,6 +335,8 @@ pub(crate) fn start_and_wait_sync(
         resolved_url,
         wait_loaded,
         !wait_loaded,
+        // M8-R96: a new open (even beside an older generation) is Loading.
+        PlaybackPhase::Loading,
         on_pause,
     )?;
     if wait_loaded {
@@ -376,6 +379,8 @@ pub(crate) fn switch_candidate_sync(
         resolved_url,
         true,
         false,
+        // M8-R96: variant/refresh swap candidates show only the indicator.
+        PlaybackPhase::Buffering,
         on_pause,
     )?;
     let ready = loaded_rx

@@ -10,7 +10,7 @@ use mypikpak_domain::error::DomainError;
 use mypikpak_domain::playback::{PlaybackId, PlaybackRate, SessionKey, StreamGrant, WindowLabel};
 use tokio::sync::{Notify, mpsc};
 
-use super::fake_ffi::FakeMpvApi;
+use super::fake_ffi::{FakeMpvApi, QueuedEvent};
 use super::waiting::wait_until_async;
 
 struct StaticResolver;
@@ -141,6 +141,7 @@ fn silence_stops_after_ten_minutes_of_pause() {
         );
         let key = make_key(1);
         ctrl.start(&key, make_start("g1")).await.unwrap();
+        api.push_event(0, QueuedEvent::PlaybackRestart);
         ctrl.pause(&key).await.unwrap();
         wait_until_async("pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);
@@ -179,6 +180,7 @@ fn resume_turns_it_on_again() {
         );
         let key = make_key(1);
         ctrl.start(&key, make_start("g1")).await.unwrap();
+        api.push_event(0, QueuedEvent::PlaybackRestart);
         ctrl.pause(&key).await.unwrap();
         wait_until_async("pause timer armed", || clock.armed() >= 1).await;
         clock.advance(10 * 60 * 1000 + 1);

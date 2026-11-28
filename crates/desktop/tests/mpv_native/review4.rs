@@ -49,6 +49,7 @@ fn ended_during_step_flushes() {
                 val: 42.0,
             },
         );
+        api.push_event(0, QueuedEvent::PlaybackRestart);
         api.push_event(
             0,
             QueuedEvent::PropertyFlag {
@@ -111,6 +112,7 @@ fn ended_during_step_flushes() {
                     val: 60.0,
                 },
             );
+            api2.push_event(2, QueuedEvent::PlaybackRestart);
             api2.push_event(
                 2,
                 QueuedEvent::PropertyDouble {
@@ -198,6 +200,7 @@ fn paused_during_step_stores_the_position() {
                     val: 60.0,
                 },
             );
+            api2.push_event(1, QueuedEvent::PlaybackRestart);
             api2.push_event(
                 1,
                 QueuedEvent::PropertyDouble {

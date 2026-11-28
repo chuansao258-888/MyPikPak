@@ -31,7 +31,8 @@ export type PreviewPlayerScenario =
   | "player-subtitle-failed"
   | "player-external-confirm"
   | "player-controls-hidden"
-  | "player-fullscreen";
+  | "player-fullscreen"
+  | "player-loading";
 
 export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-landscape-playing",
@@ -51,6 +52,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-external-confirm",
   "player-controls-hidden",
   "player-fullscreen",
+  "player-loading",
 ];
 
 export function isPlayerScenario(value: string | null): value is PreviewPlayerScenario {
@@ -82,9 +84,10 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
   const isExpired = scenario === "player-link-expired";
   const isReconnecting = scenario === "player-reconnecting";
   const isResume = scenario === "player-resume";
+  const isLoading = scenario === "player-loading";
 
   let state: PlayerState = {
-    phase: isExpired ? "failed" : isReconnecting ? "reconnecting" : portrait ? "paused" : "playing",
+    phase: isExpired ? "failed" : isReconnecting ? "reconnecting" : isLoading ? "loading" : portrait ? "paused" : "playing",
     positionMs: portrait ? 0 : 198_000,
     durationMs: portrait ? 245_000 : 4_344_000,
     variantId: "720p",
