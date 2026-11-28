@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { zhCN } from "../../../locales/zh-CN";
 import {
   beginDirectoryNavigation,
+  beginLocalRefresh,
   beginLoadMore,
   beginRetryInitial,
   changeDriveQuery,
@@ -13,6 +14,7 @@ import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
 import type {
   DriveFacet,
+  DriveChangeEvent,
   DrivePort,
   DrivePortError,
   DriveQueryOptions,
@@ -82,6 +84,11 @@ export function useDirectoryListing({
   // the content fade-in (the local answer behaves like the official client's).
   const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
+  const pendingChangeScopeRef = useRef<string | null>(null);
+  const currentScopeKey = () => {
+    const current = stateRef.current;
+    return `${current.sessionId}|${current.facet ?? ""}|${current.parentId ?? ""}`;
+  };
 
   const updateFiles = useCallback((updater: (prev: FilesState) => FilesState) => {
     setViewState((prev) => {
@@ -162,6 +169,31 @@ export function useDirectoryListing({
     displayModes,
   });
 
+  const refreshForChange = useCallback((event: DriveChangeEvent) => {
+    const current = stateRef.current;
+    const folderMatches = !current.facet && event.parents.includes(current.parentId);
+    const facetMatches = current.facet !== null && event.facets.includes(current.facet);
+    if (!folderMatches && !facetMatches) return;
+    const key = currentScopeKey();
+    if (current.inFlight) {
+      pendingChangeScopeRef.current = key;
+      return;
+    }
+    updateFiles((prev) => beginLocalRefresh(prev));
+  }, [updateFiles]);
+
+  useEffect(() => {
+    const subscribe = drivePortRef.current.subscribeChanges;
+    if (!subscribe) return;
+    return subscribe({ expectedSessionId: sessionId }, refreshForChange);
+  }, [sessionId, refreshForChange]);
+
+  useEffect(() => {
+    if (state.inFlight !== null || pendingChangeScopeRef.current !== currentScopeKey()) return;
+    pendingChangeScopeRef.current = null;
+    updateFiles((prev) => beginLocalRefresh(prev));
+  }, [state.inFlight, state.sessionId, state.parentId, state.facet, updateFiles]);
+
   // Execute the active inFlight request exactly once per scope key
   useEffect(() => {
     const scope: RequestScope | null = state.inFlight;
@@ -217,6 +249,7 @@ export function useDirectoryListing({
         ...scope.query,
         cursor: scope.cursor,
         expectedSessionId: scope.sessionId,
+        localOnly: scope.localOnly,
       })
       : scope.facet
         ? Promise.reject({
@@ -229,6 +262,7 @@ export function useDirectoryListing({
             parentId: scope.parentId,
             cursor: scope.cursor,
             expectedSessionId: scope.sessionId,
+            localOnly: scope.localOnly,
           });
     list.then(
       (data) => applyOutcome({ ok: true, data }),

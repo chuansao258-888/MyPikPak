@@ -7,6 +7,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveSubscribeChanges: (input: DriveSubscribeChangesInputDto, onEvent: Channel<DriveChangeDto>, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_subscribe_changes", { input, onEvent }, options),
 	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
 	driveCancelThumbnails: (input: DriveCancelThumbnailsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_cancel_thumbnails", { input }, options),
 	driveForceSync: (input: DriveForceSyncInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_force_sync", { input }, options),
@@ -712,6 +713,12 @@ export type DriveCancelThumbnailsInputDto = {
 	entryIds: string[],
 };
 
+export type DriveChangeDto = {
+	accountScope: string,
+	parents: (string | null)[],
+	facets: DriveFacetChangeDto[],
+};
+
 export type DriveCreateFolderInputDto = DriveCreateFolderInputDto_Serialize | DriveCreateFolderInputDto_Deserialize;
 
 export type DriveCreateFolderInputDto_Deserialize = {
@@ -811,6 +818,8 @@ export type DriveEntryDto_Serialize = {
 /**  Read-only continuous-browse facets (M7-D02); share all file views and gates. */
 export type DriveFacet = "recent" | "starred";
 
+export type DriveFacetChangeDto = "recent" | "starred";
+
 export type DriveFoldersDto = DriveFoldersDto_Serialize | DriveFoldersDto_Deserialize;
 
 export type DriveFoldersDto_Deserialize = {
@@ -852,6 +861,7 @@ export type DriveListFacetInputDto_Deserialize = {
 	sortDirection?: SortDirection | null,
 	cursor?: string | null,
 	expectedSessionId: string,
+	localOnly?: boolean,
 };
 
 export type DriveListFacetInputDto_Serialize = {
@@ -861,6 +871,7 @@ export type DriveListFacetInputDto_Serialize = {
 	sortDirection: SortDirection | null,
 	cursor: string | null,
 	expectedSessionId: string,
+	localOnly: boolean,
 };
 
 export type DriveListFoldersInputDto = DriveListFoldersInputDto_Serialize | DriveListFoldersInputDto_Deserialize;
@@ -887,6 +898,7 @@ export type DriveListInputDto_Deserialize = {
 	sortDirection?: SortDirection | null,
 	foldersFirst?: boolean | null,
 	expectedSessionId: string,
+	localOnly?: boolean,
 };
 
 export type DriveListInputDto_Serialize = {
@@ -897,6 +909,7 @@ export type DriveListInputDto_Serialize = {
 	sortDirection: SortDirection | null,
 	foldersFirst: boolean | null,
 	expectedSessionId: string,
+	localOnly: boolean,
 };
 
 export type DrivePageDto = DrivePageDto_Serialize | DrivePageDto_Deserialize;
@@ -937,6 +950,10 @@ export type DriveSetStarredInputDto = {
 	starred: boolean,
 	expectedSessionId: string,
 	requestId: string,
+};
+
+export type DriveSubscribeChangesInputDto = {
+	expectedSessionId: string,
 };
 
 export type DriveThumbnailHandleDto = {

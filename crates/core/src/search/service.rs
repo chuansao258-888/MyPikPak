@@ -1,8 +1,3 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, atomic::Ordering::Relaxed},
-};
-
 use mypikpak_domain::{
     error::DomainError,
     search::{
@@ -10,12 +5,17 @@ use mypikpak_domain::{
     },
     session::AccountScope,
 };
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, atomic::Ordering::Relaxed},
+};
 
 use crate::{capability::CapabilityService, session::SessionService};
 
 use super::{
     INDEX_ENTRY_LIMIT,
     builder::Building,
+    drive_changes::DriveChangeSubscriber,
     incremental::changes_since::L3AccountState,
     ports::{
         GenerationState, IndexedEntry, SearchClock, SearchIndexSource, SearchIndexStore,
@@ -35,6 +35,7 @@ pub(super) struct ServiceState {
     pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
     pub(super) skipped_entries: HashMap<AccountScope, u64>,
     pub(super) entry_limit: u64,
+    pub(super) drive_change_subscribers: Vec<DriveChangeSubscriber>,
 }
 
 impl Default for ServiceState {
@@ -50,6 +51,7 @@ impl Default for ServiceState {
             l2_entries: HashMap::new(),
             skipped_entries: HashMap::new(),
             entry_limit: INDEX_ENTRY_LIMIT,
+            drive_change_subscribers: Vec::new(),
         }
     }
 }

@@ -25,9 +25,17 @@ impl SearchService {
     /// and buffers them into any in-flight build's patch log so activation
     /// never drops concurrent mutations (M7-R3, M7A-IR-18).
     pub fn apply_changes(&self, account: &AccountScope, patches: Vec<IndexPatch>) -> PatchOutcome {
-        if patches.is_empty() {
-            return PatchOutcome::default();
-        }
+        self.apply_changes_with_sync(account, patches, None)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn apply_changes_with_sync(
+        &self,
+        account: &AccountScope,
+        patches: Vec<IndexPatch>,
+        new_sync_time: Option<&str>,
+    ) -> Result<PatchOutcome, DomainError> {
+        let change = self.drive_change_for_patches(account, &patches);
         let has_active = self
             .store
             .as_ref()
@@ -50,13 +58,17 @@ impl SearchService {
                 apply_l2_patches(l2, &patches);
             }
         }
-        if let Some(store) = self.store.as_ref() {
-            store
-                .apply_active_patches(account, &patches, None)
-                .unwrap_or_default()
+        let outcome = if let Some(store) = self.store.as_ref() {
+            store.apply_active_patches(account, &patches, new_sync_time)?
         } else {
             PatchOutcome::default()
+        };
+        if outcome.applied
+            && let Some(change) = change
+        {
+            self.publish_drive_change(change);
         }
+        Ok(outcome)
     }
 
     /// Triggered when the desktop workspace window gains focus (M7-R4):
@@ -390,7 +402,7 @@ impl SearchService {
     async fn l3_sync_once(
         &self,
         source: &Arc<dyn SearchIndexSource>,
-        store: &Arc<dyn SearchIndexStore>,
+        _store: &Arc<dyn SearchIndexStore>,
         session: (&str, u64, &AccountScope),
         sync_time: &str,
         advance_watermark: bool,
@@ -448,9 +460,9 @@ impl SearchService {
         if !self.is_session_live(session_id, epoch, account) {
             return Err(DomainError::SessionChanged);
         }
-        store.apply_active_patches(
+        self.apply_changes_with_sync(
             account,
-            &patches,
+            patches,
             advance_watermark
                 .then_some(first_sync_time.as_deref())
                 .flatten(),

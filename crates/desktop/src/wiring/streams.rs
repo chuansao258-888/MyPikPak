@@ -15,6 +15,7 @@ pub enum StreamKind {
     Cloud,
     Playback(String),
     WorkspaceFeedback(String),
+    DriveChanges,
 }
 
 type StreamKey = (String, StreamKind);
@@ -57,6 +58,14 @@ impl WindowStreams {
         });
         if let Some((_, old)) = registered.insert(key, (generation, handle)) {
             old.abort();
+        }
+    }
+
+    /// Stops a window-owned forwarder before its replacement subscribes to an
+    /// upstream bounded channel.
+    pub fn abort(&self, label: &str, kind: StreamKind) {
+        if let Some((_, handle)) = self.slots.lock().unwrap().remove(&(label.to_owned(), kind)) {
+            handle.abort();
         }
     }
 
@@ -104,5 +113,36 @@ impl WindowStreams {
             old.abort();
         }
         wait
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    #[tokio::test]
+    async fn brw_b12_resubscribe_replaces_the_previous_window_forwarder() {
+        let streams = WindowStreams::default();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let old_dropped = Arc::clone(&dropped);
+        streams.replace("workspace", StreamKind::DriveChanges, 1, async move {
+            struct DropFlag(Arc<AtomicBool>);
+            impl Drop for DropFlag {
+                fn drop(&mut self) {
+                    self.0.store(true, Ordering::Relaxed);
+                }
+            }
+            let _flag = DropFlag(old_dropped);
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        streams.replace("workspace", StreamKind::DriveChanges, 2, async {});
+        tokio::task::yield_now().await;
+        assert!(dropped.load(Ordering::Relaxed));
+        assert!(streams.slots.lock().unwrap().len() <= 1);
     }
 }

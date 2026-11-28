@@ -5,12 +5,14 @@ pub mod repair;
 mod builder;
 mod builder_catchup;
 mod builder_pass;
+mod drive_changes;
 mod fold;
 mod history;
 mod local_drive;
 mod query;
 mod service;
 
+pub use drive_changes::DriveChange;
 pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local_drive::FolderPreviewItem;

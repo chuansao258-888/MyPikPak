@@ -64,6 +64,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m7a",
   "m7b",
   "quota-normal", "quota-near-full",
+  "drive-events",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
 ];
@@ -147,6 +148,7 @@ declare global {
     previewSearchCalls?: { query: number; status: number; rebuild: number; cancel: number };
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
     previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
+    previewDriveChangeTest?: { emitForRoot: () => void };
   }
 }
 
@@ -219,6 +221,11 @@ export function PreviewHost() {
     window.previewSearchCalls = ports.searchCalls;
     return () => { delete window.previewSearchCalls; };
   }, [ports, m7a, m7b]);
+  useEffect(() => {
+    if (!ports.driveChangeTest) return;
+    window.previewDriveChangeTest = ports.driveChangeTest;
+    return () => { delete window.previewDriveChangeTest; };
+  }, [ports]);
   // Demo aid (?uploadMenu=1): open the upload menu once the workspace toolbar has mounted.
   useEffect(() => {
     if (!initial.uploadMenu) return;

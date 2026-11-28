@@ -50,6 +50,8 @@ export interface DriveListFacetInput {
   sortDirection?: DriveSortDirection | null;
   cursor?: string | null;
   expectedSessionId: string;
+  /** BRW-B12 event refreshes are local-index reads and never call the provider. */
+  localOnly?: boolean;
 }
 
 export interface DriveListInput {
@@ -60,6 +62,8 @@ export interface DriveListInput {
   sortDirection?: DriveSortDirection | null;
   foldersFirst?: boolean | null;
   expectedSessionId: string;
+  /** BRW-B12 event refreshes are local-index reads and never call the provider. */
+  localOnly?: boolean;
 }
 
 export interface DriveListOutput {
@@ -148,6 +152,7 @@ export interface DrivePort {
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;
+  subscribeChanges?(input: { expectedSessionId: string }, onEvent: (event: DriveChangeEvent) => void): () => void;
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
     entries: { entryId: string; modifiedAt?: string | null }[];
@@ -163,6 +168,12 @@ export interface DrivePort {
   moveEntries?(input: DriveBatchInput): Promise<DriveBatchResult>;
   copyEntries?(input: DriveBatchInput): Promise<DriveBatchResult>;
   reconcileMutation?(input: DriveReconcileInput): Promise<ReconcileResult>;
+}
+
+export interface DriveChangeEvent {
+  accountScope: string;
+  parents: (string | null)[];
+  facets: DriveFacet[];
 }
 
 export type FilesLoadStatus = "loading" | "ready" | "empty" | "error";
@@ -184,6 +195,8 @@ export interface RequestScope {
   cursor: string | undefined;
   kind: "initial" | "append";
   query: DriveQueryOptions;
+  localOnly?: boolean;
+  preserveVisible?: boolean;
 }
 
 export interface FilesState {

@@ -68,7 +68,8 @@ export type PreviewScenarioId =
   | "history-list"
   | "history-grid"
   | "history-empty"
-  | "history-error";
+  | "history-error"
+  | "drive-events";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -114,6 +115,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
   tarNameManagedByServer: boolean;
+  driveChangeTest?: { emitForRoot: () => void };
 } {
   let attemptCounter = 0;
   let activeTimers = new Map<string, number[]>();
@@ -124,6 +126,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   // to the Rust display-mode store; preview must not mutate browser storage.
   const displayModes = new Map<string, FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  const changeSubscribers = new Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>();
+  let activeDriveSession = "";
 
   const baseDelay = options.baseDelayMs ?? 60;
 
@@ -215,6 +219,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
   const drivePort: DrivePort = {
     async listDirectory(input: DriveListInput): Promise<DriveListOutput> {
+      activeDriveSession = input.expectedSessionId;
       await options.driveTest?.beforeList(input);
       const delay =
         options.scenario === "slow-travel-race" && input.parentId === "fixture-folder-travel"
@@ -286,6 +291,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       if (options.persistDisplayModes) savePersistedDisplayModes(key, next);
       return merged;
     },
+    subscribeChanges(input, onEvent) {
+      activeDriveSession = input.expectedSessionId;
+      changeSubscribers.add(onEvent);
+      return () => changeSubscribers.delete(onEvent);
+    },
   };
   if (options.scenario === "m7a" || options.scenario === "m7b" || options.facetFail || options.facetPaging === "contract") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
@@ -350,6 +360,14 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort } : {}),
     tarNameManagedByServer: false,
+    ...(options.scenario === "drive-events" ? { driveChangeTest: { emitForRoot: () => {
+      const account = accountFor(activeDriveSession);
+      records.push({ account, parent: null, entry: {
+        id: "drive-event-new", name: "事件新增文件.txt", kind: "file", category: "doc", sizeBytes: 128,
+        modifiedAt: "2026-11-28T01:00:00Z", starred: false,
+      } });
+      for (const send of changeSubscribers) send({ accountScope: account, parents: [null], facets: [] });
+    } } } : {}),
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),
     canCreateCloud: Boolean(cloudPort),
