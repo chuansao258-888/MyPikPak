@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("ViewerBootstrapShell ready signal", () => {
-  it("signals once after the new media stage has been painted and resets before a reopen", async () => {
+  it("signals once after double rAF without waiting for media cover work and resets before a reopen", async () => {
     let resolveSecond: ((value: { expectedSessionId: string; opened: OpenedPlayback }) => void) | undefined;
     const bootstrap = vi
       .fn()
@@ -102,8 +102,6 @@ describe("ViewerBootstrapShell ready signal", () => {
 
     await waitFor(() => expect(screen.getByTestId("player-native-surface")).toBeInTheDocument());
     await act(async () => await Promise.resolve());
-    await new Promise((resolve) => window.setTimeout(resolve, 610));
-    await act(async () => await Promise.resolve());
     await act(async () => {
       flushAnimationFrames();
       flushAnimationFrames();
@@ -116,8 +114,6 @@ describe("ViewerBootstrapShell ready signal", () => {
 
     await act(async () => resolveSecond?.({ expectedSessionId: "session-1", opened: opened(2) }));
     await waitFor(() => expect(screen.getByTestId("player-native-surface")).toBeInTheDocument());
-    await act(async () => await Promise.resolve());
-    await new Promise((resolve) => window.setTimeout(resolve, 610));
     await act(async () => await Promise.resolve());
     await act(async () => {
       flushAnimationFrames();
