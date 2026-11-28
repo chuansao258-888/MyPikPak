@@ -141,7 +141,14 @@ mod tests {
         });
         tokio::task::yield_now().await;
         streams.replace("workspace", StreamKind::DriveChanges, 2, async {});
-        tokio::task::yield_now().await;
+        // The forwarders run on Tauri's own runtime, so wait (bounded) for the
+        // abort to be processed there instead of assuming one local yield.
+        for _ in 0..200 {
+            if dropped.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
         assert!(dropped.load(Ordering::Relaxed));
         assert!(streams.slots.lock().unwrap().len() <= 1);
     }
