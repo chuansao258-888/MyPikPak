@@ -87,6 +87,8 @@ pub(crate) struct Shared {
     pub(crate) closing: AtomicBool,
     pub(crate) stopped: AtomicBool,
     pub(crate) in_wait_event: AtomicBool,
+    /// M8-R98-A reveal hook, fired from the restart/END_FILE arms below.
+    pub(crate) reveal: super::reveal::RevealSignal,
 }
 
 impl Shared {
@@ -101,6 +103,7 @@ impl Shared {
             closing: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             in_wait_event: AtomicBool::new(false),
+            reveal: super::reveal::RevealSignal::default(),
         }
     }
 }
@@ -167,6 +170,7 @@ pub(crate) fn event_loop(
                 crate::platform::diag::playback_timeline_mark_once(
                     crate::platform::diag::PlaybackTimelineOnce::FirstRestart,
                 );
+                shared.reveal.fire(true);
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(());
@@ -191,6 +195,14 @@ pub(crate) fn event_loop(
                     for tx in waiters {
                         let _ = tx.send(Err(end.error));
                     }
+                }
+                // M8-R98-A: error/EOF before any restart reveals the
+                // hidden window so its error UI is visible.
+                if matches!(
+                    end.reason,
+                    MPV_END_FILE_REASON_ERROR | MPV_END_FILE_REASON_EOF
+                ) {
+                    shared.reveal.fire(false);
                 }
                 forward(MpvDecodedEvent::EndFile {
                     reason: end.reason,

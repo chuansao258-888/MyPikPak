@@ -285,6 +285,7 @@ pub fn build_playback_services(
             Some(resolver) => match crate::platform::mpv::MpvLib::load_from_current_exe() {
                 Ok(lib) => {
                     let (tx, rx) = mpsc::unbounded_channel();
+                    let vw_reveal = viewer_windows.clone();
                     let vw = viewer_windows;
                     let wid_lookup: crate::platform::mpv::controller::WidLookup =
                         Arc::new(move |label| vw.hwnd(label));
@@ -295,6 +296,17 @@ pub fn build_playback_services(
                         assembly.allow_file_in_debug,
                         tx,
                     ));
+                    // M8-R98-A: this open's first frame (or an open error)
+                    // reveals the still-hidden player window. The hook is
+                    // installed before any loadfile, and the window layer
+                    // keeps the one-shot semantics per open.
+                    ctrl.set_reveal_hook(Arc::new(move |label: &str, got_first_frame| {
+                        if got_first_frame {
+                            vw_reveal.reveal_on_first_frame(label);
+                        } else {
+                            vw_reveal.reveal_on_open_error(label);
+                        }
+                    }));
                     mpv_rx = Some(rx);
                     mpv_controller = Some(ctrl.clone());
                     ctrl

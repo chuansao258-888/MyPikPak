@@ -12,6 +12,7 @@ use super::ffi::{
     MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_NODE, MPV_FORMAT_NODE_ARRAY,
     MPV_FORMAT_STRING, MpvApi, MpvHandle, MpvNode, MpvNodeList, MpvNodeUnion, cstr, describe_error,
 };
+use super::reveal::RevealHook;
 
 pub const CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -132,6 +133,12 @@ impl Player {
             return Err(err);
         }
         Ok(player)
+    }
+
+    /// M8-R98-A: install the window-reveal hook. Must be called before the
+    /// `loadfile` command is sent, so no first frame can be missed.
+    pub(crate) fn set_reveal_hook(&self, hook: RevealHook) {
+        self.shared.reveal.set_hook(hook);
     }
 
     fn start_event_thread(&self, handle: *mut MpvHandle, forward: EventForwarder) {

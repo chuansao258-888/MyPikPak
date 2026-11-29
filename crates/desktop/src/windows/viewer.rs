@@ -15,6 +15,7 @@ use tauri::{
 
 use crate::{
     ipc::{access, error::IpcError},
+    windows::viewer_reveal::{RevealTrigger, ViewerReveal, WindowShower},
     wiring::AppState,
 };
 
@@ -34,39 +35,6 @@ pub const fn viewer_window_build_options() -> ViewerWindowBuildOptions {
     ViewerWindowBuildOptions {
         visible: false,
         background_rgba: VIEWER_STAGE_BACKGROUND_RGBA,
-    }
-}
-
-/// Owns the one-shot permission to reveal a viewer window. A newer open replaces
-/// the prior token, so an old fallback cannot reveal a reset warm window.
-#[derive(Default)]
-pub struct ViewerRevealGate {
-    next_token: u64,
-    pending: HashMap<String, u64>,
-}
-
-impl ViewerRevealGate {
-    pub fn arm(&mut self, label: &str) -> u64 {
-        self.next_token = self.next_token.wrapping_add(1).max(1);
-        self.pending.insert(label.to_owned(), self.next_token);
-        self.next_token
-    }
-
-    pub fn ready(&mut self, label: &str) -> bool {
-        self.pending.remove(label).is_some()
-    }
-
-    pub fn fallback(&mut self, label: &str, token: u64) -> bool {
-        if self.pending.get(label) == Some(&token) {
-            self.pending.remove(label);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn cancel(&mut self, label: &str) {
-        self.pending.remove(label);
     }
 }
 
@@ -184,6 +152,15 @@ pub trait ViewerWindows: Send + Sync {
     fn take_warm(&self, _kind: ViewerKind) -> Option<String> {
         None
     }
+    /// Arms one open's reveal BEFORE the core session starts, so a warm
+    /// window's first frame cannot arrive before its token (M8-R98-A).
+    fn arm_reveal_for_open(&self, _label: &str, _restart_gated: bool) {}
+    /// This open's first frame arrived; reveal a still-hidden player window.
+    fn reveal_on_first_frame(&self, _label: &str) {}
+    /// The open errored before a first frame; reveal so the error UI is visible.
+    fn reveal_on_open_error(&self, _label: &str) {}
+    /// The open failed before a window was built; drop its pending reveal.
+    fn cancel_reveal(&self, _label: &str) {}
     fn hide_or_close(&self, label: &str) {
         self.close(label);
     }
@@ -198,30 +175,40 @@ pub trait ViewerWindows: Send + Sync {
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
     warm: Mutex<WarmSlots>,
-    reveal: Arc<Mutex<ViewerRevealGate>>,
+    reveal: Arc<ViewerReveal>,
+}
+
+struct AppShower<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> WindowShower for AppShower<R> {
+    fn show_ready(&self, label: &str) {
+        show_and_focus(&self.app, label);
+    }
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
     pub fn new(app: AppHandle<R>) -> Self {
+        let reveal_app = app.clone();
         Self {
             app,
             warm: Mutex::default(),
-            reveal: Arc::new(Mutex::new(ViewerRevealGate::default())),
+            reveal: Arc::new(ViewerReveal::new(
+                Arc::new(AppShower { app: reveal_app }),
+                VIEWER_READY_FALLBACK,
+            )),
         }
     }
 
-    fn arm_reveal(&self, label: &str) -> u64 {
-        self.reveal.lock().unwrap().arm(label)
-    }
-
-    fn schedule_fallback(&self, label: String, token: u64) {
-        let app = self.app.clone();
+    fn arm_reveal(&self, label: &str, restart_gated: bool) {
+        let Some(token) = self.reveal.arm(label, restart_gated) else {
+            return;
+        };
         let reveal = self.reveal.clone();
+        let label = label.to_owned();
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(VIEWER_READY_FALLBACK).await;
-            if reveal.lock().unwrap().fallback(&label, token) {
-                show_and_focus(&app, &label);
-            }
+            reveal.run_fallback(label, token).await;
         });
     }
 
@@ -257,14 +244,14 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.insert(label.to_owned(), kind);
         }
         if let Some(existing) = self.app.get_webview_window(label) {
-            let token = self.arm_reveal(label);
+            // Warm reuse: never hides; waits for this open's first frame.
+            self.arm_reveal(label, transparent);
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
             let _ = existing.emit("viewer:reopen", ());
-            self.schedule_fallback(label.to_owned(), token);
             return Ok(());
         }
-        let token = self.arm_reveal(label);
+        self.arm_reveal(label, transparent);
         let options = viewer_window_build_options();
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
             .title(title)
@@ -279,12 +266,28 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             ))
             .visible(options.visible)
             .build()
-            .map(|_| self.schedule_fallback(label.to_owned(), token))
+            .map(|_| ())
             .map_err(|_| {
-                self.reveal.lock().unwrap().cancel(label);
+                self.reveal.cancel(label);
                 self.warm.lock().unwrap().active_kinds.remove(label);
                 IpcError::window_failed()
             })
+    }
+
+    fn arm_reveal_for_open(&self, label: &str, restart_gated: bool) {
+        self.arm_reveal(label, restart_gated);
+    }
+
+    fn reveal_on_first_frame(&self, label: &str) {
+        self.reveal.reveal(label, RevealTrigger::FirstFrame);
+    }
+
+    fn reveal_on_open_error(&self, label: &str) {
+        self.reveal.reveal(label, RevealTrigger::Error);
+    }
+
+    fn cancel_reveal(&self, label: &str) {
+        self.reveal.cancel(label);
     }
 
     fn take_warm(&self, kind: ViewerKind) -> Option<String> {
@@ -301,7 +304,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn hide_or_close(&self, label: &str) {
-        self.reveal.lock().unwrap().cancel(label);
+        self.reveal.cancel(label);
         let Some(window) = self.app.get_webview_window(label) else {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -352,7 +355,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn close(&self, label: &str) {
-        self.reveal.lock().unwrap().cancel(label);
+        self.reveal.cancel(label);
         {
             let mut warm = self.warm.lock().unwrap();
             warm.remove_warm(label);
@@ -364,9 +367,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     }
 
     fn show_when_ready(&self, label: &str) {
-        if self.reveal.lock().unwrap().ready(label) {
-            show_and_focus(&self.app, label);
-        }
+        // M8-R95 page paint only reveals image/text viewers; a player window
+        // stays hidden until its first frame (M8-R98-A) or the fallback.
+        self.reveal.reveal(label, RevealTrigger::PagePaint);
     }
 
     fn destroy_all(&self) {
@@ -386,11 +389,8 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.active_kinds.clear();
             labels
         };
-        {
-            let mut reveal = self.reveal.lock().unwrap();
-            for label in &labels {
-                reveal.cancel(label);
-            }
+        for label in &labels {
+            self.reveal.cancel(label);
         }
         for label in labels {
             if let Some(window) = self.app.get_webview_window(&label) {
@@ -541,35 +541,48 @@ pub async fn on_window_destroyed_async<R: Runtime>(app: &AppHandle<R>, label: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::windows::viewer_reveal::ViewerRevealGate;
 
     #[test]
     fn r95_new_window_waits_for_ready_before_show() {
         let mut gate = ViewerRevealGate::default();
-        let token = gate.arm("viewer-1");
+        assert!(gate.arm("viewer-1", false));
+        let token = gate.token_of("viewer-1").unwrap();
 
         assert!(!gate.fallback("viewer-1", token.wrapping_add(1)));
-        assert!(gate.ready("viewer-1"));
+        assert!(gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
         assert!(!gate.fallback("viewer-1", token));
     }
 
     #[test]
     fn r95_fallback_reveals_after_the_ready_timeout() {
         let mut gate = ViewerRevealGate::default();
-        let token = gate.arm("viewer-1");
+        assert!(gate.arm("viewer-1", true));
+        let token = gate.token_of("viewer-1").unwrap();
 
+        // M8-R98-A: the player window reuses the same M8-R95 fallback.
         assert_eq!(VIEWER_READY_FALLBACK, Duration::from_millis(1_500));
         assert!(gate.fallback("viewer-1", token));
-        assert!(!gate.ready("viewer-1"));
+        assert!(!gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
     }
 
     #[test]
     fn r95_warm_reuse_waits_for_its_new_ready_signal() {
         let mut gate = ViewerRevealGate::default();
-        let old_token = gate.arm("viewer-1");
-        let new_token = gate.arm("viewer-1");
+        let old_token = {
+            assert!(gate.arm("viewer-1", true));
+            gate.token_of("viewer-1").unwrap()
+        };
+        // Closing the warm window cancels; the reopen arms a fresh token.
+        gate.cancel("viewer-1");
+        assert!(gate.arm("viewer-1", true));
+        let new_token = gate.token_of("viewer-1").unwrap();
 
+        assert_ne!(old_token, new_token);
         assert!(!gate.fallback("viewer-1", old_token));
-        assert!(gate.ready("viewer-1"));
+        // The reopened player window ignores page paint until its first frame.
+        assert!(!gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
+        assert!(gate.try_reveal("viewer-1", RevealTrigger::FirstFrame));
         assert!(!gate.fallback("viewer-1", new_token));
     }
 

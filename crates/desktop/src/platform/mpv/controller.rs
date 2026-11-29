@@ -17,8 +17,8 @@ use super::player::Player;
 use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
 pub use super::swap::{GrantResolver, SecretText, WidLookup};
 use super::swap::{
-    LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot, SystemPauseClock,
-    build_player_sync, map_cmd_err, set_audio_silence,
+    LabelRevealNotify, LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
+    SystemPauseClock, build_player_sync, map_cmd_err, set_audio_silence,
 };
 
 pub(crate) struct TimerHandle {
@@ -69,6 +69,7 @@ pub struct MpvController {
     pub(super) sessions: SessionMap,
     pub(super) released_keys: ReleasedKeys,
     pub(super) active_timers: Arc<AtomicUsize>,
+    pub(super) reveal_hook: Mutex<Option<LabelRevealNotify>>,
 }
 
 impl MpvController {
@@ -151,7 +152,14 @@ impl MpvController {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             released_keys: Mutex::new(VecDeque::new()),
             active_timers: Arc::new(AtomicUsize::new(0)),
+            reveal_hook: Mutex::new(None),
         }
+    }
+
+    /// M8-R98-A: wiring installs the window-reveal notification here; every
+    /// player built by this controller gets it before its `loadfile`.
+    pub fn set_reveal_hook(&self, notify: LabelRevealNotify) {
+        *self.reveal_hook.lock().unwrap() = Some(notify);
     }
 
     #[doc(hidden)]
@@ -280,13 +288,14 @@ impl MpvController {
             };
             slot.pending.take().unwrap()
         };
-        let (api, allow_file, ao_null, sink, k2, obs) = (
+        let (api, allow_file, ao_null, sink, k2, obs, reveal) = (
             self.api.clone(),
             self.allow_file_in_debug,
             self.ao_null,
             self.event_sink.clone(),
             key.clone(),
             self.pause_observer(),
+            self.reveal_hook.lock().unwrap().clone(),
         );
         let start_paused = start.paused;
         let built = tokio::task::spawn_blocking(move || {
@@ -303,6 +312,7 @@ impl MpvController {
                 true,
                 PlaybackPhase::Loading,
                 obs,
+                reveal,
             )
         })
         .await;

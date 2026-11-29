@@ -67,6 +67,8 @@ tauri-build = { version = "=2.7.6", features = [] }
 [dev-dependencies]
 syn = { version = "=2.0.119", features = ["full", "visit"] }
 tempfile = "=3.27.0"
+# M8-R98: paused tokio clock for the viewer reveal fallback test.
+tokio = { workspace = true, features = ["test-util", "macros", "rt", "time"] }
 
 # Probe-only (crates/desktop/examples/mpv_surface*): feature extensions of the
 # existing windows-sys pin, never exported (M8-R45, no new crates).
