@@ -65,7 +65,7 @@ function createTestPorts(activeTasks: TransferTask[] = []) {
       transferPort,
       canDownload: true,
       settingsPort: createSyntheticSettingsPort("default"),
-      accountPort: createSyntheticAccountPort("default"),
+      accountPort: createSyntheticAccountPort("default").port,
     },
   };
 }

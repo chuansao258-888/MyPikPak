@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
 import { type DriveEntry, type DrivePort } from "../features/files";
@@ -29,6 +29,7 @@ import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
+import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
 import { WorkspacePages } from "./WorkspacePages";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
@@ -105,11 +106,21 @@ export function App({
   const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
   const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
+  // ACC-Q01: one debounced, single-flight re-read of the sidebar quota after committed changes.
+  const notifyStorageChanged = useStorageRefresh({
+    load: sidebarAccount.loadSummary,
+    enabled: Boolean(accountPort && sessionId),
+    resetKey: sessionId ?? "",
+  });
+  const quotaAwareTrashPort = useMemo(
+    () => (accountPort && trashPort ? withStorageQuotaRefresh(trashPort, notifyStorageChanged) : trashPort),
+    [accountPort, trashPort, notifyStorageChanged],
+  );
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
   const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
   const trash = useTrashUndo({
-    sessionId, activeSessionIdRef, trashPort,
+    sessionId, activeSessionIdRef, trashPort: quotaAwareTrashPort,
     announceApp: feedback.announceApp, setContentRevision, clearAppToast: feedback.clearAppToast,
   });
   clearTrashUndoRef.current = trash.clearTrashUndo;
@@ -117,11 +128,12 @@ export function App({
   const cloud = useCloudFeed({
     sessionId, cloudPort, canListCloud: canListCloud && !isRestoring,
     publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
+    onCloudCompleted: notifyStorageChanged,
   });
   const transfers = useTransferHub({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
-    setActivePage, setContentRevision,
+    setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); }, [sessionId]);
@@ -304,7 +316,7 @@ export function App({
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
         onShare={(entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin })}
-        moveToTrash={!isRestoring ? trashPort?.moveToTrash : undefined}
+        moveToTrash={!isRestoring ? quotaAwareTrashPort?.moveToTrash : undefined}
         onTrashSucceeded={trashPort?.restore && !isRestoring ? trash.handleTrashSucceeded : undefined}
         onUndoTrash={trashPort?.restore && !isRestoring ? trash.handleUndoTrash : undefined}
         canUndoTrash={Boolean(trash.trashUndo)}
@@ -354,7 +366,7 @@ export function App({
         <WorkspacePages
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
-          uploadPort={uploadPort} trashPort={trashPort} canListTrash={canListTrash} sharePort={sharePort}
+          uploadPort={uploadPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
           canExtractArchive={canExtractArchive} historyPort={historyPort}

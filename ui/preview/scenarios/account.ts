@@ -2,12 +2,30 @@ import type { AccountPort, AccountSecuritySummary } from "../../src/features/acc
 
 export type PreviewAccountMode = "default" | "partial" | "unavailable" | "quota-unavailable" | "near-full";
 
+export interface PreviewAccountQuotaHandle {
+  /** getSecuritySummary call counter, for e2e assertions (ACC-Q01). */
+  calls: { getSecuritySummary: number };
+  /** Preview-only quota model (ACC-Q01): every committed trash mutation shifts usedBytes
+   *  by the affected items' size, so the sidebar figure visibly changes per operation. */
+  shiftUsedBytes: (deltaBytes: number) => void;
+}
+
 export function createSyntheticAccountPort(
   mode: PreviewAccountMode = "default",
   webManagement = true,
-): AccountPort {
+): { port: AccountPort; quota: PreviewAccountQuotaHandle } {
+  const quota: PreviewAccountQuotaHandle = {
+    calls: { getSecuritySummary: 0 },
+    shiftUsedBytes: () => undefined,
+  };
+  let usedBytes = mode === "near-full" ? 940 * 1024 ** 3 : 128 * 1024 ** 3;
+  quota.shiftUsedBytes = (deltaBytes) => {
+    usedBytes = Math.max(0, usedBytes + deltaBytes);
+  };
+
   const port: AccountPort = {
     async getSecuritySummary(): Promise<AccountSecuritySummary> {
+      quota.calls.getSecuritySummary += 1;
       if (mode === "unavailable") {
         return {
           accountLabel: "测试账号",
@@ -41,7 +59,7 @@ export function createSyntheticAccountPort(
             accessTokens: null,
           },
           quota: {
-            storage: { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 },
+            storage: { usedBytes, totalBytes: 1024 * 1024 ** 3 },
             transfer: null,
             cloudDownloadCount: { used: 12, total: 100 },
             offlineSpace: null,
@@ -67,9 +85,7 @@ export function createSyntheticAccountPort(
           summaryAvailable: true,
         };
       }
-      const storage = mode === "near-full"
-        ? { usedBytes: 940 * 1024 ** 3, totalBytes: 1000 * 1024 ** 3 }
-        : { usedBytes: 128 * 1024 ** 3, totalBytes: 1024 * 1024 ** 3 };
+      const storage = { usedBytes, totalBytes: mode === "near-full" ? 1000 * 1024 ** 3 : 1024 * 1024 ** 3 };
       return {
         accountLabel: "测试账号",
         tierLabel: "高级会员",
@@ -98,5 +114,5 @@ export function createSyntheticAccountPort(
     port.openWebManagement = async () => {};
   }
 
-  return port;
+  return { port, quota };
 }

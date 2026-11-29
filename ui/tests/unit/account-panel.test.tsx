@@ -5,7 +5,7 @@ import { createSyntheticAccountPort } from "../../preview/scenarios/account";
 
 describe("Account panel (M7b-R6)", () => {
   it("renders read-only login & integration rows, opens WebDAV/Quota dialogs, and checks ProgressBar 0..1 fraction (M7B-U-02)", async () => {
-    const port = createSyntheticAccountPort("default", true);
+    const port = createSyntheticAccountPort("default", true).port;
     const webMgmtSpy = vi.spyOn(port, "openWebManagement");
     render(
       <AccountDialog
@@ -50,7 +50,7 @@ describe("Account panel (M7b-R6)", () => {
   });
 
   it("hides 在网页版管理 when openWebManagement is absent and renders 暂未获取 for partial nulls", async () => {
-    const port = createSyntheticAccountPort("partial", false);
+    const port = createSyntheticAccountPort("partial", false).port;
     render(
       <AccountDialog
         open
@@ -67,7 +67,7 @@ describe("Account panel (M7b-R6)", () => {
   });
 
   it("renders InlineNotice 账号信息暂不可用 and keeps account name when summaryAvailable=false", async () => {
-    const port = createSyntheticAccountPort("unavailable", false);
+    const port = createSyntheticAccountPort("unavailable", false).port;
     render(
       <AccountDialog
         open
