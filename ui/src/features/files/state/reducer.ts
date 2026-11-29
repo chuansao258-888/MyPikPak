@@ -161,6 +161,7 @@ export function createInitialFilesState(
     items: [],
     pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>,
     selectedIds: [],
+    selectionAnchorId: null,
     requestEpoch: 1,
     inFlight: scope,
     seenCursors: [],
@@ -228,6 +229,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
     ...state,
     items: [],
     selectedIds: [],
+    selectionAnchorId: null,
     requestEpoch: nextEpoch,
     collectionEpoch: nextEpoch,
     inFlight: scope,
@@ -239,8 +241,11 @@ export function beginRetryInitial(state: FilesState): FilesState {
   };
 }
 
-/** BRW-B12: refresh an open scope from the local index without clearing UI state. */
-export function beginLocalRefresh(state: FilesState): FilesState {
+/** BRW-B12/B15: refresh an open scope without clearing UI state. */
+export function beginLocalRefresh(
+  state: FilesState,
+  options?: { localOnly?: boolean; silent?: boolean },
+): FilesState {
   if (state.inFlight !== null) return state;
   const nextEpoch = state.requestEpoch + 1;
   return {
@@ -249,7 +254,9 @@ export function beginLocalRefresh(state: FilesState): FilesState {
     inFlight: {
       sessionId: state.sessionId, parentId: state.parentId, facet: state.facet,
       epoch: nextEpoch, cursor: undefined, kind: "initial", query: state.query,
-      localOnly: true, preserveVisible: true,
+      localOnly: options?.localOnly ?? true,
+      preserveVisible: true,
+      silent: options?.silent ?? false,
     },
     error: null,
   };
@@ -321,6 +328,12 @@ export function settleFilesRequest(
     const reload = ["invalid_input", "drive_pagination_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
       if (scope.preserveVisible) {
+        if (scope.silent) {
+          return {
+            state: { ...state, inFlight: null },
+            notifySessionChanged: parsedError.code === "session_changed",
+          };
+        }
         return {
           state: {
             ...state, inFlight: null, paginationStatus: "append_error", error: parsedError,
@@ -334,6 +347,7 @@ export function settleFilesRequest(
           inFlight: null,
           items: [],
           selectedIds: [],
+          selectionAnchorId: null,
           nextCursor: null,
           loadStatus: "error",
           paginationStatus: "idle",
@@ -386,6 +400,7 @@ export function settleFilesRequest(
         inFlight: null,
         ...projectPending(state, deduped),
         selectedIds: [],
+        selectionAnchorId: null,
         seenCursors: [],
         nextCursor: parsed.nextCursor,
         loadStatus: deduped.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
@@ -468,42 +483,6 @@ export function setFilesViewMode(state: FilesState, viewMode: CollectionViewMode
   };
 }
 
-export function selectFilesEntry(
-  state: FilesState,
-  entryId: string,
-  additive: boolean,
-): FilesState {
-  if (!state.items.some((item) => item.id === entryId)) {
-    return state;
-  }
-  if (!additive) {
-    return {
-      ...state,
-      selectedIds: [entryId],
-    };
-  }
-  const exists = state.selectedIds.includes(entryId);
-  return {
-    ...state,
-    selectedIds: exists
-      ? state.selectedIds.filter((id) => id !== entryId)
-      : [...state.selectedIds, entryId],
-  };
-}
-
-export function toggleSelectAllLoaded(state: FilesState): FilesState {
-  if (state.items.length === 0) {
-    return state;
-  }
-  const allSelected =
-    state.selectedIds.length === state.items.length &&
-    state.items.every((item) => state.selectedIds.includes(item.id));
-  return {
-    ...state,
-    selectedIds: allSelected ? [] : state.items.map((item) => item.id),
-  };
-}
-
 export function patchFilesEntry(
   state: FilesState,
   entryId: string,
@@ -527,6 +506,7 @@ export function removeFilesEntries(state: FilesState, entryIds: readonly string[
     ...state,
     items: state.items.filter((item) => !removed.has(item.id)),
     selectedIds: state.selectedIds.filter((id) => !removed.has(id)),
+    selectionAnchorId: removed.has(state.selectionAnchorId ?? "") ? null : state.selectionAnchorId,
   };
 }
 

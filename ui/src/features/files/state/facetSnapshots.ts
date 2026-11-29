@@ -1,0 +1,60 @@
+import type { FilesState } from "./types";
+
+/** BRW-B15 session-local facet paints. State is copied so reducers remain owner. */
+const MAX_PER_SESSION = 4;
+type Snapshot = { state: FilesState; scrollTop: number };
+const sessions = new Map<string, Map<string, Snapshot>>();
+
+function key(facet: NonNullable<FilesState["facet"]>) { return facet; }
+
+export function saveFacetSnapshot(state: FilesState, scrollTop?: number): void {
+  if (!state.facet || state.inFlight || (state.loadStatus !== "ready" && state.loadStatus !== "empty")) return;
+  const perSession = sessions.get(state.sessionId) ?? new Map<string, Snapshot>();
+  sessions.set(state.sessionId, perSession);
+  const id = key(state.facet);
+  // A re-render without an explicit scroll reading must not lose the user position.
+  const top = scrollTop ?? perSession.get(id)?.scrollTop ?? 0;
+  perSession.delete(id);
+  perSession.set(id, { state: { ...state, items: [...state.items], selectedIds: [...state.selectedIds] }, scrollTop: top });
+  while (perSession.size > MAX_PER_SESSION) perSession.delete(perSession.keys().next().value!);
+}
+
+function copySnapshot(found: Snapshot): Snapshot {
+  return {
+    state: { ...found.state, items: [...found.state.items], selectedIds: [...found.state.selectedIds] },
+    scrollTop: found.scrollTop,
+  };
+}
+
+export function peekFacetSnapshot(sessionId: string, facet: NonNullable<FilesState["facet"]>): Snapshot | null {
+  const found = sessions.get(sessionId)?.get(key(facet));
+  return found ? copySnapshot(found) : null;
+}
+
+export function readFacetSnapshot(sessionId: string, facet: NonNullable<FilesState["facet"]>): Snapshot | null {
+  const perSession = sessions.get(sessionId);
+  const found = perSession?.get(key(facet));
+  if (!found || !perSession) return null;
+  perSession.delete(key(facet));
+  perSession.set(key(facet), found);
+  return copySnapshot(found);
+}
+
+export function updateFacetSnapshot(
+  sessionId: string,
+  facet: NonNullable<FilesState["facet"]>,
+  updater: (current: Snapshot) => FilesState,
+): void {
+  const perSession = sessions.get(sessionId);
+  const found = perSession?.get(key(facet));
+  if (!found || !perSession) return;
+  const nextState = updater(copySnapshot(found));
+  perSession.set(key(facet), {
+    state: { ...nextState, items: [...nextState.items], selectedIds: [...nextState.selectedIds] },
+    scrollTop: found.scrollTop,
+  });
+}
+
+export function clearFacetSnapshots(sessionId?: string): void {
+  if (sessionId === undefined) sessions.clear(); else sessions.delete(sessionId);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FilterChips } from "../../components/FilterChips";
 import { DriveDetails } from "./DriveDetails";
@@ -22,7 +22,8 @@ import { useThumbnails } from "./hooks/useThumbnails";
 import { useBatchOperations, type TrashUndoResult } from "./hooks/useBatchOperations";
 import { useNameDialog } from "./hooks/useNameDialog";
 import { useTarPack } from "./hooks/useTarPack";
-import { beginDirectoryNavigation, facetTitle, selectFilesEntry } from "./state/reducer";
+import { beginDirectoryNavigation, facetTitle } from "./state/reducer";
+import { selectFilesEntry } from "./state/selection";
 import {
   areAllSelected, canOpenMediaEntry, getAvailableFilters, getContextItemCount, getFilesPageTitle,
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
@@ -30,6 +31,7 @@ import {
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
+import { runInterruptibleAnimation } from "../../components/motion";
 
 const systemNow = () => new Date();
 export type { TrashUndoResult };
@@ -58,7 +60,6 @@ export interface FilesPageProps {
   moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<BatchItemResult[]>;
   reconcileTrashMutation?: DrivePort["reconcileMutation"];
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
-  onDirectoryKeyChange?: (transitionKey: string, direction: "forward" | "back") => void;
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
@@ -85,7 +86,7 @@ export interface FilesPageProps {
 export function FilesPage({
   sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
-  onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged, onDirectoryKeyChange,
+  onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
@@ -93,10 +94,8 @@ export function FilesPage({
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
-  const navigationDirectionRef = useRef<"forward" | "back">("forward");
-  const handleDirectoryKeyChange = useCallback((key: string) => {
-    onDirectoryKeyChange?.(key, navigationDirectionRef.current);
-  }, [onDirectoryKeyChange]);
+  const listTransitionRef = useRef<Animation | null>(null);
+  const [folderTransition, setFolderTransition] = useState<{ token: number; direction: "forward" | "back" }>({ token: 0, direction: "forward" });
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
   );
@@ -113,16 +112,41 @@ export function FilesPage({
   const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback });
   const listing = useDirectoryListing({
     sessionId, drivePort, canList, facet, rootResetSignal, contentRevision,
-    pageRef: page, tailRef: tail, onSessionChanged, onDirectoryKeyChange: handleDirectoryKeyChange,
+    pageRef: page, tailRef: tail, onSessionChanged,
     displayModes,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
   const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
 
+  // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and
+  // are never delayed by an animation. The incoming list transition is keyed only to an
+  // explicit folder-navigation token, so silent refreshes, facet switches and search never animate.
+  const markFolderNavigation = useCallback((direction: "forward" | "back") => {
+    setFolderTransition((current) => ({ token: current.token + 1, direction }));
+  }, []);
+
+  // UI-R62 B incoming transition: runs before paint, keyed to the navigation token so it fires
+  // for cached (instant) answers too and never re-runs when later data arrives in the same folder.
+  const enteredTokenRef = useRef(0);
+  useLayoutEffect(() => {
+    if (folderTransition.token === 0 || enteredTokenRef.current === folderTransition.token) return;
+    const list = page.current?.querySelector<HTMLElement>(".mp-file-region");
+    if (!list) return;
+    enteredTokenRef.current = folderTransition.token;
+    const offset = folderTransition.direction === "back" ? -16 : 16;
+    runInterruptibleAnimation(
+      list,
+      listTransitionRef,
+      [{ opacity: 0, transform: `translateX(${offset}px)` }, { opacity: 1, transform: "translateX(0)" }],
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+  }, [folderTransition, state.loadStatus, state.items, state.viewMode]);
+
   const nav = useFilesNavigation({
     sessionId, state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef,
-    pageRef: page, navigationDirectionRef, updateFiles, navigateRequest, onNavigateConsumed,
-    onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia, displayModes,
+    pageRef: page, updateFiles, navigateRequest, onNavigateConsumed,
+    onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia, displayModes, markFolderNavigation,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
@@ -215,6 +239,7 @@ export function FilesPage({
         toolbarActionsHost,
       ) : null}
       <ContentHeader
+        pinned
         titleLeading={backToSearch
           ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch} />
           : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
@@ -244,6 +269,7 @@ export function FilesPage({
             {zhCN.files.filter[filter]}
           </button>)}
         </FilterChips> : null}
+        <div className="mp-file-region">
         <FilesBody
           canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
@@ -254,7 +280,7 @@ export function FilesPage({
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {
-              updateFiles((prev) => selectFilesEntry(prev, entry.id, false));
+              updateFiles((prev) => selectFilesEntry(prev, entry.id, { additive: false, range: false }));
             }
             nav.setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
           }}
@@ -262,6 +288,7 @@ export function FilesPage({
             if (drivePort.createFolder || canList) nav.setBlankContext({ sessionId, anchor, x, y });
           }}
         />
+        </div>
       </div>
       <div className="mp-sr-only" aria-live="polite">
         {state.loadStatus === "ready" || state.loadStatus === "empty" ? zhCN.files.loadedCount(state.items.length) : ""}

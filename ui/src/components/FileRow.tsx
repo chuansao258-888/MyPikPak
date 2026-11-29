@@ -10,9 +10,9 @@ export interface FileRowProps {
   thumbnailUrl?: string | null;
   ariaPosInSet?: number;
   ariaSetSize?: number;
-  onSelect: (entryId: string, additive: boolean) => void;
+  onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onOpen: (entry: CollectionEntry) => void;
-  onArrowNav: (currentId: string, direction: "next" | "prev") => void;
+  onArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
   itemRef?: (el: HTMLElement | null) => void;
   /** Optional trailing cell (e.g. trash inline actions); clicks do not toggle selection. */
   actions?: ReactNode;
@@ -38,23 +38,23 @@ export const FileRow = memo(function FileRow({
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const thumb = useThumbImageState(resolvedThumbUrl);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onSelect(entry.id, event.ctrlKey || event.metaKey);
+    onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === " ") {
       event.preventDefault();
-      onSelect(entry.id, true);
+      onSelect(entry.id, { additive: true, range: false });
     } else if (event.key === "Enter") {
       event.preventDefault();
       onOpen(entry);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      onArrowNav(entry.id, "next");
+      onArrowNav(entry.id, "next", event.shiftKey);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      onArrowNav(entry.id, "prev");
+      onArrowNav(entry.id, "prev", event.shiftKey);
     }
   };
 
@@ -69,6 +69,7 @@ export const FileRow = memo(function FileRow({
       data-entry-id={entry.id}
       className={actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}
       onClick={handleClick}
+      onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}
       onKeyDown={handleKeyDown}
     >

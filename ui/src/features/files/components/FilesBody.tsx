@@ -20,7 +20,7 @@ interface FilesBodyProps {
   onRetryInitial: () => void;
   onRetryAppend: () => void;
   onNavigateCrumb: (segment: BreadcrumbItem) => void;
-  onSelectEntry: (entryId: string, additive: boolean) => void;
+  onSelectEntry: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onOpenEntry: (entry: CollectionEntry) => void;
   onLoadMore: () => void;
   onContext: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
@@ -139,7 +139,7 @@ export function FilesBody({
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}
         labels={listLabels}
-        onSelect={(entryId, additive) => { if (!entryId.startsWith("pending:")) onSelectEntry(entryId, additive); }}
+        onSelect={(entryId, modifiers) => { if (!entryId.startsWith("pending:")) onSelectEntry(entryId, modifiers); }}
         onOpen={(entry) => { if (!isPendingFolder(entry)) onOpenEntry(entry); }}
         onTailFocus={onLoadMore}
         onContext={(entry, anchor, x, y) => { if (!isPendingFolder(entry)) onContext(entry, anchor, x, y); }}

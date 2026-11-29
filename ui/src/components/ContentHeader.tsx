@@ -48,6 +48,9 @@ export interface ContentHeaderProps {
   onNavigateCrumb: (segment: BreadcrumbItem) => void;
   onChangeViewMode: (mode: CollectionViewMode) => void;
   onToggleSelectAll: () => void;
+  className?: string;
+  /** UI-R62 A: pins the title row under the toolbar for the whole scrolled page. */
+  pinned?: boolean;
 }
 
 export function ContentHeader({
@@ -65,6 +68,8 @@ export function ContentHeader({
   onNavigateCrumb,
   onChangeViewMode,
   onToggleSelectAll,
+  className,
+  pinned,
 }: ContentHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [breadcrumbOverflow, setBreadcrumbOverflow] = useState(false);
@@ -175,6 +180,8 @@ export function ContentHeader({
 
   return (
     <PageHeader
+      className={className}
+      pinned={pinned}
       title={labels.title}
       leading={titleLeading}
       meta={meta}

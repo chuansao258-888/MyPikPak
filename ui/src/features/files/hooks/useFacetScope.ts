@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { createInitialFilesState } from "../state/reducer";
+import { beginLocalRefresh, createInitialFilesState } from "../state/reducer";
+import { clearFacetSnapshots, readFacetSnapshot } from "../state/facetSnapshots";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveFacet, DrivePortError, FilesState } from "../state/types";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
@@ -17,6 +18,7 @@ interface UseFacetScopeOptions {
   lastSessionPropRef: MutableRefObject<string>;
   setViewState: Dispatch<SetStateAction<ViewState>>;
   displayModes?: DriveDisplayModesController;
+  restoreScrollTop?: (top: number, rows: number) => void;
 }
 
 /** Resets the collection exactly once when its session or recent/starred scope changes. */
@@ -28,12 +30,29 @@ export function useFacetScope({
   lastSessionPropRef,
   setViewState,
   displayModes,
+  restoreScrollTop,
 }: UseFacetScopeOptions) {
   useEffect(() => {
     if (lastSessionPropRef.current === sessionId) return;
+    const previousSessionId = lastSessionPropRef.current;
     lastSessionPropRef.current = sessionId;
     lastFacetPropRef.current = facet;
     lastExecutedScopeRef.current = null;
+    // A session transition must not evict another account's warm facet paints.
+    clearFacetSnapshots(previousSessionId);
+    const snapshot = facet ? readFacetSnapshot(sessionId, facet) : null;
+    if (snapshot) {
+      restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
+      setViewState({
+        files: beginLocalRefresh(
+          { ...snapshot.state, selectedIds: [], selectionAnchorId: null, inFlight: null },
+          { localOnly: false, silent: true },
+        ),
+        sessionChangedError: null,
+      });
+      return;
+    }
+    restoreScrollTop?.(0, 0);
     const resolved = displayModes?.resolve(folderDisplayKey(null, facet));
     setViewState({
       files: createInitialFilesState(sessionId, facet, resolved ? {
@@ -42,13 +61,26 @@ export function useFacetScope({
       } : undefined),
       sessionChangedError: null,
     });
-  }, [displayModes, facet, lastExecutedScopeRef, lastFacetPropRef, lastSessionPropRef, sessionId, setViewState]);
+  }, [displayModes, facet, lastExecutedScopeRef, lastFacetPropRef, lastSessionPropRef, restoreScrollTop, sessionId, setViewState]);
 
   useEffect(() => {
     if (lastFacetPropRef.current === facet) return;
     lastFacetPropRef.current = facet;
     lastSessionPropRef.current = sessionId;
     lastExecutedScopeRef.current = null;
+    const snapshot = facet ? readFacetSnapshot(sessionId, facet) : null;
+    if (snapshot) {
+      restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
+      setViewState({
+        files: beginLocalRefresh(
+          { ...snapshot.state, selectedIds: [], selectionAnchorId: null, inFlight: null },
+          { localOnly: false, silent: true },
+        ),
+        sessionChangedError: null,
+      });
+      return;
+    }
+    restoreScrollTop?.(0, 0);
     const resolved = displayModes?.resolve(folderDisplayKey(null, facet));
     setViewState({
       files: createInitialFilesState(sessionId, facet, resolved ? {
@@ -57,5 +89,5 @@ export function useFacetScope({
       } : undefined),
       sessionChangedError: null,
     });
-  }, [displayModes, facet, lastExecutedScopeRef, lastFacetPropRef, lastSessionPropRef, sessionId, setViewState]);
+  }, [displayModes, facet, lastExecutedScopeRef, lastFacetPropRef, lastSessionPropRef, restoreScrollTop, sessionId, setViewState]);
 }

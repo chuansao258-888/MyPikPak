@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { zhCN } from "../../../locales/zh-CN";
 import {
   beginDirectoryNavigation,
@@ -22,6 +22,7 @@ import type {
   RequestScope,
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
+import { peekFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
 
 /** R59-F C6: answers painted within this window count as "from the local cache". */
 export const FAST_PAINT_MS = 200;
@@ -36,7 +37,6 @@ interface UseDirectoryListingOptions {
   pageRef: MutableRefObject<HTMLDivElement | null>;
   tailRef: MutableRefObject<HTMLDivElement | null>;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
-  onDirectoryKeyChange?: (transitionKey: string) => void;
   displayModes?: DriveDisplayModesController;
 }
 
@@ -50,7 +50,6 @@ export function useDirectoryListing({
   pageRef,
   tailRef,
   onSessionChanged,
-  onDirectoryKeyChange,
   displayModes,
 }: UseDirectoryListingOptions) {
   const [viewState, setViewState] = useState<{
@@ -84,6 +83,7 @@ export function useDirectoryListing({
   // the content fade-in (the local answer behaves like the official client's).
   const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
+  const pendingScrollRestoreRef = useRef<{ top: number; rows: number } | null>(null);
   const pendingChangeScopeRef = useRef<string | null>(null);
   const currentScopeKey = () => {
     const current = stateRef.current;
@@ -103,10 +103,6 @@ export function useDirectoryListing({
       mountedRef.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    onDirectoryKeyChange?.(`${state.sessionId}:${state.parentId ?? "__root__"}`);
-  }, [state.sessionId, state.parentId, onDirectoryKeyChange]);
 
   useEffect(() => {
     const notice = viewState.sessionChangedError;
@@ -167,10 +163,90 @@ export function useDirectoryListing({
     lastSessionPropRef,
     setViewState,
     displayModes,
+    restoreScrollTop: (top, rows) => {
+      pendingScrollRestoreRef.current = { top, rows };
+    },
   });
+
+  useLayoutEffect(() => {
+    const request = pendingScrollRestoreRef.current;
+    if (!request) return;
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) {
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+    if (request.top === 0) {
+      scroll.scrollTop = 0;
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+    let frames = 0;
+    // The virtualised list collapses for a frame while the snapshot rows re-measure,
+    // which clamps the restored position back to 0; re-assert until it settles.
+    const apply = () => {
+      if (!scroll.isConnected) return;
+      if (scroll.scrollTop !== request.top) scroll.scrollTop = request.top;
+      frames += 1;
+      const painted = scroll.querySelectorAll("[role=option]").length;
+      if (frames > 30 || (frames > 5 && painted >= request.rows && scroll.scrollTop === request.top)) {
+        pendingScrollRestoreRef.current = null;
+        return;
+      }
+      requestAnimationFrame(apply);
+    };
+    apply();
+  }, [pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
+
+  useEffect(() => {
+    if (!state.facet) return;
+    saveFacetSnapshot(state);
+  }, [pageRef, state]);
+
+  // BRW-B15 owns scroll with the facet snapshot, not with a transient page
+  // render.  This captures the last scroll before a facet is hidden/unmounted.
+  useEffect(() => {
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    const save = () => {
+      const current = stateRef.current;
+      if (current.facet) saveFacetSnapshot(current, scroll.scrollTop);
+    };
+    scroll.addEventListener("scroll", save, { passive: true });
+    return () => {
+      save();
+      scroll.removeEventListener("scroll", save);
+    };
+  }, [facet, pageRef, sessionId, stateRef]);
 
   const refreshForChange = useCallback((event: DriveChangeEvent) => {
     const current = stateRef.current;
+    // BRW-B15: keep cached non-active facet snapshots fresh when a change event targets them.
+    for (const targetFacet of event.facets) {
+      if (targetFacet === current.facet) continue;
+      const snap = peekFacetSnapshot(sessionId, targetFacet);
+      if (!snap || !drivePortRef.current.listFacet) continue;
+      const { foldersFirst: _foldersFirst, ...facetQuery } = snap.state.query;
+      const expectedSession = sessionId;
+      void drivePortRef.current.listFacet({
+        facet: targetFacet,
+        ...facetQuery,
+        expectedSessionId: expectedSession,
+        localOnly: true,
+      }).then((data) => {
+        if (!mountedRef.current) return;
+        updateFacetSnapshot(expectedSession, targetFacet, (latest) => {
+          const refreshed = beginLocalRefresh(
+            { ...latest.state, inFlight: null },
+            { localOnly: true, silent: true },
+          );
+          const scope = refreshed.inFlight;
+          if (!scope) return latest.state;
+          return settleFilesRequest(refreshed, scope, { ok: true, data }).state;
+        });
+      }, () => undefined);
+    }
+
     const folderMatches = !current.facet && event.parents.includes(current.parentId);
     const facetMatches = current.facet !== null && event.facets.includes(current.facet);
     if (!folderMatches && !facetMatches) return;
@@ -180,7 +256,7 @@ export function useDirectoryListing({
       return;
     }
     updateFiles((prev) => beginLocalRefresh(prev));
-  }, [updateFiles]);
+  }, [sessionId, updateFiles]);
 
   useEffect(() => {
     const subscribe = drivePortRef.current.subscribeChanges;
@@ -207,7 +283,7 @@ export function useDirectoryListing({
     lastExecutedScopeRef.current = scopeKey;
     if (scope.kind === "initial") {
       initialRequestAtRef.current = { scopeKey, at: performance.now() };
-      setSuppressArrivalFade(false);
+      setSuppressArrivalFade(Boolean(scope.preserveVisible));
     }
 
     const applyOutcome = (
@@ -219,10 +295,10 @@ export function useDirectoryListing({
       if (scope.kind === "initial") {
         const started = initialRequestAtRef.current;
         setSuppressArrivalFade(
-          outcome.ok
+          Boolean(scope.preserveVisible) || (outcome.ok
           && started !== null
           && started.scopeKey === scopeKey
-          && performance.now() - started.at < FAST_PAINT_MS,
+          && performance.now() - started.at < FAST_PAINT_MS),
         );
       } else {
         setSuppressArrivalFade(false);

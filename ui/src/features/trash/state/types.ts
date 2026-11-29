@@ -110,6 +110,7 @@ export interface TrashState {
   viewMode: "grid" | "list";
   items: TrashEntry[];
   selectedIds: string[];
+  selectionAnchorId: string | null;
   requestEpoch: number;
   inFlight: TrashRequestScope | null;
   seenCursors: string[];

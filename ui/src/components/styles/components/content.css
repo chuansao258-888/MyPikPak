@@ -34,6 +34,13 @@
   opacity: 1;
 }
 
+/* UI-R62 A: once the title row is pinned it owns the visible scroll boundary.
+   The toolbar stays z4; the edge keeps z3 and ends at the row's lower edge, so
+   it never blurs across either the toolbar's or the row's own controls. */
+.mp-scroll-wrap:has(.mp-content-title-row--pinned) .mp-scroll-edge {
+  top: calc(var(--topbar-height) + var(--pinned-title-row-height) - 24px);
+}
+
 .mp-content-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -112,8 +119,36 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
+  min-height: var(--pinned-title-row-height);
   flex-wrap: nowrap;
+}
+
+/* UI-R62 A: only the title controls stay beneath the floating toolbar; crumbs,
+   chips and the list keep scrolling in normal flow. The row keeps its normal
+   height (sticky stays in flow), and the header reclaims the space between them
+   with padding, so nothing shifts at scrollTop 0. */
+.mp-content-title-row--pinned {
+  position: sticky;
+  /* Sticky offsets are measured from the scroller's content edge, which already
+     sits --content-top below the toolbar: cancel that padding to pin at the
+     toolbar's lower edge instead of 64px below it. */
+  top: calc(-1 * var(--content-top));
+  z-index: 3;
+  margin: 0 calc(-1 * var(--content-bleed));
+  padding: 0 var(--content-bleed);
+  background: var(--surface-toolbar-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  /* No hard rectangle: the glass dissolves at the sides and towards the content below. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--content-bleed), #000 calc(100% - var(--content-bleed)), transparent), linear-gradient(#000 70%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 var(--content-bleed), #000 calc(100% - var(--content-bleed)), transparent), linear-gradient(#000 70%, transparent);
+  mask-composite: intersect;
+}
+
+.mp-content-header--pinned {
+  margin-top: calc(-1 * var(--pinned-title-row-height));
+  padding-top: calc(var(--pinned-title-row-height) + 8px);
 }
 
 .mp-content-title-group {

@@ -6,10 +6,9 @@ import {
   beginDirectoryNavigation,
   parseDriveDetail,
   parseDrivePortError,
-  selectFilesEntry,
   setFilesViewMode,
-  toggleSelectAllLoaded,
 } from "../state/reducer";
+import { selectFilesEntry, toggleSelectAllLoaded } from "../state/selection";
 import { canOpenMediaEntry } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
@@ -25,7 +24,8 @@ interface UseFilesNavigationOptions {
   drivePortRef: MutableRefObject<DrivePort>;
   onSessionChangedRef: MutableRefObject<(error: DrivePortError, expectedSessionId: string) => void>;
   pageRef: MutableRefObject<HTMLDivElement | null>;
-  navigationDirectionRef: MutableRefObject<"forward" | "back">;
+  /** UI-R62 B: marks an explicit folder navigation so the incoming list transition plays. */
+  markFolderNavigation?: (direction: "forward" | "back") => void;
   updateFiles: (updater: (prev: FilesState) => FilesState) => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
@@ -44,7 +44,7 @@ export function useFilesNavigation({
   drivePortRef,
   onSessionChangedRef,
   pageRef,
-  navigationDirectionRef,
+  markFolderNavigation,
   updateFiles,
   navigateRequest,
   onNavigateConsumed,
@@ -71,10 +71,14 @@ export function useFilesNavigation({
     });
   }, [pageRef, stateRef]);
 
-  const prepareNavigation = useCallback((direction: "forward" | "back") => {
+  // UI-R62 B (amended): navigation goes straight through — never waits for an animation.
+  // Remember the leaving folder's scroll, then mark the direction so the incoming list
+  // transition plays on the same commit.
+  const transitionFolder = useCallback((direction: "forward" | "back", commit: () => void) => {
     rememberCurrentFolder();
-    navigationDirectionRef.current = direction;
-  }, [navigationDirectionRef, rememberCurrentFolder]);
+    markFolderNavigation?.(direction);
+    commit();
+  }, [markFolderNavigation, rememberCurrentFolder]);
 
   const [details, setDetails] = useState<{
     entryId: string; sessionId: string; epoch: number; anchor: HTMLElement; initialEntry: DriveEntry | null; result: DetailResult | null;
@@ -98,44 +102,37 @@ export function useFilesNavigation({
 
   const navigateToFolder = useCallback((targetId: string | null) => {
     if (targetId === null) {
-      prepareNavigation("back");
       focusAfterNavigation.current = true;
-      updateFiles((prev) => beginDirectoryNavigation(prev, {
-        parentId: null,
-        breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
-        ...navTargetDisplay(null, prev.facet),
-      }));
+      transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
+          parentId: null,
+          breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
+          ...navTargetDisplay(null, prev.facet),
+        })));
       return;
     }
     const port = drivePortRef.current;
     if (!port.getEntry) return;
-    prepareNavigation("back");
     const expected = sessionId;
     void port.getEntry({ entryId: targetId, expectedSessionId: expected }).then((detail) => {
       if (stateRef.current.sessionId !== expected) return;
       focusAfterNavigation.current = true;
-      updateFiles((prev) => beginDirectoryNavigation(prev, {
+      transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: targetId,
         breadcrumbs: [...detail.locationPath, { id: targetId, name: detail.name }],
         ...navTargetDisplay(targetId, prev.facet),
-      }));
+      })));
     }, () => undefined);
-  }, [drivePortRef, navTargetDisplay, prepareNavigation, sessionId, stateRef, updateFiles]);
+  }, [drivePortRef, navTargetDisplay, sessionId, stateRef, transitionFolder, updateFiles]);
 
   const handleNavigateCrumb = useCallback((segment: BreadcrumbItem) => {
-    prepareNavigation("back");
-    updateFiles((prev) => {
-      const idx = prev.breadcrumbs.findIndex((b) => b.id === segment.id);
-      if (idx === -1 || idx === prev.breadcrumbs.length - 1) {
-        return prev;
-      }
-      return beginDirectoryNavigation(prev, {
-        parentId: segment.id,
-        breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
-        ...navTargetDisplay(segment.id, prev.facet),
-      });
-    });
-  }, [navTargetDisplay, prepareNavigation, updateFiles]);
+    const idx = stateRef.current.breadcrumbs.findIndex((b) => b.id === segment.id);
+    if (idx === -1 || idx === stateRef.current.breadcrumbs.length - 1) return;
+    transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
+      parentId: segment.id,
+      breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
+      ...navTargetDisplay(segment.id, prev.facet),
+    })));
+  }, [navTargetDisplay, stateRef, transitionFolder, updateFiles]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
@@ -153,16 +150,16 @@ export function useFilesNavigation({
         onNavigateConsumed?.();
         return;
       }
-      prepareNavigation(navigateRequest.path.length > stateRef.current.breadcrumbs.length ? "forward" : "back");
+      const direction = navigateRequest.path.length > stateRef.current.breadcrumbs.length ? "forward" : "back";
       focusAfterNavigation.current = true;
-      updateFiles((prev) => beginDirectoryNavigation(prev, {
+      transitionFolder(direction, () => updateFiles((prev) => beginDirectoryNavigation(prev, {
         parentId: target.id,
         breadcrumbs: navigateRequest.path,
         ...navTargetDisplay(target.id, prev.facet),
-      }));
+      })));
     }
     onNavigateConsumed?.();
-  }, [navTargetDisplay, navigateRequest, onNavigateConsumed, prepareNavigation, stateRef, updateFiles]);
+  }, [navTargetDisplay, navigateRequest, onNavigateConsumed, stateRef, transitionFolder, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
     if (stateRef.current.facet && entry.kind === "folder") {
@@ -173,14 +170,12 @@ export function useFilesNavigation({
       return;
     }
     if (entry.kind === "folder") {
-      prepareNavigation("forward");
-      updateFiles((prev) =>
+      transitionFolder("forward", () => updateFiles((prev) =>
         beginDirectoryNavigation(prev, {
           parentId: entry.id,
           breadcrumbs: [...prev.breadcrumbs, { id: entry.id, name: entry.name }],
           ...navTargetDisplay(entry.id, prev.facet),
-        }),
-      );
+        })));
       return;
     }
     if (canOpenMediaEntry(entry, onOpenMedia) && onOpenMedia) {
@@ -188,10 +183,10 @@ export function useFilesNavigation({
       return;
     }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [navTargetDisplay, onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, prepareNavigation, stateRef, updateFiles]);
+  }, [navTargetDisplay, onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, stateRef, transitionFolder, updateFiles]);
 
-  const handleSelectEntry = useCallback((entryId: string, additive: boolean) => {
-    updateFiles((prev) => selectFilesEntry(prev, entryId, additive));
+  const handleSelectEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
+    updateFiles((prev) => selectFilesEntry(prev, entryId, modifiers));
   }, [updateFiles]);
 
   const handleToggleSelectAll = useCallback(() => {
@@ -209,7 +204,8 @@ export function useFilesNavigation({
       pageRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
       focusAfterNavigation.current = false;
     }
-    if (!scroll || restoredEpoch.current === state.collectionEpoch) return;
+    // BRW-B15: facet scroll belongs to the facet snapshot, not to folder scroll memory.
+    if (!scroll || state.facet || restoredEpoch.current === state.collectionEpoch) return;
     if (state.loadStatus !== "ready" && state.loadStatus !== "empty") {
       scroll.scrollTop = 0;
       return;
@@ -227,7 +223,7 @@ export function useFilesNavigation({
     });
     if (memory?.selectionAnchorId && state.items.some((item) => item.id === memory.selectionAnchorId)) {
       updateFiles((prev) => prev.collectionEpoch === state.collectionEpoch
-        ? selectFilesEntry(prev, memory.selectionAnchorId!, false)
+        ? selectFilesEntry(prev, memory.selectionAnchorId!, { additive: false, range: false })
         : prev);
     }
   }, [pageRef, state.collectionEpoch, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
