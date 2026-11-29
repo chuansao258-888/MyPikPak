@@ -119,15 +119,17 @@ test("UI-R62 A the title row stays pinned under the toolbar and its back button 
       rowTop: node.getBoundingClientRect().top,
       rowBottom: node.getBoundingClientRect().bottom,
       toolbarBottom: toolbar.getBoundingClientRect().bottom,
-      edgeBottom: edge.getBoundingClientRect().bottom,
+      edgeTop: edge.getBoundingClientRect().top,
       edgeZ: Number(getComputedStyle(edge).zIndex),
       rowZ: Number(getComputedStyle(node).zIndex),
     };
   });
   expect(after.rowTop).toBeCloseTo(after.toolbarBottom, 0);
   expect(after.rowTop).toBeLessThanOrEqual(before + 1);
-  // The scroll-edge blur ends at the pinned row's lower edge, not the toolbar's.
-  expect(after.edgeBottom).toBeLessThanOrEqual(after.rowBottom + 1);
+  // R62-A2: the scroll-edge blur starts at the pinned row's lower edge and
+  // extends downward; it never overlaps the row.
+  expect(after.edgeTop).toBeGreaterThanOrEqual(after.rowBottom - 0.5);
+  expect(after.edgeTop).toBeLessThanOrEqual(after.rowBottom + 1);
   expect(after.edgeZ).toBeLessThan(after.rowZ + 1);
   expect(after.rowZ).toBe(3);
 
@@ -141,6 +143,49 @@ test("UI-R62 A the title row stays pinned under the toolbar and its back button 
   await expect(back).toBeVisible();
   await back.click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+});
+
+test("UI-R62 A1 pinned row children are not masked or blurred", async ({ page }) => {
+  await signIn(page, "large-folder");
+  await page.locator(`[data-entry-id="${FOLDER_ID}"]`).dblclick();
+  await page.getByRole("button", { name: "列表视图" }).click();
+  await expect(page.getByText("子目录文件-01.txt")).toBeVisible();
+  const scroll = page.getByTestId("content-scroll");
+  await scroll.evaluate((node) => { node.scrollTop = 600; node.dispatchEvent(new Event("scroll")); });
+  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(450);
+
+  const probe = await page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>(".mp-content-title-row--pinned")!;
+    const rowStyle = getComputedStyle(row);
+    const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const offenders: string[] = [];
+    for (const control of [row.querySelector(".mp-page-title")!, row.querySelector(".mp-view-toggle")!]) {
+      const { x, y } = centre(control);
+      for (const el of document.elementsFromPoint(x, y)) {
+        const s = getComputedStyle(el);
+        if (s.backdropFilter !== "none" || s.maskImage !== "none" || s.webkitMaskImage !== "none") {
+          offenders.push(`${el instanceof HTMLElement ? el.className || el.tagName : el.tagName}: bf=${s.backdropFilter} mask=${s.maskImage}`);
+        }
+      }
+    }
+    const layer = getComputedStyle(row, "::before");
+    return {
+      rowMask: rowStyle.maskImage,
+      rowBackdrop: rowStyle.backdropFilter,
+      offenders,
+      layerBackdrop: layer.backdropFilter,
+      layerMask: layer.maskImage,
+    };
+  });
+  // R62-A1: the row element itself no longer masks or filters its children.
+  expect(probe.rowMask).toBe("none");
+  expect(probe.rowBackdrop).toBe("none");
+  // R62-A3: no hit-tested element over the title or the view toggle blurs or masks it
+  // (the row's own background layer is a pseudo-element, so it cannot appear here).
+  expect(probe.offenders).toEqual([]);
+  // The glass, its blur and the dissolve stay on the row's background layer.
+  expect(probe.layerBackdrop).not.toBe("none");
+  expect(probe.layerMask).not.toBe("none");
 });
 
 type Frame = { transform: string; opacity: string };
