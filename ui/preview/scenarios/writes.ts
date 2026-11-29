@@ -33,7 +33,7 @@ export function attachSyntheticWrites(
   rows: DriveRow[],
   accountFor: (session: string) => string,
   changeScopeOnce: boolean,
-  options: { delayMs?: number; fail?: "trash" | "rename" | "star" } = {},
+  options: { delayMs?: number; fail?: "trash" | "rename" | "star"; shiftQuota?: (deltaBytes: number) => void } = {},
 ): TrashPort {
   let sequence = 0;
   const trash = trashFixtures.map((row) => ({ ...row }));
@@ -150,10 +150,12 @@ export function attachSyntheticWrites(
     async moveToTrash(input) {
       await beforeWrite("trash");
       const account = accountFor(input.expectedSessionId);
+      let movedBytes = 0;
       const results = input.entryIds.map((id) => {
         const row = lookup(account, id);
         if (!row) return failed(id, "drive_not_found");
         const { name, kind, category, sizeBytes } = row.entry;
+        movedBytes += sizeBytes ?? 0;
         const group = [row, ...subtree(account, id)];
         removed.set(`${account}:${id}`, group);
         trash.unshift({ account, entry: {
@@ -163,7 +165,10 @@ export function attachSyntheticWrites(
         for (const node of group) rows.splice(rows.indexOf(node), 1);
         return result(id, name);
       });
-      if (results.some(({ outcome }) => outcome === "succeeded")) bump(account);
+      if (results.some(({ outcome }) => outcome === "succeeded")) {
+        bump(account);
+        options.shiftQuota?.(-movedBytes);
+      }
       return results;
     },
     async restore(input) {
@@ -175,10 +180,12 @@ export function attachSyntheticWrites(
         status: "original_parent_missing", missingEntryIds: missing.map(({ entry }) => entry.id),
         originalPathLabel: missing[0]!.entry.originalPathLabel,
       };
+      let restoredBytes = 0;
       const results = input.entryIds.map((id) => {
         const row = entries.find(({ entry }) => entry.id === id);
         if (!row) return failed(id, "trash_not_found");
         const { name, kind, category, sizeBytes, originalParentId } = row.entry;
+        restoredBytes += sizeBytes ?? 0;
         const parent = input.targetFolderId ?? originalParentId;
         const finalName = nextName(account, parent, row.entry);
         const group = removed.get(`${account}:${id}`);
@@ -190,6 +197,7 @@ export function attachSyntheticWrites(
         return result(id, name, finalName);
       });
       if (entries.length) bump(account);
+      if (restoredBytes > 0) options.shiftQuota?.(restoredBytes);
       return { status: "restored", results, targetLabel: folderLabel(account, input.targetFolderId ?? null) };
     },
     async issueConfirmation(input) {
@@ -207,14 +215,19 @@ export function attachSyntheticWrites(
       const ticket = tickets.get(input.confirmationToken);
       tickets.delete(input.confirmationToken);
       if (ticket?.session !== input.expectedSessionId || ticket.epoch !== epoch(account) || ticket.scope.kind !== "delete_selected") throw invalidated;
+      let deletedBytes = 0;
       const results = ticket.scope.targetIds.map((id) => {
         const row = trashRows(account).find(({ entry }) => entry.id === id);
         if (!row) return failed(id, "trash_not_found");
+        deletedBytes += row.entry.sizeBytes ?? 0;
         trash.splice(trash.indexOf(row), 1);
         removed.delete(`${account}:${id}`);
         return result(id, row.entry.name);
       });
-      if (results.some(({ outcome }) => outcome === "succeeded")) bump(account);
+      if (results.some(({ outcome }) => outcome === "succeeded")) {
+        bump(account);
+        options.shiftQuota?.(-deletedBytes);
+      }
       return { results, newScopeEpoch: epoch(account), remainingTotalCount: trashRows(account).length };
     },
     async empty(input) {
@@ -230,11 +243,14 @@ export function attachSyntheticWrites(
       const all = trashRows(account);
       if (ticket?.session !== input.expectedSessionId || ticket.epoch !== epoch(account)
         || ticket.scope.kind !== "empty_all" || ticket.scope.discoveredTotalCount !== all.length) throw invalidated;
+      let emptiedBytes = 0;
       for (const row of all) {
+        emptiedBytes += row.entry.sizeBytes ?? 0;
         trash.splice(trash.indexOf(row), 1);
         removed.delete(`${account}:${row.entry.id}`);
       }
       bump(account);
+      if (all.length > 0) options.shiftQuota?.(-emptiedBytes);
       return { deletedTotalCount: all.length, newScopeEpoch: epoch(account) };
     },
   };

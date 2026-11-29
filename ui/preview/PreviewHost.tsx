@@ -18,6 +18,7 @@ import {
   createSyntheticWindowClosePort,
   isPlayerScenario,
   type PreviewAccountMode,
+  type PreviewAccountQuotaHandle,
   type PreviewHistoryMode,
   type PreviewScenarioId,
   type PreviewSettingsMode,
@@ -160,6 +161,7 @@ declare global {
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
     previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
     previewDriveChangeTest?: { emitForRoot: () => void };
+    previewAccountQuota?: PreviewAccountQuotaHandle;
   }
 }
 
@@ -239,6 +241,11 @@ export function PreviewHost() {
     if (!ports.driveChangeTest) return;
     window.previewDriveChangeTest = ports.driveChangeTest;
     return () => { delete window.previewDriveChangeTest; };
+  }, [ports]);
+  useEffect(() => {
+    if (!ports.accountQuotaTest) return;
+    window.previewAccountQuota = ports.accountQuotaTest;
+    return () => { delete window.previewAccountQuota; };
   }, [ports]);
   // Demo aid (?uploadMenu=1): open the upload menu once the workspace toolbar has mounted.
   useEffect(() => {

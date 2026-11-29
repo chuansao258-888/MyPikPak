@@ -20,6 +20,8 @@ interface UseTransferHubOptions {
   askBeforeDownload?: boolean;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   setContentRevision: Dispatch<SetStateAction<number>>;
+  /** ACC-Q01: called once per upload task that turns completed. */
+  onUploadCompleted?: () => void;
 }
 
 export function useTransferHub({
@@ -34,6 +36,7 @@ export function useTransferHub({
   askBeforeDownload = true,
   setActivePage,
   setContentRevision,
+  onUploadCompleted,
 }: UseTransferHubOptions) {
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
@@ -86,13 +89,14 @@ export function useTransferHub({
           if (task.queueKind !== "upload" || task.state !== "completed" || completed.has(task.transferId)) continue;
           completed.add(task.transferId);
           changed = true;
+          if (initialized) onUploadCompleted?.();
         }
         if (initialized && changed) setContentRevision((n) => n + 1);
         initialized = true;
         setTransferTasks([...tasks.values()]);
       },
     });
-  }, [activeSessionIdRef, queue, sessionId, setContentRevision]);
+  }, [activeSessionIdRef, queue, sessionId, setContentRevision, onUploadCompleted]);
 
   const queueSummary = useMemo<QueueSummary | null>(() => {
     if (!sessionId) return null;

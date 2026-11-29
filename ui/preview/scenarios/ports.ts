@@ -15,7 +15,7 @@ import { createSyntheticSearch, type PreviewSearchPhase } from "./search";
 import type { SearchPort } from "../../src/features/search";
 import { createSyntheticSettingsPort, type PreviewSettingsMode } from "./settings";
 import type { SettingsPort } from "../../src/features/settings";
-import { createSyntheticAccountPort, type PreviewAccountMode } from "./account";
+import { createSyntheticAccountPort, type PreviewAccountMode, type PreviewAccountQuotaHandle } from "./account";
 import type { AccountPort } from "../../src/features/account";
 import {
   createDriveFaultState,
@@ -119,6 +119,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   searchCalls?: { query: number; status: number; rebuild: number; cancel: number };
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  accountQuotaTest?: PreviewAccountQuotaHandle;
   tarNameManagedByServer: boolean;
   driveChangeTest?: { emitForRoot: () => void };
 } {
@@ -344,10 +345,14 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
+  const account = m7bPreview
+    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
+    : undefined;
   const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change", {
       delayMs: options.writeDelayMs,
       fail: options.writeFailure,
+      shiftQuota: account?.quota.shiftUsedBytes,
     })
     : undefined;
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
@@ -359,14 +364,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const settingsPort = m7bPreview
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
-  const accountPort = m7bPreview
-    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
-    : undefined;
+  const accountPort = account?.port;
   return {
     sessionPort, drivePort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(settingsPort ? { settingsPort } : {}),
-    ...(accountPort ? { accountPort } : {}),
+    ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
     tarNameManagedByServer: false,
     ...(options.scenario === "drive-events" ? { driveChangeTest: { emitForRoot: () => {
       const account = accountFor(activeDriveSession);

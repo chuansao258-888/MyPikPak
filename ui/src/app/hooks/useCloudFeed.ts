@@ -14,6 +14,8 @@ interface UseCloudFeedOptions {
   publishFeedback: (message: string, icon?: IconName, action?: { label: string; onClick: () => void }, onDone?: () => void) => void;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   setContentRevision: Dispatch<SetStateAction<number>>;
+  /** ACC-Q01: called once per cloud-download task that turns completed. */
+  onCloudCompleted?: () => void;
 }
 
 export function useCloudFeed({
@@ -23,6 +25,7 @@ export function useCloudFeed({
   publishFeedback,
   setActivePage,
   setContentRevision,
+  onCloudCompleted,
 }: UseCloudFeedOptions) {
   const [cloudCreateOpen, setCloudCreateOpen] = useState(false);
   const [cloudCreateOrigin, setCloudCreateOrigin] = useState<HTMLElement | null>(null);
@@ -35,6 +38,20 @@ export function useCloudFeed({
   const [dismissedTarIds, setDismissedTarIds] = useState<Set<string>>(() => new Set());
   const [tarOverrides, setTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
   const completedTarIds = useRef<Set<string>>(new Set());
+
+  // ACC-Q01: the snapshot only counts completed tasks, so a rising completedCount
+  // is the completion edge. The first observation only baselines the count.
+  const cloudCompletedCountRef = useRef<number | null>(null);
+  const cloudCompletedCount = cloudSnapshot.snapshot?.completedCount ?? null;
+  useEffect(() => {
+    cloudCompletedCountRef.current = null;
+  }, [sessionId]);
+  useEffect(() => {
+    if (cloudCompletedCount === null) return;
+    const previous = cloudCompletedCountRef.current;
+    cloudCompletedCountRef.current = cloudCompletedCount;
+    if (previous !== null && cloudCompletedCount > previous) onCloudCompleted?.();
+  }, [cloudCompletedCount, onCloudCompleted]);
 
   useEffect(() => {
     setCloudCreateOpen(false);
