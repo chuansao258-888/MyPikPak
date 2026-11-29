@@ -4,13 +4,22 @@ import type { PlayerPhase } from "../state/types";
 
 interface PlayerLoadingCoverProps {
   phase: PlayerPhase;
+  onCoverHidden?: () => void;
 }
 
-export function PlayerLoadingCover({ phase }: PlayerLoadingCoverProps) {
+export function PlayerLoadingCover({ phase, onCoverHidden }: PlayerLoadingCoverProps) {
   const [visible, setVisible] = useState(phase === "loading" || phase === "buffering");
   const leaveTimerRef = useRef<number | null>(null);
+  const loadingRef = useRef(phase === "loading");
+  const coverHiddenRef = useRef(onCoverHidden);
+  coverHiddenRef.current = onCoverHidden;
 
   useEffect(() => {
+    const wasLoading = loadingRef.current;
+    loadingRef.current = phase === "loading";
+    if (wasLoading && phase !== "loading") {
+      coverHiddenRef.current?.();
+    }
     if (phase === "loading" || phase === "buffering") {
       if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
       setVisible(true);

@@ -210,7 +210,10 @@ export function PlayerPage({
     >
       <div className="mp-viewer-stage mp-player-stage">
         <div className="mp-player-surface" data-testid="player-native-surface" />
-        <PlayerLoadingCover phase={playerState.phase} />
+        <PlayerLoadingCover
+          phase={playerState.phase}
+          onCoverHidden={() => playerPort?.notifyCoverHidden?.()}
+        />
 
         <button
           type="button"

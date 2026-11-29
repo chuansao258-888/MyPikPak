@@ -163,6 +163,7 @@ pub(crate) fn apply_start_properties(
     if let Some(SubtitleStart::Embedded(ref sid)) = start.subtitle {
         let _ = player.set_property_string("sid", sid);
     }
+    crate::platform::diag::playback_timeline_mark("loadfile_sent");
     player
         .command(&["loadfile", resolved_url.expose()])
         .map_err(map_cmd_err)?;

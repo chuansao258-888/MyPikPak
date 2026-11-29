@@ -8,6 +8,7 @@ import {
   type OpenedPlaybackDto_Serialize,
   type PlaybackEventDto_Deserialize,
 } from "./generated/bindings";
+import { sendPlaybackTimelineMark } from "./playbackTimeline";
 import {
   UI_TO_IPC_RATE,
   mapPlaybackRate,
@@ -158,6 +159,9 @@ export function createPlayerPort({
   return {
     getInitialState(key) {
       return stateCache.get(key);
+    },
+    notifyCoverHidden() {
+      sendPlaybackTimelineMark("cover_hidden");
     },
     async seek({ key, positionMs, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
