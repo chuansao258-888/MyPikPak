@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PinnedHeader } from "./PinnedHeaderSlot";
 
 export interface PageHeaderProps {
   title: string;
@@ -7,22 +8,22 @@ export interface PageHeaderProps {
   controls?: ReactNode;
   rightSlot?: ReactNode;
   className?: string;
-  /** UI-R62 A: pins the title row under the floating toolbar for the whole page. */
+  /** UI-R62 A8: the row renders in the shell's fixed slot above the scroller instead of in the page flow. */
   pinned?: boolean;
   children?: ReactNode;
 }
 
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
 export function PageHeader({ title, leading, meta, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
-  const titleRow = (
-    <div className={pinned ? "mp-content-title-row mp-content-title-row--pinned" : "mp-content-title-row"}>
+  const titleGroup = (
+    <>
       <div className="mp-content-title-group">
         {leading}
         <h1 className="mp-page-title" tabIndex={-1} title={title}>{title}</h1>
         {controls}
       </div>
       {rightSlot}
-    </div>
+    </>
   );
   const rest = (
     <>
@@ -30,21 +31,19 @@ export function PageHeader({ title, leading, meta, controls, rightSlot, classNam
       {children}
     </>
   );
-  // A sticky box only travels inside its containing block: keeping the row inside the
-  // header (which is only as tall as the crumbs) would unpin it after a few pixels, so
-  // the pinned row becomes a sibling of the header box. content.css reclaims the row's
-  // flow space, so nothing moves at scrollTop 0.
   if (pinned) {
+    // The row belongs to the shell slot, not to the scroller, so the list can be clipped at its
+    // lower edge (UI-R62 A8); the page keeps owning the row's state and controls.
     return (
       <>
-        {titleRow}
-        <header className={`mp-content-header mp-content-header--pinned ${className}`.trim()}>{rest}</header>
+        <PinnedHeader>{titleGroup}</PinnedHeader>
+        <header className={`mp-content-header ${className}`.trim()}>{rest}</header>
       </>
     );
   }
   return (
     <header className={`mp-content-header ${className}`.trim()}>
-      {titleRow}
+      <div className="mp-content-title-row">{titleGroup}</div>
       {rest}
     </header>
   );

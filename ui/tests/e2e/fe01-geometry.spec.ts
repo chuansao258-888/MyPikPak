@@ -63,7 +63,7 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   ];
   if (compact) {
     boxes.push(
-      measure(page.locator(".mp-page-slot"), "内容槽", [76, 84, 888, 616]),
+      measure(page.locator(".mp-page-slot"), "内容槽", [76, 128, 888, 572]),
       measure(page.locator(".mp-toolbar-more"), "更多操作", [776, 12, 40, 40]),
       measure(page.locator(".mp-view-toggle"), "视图切换", [156, 86, 76, 32]),
     );
@@ -72,7 +72,7 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
     boxes.push(
       measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [16, 16, 44, 44]),
       measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [16, 84, 216, 44]),
-      measure(page.locator(".mp-content-header"), "标题区", [278, 77, 1116, 64]),
+      measure(page.locator(".mp-content-header"), "标题区", [278, 121, 1116, 20]),
       measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]),
       measure(page.locator(".mp-sort-trigger"), "排序", [358 + titleRowOffset, 77, 174, 36]),
       measure(page.locator(".mp-view-toggle"), "视图切换", [544 + titleRowOffset, 79, 76, 32]),

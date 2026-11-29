@@ -7,10 +7,10 @@ const viewports = [
   { width: 980, height: 700 },
 ];
 
-async function open(page: Page, viewport: { width: number; height: number }, scenario: string, delayMs: number) {
+async function open(page: Page, viewport: { width: number; height: number }, scenario: string, delayMs: number, extra = "") {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=${delayMs}`);
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=${delayMs}${extra}`);
 }
 
 async function settle(page: Page) {
@@ -104,6 +104,33 @@ for (const viewport of viewports) {
     await expect(page.getByRole("heading", { name: "此文件夹为空" })).toBeVisible();
     await settle(page);
     await expectCenteredInRemainingArea(page, `空文件夹 ${tag}`);
+  });
+
+  test(`the search loading state centres in the visible area at ${tag}`, async ({ page }) => {
+    // R63-3: the preview search query is held by the searchDelayMs knob, so the loading state
+    // (R63-2 copy) is still on screen when the geometry is sampled.
+    await open(page, viewport, "m7a", 0, "&searchDelayMs=12000");
+    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+    await field.fill("海边");
+    await field.press("Enter");
+    await expect(page.getByRole("heading", { name: "正在搜索" })).toBeVisible();
+    await expect(page.locator(".mp-search-results .mp-page-meta")).not.toContainText("个结果");
+    await settle(page);
+    await expectCenteredInRemainingArea(page, `搜索加载中 ${tag}`);
+  });
+
+  test(`a search with no hits centres in the visible area at ${tag}`, async ({ page }) => {
+    await open(page, viewport, "m7a", 0);
+    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+    await field.fill("zzz-不存在");
+    await field.press("Enter");
+    await expect(page.getByRole("heading", { name: "没有匹配结果" })).toBeVisible();
+    await settle(page);
+    await expectCenteredInRemainingArea(page, `搜索无结果 ${tag}`);
   });
 
   test(`the trash empty state centres in the visible area at ${tag}`, async ({ page }) => {

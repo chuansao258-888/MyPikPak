@@ -169,6 +169,17 @@
    data (the local answer usually paints first); the 120 ms reveal keeps the
    late notice from snapping in while the grown flex chain stays intact for
    UI-R56-12 empty-state centering. */
+/* R63-1: the UI-R62 B list wrapper sits between .mp-page-canvas and the page-level state, so it has
+   to carry the UI-R56-12 column growth. It joins the grown chain only while a state is inside it —
+   a grown box around the virtual list makes the scroller oscillate under pointer hit checks while a
+   list is at its end (see content.css). */
+.mp-file-region:has(.mp-empty-region) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .mp-files-loading-placeholder {
   flex: 1 1 auto;
   min-height: 0;

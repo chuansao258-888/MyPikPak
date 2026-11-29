@@ -137,6 +137,21 @@ describe("search results page (M7-AC-06)", () => {
     expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
   });
 
+  it("R63-2: a running search reads 正在搜索 and its header meta shows no result count", async () => {
+    let release: (result: unknown) => void = () => {};
+    const searchPort = port({
+      query: vi.fn(() => new Promise((resolve) => { release = resolve; })) as unknown as SearchPort["query"],
+    });
+    renderPage(searchPort);
+    await screen.findByText("正在搜索");
+    expect(screen.getByText("正在查找匹配的文件和文件夹，请稍候。")).toBeInTheDocument();
+    expect(screen.queryByText("正在读取目录")).toBeNull();
+    expect(document.querySelector(".mp-page-meta")?.textContent).not.toContain("个结果");
+    release({ items: [hit("v1", "海边日记.mp4")], nextCursor: null, coverage: { source: "local", completeness: "complete", reason: null } });
+    await screen.findByText("海边日记.mp4");
+    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+  });
+
   it("shows the empty state with 建立索引 only when nothing is queryable and idle", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({

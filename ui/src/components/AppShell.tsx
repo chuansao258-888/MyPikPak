@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
+import { PinnedHeaderSlotProvider, usePinnedHeaderController } from "./PinnedHeaderSlot";
 import { runInterruptibleAnimation } from "./motion";
 
 function isHiddenInTree(element: HTMLElement): boolean {
@@ -63,6 +64,7 @@ export function AppShell({
   const slotRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
   const prevKeyRef = useRef<string>(transitionKey);
+  const pinnedHeader = usePinnedHeaderController();
 
   useEffect(() => {
     if (prevKeyRef.current === transitionKey) {
@@ -76,8 +78,12 @@ export function AppShell({
       || (slotRef.current?.contains(active) === true && isHiddenInTree(active));
     if (lost) {
       const page = slotRef.current;
-      const target = Array.from(page?.querySelectorAll<HTMLElement>("h1, [data-page-heading], [data-page-region]") ?? [])
-        .find((candidate) => !isHiddenInTree(candidate)) ?? page;
+      // A pinned title row lives in the shell slot, outside the page slot (UI-R62 A8).
+      const candidates = [
+        ...(page?.querySelectorAll<HTMLElement>("h1, [data-page-heading], [data-page-region]") ?? []),
+        ...(pinnedHeader.value.host?.querySelectorAll<HTMLElement>("h1, [data-page-heading]") ?? []),
+      ];
+      const target = candidates.find((candidate) => !isHiddenInTree(candidate)) ?? page;
       if (target) {
         if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
         target.focus({ preventScroll: true });
@@ -129,23 +135,26 @@ export function AppShell({
             trailing={toolbarTrailing}
           />
 
-          <div className="mp-scroll-wrap">
-            <div
-              className={`mp-scroll-edge${scrolled ? " mp-scroll-edge--visible" : ""}`}
-              data-testid="scroll-edge"
-              aria-hidden="true"
-            />
-            <div
-              ref={scrollRef}
-              className="mp-content-scroll"
-              data-testid="content-scroll"
-              onScroll={handleScroll}
-            >
-              <main ref={slotRef} className="mp-page-slot" tabIndex={-1}>
-                {children}
-              </main>
+          <PinnedHeaderSlotProvider value={pinnedHeader.value}>
+            <div className={`mp-scroll-wrap${pinnedHeader.pinned ? " mp-scroll-wrap--pinned" : ""}`}>
+              <div
+                className={`mp-scroll-edge${scrolled ? " mp-scroll-edge--visible" : ""}`}
+                data-testid="scroll-edge"
+                aria-hidden="true"
+              />
+              <div className="mp-pinned-header-slot" data-testid="pinned-header-slot" ref={pinnedHeader.setHost} />
+              <div
+                ref={scrollRef}
+                className="mp-content-scroll"
+                data-testid="content-scroll"
+                onScroll={handleScroll}
+              >
+                <main ref={slotRef} className="mp-page-slot" tabIndex={-1}>
+                  {children}
+                </main>
+              </div>
             </div>
-          </div>
+          </PinnedHeaderSlotProvider>
         </div>
       </div>
     </div>

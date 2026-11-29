@@ -34,6 +34,8 @@ export const search = {
   sharePasscodeInvalid: "提取码不正确，请重新输入。",
   resultsCrumb: "搜索结果",
   resultsTitle: (keyword: string) => `“${keyword}” 的搜索结果`,
+  loadingTitle: "正在搜索",
+  loadingDesc: "正在查找匹配的文件和文件夹，请稍候。",
   resultsErrorTitle: "搜索失败",
   resultsErrorDesc: "搜索请求未完成，请重试。",
   resultsEmptyTitle: "没有匹配结果",

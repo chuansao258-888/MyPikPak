@@ -366,7 +366,7 @@ export function SearchResultsPage({
         selectedCount={state.selectedIds.length}
         allSelected={areAllSelected(state.items, state.selectedIds)}
         totalLoadedCount={items.length}
-        meta={`本地索引 · ${items.length} 个结果`}
+        meta={state.loadStatus === "loading" ? zhCN.search.coverageLocal : `本地索引 · ${items.length} 个结果`}
         labels={{
           title: zhCN.search.resultsTitle(state.keyword),
           breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
@@ -425,7 +425,7 @@ export function SearchResultsPage({
           action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.buildIndex}</span></Button>}
         />
       ) : state.loadStatus === "loading" ? (
-        <EmptyState icon="clock" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />
+        <EmptyState icon="clock" title={zhCN.search.loadingTitle} description={zhCN.search.loadingDesc} />
       ) : state.loadStatus === "error" ? (
         <EmptyState
           icon="alert"

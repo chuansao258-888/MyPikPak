@@ -75,22 +75,52 @@ test("cloud textarea has no resize grip, uses a thin scrollbar, and grows only t
   expect(capped.scrolls).toBe(true);
 });
 
+// UI-R62 B (amended): folder navigation slides the incoming LIST REGION 16px, and reduced motion
+// keeps it to opacity only. Sampled from before the click so the 220ms animation cannot be missed.
+async function watchListRegionTransforms(page: Page, trigger: () => Promise<void>) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __r56a: string[][]; __until: number };
+    w.__r56a = [];
+    w.__until = performance.now() + 900;
+    const tick = () => {
+      const region = document.querySelector<HTMLElement>(".mp-file-region");
+      if (region) {
+        const computed = getComputedStyle(region).transform;
+        for (const animation of region.getAnimations()) {
+          const frames = (animation.effect as KeyframeEffect | null)?.getKeyframes?.() ?? [];
+          w.__r56a.push([...frames.map((frame) => String((frame as Keyframe).transform ?? "")), computed]);
+        }
+      }
+      if (performance.now() < w.__until) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await trigger();
+  await page.waitForTimeout(950);
+  return page.evaluate(() => (window as unknown as { __r56a: string[][] }).__r56a);
+}
+
+const slides16 = (values: string[]) => values.some((value) => value.includes("16px")
+  || /^matrix\(1, 0, 0, 1, 1[0-6](\.\d+)?, 0\)$/.test(value));
+const noTransform = (values: string[]) => values.every((value) => value === "" || value === "none"
+  || value === "matrix(1, 0, 0, 1, 0, 0)");
+
 for (const reducedMotion of [false, true]) {
   test(`folder navigation uses the directional transition${reducedMotion ? " with opacity only under reduced motion" : ""}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
     await signIn(page, "pagination", 980, 700);
-    await page.getByRole("option", { name: /旅行照片/ }).dblclick();
-    await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) =>
-      (animation.effect as KeyframeEffect | null)?.target instanceof HTMLElement
-      && ((animation.effect as KeyframeEffect).target as HTMLElement).classList.contains("mp-page-slot"),
-    ))).toBe(true);
-    const frames = await page.locator("main.mp-page-slot").evaluate((slot) => {
-      const animation = document.getAnimations().find((candidate) => (candidate.effect as KeyframeEffect | null)?.target === slot);
-      return (animation?.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+    const samples = await watchListRegionTransforms(page, async () => {
+      await page.getByRole("option", { name: /旅行照片/ }).dblclick();
     });
+    const frames = samples.flat();
     expect(frames.length).toBeGreaterThan(0);
-    if (reducedMotion) expect(frames.every((frame) => frame.transform === undefined || frame.transform === "none")).toBe(true);
-    else expect(frames.some((frame) => String(frame.transform).includes("8px"))).toBe(true);
+    if (reducedMotion) {
+      // R62-B reduced motion: the list region fades, it never translates.
+      expect(frames.every((value) => noTransform([value]))).toBe(true);
+      expect(await page.getByRole("heading", { name: "旅行照片", exact: true }).isVisible()).toBe(true);
+    } else {
+      expect(slides16(frames)).toBe(true);
+    }
   });
 }
 

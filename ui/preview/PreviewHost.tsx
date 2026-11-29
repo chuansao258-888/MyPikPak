@@ -99,6 +99,8 @@ function parseInitialParams() {
   const persistDisplayModes = params.get("persistDisplayModes") === "1";
   const writeDelayRaw = Number(params.get("writeDelayMs") ?? "0");
   const writeDelayMs = Number.isFinite(writeDelayRaw) && writeDelayRaw > 0 ? writeDelayRaw : undefined;
+  const searchDelayRaw = Number(params.get("searchDelayMs") ?? "0");
+  const searchDelayMs = Number.isFinite(searchDelayRaw) && searchDelayRaw > 0 ? searchDelayRaw : undefined;
   const writeFailureRaw = params.get("writeFailure");
   const writeFailure: "trash" | "rename" | "star" | undefined = writeFailureRaw === "trash" || writeFailureRaw === "rename" || writeFailureRaw === "star"
     ? writeFailureRaw
@@ -123,6 +125,7 @@ function parseInitialParams() {
     facetPaging,
     persistDisplayModes,
     writeDelayMs,
+    searchDelayMs,
     writeFailure,
   };
 }
@@ -222,9 +225,10 @@ export function PreviewHost() {
       facetPaging: initial.facetPaging,
       persistDisplayModes: initial.persistDisplayModes,
       writeDelayMs: initial.writeDelayMs,
+      searchDelayMs: initial.searchDelayMs,
       writeFailure: initial.writeFailure,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes, initial.writeDelayMs, initial.writeFailure],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;
