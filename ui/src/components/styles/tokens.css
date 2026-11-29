@@ -100,6 +100,8 @@
   --sidebar-width: 248px;
   --content-gap: 30px;
   --topbar-height: 64px;
+  /* UI-R62 A: the pinned Files/search title row keeps its normal 36px box. */
+  --pinned-title-row-height: 36px;
   --grid-gap: 20px;
   /* UI-R56-12: a centred page state is raised by 4% of its own height. */
   --empty-optical-offset: -4%;

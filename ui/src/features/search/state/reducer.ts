@@ -140,6 +140,7 @@ export function createSearchState(sessionId: string): SearchPageState {
     items: [],
     pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../domain/pendingOverlay").PendingOverlay<SearchHit>,
     selectedIds: [],
+    selectionAnchorId: null,
     seenCursors: [],
     nextCursor: null,
     loadStatus: "idle",
@@ -171,6 +172,7 @@ export function beginSearch(
     request,
         items: [],
     selectedIds: [],
+    selectionAnchorId: null,
     seenCursors: [],
     nextCursor: null,
     loadStatus: "loading",
@@ -256,6 +258,7 @@ export function settleSearch(
           request: null,
           items: [],
           selectedIds: [],
+          selectionAnchorId: null,
           nextCursor: null,
           loadStatus: "error",
           paginationStatus: "idle",
@@ -287,6 +290,7 @@ export function settleSearch(
         request: null, ...projected,
         items,
         selectedIds: [],
+        selectionAnchorId: null,
         seenCursors: [],
         nextCursor: parsed.nextCursor,
         coverage: parsed.coverage,
@@ -334,12 +338,16 @@ export function settleSearch(
   };
 }
 
-export function selectSearchHit(state: SearchPageState, hitId: string, additive: boolean): SearchPageState {
-  if (!state.items.some((hit) => hit.id === hitId)) return state;
-  if (!additive) return { ...state, selectedIds: [hitId] };
-  return state.selectedIds.includes(hitId)
-    ? { ...state, selectedIds: state.selectedIds.filter((id) => id !== hitId) }
-    : { ...state, selectedIds: [...state.selectedIds, hitId] };
+export function selectSearchHit(state: SearchPageState, hitId: string, modifiers: { additive: boolean; range: boolean }): SearchPageState {
+  const target = state.items.findIndex((hit) => hit.id === hitId);
+  if (target < 0) return state;
+  const anchor = state.selectionAnchorId === null ? -1 : state.items.findIndex((hit) => hit.id === state.selectionAnchorId);
+  if (modifiers.range && anchor >= 0) {
+    const ids = state.items.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((hit) => hit.id);
+    return { ...state, selectedIds: modifiers.additive ? [...new Set([...state.selectedIds, ...ids])] : ids };
+  }
+  if (!modifiers.additive) return { ...state, selectedIds: [hitId], selectionAnchorId: hitId };
+  return { ...state, selectedIds: state.selectedIds.includes(hitId) ? state.selectedIds.filter((id) => id !== hitId) : [...state.selectedIds, hitId], selectionAnchorId: hitId };
 }
 
 /** Split a name at the hit ranges for <mark> rendering. Backend offsets are

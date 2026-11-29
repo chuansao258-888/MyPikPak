@@ -18,9 +18,9 @@ export interface CreateCollectionEventsOptions {
   entryLookupRef: MutableRefObject<EntryLookup>;
   focusedIdRef: MutableRefObject<string | null>;
   focusEntryByIndex: (targetIndex: number) => void;
-  handleArrowNav: (currentId: string, direction: "next" | "prev") => void;
+  handleArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
   stableOnOpen: (entry: CollectionEntry) => void;
-  stableOnSelect: (entryId: string, additive: boolean) => void;
+  stableOnSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
   onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void;
@@ -76,16 +76,16 @@ export function createCollectionEvents({
         if (!found) return;
         if (event.key === "ArrowDown" || (viewMode === "grid" && event.key === "ArrowRight")) {
           event.preventDefault();
-          handleArrowNav(focusedId, "next");
+          handleArrowNav(focusedId, "next", event.shiftKey);
         } else if (event.key === "ArrowUp" || (viewMode === "grid" && event.key === "ArrowLeft")) {
           event.preventDefault();
-          handleArrowNav(focusedId, "prev");
+          handleArrowNav(focusedId, "prev", event.shiftKey);
         } else if (event.key === "Enter") {
           event.preventDefault();
           stableOnOpen(found.entry);
         } else if (event.key === " ") {
           event.preventDefault();
-          stableOnSelect(focusedId, true);
+          stableOnSelect(focusedId, { additive: true, range: false });
         }
       }
     },

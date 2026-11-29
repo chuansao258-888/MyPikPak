@@ -57,7 +57,6 @@ export interface WorkspacePagesProps {
   /** R59-E N2: set while the folder view shows a folder opened from the cached search results. */
   backToSearch?: () => void;
   onActivePageChange: (page: AppRoute) => void;
-  onDirectoryKeyChange: (key: string, direction: "forward" | "back") => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision: () => void;
   onPublishFeedback: (
@@ -114,7 +113,6 @@ export function WorkspacePages({
   displayModes,
   backToSearch,
   onActivePageChange,
-  onDirectoryKeyChange,
   onSessionChanged,
   onContentRevision,
   onPublishFeedback,
@@ -195,7 +193,6 @@ export function WorkspacePages({
             rootResetSignal={filesNav.rootResetSignal}
             onUpload={canUpload && !isRestoring ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
             onSessionChanged={onSessionChanged}
-            onDirectoryKeyChange={onDirectoryKeyChange}
             onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
             onShare={sharePort?.create && !isRestoring ? onShare : undefined}
             toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}

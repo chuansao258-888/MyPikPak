@@ -353,6 +353,7 @@ export function SearchResultsPage({
   return (
     <div className="mp-search-results mp-page">
       <ContentHeader
+        pinned
         breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
         sortControl={onChangeSort ? (
           <DriveSort
@@ -453,9 +454,9 @@ export function SearchResultsPage({
               folderKindLabel: zhCN.folderKindLabel,
               starredLabel: zhCN.files.starredLabel,
             }}
-            onSelect={(entryId, additive) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
+            onSelect={(entryId, modifiers) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
               ? prev
-              : selectSearchHit(prev, entryId, additive))}
+              : selectSearchHit(prev, entryId, modifiers))}
             onOpen={handleOpen}
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}

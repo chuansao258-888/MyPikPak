@@ -33,7 +33,7 @@ export interface FileListProps {
   selectedIds: readonly string[];
   viewMode: CollectionViewMode;
   labels: FileListLabels;
-  onSelect: (entryId: string, additive: boolean) => void;
+  onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onOpen: (entry: CollectionEntry) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
@@ -241,8 +241,8 @@ export function FileList({
     [getListElement, getScrollContainer, setWindowState, viewMode],
   );
 
-  const stableOnSelect = useCallback((entryId: string, additive: boolean) => {
-    onSelectRef.current(entryId, additive);
+  const stableOnSelect = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
+    onSelectRef.current(entryId, modifiers);
   }, []);
 
   const stableOnOpen = useCallback((entry: CollectionEntry) => {
@@ -250,7 +250,7 @@ export function FileList({
   }, []);
 
   const handleArrowNav = useCallback(
-    (currentId: string, direction: "next" | "prev") => {
+    (currentId: string, direction: "next" | "prev", extendRange = false) => {
       const found = entryLookupRef.current.get(currentId);
       const currentItems = itemsRef.current;
       if (!found || currentItems.length === 0) {
@@ -260,9 +260,13 @@ export function FileList({
         direction === "next"
           ? Math.min(currentItems.length - 1, found.index + 1)
           : Math.max(0, found.index - 1);
+      const targetItem = currentItems[targetIndex];
       focusEntryByIndex(targetIndex);
+      if (extendRange && targetItem) {
+        stableOnSelect(targetItem.id, { additive: false, range: true });
+      }
     },
-    [focusEntryByIndex],
+    [focusEntryByIndex, stableOnSelect],
   );
 
   const getItemRef = useCallback((id: string) => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -79,7 +79,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
     await user.dblClick(await screen.findByRole("option", { name: /目录B/ }));
     const path = within(screen.getByRole("navigation", { name: "目录路径" }));
-    expect(screen.getByRole("heading", { name: "目录B" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "目录B" })).toBeInTheDocument();
     expect(path.getByRole("button", { name: "全部文件" })).toBeEnabled();
     expect(path.getByRole("button", { name: "目录A" })).toBeEnabled();
     expect(path.getByText("目录B")).toHaveAttribute("aria-current", "location");
@@ -591,7 +591,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     expect(screen.queryByText("未知属性.bin")).not.toBeInTheDocument();
     expect(listDirectory.mock.calls[2]?.[0]).toMatchObject({ filterCategory: "folder", sortField: "name", sortDirection: "asc" });
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
-    expect(listDirectory.mock.calls[3]?.[0]).toMatchObject({ parentId: "dir-a", filterCategory: "all", sortField: "name" });
+    await waitFor(() => expect(listDirectory.mock.calls[3]?.[0]).toMatchObject({ parentId: "dir-a", filterCategory: "all", sortField: "name" }));
     const count = listDirectory.mock.calls.length;
     await user.click(screen.getByRole("button", { name: /^全部$/ }));
     expect(listDirectory).toHaveBeenCalledTimes(count);

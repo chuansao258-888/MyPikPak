@@ -99,6 +99,7 @@ export interface SearchPageState {
   /** B13 operations share the Files overlay so re-queries cannot resurrect a pending hit. */
   pendingOverlay: PendingOverlay<SearchHit>;
   selectedIds: string[];
+  selectionAnchorId: string | null;
   seenCursors: string[];
   nextCursor: string | null;
   loadStatus: "idle" | "loading" | "ready" | "empty" | "error";

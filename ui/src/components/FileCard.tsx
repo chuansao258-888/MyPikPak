@@ -36,9 +36,9 @@ export interface FileCardProps {
   previewUrls?: readonly string[];
   ariaPosInSet?: number;
   ariaSetSize?: number;
-  onSelect: (entryId: string, additive: boolean) => void;
+  onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onOpen: (entry: CollectionEntry) => void;
-  onArrowNav: (currentId: string, direction: "next" | "prev") => void;
+  onArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
   itemRef?: (el: HTMLElement | null) => void;
 }
 
@@ -70,22 +70,22 @@ export const FileCard = memo(function FileCard({
       : [];
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onSelect(entry.id, event.ctrlKey || event.metaKey);
+    onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === " ") {
       event.preventDefault();
-      onSelect(entry.id, true);
+      onSelect(entry.id, { additive: true, range: false });
     } else if (event.key === "Enter") {
       event.preventDefault();
       onOpen(entry);
     } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
-      onArrowNav(entry.id, "next");
+      onArrowNav(entry.id, "next", event.shiftKey);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
-      onArrowNav(entry.id, "prev");
+      onArrowNav(entry.id, "prev", event.shiftKey);
     }
   };
 
@@ -100,6 +100,7 @@ export const FileCard = memo(function FileCard({
       data-entry-id={entry.id}
       className="mp-file-card"
       onClick={handleClick}
+      onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}
       onKeyDown={handleKeyDown}
     >

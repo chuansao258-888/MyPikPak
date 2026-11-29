@@ -143,6 +143,7 @@ export function createInitialTrashState(sessionId: string): TrashState {
     viewMode: "list",
     items: [],
     selectedIds: [],
+    selectionAnchorId: null,
     requestEpoch: 1,
     inFlight: scope,
     seenCursors: [],
@@ -177,6 +178,7 @@ export function beginTrashRetryInitial(state: TrashState): TrashState {
     ...state,
     items: [],
     selectedIds: [],
+    selectionAnchorId: null,
     requestEpoch: nextEpoch,
     inFlight: scope,
     seenCursors: [],
@@ -264,6 +266,7 @@ export function settleTrashRequest(
           inFlight: null,
           items: [],
           selectedIds: [],
+          selectionAnchorId: null,
           nextCursor: null,
           loadStatus: "error",
           paginationStatus: "idle",
@@ -299,6 +302,7 @@ export function settleTrashRequest(
         inFlight: null,
         items: deduped,
         selectedIds: [],
+        selectionAnchorId: null,
         seenCursors: [],
         nextCursor: parsed.nextCursor,
         loadStatus: deduped.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
@@ -365,13 +369,19 @@ export function setTrashViewMode(state: TrashState, viewMode: CollectionViewMode
 export function selectTrashEntry(
   state: TrashState,
   entryId: string,
-  additive: boolean,
+  modifiers: { additive: boolean; range: boolean },
 ): TrashState {
-  if (!state.items.some((item) => item.id === entryId)) {
+  const target = state.items.findIndex((item) => item.id === entryId);
+  if (target < 0) {
     return state;
   }
-  if (!additive) {
-    return { ...state, selectedIds: [entryId] };
+  const anchor = state.selectionAnchorId === null ? -1 : state.items.findIndex((item) => item.id === state.selectionAnchorId);
+  if (modifiers.range && anchor >= 0) {
+    const ids = state.items.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((item) => item.id);
+    return { ...state, selectedIds: modifiers.additive ? [...new Set([...state.selectedIds, ...ids])] : ids };
+  }
+  if (!modifiers.additive) {
+    return { ...state, selectedIds: [entryId], selectionAnchorId: entryId };
   }
   const exists = state.selectedIds.includes(entryId);
   return {
@@ -379,6 +389,7 @@ export function selectTrashEntry(
     selectedIds: exists
       ? state.selectedIds.filter((id) => id !== entryId)
       : [...state.selectedIds, entryId],
+    selectionAnchorId: entryId,
   };
 }
 
@@ -444,6 +455,7 @@ export function applyTrashEmptyResult(state: TrashState, newScopeEpoch: number):
     ...state,
     items: [],
     selectedIds: [],
+    selectionAnchorId: null,
     loadStatus: "empty",
     paginationStatus: "exhausted",
     nextCursor: null,

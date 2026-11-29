@@ -22,8 +22,8 @@ export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
     updateTrash((prev) => beginTrashLoadMore(prev));
   }, [updateTrash]);
 
-  const handleSelectEntry = useCallback((entryId: string, additive: boolean) => {
-    updateTrash((prev) => selectTrashEntry(prev, entryId, additive));
+  const handleSelectEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
+    updateTrash((prev) => selectTrashEntry(prev, entryId, modifiers));
   }, [updateTrash]);
 
   const handleToggleSelectAll = useCallback(() => {

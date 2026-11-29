@@ -197,6 +197,8 @@ export interface RequestScope {
   query: DriveQueryOptions;
   localOnly?: boolean;
   preserveVisible?: boolean;
+  /** BRW-B15: keep the painted snapshot without showing an error notice on failure. */
+  silent?: boolean;
 }
 
 export interface FilesState {
@@ -210,6 +212,7 @@ export interface FilesState {
   items: DriveEntry[];
   pendingOverlay: import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>;
   selectedIds: string[];
+  selectionAnchorId: string | null;
   requestEpoch: number;
   inFlight: RequestScope | null;
   seenCursors: string[];

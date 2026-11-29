@@ -32,12 +32,11 @@ export {
   parseDrivePortError,
   patchFilesEntry,
   removeFilesEntries,
-  selectFilesEntry,
   setFilesViewMode,
   settleFilesRequest,
-  toggleSelectAllLoaded,
   type FilesOutcome,
 } from "./state/reducer";
+export { selectFilesEntry, toggleSelectAllLoaded } from "./state/selection";
 export type {
   BatchItemResult,
   DriveFacet,
