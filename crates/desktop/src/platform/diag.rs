@@ -96,6 +96,10 @@ mod playback_timeline {
         open: u64,
         origin: Option<Instant>,
         pending_click: Option<Instant>,
+        /// The UI's `click` event races the open IPC and usually lands after
+        /// `open_ipc_start`. R98-B: such a click is printed for the current
+        /// open instead of being deferred until it is stale.
+        click_printed: bool,
         resolve_done: bool,
         file_loaded: bool,
         first_restart: bool,
@@ -107,6 +111,7 @@ mod playback_timeline {
                 open: 0,
                 origin: None,
                 pending_click: None,
+                click_printed: false,
                 resolve_done: false,
                 file_loaded: false,
                 first_restart: false,
@@ -119,6 +124,7 @@ mod playback_timeline {
             self.resolve_done = false;
             self.file_loaded = false;
             self.first_restart = false;
+            self.click_printed = false;
             let click = self.pending_click.take().filter(|at| {
                 now.checked_duration_since(*at)
                     .is_some_and(|lag| lag < CLICK_FRESH_WINDOW)
@@ -156,11 +162,24 @@ mod playback_timeline {
             self.mark_at(name, now)
         }
 
-        pub fn note_ui_mark_at(&mut self, name: &str, at: Instant) -> Option<String> {
+        /// `at` is the UI-side moment (lead-corrected); `now` is when the mark
+        /// arrived. A click arriving shortly after its open belongs to that
+        /// open (the UI emits it asynchronously next to the open IPC) and is
+        /// printed immediately, even when `at` predates `open_ipc_start`.
+        pub fn note_ui_mark_at(&mut self, name: &str, at: Instant, now: Instant) -> Option<String> {
             match name {
                 "click" => {
-                    self.pending_click = Some(at);
-                    None
+                    let arrives_fresh = self.origin.is_some_and(|origin| {
+                        now.saturating_duration_since(origin) < CLICK_FRESH_WINDOW
+                    });
+                    if !arrives_fresh || self.click_printed {
+                        self.pending_click = Some(at);
+                        None
+                    } else {
+                        self.click_printed = true;
+                        self.pending_click = None;
+                        self.mark_at("click", at)
+                    }
                 }
                 "cover_hidden" => self.mark_at("cover_hidden", at),
                 _ => None,
@@ -169,11 +188,41 @@ mod playback_timeline {
     }
 
     static TIMELINE: Mutex<OpenTimeline> = Mutex::new(OpenTimeline::empty());
+    /// Ring of the emitted lines so the delivery chain is assertable from
+    /// tests (`playback_timeline_lines`); debug module, never compiled in release.
+    static LINES: Mutex<std::collections::VecDeque<String>> =
+        Mutex::new(std::collections::VecDeque::new());
 
     fn emit(lines: impl IntoIterator<Item = String>) {
         for line in lines {
             eprintln!("{line}");
+            let mut ring = LINES
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if ring.len() >= 256 {
+                ring.pop_front();
+            }
+            ring.push_back(line);
         }
+    }
+
+    #[doc(hidden)]
+    pub fn timeline_lines() -> Vec<String> {
+        LINES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+
+    #[doc(hidden)]
+    pub fn reset_timeline() {
+        *timeline() = OpenTimeline::empty();
+        LINES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
     }
 
     fn timeline() -> std::sync::MutexGuard<'static, OpenTimeline> {
@@ -205,7 +254,7 @@ mod playback_timeline {
                 lead.clamp(0.0, UI_LEAD_CAP.as_millis() as f64) / 1000.0,
             ))
             .unwrap_or(now);
-        emit(timeline().note_ui_mark_at(name, at));
+        emit(timeline().note_ui_mark_at(name, at, now));
     }
 
     #[derive(serde::Deserialize)]
@@ -311,7 +360,11 @@ mod playback_timeline {
             let started = Instant::now();
             let mut state = OpenTimeline::empty();
             assert_eq!(
-                state.note_ui_mark_at("click", started - Duration::from_millis(40)),
+                state.note_ui_mark_at(
+                    "click",
+                    started - Duration::from_millis(40),
+                    started - Duration::from_millis(40)
+                ),
                 None
             );
             assert_eq!(
@@ -328,7 +381,11 @@ mod playback_timeline {
         fn a_stale_pending_click_is_dropped() {
             let started = Instant::now();
             let mut state = OpenTimeline::empty();
-            state.note_ui_mark_at("click", started - CLICK_FRESH_WINDOW);
+            state.note_ui_mark_at(
+                "click",
+                started - CLICK_FRESH_WINDOW,
+                started - CLICK_FRESH_WINDOW,
+            );
             assert_eq!(
                 state.start_open(started),
                 vec![line("open_ipc_start", 0, 1)]
@@ -340,10 +397,89 @@ mod playback_timeline {
             let started = Instant::now();
             let mut state = OpenTimeline::empty();
             state.start_open(started);
-            assert_eq!(state.note_ui_mark_at("entry-42", started), None);
+            assert_eq!(state.note_ui_mark_at("entry-42", started, started), None);
             assert_eq!(
-                state.note_ui_mark_at("cover_hidden", started + Duration::from_millis(1_200)),
+                state.note_ui_mark_at(
+                    "cover_hidden",
+                    started + Duration::from_millis(1_200),
+                    started + Duration::from_millis(1_200)
+                ),
                 Some(line("cover_hidden", 1_200, 1))
+            );
+        }
+
+        // R98-B regression: the UI emits `click` right before the open IPC, but
+        // the dynamic import on the UI side and the two IPC legs race, so in
+        // live use the mark lands AFTER `open_ipc_start` has been printed. The
+        // old code only ever printed a click at the NEXT open (and then dropped
+        // it as stale because users watch the video for more than 2 s), so no
+        // `mark=click` line was ever emitted in the live measurement.
+        #[test]
+        fn a_click_arriving_after_its_open_is_printed_for_that_open() {
+            let started = Instant::now();
+            let mut state = OpenTimeline::empty();
+            state.start_open(started);
+            assert_eq!(
+                state.note_ui_mark_at(
+                    "click",
+                    started + Duration::from_millis(12),
+                    started + Duration::from_millis(12)
+                ),
+                Some(line("click", 12, 1))
+            );
+            // A second click for the same open is the NEXT open's click.
+            assert_eq!(
+                state.note_ui_mark_at(
+                    "click",
+                    started + Duration::from_millis(20),
+                    started + Duration::from_millis(20)
+                ),
+                None
+            );
+            let next = started + Duration::from_millis(1_900);
+            assert_eq!(
+                state.start_open(next),
+                vec![line("click", -1_880, 2), line("open_ipc_start", 0, 2)]
+            );
+            assert_eq!(
+                state.note_ui_mark_at(
+                    "click",
+                    next + Duration::from_millis(9),
+                    next + Duration::from_millis(9)
+                ),
+                Some(line("click", 9, 2))
+            );
+        }
+
+        #[test]
+        fn a_click_more_than_two_seconds_into_the_open_belongs_to_the_next_one() {
+            let started = Instant::now();
+            let mut state = OpenTimeline::empty();
+            state.start_open(started);
+            let late = started + Duration::from_secs(5);
+            assert_eq!(state.note_ui_mark_at("click", late, late), None);
+            let next = late + Duration::from_millis(250);
+            assert_eq!(
+                state.start_open(next),
+                vec![line("click", -250, 2), line("open_ipc_start", 0, 2)]
+            );
+        }
+
+        // The exact live race: the open IPC lands first, the click is processed
+        // microseconds later with a small send lead, so its corrected `at` is
+        // still BEFORE `open_ipc_start`. It must print for THIS open.
+        #[test]
+        fn a_click_processed_just_after_the_open_prints_even_when_at_precedes_origin() {
+            let started = Instant::now();
+            let mut state = OpenTimeline::empty();
+            state.start_open(started);
+            assert_eq!(
+                state.note_ui_mark_at(
+                    "click",
+                    started - Duration::from_millis(1),
+                    started + Duration::from_millis(1)
+                ),
+                Some(line("click", -1, 1))
             );
         }
     }
@@ -353,6 +489,7 @@ mod playback_timeline {
 pub use playback_timeline::{
     attach as playback_timeline_attach, mark as playback_timeline_mark,
     mark_once as playback_timeline_mark_once, open_start as playback_timeline_open_start,
+    reset_timeline as playback_timeline_reset, timeline_lines as playback_timeline_lines,
 };
 
 #[cfg(not(debug_assertions))]

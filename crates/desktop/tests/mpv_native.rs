@@ -33,6 +33,9 @@ mod window_and_wiring;
 #[path = "mpv_native/swap_and_pump.rs"]
 mod swap_and_pump;
 
+#[path = "mpv_native/reveal.rs"]
+mod reveal;
+
 #[path = "mpv_native/pump.rs"]
 mod pump;
 

@@ -47,6 +47,7 @@ pub async fn playback_open<R: Runtime>(
     let request_token = state.workspace_open_seq.fetch_add(1, Ordering::AcqRel) + 1;
     let viewer_windows = state.viewer_windows.clone();
     let seq = &state.viewer_window_seq;
+    let mut armed_label: Option<String> = None;
     let opened = state
         .playback
         .open_for_kind(
@@ -54,9 +55,17 @@ pub async fn playback_open<R: Runtime>(
             EntryId(input.entry_id),
             |category| {
                 let kind = crate::windows::viewer::ViewerKind::from_category(category);
-                viewer_windows
+                let label = viewer_windows
                     .take_warm(kind)
-                    .unwrap_or_else(|| crate::windows::viewer::allocate_viewer_label(seq))
+                    .unwrap_or_else(|| crate::windows::viewer::allocate_viewer_label(seq));
+                // A warm window's `start` builds the player immediately, so the
+                // reveal token must exist before this callback returns (R98-A).
+                viewer_windows.arm_reveal_for_open(
+                    &label,
+                    matches!(kind, crate::windows::viewer::ViewerKind::Player),
+                );
+                armed_label = Some(label.clone());
+                label
             },
         )
         .await
@@ -66,6 +75,7 @@ pub async fn playback_open<R: Runtime>(
             let viewer_label = opened.key.window_label.0.clone();
             if state.workspace_open_seq.load(Ordering::Acquire) != request_token {
                 state.playback.close_window(&viewer_label).await;
+                state.viewer_windows.cancel_reveal(&viewer_label);
                 let result = Err(IpcError::stale_request());
                 state.diag_report("playback_open", started, &result);
                 return result;
@@ -98,7 +108,14 @@ pub async fn playback_open<R: Runtime>(
                 Ok(OpenedPlaybackDto::from(opened))
             }
         }
-        Err(err) => Err(err),
+        Err(err) => {
+            // The open failed after arming (or never reached `create`): no
+            // window may show for it later.
+            if let Some(label) = &armed_label {
+                state.viewer_windows.cancel_reveal(label);
+            }
+            Err(err)
+        }
     };
     state.diag_report("playback_open", started, &result);
     result

@@ -52,6 +52,11 @@ pub(crate) fn set_audio_silence(player: &Player, enabled: bool) {
 
 use super::controller::TimerHandle;
 use super::events::{EventForwarder, EventTrackState, translate_event};
+
+/// M8-R98-A window-reveal notification: (window label, got first frame).
+/// Registered by the wiring layer on the controller, installed on every
+/// player before its `loadfile` is sent.
+pub type LabelRevealNotify = Arc<dyn Fn(&str, bool) + Send + Sync>;
 use super::ffi::{MpvApi, MpvValue};
 use super::player::{MpvError, Player, fixed_options};
 use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
@@ -280,6 +285,7 @@ pub(crate) fn build_player_sync(
     initial_forward: bool,
     not_started_phase: PlaybackPhase,
     on_pause: Option<PauseObserver>,
+    reveal: Option<LabelRevealNotify>,
 ) -> Result<BuiltPlayer, DomainError> {
     let mut options = fixed_options(allow_file_in_debug);
     if ao_null {
@@ -296,6 +302,10 @@ pub(crate) fn build_player_sync(
         on_pause,
     );
     let player = Arc::new(Player::new(api, &options, wid, forwarder).map_err(map_cmd_err)?);
+    if let Some(notify) = reveal {
+        let label = key.window_label.0.clone();
+        player.set_reveal_hook(Arc::new(move |ok| notify(&label, ok)));
+    }
     let loaded_rx = player.register_loaded_waiter().map_err(map_cmd_err)?;
     let mut temp_subs = Vec::new();
     if let Err(err) = apply_start_properties(
@@ -324,6 +334,7 @@ pub(crate) fn start_and_wait_sync(
     resolved_url: &SecretText,
     wait_loaded: bool,
     on_pause: Option<PauseObserver>,
+    reveal: Option<LabelRevealNotify>,
 ) -> Result<BuiltPlayer, DomainError> {
     let (p, fwd, ts, mut subs, rx) = build_player_sync(
         api,
@@ -339,6 +350,7 @@ pub(crate) fn start_and_wait_sync(
         // M8-R96: a new open (even beside an older generation) is Loading.
         PlaybackPhase::Loading,
         on_pause,
+        reveal,
     )?;
     if wait_loaded {
         let ready = rx
@@ -383,6 +395,9 @@ pub(crate) fn switch_candidate_sync(
         // M8-R96: variant/refresh swap candidates show only the indicator.
         PlaybackPhase::Buffering,
         on_pause,
+        // The swap window is already revealed; a candidate restart must not
+        // re-arm or re-reveal anything (M8-R98-A gate is one-shot per open).
+        None,
     )?;
     let ready = loaded_rx
         .recv_timeout(SWITCH_READY_TIMEOUT)
