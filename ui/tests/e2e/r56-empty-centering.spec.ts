@@ -92,6 +92,8 @@ for (const viewport of viewports) {
     await open(page, viewport, "normal", 4_000);
     await page.getByRole("button", { name: "发起授权登录" }).click();
     await expect(page.getByRole("heading", { name: "正在读取目录" })).toBeVisible({ timeout: 20_000 });
+    // UI-R63-2 (extended): no item count in the header while the folder is loading.
+    await expect(page.locator(".mp-content-header")).not.toContainText("个项目");
     await settle(page);
     await expectCenteredInRemainingArea(page, `目录加载中 ${tag}`);
   });
