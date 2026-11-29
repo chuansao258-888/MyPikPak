@@ -319,6 +319,8 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     app.manage(state);
+    #[cfg(debug_assertions)]
+    diag::playback_timeline_attach(app.handle());
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = None;

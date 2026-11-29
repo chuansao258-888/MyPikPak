@@ -35,6 +35,7 @@ pub async fn playback_open<R: Runtime>(
     input: PlaybackOpenInputDto,
 ) -> Result<OpenedPlaybackDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
+    crate::wiring::playback_timeline_open_start();
     let started = Instant::now();
     if state.playback.active_window_count() >= crate::windows::viewer::VIEWER_MAX_WINDOWS {
         let res = Err(IpcError::too_many_viewers());

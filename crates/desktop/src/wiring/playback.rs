@@ -275,7 +275,7 @@ pub fn build_playback_services(
             hub: feedback_hub.clone(),
         })
     });
-    let remote = assembly.remote.unwrap_or_else(|| disabled.clone());
+    let remote = super::resolve_timeline::wrap(assembly.remote.unwrap_or_else(|| disabled.clone()));
 
     let mut mpv_rx = None;
     let mut mpv_controller = None;

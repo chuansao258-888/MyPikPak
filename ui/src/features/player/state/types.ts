@@ -123,6 +123,7 @@ export type PlayerEvent =
 
 export interface PlayerPort {
   getInitialState?(key: PlaybackSessionKey): PlayerState | undefined;
+  notifyCoverHidden?(): void;
   seek(input: {
     key: PlaybackSessionKey;
     positionMs: number;

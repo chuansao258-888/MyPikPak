@@ -7,6 +7,7 @@ import {
   type WorkspaceFeedbackEvent,
   type WorkspacePlaybackPort,
 } from "../../ipc/playbackAdapter";
+import { sendPlaybackTimelineMark } from "../../ipc/playbackTimeline";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 
@@ -185,6 +186,7 @@ export function useWorkspaceFeedback({
 
   const openMediaEntry = useCallback(
     (entryId: string, fromHistory = false): Promise<void> => {
+      const clickAt = performance.now();
       if (!workspacePlayback || !sessionId) return Promise.resolve();
       const reqSessionId = sessionId;
       const pending = pendingOpenRef.current;
@@ -196,6 +198,7 @@ export function useWorkspaceFeedback({
         // Coalesce clicks dispatched in one UI turn; the desktop fence covers
         // an older request that already started before a newer click arrived.
         if (openRequestTokenRef.current !== requestToken) return;
+        sendPlaybackTimelineMark("click", clickAt);
         try {
           await workspacePlayback.openMedia({ entryId, expectedSessionId: reqSessionId });
         } catch (err) {

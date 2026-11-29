@@ -453,6 +453,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
 }
 
 fn show_and_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    crate::wiring::playback_timeline_mark("window_shown");
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();

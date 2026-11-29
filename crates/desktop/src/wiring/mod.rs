@@ -14,6 +14,7 @@ mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
 pub mod power;
+mod resolve_timeline;
 mod restore_gate;
 mod search;
 pub mod settings;
@@ -24,6 +25,7 @@ mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_handles;
 
+pub use crate::platform::diag::{playback_timeline_mark, playback_timeline_open_start};
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,

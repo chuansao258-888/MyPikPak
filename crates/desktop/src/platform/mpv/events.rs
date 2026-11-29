@@ -164,6 +164,9 @@ pub(crate) fn event_loop(
                 }
             }
             MPV_EVENT_PLAYBACK_RESTART => {
+                crate::platform::diag::playback_timeline_mark_once(
+                    crate::platform::diag::PlaybackTimelineOnce::FirstRestart,
+                );
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(());
@@ -171,6 +174,9 @@ pub(crate) fn event_loop(
                 forward(MpvDecodedEvent::PlaybackRestart);
             }
             MPV_EVENT_FILE_LOADED => {
+                crate::platform::diag::playback_timeline_mark_once(
+                    crate::platform::diag::PlaybackTimelineOnce::FileLoaded,
+                );
                 let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(Ok(()));
