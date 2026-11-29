@@ -86,6 +86,8 @@ export interface PreviewPortsOptions {
   persistDisplayModes?: boolean;
   /** BRW-B13 preview harness: hold write receipts so tests can observe optimistic UI. */
   writeDelayMs?: number;
+  /** R63-3 preview harness: hold the search query so the search loading state can be observed. */
+  searchDelayMs?: number;
   writeFailure?: "trash" | "rename" | "star";
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
@@ -352,7 +354,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
   const search = options.scenario === "m7a" || m7bPreview
-    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active")
+    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
     : undefined;
   const settingsPort = m7bPreview
     ? createSyntheticSettingsPort(options.settingsMode)

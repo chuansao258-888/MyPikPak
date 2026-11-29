@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import type { BreadcrumbItem, CollectionEntry, CollectionViewMode } from "../../../components";
+import { queryPageHeading } from "../../../components/PinnedHeaderSlot";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DetailResult } from "../DriveDetails";
 import {
@@ -201,7 +202,7 @@ export function useFilesNavigation({
   useLayoutEffect(() => {
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
     if (focusAfterNavigation.current) {
-      pageRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      queryPageHeading(pageRef.current)?.focus({ preventScroll: true });
       focusAfterNavigation.current = false;
     }
     // BRW-B15: facet scroll belongs to the facet snapshot, not to folder scroll memory.
@@ -262,7 +263,7 @@ export function useFilesNavigation({
     detailRequest.current += 1;
     setDetails(null);
     if (restoreFocus) queueMicrotask(() => {
-      const target = detail?.anchor.isConnected ? detail.anchor : pageRef.current?.querySelector<HTMLElement>("h1");
+      const target = detail?.anchor.isConnected ? detail.anchor : queryPageHeading(pageRef.current);
       target?.focus({ preventScroll: true });
     });
   }, [detail, pageRef]);

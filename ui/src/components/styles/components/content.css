@@ -34,13 +34,38 @@
   opacity: 1;
 }
 
-/* UI-R62 A (A-amend R62-A2): once the title row is pinned it owns the visible
-   scroll boundary. The toolbar stays z4; the edge keeps z3 and starts at the
-   row's lower edge, extending downward, so it never overlaps or blurs either
-   the toolbar's or the row's own controls. */
-.mp-scroll-wrap:has(.mp-content-title-row--pinned) .mp-scroll-edge {
-  top: calc(var(--topbar-height) + var(--pinned-title-row-height));
+/* UI-R62 A8: on pages that pin the title row the row is not in the scroller at all. It sits in the
+   shell slot directly under the floating toolbar, at the y it had at scrollTop 0 before, and
+   `.mp-content-scroll` starts at the row's lower edge, so the list is clipped there like Explorer
+   and Finder. R62-A9: nothing passes under the toolbar, so the FX-04 edge is not drawn. */
+.mp-pinned-header-anchor {
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
+
+.mp-pinned-header-slot {
+  flex: none;
+  height: 0;
+}
+
+.mp-scroll-wrap--pinned .mp-pinned-header-slot {
+  height: calc(var(--content-top) + var(--pinned-title-row-height));
+  margin-top: var(--topbar-height);
+  padding-top: var(--content-top);
+}
+
+.mp-scroll-wrap--pinned .mp-content-scroll {
+  padding-top: var(--pinned-content-gap);
+  scroll-padding-top: var(--pinned-content-gap);
+}
+
+.mp-scroll-wrap--pinned .mp-scroll-edge {
+  display: none;
+}
+
+/* UI-R61 A2 started the track below the toolbar; here the scroller already starts under the row. */
+.mp-scroll-wrap--pinned .mp-content-scroll::-webkit-scrollbar-track { margin-top: 0; }
 
 .mp-content-scroll {
   flex: 1 1 auto;
@@ -124,45 +149,13 @@
   flex-wrap: nowrap;
 }
 
-/* UI-R62 A: only the title controls stay beneath the floating toolbar; crumbs,
-   chips and the list keep scrolling in normal flow. The row keeps its normal
-   height (sticky stays in flow), and the header reclaims the space between them
-   with padding, so nothing shifts at scrollTop 0. */
-.mp-content-title-row--pinned {
-  position: sticky;
-  /* Sticky offsets are measured from the scroller's content edge, which already
-     sits --content-top below the toolbar: cancel that padding to pin at the
-     toolbar's lower edge instead of 64px below it. */
-  top: calc(-1 * var(--content-top));
-  z-index: 3;
-  isolation: isolate;
+/* UI-R62 A8: the pinned row is a shell-slot row, not a scroller row. It keeps the box it had at
+   scrollTop 0 (same y, same bleed so its controls keep their x), and it has no background, glass,
+   mask or edge of its own: the list is clipped at the slot's lower edge instead (R62-A9). */
+.mp-scroll-wrap--pinned .mp-content-title-row--pinned {
+  height: var(--pinned-title-row-height);
   margin: 0 calc(-1 * var(--content-bleed));
   padding: 0 var(--content-bleed);
-}
-
-/* UI-R62 A (A-amend R62-A1/A3): the glass, its backdrop blur and the side and
-   bottom dissolve live on a background layer behind the controls, never on the
-   row element itself: a mask or filter on the row would fade and re-composite
-   the title and the controls, which is what made the pinned row look blurred. */
-.mp-content-title-row--pinned::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--surface-toolbar-bg);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
-  /* No hard rectangle: the glass dissolves at the sides and towards the content below. */
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--content-bleed), #000 calc(100% - var(--content-bleed)), transparent), linear-gradient(#000 70%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 var(--content-bleed), #000 calc(100% - var(--content-bleed)), transparent), linear-gradient(#000 70%, transparent);
-  mask-composite: intersect;
-}
-
-.mp-content-header--pinned {
-  margin-top: calc(-1 * var(--pinned-title-row-height));
-  padding-top: calc(var(--pinned-title-row-height) + 8px);
 }
 
 .mp-content-title-group {

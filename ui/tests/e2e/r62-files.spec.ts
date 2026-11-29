@@ -5,8 +5,8 @@ import path from "node:path";
 const SHOTS = "C:/Users/guany/Desktop/MyPikPak/.local/executor-logs/r62-shots";
 const FOLDER_ID = "large-item-7";
 
-async function signIn(page: Page, scenario: string, reducedMotion = false) {
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function signIn(page: Page, scenario: string, reducedMotion = false, width = 1440) {
+  await page.setViewportSize({ width, height: 900 });
   if (reducedMotion) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
   await page.getByRole("button", { name: "发起授权登录" }).click();
@@ -100,92 +100,182 @@ test("BRW-B15 Recent → Files → Recent paints rows within 100 ms with no load
   await expect(scroll).toHaveJSProperty("scrollTop", 420);
 });
 
-test("UI-R62 A the title row stays pinned under the toolbar and its back button keeps working", async ({ page }) => {
-  await signIn(page, "large-folder");
+/** UI-R62 A8: the pinned title row's box at scrollTop 0, measured on the base branch (b6efd93) at 900px height. */
+const ROW_BOX_AT_TOP = {
+  1440: { top: 77, bottom: 113, left: 266, right: 1406 },
+  980: { top: 84, bottom: 120, left: 64, right: 976 },
+} as const;
+
+async function openSubfolder(page: Page) {
   await page.locator(`[data-entry-id="${FOLDER_ID}"]`).dblclick();
-  await page.getByRole("button", { name: "列表视图" }).click();
   await expect(page.getByText("子目录文件-01.txt")).toBeVisible();
+}
+
+async function scrollList(page: Page, top: number) {
   const scroll = page.getByTestId("content-scroll");
-  const row = page.locator(".mp-content-title-row--pinned");
-  const before = await row.evaluate((node) => node.getBoundingClientRect().top);
-  await scroll.evaluate((node) => { node.scrollTop = 600; node.dispatchEvent(new Event("scroll")); });
-  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(450);
+  // A folder that is still receiving pages re-applies its remembered scrollTop (BRW-B15), so keep
+  // asking for the offset until it holds, the way a wheel would.
+  await expect.poll(async () => {
+    await scroll.evaluate((node, value) => {
+      node.scrollTop = value;
+      node.dispatchEvent(new Event("scroll"));
+    }, top);
+    return scroll.evaluate((node) => node.scrollTop);
+  }).toBeGreaterThanOrEqual(Math.min(top, 400));
+}
 
-  const after = await page.evaluate(() => {
-    const node = document.querySelector<HTMLElement>(".mp-content-title-row--pinned")!;
-    const toolbar = document.querySelector<HTMLElement>(".mp-toolbar")!;
-    const edge = document.querySelector<HTMLElement>(".mp-scroll-edge")!;
-    return {
-      rowTop: node.getBoundingClientRect().top,
-      rowBottom: node.getBoundingClientRect().bottom,
-      toolbarBottom: toolbar.getBoundingClientRect().bottom,
-      edgeTop: edge.getBoundingClientRect().top,
-      edgeZ: Number(getComputedStyle(edge).zIndex),
-      rowZ: Number(getComputedStyle(node).zIndex),
+test("UI-R62 A8 title row sits outside the scroller at the same y", async ({ page }) => {
+  for (const width of [1440, 980] as const) {
+    const expected = ROW_BOX_AT_TOP[width];
+    await signIn(page, "large-folder", false, width);
+    await openSubfolder(page);
+    const row = page.getByTestId("pinned-title-row");
+    await expect(row).toHaveCount(1);
+    // R62-A8: the row is not a descendant of the scroller at all.
+    expect(await row.evaluate((node) => node.closest(".mp-content-scroll") !== null)).toBe(false);
+
+    const box = (node: Element) => {
+      const r = node.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
     };
-  });
-  expect(after.rowTop).toBeCloseTo(after.toolbarBottom, 0);
-  expect(after.rowTop).toBeLessThanOrEqual(before + 1);
-  // R62-A2: the scroll-edge blur starts at the pinned row's lower edge and
-  // extends downward; it never overlaps the row.
-  expect(after.edgeTop).toBeGreaterThanOrEqual(after.rowBottom - 0.5);
-  expect(after.edgeTop).toBeLessThanOrEqual(after.rowBottom + 1);
-  expect(after.edgeZ).toBeLessThan(after.rowZ + 1);
-  expect(after.rowZ).toBe(3);
+    const before = await row.evaluate(box);
+    for (const key of ["top", "bottom", "left", "right"] as const) {
+      expect(Math.abs(before[key] - expected[key]), `${width} row ${key} at scrollTop 0`).toBeLessThanOrEqual(1);
+    }
 
-  // A second scroll offset keeps the same viewport top: the row is pinned, not tracking.
-  await scroll.evaluate((node) => { node.scrollTop = 260; node.dispatchEvent(new Event("scroll")); });
-  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBe(260);
-  expect(await row.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(after.rowTop, 0);
+    await scrollList(page, 600);
+    const after = await row.evaluate(box);
+    for (const key of ["top", "bottom", "left", "right"] as const) {
+      expect(Math.abs(after[key] - expected[key]), `${width} row ${key} after scrolling`).toBeLessThanOrEqual(1);
+    }
 
-  // The pinned row paints above the scrolled content, so its back button stays clickable.
-  const back = page.getByRole("button", { name: "返回上一级" });
-  await expect(back).toBeVisible();
-  await back.click();
-  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    // The row is fixed, so its back button keeps working while the list is scrolled.
+    const back = page.getByRole("button", { name: "返回上一级" });
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  }
 });
 
-test("UI-R62 A1 pinned row children are not masked or blurred", async ({ page }) => {
+test("UI-R62 A8 list is clipped at the row bottom", async ({ page }) => {
   await signIn(page, "large-folder");
-  await page.locator(`[data-entry-id="${FOLDER_ID}"]`).dblclick();
-  await page.getByRole("button", { name: "列表视图" }).click();
-  await expect(page.getByText("子目录文件-01.txt")).toBeVisible();
-  const scroll = page.getByTestId("content-scroll");
-  await scroll.evaluate((node) => { node.scrollTop = 600; node.dispatchEvent(new Event("scroll")); });
-  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(450);
-
+  await openSubfolder(page);
+  await scrollList(page, 140);
   const probe = await page.evaluate(() => {
-    const row = document.querySelector<HTMLElement>(".mp-content-title-row--pinned")!;
-    const rowStyle = getComputedStyle(row);
-    const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const row = document.querySelector<HTMLElement>("[data-testid='pinned-title-row']")!;
+    const scroller = document.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const toolbar = document.querySelector<HTMLElement>(".mp-toolbar")!;
+    const rowBox = row.getBoundingClientRect();
+    const scrollBox = scroller.getBoundingClientRect();
+    const bandY = (toolbar.getBoundingClientRect().bottom + rowBox.bottom) / 2;
+    const straddling = Array.from(document.querySelectorAll<HTMLElement>("[role='option']")).find((card) => {
+      const b = card.getBoundingClientRect();
+      return b.width > 0 && b.top < bandY && b.bottom > bandY;
+    });
+    const bandX = straddling ? straddling.getBoundingClientRect().left + straddling.getBoundingClientRect().width / 2 : 0;
+    return {
+      rowBottom: rowBox.bottom,
+      scrollerTop: scrollBox.top,
+      hasStraddlingCard: Boolean(straddling),
+      bandY,
+      bandX,
+      optionsAtBand: straddling
+        ? document.elementsFromPoint(bandX, bandY).filter((node) => node.getAttribute("role") === "option").length
+        : -1,
+    };
+  });
+  // The scroller's clipped top edge is the row's lower edge.
+  expect(Math.abs(probe.scrollerTop - probe.rowBottom)).toBeLessThanOrEqual(1);
+  // A card that would cover the band is clipped away: nothing of the list is hit there.
+  expect(probe.hasStraddlingCard).toBe(true);
+  expect(probe.optionsAtBand).toBe(0);
+});
+
+test("UI-R62 A9 no edge effect on pinned pages", async ({ page }) => {
+  await signIn(page, "large-folder");
+  await openSubfolder(page);
+  await scrollList(page, 600);
+  const probe = await page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>("[data-testid='pinned-title-row']")!;
+    const scroller = document.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const toolbar = document.querySelector<HTMLElement>(".mp-toolbar")!;
+    const edge = document.querySelector<HTMLElement>("[data-testid='scroll-edge']");
+    const edgeStyle = edge ? getComputedStyle(edge) : null;
     const offenders: string[] = [];
-    for (const control of [row.querySelector(".mp-page-title")!, row.querySelector(".mp-view-toggle")!]) {
-      const { x, y } = centre(control);
-      for (const el of document.elementsFromPoint(x, y)) {
-        const s = getComputedStyle(el);
-        if (s.backdropFilter !== "none" || s.maskImage !== "none" || s.webkitMaskImage !== "none") {
-          offenders.push(`${el instanceof HTMLElement ? el.className || el.tagName : el.tagName}: bf=${s.backdropFilter} mask=${s.maskImage}`);
+    const describe = (node: Element, style: CSSStyleDeclaration) =>
+      `${node.tagName}.${(node as HTMLElement).className || "(no class)"}: bf=${style.backdropFilter} mask=${style.maskImage}`;
+    for (const control of [row.querySelector<HTMLElement>(".mp-page-title")!, row.querySelector<HTMLElement>(".mp-view-toggle")!]) {
+      for (let node: Element | null = control; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.backdropFilter !== "none" || style.maskImage !== "none" || style.webkitMaskImage !== "none") {
+          offenders.push(describe(node, style));
         }
       }
     }
-    const layer = getComputedStyle(row, "::before");
+    // Nothing is painted between the toolbar and the list either.
+    const bandY = (toolbar.getBoundingClientRect().bottom + row.getBoundingClientRect().bottom) / 2;
+    const bandX = row.getBoundingClientRect().left + row.getBoundingClientRect().width / 2;
+    for (const node of document.elementsFromPoint(bandX, bandY)) {
+      const style = getComputedStyle(node);
+      if (style.backdropFilter !== "none" || style.maskImage !== "none" || style.webkitMaskImage !== "none") {
+        offenders.push(`band:${describe(node, style)}`);
+      }
+    }
+    const rowStyle = getComputedStyle(row);
     return {
-      rowMask: rowStyle.maskImage,
+      edgePresent: Boolean(edge),
+      edgeDisplay: edgeStyle?.display ?? null,
+      edgeOpacity: edgeStyle?.opacity ?? null,
+      scrollerBorderTop: getComputedStyle(scroller).borderTopWidth,
+      rowBackground: rowStyle.backgroundColor,
       rowBackdrop: rowStyle.backdropFilter,
+      rowMask: rowStyle.maskImage,
       offenders,
-      layerBackdrop: layer.backdropFilter,
-      layerMask: layer.maskImage,
     };
   });
-  // R62-A1: the row element itself no longer masks or filters its children.
-  expect(probe.rowMask).toBe("none");
+  const edgeHidden = !probe.edgePresent || probe.edgeDisplay === "none" || probe.edgeOpacity === "0";
+  expect(edgeHidden).toBe(true);
+  expect(probe.rowBackground).toBe("rgba(0, 0, 0, 0)");
   expect(probe.rowBackdrop).toBe("none");
-  // R62-A3: no hit-tested element over the title or the view toggle blurs or masks it
-  // (the row's own background layer is a pseudo-element, so it cannot appear here).
+  expect(probe.rowMask).toBe("none");
+  expect(probe.scrollerBorderTop).toBe("0px");
   expect(probe.offenders).toEqual([]);
-  // The glass, its blur and the dissolve stay on the row's background layer.
-  expect(probe.layerBackdrop).not.toBe("none");
-  expect(probe.layerMask).not.toBe("none");
+});
+
+test("UI-R62 A10 other pages keep the toolbar edge", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 260 });
+  await page.goto("/?scenario=ui-active-transfers&chrome=hidden&delayMs=0");
+  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /传输/ }).click();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+  const scroll = page.getByTestId("content-scroll");
+  await expect(scroll.evaluate((node) => node.scrollHeight - node.clientHeight)).resolves.toBeGreaterThan(0);
+  await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event("scroll")); });
+  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator(".mp-scroll-edge--visible")).toHaveCount(1);
+  // FX-04 fades in on a transition; wait for it to settle before reading its state.
+  await expect(page.locator("[data-testid='scroll-edge']")).toHaveCSS("opacity", "1");
+  const probe = await page.evaluate(() => {
+    const edge = document.querySelector<HTMLElement>("[data-testid='scroll-edge']")!;
+    const scroller = document.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const slot = document.querySelector<HTMLElement>("[data-testid='pinned-header-slot']")!;
+    const box = edge.getBoundingClientRect();
+    return {
+      top: box.top,
+      bottom: box.bottom,
+      opacity: getComputedStyle(edge).opacity,
+      scrollerTop: scroller.getBoundingClientRect().top,
+      padTop: getComputedStyle(scroller).paddingTop,
+      slotChildren: slot.childElementCount,
+    };
+  });
+  expect(probe.slotChildren).toBe(0);
+  expect(probe.scrollerTop).toBe(0);
+  expect(probe.padTop).toBe("77px");
+  expect(probe.opacity).toBe("1");
+  // FX-04 stays where it was: the 24px band under the floating toolbar.
+  expect(Math.abs(probe.top - 40)).toBeLessThanOrEqual(1);
+  expect(Math.abs(probe.bottom - 64)).toBeLessThanOrEqual(1);
 });
 
 type Frame = { transform: string; opacity: string };

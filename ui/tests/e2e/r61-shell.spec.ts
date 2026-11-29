@@ -45,7 +45,9 @@ for (const width of widths) {
 
     await openFiles(page, width, "large-folder");
     const scroll = page.getByTestId("content-scroll");
-    await expect.poll(async () => scroll.evaluate((element) => element.getBoundingClientRect().top)).toBe(0);
+    // UI-R62 A8 (2026-11-30): on Files the scroller starts at the fixed title row's lower edge.
+    await expect.poll(async () => scroll.evaluate((element) => Math.abs(element.getBoundingClientRect().top
+      - document.querySelector<HTMLElement>(".mp-content-title-row")!.getBoundingClientRect().bottom))).toBeLessThanOrEqual(1);
     await scroll.evaluate((element) => { element.scrollTop = 300; });
     await expect.poll(async () => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     const scrolled = await page.evaluate(() => {

@@ -60,9 +60,10 @@ test("page-title controls align at 32px and shares matches the files title scale
   await signIn(page, "m7a");
   for (const navLabel of ["全部文件", "最近添加"] as const) {
     await page.getByRole("navigation").getByRole("button", { name: navLabel, exact: true }).click();
-    const result = await page.locator(".mp-content-header").evaluate((header) => {
-      const title = header.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
-      const control = header.querySelector<HTMLElement>(".mp-view-toggle")!.getBoundingClientRect();
+    // UI-R62 A8: the Files/Recent title row lives in the shell's pinned row, not in the page header.
+    const result = await page.locator("[data-testid='pinned-title-row']").evaluate((row) => {
+      const title = row.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
+      const control = row.querySelector<HTMLElement>(".mp-view-toggle")!.getBoundingClientRect();
       return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)) };
     });
     checks.push(result);
@@ -99,16 +100,18 @@ test("page-title controls align at 32px and shares matches the files title scale
 test("recent and search headers use distinct, informative meta text", async ({ page }) => {
   await signIn(page, "m7a");
   await page.getByRole("navigation").getByRole("button", { name: "最近添加", exact: true }).click();
+  // UI-R62 A8: the pinned row is the only title row on screen; the page header keeps the meta line.
+  const pinnedTitle = page.locator("[data-testid='pinned-title-row'] .mp-page-title");
   const recent = page.locator(".mp-content-header");
   await expect(recent.locator(".mp-page-meta")).toBeVisible();
-  expect(await recent.locator(".mp-page-meta").textContent()).not.toBe(await recent.locator(".mp-page-title").textContent());
+  expect(await recent.locator(".mp-page-meta").textContent()).not.toBe(await pinnedTitle.textContent());
 
   const search = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await search.fill("海边");
   await search.press("Enter");
   const searchHeader = page.locator(".mp-search-results .mp-content-header");
   await expect(searchHeader.locator(".mp-page-meta")).toBeVisible();
-  expect(await searchHeader.locator(".mp-page-meta").textContent()).not.toBe(await searchHeader.locator(".mp-page-title").textContent());
+  expect(await searchHeader.locator(".mp-page-meta").textContent()).not.toBe(await pinnedTitle.textContent());
   await capture(page, "r6-search.png");
 });
 

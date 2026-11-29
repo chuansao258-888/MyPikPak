@@ -12,6 +12,13 @@ export {
   type ContentHeaderProps,
 } from "./ContentHeader";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export {
+  PinnedHeader,
+  PinnedHeaderSlotProvider,
+  queryPageHeading,
+  usePinnedHeaderController,
+  type PinnedHeaderSlotValue,
+} from "./PinnedHeaderSlot";
 export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { FileCard, type CollectionEntry, type EntryCategory, type FileCardProps } from "./FileCard";

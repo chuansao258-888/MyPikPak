@@ -24,6 +24,8 @@ function locationLabel(account: string, parentId: string | null, rows = driveFix
 export function createSyntheticSearch(
   accountFor: (expectedSessionId: string) => string,
   initialPhase: PreviewSearchPhase,
+  /** R63-3 preview knob: hold the query so the search loading state can be observed. */
+  queryDelayMs = 30,
 ) {
   let phase: PreviewSearchPhase = initialPhase;
   let history: string[] = [];
@@ -62,7 +64,7 @@ export function createSyntheticSearch(
     async query(input) {
       calls.query += 1;
       const account = accountFor(input.expectedSessionId);
-      await wait(30);
+      await wait(queryDelayMs);
       const keyword = input.keyword.trim();
       if (!keyword) throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
       if (phase !== "active" && phase !== "partial" && phase !== "building") {
