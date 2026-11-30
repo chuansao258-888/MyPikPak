@@ -55,7 +55,8 @@ mod verify_p04_decompress;
 use mode::LiveMode;
 
 fn data_dir() -> PathBuf {
-    PathBuf::from(env::var_os("APPDATA").expect("APPDATA")).join("com.mypikpak.dev")
+    PathBuf::from(env::var_os("APPDATA").expect("APPDATA"))
+        .join(mypikpak_desktop::wiring::DEV_APP_IDENTIFIER)
 }
 fn verdict(op: &str, result: &str) {
     println!("LIVE {op}: {result}");
