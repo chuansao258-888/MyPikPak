@@ -86,11 +86,12 @@ The comparison is against the official Windows client 2.16.1. Each official beha
 
 ## Download and install
 
-1. Download `MyPikPak_x.y.z_x64-setup.exe` from [Releases](https://github.com/chuansao258-888/MyPikPak/releases).
-2. Run it. It installs for your user only; no administrator rights needed.
-3. Open MyPikPak and sign in with your PikPak account.
+1. Install the [official PikPak Windows client](https://mypikpak.com) first. Installing is enough; you don't need to sign in to it.
+2. Download `MyPikPak_x.y.z_x64-setup.exe` from [Releases](https://github.com/chuansao258-888/MyPikPak/releases).
+3. Run it. It installs for your user only; no administrator rights needed.
+4. Open MyPikPak and sign in with your PikPak account.
 
-**Requirements:** Windows 10 or 11 (64-bit) with the Microsoft Edge WebView2 runtime. Windows 11 includes it; on Windows 10, install it from Microsoft if it is missing.
+**Requirements:** Windows 10 or 11 (64-bit), the Microsoft Edge WebView2 runtime, and the official PikPak Windows client. Windows 11 includes WebView2; on Windows 10, install it from Microsoft if it is missing.
 
 ## FAQ
 
@@ -102,6 +103,9 @@ The local database, caches and settings are in `%APPDATA%\com.mypikpak.client.v2
 
 **Does it send usage data anywhere?**
 No. The client only talks to PikPak's servers. There are no analytics and no crash reporting.
+
+**Why do I need the official client installed?**
+Connecting to PikPak needs a set of client parameters. MyPikPak does not ship them; at startup it reads them from the official client on your computer and saves them in its local data folder. Without the official client, the sign-in page asks you to install it; after installing, reopen MyPikPak.
 
 **Can I use it alongside the official client?**
 Yes. They don't interfere with each other.

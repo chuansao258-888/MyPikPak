@@ -86,11 +86,12 @@
 
 ## 下载与安装
 
-1. 在 [Releases](https://github.com/chuansao258-888/MyPikPak/releases) 页面下载 `MyPikPak_x.y.z_x64-setup.exe`。
-2. 运行安装包。它只为当前用户安装，不需要管理员权限。
-3. 打开 MyPikPak，登录你的 PikPak 账号。
+1. 先安装[官方 PikPak Windows 客户端](https://mypikpak.com)。安装即可，不需要登录。
+2. 在 [Releases](https://github.com/chuansao258-888/MyPikPak/releases) 页面下载 `MyPikPak_x.y.z_x64-setup.exe`。
+3. 运行安装包。它只为当前用户安装，不需要管理员权限。
+4. 打开 MyPikPak，登录你的 PikPak 账号。
 
-**系统要求**：Windows 10 或 11（64 位），并需要 Microsoft Edge WebView2 运行时。Windows 11 已自带；Windows 10 如果没有，可以从微软官网安装。
+**系统要求**：Windows 10 或 11（64 位），需要 Microsoft Edge WebView2 运行时，并且已安装官方 PikPak Windows 客户端。Windows 11 自带 WebView2；Windows 10 如果没有，可以从微软官网安装。
 
 ## 常见问题
 
@@ -102,6 +103,9 @@
 
 **会上传我的使用数据吗？**
 不会。客户端只和 PikPak 服务器通信，没有任何统计或崩溃上报。
+
+**为什么需要安装官方客户端？**
+连接 PikPak 需要一组客户端参数。MyPikPak 不在自己的程序里附带这些参数，而是在启动时从你电脑上的官方客户端读取，并保存到本地数据目录。没有安装官方客户端时，登录页会提示先安装；装好后重新打开 MyPikPak 即可。
 
 **可以和官方客户端同时用吗？**
 可以，两者互不影响。

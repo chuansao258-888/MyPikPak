@@ -28,7 +28,10 @@
     "targets": ["nsis"],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "license": "installer/notice.txt",
+        "languages": ["SimpChinese", "English"]
       }
     },
     "resources": {

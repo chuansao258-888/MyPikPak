@@ -65,6 +65,17 @@ fn release_config_matches_release_identity() {
         release["bundle"]["windows"]["nsis"]["installMode"],
         json!("currentUser")
     );
+    // The installer shows our icon and the install notes (official client required).
+    let nsis = &release["bundle"]["windows"]["nsis"];
+    for key in ["installerIcon", "license"] {
+        let rel = nsis[key]
+            .as_str()
+            .unwrap_or_else(|| panic!("nsis.{key} is set"));
+        assert!(
+            desktop_dir().join(rel).is_file(),
+            "nsis.{key} points at {rel}"
+        );
+    }
 
     let resources = release["bundle"]["resources"]
         .as_object()

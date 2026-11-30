@@ -1,0 +1,24 @@
+﻿MyPikPak 安装说明
+
+1. MyPikPak 是第三方开源的 PikPak Windows 客户端，不是 PikPak 官方产品。登录使用你自己的 PikPak 账号。
+
+2. 使用前请先安装官方 PikPak Windows 客户端（安装即可，不需要登录）。MyPikPak 启动时会从官方客户端读取连接 PikPak 所需的客户端参数；没有安装官方客户端时无法登录。安装官方客户端后，重新打开 MyPikPak 即可。
+
+3. 本程序只为当前用户安装，不需要管理员权限。
+
+4. 本地数据库、缓存和设置保存在 %APPDATA%\com.mypikpak.client.v2，登录凭据保存在 Windows 凭据管理器中。卸载后删除该文件夹即可清除全部本地数据。
+
+5. MyPikPak 以 GPL-2.0-or-later 许可证发布。第三方组件的声明见安装目录中的 THIRD_PARTY_NOTICES.md。
+
+
+MyPikPak installation notes
+
+1. MyPikPak is an independent open-source PikPak client for Windows. It is not an official PikPak product. You sign in with your own PikPak account.
+
+2. Install the official PikPak Windows client first (installing is enough; you do not need to sign in to it). MyPikPak reads the client parameters it needs to connect to PikPak from the official client at startup; without it, sign-in is not possible. After installing the official client, reopen MyPikPak.
+
+3. MyPikPak installs for the current user only and needs no administrator rights.
+
+4. The local database, caches and settings are in %APPDATA%\com.mypikpak.client.v2; your sign-in is in the Windows Credential Manager. After uninstalling, delete that folder to remove all local data.
+
+5. MyPikPak is released under GPL-2.0-or-later. Third-party notices are in THIRD_PARTY_NOTICES.md in the installation folder.
