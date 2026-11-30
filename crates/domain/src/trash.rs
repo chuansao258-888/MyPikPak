@@ -20,6 +20,10 @@ pub struct TrashListQuery {
     pub cursor: Option<String>,
     pub filter_category: FilterCategory,
     pub sort_direction: SortDirection,
+    /// TRH-B02: page-1 reads triggered by the TRH-B01 activation refresh or the
+    /// refresh button rediscover the count instead of trusting the cached one.
+    /// Never bound into cursor chains.
+    pub rediscover: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

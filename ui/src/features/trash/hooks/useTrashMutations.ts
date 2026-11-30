@@ -21,6 +21,7 @@ import type {
 
 export interface TrashMutationsArgs {
   sessionId: string;
+  active: boolean;
   viewState: { trash: TrashState; sessionChangedError: { error: DrivePortError; epoch: number } | null };
   state: TrashState;
   confirm: ConfirmState | null;
@@ -45,6 +46,7 @@ export interface TrashMutationsArgs {
 
 export function useTrashMutations({
   sessionId,
+  active,
   viewState,
   state,
   confirm,
@@ -332,7 +334,7 @@ export function useTrashMutations({
   }, [batch, sessionId, resolveWriteError, showToast, refreshAfterMutation]);
 
   useEffect(() => {
-    if (state.paginationStatus !== "has_more") return;
+    if (!active || state.paginationStatus !== "has_more") return;
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     const sentinel = tail.current;
     if (!scroll || !sentinel) return;
@@ -354,11 +356,11 @@ export function useTrashMutations({
       scroll.removeEventListener("scroll", check);
       resize?.disconnect();
     };
-  }, [state.paginationStatus, state.items, state.viewMode, handleLoadMore]);
+  }, [active, state.paginationStatus, state.items, state.viewMode, handleLoadMore]);
 
   // Del key: permanent-delete confirmation for the current selection (M-03 selection-bar behavior)
   useEffect(() => {
-    if (confirm || state.selectedIds.length === 0 || !canDelete) return;
+    if (!active || confirm || state.selectedIds.length === 0 || !canDelete) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
@@ -369,7 +371,7 @@ export function useTrashMutations({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [confirm, state.selectedIds, canDelete, startPermanentDelete]);
+  }, [active, confirm, state.selectedIds, canDelete, startPermanentDelete]);
 
   return {
     resolveWriteError,

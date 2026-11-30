@@ -21,6 +21,8 @@ export interface TrashListInput {
   filterCategory?: TrashFilter | null;
   sortDirection?: TrashSortDirection | null;
   cursor?: string | null;
+  /** TRH-B02: page-1 refresh reads rediscover the count instead of trusting the cached one. */
+  rediscover?: boolean;
   expectedSessionId: string;
 }
 
@@ -103,6 +105,7 @@ export interface TrashRequestScope {
   epoch: number;
   cursor: string | undefined;
   kind: "initial" | "append";
+  rediscover?: boolean;
 }
 
 export interface TrashState {

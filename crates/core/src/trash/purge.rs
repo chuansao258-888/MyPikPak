@@ -146,9 +146,13 @@ impl TrashService {
                     TrashOutcome::Purge { results },
                     captures,
                     move |scope| {
-                        scope.apply_delta(-succeeded);
-                        if succeeded > 0 || uncertain {
+                        if uncertain {
                             scope.bump();
+                        } else {
+                            scope.apply_delta(-succeeded);
+                            if succeeded > 0 {
+                                scope.rotate();
+                            }
                         }
                     },
                 )?;
@@ -254,10 +258,10 @@ impl TrashService {
                     TrashOutcome::Empty,
                     HashMap::new(),
                     move |scope| {
-                        scope.note_discovered(0);
                         if count > 0 {
                             scope.bump();
                         }
+                        scope.note_discovered(0);
                     },
                 )?;
                 let snapshot = self.scope.lock().unwrap().snapshot();
@@ -282,9 +286,7 @@ impl TrashService {
                 self.session
                     .with_committed_account(expected_session_id, Some(epoch), |_, _| {
                         if other == DomainError::ConfirmationInvalidated {
-                            let mut scope = self.scope.lock().unwrap();
-                            scope.bump();
-                            scope.discovered = None;
+                            self.scope.lock().unwrap().bump();
                         }
                         Ok(())
                     })?;

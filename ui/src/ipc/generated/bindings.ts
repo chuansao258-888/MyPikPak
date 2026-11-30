@@ -2484,6 +2484,7 @@ export type TrashListInputDto_Deserialize = {
 	filterCategory?: FilterCategory | null,
 	sortDirection?: SortDirection | null,
 	cursor?: string | null,
+	rediscover?: boolean | null,
 	expectedSessionId: string,
 };
 
@@ -2491,6 +2492,7 @@ export type TrashListInputDto_Serialize = {
 	filterCategory: FilterCategory | null,
 	sortDirection: SortDirection | null,
 	cursor: string | null,
+	rediscover: boolean | null,
 	expectedSessionId: string,
 };
 

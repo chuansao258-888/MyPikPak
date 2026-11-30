@@ -24,6 +24,8 @@ pub struct TrashListInputDto {
     sort_direction: Option<SortDirection>,
     #[serde(default)]
     pub cursor: Option<String>,
+    #[serde(default)]
+    rediscover: Option<bool>,
     pub expected_session_id: String,
 }
 
@@ -33,6 +35,7 @@ impl From<TrashListInputDto> for TrashListQuery {
             cursor: value.cursor,
             filter_category: value.filter_category.unwrap_or_default(),
             sort_direction: value.sort_direction.unwrap_or_default(),
+            rediscover: value.rediscover.unwrap_or(false),
         }
     }
 }

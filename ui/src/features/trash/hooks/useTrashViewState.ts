@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createInitialTrashState, settleTrashRequest } from "../state/reducer";
+import { beginTrashRefresh, createInitialTrashState, settleTrashRequest } from "../state/reducer";
 import type {
   BatchPanelState,
   ConfirmState,
@@ -14,6 +14,10 @@ export interface TrashViewStateArgs {
   sessionId: string;
   trashPort: TrashPort;
   canList: boolean;
+  /** TRH-B01: keep-alive activation; going active again re-requests page 1 in place. */
+  active: boolean;
+  /** TRH-B01: sidebar re-clicks while already active raise this signal. */
+  refreshSignal: number;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision?: () => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
@@ -24,6 +28,8 @@ export function useTrashViewState({
   sessionId,
   trashPort,
   canList,
+  active,
+  refreshSignal,
   onSessionChanged,
   onContentRevision,
   onPublishFeedback,
@@ -100,13 +106,28 @@ export function useTrashViewState({
     }
   }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
 
+  // TRH-B01: the mounted shell keeps rows while hidden; becoming active again
+  // (or a re-click while active) re-requests page 1 in place. The first active
+  // mount already carries the loading initial request.
+  const activationRef = useRef<{ active: boolean; refreshSignal: number } | null>(null);
+  useEffect(() => {
+    const previous = activationRef.current;
+    activationRef.current = { active, refreshSignal };
+    if (!active || !canList || !previous) {
+      return;
+    }
+    if (!previous.active || previous.refreshSignal !== refreshSignal) {
+      updateTrash(beginTrashRefresh);
+    }
+  }, [active, refreshSignal, canList, updateTrash]);
+
   // Execute the active inFlight request exactly once per scope key
   useEffect(() => {
     const scope = state.inFlight;
     if (!scope || !canList || scope.sessionId !== sessionId) {
       return;
     }
-    const scopeKey = `${scope.sessionId}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}`;
+    const scopeKey = `${scope.sessionId}|${scope.epoch}|${scope.cursor ?? ""}|${scope.kind}|${scope.rediscover ? 1 : 0}`;
     if (lastExecutedScopeRef.current === scopeKey) {
       return;
     }
@@ -134,7 +155,7 @@ export function useTrashViewState({
     };
 
     trashPortRef.current
-      .list({ cursor: scope.cursor ?? null, expectedSessionId: sessionId })
+      .list({ cursor: scope.cursor ?? null, expectedSessionId: sessionId, rediscover: scope.rediscover })
       .then(
         (output) => applyOutcome({ ok: true, data: output }),
         (error: unknown) => applyOutcome({ ok: false, error }),

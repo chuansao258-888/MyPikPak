@@ -189,6 +189,29 @@ export function beginTrashRetryInitial(state: TrashState): TrashState {
   };
 }
 
+/** TRH-B01: re-entry/refresh keeps the visible rows and settles page 1 in place. */
+export function beginTrashRefresh(state: TrashState): TrashState {
+  const nextEpoch = state.requestEpoch + 1;
+  const scope: TrashRequestScope = {
+    sessionId: state.sessionId,
+    epoch: nextEpoch,
+    cursor: undefined,
+    kind: "initial",
+    rediscover: true,
+  };
+  return {
+    ...state,
+    selectedIds: [],
+    selectionAnchorId: null,
+    requestEpoch: nextEpoch,
+    inFlight: scope,
+    seenCursors: [],
+    nextCursor: null,
+    paginationStatus: "idle",
+    error: null,
+  };
+}
+
 export function beginTrashLoadMore(state: TrashState, retry = false): TrashState {
   if (
     state.inFlight !== null ||

@@ -5,14 +5,14 @@ The trash commands accept a single `input` object and require the real `workspac
 | Command | Operation | Required input |
 | --- | --- | --- |
 | `trash_move` | `trash.entry.remove` | `entryIds`, `expectedSessionId`, `requestId` |
-| `trash_list` | `trash.list` | optional `filterCategory`, `sortDirection`, `cursor`, `expectedSessionId` |
+| `trash_list` | `trash.list` | optional `filterCategory`, `sortDirection`, `cursor`, `rediscover`, `expectedSessionId` |
 | `trash_restore` | `trash.entry.restore` | `entryIds`, optional `targetFolderId`, `expectedSessionId`, `requestId` |
 | `trash_issue_confirmation` | `trash.entry.purge` or `trash.empty` | `scope`, `expectedSessionId` |
 | `trash_delete_permanently` | `trash.entry.purge` | `confirmationToken`, `expectedSessionId` |
 | `trash_empty` | `trash.empty` | `confirmationToken`, `expectedSessionId` |
 | `trash_reconcile_mutation` | shared with the originating operation | `mutationReceiptId`, `expectedSessionId` |
 
-`trash_list` defaults to `filterCategory: "all"` and `sortDirection: "desc"`. Each item exposes `id`, `name`, `kind`, `category`, nullable `sizeBytes`, nullable `deletedAt`, nullable `originalParentId`, `originalPathLabel`, and nullable `retentionLabel`. The page is `{items, nextCursor, discoveredTotalCount, scopeEpoch}`; continuations bind to the issuing session and normalized query like drive pages.
+`trash_list` defaults to `filterCategory: "all"` and `sortDirection: "desc"`. Each item exposes `id`, `name`, `kind`, `category`, nullable `sizeBytes`, nullable `deletedAt`, nullable `originalParentId`, `originalPathLabel`, and nullable `retentionLabel`. The page is `{items, nextCursor, discoveredTotalCount, scopeEpoch}`; continuations bind to the issuing session and normalized query like drive pages. `rediscover: true` (TRH-B02, 2026-11-30) makes a page-1 read recount the whole trash before answering, so `discoveredTotalCount` is fresh; the UI sends it on every Trash activation and on the refresh button. It is never bound into cursor chains. An outcome with an unknown delta (timed-out or uncertain move/restore/delete) also invalidates the cached count, so the next page-1 read recounts.
 
 Permanent deletion and emptying use a single-use confirmation token. `trash_issue_confirmation` accepts `{kind:"delete_selected", targetIds}` or `{kind:"empty_all"}` and returns `{confirmationToken, scope}`. The selected scope binds the sorted, deduplicated IDs. Issuing a token for a different selection invalidates earlier selected-scope tokens. The whole-trash scope binds the count, epoch and complete membership observed across all pages. Its public summary contains the count and epoch. `trash_empty` re-reads the scope before deletion and rejects a different set, including same-count replacements. A session change, set change or execution attempt invalidates the corresponding token. `trash_delete_permanently` returns `{results, newScopeEpoch, remainingTotalCount}`. `trash_empty` returns `{deletedTotalCount, newScopeEpoch}`.
 

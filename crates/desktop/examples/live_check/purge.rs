@@ -174,6 +174,7 @@ async fn scan_trash<T: ApiTransport>(
         cursor: None,
         filter_category: FilterCategory::All,
         sort_direction: Default::default(),
+        rediscover: false,
     };
     let mut seen = HashSet::new();
     let mut scan = TrashScan {

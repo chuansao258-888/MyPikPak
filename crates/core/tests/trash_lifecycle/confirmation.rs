@@ -288,6 +288,51 @@ async fn empty_all_binds_cross_page_count_and_rescans_before_execution() {
 }
 
 #[tokio::test]
+async fn empty_after_external_change_uses_fresh_scope() {
+    // TRH-B04: an item landing in the trash after discovery must not make the
+    // empty a silent no-op: issue re-observes the membership and the empty
+    // succeeds against that fresh scope.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+    script_discovery(&f.spy, &[1]);
+    f.spy.queue_page(Ok(page(vec![trash_item("a", "a")], None)));
+    let head = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(head.scope.discovered_total_count, 1);
+
+    // The remote gained an item outside this client after the discovery read.
+    script_discovery(&f.spy, &[1, 1]);
+    let ticket = f
+        .trash
+        .issue_confirmation(
+            &id,
+            ConfirmationScope::EmptyAll {
+                discovered_total_count: 0,
+                scope_epoch: 0,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ticket.scope_binding,
+        ConfirmationScope::EmptyAll {
+            discovered_total_count: 2,
+            scope_epoch: 1,
+        }
+    );
+
+    script_discovery(&f.spy, &[1, 1]);
+    f.spy.queue_empty(Ok(EmptyOutcome {
+        deleted_total_count: Some(2),
+    }));
+    let result = f.trash.empty_trash(&id, &ticket.token).await.unwrap();
+    assert_eq!(result.deleted_total_count, 2);
+}
+
+#[tokio::test]
 async fn batch_result_names_are_filled_from_captures() {
     // PV-18: trash move and restore settle must fill blank per-item names
     // from the pre-write captures.

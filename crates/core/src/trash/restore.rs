@@ -96,9 +96,13 @@ impl TrashService {
                     },
                     captures,
                     move |scope| {
-                        scope.apply_delta(-succeeded);
-                        if succeeded > 0 || uncertain {
+                        if uncertain {
                             scope.bump();
+                        } else {
+                            scope.apply_delta(-succeeded);
+                            if succeeded > 0 {
+                                scope.rotate();
+                            }
                         }
                     },
                 )?;

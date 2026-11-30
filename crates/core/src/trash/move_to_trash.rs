@@ -70,12 +70,12 @@ impl TrashService {
             TrashOutcome::Remove { results, timed_out },
             captures,
             move |scope| {
-                if timed_out {
+                if timed_out || uncertain {
                     scope.bump();
                 } else {
                     scope.apply_delta(succeeded);
-                    if succeeded > 0 || uncertain {
-                        scope.bump();
+                    if succeeded > 0 {
+                        scope.rotate();
                     }
                 }
             },
