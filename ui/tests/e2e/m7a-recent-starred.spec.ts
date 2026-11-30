@@ -47,20 +47,25 @@ test("un-starring inside 已加星标 removes the row immediately", async ({ pag
   await expect(list.getByRole("option", { name: /拍摄清单/ })).toHaveCount(0);
 });
 
-test("a folder inside a facet routes into the all-files directory with breadcrumbs", async ({ page }) => {
+test("m7a: a folder inside a facet stays in the facet with facet crumbs (BRW-B16)", async ({ page }) => {
   await signIn(page);
   await nav(page).getByRole("button", { name: "最近添加" }).click();
   const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
   const folder = list.getByRole("option", { name: /旅行照片/ });
   await expect(folder).toBeVisible();
   await folder.dblclick();
-  // M7-D02: folder browsing always lands in the all-files directory view.
-  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
-  await expect(nav(page).getByRole("button", { name: "全部文件" })).toHaveAttribute("aria-current", "page");
+  // BRW-B16.1: the facet tab keeps its highlight; the folder lists its children.
+  await expect(nav(page).getByRole("button", { name: "最近添加" })).toHaveAttribute("aria-current", "page");
+  await expect(list.getByRole("option", { name: /灯塔远眺/ })).toBeVisible();
+  // BRW-B16.2: the title row shows the folder; the crumb trail starts at the facet, never 全部文件.
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true }).first()).toBeVisible();
   const crumbs = page.getByRole("navigation", { name: "目录路径" });
-  await expect(crumbs.getByRole("button", { name: "全部文件" })).toBeVisible();
-  await crumbs.getByRole("button", { name: "全部文件" }).click();
-  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await expect(crumbs.getByRole("button", { name: "最近添加" })).toBeVisible();
+  await expect(crumbs.getByRole("button", { name: "全部文件" })).toHaveCount(0);
+  // The facet-root crumb returns to the facet list.
+  await crumbs.getByRole("button", { name: "最近添加" }).click();
+  await expect(page.getByRole("heading", { name: "最近添加", exact: true })).toBeVisible();
+  await expect(folder).toBeVisible();
 });
 
 test("the shared M-04 indicator serves facet navigation (single plate, no duplicate)", async ({ page }) => {

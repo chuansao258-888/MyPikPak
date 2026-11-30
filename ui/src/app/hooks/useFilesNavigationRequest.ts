@@ -93,10 +93,6 @@ export function useFilesNavigationRequest({
     });
   }, [activeSessionIdRef, drivePort, handleSessionChanged, setActivePage]);
 
-  const openFolderFromFacet = useCallback((entry: { id: string; name: string }) => {
-    handleOpenExtractFolder(entry.id, entry.name);
-  }, [handleOpenExtractFolder]);
-
   return {
     rootResetSignal,
     setRootResetSignal,
@@ -105,6 +101,5 @@ export function useFilesNavigationRequest({
     handleFilesNav,
     handleFacetNav,
     handleOpenExtractFolder,
-    openFolderFromFacet,
   };
 }

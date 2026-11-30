@@ -7,6 +7,7 @@ import {
   beginRetryInitial,
   changeDriveQuery,
   createInitialFilesState,
+  restoreFacetList,
   setFilesViewMode,
   settleFilesRequest,
 } from "../state/reducer";
@@ -22,7 +23,7 @@ import type {
   RequestScope,
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
-import { peekFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
+import { peekFacetSnapshot, readFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
 
 /** R59-F C6: answers painted within this window count as "from the local cache". */
 export const FAST_PAINT_MS = 200;
@@ -111,11 +112,28 @@ export function useDirectoryListing({
     }
   }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
 
+  const restoreFacetScroll = useCallback((top: number, rows: number) => {
+    pendingScrollRestoreRef.current = { top, rows };
+  }, []);
+
   useEffect(() => {
     if (lastRootResetRef.current === rootResetSignal) {
       return;
     }
     lastRootResetRef.current = rootResetSignal;
+    const scope = stateRef.current;
+    if (scope.facet && scope.parentId !== null) {
+      // BRW-B16.4: re-clicking the active facet while inside one of its folders
+      // returns to the facet list (BRW-B15 paint when cached) and re-issues page 1.
+      const snapshot = readFacetSnapshot(sessionId, scope.facet);
+      if (snapshot) restoreFacetScroll(snapshot.scrollTop, snapshot.state.items.length);
+      const resolved = displayModes?.resolve(folderDisplayKey(null, scope.facet));
+      updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, resolved ? {
+        query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
+        viewMode: resolved.viewMode,
+      } : undefined));
+      return;
+    }
     updateFiles((prev) => {
       if (prev.facet || prev.parentId === null) {
         // R59-C / BRW-B10: re-clicking the active sidebar entry (全部文件 / 最近添加 / 已加星标)
@@ -130,7 +148,7 @@ export function useDirectoryListing({
         viewMode: resolved?.viewMode,
       });
     });
-  }, [displayModes, rootResetSignal, updateFiles]);
+  }, [displayModes, restoreFacetScroll, rootResetSignal, sessionId, updateFiles]);
 
   useEffect(() => {
     if (!displayModes) return;
@@ -163,9 +181,7 @@ export function useDirectoryListing({
     lastSessionPropRef,
     setViewState,
     displayModes,
-    restoreScrollTop: (top, rows) => {
-      pendingScrollRestoreRef.current = { top, rows };
-    },
+    restoreScrollTop: restoreFacetScroll,
   });
 
   useLayoutEffect(() => {
@@ -221,9 +237,11 @@ export function useDirectoryListing({
 
   const refreshForChange = useCallback((event: DriveChangeEvent) => {
     const current = stateRef.current;
-    // BRW-B15: keep cached non-active facet snapshots fresh when a change event targets them.
+    // BRW-B15: keep cached facet snapshots fresh when a change event targets them.
+    // BRW-B16: while drilling a folder inside a facet, the live view is not the facet
+    // list, so the list's own snapshot must still be refreshed here.
     for (const targetFacet of event.facets) {
-      if (targetFacet === current.facet) continue;
+      if (targetFacet === current.facet && current.parentId === null) continue;
       const snap = peekFacetSnapshot(sessionId, targetFacet);
       if (!snap || !drivePortRef.current.listFacet) continue;
       const { foldersFirst: _foldersFirst, ...facetQuery } = snap.state.query;
@@ -247,8 +265,12 @@ export function useDirectoryListing({
       }, () => undefined);
     }
 
-    const folderMatches = !current.facet && event.parents.includes(current.parentId);
-    const facetMatches = current.facet !== null && event.facets.includes(current.facet);
+    // BRW-B16: a folder inside a facet is a folder listing — it matches on its parent,
+    // not on facet events; only the facet list itself matches the facet scope.
+    const folderMatches = (current.facet === null || current.parentId !== null)
+      && event.parents.includes(current.parentId);
+    const facetMatches = current.facet !== null && current.parentId === null
+      && event.facets.includes(current.facet);
     if (!folderMatches && !facetMatches) return;
     const key = currentScopeKey();
     if (current.inFlight) {
@@ -320,22 +342,25 @@ export function useDirectoryListing({
     };
 
     // drive_list_facet rejects unknown fields; facets have no folders-on-top.
+    // BRW-B16: the facet query serves only the facet list; a folder opened inside
+    // the facet lists through the normal directory path.
+    const facetScope = scope.facet != null && scope.parentId === null ? scope.facet : null;
     const { foldersFirst: _foldersFirst, ...facetQuery } = scope.query;
-    const list = scope.facet && drivePortRef.current.listFacet
-      ? drivePortRef.current.listFacet({
-        facet: scope.facet,
-        ...facetQuery,
-        cursor: scope.cursor,
-        expectedSessionId: scope.sessionId,
-        localOnly: scope.localOnly,
-      })
-      : scope.facet
-        ? Promise.reject({
+    const list = facetScope !== null
+      ? drivePortRef.current.listFacet
+        ? drivePortRef.current.listFacet({
+            facet: facetScope,
+            ...facetQuery,
+            cursor: scope.cursor,
+            expectedSessionId: scope.sessionId,
+            localOnly: scope.localOnly,
+          })
+        : Promise.reject({
             code: "unsupported_capability",
             messageKey: "ipc.unsupported_capability",
             retry: "none",
           })
-        : drivePortRef.current.listDirectory({
+      : drivePortRef.current.listDirectory({
             ...scope.query,
             parentId: scope.parentId,
             cursor: scope.cursor,
@@ -415,6 +440,7 @@ export function useDirectoryListing({
     drivePortRef,
     onSessionChangedRef,
     updateFiles,
+    restoreFacetScroll,
     changeQuery,
     handleRetryInitial,
     handleLoadMore,

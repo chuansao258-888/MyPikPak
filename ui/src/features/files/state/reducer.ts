@@ -262,6 +262,38 @@ export function beginLocalRefresh(
   };
 }
 
+/**
+ * BRW-B16.3: leaving a folder back to the facet list. With the BRW-B15 snapshot the
+ * rows paint instantly, then one silent revalidation runs; without it the facet list
+ * re-requests page 1. Epochs keep advancing from the live state, never the snapshot.
+ */
+export function restoreFacetList(
+  current: FilesState,
+  snapshot: FilesState | null,
+  fallbackDisplay?: { query?: Partial<DriveQueryOptions>; viewMode?: CollectionViewMode },
+): FilesState {
+  if (!current.facet) return current;
+  if (snapshot && snapshot.facet === current.facet) {
+    const epochBase = Math.max(current.requestEpoch, snapshot.requestEpoch);
+    return beginLocalRefresh(
+      {
+        ...snapshot,
+        selectedIds: [],
+        selectionAnchorId: null,
+        inFlight: null,
+        requestEpoch: epochBase,
+        collectionEpoch: Math.max(current.collectionEpoch, snapshot.collectionEpoch, epochBase),
+      },
+      { localOnly: false, silent: true },
+    );
+  }
+  return beginDirectoryNavigation(current, {
+    parentId: null,
+    breadcrumbs: [{ id: null, name: facetTitle(current.facet) }],
+    ...fallbackDisplay,
+  });
+}
+
 export function beginLoadMore(state: FilesState, retry = false): FilesState {
   if (
     state.inFlight !== null ||

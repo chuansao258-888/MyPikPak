@@ -88,6 +88,8 @@ export interface PreviewPortsOptions {
   writeDelayMs?: number;
   /** R63-3 preview harness: hold the search query so the search loading state can be observed. */
   searchDelayMs?: number;
+  /** BRW-B16 preview harness: seed a low-position folder with children into both facets, scrolled lists included. */
+  facetDrill?: boolean;
   writeFailure?: "trash" | "rename" | "star";
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
@@ -132,6 +134,25 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   // to the Rust display-mode store; preview must not mutate browser storage.
   const displayModes = new Map<string, FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  if (options.facetDrill) {
+    // BRW-B16 e2e: folders opened from the facet lists sit low in each list (old modifiedAt)
+    // so the facet must be scrolled to reach them; each has children.
+    records.push(
+      { account: "synthetic-a", parent: null, entry: { id: "brw16-starred-folder", name: "星标相册", kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: "2026-10-20T09:00:00+08:00", starred: true } },
+      { account: "synthetic-a", parent: "brw16-starred-folder", entry: { id: "brw16-star-child-1", name: "星空露营.jpg", kind: "file" as const, category: "image" as const, sizeBytes: 3_200_000, modifiedAt: "2026-10-19T09:00:00+08:00", starred: true } },
+      { account: "synthetic-a", parent: "brw16-starred-folder", entry: { id: "brw16-star-child-2", name: "相册说明.txt", kind: "file" as const, category: "doc" as const, sizeBytes: 2048, modifiedAt: "2026-10-18T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: null, entry: { id: "brw16-recent-folder", name: "夏日精选", kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: "2026-10-12T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: "brw16-recent-folder", entry: { id: "brw16-recent-child-1", name: "精选原片A.jpg", kind: "file" as const, category: "image" as const, sizeBytes: 4_096, modifiedAt: "2026-10-11T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: "brw16-recent-folder", entry: { id: "brw16-recent-child-2", name: "精选备注.txt", kind: "file" as const, category: "doc" as const, sizeBytes: 1024, modifiedAt: "2026-10-10T09:00:00+08:00", starred: false } },
+    );
+    // Enough starred rows that the Starred list overflows the viewport with the folder low in it.
+    for (let i = 0; i < 20; i += 1) {
+      records.push({ account: "synthetic-a", parent: null, entry: {
+        id: `brw16-star-fill-${i}`, name: `星标补位-${String(i).padStart(2, "0")}.jpg`, kind: "file", category: "image",
+        sizeBytes: 4096, modifiedAt: `2026-11-${String(19 - (i % 18)).padStart(2, "0")}T09:00:00+08:00`, starred: true,
+      } });
+    }
+  }
   const changeSubscribers = new Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>();
   let activeDriveSession = "";
 

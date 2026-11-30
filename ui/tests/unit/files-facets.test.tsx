@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FilesPage,
   createInitialFilesState,
@@ -9,6 +9,7 @@ import {
   type DrivePort,
 } from "../../src/features/files";
 import { App } from "../../src/app";
+import { clearFacetSnapshots, peekFacetSnapshot } from "../../src/features/files/state/facetSnapshots";
 
 const recentEntry = (id: string, name: string, starred = false, modifiedAt = "2026-11-22T10:00:00Z"): DriveEntry => ({
   id, name, kind: "file", category: "video", sizeBytes: 1024, modifiedAt, starred,
@@ -85,22 +86,6 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消星标" }));
     await waitFor(() => expect(screen.getByText("拍摄清单.pdf")).toBeInTheDocument());
     expect(document.querySelectorAll(".mp-star-mark")).toHaveLength(0);
-  });
-
-  it("opening a folder in a facet routes through the all-files directory view", async () => {
-    const onOpenFolderOutsideFacet = vi.fn();
-    const drivePort: DrivePort = {
-      listDirectory: vi.fn(),
-      listFacet: vi.fn(async () => ({ items: [folderEntry], nextCursor: null })),
-    };
-    render(
-      <FilesPage sessionId="s1" drivePort={drivePort} rootResetSignal={0} facet="recent"
-        onOpenFolderOutsideFacet={onOpenFolderOutsideFacet} onSessionChanged={vi.fn()} />,
-    );
-    const card = await screen.findByText("旅行照片");
-    fireEvent.doubleClick(card);
-    expect(onOpenFolderOutsideFacet).toHaveBeenCalledWith(expect.objectContaining({ id: "folder-a" }));
-    expect(drivePort.listDirectory).not.toHaveBeenCalled();
   });
 
   it("switching facets reloads the first page and clears selection (sidebar drives the switch)", async () => {
@@ -447,6 +432,152 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     await waitFor(() => expect(listFacet).toHaveBeenCalledWith(
       expect.objectContaining({ facet: "starred", cursor: "session-live:0", expectedSessionId: "session-live" }),
     ));
+  });
+});
+
+describe("BRW-B16 folder drill-down inside Recent / Starred", () => {
+  beforeEach(() => {
+    // Reduced motion: no FileList exit ghosts (aria-hidden body clones) over the live rows; wide viewport: no crumb collapse.
+    document.documentElement.dataset.reducedMotion = "true";
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+  });
+  afterEach(() => {
+    delete document.documentElement.dataset.reducedMotion;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
+  });
+
+  const imageEntry = (id: string, name: string): DriveEntry => ({ id, name, kind: "file", category: "image", sizeBytes: 1, modifiedAt: "2026-11-21T06:20:00Z", starred: false });
+
+  const drillPort = (children: Record<string, DriveEntry[]>) => {
+    const listFacet = vi.fn(async (_input: { facet: string }) => ({ items: [folderEntry], nextCursor: null }));
+    const listDirectory = vi.fn(async ({ parentId }: { parentId: string | null }) => ({ items: (parentId ? children[parentId] : undefined) ?? [], nextCursor: null }));
+    return { listFacet, listDirectory };
+  };
+
+  const list = async () => within(await screen.findByRole("listbox", { name: "文件与文件夹列表" }));
+  const open = async (name: RegExp) => (await list()).findByRole("option", { name });
+  const shown = async (name: RegExp) => (await list()).getByRole("option", { name });
+  const hidden = async (name: RegExp) => expect((await list()).queryByRole("option", { name })).not.toBeInTheDocument();
+  const crumbs = () => screen.getByRole("navigation", { name: "目录路径" });
+  const facetCalls = (lf: { mock: { calls: { facet: string }[][] } }, f: string) => lf.mock.calls.filter((c) => c[0]?.facet === f);
+
+  it("BRW-B16 opening a folder in Recent keeps the facet and builds facet crumbs", async () => {
+    clearFacetSnapshots();
+    const { listFacet, listDirectory } = drillPort({ "folder-a": [imageEntry("child-a", "海湾清晨.jpg")] });
+    const resolve = vi.fn(() => ({
+      sortField: "modifiedAt" as const, sortDirection: "desc" as const, foldersFirst: true,
+      viewMode: "grid" as const, orderSettingGlobal: false, viewSettingGlobal: true,
+    }));
+    render(
+      <FilesPage sessionId="s1" drivePort={{ listDirectory, listFacet }} rootResetSignal={0} facet="recent"
+        displayModes={{ loaded: true, version: 0, resolve, saveSort: vi.fn(), saveView: vi.fn(),
+          toggleOrderGlobal: vi.fn(), toggleViewGlobal: vi.fn() }}
+        onSessionChanged={vi.fn()} />,
+    );
+    fireEvent.doubleClick(await open(/旅行照片/));
+    // BRW-B16: the title shows the row's known name at once, with no network round (R59-E N1 in-page).
+    expect(screen.getByRole("heading", { name: "旅行照片" })).toBeInTheDocument();
+    await open(/海湾清晨/);
+    // BRW-B16.1: children list through the normal folder path.
+    expect(listDirectory).toHaveBeenCalledWith(expect.objectContaining({ parentId: "folder-a", expectedSessionId: "s1" }));
+    // BRW-B16.2: the crumb trail starts at the facet root, never 全部文件.
+    expect(within(crumbs()).getByRole("button", { name: "最近添加" })).toBeInTheDocument();
+    expect(within(crumbs()).queryByRole("button", { name: "全部文件" })).not.toBeInTheDocument();
+    // BRW-B16.5: the display-mode key inside a facet folder is folder:<id>.
+    expect(resolve).toHaveBeenCalledWith("folder:folder-a");
+    // BRW-B16.1: the facet-list snapshot survives the folder listing.
+    expect(peekFacetSnapshot("s1", "recent")?.state.items.map((item) => item.id)).toEqual(["folder-a"]);
+  });
+
+  it("BRW-B16 back from the first facet folder returns to the facet list", async () => {
+    clearFacetSnapshots();
+    const { listFacet, listDirectory } = drillPort({ "folder-a": [imageEntry("child-a", "子目录文件.jpg")] });
+    const view = render(
+      <div className="mp-content-scroll" data-testid="content-scroll">
+        <FilesPage sessionId="s2" drivePort={{ listDirectory, listFacet }} rootResetSignal={0} facet="recent"
+          onSessionChanged={vi.fn()} />
+      </div>,
+    );
+    await open(/旅行照片/);
+    const scroll = view.container.querySelector<HTMLElement>('[data-testid="content-scroll"]')!;
+    const box = { value: 0 };
+    Object.defineProperty(scroll, "scrollTop", { configurable: true, get: () => box.value, set: (next: number) => { box.value = next; } });
+    act(() => { scroll.scrollTop = 160; scroll.dispatchEvent(new Event("scroll")); });
+
+    fireEvent.doubleClick(await shown(/旅行照片/));
+    await open(/子目录文件/);
+    fireEvent.click(screen.getByRole("button", { name: "返回上一级" }));
+
+    // BRW-B16.3: the B15 snapshot paints instantly — rows and scroll — then a silent revalidation runs.
+    await shown(/旅行照片/);
+    await hidden(/子目录文件/);
+    expect(screen.getByRole("heading", { name: "最近添加" })).toBeInTheDocument();
+    expect(scroll.scrollTop).toBe(160);
+    await waitFor(() => expect(facetCalls(listFacet, "recent")).toHaveLength(2));
+    expect(facetCalls(listFacet, "recent")[1]?.[0]).toMatchObject({ cursor: undefined });
+  });
+
+  it("BRW-B16 deeper folders and crumb-up stay inside the facet", async () => {
+    clearFacetSnapshots();
+    const subfolder: DriveEntry = { id: "folder-b", name: "海岸与灯塔", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: "2026-11-21T16:15:00Z", starred: false };
+    const { listFacet, listDirectory } = drillPort({ "folder-a": [subfolder], "folder-b": [imageEntry("child-b", "灯塔晨光.jpg")] });
+    render(
+      <FilesPage sessionId="s3" drivePort={{ listDirectory, listFacet }} rootResetSignal={0} facet="recent"
+        onSessionChanged={vi.fn()} />,
+    );
+    fireEvent.doubleClick(await open(/旅行照片/));
+    fireEvent.doubleClick(await open(/海岸与灯塔/));
+    await open(/灯塔晨光/);
+    // BRW-B16.1: the subfolder goes deeper, still a directory listing inside the facet.
+    expect(listDirectory).toHaveBeenCalledWith(expect.objectContaining({ parentId: "folder-b" }));
+    expect(screen.getByRole("heading", { name: "海岸与灯塔" })).toBeInTheDocument();
+    expect(within(crumbs()).getByRole("button", { name: "最近添加" })).toBeInTheDocument();
+    expect(within(crumbs()).getByRole("button", { name: "旅行照片" })).toBeInTheDocument();
+    expect(facetCalls(listFacet, "recent")).toHaveLength(1);
+
+    // Crumb-up goes one level to the parent folder, still inside the facet.
+    fireEvent.click(within(crumbs()).getByRole("button", { name: "旅行照片" }));
+    await shown(/海岸与灯塔/);
+    await hidden(/灯塔晨光/);
+    expect(screen.getByRole("heading", { name: "旅行照片" })).toBeInTheDocument();
+    expect(facetCalls(listFacet, "recent")).toHaveLength(1);
+
+    // BRW-B16.2: the facet-root crumb returns to the facet list, never to 全部文件.
+    fireEvent.click(within(crumbs()).getByRole("button", { name: "最近添加" }));
+    await shown(/旅行照片/);
+    expect(screen.getByRole("heading", { name: "最近添加" })).toBeInTheDocument();
+    await waitFor(() => expect(facetCalls(listFacet, "recent")).toHaveLength(2));
+  });
+
+  it("BRW-B16 sidebar re-click inside a facet folder returns to the facet list", async () => {
+    userEvent.setup({ pointerEventsCheck: 0 });
+    clearFacetSnapshots();
+    const { listFacet, listDirectory } = drillPort({ "folder-a": [imageEntry("child-d", "子目录文件.jpg")] });
+    let projection!: (next: { phase?: string; session: unknown }) => void;
+    const sessionControl = {
+      attach: (receive: typeof projection) => { projection = receive; return () => {}; },
+      retryLogout: vi.fn(),
+    };
+    render(
+      <App sessionPort={sessionPort as never} drivePort={{ listDirectory, listFacet }} windowLabel="workspace"
+        sessionControl={sessionControl as never} />,
+    );
+    act(() => projection({ session: { sessionId: "session-b16d", accountLabel: "演示账号" } }));
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    const recentBtn = within(nav).getByRole("button", { name: /最近添加/ });
+    fireEvent.click(recentBtn);
+    fireEvent.dblClick(await open(/旅行照片/));
+    await open(/子目录文件/);
+    // BRW-B16.1: the drill-down never leaves the facet tab.
+    expect(recentBtn).toHaveAttribute("aria-current", "page");
+
+    // BRW-B16.4: re-clicking the active facet returns to the facet list and re-issues page 1.
+    fireEvent.click(recentBtn);
+    await shown(/旅行照片/);
+    await hidden(/子目录文件/);
+    expect(screen.getByRole("heading", { name: "最近添加" })).toBeInTheDocument();
+    await waitFor(() => expect(facetCalls(listFacet, "recent")).toHaveLength(2));
+    expect(facetCalls(listFacet, "recent")[1]?.[0]).toMatchObject({ cursor: undefined });
   });
 });
 

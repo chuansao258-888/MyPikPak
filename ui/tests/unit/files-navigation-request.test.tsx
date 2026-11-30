@@ -87,20 +87,4 @@ describe("useFilesNavigationRequest open-folder (R59-E N1, SRC-B04)", () => {
     await waitFor(() => expect(result.current.filesNavigate!.path).toHaveLength(3));
     expect(result.current.rootResetSignal).toBe(0);
   });
-
-  it("facet hits also open from the local mirror with their known name", async () => {
-    const getEntry = vi.fn(async (input: DriveGetInput): Promise<Detail> => ({
-      id: input.entryId, name: "目标目录", kind: "folder" as const, category: "folder" as const,
-      sizeBytes: null, modifiedAt: null, starred: false, createdAt: null,
-      locationPath: [{ id: null, name: "全部文件" }],
-      folderStats: null,
-    }));
-    const { result, setActivePage } = harness(getEntry);
-
-    act(() => result.current.openFolderFromFacet({ id: "folder-x", name: "目标目录" }));
-
-    await waitFor(() => expect(result.current.filesNavigate).not.toBeNull());
-    expect(getEntry).toHaveBeenNthCalledWith(1, { entryId: "folder-x", expectedSessionId: "s1", localOnly: true });
-    expect(setActivePage).toHaveBeenCalledWith("files");
-  });
 });

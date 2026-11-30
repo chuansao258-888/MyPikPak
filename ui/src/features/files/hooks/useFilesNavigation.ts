@@ -7,8 +7,10 @@ import {
   beginDirectoryNavigation,
   parseDriveDetail,
   parseDrivePortError,
+  restoreFacetList,
   setFilesViewMode,
 } from "../state/reducer";
+import { readFacetSnapshot } from "../state/facetSnapshots";
 import { selectFilesEntry, toggleSelectAllLoaded } from "../state/selection";
 import { canOpenMediaEntry } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
@@ -30,7 +32,8 @@ interface UseFilesNavigationOptions {
   updateFiles: (updater: (prev: FilesState) => FilesState) => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
   onNavigateConsumed?: () => void;
-  onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
+  /** BRW-B16: queue the facet snapshot's scroll for the facet-list restore (owned by useDirectoryListing). */
+  restoreFacetScroll?: (top: number, rows: number) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   displayModes?: DriveDisplayModesController;
@@ -49,7 +52,7 @@ export function useFilesNavigation({
   updateFiles,
   navigateRequest,
   onNavigateConsumed,
-  onOpenFolderOutsideFacet,
+  restoreFacetScroll,
   onOpenArchive,
   onOpenMedia,
   displayModes,
@@ -125,7 +128,20 @@ export function useFilesNavigation({
     }, () => undefined);
   }, [drivePortRef, navTargetDisplay, sessionId, stateRef, transitionFolder, updateFiles]);
 
+  /** BRW-B16.3: leaving a facet folder back to the facet list paints its B15 snapshot. */
+  const returnToFacetList = useCallback(() => {
+    const facet = stateRef.current.facet;
+    if (!facet) return;
+    const snapshot = readFacetSnapshot(sessionId, facet);
+    if (snapshot) restoreFacetScroll?.(snapshot.scrollTop, snapshot.state.items.length);
+    transitionFolder("back", () => updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, navTargetDisplay(null, facet))));
+  }, [navTargetDisplay, restoreFacetScroll, sessionId, stateRef, transitionFolder, updateFiles]);
+
   const handleNavigateCrumb = useCallback((segment: BreadcrumbItem) => {
+    if (segment.id === null && stateRef.current.facet && stateRef.current.parentId !== null) {
+      returnToFacetList();
+      return;
+    }
     const idx = stateRef.current.breadcrumbs.findIndex((b) => b.id === segment.id);
     if (idx === -1 || idx === stateRef.current.breadcrumbs.length - 1) return;
     transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
@@ -133,7 +149,7 @@ export function useFilesNavigation({
       breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
       ...navTargetDisplay(segment.id, prev.facet),
     })));
-  }, [navTargetDisplay, stateRef, transitionFolder, updateFiles]);
+  }, [navTargetDisplay, returnToFacetList, stateRef, transitionFolder, updateFiles]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
@@ -163,13 +179,9 @@ export function useFilesNavigation({
   }, [navTargetDisplay, navigateRequest, onNavigateConsumed, stateRef, transitionFolder, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
-    if (stateRef.current.facet && entry.kind === "folder") {
-      onOpenFolderOutsideFacet?.(stateRef.current.items.find((item) => item.id === entry.id) ?? {
-        id: entry.id, name: entry.name, kind: "folder", category: entry.category,
-        sizeBytes: null, modifiedAt: null, starred: Boolean(entry.starred),
-      });
-      return;
-    }
+    // BRW-B16.1: a folder opened inside a facet stays on the facet tab and lists
+    // its children through the normal folder path (the facet tab only steers the
+    // sidebar highlight and the crumb root; the request goes to listDirectory).
     if (entry.kind === "folder") {
       transitionFolder("forward", () => updateFiles((prev) =>
         beginDirectoryNavigation(prev, {
@@ -184,7 +196,7 @@ export function useFilesNavigation({
       return;
     }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [navTargetDisplay, onOpenArchive, onOpenFolderOutsideFacet, onOpenMedia, stateRef, transitionFolder, updateFiles]);
+  }, [navTargetDisplay, onOpenArchive, onOpenMedia, transitionFolder, updateFiles]);
 
   const handleSelectEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
     updateFiles((prev) => selectFilesEntry(prev, entryId, modifiers));
@@ -205,8 +217,10 @@ export function useFilesNavigation({
       queryPageHeading(pageRef.current)?.focus({ preventScroll: true });
       focusAfterNavigation.current = false;
     }
-    // BRW-B15: facet scroll belongs to the facet snapshot, not to folder scroll memory.
-    if (!scroll || state.facet || restoredEpoch.current === state.collectionEpoch) return;
+    // BRW-B15: the facet LIST scroll belongs to the facet snapshot; BRW-B16: a folder
+    // inside a facet uses the normal folder scroll memory.
+    if (!scroll || (state.facet && state.parentId === null)
+      || restoredEpoch.current === state.collectionEpoch) return;
     if (state.loadStatus !== "ready" && state.loadStatus !== "empty") {
       scroll.scrollTop = 0;
       return;

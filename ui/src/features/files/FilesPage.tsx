@@ -74,10 +74,8 @@ export interface FilesPageProps {
   getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
   onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
   onRemoveTarTask?: (operationId: string) => void;
-  /** M7-D02: read-only recent/starred facet; the page loads through listFacet. */
+  /** M7-D02/BRW-B16: recent/starred facet tab; the facet list loads through listFacet, folders opened inside it through the normal folder path. */
   facet?: DriveFacet | null;
-  /** Folders inside a facet always open through the all-files directory view. */
-  onOpenFolderOutsideFacet?: (entry: DriveEntry) => void;
   /** R59-E N2: the folder view was opened from the search results page; the title-row back returns there. */
   backToSearch?: () => void;
   displayModes?: DriveDisplayModesController;
@@ -90,7 +88,7 @@ export function FilesPage({
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
-  facet = null, onOpenFolderOutsideFacet, backToSearch, displayModes,
+  facet = null, backToSearch, displayModes,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -146,7 +144,8 @@ export function FilesPage({
   const nav = useFilesNavigation({
     sessionId, state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef,
     pageRef: page, updateFiles, navigateRequest, onNavigateConsumed,
-    onOpenFolderOutsideFacet, onOpenArchive, onOpenMedia, displayModes, markFolderNavigation,
+    restoreFacetScroll: listing.restoreFacetScroll,
+    onOpenArchive, onOpenMedia, displayModes, markFolderNavigation,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
@@ -192,16 +191,19 @@ export function FilesPage({
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
   const isRoot = state.parentId === null;
+  // BRW-B16: the facet tab is only a facet LIST while at root; a folder opened inside
+  // a facet gets the normal folder header (back button, folder title) under the facet tab.
+  const facetList = Boolean(state.facet) && isRoot;
   // R59-C: the back control mirrors the breadcrumb parent and sits at the start of the title row.
-  // Hidden at root and in Recent/Starred facets; the search results are a separate page.
-  const parentCrumb = canList && !state.facet && !isRoot ? state.breadcrumbs.at(-2) ?? null : null;
+  // Hidden at root and in the facet lists; the search results are a separate page.
+  const parentCrumb = canList && !facetList && !isRoot ? state.breadcrumbs.at(-2) ?? null : null;
   const title = getFilesPageTitle({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
   // UI-R63-2 (extended 2026-11-30): no item count while the first page is still loading.
   const listLoading = state.loadStatus === "loading";
-  const rootSummary = state.facet ? undefined
+  const rootSummary = facetList ? undefined
     : isRoot ? (listLoading ? zhCN.files.rootLocation : `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`) : undefined;
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare);
   const selectionBarOpen = isSelectionBarOpen({
@@ -233,7 +235,8 @@ export function FilesPage({
           onUpload={onUpload} />,
         compact,
       ) : null}
-      {!compact && toolbarActionsHost && drivePort.createFolder && !state.facet ? createPortal(
+      {/* BRW-B16: the facet list stays read-only; a folder opened inside a facet is a normal folder. */}
+      {!compact && toolbarActionsHost && drivePort.createFolder && !facetList ? createPortal(
         <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => nameDlg.openNameDialog("create", undefined, event.currentTarget)}>
           <Icon name="plus" size={16} />
           <span>{zhCN.files.newFolder}</span>
@@ -253,7 +256,7 @@ export function FilesPage({
           />
         ) : undefined}
         breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
-        meta={state.facet && !listLoading ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
+        meta={facetList && !listLoading ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
         selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
         compactBreadcrumbs={isCompactViewport}
         labels={{
