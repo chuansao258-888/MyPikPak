@@ -5,6 +5,7 @@
     "windows": [
       {
         "label": "login",
+        "create": false,
         "title": "MyPikPak",
         "width": 1440,
         "height": 900,
@@ -13,6 +14,7 @@
       },
       {
         "label": "workspace",
+        "create": false,
         "title": "MyPikPak",
         "width": 1440,
         "height": 900,

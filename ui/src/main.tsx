@@ -44,4 +44,7 @@ void getCapabilities().then((capabilities) => {
       workspacePlayback={createWorkspacePlaybackAdapter(capabilities).workspacePlayback}
     />,
   );
-}).catch(() => root.render(<p role="alert">无法加载应用能力。</p>));
+}).catch((error: unknown) => {
+  console.error("app bootstrap failed", error);
+  root.render(<p role="alert">无法加载应用能力。</p>);
+});
