@@ -37,9 +37,11 @@ export interface DriveDisplayModesController {
   flush?: (folderKey: string) => Promise<void>;
 }
 
+/** BRW-B16.5: the facet keys address the facet list itself; a folder opened inside a
+ * facet keys by its own id, like every other folder. */
 export function folderDisplayKey(parentId: string | null, facet: DriveFacet | null): string {
-  if (facet === "recent") return "facet:recent";
-  if (facet === "starred") return "facet:starred";
+  if (parentId === null && facet === "recent") return "facet:recent";
+  if (parentId === null && facet === "starred") return "facet:starred";
   return parentId && parentId.trim().length > 0 ? `folder:${parentId}` : "folder:root";
 }
 

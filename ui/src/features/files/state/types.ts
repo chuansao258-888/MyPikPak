@@ -190,6 +190,7 @@ export type PaginationStatus =
 export interface RequestScope {
   sessionId: string;
   parentId: string | null;
+  /** BRW-B16: the facet query runs only when parentId is null; a facet + parentId scope lists a folder through the directory path. */
   facet?: DriveFacet | null;
   epoch: number;
   cursor: string | undefined;
@@ -204,6 +205,7 @@ export interface RequestScope {
 export interface FilesState {
   sessionId: string;
   parentId: string | null;
+  /** BRW-B16: the sidebar tab. facet set + parentId null = the facet list; facet set + parentId set = a folder inside the facet. */
   facet: DriveFacet | null;
   breadcrumbs: BreadcrumbItem[];
   viewMode: CollectionViewMode;

@@ -182,7 +182,6 @@ export function WorkspacePages({
           <FilesPage
             key={sessionId}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
-            onOpenFolderOutsideFacet={filesNav.openFolderFromFacet}
             backToSearch={activePage === "files" ? backToSearch : undefined}
             displayModes={displayModes}
             sessionId={sessionId}

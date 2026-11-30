@@ -29,8 +29,9 @@ export function applyBatchStateChange(
     case "trash":
       return removeFilesEntries(prev, succeededIds);
     case "star": {
-      if (prev.facet === "starred" && !starred) {
-        // M7-D02: un-starring removes the item from the starred facet at once.
+      if (prev.facet === "starred" && prev.parentId === null && !starred) {
+        // M7-D02: un-starring removes the item from the starred facet list at once.
+        // BRW-B16: inside a folder opened from the facet the row stays (normal folder).
         return removeFilesEntries(prev, succeededIds);
       }
       let next = prev;
@@ -124,7 +125,8 @@ export function getFilesPageTitle(options: {
   lastBreadcrumbName?: string;
 }): string {
   const { facet, facetTitleLabel, isRoot, defaultTitle, lastBreadcrumbName } = options;
-  if (facet) return facetTitleLabel;
+  // BRW-B16: only the facet LIST carries the facet name; a folder inside a facet shows the folder.
+  if (facet && isRoot) return facetTitleLabel;
   return isRoot ? defaultTitle : lastBreadcrumbName ?? defaultTitle;
 }
 

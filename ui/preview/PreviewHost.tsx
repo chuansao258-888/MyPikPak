@@ -96,6 +96,7 @@ function parseInitialParams() {
   const facetFail: "initial" | "append" | undefined =
     facetFailRaw === "initial" || facetFailRaw === "append" ? facetFailRaw : undefined;
   const facetPaging = params.get("facetPaging") === "contract" ? "contract" as const : undefined;
+  const facetDrill = params.get("facetDrill") === "1";
   const persistDisplayModes = params.get("persistDisplayModes") === "1";
   const writeDelayRaw = Number(params.get("writeDelayMs") ?? "0");
   const writeDelayMs = Number.isFinite(writeDelayRaw) && writeDelayRaw > 0 ? writeDelayRaw : undefined;
@@ -123,6 +124,7 @@ function parseInitialParams() {
     appendError,
     facetFail,
     facetPaging,
+    facetDrill,
     persistDisplayModes,
     writeDelayMs,
     searchDelayMs,
@@ -223,12 +225,13 @@ export function PreviewHost() {
       appendError: initial.appendError,
       facetFail: initial.facetFail,
       facetPaging: initial.facetPaging,
+      facetDrill: initial.facetDrill,
       persistDisplayModes: initial.persistDisplayModes,
       writeDelayMs: initial.writeDelayMs,
       searchDelayMs: initial.searchDelayMs,
       writeFailure: initial.writeFailure,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

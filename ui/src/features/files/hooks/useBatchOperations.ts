@@ -83,7 +83,9 @@ export function useBatchOperations({
         if (!entry) return next;
         const id = operationIds.get(entryId)!;
         const snapshotIndex = indexes.get(entryId);
-        if (kind === "star" && next.facet === "starred" && !starred) return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
+        // BRW-B16: the optimistic remove applies to the starred facet LIST only; a folder
+        // opened inside the facet keeps the row (patch), like any other folder.
+        if (kind === "star" && next.facet === "starred" && next.parentId === null && !starred) return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
         if (kind === "star") return beginOptimisticFilesOperation(next, id, { id, kind: "patch", entry, patch: { starred }, snapshotIndex });
         if (kind === "move" && targetFolderId === currentParentId) return next;
         if (kind === "copy") return next;
