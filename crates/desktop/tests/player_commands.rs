@@ -331,6 +331,9 @@ fn pick_subtitle_cancel_is_null() {
         );
         let fake_pb = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
         let vw = Arc::new(kit::RecordingViewerWindows::default());
+        // M8-R98b F2: the fake emits mpv-style first-restart events.
+        let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
+        fake_pb.set_event_sink(restart_tx);
         let state = AppState::with_playback_services(
             "cancel-test".into(),
             Some(Arc::new(FakeAuth::default())),
@@ -340,6 +343,7 @@ fn pick_subtitle_cancel_is_null() {
                 remote: Some(fake_pb.clone()),
                 film_source: Some(fake_pb.clone()),
                 controller: Some(fake_pb.clone()),
+                controller_events: Some(restart_rx),
                 media_content: Some(fake_pb.clone()),
                 history_store: Some(db),
                 opener: Some(fake_pb),

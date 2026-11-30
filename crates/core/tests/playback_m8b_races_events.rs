@@ -10,7 +10,7 @@ use mypikpak_domain::{
         PlaybackRate, PlaybackState, ProgressReason, TrackKind,
     },
 };
-use playback_common::{Harness, Latch, entry, resumable_row, tick, with_timeout};
+use playback_common::{Harness, Latch, entry, restart_state, resumable_row, tick, with_timeout};
 
 #[tokio::test]
 async fn ticks_are_throttled_and_state_is_immediate() {
@@ -95,6 +95,13 @@ async fn close_during_seek_switch_or_refresh_releases_once() {
             },
         ]);
         let opened = h.open("viewer-1", "v1").await.unwrap();
+        // M8-R96 A: the raced commands need the session past its first restart.
+        h.send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
         let gate = Latch::new();
         match mode {
             "seek" => h.ports.m8b.gate_next_seek(Arc::clone(&gate)),
@@ -162,6 +169,13 @@ async fn account_change_during_switch_releases_both_streams_once() {
         },
     ]);
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the switch under test runs after the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.m8b.gate_next_switch(Arc::clone(&gate));
 

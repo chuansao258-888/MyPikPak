@@ -9,7 +9,7 @@ use mypikpak_domain::{
         PlaybackFailure, PlaybackPhase, VariantLabel,
     },
 };
-use playback_common::{Harness, Latch, tick, with_timeout};
+use playback_common::{Harness, Latch, restart_state, tick, with_timeout};
 
 fn two_variants() -> Vec<MediaVariant> {
     vec![
@@ -30,6 +30,13 @@ fn two_variants() -> Vec<MediaVariant> {
 async fn picker_does_not_block_commands_events_or_close() {
     let h = Harness::with_m8b_aux().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the first restart arrives before the subscription.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let mut rx = h.subscribe(&opened.key).await.unwrap();
     let gate = Latch::new();
     h.ports.m8b.gate_next_picker(Arc::clone(&gate));
@@ -139,6 +146,14 @@ async fn events_are_delivered_while_a_command_waits() {
         let h = Harness::new().await;
         h.ports.m8b.set_variants(two_variants());
         let opened = h.open("viewer-1", "v1").await.unwrap();
+        // M8-R96 A: the first restart lands before the subscription, so the
+        // commands below run and `rx` only sees the events under test.
+        h.send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
         let mut rx = h.subscribe(&opened.key).await.unwrap();
         let gate = Latch::new();
         match mode {
@@ -198,6 +213,13 @@ async fn events_are_delivered_while_a_command_waits() {
 async fn reconnect_still_serialized_with_commands() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the seek under test needs the session past its first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.m8b.gate_next_seek(Arc::clone(&gate));
 
@@ -283,6 +305,13 @@ async fn switch_phase_changes_are_delivered() {
         let h = Harness::new().await;
         h.ports.m8b.set_variants(two_variants());
         let opened = h.open("viewer-1", "v1").await.unwrap();
+        // M8-R96 A: switch requires the first restart to have arrived.
+        h.send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
         let mut rx = h.subscribe(&opened.key).await.unwrap();
         if fail {
             h.ports

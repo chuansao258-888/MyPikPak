@@ -2698,7 +2698,12 @@ export type WorkspaceFeedbackDto_Serialize = {
 	affectedCount?: number,
 };
 
-export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_result" | "default_app_opened";
+export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_result" | "default_app_opened" | 
+/**
+ *  M8-R98b-2: the player window of an open was revealed, or the open
+ *  failed/timed out; `outcome_code` carries `"revealed"|"failed"|"timeout"`.
+ */
+"player_window_opened";
 
 export type WorkspaceFeedbackSubscribeInputDto = {
 	expectedSessionId: string,

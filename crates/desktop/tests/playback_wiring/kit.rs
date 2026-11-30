@@ -229,6 +229,10 @@ async fn build_playback_app_with_remote_on(
     let db = SqliteTransferStore::open(&dir.path().join("playback.sqlite3")).unwrap();
     let sqlite = Arc::new(db);
     let viewer_windows = Arc::new(RecordingViewerWindows::default());
+    // M8-R98b F2: the fake's first-restart events flow through the real
+    // pump, exactly like the mpv controller's stream.
+    let (restart_tx, restart_rx) = mpsc::unbounded_channel();
+    fake_pb.set_event_sink(restart_tx);
     let state = AppState::with_playback_services(
         "playback-test".into(),
         Some(Arc::new(FakeAuth::default())),
@@ -238,6 +242,7 @@ async fn build_playback_app_with_remote_on(
             remote: Some(remote_override.unwrap_or_else(|| fake_pb.clone())),
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
+            controller_events: Some(restart_rx),
             media_content: Some(media_override.unwrap_or_else(|| fake_pb.clone())),
             history_store: Some(sqlite),
             opener: Some(fake_pb.clone()),
@@ -324,11 +329,34 @@ pub async fn build_settings_app_with_sqlite() -> (
 }
 
 pub async fn open_viewer(workspace: &Window, session_id: &str, entry_id: &str) -> Value {
-    invoke(
+    let opened = invoke(
         workspace,
         "playback_open",
         json!({ "input": { "entryId": entry_id, "expectedSessionId": session_id } }),
     )
     .await
-    .unwrap()
+    .unwrap();
+    // M8-R98b F2: FakePlayback behaves like mpv — the first-restart
+    // `StateChanged` travels the controller channel and the event pump.
+    // Let it land so a following command sees the started phase, exactly as
+    // a real player would. (Sessions that never report Loading skip ahead.)
+    if let Some(label) = opened["windowId"].as_str() {
+        let app = workspace.app_handle().clone();
+        for _ in 0..256 {
+            let started = {
+                let state = app.state::<AppState>();
+                match state.playback.bootstrap(label) {
+                    Ok(boot) => {
+                        boot.opened.state.phase != mypikpak_domain::playback::PlaybackPhase::Loading
+                    }
+                    Err(_) => true,
+                }
+            };
+            if started {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+    opened
 }

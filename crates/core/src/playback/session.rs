@@ -345,6 +345,22 @@ impl PlaybackService {
         self.windows.lock().unwrap().contains_key(window)
     }
 
+    /// M8-R98b-2: the entry the window's live session is opening/playing.
+    /// The host puts it on the reveal announcement so the workspace can
+    /// clear the clicked row's spinner; `None` once no (or a released)
+    /// session owns the window.
+    pub fn window_entry_id(&self, window: &str) -> Option<String> {
+        let record = self.slot(window)?;
+        if record.is_released() {
+            return None;
+        }
+        let core = record.core.lock().unwrap();
+        core.film
+            .items
+            .get(core.film.index as usize)
+            .map(|item| item.entry_id.0.clone())
+    }
+
     pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>> {
         self.windows
             .lock()

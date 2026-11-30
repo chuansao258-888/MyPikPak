@@ -21,11 +21,21 @@ impl MediaSessionController for FakePlayback {
         start: MediaStart,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.start.fetch_add(1, Ordering::Relaxed);
-        self.started_with.lock().unwrap().push((key.clone(), start));
+        self.started_with
+            .lock()
+            .unwrap()
+            .push((key.clone(), start.clone()));
         let fail = self.scenario == PlaybackScenario::ReconnectFail && key.generation > 1;
+        let key = key.clone();
         Box::pin(async move {
             if fail {
                 return Err(DomainError::NetworkFailed);
+            }
+            // M8-R98b F2: like the real controller, a successful start is
+            // followed by exactly one first-restart `StateChanged`
+            // (`Paused` when the start requested paused).
+            if self.auto_restart_enabled() {
+                self.emit_first_restart(&key, &start);
             }
             Ok(())
         })

@@ -9,7 +9,7 @@ use mypikpak_domain::{
         PlaybackPhase, PlaybackState,
     },
 };
-use playback_common::{Harness, with_timeout};
+use playback_common::{Harness, restart_state, with_timeout};
 
 fn expired_event(key: &mypikpak_domain::playback::SessionKey) -> PlaybackEvent {
     PlaybackEvent {
@@ -32,6 +32,15 @@ fn expired_event(key: &mypikpak_domain::playback::SessionKey) -> PlaybackEvent {
 async fn refresh_only_when_link_expired() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: after the first restart the session is `Playing`, so the
+    // remaining `refresh_stream` rejection comes from the link state, not
+    // the loading phase.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     assert_eq!(
         with_timeout(
             "refresh while playing",

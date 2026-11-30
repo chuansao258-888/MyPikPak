@@ -183,6 +183,9 @@ fn host_actions_follow_capabilities() {
                 PlaybackScenario::ImageOk,
             ));
             let viewer_windows = Arc::new(RecordingViewerWindows::default());
+            // M8-R98b F2: the fake emits mpv-style first-restart events.
+            let (restart_tx, restart_rx) = mpsc::unbounded_channel();
+            fake_pb.set_event_sink(restart_tx);
             let state = AppState::with_playback_and_host_services(
                 format!("caps-{name}"),
                 Some(Arc::new(FakeAuth::default())),
@@ -194,6 +197,7 @@ fn host_actions_follow_capabilities() {
                     remote: Some(fake_pb.clone()),
                     film_source: Some(fake_pb.clone()),
                     controller: Some(fake_pb.clone()),
+                    controller_events: Some(restart_rx),
                     media_content: Some(fake_pb.clone()),
                     history_store: Some(sqlite),
                     opener: Some(fake_pb.clone()),

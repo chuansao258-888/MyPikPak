@@ -1,5 +1,7 @@
 #[path = "playback_session/fences.rs"]
 mod fences;
+#[path = "playback_session/first_restart.rs"]
+mod first_restart;
 mod playback_common;
 #[path = "playback_session/select.rs"]
 mod select;
@@ -271,6 +273,15 @@ async fn every_public_method_checks_the_triple() {
     }
     assert_eq!(counters(&harness.ports), before);
     assert!(harness.ports.host_requests.lock().unwrap().is_empty());
+    // M8-R96 A/R98b F1: the fresh session reports `Loading` until its first
+    // restart; deliver that restart, then the real key must be controllable.
+    harness
+        .send_event(restart_state(
+            &good,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     // The real key still works after all stale probes.
     assert!(harness.control(&good, PlaybackAction::Play).await.is_ok());
 }
@@ -279,7 +290,15 @@ async fn every_public_method_checks_the_triple() {
 async fn play_pause_toggle_transitions() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
-    assert_eq!(opened.state.phase, PlaybackPhase::Playing);
+    // M8-R96 A: open reports Loading; the first restart drives Playing.
+    assert_eq!(opened.state.phase, PlaybackPhase::Loading);
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     let paused = harness
         .control(&opened.key, PlaybackAction::Pause)
         .await
@@ -334,6 +353,14 @@ async fn step_changes_entry_and_increments_generation() {
 async fn step_failure_keeps_index_generation_and_film() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
+    // M8-R96 A: report the first restart so the session is controllable.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     harness
         .ports
         .fail_next_resolve
@@ -420,6 +447,12 @@ async fn two_sessions_are_independent() {
     let a = harness.open("viewer-a", "v1").await.expect("open a");
     let b = harness.open("viewer-b", "v2").await.expect("open b");
     assert_ne!(a.key, b.key);
+    // M8-R96 A: both sessions report Loading until their first restart.
+    for (key, duration_ms) in [(&a.key, a.state.duration_ms), (&b.key, b.state.duration_ms)] {
+        harness
+            .send_event(restart_state(key, PlaybackPhase::Playing, duration_ms))
+            .await;
+    }
     let paused_a = harness
         .control(&a.key, PlaybackAction::Pause)
         .await
@@ -449,6 +482,15 @@ async fn closing_a_leaves_b_position_state_and_events_untouched() {
     let harness = Harness::new().await;
     let a = harness.open("viewer-a", "v1").await.expect("open a");
     let b = harness.open("viewer-b", "v2").await.expect("open b");
+    // M8-R96 A: B's first restart arrives before the subscription, so B is
+    // controllable and the subscription below only ever sees B's later tick.
+    harness
+        .send_event(restart_state(
+            &b.key,
+            PlaybackPhase::Playing,
+            b.state.duration_ms,
+        ))
+        .await;
     let mut b_events = harness.subscribe(&b.key).await.expect("subscribe b");
     harness
         .control(&b.key, PlaybackAction::Pause)
@@ -515,6 +557,14 @@ async fn close_window_closes_only_that_windows_session() {
     let harness = Harness::new().await;
     let a = harness.open("viewer-a", "v1").await.expect("open a");
     let b = harness.open("viewer-b", "v2").await.expect("open b");
+    // M8-R96 A: B's first restart makes it controllable.
+    harness
+        .send_event(restart_state(
+            &b.key,
+            PlaybackPhase::Playing,
+            b.state.duration_ms,
+        ))
+        .await;
     with_timeout("close_window", harness.service.close_window("viewer-a")).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
     assert_eq!(

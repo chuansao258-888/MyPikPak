@@ -17,42 +17,64 @@ pub(super) struct OpenGateGuard<'a> {
 
 impl Drop for OpenGateGuard<'_> {
     fn drop(&mut self) {
-        let mut gates = self.service.open_gates.lock().unwrap();
-        let prune = if let Some(gate) = gates.get_mut(&self.window) {
-            gate.waiters -= 1;
-            gate.waiters == 0
-        } else {
-            false
-        };
-        if prune
-            && !self
-                .service
-                .windows
-                .lock()
-                .unwrap()
-                .contains_key(&self.window)
-        {
-            gates.remove(&self.window);
+        self.service.leave_open_gate(&self.window);
+    }
+}
+
+/// Registers a waiter on the gate's semaphore. M8-R98b-4: the open gate can
+/// be cancelled by the shared open deadline while the permit is awaited, so
+/// the registration must also be undone on cancellation, not only after the
+/// permit was taken.
+struct OpenGateWaiter<'a> {
+    service: &'a PlaybackService,
+    window: String,
+    consumed: bool,
+}
+
+impl Drop for OpenGateWaiter<'_> {
+    fn drop(&mut self) {
+        if !self.consumed {
+            self.service.leave_open_gate(&self.window);
         }
     }
 }
 
 impl PlaybackService {
     pub(super) async fn enter_open_gate(&self, window: &str) -> OpenGateGuard<'_> {
-        let lock = {
+        let (lock, window) = {
             let mut gates = self.open_gates.lock().unwrap();
             let gate = gates.entry(window.to_owned()).or_insert_with(|| OpenGate {
                 lock: Arc::new(tokio::sync::Semaphore::new(1)),
                 waiters: 0,
             });
             gate.waiters += 1;
-            Arc::clone(&gate.lock)
+            (Arc::clone(&gate.lock), window.to_owned())
+        };
+        let mut registered = OpenGateWaiter {
+            service: self,
+            window: window.clone(),
+            consumed: false,
         };
         let _permit = lock.acquire_owned().await.expect("open gate never closed");
+        // From here the guard's drop owns the waiter count.
+        registered.consumed = true;
         OpenGateGuard {
             service: self,
-            window: window.to_owned(),
+            window,
             _permit,
+        }
+    }
+
+    fn leave_open_gate(&self, window: &str) {
+        let mut gates = self.open_gates.lock().unwrap();
+        let prune = if let Some(gate) = gates.get_mut(window) {
+            gate.waiters -= 1;
+            gate.waiters == 0
+        } else {
+            false
+        };
+        if prune && !self.windows.lock().unwrap().contains_key(window) {
+            gates.remove(window);
         }
     }
 

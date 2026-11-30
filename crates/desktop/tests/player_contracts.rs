@@ -68,6 +68,7 @@ fn external_list_is_empty_in_production() {
                 external_launcher: None,
                 grant_resolver: None,
                 allow_file_in_debug: false,
+                controller_events: None,
             },
         )
         .unwrap();

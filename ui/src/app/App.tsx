@@ -323,7 +323,8 @@ export function App({
         reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
         onPublishFeedback={feedback.publishFeedback}
         onContentRevision={() => setContentRevision((n) => n + 1)}
-        onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false) : undefined}
+        onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
+        openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
@@ -371,8 +372,9 @@ export function App({
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
           canExtractArchive={canExtractArchive} historyPort={historyPort}
           historyReloadToken={mediaFeedback.historyReloadToken}
-          onPlayHistoryEntry={onPlayHistoryEntry ?? (workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.entryId, true) : undefined)}
-          onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false) : undefined}
+          onPlayHistoryEntry={onPlayHistoryEntry ?? (workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.entryId, true, entry.category) : undefined)}
+          onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
+          openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}
           onHostActionConsumed={mediaFeedback.consumeHostActionRequest}
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}

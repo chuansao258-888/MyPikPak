@@ -83,6 +83,7 @@ pub struct TestPorts {
     pub refresh_gate: Mutex<Option<Arc<Latch>>>,
     pub play_gate: Mutex<Option<Arc<Latch>>>,
     pub start_gate: Mutex<Option<Arc<Latch>>>,
+    pub entry_gate: Mutex<Option<Arc<Latch>>>,
     pub resolve: AtomicUsize,
     pub refresh: AtomicUsize,
     pub entry_calls: AtomicUsize,
@@ -129,6 +130,10 @@ impl TestPorts {
         *self.start_gate.lock().unwrap() = Some(gate);
     }
 
+    pub fn gate_next_entry(&self, gate: Arc<Latch>) {
+        *self.entry_gate.lock().unwrap() = Some(gate);
+    }
+
     pub fn fail_resolve_entry(&self, entry: &str) {
         *self.fail_resolve_for.lock().unwrap() = Some(entry.to_owned());
     }
@@ -151,6 +156,10 @@ impl TestPorts {
 
     fn take_start_gate(&self) -> Option<Arc<Latch>> {
         self.start_gate.lock().unwrap().take()
+    }
+
+    fn take_entry_gate(&self) -> Option<Arc<Latch>> {
+        self.entry_gate.lock().unwrap().take()
     }
 
     fn siblings_of(&self, parent: Option<&EntryId>, category: MediaCategory) -> Vec<MediaEntryRef> {
@@ -275,7 +284,13 @@ impl FilmSource for TestPorts {
             .iter()
             .find(|item| item.entry_id == *entry)
             .cloned();
-        Box::pin(async move { found.ok_or(DomainError::DriveNotFound) })
+        let gate = self.take_entry_gate();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.park().await;
+            }
+            found.ok_or(DomainError::DriveNotFound)
+        })
     }
 
     fn siblings<'a>(

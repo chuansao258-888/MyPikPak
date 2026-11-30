@@ -6,6 +6,17 @@ import type {
   PlaybackSessionKey,
 } from "../../src/features/viewer";
 
+// M8-R98b-2 preview seam: the open-outcome feedback event, typed structurally
+// (preview must not import src/ipc — FE-AC-09 boundary).
+type PreviewOpenOutcomeEvent = {
+  kind: "player_window_opened";
+  viewerWindowId: string;
+  workspaceWindowId: string;
+  expectedSessionId: string;
+  entryId: string;
+  outcomeCode: string;
+};
+
 export type PreviewViewerScenario =
   | "viewer-image-ok"
   | "viewer-load-fail"
@@ -212,6 +223,9 @@ export function createSyntheticPlaybackPort(
 export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0) {
   const opens: { entryId: string; expectedSessionId: string }[] = [];
   const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
+  // R98b-2 e2e seam: preview has no player host, so it replays the host's
+  // open-outcome feedback itself shortly after a successful open.
+  const feedbackListeners = new Set<(event: PreviewOpenOutcomeEvent) => void>();
   return {
     opens,
     defaultAppOpens,
@@ -227,14 +241,29 @@ export function createPreviewPlayback(failOpen: boolean | "timeout" = false, del
         throw { code: "media_unavailable", retry: "none" };
       }
       const setup = createSyntheticPlaybackPort("viewer-image-ok");
-      return setup.port.open!(input);
+      const opened = await setup.port.open!(input);
+      setTimeout(() => {
+        const event: PreviewOpenOutcomeEvent = {
+          kind: "player_window_opened",
+          viewerWindowId: opened.windowId,
+          workspaceWindowId: "workspace",
+          expectedSessionId: input.expectedSessionId,
+          entryId: input.entryId,
+          outcomeCode: "revealed",
+        };
+        for (const listener of Array.from(feedbackListeners)) listener(event);
+      }, 60);
+      return opened;
     },
     async openDefaultApp(input: { entryId: string; expectedSessionId: string }) {
       defaultAppOpens.push(input);
       return { opened: true };
     },
-    subscribeFeedback() {
-      return () => undefined;
+    subscribeFeedback(_expectedSessionId: string, listener: (event: PreviewOpenOutcomeEvent) => void) {
+      feedbackListeners.add(listener);
+      return () => {
+        feedbackListeners.delete(listener);
+      };
     },
   };
 }

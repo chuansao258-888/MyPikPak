@@ -17,6 +17,16 @@ export interface HostActionRequest {
   entry: DriveEntry;
 }
 
+/** M8-R98b-2: the UI-side safety clear for the clicked row's spinner when no
+ *  host open outcome (revealed/failed/timeout) arrives. */
+export const MEDIA_OPENING_SAFETY_MS = 8_000;
+
+/** M8-R98b-2: only video/audio opens get the list spinner (image/text
+ *  viewers keep their own reveal path). */
+export function isPlayerMediaCategory(category?: string): boolean {
+  return category === "video" || category === "audio";
+}
+
 export interface UseWorkspaceFeedbackOptions {
   sessionId: string | undefined;
   activeSessionIdRef: RefObject<string | null>;
@@ -62,6 +72,40 @@ export function useWorkspaceFeedback({
 }: UseWorkspaceFeedbackOptions) {
   const [hostActionRequest, setHostActionRequest] = useState<HostActionRequest | null>(null);
   const [historyReloadToken, setHistoryReloadToken] = useState(0);
+  // M8-R98b-2: entries whose player open has been clicked but not yet
+  // revealed/failed/timed out; FileCard/FileRow render the spinner for them.
+  const [openingEntryIds, setOpeningEntryIds] = useState<ReadonlySet<string>>(() => new Set());
+  const openingTimersRef = useRef<Map<string, number>>(new Map());
+
+  const clearOpeningEntry = useCallback((entryId: string) => {
+    const timer = openingTimersRef.current.get(entryId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      openingTimersRef.current.delete(entryId);
+    }
+    setOpeningEntryIds((prev) => {
+      if (!prev.has(entryId)) return prev;
+      const next = new Set(prev);
+      next.delete(entryId);
+      return next;
+    });
+  }, []);
+
+  const markOpeningEntry = useCallback((entryId: string) => {
+    setOpeningEntryIds((prev) => {
+      if (prev.has(entryId)) return prev;
+      const next = new Set(prev);
+      next.add(entryId);
+      return next;
+    });
+    if (!openingTimersRef.current.has(entryId)) {
+      openingTimersRef.current.set(
+        entryId,
+        window.setTimeout(() => clearOpeningEntry(entryId), MEDIA_OPENING_SAFETY_MS),
+      );
+    }
+  }, [clearOpeningEntry]);
+
   const tokenRef = useRef(0);
   const openRequestTokenRef = useRef(0);
   const pendingOpenRef = useRef<{
@@ -84,8 +128,20 @@ export function useWorkspaceFeedback({
   setActivePageRef.current = setActivePage;
 
   useEffect(() => {
+    return () => {
+      for (const timer of openingTimersRef.current.values()) window.clearTimeout(timer);
+      openingTimersRef.current.clear();
+    };
+  }, []);
+
+  useEffect(() => {
     setHostActionRequest(null);
     setHistoryReloadToken(0);
+    for (const timer of openingTimersRef.current.values()) window.clearTimeout(timer);
+    openingTimersRef.current.clear();
+    // Bail out when nothing is pending: the effect must never feed a render
+    // loop when the caller passes an inline (unstable-identity) port.
+    setOpeningEntryIds((prev) => (prev.size === 0 ? prev : new Set<string>()));
     openRequestTokenRef.current += 1;
     pendingOpenRef.current = null;
     if (!sessionId || !workspacePlayback) return;
@@ -95,6 +151,12 @@ export function useWorkspaceFeedback({
       reqSessionId,
       (event: WorkspaceFeedbackEvent) => {
         if (activeSessionIdRef.current !== reqSessionId || event.expectedSessionId !== reqSessionId) {
+          return;
+        }
+        if (event.kind === "player_window_opened") {
+          // M8-R98b-2: the host revealed this open's player window, or the
+          // open failed/timed out; the clicked row's spinner goes away.
+          if (event.entryId) clearOpeningEntry(event.entryId);
           return;
         }
         if (event.kind === "host_action_requested") {
@@ -185,7 +247,7 @@ export function useWorkspaceFeedback({
   }, [sessionId, workspacePlayback, activeSessionIdRef]);
 
   const openMediaEntry = useCallback(
-    (entryId: string, fromHistory = false): Promise<void> => {
+    (entryId: string, fromHistory = false, category?: string): Promise<void> => {
       const clickAt = performance.now();
       if (!workspacePlayback || !sessionId) return Promise.resolve();
       const reqSessionId = sessionId;
@@ -193,15 +255,23 @@ export function useWorkspaceFeedback({
       if (pending?.entryId === entryId && pending.sessionId === reqSessionId) {
         return pending.promise;
       }
+      // M8-R98b-2: from the click until the host reports this open's window
+      // revealed/failed/timed out, the clicked row shows the spinner.
+      if (isPlayerMediaCategory(category)) markOpeningEntry(entryId);
       const requestToken = ++openRequestTokenRef.current;
       const promise = Promise.resolve().then(async () => {
         // Coalesce clicks dispatched in one UI turn; the desktop fence covers
         // an older request that already started before a newer click arrived.
-        if (openRequestTokenRef.current !== requestToken) return;
+        if (openRequestTokenRef.current !== requestToken) {
+          clearOpeningEntry(entryId);
+          return;
+        }
         sendPlaybackTimelineMark("click", clickAt);
         try {
           await workspacePlayback.openMedia({ entryId, expectedSessionId: reqSessionId });
         } catch (err) {
+          // The failed/timed-out open is a terminal outcome for the spinner.
+          clearOpeningEntry(entryId);
           if (openRequestTokenRef.current !== requestToken) return;
           if (activeSessionIdRef.current !== reqSessionId) return;
           const code = (err as { code?: string })?.code;
@@ -238,7 +308,7 @@ export function useWorkspaceFeedback({
       pendingOpenRef.current = { entryId, sessionId: reqSessionId, token: requestToken, promise };
       return promise;
     },
-    [workspacePlayback, sessionId, activeSessionIdRef],
+    [workspacePlayback, sessionId, activeSessionIdRef, markOpeningEntry, clearOpeningEntry],
   );
 
   const consumeHostActionRequest = useCallback(() => {
@@ -250,5 +320,6 @@ export function useWorkspaceFeedback({
     historyReloadToken,
     openMediaEntry,
     consumeHostActionRequest,
+    openingEntryIds,
   };
 }

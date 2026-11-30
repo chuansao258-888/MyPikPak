@@ -10,7 +10,7 @@ use mypikpak_domain::{
         TrackKind, VariantLabel,
     },
 };
-use playback_common::{Harness, with_timeout};
+use playback_common::{Harness, restart_state, with_timeout};
 
 fn two_variants() -> Vec<MediaVariant> {
     vec![
@@ -37,6 +37,13 @@ async fn switch_variant_success_keeps_generation_and_position() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: seek/switch run after the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     with_timeout("seek", h.service.seek(&opened.key, &h.session_id, 12_345))
         .await
         .unwrap();
@@ -63,6 +70,13 @@ async fn switch_variant_failure_reports_fallback_and_keeps_old_stream() {
         let h = Harness::new().await;
         h.ports.m8b.set_variants(two_variants());
         let opened = h.open("viewer-1", "v1").await.unwrap();
+        // M8-R96 A: the switch under test runs after the first restart.
+        h.send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
         with_timeout("seek", h.service.seek(&opened.key, &h.session_id, 9_000))
             .await
             .unwrap();
@@ -115,6 +129,13 @@ async fn switch_variant_never_retries() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the switches under test run after the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     h.ports
         .m8b
         .fail_switch_variant

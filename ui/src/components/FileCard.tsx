@@ -40,6 +40,9 @@ export interface FileCardProps {
   onOpen: (entry: CollectionEntry) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
   itemRef?: (el: HTMLElement | null) => void;
+  /** M8-R98b-2: this media entry's player open has not been revealed yet. */
+  opening?: boolean;
+  openingLabel?: string;
 }
 
 export const FileCard = memo(function FileCard({
@@ -55,6 +58,8 @@ export const FileCard = memo(function FileCard({
   onOpen,
   onArrowNav,
   itemRef,
+  opening,
+  openingLabel,
 }: FileCardProps) {
   const iconName: IconName = entry.category;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
@@ -136,6 +141,16 @@ export const FileCard = memo(function FileCard({
         )}
         {entry.starred ? (
           <span className="mp-star-mark" role="img" aria-label={starredLabel}><Icon name="star" size={14} /></span>
+        ) : null}
+        {opening ? (
+          <span
+            className="mp-list-opening"
+            role="status"
+            aria-label={openingLabel}
+            data-testid="media-opening-spinner"
+          >
+            <span className="mp-list-opening-ring" aria-hidden="true" />
+          </span>
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>

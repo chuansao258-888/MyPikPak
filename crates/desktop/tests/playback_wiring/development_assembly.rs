@@ -7,7 +7,10 @@ use mypikpak_desktop::{
 };
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryCategory},
-    playback::{EntryId, FilmQueue, MediaCategory, MediaEntryRef, PlaybackAction, PlaybackPhase},
+    playback::{
+        EntryId, FilmQueue, MediaCategory, MediaEntryRef, PlaybackAction, PlaybackEvent,
+        PlaybackEventKind, PlaybackPhase,
+    },
 };
 use mypikpak_provider_fake::{
     auth::{Account, FakeAuth},
@@ -59,6 +62,7 @@ async fn build_development_like_app() -> (
             external_launcher: Some(fake_pb.clone()),
             grant_resolver: None,
             allow_file_in_debug: true,
+            controller_events: None,
         },
     )
     .unwrap();
@@ -127,6 +131,30 @@ fn development_assembly_opens_a_listed_video() {
             .await
             .expect("open listed video");
         state.playback.wait_for_siblings("viewer-1").await;
+        let opened = state
+            .playback
+            .bootstrap("viewer-1")
+            .expect("bootstrap")
+            .opened;
+        assert_eq!(opened.state.phase, PlaybackPhase::Loading);
+        // M8-R96 A (M8-R98b F1): the session's first player reports `Loading`
+        // until its first PLAYBACK_RESTART arrives as the controller's
+        // `StateChanged`.
+        let started = mypikpak_domain::playback::PlaybackState {
+            phase: PlaybackPhase::Playing,
+            ..opened.state.clone()
+        };
+        state
+            .playback
+            .on_media_event(PlaybackEvent {
+                session: opened.key.clone(),
+                kind: PlaybackEventKind::StateChanged,
+                state: Some(started),
+                position_ms: None,
+                tracks: None,
+                film: None,
+            })
+            .await;
         let opened = state
             .playback
             .bootstrap("viewer-1")

@@ -78,6 +78,14 @@ async fn step_answer_after_account_switch_does_not_commit() {
 async fn step_start_failure_keeps_the_old_generation_alive() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
+    // M8-R96 A: report the first restart so the old generation is controllable.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     harness.ports.fail_next_start.store(true, Ordering::Relaxed);
     assert_eq!(
         harness.control(&opened.key, PlaybackAction::StepNext).await,
@@ -149,6 +157,21 @@ async fn concurrent_opens_of_one_window_release_exactly_once() {
             harness.control(&baseline.key, PlaybackAction::Play).await,
             Err(DomainError::StaleSession)
         );
+        let live = harness.control(&good.key, PlaybackAction::Play).await;
+        // M8-R96 A: the fresh open reports Loading; after its first restart
+        // the winner must be controllable.
+        assert_eq!(
+            live,
+            Err(DomainError::InvalidInput),
+            "winner waits for its first restart while Loading"
+        );
+        harness
+            .send_event(restart_state(
+                &good.key,
+                PlaybackPhase::Playing,
+                good.state.duration_ms,
+            ))
+            .await;
         let live = harness
             .control(&good.key, PlaybackAction::Play)
             .await
