@@ -66,15 +66,15 @@ fn release_config_matches_release_identity() {
         json!("currentUser")
     );
     // The installer shows our icon and the install notes (official client required).
-    let nsis = &release["bundle"]["windows"]["nsis"];
-    for key in ["installerIcon", "license"] {
-        let rel = nsis[key]
-            .as_str()
-            .unwrap_or_else(|| panic!("nsis.{key} is set"));
-        assert!(
-            desktop_dir().join(rel).is_file(),
-            "nsis.{key} points at {rel}"
-        );
+    for (value, key) in [
+        (
+            &release["bundle"]["windows"]["nsis"]["installerIcon"],
+            "nsis.installerIcon",
+        ),
+        (&release["bundle"]["licenseFile"], "bundle.licenseFile"),
+    ] {
+        let rel = value.as_str().unwrap_or_else(|| panic!("{key} is set"));
+        assert!(desktop_dir().join(rel).is_file(), "{key} points at {rel}");
     }
 
     let resources = release["bundle"]["resources"]

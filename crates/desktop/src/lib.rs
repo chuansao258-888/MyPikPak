@@ -199,14 +199,7 @@ pub fn run() {
                     wiring::NotificationBridge::focus_workspace(&handle);
                 });
             }
-            wiring::setup(app)?;
-            // Config windows are `create: false` and built only after AppState
-            // is managed: the release webview loads fast enough to invoke
-            // `capability_get` before setup finishes ("无法加载应用能力").
-            for config in app.config().app.windows.clone() {
-                tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
-            }
-            Ok(())
+            wiring::setup(app)
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) if window.label() == "workspace" => {

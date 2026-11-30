@@ -329,6 +329,12 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     app.manage(state);
+    // Config windows are `create: false`: build them once AppState is managed
+    // (no command races setup) and before the commit listener below runs, so a
+    // fast session restore can still switch login -> workspace.
+    for config in app.config().app.windows.clone() {
+        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+    }
     #[cfg(debug_assertions)]
     diag::playback_timeline_attach(app.handle());
     let handle = app.handle().clone();

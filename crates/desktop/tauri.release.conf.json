@@ -26,11 +26,11 @@
   },
   "bundle": {
     "targets": ["nsis"],
+    "licenseFile": "installer/notice.txt",
     "windows": {
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
-        "license": "installer/notice.txt",
         "languages": ["SimpChinese", "English"]
       }
     },
