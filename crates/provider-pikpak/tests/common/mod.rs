@@ -169,7 +169,7 @@ pub fn share_ids(count: usize, prefix: &str) -> Vec<mypikpak_domain::share::Shar
         .collect()
 }
 
-/// Synthetic SHR-03 list row (shapes from `specs/providers/pikpak/api.md`;
+/// Synthetic SHR-03 list row (shapes from the local PikPak API notes;
 /// no real values, numeric fields are strings).
 pub fn share_row(id: &str) -> Value {
     json!({

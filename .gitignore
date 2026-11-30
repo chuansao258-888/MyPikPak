@@ -72,3 +72,8 @@ desktop.ini
 !/tools/
 !/tools/api-probe/
 !/tools/api-probe/**
+
+# User 2026-11-30: PikPak API documentation and probe evidence stay local, never uploaded (catalog.json stays: compiled into core).
+specs/providers/pikpak/api.md
+specs/providers/pikpak/evidence/
+specs/providers/pikpak/probe-*.json
