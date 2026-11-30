@@ -2,9 +2,9 @@
 
 # MyPikPak
 
-**A faster, lighter, quieter PikPak client for Windows**
+**A lightweight, local-first PikPak client for Windows**
 
-Folders open instantly · Search a million files in a blink · Built-in HD player · No telemetry · Open source
+Local index · Full-text search · Built-in player · No telemetry · Open source
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
@@ -18,18 +18,18 @@ Folders open instantly · Search a million files in a blink · Built-in HD playe
 
 > MyPikPak is an independent, open-source client. It is not affiliated with or endorsed by PikPak.
 
-## Why MyPikPak
+## Highlights
 
-**⚡ Instant, not "loading…"**
+**⚡ Local first**
 Your drive is mirrored in a local database. Folders, Recent and Starred show local results right away (about 14 ms), then reconcile with the server in the background. Your own changes appear immediately, without waiting for a sync.
 
-**🔍 Search a million files instantly**
+**🔍 Full-text search**
 A built-in full-text index answers 1–2 character queries in about 175 ms across roughly 1 million files. Longer queries use a trigram index, and you can filter by category. If index building is interrupted, it resumes instead of starting over.
 
-**🎬 Click and it plays**
-The built-in libmpv player uses hardware decoding. The player window appears together with the first frame, never as an empty box. On a slow network, the file you clicked shows a spinner while it loads. Playback resumes where you left off, and you can switch quality, add subtitles and use the film strip.
+**🎬 Built-in player**
+Based on libmpv, with hardware decoding, resume, quality switching, subtitles and a film strip.
 
-**🪶 About a third of the size**
+**🪶 Small footprint**
 The installer is 37 MB, and the installed app is about 130 MB (98 MB of that is the player library). The official Electron client is about 427 MB installed.
 
 **🔒 No telemetry**
@@ -55,15 +55,15 @@ No usage analytics and no crash reporting. Your sign-in is kept in the Windows C
 
 | | |
 |---|---|
-| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, move and copy. Shift/Ctrl multi-select and batch actions. A folder opened from Recent or Starred stays in that tab, and going back restores your place. |
+| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, move and copy. Shift/Ctrl multi-select and batch actions. |
 | **Search** | Local full-text index with category filters. Open a result directly or jump to its folder. |
 | **Transfers** | Upload and download queues with pause, resume and retry. Interrupted downloads resume where they stopped. |
 | **Cloud downloads** | Magnet and URL tasks, with progress and task management. |
 | **Sharing** | Create links with an optional expiry and password, then update or revoke them. Open other people's links and save their files to your drive. |
 | **Archives** | Preview archive contents and extract them in the cloud. |
 | **Media** | Video and audio player (libmpv) with resume, quality switching, subtitles, film strip and volume control. Also includes an image viewer and a text reader. |
-| **Trash** | Restore, delete permanently, empty. Refreshes every time you open it. |
-| **Account** | Live storage usage in the sidebar, updated after deletes and uploads. Also an account and security overview, and settings. |
+| **Trash** | Restore, delete permanently, empty. |
+| **Account** | Storage usage in the sidebar, an account and security overview, and settings. |
 
 ## Compared with the official client
 
@@ -77,7 +77,6 @@ The comparison is against the official Windows client 2.16.1. Each official beha
 | Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; a bad record is skipped, the rest of its page still loads |
 | Your own changes | Appear after the next sync | Written straight into the local index |
 | Thumbnails | Downloaded again, because their signed URLs change on every listing | Cached on disk by file and modification time |
-| Opening a video | — | Window and picture appear together; a spinner shows while it loads; times out after 15 s |
 | Telemetry | Bundles Sentry crash reporting | None |
 | Source | Closed | Open (GPL-2.0-or-later) |
 
