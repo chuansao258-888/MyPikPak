@@ -4,6 +4,7 @@ pub mod ffi;
 pub mod lib;
 pub mod ops;
 pub mod player;
+pub(crate) mod prewarm;
 pub(crate) mod reveal;
 pub mod subtitle_fs;
 pub mod swap;

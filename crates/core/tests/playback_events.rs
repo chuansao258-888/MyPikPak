@@ -68,6 +68,16 @@ async fn events_go_only_to_the_owner_subscription() {
     let harness = Harness::new().await;
     let a = harness.open("viewer-a", "v1").await.expect("open a");
     let b = harness.open("viewer-b", "v2").await.expect("open b");
+    // M8-R96 A: A's first restart lands before the subscriptions exist, so
+    // the session is controllable and the subscription below still sees only
+    // the later tick.
+    harness
+        .send_event(restart_state(
+            &a.key,
+            PlaybackPhase::Playing,
+            a.state.duration_ms,
+        ))
+        .await;
     let mut a_events = harness.subscribe(&a.key).await.expect("subscribe a");
     let mut b_events = harness.subscribe(&b.key).await.expect("subscribe b");
     harness.send_event(tick(&a.key, 8_000)).await;
@@ -150,9 +160,10 @@ async fn account_switch_closes_all_sessions_and_releases_once() {
     )
     .await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 2);
-    // The new account opens its own session in the same window.
+    // The new account opens its own session in the same window. M8-R96 A:
+    // the fresh open reports `Loading` until its first restart.
     let fresh = harness.open("viewer-a", "v3").await.expect("fresh open");
-    assert_eq!(fresh.state.phase, PlaybackPhase::Playing);
+    assert_eq!(fresh.state.phase, PlaybackPhase::Loading);
     assert_ne!(
         fresh.key.playback_id, a.key.playback_id,
         "a fresh id per open"

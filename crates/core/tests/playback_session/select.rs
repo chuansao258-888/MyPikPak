@@ -2,7 +2,7 @@ pub use crate::playback_common::*;
 
 use mypikpak_domain::{
     error::DomainError,
-    playback::{EntryId, PlaybackAction},
+    playback::{EntryId, PlaybackAction, PlaybackPhase},
 };
 use std::sync::atomic::Ordering;
 
@@ -54,6 +54,14 @@ async fn select_outside_the_queue_is_invalid_input_and_side_effect_free() {
         Err(DomainError::InvalidInput)
     );
     assert_eq!(counts(&harness.ports), before, "zero side effects");
+    // M8-R96 A: after the first restart the untouched session is controllable.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     let alive = harness
         .control(&opened.key, PlaybackAction::Play)
         .await
@@ -90,6 +98,15 @@ async fn select_failure_keeps_the_old_generation() {
             .await,
         Err(DomainError::DriveNotFound)
     );
+    // M8-R96 A: the old generation gets its first restart, then stays
+    // controllable after the failed select.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     let alive = harness
         .control(&opened.key, PlaybackAction::Play)
         .await

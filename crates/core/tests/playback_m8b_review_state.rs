@@ -10,7 +10,7 @@ use mypikpak_domain::{
         PlaybackFailure, PlaybackPhase, PlaybackRate, PlaybackState, TrackKind, VariantLabel,
     },
 };
-use playback_common::{Harness, Latch, tick, with_timeout};
+use playback_common::{Harness, Latch, restart_state, tick, with_timeout};
 
 fn two_variants() -> Vec<MediaVariant> {
     vec![
@@ -32,6 +32,13 @@ async fn switch_uses_latest_position() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: switch only runs after the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.gate_next_refresh(Arc::clone(&gate));
 
@@ -256,6 +263,13 @@ async fn tracks_and_subtitle_are_carried_to_the_new_stream() {
     let h = Harness::with_m8b_aux().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the carried-over switch needs the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     h.send_event(PlaybackEvent {
         session: opened.key.clone(),
         kind: PlaybackEventKind::TracksChanged,
@@ -331,6 +345,13 @@ async fn fallback_keeps_a_failure_that_arrived_during_the_switch() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the switch under test needs the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.m8b.gate_next_switch(Arc::clone(&gate));
     h.ports
@@ -377,6 +398,13 @@ async fn fallback_keeps_a_failure_that_arrived_during_the_switch() {
     let h2 = Harness::new().await;
     h2.ports.m8b.set_variants(two_variants());
     let opened2 = h2.open("viewer-2", "v1").await.unwrap();
+    // M8-R96 A: the switch under test runs after the first restart.
+    h2.send_event(restart_state(
+        &opened2.key,
+        PlaybackPhase::Playing,
+        opened2.state.duration_ms,
+    ))
+    .await;
     let gate2 = Latch::new();
     h2.ports.m8b.gate_next_switch(Arc::clone(&gate2));
     h2.ports
@@ -417,6 +445,13 @@ async fn success_replaces_a_failure_of_the_old_stream() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(two_variants());
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: the switch under test needs the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.m8b.gate_next_switch(Arc::clone(&gate));
 

@@ -120,6 +120,16 @@ async fn host_action_from_non_owner_is_stale() {
 async fn keep_long_edge_is_routed_to_the_viewer() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
+    // M8-R96 A: the first restart lands before the subscription, so the
+    // session reports `Playing` and the subscription below sees only the
+    // KeepLongEdge events.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     let mut events = harness.subscribe(&opened.key).await.expect("subscribe");
     let before = harness.ports.host_requests.lock().unwrap().len();
     // M8-R26: the event must carry the value, for true and false alike.
@@ -197,6 +207,14 @@ async fn default_app_open_is_local_and_never_calls_the_remote() {
 async fn concurrent_controls_on_one_session_are_serialized() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
+    // M8-R96 A: deliver the first restart so controls are not phase-blocked.
+    harness
+        .send_event(restart_state(
+            &opened.key,
+            PlaybackPhase::Playing,
+            opened.state.duration_ms,
+        ))
+        .await;
     let gate = Latch::new();
     harness.ports.gate_next_play(gate.clone());
     let service = harness.service.clone();
@@ -256,6 +274,14 @@ async fn no_lock_is_held_across_remote_calls() {
     let harness = Harness::new().await;
     let a = harness.open("viewer-a", "v1").await.expect("open a");
     let b = harness.open("viewer-b", "v2").await.expect("open b");
+    // M8-R96 A: B's first restart makes window B free to control.
+    harness
+        .send_event(restart_state(
+            &b.key,
+            PlaybackPhase::Playing,
+            b.state.duration_ms,
+        ))
+        .await;
     let gate = Latch::new();
     harness.ports.gate_next_resolve(gate.clone());
     let service = harness.service.clone();

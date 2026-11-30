@@ -326,6 +326,9 @@ pub enum WorkspaceFeedbackKindDto {
     HostActionRequested,
     HostActionResult,
     DefaultAppOpened,
+    /// M8-R98b-2: the player window of an open was revealed, or the open
+    /// failed/timed out; `outcome_code` carries `"revealed"|"failed"|"timeout"`.
+    PlayerWindowOpened,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]

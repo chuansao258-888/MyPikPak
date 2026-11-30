@@ -6,7 +6,7 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{EntryId, PlaybackAction, PlaybackPhase},
 };
-use playback_common::Harness;
+use playback_common::{Harness, restart_state};
 
 #[tokio::test]
 async fn image_session_never_calls_the_controller() {
@@ -61,6 +61,13 @@ async fn video_and_audio_still_use_the_controller() {
 
     let video = h.open("viewer-v", "v1").await.unwrap();
     assert_eq!(h.ports.start.load(Ordering::Relaxed), 1);
+    // M8-R96 A: the first restart makes the fresh session controllable.
+    h.send_event(restart_state(
+        &video.key,
+        PlaybackPhase::Playing,
+        video.state.duration_ms,
+    ))
+    .await;
     let paused = h.control(&video.key, PlaybackAction::Pause).await.unwrap();
     assert_eq!(paused.state.phase, PlaybackPhase::Paused);
     let resumed = h.control(&video.key, PlaybackAction::Play).await.unwrap();

@@ -78,14 +78,31 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         let (account, epoch) = self.fence(expected_session_id)?;
-        let (metadata, descriptor, initial_grant) = match self
-            .remote
-            .resolve_open(&account, &entry_id)
-            .await
-        {
+        // VWR-B01 + M8-R98b-4: one timer is shared by every await below — the
+        // remote resolve, the entry read, the open-gate wait, the stream
+        // refresh, the command lock and the controller start. It is armed
+        // BEFORE the first await, so no step of an open (including one that
+        // blocks after `resolve_done`) may outlive `PLAYBACK_OPEN_TIMEOUT`.
+        // Core owns no clock reads; Tokio's timer is also compatible with
+        // paused time in the timeout regression tests.
+        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
+        tokio::pin!(deadline);
+        let (metadata, descriptor, initial_grant) = match tokio::select! {
+            // Determinism (M8-R98b): the deadline arm is polled first, so an
+            // open that has spent its 15 s budget reports the timeout even
+            // when a step lands ready in the same instant.
+            biased;
+            _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+            result = self.remote.resolve_open(&account, &entry_id) => result,
+        } {
             Ok(Some(resolved)) => (resolved.entry, resolved.descriptor, resolved.initial_grant),
             Ok(None) => {
-                let metadata = match self.film_source.entry(&account, &entry_id).await {
+                let metadata = tokio::select! {
+                    biased;
+                    _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                    result = self.film_source.entry(&account, &entry_id) => result,
+                };
+                let metadata = match metadata {
                     Ok(metadata) => metadata,
                     Err(error) => {
                         return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
@@ -97,16 +114,14 @@ impl PlaybackService {
                         variants: Vec::new(),
                     }
                 } else {
-                    match self.remote.resolve(&account, &entry_id).await {
-                        Ok(descriptor) => descriptor,
-                        Err(error) => {
-                            return Err(self.open_remote_failed(
-                                expected_session_id,
-                                &entry_id,
-                                error,
-                            ));
-                        }
+                    tokio::select! {
+                        biased;
+                        _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                        result = self.remote.resolve(&account, &entry_id) => result,
                     }
+                    .map_err(|error| {
+                        self.open_remote_failed(expected_session_id, &entry_id, error)
+                    })?
                 };
                 (metadata, descriptor, None)
             }
@@ -118,12 +133,13 @@ impl PlaybackService {
         if window.trim().is_empty() {
             return Err(DomainError::InvalidInput);
         }
-        let _window_guard = self.enter_open_gate(&window).await;
-        // VWR-B01: one timer is shared by every gated remote operation.  Core
-        // owns no clock reads; Tokio's timer is also compatible with paused
-        // time in the timeout regression test.
-        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
-        tokio::pin!(deadline);
+        // M8-R98b-4: waiting for this window's earlier open is a step too; it
+        // shares the same deadline instead of hanging the call indefinitely.
+        let _window_guard = tokio::select! {
+            biased;
+            _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+            guard = self.enter_open_gate(&window) => guard,
+        };
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
         let sort_config = film::resolve_parent_sort(
             self.display_store.as_deref(),
@@ -148,8 +164,9 @@ impl PlaybackService {
             let grant = match initial_grant {
                 Some(grant) => grant,
                 None => tokio::select! {
-                    result = self.remote.refresh(&account, &entry_id, variant_id) => result?,
+                    biased;
                     _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                    result = self.remote.refresh(&account, &entry_id, variant_id) => result?,
                 },
             };
             (
@@ -186,7 +203,18 @@ impl PlaybackService {
             cached_grant,
             resume_from_ms,
         );
-        let _command = record.command_lock.lock().await;
+        // M8-R98b-4: the committed record already replaced the window's old
+        // slot, so waiting on its command lock is a step that shares the same
+        // deadline; on expiry the half-open session is rolled back.
+        let _command = tokio::select! {
+            biased;
+            _ = &mut deadline => {
+                let plain = self.still_owned(&record).is_ok();
+                self.rollback_open(&window, &record, replaced, plain).await;
+                return Err(DomainError::PlaybackOpenTimeout);
+            }
+            command = record.command_lock.lock() => command,
+        };
         if let Err(error) = self
             .history
             .begin_session(key.clone(), &account, &entry_id.0)
@@ -195,8 +223,9 @@ impl PlaybackService {
             return Err(error);
         }
         let started = tokio::select! {
-            result = self.start_controller(metadata.category, &key, media_start) => result,
+            biased;
             _ = &mut deadline => Err(DomainError::PlaybackOpenTimeout),
+            result = self.start_controller(metadata.category, &key, media_start) => result,
         };
         if let Err(error) = started {
             self.history.end_session(&key);
@@ -213,7 +242,15 @@ impl PlaybackService {
         record
             .controller_live
             .store(uses_controller(metadata.category), Ordering::Release);
-        record.set_phase(PlaybackPhase::Playing);
+        // M8-R96 A (restored by M8-R98b F1): a controller session's first
+        // player stays `Loading` until its first `PLAYBACK_RESTART` arrives
+        // as the controller's `StateChanged` (`Playing`, or `Paused` for a
+        // paused start) — never an optimistic phase here. Image/text
+        // sessions have no controller and no such event, so they report
+        // started once `start` succeeded.
+        if !uses_controller(metadata.category) {
+            record.set_phase(PlaybackPhase::Playing);
+        }
         let _ = self.history.record_open(
             &key,
             &metadata,

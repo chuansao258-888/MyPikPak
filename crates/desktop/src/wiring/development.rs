@@ -270,6 +270,7 @@ pub(super) fn development_state<R: Runtime>(
             external_launcher: Some(fake_playback),
             grant_resolver: Some(resolver),
             allow_file_in_debug: true,
+            controller_events: None,
         }
     } else if scenario.starts_with("playback-") {
         let playback_scenario = match scenario.as_str() {
@@ -285,10 +286,15 @@ pub(super) fn development_state<R: Runtime>(
             playback_scenario,
             tree.clone(),
         ));
+        // M8-R98b F2: the fake behaves like mpv — its synthetic
+        // first-restart events reach core through the same pump.
+        let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
+        fake_playback.set_event_sink(restart_tx);
         super::playback::PlaybackAssembly {
             remote: Some(fake_playback.clone()),
             film_source: Some(fake_playback.clone()),
             controller: Some(fake_playback.clone()),
+            controller_events: Some(restart_rx),
             media_content: Some(fake_playback.clone()),
             history_store,
             opener: Some(fake_playback.clone()),

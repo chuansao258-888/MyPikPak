@@ -10,7 +10,7 @@ use mypikpak_domain::{
         VariantLabel,
     },
 };
-use playback_common::{Harness, Latch, resumable_row, with_timeout};
+use playback_common::{Harness, Latch, restart_state, resumable_row, with_timeout};
 
 #[test]
 fn rate_is_a_closed_set() {
@@ -192,6 +192,13 @@ async fn step_keeps_rate_and_volume_and_reselects_variant() {
 async fn seek_table() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: seek is blocked while `Loading`; report the first restart.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let cases = [
         (0, Ok(0)),
         (30_000, Ok(30_000)),
@@ -208,6 +215,13 @@ async fn seek_table() {
 
     h.ports.duration_ms.store(0, Ordering::Release);
     let unknown = h.open("viewer-2", "v1").await.unwrap();
+    // M8-R96 A: the second fresh open is also `Loading` until its restart.
+    h.send_event(restart_state(
+        &unknown.key,
+        PlaybackPhase::Playing,
+        unknown.state.duration_ms,
+    ))
+    .await;
     assert_eq!(
         with_timeout("seek 0", h.service.seek(&unknown.key, &h.session_id, 0))
             .await
@@ -229,6 +243,13 @@ async fn seek_table() {
 async fn seek_writes_history_and_is_serialized() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
+    // M8-R96 A: report the first restart so the seek reaches the controller.
+    h.send_event(restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
     let gate = Latch::new();
     h.ports.m8b.gate_next_seek(Arc::clone(&gate));
 

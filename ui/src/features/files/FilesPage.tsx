@@ -64,6 +64,8 @@ export interface FilesPageProps {
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
@@ -85,7 +87,7 @@ export function FilesPage({
   sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
-  onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
+  onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, backToSearch, displayModes,
@@ -281,6 +283,7 @@ export function FilesPage({
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+          openingIds={openingEntryIds}
           suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;

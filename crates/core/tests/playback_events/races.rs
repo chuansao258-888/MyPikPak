@@ -398,6 +398,15 @@ async fn start_failure_restores_the_displaced_session() {
     // released, controllable, and nothing was released (M8A-43, existing
     // behaviour kept).
     assert!(harness.ports.released_keys.lock().unwrap().is_empty());
+    // M8-R96 A: the restored baseline gets its first restart, then is
+    // controllable again.
+    harness
+        .send_event(restart_state(
+            &baseline.key,
+            PlaybackPhase::Playing,
+            baseline.state.duration_ms,
+        ))
+        .await;
     let alive = harness
         .control(
             &baseline.key,

@@ -40,6 +40,11 @@ pub struct PlaybackAssembly {
     pub external_launcher: Option<Arc<dyn ExternalLauncher>>,
     pub grant_resolver: Option<Arc<dyn crate::platform::mpv::GrantResolver>>,
     pub allow_file_in_debug: bool,
+    /// M8-R98b F2: an already-built controller event stream (the dev-fake
+    /// assembly routes `FakePlayback`'s synthetic first-restart events here);
+    /// when set it is pumped like the mpv stream.
+    pub controller_events:
+        Option<mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>>,
 }
 
 impl PlaybackAssembly {
@@ -61,6 +66,7 @@ impl PlaybackAssembly {
             external_launcher: None,
             grant_resolver: None,
             allow_file_in_debug: false,
+            controller_events: None,
         }
     }
 }
@@ -132,6 +138,42 @@ impl WorkspaceFeedbackHub {
                 affected_count: None,
             })
             .is_ok()
+    }
+
+    /// M8-R98b-2: announce that this player window's open reached a terminal
+    /// presentation state. `outcome` is `"revealed"`, `"failed"` or
+    /// `"timeout"`; the workspace clears the clicked row's spinner on it.
+    pub fn emit_open_outcome(
+        &self,
+        session_service: &SessionService,
+        viewer_window_id: &str,
+        entry_id: Option<&str>,
+        outcome: &str,
+    ) {
+        let slot = self.subscriber.lock().unwrap();
+        let Some(sub) = slot.as_ref() else {
+            return;
+        };
+        if session_service
+            .committed_account(&sub.expected_session_id)
+            .is_err()
+        {
+            return;
+        }
+        let _ = sub.sender.send(WorkspaceFeedbackDto {
+            playback_id: None,
+            viewer_window_id: Some(viewer_window_id.to_owned()),
+            workspace_window_id: sub.window_label.clone(),
+            generation: None,
+            expected_session_id: sub.expected_session_id.clone(),
+            kind: WorkspaceFeedbackKindDto::PlayerWindowOpened,
+            action: None,
+            entry_id: entry_id.map(str::to_owned),
+            entry_name: None,
+            outcome_code: Some(outcome.to_owned()),
+            message_key: None,
+            affected_count: None,
+        });
     }
 
     pub fn emit_default_app(&self, expected_session_id: &str, account: &str) {
@@ -247,7 +289,7 @@ pub fn build_playback_services(
     session: Arc<SessionService>,
     token_source: TokenSource,
     viewer_windows: Arc<dyn ViewerWindows>,
-    assembly: PlaybackAssembly,
+    mut assembly: PlaybackAssembly,
     display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
     local_index: Option<Arc<dyn mypikpak_core::search::ports::SearchIndexStore>>,
     thumbnails: Arc<ThumbnailService>,
@@ -277,7 +319,7 @@ pub fn build_playback_services(
     });
     let remote = super::resolve_timeline::wrap(assembly.remote.unwrap_or_else(|| disabled.clone()));
 
-    let mut mpv_rx = None;
+    let mut mpv_rx = assembly.controller_events.take();
     let mut mpv_controller = None;
     let controller: Arc<dyn MediaSessionController> = match assembly.controller {
         Some(ctrl) => ctrl,

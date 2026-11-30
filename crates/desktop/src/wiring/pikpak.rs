@@ -155,6 +155,7 @@ pub fn build_pikpak_state_with_catalog(
             external_launcher: None,
             grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
             allow_file_in_debug: false,
+            controller_events: None,
         },
         display_store: host.display_store,
         thumbnail_remote: Some(drive.clone()),

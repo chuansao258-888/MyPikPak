@@ -45,16 +45,19 @@ pub async fn playback_open<R: Runtime>(
     // VWR-B02: a later workspace click owns presentation. The completed
     // session from an older request is closed before it can create a viewer.
     let request_token = state.workspace_open_seq.fetch_add(1, Ordering::AcqRel) + 1;
+    let entry_id = input.entry_id.clone();
     let viewer_windows = state.viewer_windows.clone();
     let seq = &state.viewer_window_seq;
     let mut armed_label: Option<String> = None;
+    let mut armed_player = false;
     let opened = state
         .playback
         .open_for_kind(
             &input.expected_session_id,
-            EntryId(input.entry_id),
+            EntryId(entry_id.clone()),
             |category| {
                 let kind = crate::windows::viewer::ViewerKind::from_category(category);
+                armed_player = matches!(kind, crate::windows::viewer::ViewerKind::Player);
                 let label = viewer_windows
                     .take_warm(kind)
                     .unwrap_or_else(|| crate::windows::viewer::allocate_viewer_label(seq));
@@ -70,6 +73,18 @@ pub async fn playback_open<R: Runtime>(
         )
         .await
         .map_err(|error| IpcError::playback(error, "playback_open"));
+    let outcome_failed = |label: &str, timed_out: bool| {
+        // M8-R98b-2: the host reports a failed/timed-out player open so the
+        // clicked list row can clear its spinner even without the promise.
+        if armed_player {
+            state.feedback_hub.emit_open_outcome(
+                &state.session,
+                label,
+                Some(&entry_id),
+                if timed_out { "timeout" } else { "failed" },
+            );
+        }
+    };
     let result = match opened {
         Ok(opened) => {
             let viewer_label = opened.key.window_label.0.clone();
@@ -91,19 +106,43 @@ pub async fn playback_open<R: Runtime>(
                     .viewer_windows
                     .create(&viewer_label, &current.entry_name, transparent)
             {
+                outcome_failed(&viewer_label, false);
                 state.playback.close_window(&viewer_label).await;
                 state.media_handles.remove_window(&viewer_label);
                 Err(err)
             } else {
+                // M8-R98b-4: window creation and the mpv start happen after
+                // core returned, outside its deadline; they share the same
+                // 15 s open budget. A step that outlives it is closed down
+                // and reported as a timeout, never left hanging the IPC.
+                let budget = mypikpak_core::playback::PLAYBACK_OPEN_TIMEOUT
+                    .saturating_sub(started.elapsed());
                 if let (Some(mpv), Some(wid)) = (
                     state.mpv_controller.as_ref(),
                     state.viewer_windows.hwnd(&viewer_label),
-                ) && let Err(err) = mpv.attach_window(&viewer_label, wid).await
-                {
-                    state.playback.close_window(&viewer_label).await;
-                    state.media_handles.remove_window(&viewer_label);
-                    state.viewer_windows.close(&viewer_label);
-                    return Err(IpcError::playback(err, "playback_open"));
+                ) {
+                    let attached =
+                        tokio::time::timeout(budget, mpv.attach_window(&viewer_label, wid)).await;
+                    match attached {
+                        Err(_elapsed) => {
+                            outcome_failed(&viewer_label, true);
+                            state.playback.close_window(&viewer_label).await;
+                            state.media_handles.remove_window(&viewer_label);
+                            state.viewer_windows.close(&viewer_label);
+                            return Err(IpcError::playback(
+                                mypikpak_domain::error::DomainError::PlaybackOpenTimeout,
+                                "playback_open",
+                            ));
+                        }
+                        Ok(Err(err)) => {
+                            outcome_failed(&viewer_label, false);
+                            state.playback.close_window(&viewer_label).await;
+                            state.media_handles.remove_window(&viewer_label);
+                            state.viewer_windows.close(&viewer_label);
+                            return Err(IpcError::playback(err, "playback_open"));
+                        }
+                        Ok(Ok(())) => {}
+                    }
                 }
                 Ok(OpenedPlaybackDto::from(opened))
             }
@@ -112,6 +151,7 @@ pub async fn playback_open<R: Runtime>(
             // The open failed after arming (or never reached `create`): no
             // window may show for it later.
             if let Some(label) = &armed_label {
+                outcome_failed(label, err.code == "playback_open_timeout");
                 state.viewer_windows.cancel_reveal(label);
             }
             Err(err)

@@ -15,8 +15,9 @@ use mypikpak_domain::{
     drive::EntryCategory,
     error::DomainError,
     playback::{
-        EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
-        ServerSubtitleMatch, SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
+        EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackEvent,
+        PlaybackEventKind, PlaybackPhase, PlaybackRate, ServerSubtitleMatch, SessionKey,
+        StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 
@@ -50,6 +51,12 @@ pub struct FakePlayback {
     pub launched_external: Mutex<Vec<(String, EntryId, StreamGrant)>>,
     image_attempted: AtomicBool,
     drive_tree: Option<Arc<Mutex<Tree>>>,
+    /// M8-R98b F2: real mpv reports the first `PLAYBACK_RESTART` as one
+    /// `StateChanged` per start; the fake must behave the same so
+    /// `is_blocked_phase` gating is exercised identically. Assembled
+    /// harnesses set the sink and drain or pump the channel.
+    event_sink: Mutex<Option<tokio::sync::mpsc::UnboundedSender<PlaybackEvent>>>,
+    auto_restart_disabled: AtomicBool,
 }
 
 fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
@@ -120,6 +127,8 @@ impl FakePlayback {
             launched_external: Mutex::new(Vec::new()),
             image_attempted: AtomicBool::new(false),
             drive_tree: None,
+            event_sink: Mutex::new(None),
+            auto_restart_disabled: AtomicBool::new(false),
         }
     }
 
@@ -128,6 +137,51 @@ impl FakePlayback {
             drive_tree: Some(tree),
             ..Self::new(scenario)
         }
+    }
+
+    /// Routes the fake's synthetic first-restart events (see `event_sink`).
+    pub fn set_event_sink(&self, sink: tokio::sync::mpsc::UnboundedSender<PlaybackEvent>) {
+        *self.event_sink.lock().unwrap() = Some(sink);
+    }
+
+    /// M8-R98b F2: the auto-restart is ON by default, matching mpv. Tests that
+    /// must observe `Loading` before the restart turn it off and drive the
+    /// event themselves.
+    pub fn set_auto_restart(&self, on: bool) {
+        self.auto_restart_disabled
+            .store(!on, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn auto_restart_enabled(&self) -> bool {
+        !self
+            .auto_restart_disabled
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The event the real controller emits at the first `PLAYBACK_RESTART`
+    /// (M8-R96 A): `Playing`, or `Paused` for a paused start.
+    pub(crate) fn emit_first_restart(&self, key: &SessionKey, start: &MediaStart) {
+        let Some(sink) = self.event_sink.lock().unwrap().clone() else {
+            return;
+        };
+        let phase = if start.paused {
+            PlaybackPhase::Paused
+        } else {
+            PlaybackPhase::Playing
+        };
+        let _ = sink.send(PlaybackEvent {
+            session: key.clone(),
+            kind: PlaybackEventKind::StateChanged,
+            state: Some(mypikpak_domain::playback::PlaybackState {
+                phase,
+                position_ms: start.position_ms,
+                duration_ms: DEMO_DURATION_MS,
+                ..Default::default()
+            }),
+            position_ms: Some(start.position_ms),
+            tracks: None,
+            film: None,
+        });
     }
 
     pub fn counts(&self) -> Counts {

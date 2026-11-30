@@ -17,6 +17,9 @@ export function PlayerLoadingCover({ phase, onCoverHidden }: PlayerLoadingCoverP
   useEffect(() => {
     const wasLoading = loadingRef.current;
     loadingRef.current = phase === "loading";
+    // M8-R96 A / R98b F1: the session reports `Loading` until the player's
+    // first restart, so this loading→started transition is the real moment
+    // the cover goes away; that is when `cover_hidden` is announced.
     if (wasLoading && phase !== "loading") {
       coverHiddenRef.current?.();
     }

@@ -3,8 +3,8 @@ use crate::playback::{Counts, PlaybackScenario, SYNTHETIC_ACCOUNT};
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        HistoryClearScope, HistoryFilter, HistoryWriteVerdict, PlaybackAction, PlaybackEventKind,
-        PlaybackFailure, PlaybackPhase, ProgressReason,
+        HistoryClearScope, HistoryFilter, HistoryWriteVerdict, PlaybackAction, PlaybackEvent,
+        PlaybackEventKind, PlaybackFailure, PlaybackPhase, PlaybackState, ProgressReason,
     },
 };
 // ------------------------------------------------------------------ scenarios
@@ -315,4 +315,44 @@ async fn call_counters_are_exact() {
             ..Counts::default()
         }
     );
+}
+
+#[tokio::test]
+async fn auto_restart_can_be_turned_off_to_observe_loading() {
+    // M8-R98b F2 off-switch: with the synthetic first restart suppressed,
+    // the session stays `Loading` and the command gate rejects it until the
+    // restart event is delivered manually.
+    let harness = harness(PlaybackScenario::ImageOk).await;
+    harness.set_auto_restart(false);
+    let opened = harness.open("viewer-a", DEMO_VIDEO).await.expect("open");
+    assert_eq!(opened.state.phase, PlaybackPhase::Loading);
+    assert_eq!(
+        harness
+            .control(&opened.key, PlaybackAction::Play)
+            .await
+            .err(),
+        Some(DomainError::InvalidInput),
+        "commands stay gated before the first restart"
+    );
+
+    harness
+        .event(PlaybackEvent {
+            session: opened.key.clone(),
+            kind: PlaybackEventKind::StateChanged,
+            state: Some(PlaybackState {
+                phase: PlaybackPhase::Playing,
+                position_ms: 0,
+                duration_ms: 60_000,
+                ..Default::default()
+            }),
+            position_ms: Some(0),
+            tracks: None,
+            film: None,
+        })
+        .await;
+    let resumed = harness
+        .control(&opened.key, PlaybackAction::Play)
+        .await
+        .expect("play after the manual first restart");
+    assert_eq!(resumed.state.phase, PlaybackPhase::Playing);
 }

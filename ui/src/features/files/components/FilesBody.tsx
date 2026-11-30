@@ -26,6 +26,8 @@ interface FilesBodyProps {
   onContext: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
   onBlankContext: (anchor: HTMLElement, x: number, y: number) => void;
   thumbnailUrls?: ReadonlyMap<string, string>;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
   suppressArrivalFade?: boolean;
 }
@@ -44,6 +46,7 @@ export function FilesBody({
   onContext,
   onBlankContext,
   thumbnailUrls,
+  openingIds,
   onVisibleEntriesChange,
   suppressArrivalFade = false,
 }: FilesBodyProps) {
@@ -130,6 +133,7 @@ export function FilesBody({
     colModified: zhCN.files.colModified,
     folderKindLabel: zhCN.folderKindLabel,
     starredLabel: zhCN.files.starredLabel,
+    openingLabel: zhCN.files.openingLabel,
   };
 
   return (
@@ -145,6 +149,7 @@ export function FilesBody({
         onContext={(entry, anchor, x, y) => { if (!isPendingFolder(entry)) onContext(entry, anchor, x, y); }}
         onBlankContext={onBlankContext}
         thumbnailUrls={thumbnailUrls}
+        openingIds={openingIds}
         onVisibleEntriesChange={onVisibleEntriesChange}
         suppressArrivalFade={suppressArrivalFade}
       />

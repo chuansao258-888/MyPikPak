@@ -61,6 +61,8 @@ export interface SearchResultsPageProps {
   onFilterChange(filter: SearchFilter | null): void;
   onOpenFolder(hit: SearchHit): void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingIds?: ReadonlySet<string>;
   onDownload?: (entries: DriveEntry[]) => void;
   /** R59-E: shared Files selection actions on the search hits. */
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
@@ -98,6 +100,7 @@ export function SearchResultsPage({
   onFilterChange,
   onOpenFolder,
   onOpenMedia,
+  openingIds,
   onDownload,
   onShare,
   moveToTrash,
@@ -453,6 +456,7 @@ export function SearchResultsPage({
               colModified: zhCN.files.colModified,
               folderKindLabel: zhCN.folderKindLabel,
               starredLabel: zhCN.files.starredLabel,
+              openingLabel: zhCN.files.openingLabel,
             }}
             onSelect={(entryId, modifiers) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
               ? prev
@@ -460,6 +464,7 @@ export function SearchResultsPage({
             onOpen={handleOpen}
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}
+            openingIds={openingIds}
             onVisibleEntriesChange={onVisibleEntriesChange}
           />
           <div ref={tail} data-pagination-status={state.paginationStatus}>

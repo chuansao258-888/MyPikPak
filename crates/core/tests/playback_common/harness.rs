@@ -243,6 +243,29 @@ pub fn tick(key: &SessionKey, position_ms: u64) -> PlaybackEvent {
     }
 }
 
+/// The controller `StateChanged` that carries this open's first
+/// `PLAYBACK_RESTART` (M8-R96 A): the desktop event loop emits it with the
+/// player state snapshot; tests inject it to stand in for that restart.
+pub fn restart_state(
+    key: &SessionKey,
+    phase: mypikpak_domain::playback::PlaybackPhase,
+    duration_ms: u64,
+) -> PlaybackEvent {
+    PlaybackEvent {
+        session: key.clone(),
+        kind: mypikpak_domain::playback::PlaybackEventKind::StateChanged,
+        state: Some(mypikpak_domain::playback::PlaybackState {
+            phase,
+            position_ms: 0,
+            duration_ms,
+            ..mypikpak_domain::playback::PlaybackState::default()
+        }),
+        position_ms: Some(0),
+        tracks: None,
+        film: None,
+    }
+}
+
 pub fn descriptor() -> MediaDescriptor {
     MediaDescriptor {
         duration_ms: 60_000,

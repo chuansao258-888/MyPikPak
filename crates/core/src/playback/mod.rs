@@ -20,6 +20,7 @@ pub use events::TICK_THROTTLE_MS;
 pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
 pub use history::HistoryService;
 pub use history::{CLEAR_TOKEN_LIMIT, NEAR_END_MS, POSITION_CHANGE_MIN_MS, PROGRESS_FLUSH_MS};
+pub use open::PLAYBACK_OPEN_TIMEOUT;
 pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings,
     HostActionSink, IMAGE_MAX_BYTES, MediaBytes, MediaContent, MediaDescriptor,

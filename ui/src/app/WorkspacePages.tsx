@@ -41,6 +41,8 @@ export interface WorkspacePagesProps {
   historyReloadToken?: number;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
   compactToolbar: HTMLDivElement | null;
@@ -98,6 +100,7 @@ export function WorkspacePages({
   historyReloadToken = 0,
   onPlayHistoryEntry,
   onOpenMedia,
+  openingEntryIds,
   hostActionRequest,
   onHostActionConsumed,
   compactToolbar,
@@ -213,6 +216,7 @@ export function WorkspacePages({
             reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
             onOpenArchive={archivePort && !isRestoring ? onOpenArchive : undefined}
             onOpenMedia={onOpenMedia}
+            openingEntryIds={openingEntryIds}
             hostActionRequest={hostActionRequest}
             onHostActionConsumed={onHostActionConsumed}
             navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[] } | null}

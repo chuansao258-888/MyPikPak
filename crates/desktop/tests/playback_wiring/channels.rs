@@ -165,3 +165,45 @@ fn workspace_feedback_is_fenced() {
         assert!(frames.try_recv().is_err());
     });
 }
+
+#[test]
+fn open_outcome_feedback_reaches_the_workspace_channel() {
+    // M8-R98b-2: the reveal/failure/timeout announcement travels the typed
+    // workspace-feedback channel with the viewer window and entry it belongs to.
+    scenario(async {
+        let (app, mut frames, session_id, _fake_pb, _vw, _dir) =
+            build_playback_app(PlaybackScenario::ImageOk).await;
+        let workspace = app.get_webview_window("workspace").unwrap();
+        invoke(
+            &workspace,
+            "workspace_feedback",
+            json!({ "input": { "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:30" }),
+        )
+        .await
+        .unwrap();
+
+        let state = app.state::<AppState>();
+        state.feedback_hub.emit_open_outcome(
+            &state.session,
+            "viewer-7",
+            Some("demo-video"),
+            "revealed",
+        );
+        state.feedback_hub.emit_open_outcome(
+            &state.session,
+            "viewer-8",
+            Some("demo-video-2"),
+            "timeout",
+        );
+
+        let (label, _idx, body) = frame(&mut frames, 30).await;
+        assert_eq!(label, "workspace");
+        assert_eq!(body["kind"], "player_window_opened");
+        assert_eq!(body["viewerWindowId"], "viewer-7");
+        assert_eq!(body["entryId"], "demo-video");
+        assert_eq!(body["outcomeCode"], "revealed");
+        let (_label, _idx, body) = frame(&mut frames, 30).await;
+        assert_eq!(body["outcomeCode"], "timeout");
+        assert!(frames.try_recv().is_err());
+    });
+}

@@ -324,6 +324,7 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = None;
+        let mut prewarm_scheduled = false;
         let mut active_session: Option<String> = None;
         let mut search_signed_in: Option<String> = None;
         while let Some(event) = commits.recv().await {
@@ -367,6 +368,20 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                     let _ = old.hide();
                 }
                 shown = Some(label);
+                // M8-R98b-3: once, about 3 s after the workspace appeared,
+                // at idle, silently pre-warm the player (no visible window).
+                if label == "workspace" && !prewarm_scheduled {
+                    prewarm_scheduled = true;
+                    if let Some(mpv) = handle
+                        .try_state::<AppState>()
+                        .and_then(|state| state.mpv_controller.clone())
+                    {
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                            mpv.prewarm();
+                        });
+                    }
+                }
             }
         }
     });

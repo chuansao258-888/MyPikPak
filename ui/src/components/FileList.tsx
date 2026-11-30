@@ -26,6 +26,8 @@ export interface FileListLabels {
   colModified: string;
   folderKindLabel: string;
   starredLabel: string;
+  /** M8-R98b-2: accessible label for the opening ring (files/search lists). */
+  openingLabel?: string;
 }
 
 export interface FileListProps {
@@ -41,6 +43,8 @@ export interface FileListProps {
   /** Trailing per-row actions for list view (e.g. trash restore/permanent delete). */
   rowActions?: (entry: CollectionEntry) => ReactNode;
   thumbnailUrls?: ReadonlyMap<string, string>;
+  /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
+  openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
   /**
    * R59-F C6: the content arrived from the local answer within 200 ms, so the
@@ -61,6 +65,7 @@ export function FileList({
   onBlankContext,
   rowActions,
   thumbnailUrls,
+  openingIds,
   onVisibleEntriesChange,
   suppressArrivalFade = false,
 }: FileListProps) {
@@ -356,6 +361,8 @@ export function FileList({
               onOpen={stableOnOpen}
               onArrowNav={handleArrowNav}
               itemRef={getItemRef(entry.id)}
+              opening={openingIds?.has(entry.id)}
+              openingLabel={labels.openingLabel}
             />
           );
         })}
@@ -397,6 +404,8 @@ export function FileList({
             onArrowNav={handleArrowNav}
             itemRef={getItemRef(entry.id)}
             actions={rowActions?.(entry)}
+            opening={openingIds?.has(entry.id)}
+            openingLabel={labels.openingLabel}
           />
         ))}
       </div>

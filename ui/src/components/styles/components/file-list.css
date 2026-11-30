@@ -210,3 +210,42 @@
 :root[data-reduced-motion="true"] .mp-file-row-thumb-img {
   transition: none;
 }
+
+/* M8-R98b-2: list opening ring — the M8-R96c loading ring scaled to ~20 px,
+   centred on the row tile / card thumbnail while a player open is pending. */
+.mp-list-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.mp-list-opening-ring {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 28%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: mp-list-opening-spin 900ms linear infinite;
+}
+
+@keyframes mp-list-opening-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-list-opening-ring {
+    animation: mp-list-opening-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+:root[data-reduced-motion="true"] .mp-list-opening-ring {
+  animation: mp-list-opening-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mp-list-opening-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+}

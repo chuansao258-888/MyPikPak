@@ -127,6 +127,11 @@ pub struct Harness {
     pub history: Arc<HistoryService>,
     pub fake: Arc<FakePlayback>,
     pub session_id: String,
+    /// M8-R98b F2: the fake's synthetic first-restart events; drained at the
+    /// end of `open`/`control` so tests observe the same started phase a
+    /// pumped mpv session would. `set_auto_restart(false)` turns the whole
+    /// mechanism off for tests that must see `Loading` first.
+    events: std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<PlaybackEvent>>>,
 }
 
 pub async fn harness(scenario: PlaybackScenario) -> Harness {
@@ -159,6 +164,8 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
         .expect("authenticated")
         .session_id;
     let fake = Arc::new(FakePlayback::new(scenario));
+    let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
+    fake.set_event_sink(restart_tx);
     let history = Arc::new(HistoryService::new(
         Arc::clone(&fake.history) as Arc<dyn PlayHistoryStore>,
         Arc::new(StaticClock),
@@ -180,10 +187,32 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
         history,
         fake,
         session_id,
+        events: std::sync::Mutex::new(Some(restart_rx)),
     }
 }
 
 impl Harness {
+    /// M8-R98b F2 off-switch: with `false` the fake stops pretending to be
+    /// mpv's first restart, and tests drive the phase themselves.
+    pub fn set_auto_restart(&self, on: bool) {
+        self.fake.set_auto_restart(on);
+    }
+
+    async fn drain_restart_events(&self) {
+        let mut pending = Vec::new();
+        {
+            let mut guard = self.events.lock().unwrap();
+            if let Some(rx) = guard.as_mut() {
+                while let Ok(event) = rx.try_recv() {
+                    pending.push(event);
+                }
+            }
+        }
+        for event in pending {
+            bounded(self.service.on_media_event(event)).await;
+        }
+    }
+
     pub async fn open(&self, window: &str, entry: &str) -> Result<OpenedPlayback, DomainError> {
         let opened = bounded(
             self.service
@@ -191,6 +220,7 @@ impl Harness {
         )
         .await?;
         bounded(self.service.wait_for_siblings(window)).await;
+        self.drain_restart_events().await;
         Ok(self
             .service
             .bootstrap(window)
@@ -202,7 +232,9 @@ impl Harness {
         key: &SessionKey,
         action: PlaybackAction,
     ) -> Result<OpenedPlayback, DomainError> {
-        bounded(self.service.control(key, &self.session_id, action)).await
+        let result = bounded(self.service.control(key, &self.session_id, action)).await;
+        self.drain_restart_events().await;
+        result
     }
     pub async fn event(&self, event: PlaybackEvent) {
         bounded(self.service.on_media_event(event)).await;

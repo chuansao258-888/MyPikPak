@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mypikpak_core::playback::PinFuture;
@@ -70,6 +70,7 @@ pub struct MpvController {
     pub(super) released_keys: ReleasedKeys,
     pub(super) active_timers: Arc<AtomicUsize>,
     pub(super) reveal_hook: Mutex<Option<LabelRevealNotify>>,
+    prewarm_ran: AtomicBool,
 }
 
 impl MpvController {
@@ -153,6 +154,7 @@ impl MpvController {
             released_keys: Mutex::new(VecDeque::new()),
             active_timers: Arc::new(AtomicUsize::new(0)),
             reveal_hook: Mutex::new(None),
+            prewarm_ran: AtomicBool::new(false),
         }
     }
 
@@ -160,6 +162,26 @@ impl MpvController {
     /// player built by this controller gets it before its `loadfile`.
     pub fn set_reveal_hook(&self, notify: LabelRevealNotify) {
         *self.reveal_hook.lock().unwrap() = Some(notify);
+    }
+
+    /// M8-R98b-3: one-shot, silent GPU/VO pre-warm (measured cold-first-frame
+    /// cost minus warm). Creates and destroys a media-less dummy player on a
+    /// blocking thread against a never-shown off-screen window; no session,
+    /// no file, no visible window (PK-010), failures ignored.
+    pub fn prewarm(self: &Arc<Self>) {
+        if self.prewarm_ran.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let api = self.api.clone();
+        tokio::spawn(async move {
+            let ran = tokio::task::spawn_blocking(move || {
+                super::prewarm::run_dummy_player(api);
+            })
+            .await;
+            // Failures are silent by ruling; a cancelled blocking task only
+            // means the app is shutting down.
+            let _ = ran;
+        });
     }
 
     #[doc(hidden)]

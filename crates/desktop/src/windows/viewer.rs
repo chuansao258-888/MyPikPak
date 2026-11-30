@@ -22,7 +22,13 @@ use crate::{
 pub const LANDSCAPE_SIZE: (f64, f64) = (1320.0, 860.0);
 pub const MIN_VIEWER_DIM: f64 = 480.0;
 pub const VIEWER_MAX_WINDOWS: usize = 16;
+/// M8-R95: image and text viewers reveal at the latest this long after the
+/// page was armed (M8-R98b-1 keeps this value for the page-paint path).
 pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);
+/// M8-R98b-1: the media player reveal fallback. The 1.5 s fallback showed an
+/// empty frame on cold opens and, on a slow-network open, 7.1 s early; the
+/// player window now waits 5 s for the first frame before revealing anyway.
+pub const MEDIA_READY_FALLBACK: Duration = Duration::from_millis(5_000);
 const VIEWER_STAGE_BACKGROUND_RGBA: (u8, u8, u8, u8) = (20, 24, 32, 255);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,66 +44,9 @@ pub const fn viewer_window_build_options() -> ViewerWindowBuildOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WindowFitInput {
-    pub current_physical_width: u32,
-    pub current_physical_height: u32,
-    pub scale_factor: f64,
-    pub work_area_physical_width: u32,
-    pub work_area_physical_height: u32,
-    pub media_width: u32,
-    pub media_height: u32,
-}
-
-/// Computes the target logical window size preserving the current logical long
-/// edge, matching media aspect ratio, clamped to the monitor work area and
-/// minimum 480x480 (M8-R38).
-pub fn compute_fit_logical_size(input: WindowFitInput) -> Option<(f64, f64)> {
-    if !input.scale_factor.is_finite()
-        || input.scale_factor <= 0.0
-        || input.current_physical_width == 0
-        || input.current_physical_height == 0
-        || input.work_area_physical_width == 0
-        || input.work_area_physical_height == 0
-        || input.media_width == 0
-        || input.media_height == 0
-    {
-        return None;
-    }
-    let cur_w = f64::from(input.current_physical_width) / input.scale_factor;
-    let cur_h = f64::from(input.current_physical_height) / input.scale_factor;
-    let max_w =
-        (f64::from(input.work_area_physical_width) / input.scale_factor).max(MIN_VIEWER_DIM);
-    let max_h =
-        (f64::from(input.work_area_physical_height) / input.scale_factor).max(MIN_VIEWER_DIM);
-    let long = cur_w.max(cur_h).max(MIN_VIEWER_DIM);
-    let mw = f64::from(input.media_width);
-    let mh = f64::from(input.media_height);
-
-    let (mut target_w, mut target_h) = if mw >= mh {
-        let w = long.min(max_w);
-        let h = (w * (mh / mw)).round();
-        if h > max_h {
-            let clamped_h = max_h;
-            ((clamped_h * (mw / mh)).round().min(max_w), clamped_h)
-        } else {
-            (w, h)
-        }
-    } else {
-        let h = long.min(max_h);
-        let w = (h * (mw / mh)).round();
-        if w > max_w {
-            let clamped_w = max_w;
-            (clamped_w, (clamped_w * (mh / mw)).round().min(max_h))
-        } else {
-            (w, h)
-        }
-    };
-
-    target_w = target_w.round().max(MIN_VIEWER_DIM).min(max_w);
-    target_h = target_h.round().max(MIN_VIEWER_DIM).min(max_h);
-    Some((target_w, target_h))
-}
+// M8-R38 window-fit maths lives in `viewer_fit` (file-length rule); the paths
+// tests and the resize caller use stay here.
+pub use crate::windows::viewer_fit::{WindowFitInput, compute_fit_logical_size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ViewerKind {
@@ -186,6 +135,22 @@ impl<R: Runtime> WindowShower for AppShower<R> {
     fn show_ready(&self, label: &str) {
         show_and_focus(&self.app, label);
     }
+
+    fn announce_open(&self, label: &str) {
+        // M8-R98b-2: this player window's open was revealed (first frame,
+        // open error or the R98b-1 fallback). Tell the workspace so the
+        // clicked list row can clear its spinner.
+        let Some(state) = self.app.try_state::<AppState>() else {
+            return;
+        };
+        let entry_id = state.playback.window_entry_id(label);
+        state.feedback_hub.emit_open_outcome(
+            &state.session,
+            label,
+            entry_id.as_deref(),
+            "revealed",
+        );
+    }
 }
 
 impl<R: Runtime> TauriViewerWindows<R> {
@@ -197,18 +162,19 @@ impl<R: Runtime> TauriViewerWindows<R> {
             reveal: Arc::new(ViewerReveal::new(
                 Arc::new(AppShower { app: reveal_app }),
                 VIEWER_READY_FALLBACK,
+                MEDIA_READY_FALLBACK,
             )),
         }
     }
 
     fn arm_reveal(&self, label: &str, restart_gated: bool) {
-        let Some(token) = self.reveal.arm(label, restart_gated) else {
+        let Some((token, fallback_after)) = self.reveal.arm(label, restart_gated) else {
             return;
         };
         let reveal = self.reveal.clone();
         let label = label.to_owned();
         tauri::async_runtime::spawn(async move {
-            reveal.run_fallback(label, token).await;
+            reveal.run_fallback(label, token, fallback_after).await;
         });
     }
 
@@ -560,8 +526,10 @@ mod tests {
         assert!(gate.arm("viewer-1", true));
         let token = gate.token_of("viewer-1").unwrap();
 
-        // M8-R98-A: the player window reuses the same M8-R95 fallback.
+        // M8-R98b-1: the image/text page fallback stays 1.5 s; the media
+        // player window now waits 5 s for its first frame.
         assert_eq!(VIEWER_READY_FALLBACK, Duration::from_millis(1_500));
+        assert_eq!(MEDIA_READY_FALLBACK, Duration::from_millis(5_000));
         assert!(gate.fallback("viewer-1", token));
         assert!(!gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
     }

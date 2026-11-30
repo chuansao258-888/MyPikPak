@@ -18,6 +18,8 @@ interface SearchShellProps {
   onNavigate: (page: "files" | "search" | "external") => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingEntryIds?: ReadonlySet<string>;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
   onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
   moveToTrash?: import("../../files").FilesPageProps["moveToTrash"];
@@ -50,6 +52,7 @@ export function SearchShell({
   onNavigate,
   onOpenFolder,
   onOpenMedia,
+  openingEntryIds,
   onDownload,
   onShare,
   moveToTrash,
@@ -115,6 +118,7 @@ export function SearchShell({
           onFilterChange={workspace.changeSearchFilter}
           onOpenFolder={workspace.openSearchFolder}
           onOpenMedia={onOpenMedia}
+          openingIds={openingEntryIds}
           onDownload={canDownload ? onDownload : undefined}
           onShare={onShare}
           moveToTrash={moveToTrash}
