@@ -11,7 +11,7 @@ use mypikpak_provider_pikpak::{
         CaptchaService, ClockSec, LoginBrowser, PikPakAuth, RefreshContext, SystemClock, TokenHub,
     },
     http_port::{HttpPort, ReqwestHttpPort},
-    identity::{self, Identity},
+    identity::Identity,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -26,16 +26,12 @@ pub struct RealPorts {
 
 #[derive(Debug)]
 pub enum RealPortsError {
-    IdentityUnavailable,
     HttpUnavailable,
 }
 
 impl std::fmt::Display for RealPortsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::IdentityUnavailable => {
-                f.write_str("pikpak identity config unavailable (run init-identity)")
-            }
             Self::HttpUnavailable => f.write_str("http client initialization failed"),
         }
     }
@@ -138,8 +134,9 @@ fn random_hex() -> Option<String> {
 pub fn real_ports<R: Runtime>(
     handle: &AppHandle<R>,
     data_dir: &Path,
+    identity: Identity,
 ) -> Result<RealPorts, RealPortsError> {
-    let identity = Arc::new(identity::load().map_err(|_| RealPortsError::IdentityUnavailable)?);
+    let identity = Arc::new(identity);
     let http: Arc<dyn HttpPort> =
         Arc::new(ReqwestHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
     #[cfg(windows)]
@@ -166,4 +163,12 @@ pub fn real_ports<R: Runtime>(
         content,
         objects,
     ))
+}
+
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub fn release_ports<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path) -> Option<PikPakPorts> {
+    let identity = super::identity_source::resolve_identity(data_dir).ok()?;
+    real_ports(handle, data_dir, identity)
+        .ok()
+        .map(|real| real.ports)
 }

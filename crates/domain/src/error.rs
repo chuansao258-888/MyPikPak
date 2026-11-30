@@ -12,6 +12,7 @@ pub enum RetryPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DomainError {
     UnsupportedCapability,
+    IdentityUnavailable,
     PermissionDenied,
     InvalidInput,
     SessionChanged,

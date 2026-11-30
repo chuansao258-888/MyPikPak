@@ -1,0 +1,119 @@
+use std::{fs, path::Path, sync::Arc};
+
+use mypikpak_core::session::AuthRemote;
+use mypikpak_domain::error::DomainError;
+use mypikpak_provider_pikpak::identity::{self, Identity};
+
+use crate::platform::official_client::{SystemOfficialClientLocator, locate_bundle_files};
+
+pub fn resolve_identity(data_dir: &Path) -> Result<Identity, DomainError> {
+    #[cfg(debug_assertions)]
+    if let Ok(identity) = identity::load() {
+        return Ok(identity);
+    }
+
+    resolve_identity_from(data_dir, &SystemOfficialClientLocator)
+}
+
+fn resolve_identity_from(
+    data_dir: &Path,
+    locator: &dyn crate::platform::official_client::OfficialClientLocator,
+) -> Result<Identity, DomainError> {
+    if let Some(files) = locate_bundle_files(locator)
+        && let (Ok(main), Ok(login)) = (
+            fs::read_to_string(files.main),
+            fs::read_to_string(files.login),
+        )
+        && let Ok(identity) = identity::official::parse(&main, &login)
+    {
+        write_cache_if_changed(data_dir, &identity)?;
+        return Ok(identity);
+    }
+    identity::parse(
+        &fs::read(data_dir.join("identity.json")).map_err(|_| DomainError::IdentityUnavailable)?,
+    )
+    .map_err(|_| DomainError::IdentityUnavailable)
+}
+
+fn write_cache_if_changed(data_dir: &Path, identity: &Identity) -> Result<(), DomainError> {
+    let cache = data_dir.join("identity.json");
+    let bytes = serde_json::to_vec_pretty(identity).map_err(|_| DomainError::StorageFailed)?;
+    if fs::read(&cache).ok().as_deref() == Some(bytes.as_slice()) {
+        return Ok(());
+    }
+    fs::create_dir_all(data_dir).map_err(|_| DomainError::StorageFailed)?;
+    let temporary = data_dir.join("identity.json.tmp");
+    fs::write(&temporary, bytes).map_err(|_| DomainError::StorageFailed)?;
+    fs::rename(temporary, cache).map_err(|_| DomainError::StorageFailed)
+}
+
+pub(super) fn unavailable_auth() -> Arc<dyn AuthRemote> {
+    Arc::new(mypikpak_provider_pikpak::auth::IdentityUnavailableAuth)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::official_client::OfficialClientLocator;
+    use std::path::PathBuf;
+
+    struct Locator(Option<PathBuf>);
+    impl OfficialClientLocator for Locator {
+        fn install_locations(&self) -> Vec<PathBuf> {
+            self.0.iter().cloned().collect()
+        }
+    }
+    fn bundle(root: &Path) {
+        let renderer = root.join("resources/app/out/main-renderer");
+        fs::create_dir_all(renderer.join("chunk")).unwrap();
+        fs::write(renderer.join("main.fixture.js"), "{clientId:\"fixture-client-id\",clientVersion:\"undefined\",packageName:\"example.invalid\",timestamp:\"fixture-ts\",algorithms:[{alg:\"md5\",salt:\"fixture-salt\"}]};DEFAULT_PIKPAK_ROOT_DOMAINS=[\"example.invalid\"]").unwrap();
+        fs::write(renderer.join("chunk/pikcloud_login_ui_component.fixture.js"), "https://dev.${e}/drive/login`]).flat();renamed.push(\"https://login.example.invalid/return\")").unwrap();
+    }
+    #[test]
+    fn idn05_prefers_official_and_refreshes_cache() {
+        let temp = tempfile::tempdir().unwrap();
+        let install = temp.path().join("install");
+        bundle(&install);
+        fs::create_dir_all(temp.path().join("data")).unwrap();
+        fs::write(temp.path().join("data/identity.json"), b"{}").unwrap();
+        let identity =
+            resolve_identity_from(&temp.path().join("data"), &Locator(Some(install))).unwrap();
+        assert_eq!(identity.package_name, "example.invalid");
+        assert!(
+            identity::parse(&fs::read(temp.path().join("data/identity.json")).unwrap()).is_ok()
+        );
+    }
+    #[test]
+    fn idn05_falls_back_to_cache_without_official() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path().join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("identity.json"), b"{\"clientId\":\"fixture-client-id\",\"clientVersion\":\"undefined\",\"packageName\":\"example.invalid\",\"shieldCaptchaTimestamp\":\"fixture-ts\",\"userHost\":\"user.example.invalid\",\"driveHost\":\"api-drive.example.invalid\",\"redirectUri\":\"https://login.example.invalid/return\",\"captchaSalts\":[\"fixture-salt\"]}").unwrap();
+        assert_eq!(
+            resolve_identity_from(&data, &Locator(None))
+                .unwrap()
+                .package_name,
+            "example.invalid"
+        );
+    }
+    #[test]
+    fn idn05_cache_not_rewritten_when_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let install = temp.path().join("install");
+        bundle(&install);
+        let data = temp.path().join("data");
+        resolve_identity_from(&data, &Locator(Some(install.clone()))).unwrap();
+        let before = fs::metadata(data.join("identity.json"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        resolve_identity_from(&data, &Locator(Some(install))).unwrap();
+        assert_eq!(
+            fs::metadata(data.join("identity.json"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            before
+        );
+    }
+}

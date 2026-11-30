@@ -58,7 +58,10 @@ pub(super) fn development_state<R: Runtime>(
     // builds the same state via production_host_services + build_pikpak_state.
     #[cfg(debug_assertions)]
     if std::env::var("MYPIKPAK_REAL_PORTS").as_deref() == Ok("1") {
-        let real = super::pikpak_real::real_ports(handle, data_dir).map_err(|_| CatalogError)?;
+        let identity =
+            super::identity_source::resolve_identity(data_dir).map_err(|_| CatalogError)?;
+        let real =
+            super::pikpak_real::real_ports(handle, data_dir, identity).map_err(|_| CatalogError)?;
         let host = super::setup::production_host_services(data_dir, handle);
         return super::pikpak::build_pikpak_state(instance, host, real.ports);
     }

@@ -1,15 +1,14 @@
 pub mod account;
 mod assemblies;
 mod assembly;
-#[cfg(debug_assertions)]
 mod auth_browser;
 mod close_guard;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
+mod identity_source;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
-#[cfg(debug_assertions)]
 mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
@@ -33,7 +32,6 @@ pub use media_handles::{
 };
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
-#[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use pikpak_real::{RealPorts, assemble_ports};
 pub use playback::{PlaybackAssembly, WorkspaceFeedbackHub, run_event_pump};

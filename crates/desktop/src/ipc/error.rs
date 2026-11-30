@@ -197,6 +197,9 @@ impl From<DomainError> for IpcError {
             DomainError::UnsupportedCapability => {
                 ("unsupported_capability", "ipc.unsupported_capability", None)
             }
+            DomainError::IdentityUnavailable => {
+                ("identity_unavailable", "ipc.identity_unavailable", None)
+            }
             DomainError::PermissionDenied => ("permission_denied", "ipc.permission_denied", None),
             DomainError::InvalidInput => ("invalid_input", "ipc.invalid_input", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
@@ -363,6 +366,7 @@ impl IpcError {
                 };
             }
             "unsupported_capability" => DomainError::UnsupportedCapability,
+            "identity_unavailable" => DomainError::IdentityUnavailable,
             "permission_denied" => DomainError::PermissionDenied,
             "invalid_input" => DomainError::InvalidInput,
             "session_changed" => DomainError::SessionChanged,
@@ -392,5 +396,17 @@ impl IpcError {
             }
         };
         Self::transfer(error, "transfer.task")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ipc_error_maps_identity_unavailable() {
+        let error = IpcError::from(DomainError::IdentityUnavailable);
+        assert_eq!(error.code, "identity_unavailable");
+        assert_eq!(error.message_key, "ipc.identity_unavailable");
     }
 }

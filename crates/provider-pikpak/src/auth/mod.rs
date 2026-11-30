@@ -1,6 +1,7 @@
 pub mod captcha;
 pub mod provider_oauth;
 pub mod tokens;
+mod unavailable;
 
 pub use captcha::{CaptchaService, action as captcha_action};
 pub use provider_oauth::{
@@ -14,3 +15,4 @@ pub use tokens::{
     build_refresh_body, from_response, looks_like_unauthenticated, normalize_device_id,
     parse_refresh_response, refresh, user_id_from_access_token,
 };
+pub use unavailable::IdentityUnavailableAuth;

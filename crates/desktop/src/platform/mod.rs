@@ -5,6 +5,7 @@ pub mod diag;
 pub mod login_item;
 pub mod mpv;
 pub mod notifications;
+pub mod official_client;
 pub mod pickers;
 pub mod power;
 pub mod secrets;

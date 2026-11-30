@@ -49,6 +49,7 @@ export const errors: Record<string, string> = {
   "ipc.invalid_input": "请求已失效或参数无效。",
   "ipc.permission_denied": "此窗口无权访问该操作。",
   "ipc.unsupported_capability": "当前环境无法读取云盘。",
+  "ipc.identity_unavailable": "未找到官方 PikPak 客户端。请先安装官方客户端，然后重新打开 MyPikPak。",
   "ipc.failed": "暂时无法与桌面应用通信，请重试。",
   "ipc.request_conflict": "请求标识冲突，请重新操作。",
   "ipc.rate_limited": "操作过于频繁，请稍后再试。",

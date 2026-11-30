@@ -134,7 +134,7 @@ fn release_profile_uses_production_setup() {
         .iter()
         .position(|line| {
             line.contains("let state = production_state(instance, &data_dir")
-                && line.contains("None)?;")
+                && line.contains(")?;")
         })
         .expect("setup() calls production_state for the packaged build");
     let preceding = lines[..call]

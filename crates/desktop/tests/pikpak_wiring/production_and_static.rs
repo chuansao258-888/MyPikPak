@@ -132,7 +132,7 @@ fn assembly_has_no_runtime_switch() {
     collect_rs_files(&src_dir, &mut files);
 
     let mut with_catalog_calls = 0usize;
-    let mut prod_state_none_calls = 0usize;
+    let mut prod_state_release_calls = 0usize;
     let mut prod_state_any_calls = 0usize;
 
     for file in &files {
@@ -158,8 +158,8 @@ fn assembly_has_no_runtime_switch() {
         }
 
         if rel == "wiring/setup.rs" {
-            prod_state_none_calls += src
-                .matches("production_state(instance, &data_dir, &app.handle().clone(), None)")
+            prod_state_release_calls += src
+                .matches("production_state(instance, &data_dir, app.handle(), ports)")
                 .count();
         }
         if rel != "wiring/setup.rs" && rel != "wiring/mod.rs" {
@@ -205,7 +205,7 @@ fn assembly_has_no_runtime_switch() {
     // debug real-vs-fake choice lives in development.rs (build_pikpak_state),
     // so setup() stays a pure compile-time dispatch.
     assert_eq!(prod_state_any_calls, 1);
-    assert_eq!(prod_state_none_calls, 1);
+    assert_eq!(prod_state_release_calls, 1);
 
     let pikpak = fs::read_to_string(src_dir.join("wiring/pikpak.rs")).unwrap();
     let assembly = fs::read_to_string(src_dir.join("wiring/assembly.rs")).unwrap();

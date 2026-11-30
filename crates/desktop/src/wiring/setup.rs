@@ -236,7 +236,7 @@ pub fn production_state<R: Runtime>(
     {
         AppState::with_all_services(
             instance,
-            None,
+            Some(super::identity_source::unavailable_auth()),
             host.credentials,
             false,
             None,
@@ -302,7 +302,9 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     #[cfg(any(debug_assertions, feature = "dev-fake"))]
     let state = development_state(instance, &data_dir, &app.handle().clone())?;
     #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
-    let state = production_state(instance, &data_dir, &app.handle().clone(), None)?;
+    let ports = super::pikpak_real::release_ports(app.handle(), &data_dir);
+    #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
+    let state = production_state(instance, &data_dir, app.handle(), ports)?;
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {
