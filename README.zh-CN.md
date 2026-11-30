@@ -1,36 +1,46 @@
+<div align="center">
+
 # MyPikPak
 
-[English](README.md)
+**更快、更轻、更安静的 PikPak Windows 客户端**
 
-MyPikPak 是非官方的 [PikPak](https://mypikpak.com) Windows 桌面客户端。这是用 Rust 重写的版本：Rust 核心，Tauri 2 桌面壳，React 网页界面。本项目与 PikPak 官方没有关联，也未获其认可。
+文件夹秒开 · 百万文件即时搜索 · 内置高清播放器 · 无遥测 · 开源
 
-## 功能
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
+![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-- **文件**
-  - 浏览文件夹，以及「最近添加」和「已加星标」。
-  - 打开文件夹时先读本地索引，再与服务器核对。
-  - 网格/列表视图按文件夹分别记住。
-  - 支持新建文件夹，以及重命名、星标、移动、复制。
-  - 可用 Shift / Ctrl 多选。
-- **搜索**：在本地建立网盘索引，搜索很快，可按类别筛选。
-- **回收站**：列表、还原、彻底删除、清空。
-- **传输**：上传和下载都有队列，可暂停、继续、重试。
-- **云下载**：添加磁力或 URL 任务，查看进度并管理。
-- **分享**：创建、修改、撤销分享链接，打开并转存别人的分享。
-- **压缩包**：预览压缩包内容，在云端解压。
-- **媒体**
-  - 内置视频/音频播放器（libmpv），支持续播、切换清晰度、字幕和胶片条。
-  - 另有图片查看器和文本阅读器。
-- **账号**：侧栏显示存储用量，另有账号与安全摘要，以及设置页。
+[English](README.md) · [下载](#下载与安装) · [功能](#功能一览) · [对比官方](#与官方客户端对比) · [常见问题](#常见问题)
 
-上述各项 PikPak 操作都登记在 [`specs/providers/pikpak/catalog.json`](specs/providers/pikpak/catalog.json) 中，经真实服务验证后才会启用。
+![MyPikPak](assets/readme/files-grid.jpg)
+
+</div>
+
+> MyPikPak 是第三方开源客户端，与 PikPak 官方没有关联。
+
+## 为什么用 MyPikPak
+
+**⚡ 打开就有，不用等**
+网盘目录保存在本地数据库里。打开文件夹、「最近添加」或「已加星标」时，先直接显示本地结果（约 14 ms），再在后台和服务器核对。自己刚做的改动会立刻显示，不用等同步。
+
+**🔍 百万文件，即时搜索**
+内置全文索引。约 105 万个文件里搜一两个字，约 175 ms 出结果；三个字以上用专门的三元组索引，还能按类别筛选。建索引中途中断后会接着建，不用从头再来。
+
+**🎬 点开就播**
+内置 libmpv 播放器，支持硬件解码。播放窗口和第一帧画面同时出现，不会先弹出空窗口；网络慢时，被点的文件上会显示加载圈。支持续播、切换清晰度、字幕和胶片条。
+
+**🪶 体积只有约三分之一**
+安装包 37 MB，安装后约 130 MB（其中 98 MB 是播放器库）。官方 Electron 客户端安装后约 427 MB。
+
+**🔒 没有遥测**
+不收集使用数据，也没有崩溃上报。登录凭据保存在 Windows 凭据管理器里。源代码完全公开，你可以自己检查。
 
 ## 截图
 
 | 文件（网格） | 文件（列表） |
 |---|---|
 | ![文件网格](assets/readme/files-grid.jpg) | ![文件列表](assets/readme/files-list.jpg) |
-| **右键菜单与选择栏** | **最近添加** |
+| **右键菜单与批量操作** | **最近添加** |
 | ![右键菜单](assets/readme/context-menu.jpg) | ![最近添加](assets/readme/recent.jpg) |
 | **搜索** | **传输** |
 | ![搜索](assets/readme/search.jpg) | ![传输](assets/readme/transfers.jpg) |
@@ -39,90 +49,75 @@ MyPikPak 是非官方的 [PikPak](https://mypikpak.com) Windows 桌面客户端�
 | **云下载** | **详细信息** |
 | ![云下载](assets/readme/cloud-create.jpg) | ![详细信息](assets/readme/details.jpg) |
 
-截图使用界面预览中的演示数据，不是真实账号。
+<sub>截图使用演示数据，不是真实账号。</sub>
 
-## 架构
+## 功能一览
 
-```mermaid
-flowchart LR
-  subgraph UI["ui/ — React（WebView2）"]
-    Pages["页面：文件、搜索、回收站、传输、分享、云下载、播放器"]
-  end
-  subgraph Host["crates/desktop — Tauri 2 宿主"]
-    IPC["类型化 IPC 命令与事件（tauri-specta）"]
-    Win["窗口管理、查看器显示时机、单实例"]
-    Mpv["libmpv 播放器（硬件解码）"]
-  end
-  subgraph Core["crates/core — 业务服务（不做 I/O）"]
-    Svc["drive · search · trash · transfer · playback · share · cloud · account"]
-    Ports["端口（trait）"]
-  end
-  Provider["crates/provider-pikpak — PikPak HTTP 接口"]
-  Store["crates/storage-sqlite — 本地索引、FTS5、缓存"]
-  OS["系统：凭据存储、文件系统"]
-  Pages <--> IPC
-  IPC --> Svc
-  Win --- Mpv
-  Svc --> Ports
-  Ports --> Provider
-  Ports --> Store
-  Ports --> OS
-```
-
-- **本地优先**
-  - 网盘内容镜像到 SQLite。打开文件夹、「最近添加」「已加星标」和搜索都先从本地立即给出结果，再在后台与服务器核对。
-  - 自己做的修改直接写入本地索引，不用等同步。
-- **核心不做 I/O**
-  - 网络、数据库和系统访问都经过端口。所以业务规则可以用离线的 `provider-fake` 测试。
-  - 发布构建在编译时排除模拟服务，有测试保证这一点。
-- **类型化 IPC**
-  - TypeScript 绑定由 Rust 的命令 DTO 生成。
-  - 每个窗口只能调用其 capability 文件允许的命令。
-- **PikPak 接口逐项启用**
-  - 每个 PikPak 操作要先经真实服务验证（[`catalog.json`](specs/providers/pikpak/catalog.json)）才会启用。
-
-## 数据
-
-| 指标 | 结果 | 来源 |
-|---|---|---|
-| 搜索，1–2 个字 | 约 175 ms | 实测，约 105 万条索引 |
-| 搜索，3 个字及以上 | FTS5 trigram 索引，按游标分页 | 代码 |
-| 建索引 | 每 500 条约 1.8 s（瓶颈在服务端），约 12 分钟建 20 万条；重启后从断点继续 | 实测，28 TB 账号 |
-| 打开已缓存的文件夹 | 本地约 14 ms 给出结果，随后与服务器核对 | 实测 |
-| 视频从点击到首帧 | 通常 0.8–1.5 s，窗口与画面同时出现 | 实测 13 次 |
-| 安装包大小 | NSIS 安装包 37 MB（含 libmpv） | 发布构建 |
-| 自动化测试 | Rust 1 414 · 界面单元测试 486 · 端到端 237 | `cargo test`、Vitest、Playwright |
-| 视觉回归 | 91 个画面逐像素比对 | 无头截图门禁 |
+| | |
+|---|---|
+| **文件管理** | 网格/列表视图（每个文件夹分别记住）。新建文件夹、重命名、星标、移动、复制。支持 Shift/Ctrl 多选和批量操作。从「最近添加」「已加星标」里打开的文件夹，仍留在原标签内，返回时回到原来的位置。 |
+| **搜索** | 本地全文索引，可按类别筛选。可以直接打开搜到的文件，或跳到它所在的文件夹。 |
+| **传输** | 上传和下载队列，支持暂停、继续、重试，下载可断点续传。 |
+| **云下载** | 支持磁力链接和 URL 离线下载，可以查看进度、管理任务。 |
+| **分享** | 创建分享（可设有效期和密码），也可以修改、撤销；还能打开别人的分享链接并转存。 |
+| **压缩包** | 在线预览压缩包内容，在云端直接解压。 |
+| **媒体** | 视频/音频播放器（libmpv），支持续播、清晰度、字幕、胶片条和音量调节；另有图片查看器和文本阅读器。 |
+| **回收站** | 还原、彻底删除、清空。每次打开都会刷新。 |
+| **账号** | 侧栏实时显示存储用量，删除或上传后自动刷新；另有账号与安全概览和设置页。 |
 
 ## 与官方客户端对比
 
-对比对象是官方 Windows 客户端 2.16.1（Electron）。官方一栏的行为来自对其安装包的静态分析或实测。
+对比对象是官方 Windows 客户端 2.16.1。官方一栏的行为来自对其安装包的分析或实测。
 
-| 方面 | 官方 2.16.1 | MyPikPak |
+| | 官方 2.16.1 | MyPikPak |
 |---|---|---|
-| 运行时 | Electron，自带 Chromium 和 Node.js，安装后 427 MB | Rust + 系统 WebView2，安装后约 130 MB（其中 libmpv 播放库占 98 MB） |
-| 搜索 | 扫描本地 IndexedDB | SQLite FTS5 trigram 索引，外加名称覆盖索引；约 100 万条时约 175 ms |
-| 建本地索引 | 全量同步中断后要从头开始 | 每页提交，重启后继续；一条坏数据只跳过这一条，不会让整页失败 |
-| 自己的修改 | 等下一次同步才出现 | 直接写入本地索引 |
-| 缩略图 | 用浏览器 HTTP 缓存；签名地址每次列表都会变，所以会重复下载 | 按文件 id 和修改时间做持久磁盘缓存 |
-| 打开视频 | — | 窗口和首帧画面同时出现；起播慢时，被点的文件上显示加载圈；每次打开最多 15 s 超时 |
-| 崩溃上报与遥测 | 内置 Sentry 崩溃上报 | 没有任何遥测或崩溃上报 |
+| 技术栈 | Electron（自带 Chromium + Node.js） | Rust + 系统自带的 WebView2 |
+| 安装体积 | 约 427 MB | 约 130 MB（安装包 37 MB） |
+| 搜索 | 扫描本地 IndexedDB | SQLite FTS5 全文索引；约 100 万个文件里约 175 ms |
+| 建本地索引 | 中断后要从头开始 | 断点续建；一条坏数据只跳过那一条 |
+| 自己的修改 | 等下一次同步才出现 | 立即写入本地索引 |
+| 缩略图 | 签名地址每次都变，所以会重复下载 | 按文件和修改时间缓存在磁盘上 |
+| 打开视频 | — | 窗口与画面同时出现，起播慢时显示加载提示，最多等 15 s |
+| 遥测 | 内置 Sentry 崩溃上报 | 没有 |
 | 源代码 | 闭源 | 开源（GPL-2.0-or-later） |
 
-官方仍然更好的地方：
-
-- **下载**：官方使用迅雷 P2SP/DCDN 下载 SDK，源站限速时可能更快。MyPikPak 用分段 HTTP Range 下载，支持断点续传。
+**官方目前更好的地方**
+- **下载**：官方用迅雷 P2SP/DCDN 下载 SDK，源站限速时可能更快；MyPikPak 用分段 HTTP 下载，支持断点续传。
 - **更新**：MyPikPak 还没有自动更新。
 
-## 运行要求
+## 下载与安装
 
-- Windows 10 或 11（x64），需要 Microsoft Edge WebView2 运行时（Windows 11 已自带）。
-- 从源码构建还需要：
-  - 支持 edition 2024 的稳定版 Rust；
-  - Node.js 24；
-  - Tauri CLI（`cargo install tauri-cli --version "^2"`）。
+1. 在 [Releases](https://github.com/chuansao258-888/MyPikPak/releases) 页面下载 `MyPikPak_x.y.z_x64-setup.exe`。
+2. 运行安装包。它只为当前用户安装，不需要管理员权限。
+3. 打开 MyPikPak，登录你的 PikPak 账号。
 
-## 开发
+**系统要求**：Windows 10 或 11（64 位），并需要 Microsoft Edge WebView2 运行时。Windows 11 已自带；Windows 10 如果没有，可以从微软官网安装。
+
+## 常见问题
+
+**这是官方客户端吗？**
+不是。MyPikPak 是第三方开源项目，使用你自己的 PikPak 账号登录。
+
+**我的数据存在哪里？**
+本地数据库、缓存和设置都在 `%APPDATA%\com.mypikpak.client.v2`，登录凭据在 Windows 凭据管理器里。卸载后删掉这个文件夹，就能清除全部本地数据。
+
+**会上传我的使用数据吗？**
+不会。客户端只和 PikPak 服务器通信，没有任何统计或崩溃上报。
+
+**可以和官方客户端同时用吗？**
+可以，两者互不影响。
+
+**之前的 Electron 版 MyPikPak 怎么办？**
+新版使用独立的数据目录，需要重新登录一次。旧版代码保存在 Git 提交 `63aa6fc`。
+
+## 从源码构建
+
+<details>
+<summary>开发者说明（展开）</summary>
+
+**环境**：支持 edition 2024 的稳定版 Rust、Node.js 24、Tauri CLI（`cargo install tauri-cli --version "^2"`）。
+
+**开发运行**
 
 ```powershell
 npm --prefix ui ci
@@ -131,15 +126,11 @@ $env:TAURI_FRONTEND_PATH = (Resolve-Path ui).Path
 cargo tauri dev
 ```
 
-调试构建以 **MyPikPak Dev**（`com.mypikpak.dev`）运行，使用独立的数据目录。
+- 调试构建以 **MyPikPak Dev**（`com.mypikpak.dev`）运行，默认使用离线的模拟服务。
+- 要连接真实服务，先设置环境变量 `MYPIKPAK_REAL_PORTS=1`。
+- 只调整界面时，运行 `npm --prefix ui run dev:preview`，在浏览器里用合成数据预览。
 
-- 默认使用离线的模拟服务。
-- 要连接真实服务，先设置环境变量 `MYPIKPAK_REAL_PORTS=1`，再运行 `cargo tauri dev`。
-- 发布构建不包含模拟服务。
-
-只开发界面时，可以运行 `npm --prefix ui run dev:preview`，在浏览器里用合成数据预览界面。
-
-### 检查
+**检查**
 
 ```powershell
 cargo fmt --all --check
@@ -150,39 +141,46 @@ npm --prefix ui run test
 npm --prefix ui run test:e2e
 ```
 
-## 发布构建
+自动化测试：Rust 1 414 个，界面单元测试 486 个，端到端测试 237 个，另有 91 个画面的逐像素比对。
 
-1. 提取固定版本的 `libmpv-2.dll`。脚本会校验压缩包和 DLL 的哈希，与 `scripts/vendor-libmpv.ps1` 和 `crates/desktop/src/platform/mpv/lib.rs` 中登记的值比对：
+**打包安装程序**
 
-   ```powershell
-   pwsh -File scripts/vendor-libmpv.ps1 -Archive <mpv-dev-lgpl-7z-路径>
-   ```
+```powershell
+pwsh -File scripts/vendor-libmpv.ps1 -Archive <mpv-dev-lgpl-7z-路径>   # 提取并校验固定版本的 libmpv
+pwsh -File scripts/build-release.ps1                                  # 生成 target/release/bundle/nsis/*.exe
+```
 
-2. 构建安装包：
+**架构**
 
-   ```powershell
-   pwsh -File scripts/build-release.ps1
-   ```
+```mermaid
+flowchart LR
+  UI["ui/ — React（WebView2）"] <--> IPC["crates/desktop — Tauri 宿主，类型化 IPC，libmpv"]
+  IPC --> Core["crates/core — 业务服务（不做 I/O）"]
+  Core --> Provider["provider-pikpak — PikPak HTTP"]
+  Core --> Store["storage-sqlite — 本地索引 / FTS5 / 缓存"]
+  Core --> OS["系统：凭据、文件"]
+```
 
-   NSIS 安装包输出到 `target/release/bundle/nsis/`。它按当前用户安装，不需要管理员权限。
+- **核心不直接访问外部**：网络、数据库和系统访问都经过端口，所以可以用离线的 `provider-fake` 测试。发布构建在编译时会排除模拟服务。
+- **TypeScript 绑定自动生成**：由 Rust 的 DTO 生成。每个窗口只能调用允许它调用的命令。
+- **PikPak 操作逐项启用**：每个操作先经过真实服务验证才会启用，清单见 [`catalog.json`](specs/providers/pikpak/catalog.json)。
 
-发布版名为 **MyPikPak**（`com.mypikpak.client.v2`）。数据和登录信息保存在 `%APPDATA%\com.mypikpak.client.v2`，与开发构建分开。安装后需要登录一次。
-
-## 目录结构
-
-| 路径 | 内容 |
+| 目录 | 内容 |
 |---|---|
-| `crates/domain` | 共享的领域类型 |
-| `crates/core` | 服务、端口和业务规则 |
-| `crates/storage-sqlite` | 本地数据库和索引 |
+| `crates/domain` | 共享领域类型 |
+| `crates/core` | 服务、端口、业务规则 |
+| `crates/storage-sqlite` | 本地数据库与索引 |
 | `crates/provider-pikpak` | PikPak 接口实现 |
-| `crates/provider-fake` | 供测试和调试构建使用的离线模拟服务 |
-| `crates/desktop` | Tauri 宿主、IPC 命令、窗口、libmpv 集成 |
-| `ui/` | React 界面，以及单元测试和 Playwright 测试 |
-| `specs/` | 上游接口和 IPC 契约、可重放样例 |
+| `crates/provider-fake` | 测试和调试用的离线模拟服务 |
+| `crates/desktop` | Tauri 宿主、IPC、窗口、libmpv |
+| `ui/` | React 界面与测试 |
 
-## 历史与许可证
+另见：[视觉规范](DESIGN.md) · [工程标准](ENGINEERING_STANDARDS.md)
 
-上一版 Electron 客户端保存在 Git 提交 `63aa6fc`。Rust 版使用独立的空数据存储，需要重新登录。
+</details>
 
-[DESIGN.md](DESIGN.md) 是视觉风格规范。另参见[工程标准](ENGINEERING_STANDARDS.md)和 [GPL-2.0-or-later 许可证](LICENSE)。第三方声明随安装包附带（`THIRD_PARTY_NOTICES.md`）。
+## 许可证
+
+[GPL-2.0-or-later](LICENSE)。第三方组件的声明随安装包附带（`THIRD_PARTY_NOTICES.md`）。
+
+PikPak 是其所有者的商标。本项目仅供个人学习与使用。

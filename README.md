@@ -1,29 +1,46 @@
+<div align="center">
+
 # MyPikPak
 
-[简体中文](README.zh-CN.md)
+**A faster, lighter, quieter PikPak client for Windows**
 
-MyPikPak is an unofficial Windows desktop client for [PikPak](https://mypikpak.com). It is a Rust rewrite: a Rust core with a Tauri 2 desktop shell and a React web interface. It is not affiliated with or endorsed by PikPak.
+Folders open instantly · Search a million files in a blink · Built-in HD player · No telemetry · Open source
 
-## Features
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
+![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-- **Files**: browse folders, Recent and Starred. The client opens folders from a local index first, then reconciles with the server. Grid and list views remember their mode per folder. You can create folders and rename, star, move and copy entries, and select with Shift or Ctrl.
-- **Search**: fast local search over an index of your drive, with category filters.
-- **Trash**: list, restore, permanently delete and empty the trash.
-- **Transfers**: download and upload with a queue, pause, resume and retry.
-- **Cloud downloads**: add magnet or URL tasks, track their progress and manage them.
-- **Sharing**: create, update and revoke share links, and open and save shared links.
-- **Archives**: preview archive contents and extract them in the cloud.
-- **Media**: built-in video and audio player (libmpv) with resume, quality switching, subtitles and a film strip. The client also includes an image viewer and a text reader.
-- **Account**: storage quota in the sidebar, an account and security summary, and settings.
+[简体中文](README.zh-CN.md) · [Download](#download-and-install) · [Features](#features) · [vs. official](#compared-with-the-official-client) · [FAQ](#faq)
 
-The PikPak operations above are tracked in [`specs/providers/pikpak/catalog.json`](specs/providers/pikpak/catalog.json). Each one is enabled only after it has been verified against the live service.
+![MyPikPak](assets/readme/files-grid.jpg)
+
+</div>
+
+> MyPikPak is an independent, open-source client. It is not affiliated with or endorsed by PikPak.
+
+## Why MyPikPak
+
+**⚡ Instant, not "loading…"**
+Your drive is mirrored in a local database. Folders, Recent and Starred show local results right away (about 14 ms), then reconcile with the server in the background. Your own changes appear immediately, without waiting for a sync.
+
+**🔍 Search a million files instantly**
+A built-in full-text index answers 1–2 character queries in about 175 ms across roughly 1 million files. Longer queries use a trigram index, and you can filter by category. If index building is interrupted, it resumes instead of starting over.
+
+**🎬 Click and it plays**
+The built-in libmpv player uses hardware decoding. The player window appears together with the first frame, never as an empty box. On a slow network, the file you clicked shows a spinner while it loads. Playback resumes where you left off, and you can switch quality, add subtitles and use the film strip.
+
+**🪶 About a third of the size**
+The installer is 37 MB, and the installed app is about 130 MB (98 MB of that is the player library). The official Electron client is about 427 MB installed.
+
+**🔒 No telemetry**
+No usage analytics and no crash reporting. Your sign-in is kept in the Windows Credential Manager. All of the source is public, so you can check this yourself.
 
 ## Screenshots
 
 | Files (grid) | Files (list) |
 |---|---|
 | ![Files grid](assets/readme/files-grid.jpg) | ![Files list](assets/readme/files-list.jpg) |
-| **Context menu and selection bar** | **Recent** |
+| **Context menu and batch actions** | **Recent** |
 | ![Context menu](assets/readme/context-menu.jpg) | ![Recent](assets/readme/recent.jpg) |
 | **Search** | **Transfers** |
 | ![Search](assets/readme/search.jpg) | ![Transfers](assets/readme/transfers.jpg) |
@@ -32,84 +49,78 @@ The PikPak operations above are tracked in [`specs/providers/pikpak/catalog.json
 | **Cloud download** | **Details** |
 | ![Cloud download](assets/readme/cloud-create.jpg) | ![Details](assets/readme/details.jpg) |
 
-The screenshots show synthetic demo data from the UI preview, not a real account.
+<sub>Screenshots use demo data, not a real account.</sub>
 
-## Architecture
+## Features
 
-```mermaid
-flowchart LR
-  subgraph UI["ui/ — React (WebView2)"]
-    Pages["Pages: files, search, trash, transfers, shares, cloud, player"]
-  end
-  subgraph Host["crates/desktop — Tauri 2 host"]
-    IPC["Typed IPC commands + events (tauri-specta)"]
-    Win["Windows, viewer reveal, single instance"]
-    Mpv["libmpv player (hardware decoding)"]
-  end
-  subgraph Core["crates/core — services (no I/O)"]
-    Svc["drive · search · trash · transfer · playback · share · cloud · account"]
-    Ports["Ports (traits)"]
-  end
-  Provider["crates/provider-pikpak — PikPak HTTP API"]
-  Store["crates/storage-sqlite — local index, FTS5, caches"]
-  OS["OS: credential store, file system"]
-  Pages <--> IPC
-  IPC --> Svc
-  Win --- Mpv
-  Svc --> Ports
-  Ports --> Provider
-  Ports --> Store
-  Ports --> OS
-```
-
-- **Local first.**
-  - The drive is mirrored into SQLite. Folders, Recent, Starred and search answer from it instantly, then reconcile with the server in the background.
-  - The client's own changes are written through to the index, so they never wait for a sync.
-- **Core has no I/O.** Every network, database and OS access goes through a port. That keeps the business rules testable with the offline `provider-fake`. Release builds compile the fake out, and a test enforces this.
-- **Typed IPC.** The Rust command DTOs generate the TypeScript bindings. Each window gets only the commands its capability file allows.
-- **Every PikPak operation is gated.** An operation runs only after it has been verified against the live service ([`catalog.json`](specs/providers/pikpak/catalog.json)).
-
-## Numbers
-
-| Measure | Result | How measured |
-|---|---|---|
-| Search, 1–2 character query | ≈ 175 ms | Live, about 1.05 M indexed entries |
-| Search, ≥ 3 characters | FTS5 trigram index with keyset paging | Code |
-| Index build | ≈ 1.8 s per 500 entries (server-bound); about 200 k entries in 12 min; resumes after a restart | Live, 28 TB account |
-| Cached folder open | Answered locally in about 14 ms, then reconciled | Live |
-| Video: click to first frame | 0.8–1.5 s typical; the window appears together with the picture | Live, 13 opens |
-| Installer size | 37 MB NSIS installer (includes libmpv) | Release build |
-| Automated tests | 1 414 Rust · 486 UI unit · 237 end-to-end | `cargo test`, Vitest, Playwright |
-| Visual regression | 91 screens compared pixel by pixel | Headless screenshot gate |
+| | |
+|---|---|
+| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, move and copy. Shift/Ctrl multi-select and batch actions. A folder opened from Recent or Starred stays in that tab, and going back restores your place. |
+| **Search** | Local full-text index with category filters. Open a result directly or jump to its folder. |
+| **Transfers** | Upload and download queues with pause, resume and retry. Interrupted downloads resume where they stopped. |
+| **Cloud downloads** | Magnet and URL tasks, with progress and task management. |
+| **Sharing** | Create links with an optional expiry and password, then update or revoke them. Open other people's links and save their files to your drive. |
+| **Archives** | Preview archive contents and extract them in the cloud. |
+| **Media** | Video and audio player (libmpv) with resume, quality switching, subtitles, film strip and volume control. Also includes an image viewer and a text reader. |
+| **Trash** | Restore, delete permanently, empty. Refreshes every time you open it. |
+| **Account** | Live storage usage in the sidebar, updated after deletes and uploads. Also an account and security overview, and settings. |
 
 ## Compared with the official client
 
-The comparison is with the official Windows client 2.16.1 (Electron). Each official behaviour was read from its installed package (static analysis) or measured live.
+The comparison is against the official Windows client 2.16.1. Each official behaviour was read from its installed package or measured live.
 
-| Area | Official 2.16.1 | MyPikPak |
+| | Official 2.16.1 | MyPikPak |
 |---|---|---|
-| Runtime | Electron: bundles Chromium and Node.js, 427 MB installed | Rust plus the system WebView2, about 130 MB installed (98 MB of it is the libmpv player library) |
-| Search | Scans the local IndexedDB | SQLite FTS5 trigram index plus a covering name index, ≈ 175 ms on about 1 M entries |
-| Building the local index | A full sync restarts from the beginning | Commits each page and resumes after a restart; a bad record is skipped instead of failing its page |
-| Your own changes | Picked up by the next sync | Written straight into the local index |
-| Thumbnails | Browser HTTP cache with signed URLs that change on every listing, so they are downloaded again | Persistent disk cache keyed by file id and modification time |
-| Opening a video | — | The window appears together with the first frame. Slow starts show a spinner on the clicked file, and every open is bounded by a 15 s timeout |
-| Crash reporting and telemetry | Bundles Sentry crash reporting | No telemetry or crash reporting |
-| Source | Closed | Open source (GPL-2.0-or-later) |
+| Stack | Electron (bundled Chromium + Node.js) | Rust + the system's WebView2 |
+| Installed size | about 427 MB | about 130 MB (37 MB installer) |
+| Search | Scans a local IndexedDB | SQLite FTS5 full-text index, about 175 ms over about 1 M files |
+| Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; a bad record is skipped, the rest of its page still loads |
+| Your own changes | Appear after the next sync | Written straight into the local index |
+| Thumbnails | Downloaded again, because their signed URLs change on every listing | Cached on disk by file and modification time |
+| Opening a video | — | Window and picture appear together; a spinner shows while it loads; times out after 15 s |
+| Telemetry | Bundles Sentry crash reporting | None |
+| Source | Closed | Open (GPL-2.0-or-later) |
 
-Where the official client is still ahead:
-- **Downloads.** The official client uses Xunlei's P2SP/DCDN download SDK, which can be faster when the origin server throttles. MyPikPak uses segmented HTTP range downloads with resume.
-- **Updates.** MyPikPak has no automatic update yet.
+**Where the official client is still ahead**
+- **Downloads.** It uses Xunlei's P2SP/DCDN download SDK, which can be faster when the server throttles. MyPikPak uses segmented HTTP downloads with resume.
+- **Updates.** MyPikPak does not update itself yet.
 
-## Requirements
+## Download and install
 
-- Windows 10 or 11 (x64) with the Microsoft Edge WebView2 runtime (included with Windows 11).
-- Building from source also needs:
-  - stable Rust with edition 2024 support;
-  - Node.js 24;
-  - the Tauri CLI (`cargo install tauri-cli --version "^2"`).
+1. Download `MyPikPak_x.y.z_x64-setup.exe` from [Releases](https://github.com/chuansao258-888/MyPikPak/releases).
+2. Run it. It installs for your user only; no administrator rights needed.
+3. Open MyPikPak and sign in with your PikPak account.
 
-## Development
+**Requirements:** Windows 10 or 11 (64-bit) with the Microsoft Edge WebView2 runtime. Windows 11 includes it; on Windows 10, install it from Microsoft if it is missing.
+
+## FAQ
+
+**Is this the official client?**
+No. MyPikPak is an independent open-source project. You sign in with your own PikPak account.
+
+**Where is my data?**
+The local database, caches and settings are in `%APPDATA%\com.mypikpak.client.v2`. Your sign-in is in the Windows Credential Manager. After uninstalling, delete that folder to remove all local data.
+
+**Does it send usage data anywhere?**
+No. The client only talks to PikPak's servers. There are no analytics and no crash reporting.
+
+**Can I use it alongside the official client?**
+Yes. They don't interfere with each other.
+
+**What about the earlier Electron version of MyPikPak?**
+The new version uses its own data folder, so you need to sign in once more. The old code is kept at Git commit `63aa6fc`.
+
+## Build from source
+
+<details>
+<summary>Developer notes (click to expand)</summary>
+
+**Prerequisites:**
+- stable Rust (edition 2024)
+- Node.js 24
+- the Tauri CLI: `cargo install tauri-cli --version "^2"`
+
+**Run in development**
 
 ```powershell
 npm --prefix ui ci
@@ -118,11 +129,9 @@ $env:TAURI_FRONTEND_PATH = (Resolve-Path ui).Path
 cargo tauri dev
 ```
 
-Debug builds run as **MyPikPak Dev** (`com.mypikpak.dev`) with their own data folder. By default they use the offline fake provider. Set `MYPIKPAK_REAL_PORTS=1` before `cargo tauri dev` to connect to the real service. Release builds never include the fake provider.
+Debug builds run as **MyPikPak Dev** (`com.mypikpak.dev`) and use an offline fake provider by default. Set `MYPIKPAK_REAL_PORTS=1` to connect to the real service. To work on the UI alone in a browser with synthetic data, run `npm --prefix ui run dev:preview`.
 
-To develop the UI on its own in a browser, run `npm --prefix ui run dev:preview`. This serves the UI with synthetic data.
-
-### Checks
+**Checks**
 
 ```powershell
 cargo fmt --all --check
@@ -133,25 +142,29 @@ npm --prefix ui run test
 npm --prefix ui run test:e2e
 ```
 
-## Release build
+The automated tests: 1,414 Rust tests, 486 UI unit tests and 237 end-to-end tests, plus 91 screens compared pixel by pixel.
 
-1. Vendor the pinned `libmpv-2.dll`. The script checks the archive and DLL hashes against the pins in `scripts/vendor-libmpv.ps1` and `crates/desktop/src/platform/mpv/lib.rs`:
+**Build the installer**
 
-   ```powershell
-   pwsh -File scripts/vendor-libmpv.ps1 -Archive <path-to-mpv-dev-lgpl-7z>
-   ```
+```powershell
+pwsh -File scripts/vendor-libmpv.ps1 -Archive <path-to-mpv-dev-lgpl-7z>   # extract and verify the pinned libmpv
+pwsh -File scripts/build-release.ps1                                     # writes target/release/bundle/nsis/*.exe
+```
 
-2. Build the installer:
+**Architecture**
 
-   ```powershell
-   pwsh -File scripts/build-release.ps1
-   ```
+```mermaid
+flowchart LR
+  UI["ui/ — React (WebView2)"] <--> IPC["crates/desktop — Tauri host, typed IPC, libmpv"]
+  IPC --> Core["crates/core — services (no I/O)"]
+  Core --> Provider["provider-pikpak — PikPak HTTP"]
+  Core --> Store["storage-sqlite — local index / FTS5 / caches"]
+  Core --> OS["OS: credentials, files"]
+```
 
-   The NSIS installer is written to `target/release/bundle/nsis/`. It installs per user and does not need administrator rights.
-
-The released app is named **MyPikPak** (`com.mypikpak.client.v2`). It keeps its data and login in `%APPDATA%\com.mypikpak.client.v2`, separate from development builds. Sign in once after installing.
-
-## Repository layout
+- **No I/O in the core.** The core reaches the network, database and OS only through ports, so it can be tested with the offline `provider-fake`. Release builds leave the fake out at compile time.
+- **Generated, restricted IPC.** The TypeScript bindings are generated from the Rust DTOs, and each window may call only the commands it is allowed to.
+- **Verified operations only.** Every PikPak operation stays disabled until it has been verified against the live service ([`catalog.json`](specs/providers/pikpak/catalog.json)).
 
 | Path | Contents |
 |---|---|
@@ -160,12 +173,15 @@ The released app is named **MyPikPak** (`com.mypikpak.client.v2`). It keeps its 
 | `crates/storage-sqlite` | Local database and index |
 | `crates/provider-pikpak` | PikPak API provider |
 | `crates/provider-fake` | Offline provider for tests and debug builds |
-| `crates/desktop` | Tauri host, IPC commands, windows, libmpv integration |
-| `ui/` | React UI, unit and Playwright tests |
-| `specs/` | Provider and IPC contracts, replay fixtures |
+| `crates/desktop` | Tauri host, IPC, windows, libmpv |
+| `ui/` | React UI and tests |
 
-## History and license
+See also: [visual style](DESIGN.md) · [engineering standards](ENGINEERING_STANDARDS.md)
 
-The previous Electron client is preserved at Git commit `63aa6fc`. The Rust client starts with its own empty data store, so you need to sign in again.
+</details>
 
-[DESIGN.md](DESIGN.md) is the visual style reference. See the [engineering standards](ENGINEERING_STANDARDS.md) and the [GPL-2.0-or-later license](LICENSE). Third-party notices ship with the installer (`THIRD_PARTY_NOTICES.md`).
+## License
+
+[GPL-2.0-or-later](LICENSE). Notices for third-party components ship with the installer (`THIRD_PARTY_NOTICES.md`).
+
+PikPak is a trademark of its owner. This project is for personal learning and use.
