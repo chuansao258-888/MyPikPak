@@ -54,7 +54,16 @@ impl ScopeState {
         self.discovered = Some(count);
     }
 
+    /// TRH-B02: an outcome with an unknown delta invalidates the count; the
+    /// epoch still rotates so bound confirmation tokens fail.
     pub(in crate::trash) fn bump(&mut self) {
+        self.rotate();
+        self.discovered = None;
+    }
+
+    /// Rotates the epoch and drops the bound membership without losing a
+    /// count that is still arithmetically exact.
+    pub(in crate::trash) fn rotate(&mut self) {
         self.epoch += 1;
         self.discovered_ids = None;
     }

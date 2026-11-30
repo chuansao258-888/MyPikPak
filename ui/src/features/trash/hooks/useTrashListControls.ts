@@ -1,6 +1,7 @@
 import { useCallback, type PointerEvent } from "react";
 import {
   beginTrashLoadMore,
+  beginTrashRefresh,
   beginTrashRetryInitial,
   selectTrashEntry,
   setTrashViewMode,
@@ -16,6 +17,10 @@ export interface TrashListControlsArgs {
 export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
   const handleRetryInitial = useCallback(() => {
     updateTrash(beginTrashRetryInitial);
+  }, [updateTrash]);
+
+  const handleRefresh = useCallback(() => {
+    updateTrash(beginTrashRefresh);
   }, [updateTrash]);
 
   const handleLoadMore = useCallback(() => {
@@ -42,6 +47,7 @@ export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
 
   return {
     handleRetryInitial,
+    handleRefresh,
     handleLoadMore,
     handleSelectEntry,
     handleToggleSelectAll,

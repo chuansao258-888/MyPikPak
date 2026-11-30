@@ -218,6 +218,7 @@ async fn run(mode: LiveMode) -> bool {
         cursor: None,
         filter_category: FilterCategory::All,
         sort_direction: Default::default(),
+        rediscover: false,
     };
     match drive.list_trash(&scope, &trash_q).await {
         Ok(page) => {

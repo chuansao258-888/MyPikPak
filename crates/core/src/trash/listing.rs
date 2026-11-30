@@ -22,6 +22,7 @@ impl TrashService {
             return Err(DomainError::InvalidInput);
         }
         let cursor = query.cursor.take();
+        let rediscover = std::mem::take(&mut query.rediscover);
         let (epoch, account, continuation, needs_discovery) =
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
@@ -37,7 +38,7 @@ impl TrashService {
                         .select_session(expected_session_id);
                     let mut scope = self.scope.lock().unwrap();
                     scope.select_session(expected_session_id);
-                    let needs_discovery = scope.discovered.is_none();
+                    let needs_discovery = rediscover || scope.discovered.is_none();
                     let continuation = cursor
                         .as_deref()
                         .map(|cursor| chains.resolve(&query, cursor))

@@ -182,6 +182,7 @@ mod tests {
             cursor: Some(cursor.into()),
             filter_category: FilterCategory::All,
             sort_direction: SortDirection::Desc,
+            rediscover: false,
         }
     }
 

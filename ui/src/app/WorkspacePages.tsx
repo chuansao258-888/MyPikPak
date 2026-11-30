@@ -126,8 +126,10 @@ export function WorkspacePages({
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
   const [historyVisitedSession, setHistoryVisitedSession] = useState<string | null>(null);
+  const [trashVisitedSession, setTrashVisitedSession] = useState<string | null>(null);
   const isSharesActive = activePage === "shares" && Boolean(sharePort?.list);
   const isHistoryActive = activePage === "history" && Boolean(historyPort);
+  const isTrashActive = activePage === "trash" && canListTrash && Boolean(trashPort);
 
   if (isSharesActive && sharesVisitedSession !== sessionId) {
     setSharesVisitedSession(sessionId);
@@ -141,8 +143,15 @@ export function WorkspacePages({
     setHistoryVisitedSession(null);
   }
 
+  if (isTrashActive && trashVisitedSession !== sessionId) {
+    setTrashVisitedSession(sessionId);
+  } else if (!isTrashActive && trashVisitedSession !== null && trashVisitedSession !== sessionId) {
+    setTrashVisitedSession(null);
+  }
+
   const mountShares = Boolean(sharePort?.list) && (isSharesActive || sharesVisitedSession === sessionId);
   const mountHistory = Boolean(historyPort) && (isHistoryActive || historyVisitedSession === sessionId);
+  const mountTrash = Boolean(trashPort) && canListTrash && (isTrashActive || trashVisitedSession === sessionId);
 
   return (
     <>
@@ -230,18 +239,32 @@ export function WorkspacePages({
           ) : null}
         </div>
       )}
-      {activePage === "trash" && trashPort && canListTrash ? (
-        <TrashPage
-          key={`${sessionId}:${trashRevision}`}
-          sessionId={sessionId}
-          trashPort={trashPort}
-          canList={canListTrash}
-          listFolders={drivePort.listFolders}
-          now={now}
-          onSessionChanged={onSessionChanged}
-          onContentRevision={onContentRevision}
-          onPublishFeedback={onPublishFeedback}
-        />
+      {mountTrash && trashPort ? (
+        <div
+          key={`${sessionId}:trash`}
+          className="mp-trash-keepalive"
+          style={{
+            display: isTrashActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isTrashActive || undefined}
+          inert={!isTrashActive}
+        >
+          <TrashPage
+            sessionId={sessionId}
+            trashPort={trashPort}
+            canList={canListTrash}
+            active={isTrashActive}
+            refreshSignal={trashRevision}
+            listFolders={drivePort.listFolders}
+            now={now}
+            onSessionChanged={onSessionChanged}
+            onContentRevision={onContentRevision}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
       ) : null}
       {mountShares && sharePort?.list ? (
         <div

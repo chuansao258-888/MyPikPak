@@ -175,3 +175,81 @@ async fn two_token_cycle_is_rejected() {
         Err(DriveInvalidResponse)
     );
 }
+
+#[tokio::test]
+async fn trash_count_rediscovers_on_page_one_refresh() {
+    // TRH-B02: the page-1 reads triggered by TRH-B01 or the refresh button
+    // rediscover the count; plain reads keep the cached one.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+    script_discovery(&f.spy, &[1]);
+    f.spy
+        .queue_page(Ok(page(vec![trash_item("t0-0", "t0-0")], None)));
+    let head = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(head.scope.discovered_total_count, 1);
+
+    // The remote gained an item; a plain page-1 read still reports the cached count.
+    f.spy
+        .queue_page(Ok(page(vec![trash_item("t0-0", "t0-0")], None)));
+    let cached = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(cached.scope.discovered_total_count, 1);
+
+    // The refresh-flagged page-1 read rediscovers and reports the new count.
+    script_discovery(&f.spy, &[1, 1]);
+    f.spy
+        .queue_page(Ok(page(vec![trash_item("t0-0", "t0-0")], None)));
+    let refreshed = f
+        .trash
+        .list_trash(
+            &id,
+            TrashListQuery {
+                rediscover: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed.scope.discovered_total_count, 2);
+}
+
+#[tokio::test]
+async fn uncertain_move_invalidates_trash_count() {
+    // TRH-B02: an unknown outcome clears the discovered count, so the next
+    // page-1 read cannot report the stale zero.
+    let f = Fixture::new(true);
+    let id = f.login("A").await;
+    script_discovery(&f.spy, &[0]);
+    f.spy.queue_page(Ok(page(vec![], None)));
+    let head = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(head.scope.discovered_total_count, 0);
+
+    f.drive_spy
+        .set_detail("a", drive_detail("a", "a.pdf", None));
+    f.spy.queue_remove(Err(MutationUnknown));
+    assert_eq!(
+        f.trash.move_to_trash(&id, "r1", vec![eid("a")]).await,
+        Err(MutationUnknown)
+    );
+
+    script_discovery(&f.spy, &[1]);
+    f.spy
+        .queue_page(Ok(page(vec![trash_item("a", "a.pdf")], None)));
+    let after = f
+        .trash
+        .list_trash(&id, TrashListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(after.scope.discovered_total_count, 1);
+}

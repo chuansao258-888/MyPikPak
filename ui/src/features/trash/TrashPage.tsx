@@ -28,6 +28,10 @@ export interface TrashPageProps {
   sessionId: string;
   trashPort: TrashPort;
   canList?: boolean;
+  /** TRH-B01: keep-alive activation; re-entry re-requests page 1 in place. */
+  active?: boolean;
+  /** TRH-B01: sidebar re-click signal while the page stays mounted. */
+  refreshSignal?: number;
   /** drive_list_folders port for the repick-restore flow (move subtree rules do not apply). */
   listFolders?: (input: {
     parentId: string | null;
@@ -45,6 +49,8 @@ export function TrashPage({
   sessionId,
   trashPort,
   canList = true,
+  active = true,
+  refreshSignal = 0,
   listFolders,
   now = systemNow,
   onSessionChanged,
@@ -57,11 +63,12 @@ export function TrashPage({
     onContentRevisionRef, lastActionRef, lastRestoreTargetRef, canRestore, canDelete,
     canEmpty, updateTrash, showToast,
   } = useTrashViewState({
-    sessionId, trashPort, canList, onSessionChanged, onContentRevision, onPublishFeedback,
+    sessionId, trashPort, canList, active, refreshSignal,
+    onSessionChanged, onContentRevision, onPublishFeedback,
   });
 
   const {
-    handleRetryInitial, handleLoadMore, handleSelectEntry, handleToggleSelectAll,
+    handleRetryInitial, handleRefresh, handleLoadMore, handleSelectEntry, handleToggleSelectAll,
     handleChangeViewMode, handleViewSwitchPointerMove,
   } = useTrashListControls({ updateTrash });
 
@@ -69,7 +76,7 @@ export function TrashPage({
     runRestore, startPermanentDelete, startEmpty, submitConfirm, retryFailedBatch,
     reconcileBatch,
   } = useTrashMutations({
-    sessionId, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
+    sessionId, active, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
     trashPortRef, mountedRef, onSessionChangedRef, onContentRevisionRef, lastActionRef,
     lastRestoreTargetRef, updateTrash, showToast, setMissingParent, setConfirm, setBatch,
     handleLoadMore,
@@ -83,8 +90,11 @@ export function TrashPage({
   );
 
   const selectionBarOpen = state.selectedIds.length > 0 && (canRestore || canDelete);
+  // TRH-B03: once page 1 has settled, visible rows or a positive count enable 清空;
+  // rows are never shown with a disabled 清空.
+  const listSettled = state.loadStatus === "ready" || state.loadStatus === "empty";
   const canEmptyNow =
-    canEmpty && state.loadStatus === "ready" && state.discoveredTotalCount > 0;
+    canEmpty && listSettled && (state.items.length > 0 || state.discoveredTotalCount > 0);
 
   const resolveAppendAction = () => {
     if (state.paginationStatus === "reload_required") {
@@ -151,7 +161,7 @@ export function TrashPage({
             </div>
           ) : canList ? <TrashHeaderTools
             countText={zhCN.trash.countText(state.discoveredTotalCount)} refreshLabel={zhCN.trash.refreshLabel}
-            emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRetryInitial}
+            emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
           /> : undefined}
       />
