@@ -35,7 +35,15 @@ use crate::platform::{
     wallpaper::{WindowsWallpaperStore, make_windows_wallpaper_picker},
 };
 
-pub const APP_IDENTIFIER: &str = "com.mypikpak.dev";
+pub const DEV_APP_IDENTIFIER: &str = "com.mypikpak.dev";
+pub const RELEASE_APP_IDENTIFIER: &str = "com.mypikpak.client.v2";
+
+// DSK-REL-1: dev and release use separate identities so both can run side by
+// side, each with its own data directory, database and login.
+#[cfg(debug_assertions)]
+pub const APP_IDENTIFIER: &str = DEV_APP_IDENTIFIER;
+#[cfg(not(debug_assertions))]
+pub const APP_IDENTIFIER: &str = RELEASE_APP_IDENTIFIER;
 pub const DATABASE_FILE: &str = "mypikpak.sqlite3";
 pub(super) const STAGING_DIR: &str = "staging";
 

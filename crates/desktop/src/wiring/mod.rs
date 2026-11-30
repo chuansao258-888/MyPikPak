@@ -41,8 +41,9 @@ pub use settings::{
     SettingsAssembly, UnavailablePreferenceStore, is_valid_wallpaper_token, wallpaper_preview_url,
 };
 pub use setup::{
-    APP_IDENTIFIER, DATABASE_FILE, HostServices, bootstrap_database_path, data_dir,
-    production_host_services, production_state, prune_wallpapers, read_boot_render_flags, setup,
+    APP_IDENTIFIER, DATABASE_FILE, DEV_APP_IDENTIFIER, HostServices, RELEASE_APP_IDENTIFIER,
+    bootstrap_database_path, data_dir, production_host_services, production_state,
+    prune_wallpapers, read_boot_render_flags, setup,
 };
 pub use state::AppState;
 pub use streams::{StreamKind, WindowStreams};
