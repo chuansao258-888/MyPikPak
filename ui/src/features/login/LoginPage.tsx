@@ -226,7 +226,6 @@ export function LoginPage({
           <img src={brandMarkImg} alt="" width={32} height={32} style={{ borderRadius: 8 }} />
           <p className="mp-login-brand-mini-title">{zhCN.brandName}</p>
         </div>
-        <span className="mp-login-lang">{zhCN.languageLabel}</span>
       </header>
 
       <main className={`mp-login-card mp-glass${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? " mp-signed-out-card" : ""}${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">

@@ -37,13 +37,6 @@
   min-width: 82px;
 }
 
-.mp-login-lang {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--color-ink-secondary);
-}
-
 .mp-login-card {
   position: relative;
   z-index: 2;

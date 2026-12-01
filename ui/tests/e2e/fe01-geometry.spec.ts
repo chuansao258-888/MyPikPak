@@ -16,7 +16,6 @@ test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
   await record(page, "45-login", await Promise.all([
     measure(page.locator(".mp-login-brand-mini img"), "顶栏 Logo", [20, 14, 32, 32]),
     measure(page.locator(".mp-login-brand-mini-title").first(), "顶栏字标", [62, 18, 82, 24]),
-    measure(page.locator(".mp-login-lang"), "语言位", [1364, 20, 56, 20]),
     // AUTH-2B UI-L1: three provider buttons + quick-operation row replace the single CTA (R5).
     measure(page.locator(".mp-login-card"), "登录卡片", [480, 222, 480, 456], "多方式登录后高度 230→456"),
     measure(page.locator(".mp-login-card-brand img"), "卡内 Logo", [654, 251, 40, 40], "卡片居中"),

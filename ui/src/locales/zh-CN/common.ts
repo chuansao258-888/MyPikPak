@@ -1,7 +1,6 @@
 import { shareErrors } from "./shares";
 
 export const brandName = "MyPikPak" as const;
-export const languageLabel = "简体中文" as const;
 export const unknownMeta = "未知" as const;
 export const folderKindLabel = "文件夹" as const;
 

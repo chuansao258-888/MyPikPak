@@ -6,7 +6,6 @@ import {
   brandName,
   errors,
   folderKindLabel,
-  languageLabel,
   resolveMessage,
   unknownMeta,
 } from "./common";
@@ -30,7 +29,6 @@ export const zhCN = {
   archive,
   bubble,
   brandName,
-  languageLabel,
   unknownMeta,
   folderKindLabel,
   login,
