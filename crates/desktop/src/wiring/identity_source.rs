@@ -81,7 +81,7 @@ mod tests {
         assert_eq!(identity.package_name, "example.invalid");
         assert_eq!(
             identity.login_web_origin.as_deref(),
-            Some("https://web.example.invalid")
+            Some("https://web.example.invalid/drive/login")
         );
         assert!(
             identity::parse(&fs::read(temp.path().join("data/identity.json")).unwrap()).is_ok()
@@ -91,7 +91,7 @@ mod tests {
                 .unwrap()
                 .login_web_origin
                 .as_deref(),
-            Some("https://web.example.invalid")
+            Some("https://web.example.invalid/drive/login")
         );
     }
     #[test]

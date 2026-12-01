@@ -29,9 +29,11 @@ pub fn parse(main_bundle: &str, login_bundle: &str) -> Result<Identity, DomainEr
     Ok(identity)
 }
 
-// R11: the official login page origin list feeds the page whitelist
-// (`X.map(e=>[`https://${e}`,...]).flat()`); the first domain is the primary
-// web origin Apple/Facebook redirects are registered against.
+// R11/R11a: the official login page whitelist (`X.map(e=>[`https://${e}`,
+// `https://${e}/drive/login`,...]).flat()`) yields the primary domain; the
+// providers' redirectURI is the FULL login page URL (official passes
+// `location.href.split("?")[0]`), i.e. origin + the whitelisted login path,
+// not the bare origin (Apple rejects a bare-origin redirect).
 fn web_origin(bundle: &str) -> Option<String> {
     let anchor = ".map(e=>[`https://${e}`";
     let at = bundle.find(anchor)?;
@@ -44,7 +46,7 @@ fn web_origin(bundle: &str) -> Option<String> {
     if var.is_empty() {
         return None;
     }
-    bundle
+    let domain = bundle
         .match_indices(&format!("{var}=[\""))
         .filter(|(index, _)| {
             !bundle[..*index]
@@ -65,8 +67,23 @@ fn web_origin(bundle: &str) -> Option<String> {
                 && domain
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-        })
-        .map(|domain| format!("https://{domain}"))
+        })?;
+    // The login page path is the whitelisted `/drive/login` template; fall back
+    // to the first path-carrying template if a future bundle renames it.
+    let window = &bundle[at..(at + 600).min(bundle.len())];
+    let path = if window.contains("https://${e}/drive/login") {
+        "/drive/login"
+    } else {
+        window
+            .find("https://${e}/")
+            .map(|i| {
+                let rest = &window[i + "https://${e}".len()..];
+                rest.split('`').next().unwrap_or("")
+            })
+            .filter(|p| p.starts_with('/') && !p.contains('$'))
+            .unwrap_or("")
+    };
+    Some(format!("https://{domain}{path}"))
 }
 
 fn parse_captcha(source: &str) -> Result<Identity, DomainError> {
@@ -161,7 +178,7 @@ mod tests {
         assert_eq!(value.redirect_uri, "https://login.example.invalid/return");
         assert_eq!(
             value.login_web_origin.as_deref(),
-            Some("https://web.example.invalid")
+            Some("https://web.example.invalid/drive/login")
         );
         assert_eq!(value.captcha_salts, ["fixture-salt-a", "fixture-salt-b"]);
     }
