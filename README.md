@@ -10,7 +10,7 @@ Local index · Full-text search · Built-in player · No telemetry · Open sourc
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-[简体中文](README.zh-CN.md) · [Download](#download-and-install) · [Features](#features) · [vs. official](#compared-with-the-official-client) · [FAQ](#faq)
+[简体中文](README.zh-CN.md) · [Download](#download-and-install) · [Features](#features) · [vs. official](#compared-with-the-official-client) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 ![MyPikPak](assets/readme/files-grid.jpg)
 

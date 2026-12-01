@@ -10,7 +10,7 @@
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-[English](README.md) · [下载](#下载与安装) · [功能](#功能一览) · [对比官方](#与官方客户端对比) · [常见问题](#常见问题)
+[English](README.md) · [下载](#下载与安装) · [功能](#功能一览) · [对比官方](#与官方客户端对比) · [常见问题](#常见问题) · [更新日志](CHANGELOG.zh-CN.md)
 
 ![MyPikPak](assets/readme/files-grid.jpg)
 
