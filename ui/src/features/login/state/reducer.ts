@@ -26,7 +26,7 @@ export type LoginAction =
   | { type: "OPEN_PAGE"; page: Exclude<LoginPageId, "main"> }
   | { type: "BACK_TO_MAIN" }
   | { type: "ABANDON_ATTEMPT" }
-  | { type: "START_REQUESTED"; method: LoginMethod }
+  | { type: "START_REQUESTED"; method: LoginMethod; restart?: boolean }
   | { type: "LAUNCH_SUCCEEDED"; launchSeq: number; attemptId: string }
   | { type: "LAUNCH_FAILED"; launchSeq: number; error: AuthPortError }
   | { type: "WAITING_BROWSER"; attemptId: string }
@@ -179,7 +179,11 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
     }
 
     case "START_REQUESTED": {
-      if (ACTIVE_ATTEMPT_PHASES.has(state.phase)) {
+      // R12: a restart (refresh/resend) replaces the tracked attempt; the caller
+      // has cancelled the old one, so the UI must move to launching and bump
+      // launchSeq in lockstep with LoginPage's launchSeqRef or every later
+      // LAUNCH_SUCCEEDED/LAUNCH_FAILED stays fenced.
+      if (ACTIVE_ATTEMPT_PHASES.has(state.phase) && !action.restart) {
         return state;
       }
       return {

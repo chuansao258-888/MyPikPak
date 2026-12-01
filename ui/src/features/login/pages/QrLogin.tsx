@@ -19,10 +19,22 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
     return () => window.clearInterval(timer);
   }, [state.qr]);
 
-  const expired = state.qr !== null && state.phase !== "verifying" && nowMs >= state.qr.expiresAtMs;
   const loading = state.phase === "launching" && state.method?.kind === "qrCode";
   const failed = state.phase === "failed" || state.phase === "cancelled";
   const verifying = state.phase === "verifying";
+  // R12: expired / access_denied / ticket-deadline keep the QR rendered, dimmed
+  // under an overlay whose text distinguishes expiry from denial, with the
+  // refresh control and the subhead back control both present.
+  const deadlinePassed =
+    state.qr !== null && state.phase !== "verifying" && nowMs >= state.qr.expiresAtMs;
+  const invalid = failed || deadlinePassed;
+  const showOverlay = state.qr !== null && invalid && !verifying;
+  const overlayMessage =
+    deadlinePassed || (failed && state.error?.code === "auth_expired")
+      ? zhCN.login.qrExpired
+      : state.error
+        ? resolveMessage(state.error.messageKey)
+        : zhCN.login.qrExpired;
 
   return (
     <>
@@ -34,7 +46,7 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
       </div>
       <p className="mp-login-subtitle">{zhCN.login.qrSubtitle}</p>
 
-      {state.error && failed ? (
+      {state.error && failed && !showOverlay ? (
         <div className="mp-login-notice">
           <InlineNotice
             tone={state.phase === "cancelled" ? "info" : "error"}
@@ -53,11 +65,15 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
         </div>
       ) : state.qr ? (
         <div className="mp-login-qr-wrap">
-          <div className="mp-login-qr-box" aria-label={zhCN.login.qrTitle} role="img">
+          <div
+            className={`mp-login-qr-box${showOverlay ? " mp-login-qr-box--dim" : ""}`}
+            aria-label={zhCN.login.qrTitle}
+            role="img"
+          >
             <div className="mp-login-qr-svg" dangerouslySetInnerHTML={{ __html: state.qr.svg }} />
-            {expired ? (
-              <div className="mp-login-qr-expired">
-                <p>{zhCN.login.qrExpired}</p>
+            {showOverlay ? (
+              <div className="mp-login-qr-expired" role="alert">
+                <p>{overlayMessage}</p>
                 <Button variant="secondary" size="sm" onClick={onRefresh}>
                   <Icon name="refresh" size={16} />
                   <span>{zhCN.login.qrRefresh}</span>
@@ -65,7 +81,7 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
               </div>
             ) : null}
           </div>
-          {!verifying && !expired ? (
+          {!invalid && !verifying ? (
             <>
               <p className="mp-login-qr-hint">{zhCN.login.qrWaitingScan}</p>
               <p className="mp-login-qr-desc">{zhCN.login.qrScanHint}</p>

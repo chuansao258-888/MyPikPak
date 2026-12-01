@@ -100,6 +100,125 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
     expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
   });
 
+  it("UI-L1 qr denied keeps qr and back returns to main", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+
+    // R12: access_denied while the ticket is still valid — the QR stays rendered
+    // dimmed under an overlay that says denied, refresh and back both work.
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: false,
+          attemptId: "att-1",
+          error: { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" },
+        }),
+      );
+    });
+    expect(screen.getByText("授权未获得批准，请重新发起授权。")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "扫码登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新二维码" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+  });
+
+  it("UI-L1 qr expired keeps qr with refresh", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+
+    // R12: the ticket-deadline failure (expired_token) keeps the QR rendered
+    // with the expiry overlay and a working refresh.
+    act(() => {
+      vi.advanceTimersByTime(121_000);
+    });
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: false,
+          attemptId: "att-1",
+          error: { code: "auth_expired", messageKey: "auth.expired", retry: "manual" },
+        }),
+      );
+    });
+    expect(screen.getByText("二维码已过期，请刷新后重新扫码。")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "扫码登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新二维码" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "返回" })).toBeInTheDocument();
+  });
+
+  it("UI-L1 QR refresh in the expired window replaces the dead attempt", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+
+    // R12: ticket deadline passes while the UI still tracks the dead attempt —
+    // refresh must cancel, restart and adopt the new attempt's QR.
+    act(() => {
+      vi.advanceTimersByTime(121_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "刷新二维码" }));
+    });
+    expect(harness.cancels).toEqual(["att-1"]);
+    expect(harness.started).toEqual([{ kind: "qrCode" }, { kind: "qrCode" }]);
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+
+    // The old attempt's late expiry result is fenced: the live QR page stays scan-ready.
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: false,
+          attemptId: "att-1",
+          error: { code: "auth_expired", messageKey: "auth.expired", retry: "manual" },
+        }),
+      );
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("UI-L2 signed-out reason never resets an in-flight QR attempt", async () => {
+    const harness = createHarness();
+    const { rerender } = render(
+      <LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+
+    // R12: the live shell re-publishes explicit_logout on every projection while
+    // a QR attempt is in flight; the R10 reset must not kick the user off the page.
+    rerender(
+      <LoginPage
+        sessionPort={harness.port}
+        signedOutReason="explicit_logout"
+        onAuthenticated={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "扫码登录" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "使用 Google 登录" })).not.toBeInTheDocument();
+  });
+
   it("UI-L2 code resend countdown", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));

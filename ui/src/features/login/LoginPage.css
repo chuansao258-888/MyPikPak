@@ -126,6 +126,17 @@
   width: min(320px, 100%);
 }
 
+/* R12: subpages sit on one left alignment axis — subhead, subtitle, labels,
+   fields and CTAs share the content column; form CTAs match the field width. */
+.mp-login-card--sub {
+  align-items: stretch;
+  text-align: left;
+}
+
+.mp-login-card--sub .mp-login-cta {
+  width: 100%;
+}
+
 /* Login confirmation is the §9 non-interactive four-second exception. */
 .mp-login-toast {
   animation-duration: 4000ms;
@@ -316,6 +327,11 @@
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.mp-login-qr-box--dim .mp-login-qr-svg {
+  filter: grayscale(1);
+  opacity: 0.35;
 }
 
 .mp-login-qr-expired {
