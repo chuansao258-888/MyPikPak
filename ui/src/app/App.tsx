@@ -206,7 +206,6 @@ export function App({
           sessionPort={sessionPort}
           initialNotice={sessionLife.loginNotice}
           signedOutReason={sessionLife.signedOutReason}
-          onAcknowledgeSignedOut={sessionLife.clearSignedOutReason}
           onAuthenticated={sessionLife.handleAuthenticated}
         />
         {sessionControl && (sessionLife.logoutFailure || sessionLife.restoreFailed) ? (

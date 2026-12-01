@@ -365,7 +365,7 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
     expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
   });
 
-  it("UI-L2 logout reset shows signed-out card on main", async () => {
+  it("UI-L2 logout reset shows the main login page", async () => {
     const harness = createHarness();
     const onAuthenticated = vi.fn();
     const { rerender } = render(
@@ -396,13 +396,14 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
         onAuthenticated={onAuthenticated}
       />,
     );
-    // R10: SESSION_RESET puts the reducer back to signed_out, so the card shows on main
-    expect(screen.getByRole("heading", { name: "已退出 MyPikPak" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
+    // R14: SESSION_RESET puts the reducer back to signed_out on main, which renders
+    // the normal login page directly (no acknowledgment card step).
     expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "已退出 MyPikPak" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新登录" })).not.toBeInTheDocument();
   });
 
-  it("UI-L2 signed-out card never hijacks subpage", () => {
+  it("UI-L2 signed-out state never hijacks subpage navigation", () => {
     const harness = createHarness();
     render(
       <LoginPage
@@ -411,8 +412,9 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
         onAuthenticated={vi.fn()}
       />,
     );
-    expect(screen.getByRole("heading", { name: "已退出 MyPikPak" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
+    // R14: signed out on main is the login page, not an acknowledgment card.
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "已退出 MyPikPak" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "手机" }));
     expect(screen.getByRole("tablist", { name: "手机登录方式" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "验证码" })).toBeInTheDocument();

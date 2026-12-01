@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { Button } from "../../components";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { zhCN } from "../../locales/zh-CN";
 import brandMarkImg from "../../assets/mypikpak-mark.png";
 import wallpaperImg from "../../assets/wallpaper";
@@ -29,7 +28,6 @@ export interface LoginPageProps {
   sessionPort: SessionPort;
   initialNotice?: AuthPortError | null;
   signedOutReason?: "explicit_logout" | null;
-  onAcknowledgeSignedOut?: () => void;
   onAuthenticated: (session: SessionSnapshot) => void;
 }
 
@@ -37,10 +35,8 @@ export function LoginPage({
   sessionPort,
   initialNotice = null,
   signedOutReason = null,
-  onAcknowledgeSignedOut,
   onAuthenticated,
 }: LoginPageProps) {
-  const [ackSignedOut, setAckSignedOut] = useState(false);
   const [state, dispatch] = useReducer(loginReducer, {
     ...initialLoginState,
     phase: initialNotice ? "failed" : "signed_out",
@@ -233,27 +229,9 @@ export function LoginPage({
         </div>
       </header>
 
-      <main ref={motion.cardRef} className={`mp-login-card mp-glass${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? " mp-signed-out-card" : ""}${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">
+      <main ref={motion.cardRef} className={`mp-login-card mp-glass${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">
         <div ref={motion.contentRef} className="mp-login-content">
-        {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? (
-          <>
-            <img src={brandMarkImg} alt="" width={56} height={56} style={{ borderRadius: 14 }} />
-            <h1 className="mp-login-title">{zhCN.login.signedOutTitle}</h1>
-            <p className="mp-login-subtitle">{zhCN.login.signedOutSubtitle}</p>
-            <div className="mp-login-actions">
-              <Button
-                variant="primary"
-                className="mp-login-cta"
-                onClick={() => {
-                  setAckSignedOut(true);
-                  onAcknowledgeSignedOut?.();
-                }}
-              >
-                {zhCN.login.relogin}
-              </Button>
-            </div>
-          </>
-        ) : state.page === "phone" ? (
+        {state.page === "phone" ? (
           <PhoneLogin
             state={state}
             onSendCode={(phone) => void startAttempt({ kind: "phoneCode", phone })}

@@ -151,7 +151,6 @@ export function useSessionLifecycle({
     retryingLogout,
     logoutInFlight,
     signedOutReason,
-    clearSignedOutReason: useCallback(() => setSignedOutReason(null), []),
     handleAuthenticated,
     handleLogout,
     handleSessionChanged,

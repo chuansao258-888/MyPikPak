@@ -39,13 +39,24 @@ test("AccountDialog matches 960x490 without overflow across default/partial/unav
   await expect(confirm.getByText("本地传输已结束，确认退出登录？")).toBeVisible();
   await confirm.getByRole("button", { name: "退出登录" }).click();
 
-  const signedOutCard = page.locator(".mp-signed-out-card");
-  await expect(signedOutCard).toBeVisible();
-  const cardBox = await signedOutCard.boundingBox();
-  expect(Math.round(cardBox!.width)).toBe(480);
-  expect(Math.round(cardBox!.height)).toBeGreaterThanOrEqual(254);
-  await signedOutCard.getByRole("button", { name: "重新登录" }).click();
+  // R14: after the logout confirm the 189 window shows the main login page directly.
   await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+  await expect(page.locator(".mp-signed-out-card")).toHaveCount(0);
+});
+
+test("UI-L2 logout lands on the main login page", async ({ page }) => {
+  await signInM7b(page);
+  await page.getByRole("button", { name: "账号" }).click();
+  const dialog = page.getByRole("dialog", { name: "账号与安全" });
+  await dialog.getByRole("button", { name: "退出当前账号" }).click();
+  const confirm = page.getByRole("dialog", { name: "退出登录？" });
+  await confirm.getByRole("button", { name: "退出登录" }).click();
+
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
+  await expect(page.locator(".mp-signed-out-card")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "重新登录" })).toHaveCount(0);
 });
 
 test("AccountDialog fits narrow 980x700 viewport, shows 333 on active transfers, and m7b has full nav", async ({ page }) => {

@@ -71,8 +71,8 @@ function createTestPorts(activeTasks: TransferTask[] = []) {
   };
 }
 
-describe("M7b logout confirmation and 189 signed-out flow", () => {
-  it("logs out via AccountDialog -> 188 zero-task confirm -> 189 signed-out card -> local relogin", async () => {
+describe("M7b logout confirmation and 189 main-login flow", () => {
+  it("logs out via AccountDialog -> 188 zero-task confirm -> 189 main login page", async () => {
     const { props, logoutSpy } = createTestPorts([]);
     render(<App {...props} />);
 
@@ -94,11 +94,11 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     fireEvent.click(await screen.findByRole("button", { name: "退出登录" }));
 
     await waitFor(() => expect(logoutSpy).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole("heading", { name: "已退出 MyPikPak" })).toBeInTheDocument();
-    expect(screen.getByText("会话已结束，可以重新登录。")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
+    // R14: logout lands directly on the main login page, no acknowledgment card.
     expect(await screen.findByRole("heading", { name: "登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "已退出 MyPikPak" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新登录" })).not.toBeInTheDocument();
   });
 
   it("shows 333 active transfer warning when local transfers are active", async () => {

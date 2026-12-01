@@ -145,12 +145,6 @@
   animation-duration: 4000ms;
 }
 
-.mp-login-card.mp-signed-out-card {
-  width: min(480px, calc(100vw - 32px));
-  min-height: 254px;
-  justify-content: center;
-}
-
 /* AUTH-2B multi-method login (UI-L1 / UI-L2 / UI-L3) */
 .mp-login-notice {
   width: 100%;

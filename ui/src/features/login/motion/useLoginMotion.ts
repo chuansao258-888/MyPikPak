@@ -11,16 +11,32 @@ export function useLoginMotion(state: LoginState) {
   const contentRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   const [entrance, setEntrance] = useState<"entering" | "idle">("entering");
+  const [entranceEpoch, setEntranceEpoch] = useState(0);
   const contentAnimation = useRef<Animation | null>(null);
   const heightAnimation = useRef<Animation | null>(null);
+  const exitAnimation = useRef<Animation | null>(null);
+  const previousPhase = useRef(state.phase);
   const previousPage = useRef(state.page);
   const previousHeight = useRef<number | null>(null);
   const lastSubpage = useRef<Exclude<LoginState["page"], "main">>("phone");
   const lastShake = useRef(-1);
 
   useLayoutEffect(() => {
+    // R14a: logout lands on the main login page; replay the entrance exactly on the
+    // authenticated -> signed_out transition so steady signed_out projections do not
+    // retrigger it.
+    if (previousPhase.current === "authenticated" && state.phase === "signed_out") {
+      setEntranceEpoch((epoch) => epoch + 1);
+      setEntrance("entering");
+    }
+    previousPhase.current = state.phase;
+  }, [state.phase]);
+
+  useLayoutEffect(() => {
     const card = cardRef.current;
     if (!card || typeof card.animate !== "function") { setEntrance("idle"); return; }
+    // The authenticated-phase exit fade fills forwards; it must not suppress the replay.
+    exitAnimation.current?.cancel();
     const reduced = isReducedMotionActive();
     const animation = card.animate(reduced ? [{ opacity: 0 }, { opacity: 1 }] : [
       { opacity: 0, transform: "translateY(12px) scale(.98)" },
@@ -29,7 +45,7 @@ export function useLoginMotion(state: LoginState) {
     const top = topbarRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 120 : 140, delay: reduced ? 0 : 60, fill: "backwards" });
     animation.finished.then(() => setEntrance("idle")).catch(() => undefined);
     return () => { animation.cancel(); top?.cancel(); };
-  }, []);
+  }, [entranceEpoch]);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -76,7 +92,7 @@ export function useLoginMotion(state: LoginState) {
   useLayoutEffect(() => {
     if (state.phase !== "authenticated") return;
     const reduced = isReducedMotionActive();
-    cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.98)" }], { duration: reduced ? 120 : 154, fill: "forwards" });
+    exitAnimation.current = cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.98)" }], { duration: reduced ? 120 : 154, fill: "forwards" }) ?? null;
   }, [state.phase]);
 
   return { cardRef, contentRef, topbarRef, entrance };

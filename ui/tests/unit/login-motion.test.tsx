@@ -107,6 +107,38 @@ it("M-13e authenticated exit does not delay onAuthenticated", async () => {
   expect(onAuthenticated).toHaveBeenCalledOnce();
 });
 
+it("M-13b logout replays the login entrance", async () => {
+  const entranceCalls = () =>
+    calls.filter(
+      call =>
+        call.element.classList.contains("mp-login-card") &&
+        String(call.frames[0]?.transform).includes("translateY"),
+    );
+  const onAuthenticated = vi.fn();
+  const view = render(<LoginPage sessionPort={port} onAuthenticated={onAuthenticated} />);
+  expect(entranceCalls()).toHaveLength(1);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "使用 Google 登录" })); });
+  await act(async () => callbacks.onResult({ ok: true, attemptId: "a", session: { sessionId: "s", accountLabel: "test" } }));
+  // R14a: while authenticated, nothing retriggers the entrance.
+  expect(entranceCalls()).toHaveLength(1);
+
+  view.rerender(
+    <LoginPage sessionPort={port} signedOutReason="explicit_logout" onAuthenticated={onAuthenticated} />,
+  );
+  // R14a: the authenticated -> signed_out transition replays the M-13 entrance spring.
+  expect(entranceCalls()).toHaveLength(2);
+  expect(entranceCalls()[1]!.frames).toEqual([
+    { opacity: 0, transform: "translateY(12px) scale(.98)" },
+    { opacity: 1, transform: "translateY(0) scale(1)" },
+  ]);
+  // The authenticated-phase exit fade is cancelled so it cannot suppress the replay.
+  const exit = calls.find(
+    call => call.element.classList.contains("mp-login-card") && call.frames[0]?.transform === "scale(1)",
+  );
+  expect(exit).toBeDefined();
+  expect(exit!.animation.cancel).toHaveBeenCalled();
+});
+
 it("M-13a qr loading reserves the qr box and hidden hints", async () => {
   const view = mount();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "扫码" })); });
