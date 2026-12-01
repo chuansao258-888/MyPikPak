@@ -68,6 +68,7 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
                 WebviewWindowBuilder::new(&handle, &label, WebviewUrl::External(challenge))
                     .title("安全验证")
                     .inner_size(480.0, 640.0)
+                    .center()
                     .resizable(true)
                     .incognito(true)
                     .on_navigation(move |url| {

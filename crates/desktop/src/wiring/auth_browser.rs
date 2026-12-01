@@ -97,6 +97,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
                 WebviewWindowBuilder::new(&handle, &label, WebviewUrl::External(authorization))
                     .title(window_title(request.provider))
                     .inner_size(480.0, 640.0)
+                    .center()
                     .resizable(true)
                     // SES-R1: InPrivate, so the PikPak web sign-in never
                     // outlives one attempt; after logout the next login asks
