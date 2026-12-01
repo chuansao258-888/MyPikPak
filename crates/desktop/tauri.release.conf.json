@@ -6,6 +6,7 @@
       {
         "label": "login",
         "create": false,
+        "center": true,
         "title": "MyPikPak",
         "width": 1440,
         "height": 900,
@@ -15,6 +16,7 @@
       {
         "label": "workspace",
         "create": false,
+        "center": true,
         "title": "MyPikPak",
         "width": 1440,
         "height": 900,

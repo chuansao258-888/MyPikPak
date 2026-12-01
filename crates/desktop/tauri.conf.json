@@ -14,6 +14,7 @@
       {
         "label": "login",
         "create": false,
+        "center": true,
         "title": "MyPikPak Dev",
         "width": 1440,
         "height": 900,
@@ -23,6 +24,7 @@
       {
         "label": "workspace",
         "create": false,
+        "center": true,
         "title": "MyPikPak Dev",
         "width": 1440,
         "height": 900,
