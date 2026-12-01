@@ -448,6 +448,7 @@ export function SearchResultsPage({
           <FileList
             items={items}
             selectedIds={state.selectedIds}
+            onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
             viewMode={viewMode}
             labels={{
               collectionAriaLabel: zhCN.files.collectionAriaLabel,

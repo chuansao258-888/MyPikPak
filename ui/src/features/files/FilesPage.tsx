@@ -281,6 +281,7 @@ export function FilesPage({
           canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
+          onClearSelection={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
           openingIds={openingEntryIds}
