@@ -54,6 +54,16 @@
   gap: 8px;
 }
 
+.mp-login-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-login-card--sub .mp-login-content { align-items: stretch; }
+
 .mp-login-card-brand {
   display: inline-flex;
   align-items: center;

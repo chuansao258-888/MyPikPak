@@ -22,6 +22,7 @@ import { MainLogin } from "./pages/MainLogin";
 import { PhoneLogin } from "./pages/PhoneLogin";
 import { EmailLogin } from "./pages/EmailLogin";
 import { QrLogin } from "./pages/QrLogin";
+import { useLoginMotion } from "./motion/useLoginMotion";
 import "./LoginPage.css";
 
 export interface LoginPageProps {
@@ -58,6 +59,7 @@ export function LoginPage({
   onAuthenticatedRef.current = onAuthenticated;
   const notifiedSessionRef = useRef<string | null>(null);
   const qrAutoStartedRef = useRef(false);
+  const motion = useLoginMotion(state);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -216,19 +218,20 @@ export function LoginPage({
   }, [state.page, state.phase, startAttempt]);
 
   return (
-    <div className="mp-login-screen">
+    <div className="mp-login-screen" data-login-motion={motion.entrance}>
       <div className="mp-wallpaper" aria-hidden="true">
         <img className="mp-wallpaper-img" src={wallpaperImg} alt="" />
       </div>
 
-      <header className="mp-login-topbar">
+      <header className="mp-login-topbar" ref={motion.topbarRef}>
         <div className="mp-login-brand-mini">
           <img src={brandMarkImg} alt="" width={32} height={32} style={{ borderRadius: 8 }} />
           <p className="mp-login-brand-mini-title">{zhCN.brandName}</p>
         </div>
       </header>
 
-      <main className={`mp-login-card mp-glass${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? " mp-signed-out-card" : ""}${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">
+      <main ref={motion.cardRef} className={`mp-login-card mp-glass${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? " mp-signed-out-card" : ""}${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">
+        <div ref={motion.contentRef} className="mp-login-content">
         {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? (
           <>
             <img src={brandMarkImg} alt="" width={56} height={56} style={{ borderRadius: 14 }} />
@@ -283,6 +286,7 @@ export function LoginPage({
             onCancel={cancelAttempt}
           />
         )}
+        </div>
       </main>
     </div>
   );

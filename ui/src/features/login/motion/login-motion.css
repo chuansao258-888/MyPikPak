@@ -1,0 +1,19 @@
+.mp-login-qr-wrap { animation: login-qr-in var(--motion-duration-normal) var(--motion-ease-standard); }
+.mp-login-status-box { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-login-qr-svg { transition: filter var(--motion-duration-fast), opacity var(--motion-duration-fast); }
+.mp-login-qr-expired { animation: login-fade-in var(--motion-duration-fast); }
+.mp-login-notice { overflow: hidden; animation: login-notice-in var(--motion-duration-fast) var(--motion-ease-standard); }
+
+@keyframes login-qr-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes login-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes login-notice-in { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 200px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-login-qr-wrap, .mp-login-qr-expired, .mp-login-notice, .mp-login-status-box { animation: login-fade-in 120ms ease-out; }
+  .mp-login-qr-svg { transition: opacity 120ms ease-out; }
+}
+:root[data-reduced-motion="true"] .mp-login-qr-wrap,
+:root[data-reduced-motion="true"] .mp-login-qr-expired,
+:root[data-reduced-motion="true"] .mp-login-status-box,
+:root[data-reduced-motion="true"] .mp-login-notice { animation: login-fade-in 120ms ease-out; }
+:root[data-reduced-motion="true"] .mp-login-qr-svg { transition: opacity 120ms ease-out; }
