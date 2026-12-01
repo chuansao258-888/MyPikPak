@@ -67,6 +67,10 @@ export function LoginPage({
   }, []);
 
   useEffect(() => {
+    if (signedOutReason === "explicit_logout") dispatch({ type: "SESSION_RESET" });
+  }, [signedOutReason]);
+
+  useEffect(() => {
     if (
       state.phase === "authenticated" &&
       state.session &&
@@ -216,8 +220,8 @@ export function LoginPage({
         <span className="mp-login-lang">{zhCN.languageLabel}</span>
       </header>
 
-      <main className={`mp-login-card mp-glass ${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" ? "mp-signed-out-card" : ""}`.trim()} aria-live="polite">
-        {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" ? (
+      <main className={`mp-login-card mp-glass ${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? "mp-signed-out-card" : ""}`.trim()} aria-live="polite">
+        {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? (
           <>
             <img src={brandMarkImg} alt="" width={56} height={56} style={{ borderRadius: 14 }} />
             <h1 className="mp-login-title">{zhCN.login.signedOutTitle}</h1>

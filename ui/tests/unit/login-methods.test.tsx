@@ -183,4 +183,59 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
     );
     expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
   });
+
+  it("UI-L2 logout reset shows signed-out card on main", async () => {
+    const harness = createHarness();
+    const onAuthenticated = vi.fn();
+    const { rerender } = render(
+      <LoginPage sessionPort={harness.port} onAuthenticated={onAuthenticated} />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "使用 Google 登录" }));
+    });
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: true,
+          attemptId: "att-1",
+          session: { sessionId: "s-r10-invented", accountLabel: "r10-invented-account" },
+        }),
+      );
+    });
+    expect(onAuthenticated).toHaveBeenCalledWith({
+      sessionId: "s-r10-invented",
+      accountLabel: "r10-invented-account",
+    });
+    expect(screen.queryByRole("heading", { name: "已退出 MyPikPak" })).not.toBeInTheDocument();
+
+    rerender(
+      <LoginPage
+        sessionPort={harness.port}
+        signedOutReason="explicit_logout"
+        onAuthenticated={onAuthenticated}
+      />,
+    );
+    // R10: SESSION_RESET puts the reducer back to signed_out, so the card shows on main
+    expect(screen.getByRole("heading", { name: "已退出 MyPikPak" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+  });
+
+  it("UI-L2 signed-out card never hijacks subpage", () => {
+    const harness = createHarness();
+    render(
+      <LoginPage
+        sessionPort={harness.port}
+        signedOutReason="explicit_logout"
+        onAuthenticated={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "已退出 MyPikPak" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
+    fireEvent.click(screen.getByRole("button", { name: "手机" }));
+    expect(screen.getByRole("tablist", { name: "手机登录方式" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "验证码" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "密码" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "已退出 MyPikPak" })).not.toBeInTheDocument();
+  });
 });

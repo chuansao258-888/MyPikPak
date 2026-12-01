@@ -36,7 +36,8 @@ export type LoginAction =
   | { type: "CODE_SUBMIT_FAILED"; attemptId: string; error: AuthPortError }
   | { type: "RETURNED_TO_APP"; attemptId: string }
   | { type: "CANCEL_REQUESTED" }
-  | { type: "ATTEMPT_SETTLED"; outcome: unknown };
+  | { type: "ATTEMPT_SETTLED"; outcome: unknown }
+  | { type: "SESSION_RESET" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -365,6 +366,20 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
         error: outcome.error,
         session: null,
         qr: keepFormState ? state.qr : null,
+      };
+    }
+
+    case "SESSION_RESET": {
+      // R10: explicit logout returns to the signed-out main page. launchSeq is
+      // deliberately untouched: the shell's synchronous launchSeqRef must keep
+      // matching the reducer side or the LAUNCH_SUCCEEDED/LAUNCH_FAILED fence desyncs.
+      return {
+        ...clearAttemptFields(state),
+        phase: "signed_out",
+        page: "main",
+        method: null,
+        error: null,
+        session: null,
       };
     }
   }
