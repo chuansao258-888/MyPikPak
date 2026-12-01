@@ -42,7 +42,18 @@ fn is_redirect(url: &tauri::Url, redirect: &tauri::Url) -> bool {
 }
 
 fn matches_redirect(url: &tauri::Url, primary: &tauri::Url, alt: Option<&tauri::Url>) -> bool {
-    is_redirect(url, primary) || alt.is_some_and(|alt| is_redirect(url, alt))
+    let has_payload = url
+        .query_pairs()
+        .any(|(key, _)| matches!(key.as_ref(), "code" | "id_token" | "access_token" | "error"))
+        || url.fragment().is_some_and(|fragment| {
+            fragment.split('&').any(|pair| {
+                matches!(
+                    pair.split('=').next(),
+                    Some("code" | "id_token" | "access_token" | "error")
+                )
+            })
+        });
+    has_payload && (is_redirect(url, primary) || alt.is_some_and(|alt| is_redirect(url, alt)))
 }
 
 fn window_title(provider: OAuthProvider) -> &'static str {
@@ -180,6 +191,12 @@ mod tests {
         let at_web = tauri::Url::parse("https://web.example.invalid/?state=s&code=c").unwrap();
         let at_native =
             tauri::Url::parse("https://local.example.invalid/auth?state=s&code=c").unwrap();
+        let initial = tauri::Url::parse("https://web.example.invalid/").unwrap();
+        let tokens =
+            tauri::Url::parse("https://local.example.invalid/auth#access_token=a&refresh_token=r")
+                .unwrap();
+        assert!(!matches_redirect(&initial, &web, Some(&native)));
+        assert!(matches_redirect(&tokens, &web, Some(&native)));
         assert!(matches_redirect(&at_web, &web, Some(&native)));
         assert!(matches_redirect(&at_native, &web, Some(&native)));
         // Without the alt form the native navigation is not intercepted.

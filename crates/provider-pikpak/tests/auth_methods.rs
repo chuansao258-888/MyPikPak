@@ -156,31 +156,6 @@ impl LoginBrowser for NeverOpensBrowser {
     }
 }
 
-/// Echo-capable browser for the AUTH-02 chain (LGN-02): replays the `state`
-/// parameter the provider embedded, exactly as the real page would.
-#[derive(Default)]
-struct EchoBrowser;
-
-impl LoginBrowser for EchoBrowser {
-    fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
-        let state = request
-            .authorization_url
-            .split("state=")
-            .nth(1)
-            .map(str::to_owned)
-            .unwrap_or_default();
-        Box::pin(async move {
-            LoginBrowserEvent::Callback(format!(
-                "{}?state={state}&code=synthetic-auth-code",
-                request.redirect_uri
-            ))
-        })
-    }
-    fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
 struct RecordingSolver {
     completes: bool,
     seen: StdMutex<Vec<(String, String)>>,

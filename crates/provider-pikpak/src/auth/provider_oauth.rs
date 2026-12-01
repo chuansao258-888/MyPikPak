@@ -165,6 +165,45 @@ pub fn parse_callback(
     Ok(Callback { code, id_token })
 }
 
+// The web page owns its state; the browser attempt and redirect target fence
+// this handoff. Only a complete PikPak session token pair is identified here.
+fn web_handoff_tokens(
+    value: &str,
+    redirect: &str,
+    now: u64,
+) -> Result<crate::auth::Tokens, DomainError> {
+    let split = value.find(['?', '#']).ok_or(DomainError::AuthDenied)?;
+    let target = &value[..split];
+    let base = redirect.trim_end_matches('/');
+    if target != base
+        && !target
+            .strip_prefix(base)
+            .is_some_and(|suffix| suffix.starts_with('/'))
+    {
+        return Err(DomainError::AuthDenied);
+    }
+    let pairs: HashMap<_, _> = value[split + 1..]
+        .split(['&', '#', '?'])
+        .filter_map(|part| part.split_once('='))
+        .map(|(key, val)| (percent_decode(key), percent_decode(val)))
+        .collect();
+    if pairs.contains_key("error") {
+        return Err(DomainError::AuthDenied);
+    }
+    let mut body = serde_json::Map::new();
+    for key in ["access_token", "refresh_token"] {
+        if let Some(value) = pairs.get(key) {
+            body.insert(key.into(), Value::String(value.clone()));
+        }
+    }
+    for key in ["expires_in", "refresh_token_expires_in"] {
+        if let Some(value) = pairs.get(key).and_then(|value| value.parse::<u64>().ok()) {
+            body.insert(key.into(), json!(value));
+        }
+    }
+    from_response(&Value::Object(body), true, now)
+}
+
 /// Shared shape guard for auth response fields the flow cannot proceed without.
 pub(super) fn required_str(root: &Value, key: &str) -> Result<String, DomainError> {
     root.get(key)
@@ -410,20 +449,29 @@ impl AuthRemote for PikPakAuth {
             };
             let state = state()?;
             let payload = state_payload(&state, &redirect);
-            let full_url =
-                authorization_url(&inner.identity, provider.provider_id(), &payload, &redirect);
-            let path = full_url
-                .split_once("://")
-                .and_then(|(_, rest)| rest.split_once('/'))
-                .map(|(_, path_query)| format!("/{path_query}"))
-                .ok_or(DomainError::LaunchFailed)?;
-            let response = inner.get_json(&path).await?;
-            if !(200..=299).contains(&response.status) {
-                return Err(DomainError::LaunchFailed);
-            }
-            let authorization_url = authorization_target(&response.body)
-                .ok_or(DomainError::LaunchFailed)?
-                .to_string();
+            let authorization_url = match provider {
+                OAuthProvider::Google => {
+                    let full_url = authorization_url(
+                        &inner.identity,
+                        provider.provider_id(),
+                        &payload,
+                        &redirect,
+                    );
+                    let path = full_url
+                        .split_once("://")
+                        .and_then(|(_, rest)| rest.split_once('/'))
+                        .map(|(_, path_query)| format!("/{path_query}"))
+                        .ok_or(DomainError::LaunchFailed)?;
+                    let response = inner.get_json(&path).await?;
+                    if !(200..=299).contains(&response.status) {
+                        return Err(DomainError::LaunchFailed);
+                    }
+                    authorization_target(&response.body)
+                        .ok_or(DomainError::LaunchFailed)?
+                        .to_string()
+                }
+                OAuthProvider::Apple | OAuthProvider::Facebook => redirect.clone(),
+            };
             let mut attempts = inner.attempts.lock().await;
             if attempts.len() >= 4 {
                 attempts.clear();
@@ -471,18 +519,32 @@ impl AuthRemote for PikPakAuth {
                 return Err(DomainError::Cancelled);
             };
             let url = attempt.callback.ok_or(DomainError::AuthDenied)??;
-            let mut redirects = vec![attempt.redirect.as_str()];
-            if let Some(alt) = &attempt.alt_redirect {
-                redirects.push(alt);
-            }
-            let callback = redirects
-                .iter()
-                .find_map(|redirect| parse_callback(&url, redirect, &attempt.expected_state).ok())
-                .ok_or(DomainError::AuthDenied)?;
             let now = inner.clock.now_secs();
-            let tokens = inner
-                .exchange_tokens(&callback, attempt.provider, &attempt.redirect, now)
-                .await?;
+            let tokens = match attempt.provider {
+                OAuthProvider::Google => {
+                    let mut redirects = vec![attempt.redirect.as_str()];
+                    if let Some(alt) = &attempt.alt_redirect {
+                        redirects.push(alt);
+                    }
+                    let callback = redirects
+                        .iter()
+                        .find_map(|redirect| {
+                            parse_callback(&url, redirect, &attempt.expected_state).ok()
+                        })
+                        .ok_or(DomainError::AuthDenied)?;
+                    inner
+                        .exchange_tokens(&callback, attempt.provider, &attempt.redirect, now)
+                        .await?
+                }
+                OAuthProvider::Apple | OAuthProvider::Facebook => {
+                    let native = attempt
+                        .alt_redirect
+                        .as_deref()
+                        .ok_or(DomainError::AuthDenied)?;
+                    web_handoff_tokens(&url, native, now)
+                        .or_else(|_| web_handoff_tokens(&url, &attempt.redirect, now))?
+                }
+            };
             let label = account_label(
                 &*inner.http,
                 &inner.identity,
