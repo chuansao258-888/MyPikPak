@@ -106,3 +106,21 @@ it("M-13e authenticated exit does not delay onAuthenticated", async () => {
   await act(async () => callbacks.onResult({ ok: true, attemptId: "a", session: { sessionId: "s", accountLabel: "test" } }));
   expect(onAuthenticated).toHaveBeenCalledOnce();
 });
+
+it("M-13a qr loading reserves the qr box and hidden hints", async () => {
+  const view = mount();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "扫码" })); });
+  const box = view.container.querySelector(".mp-login-qr-box");
+  expect(box).not.toBeNull();
+  expect(box).toHaveClass("mp-login-qr-box--loading");
+  expect(box).toHaveTextContent("正在生成二维码");
+  expect(view.container.querySelectorAll(".mp-login-qr-svg")).toHaveLength(0);
+  const reserved = Array.from(view.container.querySelectorAll(".mp-login-qr-reserved"));
+  expect(reserved).toHaveLength(3);
+  expect(reserved.map(node => node.textContent)).toEqual([
+    "等待手机确认",
+    "打开 PikPak 手机 App，扫一扫登录",
+    "扫码并在手机上确认后，将自动返回本应用完成登录。",
+  ]);
+  expect(view.container.querySelector(".mp-login-status-box")).toBeNull();
+});

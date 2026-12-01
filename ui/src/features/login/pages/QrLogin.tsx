@@ -19,7 +19,6 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
     return () => window.clearInterval(timer);
   }, [state.qr]);
 
-  const loading = state.phase === "launching" && state.method?.kind === "qrCode";
   const failed = state.phase === "failed" || state.phase === "cancelled";
   const verifying = state.phase === "verifying";
   // R12: expired / access_denied / ticket-deadline keep the QR rendered, dimmed
@@ -56,15 +55,7 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
         </div>
       ) : null}
 
-      {loading ? (
-        <div className="mp-login-status-box">
-          <Icon name="clock" size={20} />
-          <div>
-            <p className="mp-login-status-title">{zhCN.login.qrLoading}</p>
-            <p className="mp-login-status-desc">{zhCN.login.qrLoadingDesc}</p>
-          </div>
-        </div>
-      ) : state.qr ? (
+      {state.qr ? (
         <div className="mp-login-qr-wrap">
           <div
             className={`mp-login-qr-box${scanned ? " mp-login-qr-box--scanned" : showOverlay ? " mp-login-qr-box--dim" : ""}`}
@@ -99,11 +90,23 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
             </>
           ) : null}
         </div>
-      ) : (
+      ) : failed ? (
         <div className="mp-login-actions">
           <Button variant="secondary" className="mp-login-cta" onClick={onRefresh}>
             {zhCN.login.qrRefresh}
           </Button>
+        </div>
+      ) : (
+        // R13: first paint reserves the ready-state geometry (208px box + hidden hints)
+        // so the page-switch height morph lands on the final height and qr_ready swaps in place.
+        <div className="mp-login-qr-wrap">
+          <div className="mp-login-qr-box mp-login-qr-box--loading" role="status" aria-label={zhCN.login.qrLoading}>
+            <Icon name="clock" size={20} />
+            <p className="mp-login-qr-loading-text">{zhCN.login.qrLoading}</p>
+          </div>
+          <p className="mp-login-qr-hint mp-login-qr-reserved">{zhCN.login.qrWaitingScan}</p>
+          <p className="mp-login-qr-desc mp-login-qr-reserved">{zhCN.login.qrScanHint}</p>
+          <p className="mp-login-qr-desc mp-login-qr-reserved">{zhCN.login.qrScanDesc}</p>
         </div>
       )}
     </>
