@@ -97,9 +97,16 @@ impl PlaybackService {
                 Ok(media) => media,
                 Err(error) => {
                     if matches!(error, DomainError::TransferSourceExpired) {
+                        // PERF-R8: an expired grant must not surface as a read
+                        // failure; refresh once and retry before giving up.
                         record.clear_cached_grant();
+                        match content.image_with_grant(&account, &entry_id, None).await {
+                            Ok(media) => media,
+                            Err(retry_error) => return Err(retry_error),
+                        }
+                    } else {
+                        return Err(error);
                     }
-                    return Err(error);
                 }
             }
         };

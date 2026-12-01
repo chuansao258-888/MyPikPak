@@ -1030,3 +1030,84 @@ async fn perf_r7_modified_at_change_invalidates_byte_cache() {
         .unwrap();
     assert_eq!(content.image_calls.load(Ordering::SeqCst), 2);
 }
+
+/// PERF-R8: an expired grant refreshes once and retries instead of surfacing
+/// a preview-read failure to the viewer.
+#[tokio::test]
+async fn perf_r8_expired_grant_retries_once_with_fresh_grant() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct ExpiryMedia {
+        calls: AtomicUsize,
+        always_expired: bool,
+    }
+    impl MediaContent for ExpiryMedia {
+        fn image<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes { bytes: vec![0xFF, 0xD8, 0xFF, 0xE0], mime: "image/jpeg".to_owned() })
+            })
+        }
+        fn thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes { bytes: b"\x89PNG\r\n\x1a\n".to_vec(), mime: "image/png".to_owned() })
+            })
+        }
+        fn large_thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes { bytes: vec![0xFF, 0xD8, 0xFF, 0xE0], mime: "image/jpeg".to_owned() })
+            })
+        }
+        fn image_with_grant<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+            _grant: Option<&'a mypikpak_domain::playback::StreamGrant>,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            let expired = self.always_expired || call == 0;
+            Box::pin(async move {
+                if expired {
+                    Err(DomainError::TransferSourceExpired)
+                } else {
+                    Ok(MediaBytes { bytes: vec![0xFF, 0xD8, 0xFF, 0xE0], mime: "image/jpeg".to_owned() })
+                }
+            })
+        }
+    }
+
+    let h = Harness::new().await;
+    let content = Arc::new(ExpiryMedia { calls: AtomicUsize::new(0), always_expired: false });
+    let service = build_service(&h, content.clone());
+    *h.ports.entries.lock().unwrap() = vec![make_image_entry("img-r8", "1.png", None)];
+    let opened = service
+        .open(&h.session_id, "viewer-r8", EntryId("img-r8".into()))
+        .await
+        .unwrap();
+    service.read_image(&opened.key, &h.session_id).await.unwrap();
+    assert_eq!(content.calls.load(Ordering::SeqCst), 2);
+    service.close_window("viewer-r8").await;
+
+    let h2 = Harness::new().await;
+    let content2 = Arc::new(ExpiryMedia { calls: AtomicUsize::new(0), always_expired: true });
+    let service2 = build_service(&h2, content2.clone());
+    *h2.ports.entries.lock().unwrap() = vec![make_image_entry("img-r8b", "1.png", None)];
+    let opened2 = service2
+        .open(&h2.session_id, "viewer-r8b", EntryId("img-r8b".into()))
+        .await
+        .unwrap();
+    let err = service2.read_image(&opened2.key, &h2.session_id).await.unwrap_err();
+    assert!(matches!(err, DomainError::TransferSourceExpired));
+    assert_eq!(content2.calls.load(Ordering::SeqCst), 2);
+}
