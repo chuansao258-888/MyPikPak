@@ -9,6 +9,7 @@ fn identity() -> Identity {
         user_host: "user.example.invalid".into(),
         drive_host: "api-drive.example.invalid".into(),
         redirect_uri: "https://example.invalid/cb".into(),
+        login_web_origin: None,
         captcha_salts: vec!["salt1".into(), "salt2".into()],
     }
 }

@@ -30,7 +30,7 @@ pub async fn login_google() -> crate::model::Result<()> {
     // by PikPak's server, which never sees a client-side code_verifier (2026-11-25 live 4xx with PKCE).
     let state = state()?;
     let state_payload = state_payload(&state, &identity.redirect_uri);
-    let request = authorization_url(&identity, GOOGLE_ID, &state_payload);
+    let request = authorization_url(&identity, GOOGLE_ID, &state_payload, &identity.redirect_uri);
     let response = client
         .get(request)
         .send()

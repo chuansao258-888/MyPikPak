@@ -30,6 +30,10 @@ pub struct LoginBrowserRequest {
     pub attempt_id: String,
     pub authorization_url: String,
     pub redirect_uri: String,
+    /// R11: the other accepted redirect shape (native vs web origin); the
+    /// window intercepts navigations to either.
+    pub alt_redirect_uri: Option<String>,
+    pub provider: OAuthProvider,
 }
 
 pub enum LoginBrowserEvent {
@@ -59,15 +63,32 @@ pub fn state_payload(state: &str, redirect: &str) -> String {
 /// AUTH-02 (LIVE 2026-11-25): the URI request is sent WITHOUT PKCE — PikPak's
 /// server exchanges the code itself and never sees a client-side verifier
 /// (a `code_challenge` makes `provider/token` answer 4xx).
-pub fn authorization_url(identity: &Identity, provider: &str, state: &str) -> String {
+pub fn authorization_url(
+    identity: &Identity,
+    provider: &str,
+    state: &str,
+    redirect_uri: &str,
+) -> String {
     format!(
         "https://{}/v1/auth/provider/uri?client_id={}&provider_id={}&redirect_uri={}&state={}",
         identity.user_host,
         percent_encode(&identity.client_id),
         percent_encode(provider),
-        percent_encode(&identity.redirect_uri),
+        percent_encode(redirect_uri),
         percent_encode(state),
     )
+}
+
+/// R11: Google keeps the LIVE-verified native redirect; Facebook/Apple only
+/// accept redirects registered for the official login page's web origin.
+fn redirect_for(identity: &Identity, provider: OAuthProvider) -> Result<String, DomainError> {
+    match provider {
+        OAuthProvider::Google => Ok(identity.redirect_uri.clone()),
+        OAuthProvider::Facebook | OAuthProvider::Apple => identity
+            .login_web_origin
+            .clone()
+            .ok_or(DomainError::IdentityUnavailable),
+    }
 }
 
 pub fn authorization_target(value: &Value) -> Option<&str> {
@@ -115,7 +136,8 @@ pub fn parse_callback(
     let Some(split) = value.find(['?', '#']) else {
         return Err(DomainError::AuthDenied);
     };
-    if &value[..split] != redirect {
+    // A bare-origin web redirect comes back with a trailing slash.
+    if value[..split].trim_end_matches('/') != redirect.trim_end_matches('/') {
         return Err(DomainError::AuthDenied);
     }
     let pairs = value[split + 1..]
@@ -155,6 +177,8 @@ pub(super) fn required_str(root: &Value, key: &str) -> Result<String, DomainErro
 struct Attempt {
     expected_state: String,
     provider: OAuthProvider,
+    redirect: String,
+    alt_redirect: Option<String>,
     callback: Option<Result<String, DomainError>>,
 }
 
@@ -321,12 +345,13 @@ impl AuthInner {
         &self,
         callback: &Callback,
         provider: OAuthProvider,
+        redirect: &str,
         now: u64,
     ) -> Result<crate::auth::Tokens, DomainError> {
         let mut body = json!({
             "client_id": self.identity.client_id,
             "provider_id": provider.provider_id(),
-            "provider_redirect_uri": self.identity.redirect_uri,
+            "provider_redirect_uri": redirect,
         });
         if let Some(code) = &callback.code {
             body["provider_code"] = Value::String(code.clone());
@@ -376,9 +401,17 @@ impl AuthRemote for PikPakAuth {
         let inner = Arc::clone(&self.inner);
         let id = attempt_id.0.clone();
         Box::pin(async move {
+            let redirect = redirect_for(&inner.identity, provider)?;
+            let alt_redirect = match provider {
+                OAuthProvider::Google => inner.identity.login_web_origin.clone(),
+                OAuthProvider::Facebook | OAuthProvider::Apple => {
+                    Some(inner.identity.redirect_uri.clone())
+                }
+            };
             let state = state()?;
-            let payload = state_payload(&state, &inner.identity.redirect_uri);
-            let full_url = authorization_url(&inner.identity, provider.provider_id(), &payload);
+            let payload = state_payload(&state, &redirect);
+            let full_url =
+                authorization_url(&inner.identity, provider.provider_id(), &payload, &redirect);
             let path = full_url
                 .split_once("://")
                 .and_then(|(_, rest)| rest.split_once('/'))
@@ -400,19 +433,23 @@ impl AuthRemote for PikPakAuth {
                 Attempt {
                     expected_state: payload,
                     provider,
+                    redirect: redirect.clone(),
+                    alt_redirect: alt_redirect.clone(),
                     callback: None,
                 },
             );
             drop(attempts);
             let browser_return: PortFuture<'static, ()> = {
                 let t = Arc::clone(&inner);
-                let redirect_uri = inner.identity.redirect_uri.clone();
+                let request = LoginBrowserRequest {
+                    attempt_id: id.clone(),
+                    authorization_url,
+                    redirect_uri: redirect,
+                    alt_redirect_uri: alt_redirect,
+                    provider,
+                };
                 Box::pin(async move {
-                    let event = t.browser.open(LoginBrowserRequest {
-                        attempt_id: id.clone(),
-                        authorization_url,
-                        redirect_uri,
-                    });
+                    let event = t.browser.open(request);
                     let outcome = match event.await {
                         LoginBrowserEvent::Callback(url) => Ok(url),
                         LoginBrowserEvent::Cancelled => Err(DomainError::AuthDenied),
@@ -434,11 +471,17 @@ impl AuthRemote for PikPakAuth {
                 return Err(DomainError::Cancelled);
             };
             let url = attempt.callback.ok_or(DomainError::AuthDenied)??;
-            let callback =
-                parse_callback(&url, &inner.identity.redirect_uri, &attempt.expected_state)?;
+            let mut redirects = vec![attempt.redirect.as_str()];
+            if let Some(alt) = &attempt.alt_redirect {
+                redirects.push(alt);
+            }
+            let callback = redirects
+                .iter()
+                .find_map(|redirect| parse_callback(&url, redirect, &attempt.expected_state).ok())
+                .ok_or(DomainError::AuthDenied)?;
             let now = inner.clock.now_secs();
             let tokens = inner
-                .exchange_tokens(&callback, attempt.provider, now)
+                .exchange_tokens(&callback, attempt.provider, &attempt.redirect, now)
                 .await?;
             let label = account_label(
                 &*inner.http,

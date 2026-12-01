@@ -33,7 +33,15 @@ fn identity() -> Arc<Identity> {
         user_host: "user.example.invalid".into(),
         drive_host: "api-drive.example.invalid".into(),
         redirect_uri: "https://local.example.invalid/auth".into(),
+        login_web_origin: Some("https://web.example.invalid".into()),
         captcha_salts: vec!["salt".into()],
+    })
+}
+
+fn identity_without_web_origin() -> Arc<Identity> {
+    Arc::new(Identity {
+        login_web_origin: None,
+        ..identity().as_ref().clone()
     })
 }
 
@@ -221,13 +229,22 @@ fn harness_with(
     browser: Arc<dyn LoginBrowser>,
     solver: Option<Arc<dyn ChallengeSolver>>,
 ) -> Harness {
+    harness_with_identity(respond, browser, solver, identity())
+}
+
+fn harness_with_identity(
+    respond: impl Fn(&str, Option<&Value>) -> HttpResponse + Send + Sync + 'static,
+    browser: Arc<dyn LoginBrowser>,
+    solver: Option<Arc<dyn ChallengeSolver>>,
+    ident: Arc<Identity>,
+) -> Harness {
     let http = Scripted::new(respond);
     let subject = http.clone() as Arc<dyn HttpPort>;
     let clock = Arc::new(FixedClock(AtomicU64::new(1000)));
     let hub = Arc::new(TokenHub::new(
         RefreshContext {
             http: Arc::clone(&subject),
-            identity: identity(),
+            identity: Arc::clone(&ident),
             device_id: "device-1".into(),
         },
         None,
@@ -235,14 +252,14 @@ fn harness_with(
     ));
     let captcha = CaptchaService::new(
         Arc::clone(&subject),
-        identity(),
+        Arc::clone(&ident),
         "device-1".into(),
         Arc::clone(&clock) as Arc<dyn ClockSec>,
         solver,
     );
     let auth = PikPakAuth::new(
         subject,
-        identity(),
+        ident,
         "device-1",
         hub,
         clock as Arc<dyn ClockSec>,
@@ -250,6 +267,62 @@ fn harness_with(
         Arc::new(captcha),
     );
     Harness { auth, http }
+}
+
+struct RecordingBrowser {
+    requests: StdMutex<Vec<(String, Option<String>, OAuthProvider, String)>>,
+}
+
+impl RecordingBrowser {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            requests: StdMutex::new(Vec::new()),
+        })
+    }
+    fn last(&self) -> (String, Option<String>, OAuthProvider, String) {
+        self.requests.lock().unwrap().last().cloned().unwrap()
+    }
+}
+
+impl LoginBrowser for RecordingBrowser {
+    fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
+        let state = request
+            .authorization_url
+            .split("state=")
+            .nth(1)
+            .map(str::to_owned)
+            .unwrap_or_default();
+        let echo = format!(
+            "{}/?state={state}&code=synthetic-auth-code",
+            request.redirect_uri
+        );
+        self.requests.lock().unwrap().push((
+            request.redirect_uri.clone(),
+            request.alt_redirect_uri.clone(),
+            request.provider,
+            request.attempt_id,
+        ));
+        Box::pin(async move { LoginBrowserEvent::Callback(echo) })
+    }
+    fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn provider_uri_respond(url: &str, body: Option<&Value>) -> HttpResponse {
+    if url.contains("/v1/auth/provider/uri") {
+        let state = url.split("state=").nth(1).unwrap_or_default();
+        return ok(json!({
+            "uri": format!("https://provider.example.invalid/o?client_id=x&state={state}")
+        }));
+    }
+    if url.contains("/v1/auth/provider/token") {
+        return ok(json!({"access_token": JWT, "refresh_token": "r1", "expires_in": 3600}));
+    }
+    if url.ends_with("/v1/user/me") {
+        return ok(json!({"sub": "user-1", "name": "Me"}));
+    }
+    default_respond(url, body)
 }
 
 /// The offline happy default: captcha answers with a token, auth endpoints
@@ -292,19 +365,7 @@ fn harness() -> Harness {
 
 #[tokio::test]
 async fn lgn02_provider_uri_uses_provider_id() {
-    let respond = |url: &str, body: Option<&Value>| -> HttpResponse {
-        if url.contains("/v1/auth/provider/uri") {
-            let state = url.split("state=").nth(1).unwrap_or_default();
-            return ok(json!({"uri": format!(
-                "https://provider.example.invalid/o?client_id=x&state={state}"
-            )}));
-        }
-        if url.contains("/v1/auth/provider/token") {
-            return ok(json!({"access_token": JWT, "refresh_token": "r1", "expires_in": 3600}));
-        }
-        default_respond(url, body)
-    };
-    let h = harness_with(respond, Arc::new(EchoBrowser), None);
+    let h = harness_with(provider_uri_respond, Arc::new(EchoBrowser), None);
     for (provider, provider_id) in [
         (OAuthProvider::Google, "google.com"),
         (OAuthProvider::Facebook, "facebook.v2.com"),
@@ -328,6 +389,106 @@ async fn lgn02_provider_uri_uses_provider_id() {
         let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
         assert_eq!(exchange["provider_id"], provider_id);
         assert_eq!(exchange["provider_code"], "synthetic-auth-code");
+    }
+}
+
+#[tokio::test]
+async fn lgn02_apple_facebook_use_web_origin_redirect() {
+    let browser = RecordingBrowser::new();
+    let h = harness_with(
+        provider_uri_respond,
+        browser.clone() as Arc<dyn LoginBrowser>,
+        None,
+    );
+    for provider in [OAuthProvider::Facebook, OAuthProvider::Apple] {
+        let attempt = AttemptId(format!("lgn02-web-{}", provider.provider_id()));
+        let ticket = h
+            .auth
+            .begin_provider_login(&attempt, provider)
+            .await
+            .unwrap();
+        let uri_call = h.http.calls_where("/v1/auth/provider/uri").pop().unwrap();
+        assert!(
+            uri_call
+                .1
+                .contains("redirect_uri=https%3A%2F%2Fweb.example.invalid"),
+            "uri request must carry the web origin: {}",
+            uri_call.1
+        );
+        ticket.browser_return.await;
+        let (primary, alt, browser_provider, _) = browser.last();
+        assert_eq!(primary, "https://web.example.invalid");
+        assert_eq!(alt.as_deref(), Some("https://local.example.invalid/auth"));
+        assert_eq!(browser_provider, provider);
+        let record = h.auth.verify_login(&attempt).await.unwrap();
+        assert_eq!(record.account_scope, "user-1");
+        let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
+        assert_eq!(
+            exchange["provider_redirect_uri"],
+            "https://web.example.invalid"
+        );
+    }
+}
+
+#[tokio::test]
+async fn lgn02_google_keeps_native_redirect() {
+    let browser = RecordingBrowser::new();
+    let h = harness_with(
+        provider_uri_respond,
+        browser.clone() as Arc<dyn LoginBrowser>,
+        None,
+    );
+    let attempt = AttemptId("lgn02-native".into());
+    let ticket = h
+        .auth
+        .begin_provider_login(&attempt, OAuthProvider::Google)
+        .await
+        .unwrap();
+    let uri_call = h.http.calls_where("/v1/auth/provider/uri").pop().unwrap();
+    assert!(
+        uri_call
+            .1
+            .contains("redirect_uri=https%3A%2F%2Flocal.example.invalid%2Fauth"),
+        "Google must keep the live-verified native redirect: {}",
+        uri_call.1
+    );
+    ticket.browser_return.await;
+    let (primary, alt, provider, _) = browser.last();
+    assert_eq!(primary, "https://local.example.invalid/auth");
+    assert_eq!(alt.as_deref(), Some("https://web.example.invalid"));
+    assert_eq!(provider, OAuthProvider::Google);
+    h.auth.verify_login(&attempt).await.unwrap();
+    let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
+    assert_eq!(
+        exchange["provider_redirect_uri"],
+        "https://local.example.invalid/auth"
+    );
+}
+
+#[tokio::test]
+async fn lgn02_missing_web_origin_fails_clearly() {
+    for provider in [OAuthProvider::Facebook, OAuthProvider::Apple] {
+        let browser = RecordingBrowser::new();
+        let h = harness_with_identity(
+            provider_uri_respond,
+            browser.clone() as Arc<dyn LoginBrowser>,
+            None,
+            identity_without_web_origin(),
+        );
+        let attempt = AttemptId(format!("lgn02-absent-{}", provider.provider_id()));
+        let error = h
+            .auth
+            .begin_provider_login(&attempt, provider)
+            .await
+            .err()
+            .expect("must fail without the web origin");
+        assert_eq!(error, DomainError::IdentityUnavailable);
+        assert!(
+            h.http.urls().is_empty(),
+            "no request may be sent: {:?}",
+            h.http.urls()
+        );
+        assert!(browser.requests.lock().unwrap().is_empty());
     }
 }
 

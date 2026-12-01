@@ -19,6 +19,9 @@ pub struct Identity {
     pub user_host: String,
     pub drive_host: String,
     pub redirect_uri: String,
+    /// R11: official login-page web origin; `None` disables Apple/Facebook.
+    #[serde(default)]
+    pub login_web_origin: Option<String>,
     pub captcha_salts: Vec<String>,
 }
 
@@ -43,6 +46,10 @@ impl Identity {
             || self.user_host.is_empty()
             || self.drive_host.is_empty()
             || self.redirect_uri.is_empty()
+            || self
+                .login_web_origin
+                .as_deref()
+                .is_some_and(|origin| origin.is_empty() || !origin.starts_with("https://"))
             || self.captcha_salts.is_empty()
             || self
                 .captcha_salts
@@ -107,6 +114,7 @@ pub fn extract(archive: &Path) -> Result<(), DomainError> {
         user_host: function_string(&endpoints, "userHost")?,
         drive_host: function_string(&endpoints, "driveHost")?,
         redirect_uri: env_default(&secrets, "oAuthRedirectUri")?,
+        login_web_origin: None,
         captcha_salts: quoted_array(&signer, "SALTS")?,
     };
     let path = p01_path();
@@ -157,13 +165,28 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn complete() -> serde_json::Value {
-        json!({"clientId":"synthetic-client","clientVersion":"9.9.9","packageName":"synthetic.pkg","shieldCaptchaTimestamp":"0","userHost":"user.example.invalid","driveHost":"api-drive.example.invalid","redirectUri":"https://local.example.invalid/auth","captchaSalts":["salt-a"]})
+        json!({"clientId":"synthetic-client","clientVersion":"9.9.9","packageName":"synthetic.pkg","shieldCaptchaTimestamp":"0","userHost":"user.example.invalid","driveHost":"api-drive.example.invalid","redirectUri":"https://local.example.invalid/auth","loginWebOrigin":"https://web.example.invalid","captchaSalts":["salt-a"]})
     }
     #[test]
     fn parses_camel_case_shape_and_redacts_debug() {
         let identity = Identity::from_value(complete()).unwrap();
         assert_eq!(identity.client_id, "synthetic-client");
+        assert_eq!(
+            identity.login_web_origin.as_deref(),
+            Some("https://web.example.invalid")
+        );
         assert_eq!(format!("{identity:?}"), "Identity([REDACTED])");
+    }
+    #[test]
+    fn web_origin_is_optional_and_validated() {
+        let mut value = complete();
+        value.as_object_mut().unwrap().remove("loginWebOrigin");
+        assert_eq!(Identity::from_value(value).unwrap().login_web_origin, None);
+        for bad in ["", "http://web.example.invalid"] {
+            let mut value = complete();
+            value["loginWebOrigin"] = json!(bad);
+            assert!(Identity::from_value(value).is_err());
+        }
     }
     #[test]
     fn rejects_incomplete_identity() {

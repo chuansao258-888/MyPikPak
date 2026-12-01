@@ -67,7 +67,7 @@ mod tests {
         let renderer = root.join("resources/app/out/main-renderer");
         fs::create_dir_all(renderer.join("chunk")).unwrap();
         fs::write(renderer.join("main.fixture.js"), "{clientId:\"fixture-client-id\",clientVersion:\"undefined\",packageName:\"example.invalid\",timestamp:\"fixture-ts\",algorithms:[{alg:\"md5\",salt:\"fixture-salt\"}]};DEFAULT_PIKPAK_ROOT_DOMAINS=[\"example.invalid\"]").unwrap();
-        fs::write(renderer.join("chunk/pikcloud_login_ui_component.fixture.js"), "https://dev.${e}/drive/login`]).flat();renamed.push(\"https://login.example.invalid/return\")").unwrap();
+        fs::write(renderer.join("chunk/pikcloud_login_ui_component.fixture.js"), "P=[\"web.example.invalid\"];_n=P.map(e=>[`https://${e}`,`https://${e}/drive/login`]).flat();renamed.push(\"https://login.example.invalid/return\")").unwrap();
     }
     #[test]
     fn idn05_prefers_official_and_refreshes_cache() {
@@ -79,8 +79,19 @@ mod tests {
         let identity =
             resolve_identity_from(&temp.path().join("data"), &Locator(Some(install))).unwrap();
         assert_eq!(identity.package_name, "example.invalid");
+        assert_eq!(
+            identity.login_web_origin.as_deref(),
+            Some("https://web.example.invalid")
+        );
         assert!(
             identity::parse(&fs::read(temp.path().join("data/identity.json")).unwrap()).is_ok()
+        );
+        assert_eq!(
+            identity::parse(&fs::read(temp.path().join("data/identity.json")).unwrap())
+                .unwrap()
+                .login_web_origin
+                .as_deref(),
+            Some("https://web.example.invalid")
         );
     }
     #[test]
@@ -88,12 +99,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let data = temp.path().join("data");
         fs::create_dir_all(&data).unwrap();
-        fs::write(data.join("identity.json"), b"{\"clientId\":\"fixture-client-id\",\"clientVersion\":\"undefined\",\"packageName\":\"example.invalid\",\"shieldCaptchaTimestamp\":\"fixture-ts\",\"userHost\":\"user.example.invalid\",\"driveHost\":\"api-drive.example.invalid\",\"redirectUri\":\"https://login.example.invalid/return\",\"captchaSalts\":[\"fixture-salt\"]}").unwrap();
+        fs::write(data.join("identity.json"), b"{\"clientId\":\"fixture-client-id\",\"clientVersion\":\"undefined\",\"packageName\":\"example.invalid\",\"shieldCaptchaTimestamp\":\"fixture-ts\",\"userHost\":\"user.example.invalid\",\"driveHost\":\"api-drive.example.invalid\",\"redirectUri\":\"https://login.example.invalid/return\",\"loginWebOrigin\":\"https://web.example.invalid\",\"captchaSalts\":[\"fixture-salt\"]}").unwrap();
+        let cached = resolve_identity_from(&data, &Locator(None)).unwrap();
+        assert_eq!(cached.package_name, "example.invalid");
         assert_eq!(
-            resolve_identity_from(&data, &Locator(None))
-                .unwrap()
-                .package_name,
-            "example.invalid"
+            cached.login_web_origin.as_deref(),
+            Some("https://web.example.invalid")
         );
     }
     #[test]

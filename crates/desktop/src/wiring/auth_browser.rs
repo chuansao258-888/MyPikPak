@@ -4,13 +4,14 @@ use std::sync::{
 };
 
 use mypikpak_core::session::{PortFuture, PortResult};
+use mypikpak_domain::session::OAuthProvider;
 use mypikpak_provider_pikpak::auth::{LoginBrowser, LoginBrowserEvent, LoginBrowserRequest};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::oneshot;
 
-/// Embedded Google authorization window (AUTH-02): the redirect target
-/// (`local.mypikpak.com`) is not resolvable on purpose — the navigation to it
-/// is intercepted, the final URL captured, and the page load cancelled.
+/// Embedded provider authorization window (AUTH-02, R11): both redirect forms
+/// (native `local.mypikpak.com`, official login web origin) are intercepted —
+/// the final URL is captured and the page load cancelled.
 pub struct TauriLoginBrowser<R: Runtime> {
     handle: AppHandle<R>,
 }
@@ -40,6 +41,18 @@ fn is_redirect(url: &tauri::Url, redirect: &tauri::Url) -> bool {
     url.origin() == redirect.origin() && url.path().starts_with(redirect.path())
 }
 
+fn matches_redirect(url: &tauri::Url, primary: &tauri::Url, alt: Option<&tauri::Url>) -> bool {
+    is_redirect(url, primary) || alt.is_some_and(|alt| is_redirect(url, alt))
+}
+
+fn window_title(provider: OAuthProvider) -> &'static str {
+    match provider {
+        OAuthProvider::Google => "使用 Google 登录",
+        OAuthProvider::Facebook => "使用 Facebook 登录",
+        OAuthProvider::Apple => "使用 Apple 登录",
+    }
+}
+
 type Sender = Arc<StdMutex<Option<oneshot::Sender<LoginBrowserEvent>>>>;
 
 fn settle(sender: &Sender, settled: &Arc<AtomicBool>, event: LoginBrowserEvent) {
@@ -61,6 +74,10 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
             let Ok(authorization) = tauri::Url::parse(&request.authorization_url) else {
                 return LoginBrowserEvent::Cancelled;
             };
+            let alt_redirect = request
+                .alt_redirect_uri
+                .as_deref()
+                .and_then(|uri| tauri::Url::parse(uri).ok());
             let label = window_label(&request.attempt_id);
             if let Some(stale) = handle.get_webview_window(&label) {
                 let _ = stale.close();
@@ -72,12 +89,13 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
             let nav_sender = Arc::clone(&sender);
             let nav_settled = Arc::clone(&settled);
             let redirect_nav = redirect.clone();
+            let alt_nav = alt_redirect.clone();
             let close_sender = Arc::clone(&sender);
             let close_settled = Arc::clone(&settled);
 
             let window =
                 WebviewWindowBuilder::new(&handle, &label, WebviewUrl::External(authorization))
-                    .title("使用 Google 登录")
+                    .title(window_title(request.provider))
                     .inner_size(480.0, 640.0)
                     .resizable(true)
                     // SES-R1: InPrivate, so the PikPak web sign-in never
@@ -85,7 +103,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
                     // for credentials again instead of auto-approving.
                     .incognito(true)
                     .on_navigation(move |url| {
-                        if is_redirect(url, &redirect_nav) {
+                        if matches_redirect(url, &redirect_nav, alt_nav.as_ref()) {
                             settle(
                                 &nav_sender,
                                 &nav_settled,
@@ -111,7 +129,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
             // Guard the build race: if the redirect navigation fired before the
             // handler attached, the configured URL check proves completion.
             if let Ok(current) = window.url()
-                && is_redirect(&current, &redirect)
+                && matches_redirect(&current, &redirect, alt_redirect.as_ref())
             {
                 settle(
                     &sender,
@@ -139,5 +157,33 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
             }
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auth_window_title_matches_provider() {
+        assert_eq!(window_title(OAuthProvider::Google), "使用 Google 登录");
+        assert_eq!(window_title(OAuthProvider::Facebook), "使用 Facebook 登录");
+        assert_eq!(window_title(OAuthProvider::Apple), "使用 Apple 登录");
+    }
+
+    #[test]
+    fn auth_window_intercepts_both_redirect_forms() {
+        let native = tauri::Url::parse("https://local.example.invalid/auth").unwrap();
+        let web = tauri::Url::parse("https://web.example.invalid").unwrap();
+        let other = tauri::Url::parse("https://evil.example.invalid/auth").unwrap();
+        let at_web = tauri::Url::parse("https://web.example.invalid/?state=s&code=c").unwrap();
+        let at_native =
+            tauri::Url::parse("https://local.example.invalid/auth?state=s&code=c").unwrap();
+        assert!(matches_redirect(&at_web, &web, Some(&native)));
+        assert!(matches_redirect(&at_native, &web, Some(&native)));
+        // Without the alt form the native navigation is not intercepted.
+        assert!(!matches_redirect(&at_native, &web, None));
+        assert!(!matches_redirect(&at_web, &native, None));
+        assert!(!matches_redirect(&other, &web, Some(&native)));
     }
 }

@@ -22,6 +22,7 @@ fn identity() -> Arc<Identity> {
         user_host: "user.example.invalid".into(),
         drive_host: "api-drive.example.invalid".into(),
         redirect_uri: "https://local.example.invalid/auth".into(),
+        login_web_origin: None,
         captcha_salts: vec!["salt".into()],
     })
 }

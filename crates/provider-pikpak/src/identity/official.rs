@@ -22,10 +22,51 @@ pub fn parse(main_bundle: &str, login_bundle: &str) -> Result<Identity, DomainEr
         .map(|start| redirect_after(&login_bundle[start..]))
         .collect::<Result<Vec<_>, _>>()?;
     identity.redirect_uri = exactly_one(redirects)?;
+    identity.login_web_origin = web_origin(login_bundle);
     identity.user_host = format!("user.{root}");
     identity.drive_host = format!("api-drive.{root}");
     identity.validate()?;
     Ok(identity)
+}
+
+// R11: the official login page origin list feeds the page whitelist
+// (`X.map(e=>[`https://${e}`,...]).flat()`); the first domain is the primary
+// web origin Apple/Facebook redirects are registered against.
+fn web_origin(bundle: &str) -> Option<String> {
+    let anchor = ".map(e=>[`https://${e}`";
+    let at = bundle.find(anchor)?;
+    if bundle[at + anchor.len()..].contains(anchor) {
+        return None;
+    }
+    let var = bundle[..at]
+        .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+        .next()?;
+    if var.is_empty() {
+        return None;
+    }
+    bundle
+        .match_indices(&format!("{var}=[\""))
+        .filter(|(index, _)| {
+            !bundle[..*index]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        })
+        .filter_map(|(index, needle)| {
+            bundle[index + needle.len()..]
+                .split(']')
+                .next()?
+                .split('"')
+                .next()
+                .map(str::to_owned)
+        })
+        .find(|domain| {
+            domain.contains('.')
+                && domain
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        })
+        .map(|domain| format!("https://{domain}"))
 }
 
 fn parse_captcha(source: &str) -> Result<Identity, DomainError> {
@@ -46,6 +87,7 @@ fn parse_captcha(source: &str) -> Result<Identity, DomainError> {
         user_host: "pending".into(),
         drive_host: "pending".into(),
         redirect_uri: "pending".into(),
+        login_web_origin: None,
         captcha_salts: salts,
     })
 }
@@ -102,7 +144,9 @@ mod tests {
     }
     fn login(variable: &str) -> String {
         format!(
-            "https://dev.${{e}}/drive/login`]).flat();{variable}.push(\"https://login.example.invalid/return\")"
+            "const P=[\"web.example.invalid\",\"alt.example.invalid\"];{variable}=P.map(e=>[`https://${{e}}`,`https://${{e}}/auth`,`https://${{e}}/drive/login`,`https://dev.${{e}}`,\
+             `https://dev.${{e}}/auth`,\
+             `https://dev.${{e}}/drive/login`]).flat();{variable}.push(\"https://login.example.invalid/return\")"
         )
     }
     #[test]
@@ -115,7 +159,22 @@ mod tests {
         assert_eq!(value.user_host, "user.example.invalid");
         assert_eq!(value.drive_host, "api-drive.example.invalid");
         assert_eq!(value.redirect_uri, "https://login.example.invalid/return");
+        assert_eq!(
+            value.login_web_origin.as_deref(),
+            Some("https://web.example.invalid")
+        );
         assert_eq!(value.captcha_salts, ["fixture-salt-a", "fixture-salt-b"]);
+    }
+    #[test]
+    fn idn06_web_origin_is_best_effort() {
+        let m = main();
+        let no_anchor = "https://dev.${e}/drive/login`]).flat();_n.push(\"https://login.example.invalid/return\")".to_string();
+        let value = parse(&m, &no_anchor).unwrap();
+        assert_eq!(value.login_web_origin, None);
+        let ambiguous = "P.map(e=>[`https://${e}`,`https://${e}/drive/login`]).flat();Q.map(e=>[`https://${e}`]).flat();_n.push(\"https://login.example.invalid/return\")".to_string();
+        assert_eq!(parse(&m, &ambiguous).unwrap().login_web_origin, None);
+        let no_array = "P.map(e=>[`https://${e}`,`https://${e}/drive/login`]).flat();_n.push(\"https://login.example.invalid/return\")".to_string();
+        assert_eq!(parse(&m, &no_array).unwrap().login_web_origin, None);
     }
     #[test]
     fn idn02_rejects_missing_or_ambiguous_sources() {
