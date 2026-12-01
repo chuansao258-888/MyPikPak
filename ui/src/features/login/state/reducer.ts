@@ -356,7 +356,13 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
         };
       }
       const nextPhase: LoginPhase = outcome.error.code === "cancelled" ? "cancelled" : "failed";
-      const keepFormState = state.phase === "waiting_code" || state.phase === "waiting_scan";
+      // R12a: keep the QR whenever the QR page still holds one, regardless of
+      // the phase at settle time — live timing can settle while launching or
+      // verifying, and dropping the QR there produced the dead notice-only state.
+      const keepFormState =
+        state.phase === "waiting_code" ||
+        state.phase === "waiting_scan" ||
+        (state.page === "qr" && state.qr !== null);
       return {
         ...clearAttemptFields(state),
         phase: nextPhase,

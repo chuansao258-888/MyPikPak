@@ -63,6 +63,9 @@ struct Controls {
     registered: HashMap<String, bool>,
     /// R8: one-shot error on the next code submit; the attempt survives it.
     phone_submit_error: Option<DomainError>,
+    /// R12 repro: error answered by the next N device polls (access_denied).
+    device_poll_error: Option<DomainError>,
+    device_poll_denials: u32,
     /// Device attempts: (scenario, polls already made).
     devices: HashMap<String, (Scenario, u32)>,
     pauses: HashMap<AuthStep, Gate>,
@@ -108,6 +111,14 @@ impl FakeAuth {
 
     pub fn fail_next_refresh(&self, error: DomainError) {
         self.controls.lock().unwrap().refresh_error = Some(error);
+    }
+
+    /// R12 repro: the next device poll that would settle answers this error
+    /// (e.g. AuthDenied for access_denied) instead of tokens.
+    pub fn fail_next_device_poll(&self, error: DomainError) {
+        let mut c = self.controls.lock().unwrap();
+        c.device_poll_error = Some(error);
+        c.device_poll_denials = 2;
     }
 
     pub fn calls(&self, step: AuthStep) -> usize {
@@ -323,6 +334,12 @@ impl AuthRemote for FakeAuth {
                 return Ok(DeviceLoginPoll::Pending);
             }
             let (scenario, _) = controls.devices.remove(&attempt_id.0).unwrap();
+            if controls.device_poll_denials > 0 {
+                controls.device_poll_denials -= 1;
+                if let Some(error) = controls.device_poll_error.clone() {
+                    return Err(error);
+                }
+            }
             match scenario.error {
                 Some(error) => Err(error),
                 None => Ok(DeviceLoginPoll::Authenticated(

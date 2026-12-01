@@ -86,6 +86,10 @@ pub(super) fn development_state<R: Runtime>(
         // Gives the development window a chance to exercise cancel with synthetic authorization.
         Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
     }));
+    if scenario == "lgn-qr-denied" {
+        // R12 repro: the QR attempt settles with access_denied after one pending poll.
+        auth.fail_next_device_poll(DomainError::AuthDenied);
+    }
     let drive_scenario = match scenario.as_str() {
         "drive-append-fail-once" => DriveScenario::AppendFailOnce,
         "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,

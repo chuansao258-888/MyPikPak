@@ -219,6 +219,34 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
     expect(screen.queryByRole("button", { name: "使用 Google 登录" })).not.toBeInTheDocument();
   });
 
+  it("UI-L1 qr settle during verifying keeps the qr for the overlay", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(screen.getByText("等待手机确认")).toBeInTheDocument();
+    // R12a: live timing can settle while the phase already left waiting_scan;
+    // the QR page must still keep its QR for the denied overlay.
+    act(() => {
+      harness.emit("att-1", (callbacks) => callbacks.onReturnedToApp("att-1"));
+    });
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: false,
+          attemptId: "att-1",
+          error: { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" },
+        }),
+      );
+    });
+    expect(screen.getByRole("img", { name: "扫码登录" })).toBeInTheDocument();
+    expect(screen.getByText("授权未获得批准，请重新发起授权。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新二维码" })).toBeInTheDocument();
+  });
+
   it("UI-L2 code resend countdown", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
