@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { zhCN } from "../../../locales/zh-CN";
 import { computePrefetchIndices } from "../state/filmstripCache";
 import { IMAGE_LRU_MAX_BYTES, ImageLruCache, imageCacheKey } from "../state/imageCache";
@@ -32,6 +32,12 @@ export interface UseViewerSessionOptions {
 
 const PREFETCH_MAX_IN_FLIGHT = 2;
 const CROSS_FADE_MS = 120;
+
+interface PrefetchInFlight {
+  promise: Promise<PlaybackImageResult>;
+  // PERF-R6: set when fetchImageForKey adopts this download; cleanup must not cancel it.
+  adopted: boolean;
+}
 
 export function useViewerSession({
   port,
@@ -74,7 +80,7 @@ export function useViewerSession({
   const fittedImageUrlRef = useRef<string | null>(null);
   const openedRef = useRef(opened);
   openedRef.current = opened;
-  const prefetchInFlightRef = useRef<Set<string>>(new Set());
+  const prefetchInFlightRef = useRef<Map<string, PrefetchInFlight>>(new Map());
   const imageCacheRef = useRef<ImageLruCache | null>(null);
   if (!imageCacheRef.current) {
     imageCacheRef.current = new ImageLruCache(IMAGE_LRU_MAX_BYTES, (blobUrl) => {
@@ -156,6 +162,11 @@ export function useViewerSession({
       revokeThumbPreview();
       if (!markRecovery) setRecovered(false);
 
+      // PERF-R6: an I1-c prefetch for this very entry is already downloading it, so adopt that
+      // download instead of discarding its progress and re-issuing readImage.
+      const adoptedPrefetch = cacheKey ? prefetchInFlightRef.current.get(cacheKey) : undefined;
+      if (adoptedPrefetch) adoptedPrefetch.adopted = true;
+
       if (targetEntryId && portRef.current.readThumbnail) {
         void portRef.current
           .readThumbnail({ key, entryId: targetEntryId, expectedSessionId: reqSessionId, large: true })
@@ -178,9 +189,12 @@ export function useViewerSession({
       }
 
       try {
-        const result = await portRef.current.readImage({ key, expectedSessionId: reqSessionId });
+        const result = adoptedPrefetch
+          ? await adoptedPrefetch.promise
+          : await portRef.current.readImage({ key, expectedSessionId: reqSessionId });
         const isCurrent = mountedRef.current && activeSessionIdRef.current === reqSessionId &&
-          isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq;
+          isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq &&
+          (!targetEntryId || activeEntryIdRef.current === targetEntryId);
         if (!isCurrent) {
           if (!imageCacheRef.current?.hasBlobUrl(result.blobUrl)) {
             portRef.current.release?.(result.blobUrl);
@@ -356,13 +370,23 @@ export function useViewerSession({
 
   // I1-c: ±2 adjacent full-image prefetch started immediately when the current image request
   // is issued (max 2 in flight, cancelled on navigation, 256 MiB LRU keyed by entryId + modifiedAt).
+  // PERF-R6: in-flight prefetches are tracked per cache key so the entry being navigated to can be
+  // adopted by fetchImageForKey, and the effect only re-runs on meaningful changes (array identity
+  // churn from projection/event refreshes must not cancel-and-restart downloads).
+  const prefetchWindowSignature = useMemo(() => {
+    const items = opened?.film.items;
+    if (!items) return "";
+    return items.map((item) => `${item.entryId}\0${item.modifiedAt ?? ""}\0${item.category}`).join("\x01");
+  }, [opened?.film.items]);
+
   useEffect(() => {
-    if (!currentKey || !opened || opened.state === "failed" || !portRef.current.prefetchImage) {
+    const snapshot = openedRef.current;
+    if (!currentKey || !snapshot || snapshot.state === "failed" || !portRef.current.prefetchImage) {
       return;
     }
-    const items = opened.film.items;
-    const idx = opened.film.currentIndex;
-    const currentItemId = opened.entryId || items[idx]?.entryId;
+    const items = snapshot.film.items;
+    const idx = snapshot.film.currentIndex;
+    const currentItemId = snapshot.entryId || items[idx]?.entryId;
     const currentItemKey = currentItemId
       ? imageCacheKey(currentItemId, items[idx]?.modifiedAt)
       : undefined;
@@ -382,6 +406,12 @@ export function useViewerSession({
     const queue = [...candidates];
     const startedKeys: string[] = [];
 
+    const forgetRecord = (recordKey: string, record: PrefetchInFlight) => {
+      if (prefetchInFlightRef.current.get(recordKey) === record) {
+        prefetchInFlightRef.current.delete(recordKey);
+      }
+    };
+
     const pumpQueue = () => {
       if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch) return;
       const prefetchFn = portRef.current.prefetchImage;
@@ -395,15 +425,19 @@ export function useViewerSession({
         ) {
           continue;
         }
-        prefetchInFlightRef.current.add(candidateKey);
-        startedKeys.push(candidateKey);
-        void prefetchFn({
+        const promise = prefetchFn({
           key: keySnapshot,
           entryId: candidate.entryId,
           expectedSessionId: reqSessionId,
-        })
-          .then((res) => {
-            prefetchInFlightRef.current.delete(candidateKey);
+        });
+        const record: PrefetchInFlight = { promise, adopted: false };
+        prefetchInFlightRef.current.set(candidateKey, record);
+        startedKeys.push(candidateKey);
+        promise.then(
+          (res) => {
+            forgetRecord(candidateKey, record);
+            // An adopted download is written into the cache by fetchImageForKey, which fences it.
+            if (record.adopted) return;
             if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch) {
               if (!imageCacheRef.current?.hasBlobUrl(res.blobUrl)) {
                 portRef.current.release?.(res.blobUrl);
@@ -417,11 +451,13 @@ export function useViewerSession({
               currentItemKey,
             );
             pumpQueue();
-          })
-          .catch(() => {
-            prefetchInFlightRef.current.delete(candidateKey);
+          },
+          () => {
+            forgetRecord(candidateKey, record);
+            if (record.adopted) return;
             pumpQueue();
-          });
+          },
+        );
       }
     };
 
@@ -431,7 +467,11 @@ export function useViewerSession({
       cancelled = true;
       prefetchEpochRef.current += 1;
       for (const k of startedKeys) {
-        prefetchInFlightRef.current.delete(k);
+        const record = prefetchInFlightRef.current.get(k);
+        if (!record) continue;
+        // Adopted downloads belong to the current fetch; they settle and release on their own.
+        if (record.adopted) continue;
+        forgetRecord(k, record);
       }
     };
   }, [
@@ -440,7 +480,7 @@ export function useViewerSession({
     currentKey?.generation,
     opened?.state,
     opened?.film.currentIndex,
-    opened?.film.items,
+    prefetchWindowSignature,
   ]);
 
   // M8-R38: when keepLongEdge is enabled, call fitWindow once per loaded image.
