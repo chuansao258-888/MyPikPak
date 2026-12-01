@@ -587,15 +587,15 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     };
 
     render(<ViewerPage port={port} entryId="e-3" sessionId="s-1" />);
-    // Prefetch starts before readImage resolves, capped at 2 in flight (+1: e-4, -1: e-2).
-    await waitFor(() => {
-      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-2", "e-4"]);
-    });
-
-    // Resolve one in-flight prefetch -> next neighbour in ±2 (e-5) starts immediately.
-    deferredPrefetch["e-4"]?.[0]?.({ blobUrl: "blob:pref-e4", width: 800, height: 600, byteSize: 1024 });
+    // Prefetch starts before readImage resolves, capped at 3 in flight (+1: e-4, -1: e-2, +2: e-5).
     await waitFor(() => {
       expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-2", "e-4", "e-5"]);
+    });
+
+    // Resolve one in-flight prefetch -> next neighbour in ±3 (e-1) starts immediately.
+    deferredPrefetch["e-4"]?.[0]?.({ blobUrl: "blob:pref-e4", width: 800, height: 600, byteSize: 1024 });
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-1", "e-2", "e-4", "e-5"]);
     });
 
     // Finish current e-3 image.
@@ -621,7 +621,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
   it("MU-24 step adopts in-flight prefetch of the target", async () => {
     const h = createPrefetchPort(2);
     render(<ViewerPage port={h.port} entryId="e-3" sessionId="s-1" />);
-    await waitFor(() => expect(Object.keys(h.deferredPrefetch).sort()).toEqual(["e-2", "e-4"]));
+    await waitFor(() => expect(Object.keys(h.deferredPrefetch).sort()).toEqual(["e-2", "e-4", "e-5"]));
 
     h.resolveFullImage({ blobUrl: "blob:full-e3", width: 1000, height: 800, byteSize: 1024 });
     await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
@@ -644,7 +644,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
   it("MU-26 prefetch effect stable across film identity refresh", async () => {
     const h = createPrefetchPort(2);
     render(<ViewerPage port={h.port} entryId="e-3" sessionId="s-1" />);
-    await waitFor(() => expect(Object.keys(h.deferredPrefetch).sort()).toEqual(["e-2", "e-4"]));
+    await waitFor(() => expect(Object.keys(h.deferredPrefetch).sort()).toEqual(["e-2", "e-4", "e-5"]));
 
     // Projection refresh: brand-new items array identity, same keys and same currentIndex.
     h.emitEvent({
@@ -669,6 +669,71 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
     expect(h.readImage).toHaveBeenCalledTimes(1);
     expect(h.prefetchCallsFor("e-4")).toBe(1);
+  });
+
+  it("PERF-R7 prefetch window 3 concurrency 3", async () => {
+    const nineItems = Array.from({ length: 9 }, (_, i) => ({
+      entryId: `e-${i + 1}`,
+      name: `图${i + 1}.jpg`,
+      category: "image" as const,
+      modifiedAt: "2026-11-01T00:00:00Z",
+      sizeBytes: 1024,
+    }));
+    const deferredPrefetch: Record<string, ((v: DeferredImageResult) => void)[]> = {};
+    const prefetchImage = vi.fn<NonNullable<PlaybackPort["prefetchImage"]>>(
+      ({ entryId }) =>
+        new Promise((resolve) => {
+          (deferredPrefetch[entryId] ??= []).push(resolve);
+        }),
+    );
+    const port: PlaybackPort = {
+      open: vi.fn(async () => ({
+        playbackId: "pb-1",
+        windowId: "viewer",
+        generation: 1,
+        entryId: "e-5",
+        name: "图5.jpg",
+        state: "ready" as const,
+        film: { items: nineItems, currentIndex: 4 },
+      })),
+      control: vi.fn(async () => ({
+        playbackId: "pb-1",
+        windowId: "viewer",
+        generation: 1,
+        entryId: "e-5",
+        name: "图5.jpg",
+        state: "ready" as const,
+        film: { items: nineItems, currentIndex: 4 },
+      })),
+      close: vi.fn(async () => ({ closed: true as const })),
+      requestHostAction: vi.fn(async () => ({ accepted: true, route: "workspace" as const })),
+      subscribeEvents: vi.fn(() => () => {}),
+      readImage: vi.fn(async () => ({ blobUrl: "blob:full-e5", width: 1000, height: 800, byteSize: 1024 })),
+      prefetchImage,
+      readThumbnail: vi.fn(async ({ entryId }) => ({ blobUrl: `blob:thumb-${entryId}`, byteSize: 512 })),
+      release: vi.fn(),
+    };
+
+    render(<ViewerPage port={port} entryId="e-5" sessionId="s-1" />);
+    // Concurrency 3: +1 (e-6), -1 (e-4), +2 (e-7) start immediately.
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-4", "e-6", "e-7"]);
+    });
+
+    // Resolve one -> -2 (e-3) starts.
+    deferredPrefetch["e-6"]?.[0]?.({ blobUrl: "blob:pref-e6", width: 800, height: 600, byteSize: 1024 });
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-3", "e-4", "e-6", "e-7"]);
+    });
+
+    // Resolve remaining -> +3 (e-8) and -3 (e-2) start; ±4 (e-1, e-9) never start.
+    deferredPrefetch["e-4"]?.[0]?.({ blobUrl: "blob:pref-e4", width: 800, height: 600, byteSize: 1024 });
+    deferredPrefetch["e-7"]?.[0]?.({ blobUrl: "blob:pref-e7", width: 800, height: 600, byteSize: 1024 });
+    await waitFor(() => {
+      expect(Object.keys(deferredPrefetch).sort()).toEqual(["e-2", "e-3", "e-4", "e-6", "e-7", "e-8"]);
+    });
+    expect(deferredPrefetch["e-1"]).toBeUndefined();
+    expect(deferredPrefetch["e-9"]).toBeUndefined();
   });
 
   it("computes fit scale for 1524x2048 without 16% under-scaling and omits filmstrip edge group buttons (U4)", async () => {

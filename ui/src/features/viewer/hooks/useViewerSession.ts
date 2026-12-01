@@ -30,7 +30,8 @@ export interface UseViewerSessionOptions {
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
 
-const PREFETCH_MAX_IN_FLIGHT = 2;
+export const IMAGE_PREFETCH_RADIUS = 3;
+export const PREFETCH_MAX_IN_FLIGHT = 3;
 const CROSS_FADE_MS = 120;
 
 interface PrefetchInFlight {
@@ -368,8 +369,8 @@ export function useViewerSession({
     return () => { unsubscribe(); };
   }, [currentKey?.playbackId, currentKey?.windowId, currentKey?.generation, fetchImageForKey, onSessionChanged, resyncViaBootstrap]);
 
-  // I1-c: ±2 adjacent full-image prefetch started immediately when the current image request
-  // is issued (max 2 in flight, cancelled on navigation, 256 MiB LRU keyed by entryId + modifiedAt).
+  // I1-c / PERF-R7: ±3 adjacent full-image prefetch started immediately when the current image
+  // request is issued (max 3 in flight, cancelled on navigation, 256 MiB LRU keyed by entryId + modifiedAt).
   // PERF-R6: in-flight prefetches are tracked per cache key so the entry being navigated to can be
   // adopted by fetchImageForKey, and the effect only re-runs on meaningful changes (array identity
   // churn from projection/event refreshes must not cancel-and-restart downloads).
@@ -390,7 +391,7 @@ export function useViewerSession({
     const currentItemKey = currentItemId
       ? imageCacheKey(currentItemId, items[idx]?.modifiedAt)
       : undefined;
-    const candidates = computePrefetchIndices(idx, items.length, 2)
+    const candidates = computePrefetchIndices(idx, items.length, IMAGE_PREFETCH_RADIUS)
       .map((i) => items[i])
       .filter((item): item is NonNullable<typeof item> => {
         if (!item || item.category !== "image" || item.entryId === currentItemId) return false;

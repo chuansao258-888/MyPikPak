@@ -8,6 +8,7 @@ use mypikpak_domain::{
 
 use super::{
     PlaybackService, STREAM_RESOLVE_OPERATION,
+    image_cache::{ImageCacheKey, ImageCacheKind},
     ports::{BootstrappedPlayback, IMAGE_MAX_BYTES, MediaBytes, THUMB_MAX_BYTES},
     session::{DomainErrorKind, SessionRecord},
 };
@@ -70,7 +71,22 @@ impl PlaybackService {
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
         let entry = record.current_entry();
-        let media = if uses_large_thumbnail_for_view(&entry.entry_name) {
+        let use_large_thumb = uses_large_thumbnail_for_view(&entry.entry_name);
+        let cache_key = ImageCacheKey {
+            account: account.clone(),
+            login_epoch: epoch,
+            entry_id: entry_id.clone(),
+            modified_at: entry.modified_at.clone(),
+            kind: if use_large_thumb {
+                ImageCacheKind::LargeThumbnail
+            } else {
+                ImageCacheKind::Original
+            },
+        };
+        if let Some(cached) = self.cached_image(&cache_key) {
+            return Ok(cached);
+        }
+        let media = if use_large_thumb {
             content.large_thumbnail(&account, &entry_id).await?
         } else {
             let cached_grant = record.cached_grant();
@@ -89,6 +105,7 @@ impl PlaybackService {
         };
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        self.store_cached_image(cache_key, media.clone());
         Ok(media)
     }
 
@@ -109,12 +126,29 @@ impl PlaybackService {
             .media_content
             .as_ref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let use_large_thumb = record
+        let item = record
             .current_film()
             .items
-            .iter()
-            .find(|item| item.entry_id == *entry_id)
+            .into_iter()
+            .find(|item| item.entry_id == *entry_id);
+        let use_large_thumb = item
+            .as_ref()
             .is_some_and(|item| uses_large_thumbnail_for_view(&item.entry_name));
+        let modified_at = item.and_then(|item| item.modified_at);
+        let cache_key = ImageCacheKey {
+            account: account.clone(),
+            login_epoch: epoch,
+            entry_id: entry_id.clone(),
+            modified_at,
+            kind: if use_large_thumb {
+                ImageCacheKind::LargeThumbnail
+            } else {
+                ImageCacheKind::Original
+            },
+        };
+        if let Some(cached) = self.cached_image(&cache_key) {
+            return Ok(cached);
+        }
         let media = if use_large_thumb {
             content.large_thumbnail(&account, entry_id).await?
         } else {
@@ -129,7 +163,16 @@ impl PlaybackService {
         };
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        self.store_cached_image(cache_key, media.clone());
         Ok(media)
+    }
+
+    fn cached_image(&self, key: &ImageCacheKey) -> Option<MediaBytes> {
+        self.image_cache.lock().unwrap().get(key)
+    }
+
+    fn store_cached_image(&self, key: ImageCacheKey, media: MediaBytes) {
+        self.image_cache.lock().unwrap().insert(key, media);
     }
 
     /// Reads a thumbnail for an entry inside the current session's film queue,

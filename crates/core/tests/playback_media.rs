@@ -791,3 +791,242 @@ async fn missing_large_thumbnail_reports_preview_unsupported() {
         service.close_window(&window).await;
     }
 }
+
+struct CountingMediaContent {
+    image_calls: AtomicUsize,
+    large_thumb_calls: AtomicUsize,
+    body_size: usize,
+}
+
+impl CountingMediaContent {
+    fn new(body_size: usize) -> Self {
+        Self {
+            image_calls: AtomicUsize::new(0),
+            large_thumb_calls: AtomicUsize::new(0),
+            body_size,
+        }
+    }
+
+    fn png_bytes(tag: u8, len: usize) -> Vec<u8> {
+        let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        bytes.resize(len.max(16), tag);
+        bytes
+    }
+}
+
+impl MediaContent for CountingMediaContent {
+    fn image<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.image_calls.fetch_add(1, Ordering::SeqCst);
+        let tag = entry.0.bytes().last().unwrap_or(1);
+        let len = self.body_size;
+        Box::pin(async move {
+            Ok(MediaBytes {
+                bytes: Self::png_bytes(tag, len),
+                mime: "image/png".to_owned(),
+            })
+        })
+    }
+
+    fn thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move {
+            Ok(MediaBytes {
+                bytes: Self::png_bytes(9, 16),
+                mime: "image/png".to_owned(),
+            })
+        })
+    }
+
+    fn large_thumbnail<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.large_thumb_calls.fetch_add(1, Ordering::SeqCst);
+        let tag = entry.0.bytes().last().unwrap_or(2);
+        let len = self.body_size;
+        Box::pin(async move {
+            Ok(MediaBytes {
+                bytes: Self::png_bytes(tag, len),
+                mime: "image/png".to_owned(),
+            })
+        })
+    }
+}
+
+fn make_image_entry(
+    id: &str,
+    name: &str,
+    modified_at: Option<&str>,
+) -> mypikpak_domain::playback::MediaEntryRef {
+    mypikpak_domain::playback::MediaEntryRef {
+        entry_id: EntryId(id.to_owned()),
+        entry_name: name.to_owned(),
+        category: mypikpak_domain::playback::MediaCategory::Image,
+        parent_id: Some(EntryId("root".into())),
+        size_bytes: Some(1024),
+        modified_at: modified_at.map(str::to_owned),
+    }
+}
+
+// PERF-R7 read_image hits byte cache on second read
+#[tokio::test]
+async fn perf_r7_read_image_hits_byte_cache_on_second_read() {
+    assert_eq!(
+        mypikpak_core::playback::IMAGE_BYTE_CACHE_MAX_BYTES,
+        128 * 1024 * 1024
+    );
+    let h = Harness::new().await;
+    *h.ports.entries.lock().unwrap() = vec![
+        make_image_entry("img-1", "a.png", Some("2026-12-01T00:00:00Z")),
+        make_image_entry("raw-1", "b.heic", Some("2026-12-01T00:00:00Z")),
+    ];
+    let content = Arc::new(CountingMediaContent::new(32));
+    let service = build_service(&h, content.clone());
+
+    let opened = service
+        .open(&h.session_id, "viewer-cache-1", EntryId("img-1".into()))
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-cache-1").await;
+    let first = service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    let second = service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    let via_entry = service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("img-1".into()))
+        .await
+        .unwrap();
+    assert_eq!(first, second);
+    assert_eq!(first, via_entry);
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
+
+    // HEIC large-thumbnail path is also cached separately by kind.
+    let heic_first = service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("raw-1".into()))
+        .await
+        .unwrap();
+    let heic_second = service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("raw-1".into()))
+        .await
+        .unwrap();
+    assert_eq!(heic_first, heic_second);
+    assert_eq!(content.large_thumb_calls.load(Ordering::SeqCst), 1);
+}
+
+// PERF-R7 byte cache evicts over capacity
+#[tokio::test]
+async fn perf_r7_byte_cache_evicts_over_capacity() {
+    let h = Harness::new().await;
+    *h.ports.entries.lock().unwrap() = vec![
+        make_image_entry("img-1", "1.png", Some("2026-12-01T00:00:00Z")),
+        make_image_entry("img-2", "2.png", Some("2026-12-01T00:00:00Z")),
+        make_image_entry("img-3", "3.png", Some("2026-12-01T00:00:00Z")),
+    ];
+    let content = Arc::new(CountingMediaContent::new(40));
+    // Max 2 entries and 80 bytes: 3rd 40-byte image evicts the LRU entry.
+    let service = Arc::new(
+        Arc::try_unwrap(build_service(&h, content.clone()))
+            .unwrap_or_else(|_| unreachable!())
+            .with_image_cache_limits(2, 80),
+    );
+
+    let opened = service
+        .open(&h.session_id, "viewer-evict", EntryId("img-1".into()))
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-evict").await;
+    // Populate img-1, then img-2.
+    service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("img-2".into()))
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 2);
+
+    // Touch img-1 so img-2 becomes LRU.
+    service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 2);
+
+    // Insert img-3 -> evicts img-2 (LRU), keeps img-1 (MRU) and img-3.
+    service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("img-3".into()))
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 3);
+
+    // img-1 is still cached.
+    service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 3);
+
+    // img-2 was evicted and must re-fetch.
+    service
+        .read_image_entry(&opened.key, &h.session_id, &EntryId("img-2".into()))
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 4);
+}
+
+// PERF-R7 modifiedAt change invalidates byte cache
+#[tokio::test]
+async fn perf_r7_modified_at_change_invalidates_byte_cache() {
+    let h = Harness::new().await;
+    *h.ports.entries.lock().unwrap() = vec![make_image_entry(
+        "img-1",
+        "1.png",
+        Some("2026-12-01T00:00:00Z"),
+    )];
+    let content = Arc::new(CountingMediaContent::new(32));
+    let service = build_service(&h, content.clone());
+
+    let opened = service
+        .open(&h.session_id, "viewer-mod-1", EntryId("img-1".into()))
+        .await
+        .unwrap();
+    service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    service
+        .read_image(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
+    service.close_window("viewer-mod-1").await;
+
+    // modifiedAt changed -> cache miss.
+    *h.ports.entries.lock().unwrap() = vec![make_image_entry(
+        "img-1",
+        "1.png",
+        Some("2026-12-02T00:00:00Z"),
+    )];
+    let opened2 = service
+        .open(&h.session_id, "viewer-mod-2", EntryId("img-1".into()))
+        .await
+        .unwrap();
+    service
+        .read_image(&opened2.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 2);
+}

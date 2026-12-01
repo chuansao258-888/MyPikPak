@@ -4,6 +4,7 @@ mod film;
 mod gate;
 mod history;
 mod host_actions;
+mod image_cache;
 mod media;
 mod open;
 pub mod ports;
@@ -20,6 +21,7 @@ pub use events::TICK_THROTTLE_MS;
 pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
 pub use history::HistoryService;
 pub use history::{CLEAR_TOKEN_LIMIT, NEAR_END_MS, POSITION_CHANGE_MIN_MS, PROGRESS_FLUSH_MS};
+pub use image_cache::{IMAGE_BYTE_CACHE_MAX_BYTES, IMAGE_BYTE_CACHE_MAX_ENTRIES};
 pub use open::PLAYBACK_OPEN_TIMEOUT;
 pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings,

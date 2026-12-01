@@ -55,6 +55,7 @@ pub struct PlaybackService {
     pub(super) local_film_source: Option<Arc<dyn super::ports::LocalFilmSource>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
+    pub(super) image_cache: Mutex<super::image_cache::ImageByteCache>,
     pub(super) next_playback_id: AtomicU64,
     pub(super) next_subtitle_grant_id: AtomicU64,
     pub(super) stale_events: AtomicU64,
@@ -93,6 +94,7 @@ impl PlaybackService {
             local_film_source: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
+            image_cache: Mutex::new(super::image_cache::ImageByteCache::default()),
             next_playback_id: AtomicU64::new(1),
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
@@ -155,6 +157,14 @@ impl PlaybackService {
         local_film_source: Arc<dyn super::ports::LocalFilmSource>,
     ) -> Self {
         self.local_film_source = Some(local_film_source);
+        self
+    }
+
+    pub fn with_image_cache_limits(mut self, max_entries: usize, max_bytes: usize) -> Self {
+        self.image_cache = Mutex::new(super::image_cache::ImageByteCache::new(
+            max_entries,
+            max_bytes,
+        ));
         self
     }
 
