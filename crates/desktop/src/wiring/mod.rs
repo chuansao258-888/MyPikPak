@@ -24,6 +24,7 @@ mod streams;
 mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_handles;
+mod web_config;
 
 pub use crate::platform::diag::{playback_timeline_mark, playback_timeline_open_start};
 

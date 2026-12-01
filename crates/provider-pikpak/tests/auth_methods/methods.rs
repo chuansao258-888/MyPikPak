@@ -2,137 +2,81 @@ use super::*;
 
 // ---------------------------------------------------------------- LGN-02
 
-struct HandoffBrowser {
-    callback: String,
-    seen: StdMutex<Vec<(String, String)>>,
-}
-
-impl LoginBrowser for HandoffBrowser {
-    fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
-        self.seen
-            .lock()
-            .unwrap()
-            .push((request.authorization_url, request.attempt_id));
-        let callback = self.callback.clone();
-        Box::pin(async move { LoginBrowserEvent::Callback(callback) })
-    }
-    fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
 #[tokio::test]
-async fn r11f_apple_facebook_load_web_login_page() {
-    for provider in [OAuthProvider::Apple, OAuthProvider::Facebook] {
-        let browser = Arc::new(HandoffBrowser {
-            callback: format!(
-                "https://local.example.invalid/auth?access_token={JWT}&refresh_token=r1"
-            ),
-            seen: StdMutex::new(vec![]),
-        });
-        let h = harness_with(provider_uri_respond, browser.clone(), None);
-        let attempt = AttemptId(format!("web-{}", provider.provider_id()));
+async fn lgn02_provider_uri_uses_provider_id() {
+    let h = harness_with(provider_uri_respond, Arc::new(EchoBrowser), None);
+    for (provider, provider_id) in [
+        (OAuthProvider::Google, "google.com"),
+        (OAuthProvider::Facebook, "facebook.v2.com"),
+        (OAuthProvider::Apple, "apple.com"),
+    ] {
+        let attempt = AttemptId(format!("lgn02-{}", provider_id));
         let ticket = h
             .auth
             .begin_provider_login(&attempt, provider)
             .await
             .unwrap();
-        assert!(h.http.calls_where("/v1/auth/provider/uri").is_empty());
+        let uri_call = h.http.calls_where("/v1/auth/provider/uri").pop().unwrap();
+        let client = if provider == OAuthProvider::Apple {
+            "web-cid"
+        } else {
+            "cid"
+        };
+        assert!(uri_call.1.contains(&format!("client_id={client}&")));
+        assert!(
+            uri_call.1.contains(&format!("provider_id={}", provider_id)),
+            "uri request must carry {provider_id}: {}",
+            uri_call.1
+        );
         ticket.browser_return.await;
-        assert_eq!(
-            browser.seen.lock().unwrap()[0].0,
-            "https://web.example.invalid"
-        );
-        assert_eq!(
-            h.auth.verify_login(&attempt).await.unwrap().account_scope,
-            "user-1"
-        );
+        let record = h.auth.verify_login(&attempt).await.unwrap();
+        assert_eq!(record.account_scope, "user-1");
+        let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
+        assert_eq!(exchange["provider_id"], provider_id);
+        assert_eq!(exchange["provider_code"], "synthetic-auth-code");
     }
 }
 
 #[tokio::test]
-async fn r11f_native_loopback_handoff_completes_attempt() {
-    let browser = Arc::new(HandoffBrowser {
-        callback: format!(
-            "https://local.example.invalid/auth?state=foreign&access_token={JWT}&refresh_token=r1&expires_in=120"
-        ),
-        seen: StdMutex::new(vec![]),
-    });
-    let h = harness_with(provider_uri_respond, browser, None);
-    let attempt = AttemptId("handoff-tokens".into());
-    let ticket = h
-        .auth
-        .begin_provider_login(&attempt, OAuthProvider::Apple)
-        .await
-        .unwrap();
-    ticket.browser_return.await;
-    let record = h.auth.verify_login(&attempt).await.unwrap();
-    assert_eq!(record.account_scope, "user-1");
-    assert_eq!(record.refresh_token, "r1");
-    assert!(h.http.calls_where("/v1/auth/provider/token").is_empty());
-}
-
-#[tokio::test]
-async fn r11f_web_handoff_ignores_foreign_state_but_keeps_redirect_fence() {
-    for (url, succeeds) in [
-        (
-            format!(
-                "https://local.example.invalid/auth/next?state=foreign&access_token={JWT}&refresh_token=r1"
-            ),
-            true,
-        ),
-        (
-            format!(
-                "https://evil.example.invalid/auth?state=foreign&access_token={JWT}&refresh_token=r1"
-            ),
-            false,
-        ),
-        (
-            format!(
-                "https://local.example.invalid/authentication?state=foreign&access_token={JWT}&refresh_token=r1"
-            ),
-            false,
-        ),
-    ] {
-        let browser = Arc::new(HandoffBrowser {
-            callback: url,
-            seen: StdMutex::new(vec![]),
-        });
-        let h = harness_with(provider_uri_respond, browser, None);
-        let attempt = AttemptId("handoff-fence".into());
+async fn lgn02_apple_facebook_use_web_origin_redirect() {
+    let browser = RecordingBrowser::new();
+    let h = harness_with(
+        provider_uri_respond,
+        browser.clone() as Arc<dyn LoginBrowser>,
+        None,
+    );
+    for provider in [OAuthProvider::Facebook, OAuthProvider::Apple] {
+        let attempt = AttemptId(format!("lgn02-web-{}", provider.provider_id()));
         let ticket = h
             .auth
-            .begin_provider_login(&attempt, OAuthProvider::Facebook)
+            .begin_provider_login(&attempt, provider)
             .await
             .unwrap();
+        let uri_call = h.http.calls_where("/v1/auth/provider/uri").pop().unwrap();
+        assert!(
+            uri_call
+                .1
+                .contains("redirect_uri=https%3A%2F%2Fweb.example.invalid"),
+            "uri request must carry the web origin: {}",
+            uri_call.1
+        );
         ticket.browser_return.await;
-        assert_eq!(h.auth.verify_login(&attempt).await.is_ok(), succeeds);
+        let (primary, alt, browser_provider, _) = browser.last();
+        assert_eq!(primary, "https://web.example.invalid");
+        assert_eq!(alt.as_deref(), Some("https://local.example.invalid/auth"));
+        assert_eq!(browser_provider, provider);
+        let record = h.auth.verify_login(&attempt).await.unwrap();
+        assert_eq!(record.account_scope, "user-1");
+        let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
+        assert_eq!(
+            exchange["provider_redirect_uri"],
+            "https://web.example.invalid"
+        );
     }
 }
 
 #[tokio::test]
-async fn r11f_unclassified_code_is_not_exchanged() {
-    let browser = Arc::new(HandoffBrowser {
-        callback: "https://local.example.invalid/auth?state=foreign&code=synthetic".into(),
-        seen: StdMutex::new(vec![]),
-    });
-    let h = harness_with(provider_uri_respond, browser, None);
-    let attempt = AttemptId("handoff-code".into());
-    let ticket = h
-        .auth
-        .begin_provider_login(&attempt, OAuthProvider::Apple)
-        .await
-        .unwrap();
-    ticket.browser_return.await;
-    assert_eq!(
-        h.auth.verify_login(&attempt).await.err(),
-        Some(DomainError::AuthDenied)
-    );
-    assert!(h.http.calls_where("/v1/auth/provider/token").is_empty());
-}
-
-#[tokio::test]
-async fn r11f_google_keeps_direct_chain() {
+async fn lgn02_google_keeps_native_redirect() {
     let browser = RecordingBrowser::new();
     let h = harness_with(
         provider_uri_respond,
@@ -146,7 +90,6 @@ async fn r11f_google_keeps_direct_chain() {
         .await
         .unwrap();
     let uri_call = h.http.calls_where("/v1/auth/provider/uri").pop().unwrap();
-    assert!(uri_call.1.contains("provider_id=google.com"));
     assert!(
         uri_call
             .1
@@ -456,4 +399,146 @@ async fn lgn04_wrong_code_reuses_verification_id() {
             .all(|url| !url.contains("/v1/auth/signup")),
         "ruling R2 still forbids signup on this path"
     );
+}
+
+#[tokio::test]
+async fn r11g_web_config_fetch_failure_yields_clear_error() {
+    let mut missing = identity().as_ref().clone();
+    missing.login_web_client_id = None;
+    let browser = RecordingBrowser::new();
+    let h = harness_with_identity(
+        provider_uri_respond,
+        browser.clone() as Arc<dyn LoginBrowser>,
+        None,
+        Arc::new(missing),
+    );
+    let error = h
+        .auth
+        .begin_provider_login(
+            &AttemptId("missing-web-config".into()),
+            OAuthProvider::Apple,
+        )
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error, DomainError::AppleWebConfigUnavailable);
+    assert!(h.http.urls().is_empty());
+    assert!(browser.requests.lock().unwrap().is_empty());
+}
+
+struct R11gBrowser {
+    target: StdMutex<Option<String>>,
+}
+
+impl LoginBrowser for R11gBrowser {
+    fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
+        *self.target.lock().unwrap() = Some(request.authorization_url.clone());
+        let state = request
+            .authorization_url
+            .split("state=")
+            .nth(1)
+            .unwrap()
+            .to_owned();
+        let callback = format!(
+            "{}?state={state}&code=synthetic-auth-code",
+            request.redirect_uri
+        );
+        Box::pin(async move { LoginBrowserEvent::Callback(callback) })
+    }
+
+    fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn r11g_decode(value: &str) -> String {
+    let mut output = Vec::new();
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            output.push(u8::from_str_radix(&value[index + 1..index + 3], 16).unwrap());
+            index += 3;
+        } else {
+            output.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(output).unwrap()
+}
+
+async fn r11g_check_chain(provider: OAuthProvider, client: &str, redirect: &str) {
+    let browser = Arc::new(R11gBrowser {
+        target: StdMutex::new(None),
+    });
+    let h = harness_with(provider_uri_respond, browser.clone(), None);
+    let attempt = AttemptId("r11g-chain".into());
+    let ticket = h
+        .auth
+        .begin_provider_login(&attempt, provider)
+        .await
+        .unwrap();
+    let calls = h.http.calls_where("/v1/auth/provider/uri");
+    assert_eq!(calls.len(), 1);
+    let params: std::collections::HashMap<_, _> = calls[0]
+        .1
+        .split_once('?')
+        .unwrap()
+        .1
+        .split('&')
+        .map(|part| part.split_once('=').unwrap())
+        .map(|(key, value)| (key, r11g_decode(value)))
+        .collect();
+    assert_eq!(params["client_id"], client);
+    assert_eq!(params["provider_id"], provider.provider_id());
+    assert_eq!(params["redirect_uri"], redirect);
+    let state: Value = serde_json::from_str(&r11g_decode(&params["state"])).unwrap();
+    let object = state.as_object().unwrap();
+    assert_eq!(object.len(), 2);
+    assert_eq!(state["redirect_uri"], redirect);
+    assert_eq!(state["state"].as_str().unwrap().len(), 32);
+    ticket.browser_return.await;
+    assert!(
+        browser
+            .target
+            .lock()
+            .unwrap()
+            .as_deref()
+            .unwrap()
+            .starts_with("https://provider.example.invalid/o?")
+    );
+    h.auth.verify_login(&attempt).await.unwrap();
+    let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
+    assert_eq!(exchange["client_id"], client);
+    assert_eq!(exchange["provider_redirect_uri"], redirect);
+}
+
+#[tokio::test]
+async fn r11g_apple_uses_fetched_web_client_id_direct_chain() {
+    r11g_check_chain(
+        OAuthProvider::Apple,
+        "web-cid",
+        "https://web.example.invalid",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn r11g_facebook_keeps_native_client_id_web_redirect() {
+    r11g_check_chain(
+        OAuthProvider::Facebook,
+        "cid",
+        "https://web.example.invalid",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn r11g_google_keeps_native_chain() {
+    r11g_check_chain(
+        OAuthProvider::Google,
+        "cid",
+        "https://local.example.invalid/auth",
+    )
+    .await;
 }

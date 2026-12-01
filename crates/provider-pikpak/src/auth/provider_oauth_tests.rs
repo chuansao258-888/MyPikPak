@@ -10,6 +10,7 @@ fn id() -> Identity {
         drive_host: "drive.example.invalid".into(),
         redirect_uri: "https://local.example.invalid/auth".into(),
         login_web_origin: Some("https://web.example.invalid".into()),
+        login_web_client_id: None,
         captcha_salts: vec!["s".into()],
     }
 }
@@ -88,6 +89,7 @@ fn r11_redirect_selection_and_absent_origin() {
     );
     let no_origin = Identity {
         login_web_origin: None,
+        login_web_client_id: None,
         ..subject
     };
     assert!(redirect_for(&no_origin, OAuthProvider::Apple).is_err());

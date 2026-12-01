@@ -13,6 +13,7 @@ pub enum RetryPolicy {
 pub enum DomainError {
     UnsupportedCapability,
     IdentityUnavailable,
+    AppleWebConfigUnavailable,
     PermissionDenied,
     InvalidInput,
     SessionChanged,

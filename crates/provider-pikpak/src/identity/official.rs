@@ -105,6 +105,7 @@ fn parse_captcha(source: &str) -> Result<Identity, DomainError> {
         drive_host: "pending".into(),
         redirect_uri: "pending".into(),
         login_web_origin: None,
+        login_web_client_id: None,
         captcha_salts: salts,
     })
 }

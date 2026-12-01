@@ -34,6 +34,7 @@ fn identity() -> Arc<Identity> {
         drive_host: "api-drive.example.invalid".into(),
         redirect_uri: "https://local.example.invalid/auth".into(),
         login_web_origin: Some("https://web.example.invalid".into()),
+        login_web_client_id: Some("web-cid".into()),
         captcha_salts: vec!["salt".into()],
     })
 }
@@ -150,6 +151,31 @@ struct NeverOpensBrowser;
 impl LoginBrowser for NeverOpensBrowser {
     fn open(&self, _request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
         Box::pin(async { LoginBrowserEvent::Cancelled })
+    }
+    fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Echo-capable browser for the AUTH-02 chain (LGN-02): replays the `state`
+/// parameter the provider embedded, exactly as the real page would.
+#[derive(Default)]
+struct EchoBrowser;
+
+impl LoginBrowser for EchoBrowser {
+    fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
+        let state = request
+            .authorization_url
+            .split("state=")
+            .nth(1)
+            .map(str::to_owned)
+            .unwrap_or_default();
+        Box::pin(async move {
+            LoginBrowserEvent::Callback(format!(
+                "{}?state={state}&code=synthetic-auth-code",
+                request.redirect_uri
+            ))
+        })
     }
     fn close<'a>(&'a self, _attempt_id: &'a str) -> PortResult<'a, ()> {
         Box::pin(async { Ok(()) })

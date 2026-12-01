@@ -200,6 +200,11 @@ impl From<DomainError> for IpcError {
             DomainError::IdentityUnavailable => {
                 ("identity_unavailable", "ipc.identity_unavailable", None)
             }
+            DomainError::AppleWebConfigUnavailable => (
+                "apple_web_config_unavailable",
+                "auth.apple_web_config_unavailable",
+                Manual,
+            ),
             DomainError::PermissionDenied => ("permission_denied", "ipc.permission_denied", None),
             DomainError::InvalidInput => ("invalid_input", "ipc.invalid_input", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
@@ -373,6 +378,7 @@ impl IpcError {
             }
             "unsupported_capability" => DomainError::UnsupportedCapability,
             "identity_unavailable" => DomainError::IdentityUnavailable,
+            "apple_web_config_unavailable" => DomainError::AppleWebConfigUnavailable,
             "permission_denied" => DomainError::PermissionDenied,
             "invalid_input" => DomainError::InvalidInput,
             "session_changed" => DomainError::SessionChanged,

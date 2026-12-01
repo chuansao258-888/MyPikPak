@@ -22,6 +22,8 @@ pub struct Identity {
     /// R11: official login-page web origin; `None` disables Apple/Facebook.
     #[serde(default)]
     pub login_web_origin: Option<String>,
+    #[serde(default)]
+    pub login_web_client_id: Option<String>,
     pub captcha_salts: Vec<String>,
 }
 
@@ -115,6 +117,7 @@ pub fn extract(archive: &Path) -> Result<(), DomainError> {
         drive_host: function_string(&endpoints, "driveHost")?,
         redirect_uri: env_default(&secrets, "oAuthRedirectUri")?,
         login_web_origin: None,
+        login_web_client_id: None,
         captcha_salts: quoted_array(&signer, "SALTS")?,
     };
     let path = p01_path();

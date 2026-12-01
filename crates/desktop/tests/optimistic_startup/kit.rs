@@ -264,6 +264,7 @@ pub fn test_identity() -> Arc<Identity> {
         drive_host: "api-drive.example.invalid".into(),
         redirect_uri: "https://local.example.invalid/auth".into(),
         login_web_origin: None,
+        login_web_client_id: None,
         captcha_salts: vec!["salt".into()],
     })
 }
