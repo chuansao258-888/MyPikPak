@@ -194,7 +194,56 @@ async fn lgn05_device_flow_polls_at_interval_until_tokens() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn lgn05_slow_down_backs_off() {
+async fn lgn05_scanned_emits_once_and_keeps_polling() {
+    let fixture = Fixture::default();
+    fixture.script_device(
+        2,
+        60,
+        vec![
+            Ok(DeviceLoginPoll::Scanned),
+            Ok(DeviceLoginPoll::Scanned),
+            Ok(DeviceLoginPoll::Authenticated(credential("synthetic-a"))),
+        ],
+    );
+    let service = fixture.build("lgn05-scanned");
+    let attempt = service.start_login().await.unwrap();
+    let id = attempt.attempt_id.clone();
+    let mut events = attempt.events;
+    let runner = service.clone();
+    let task = tokio::spawn(async move { runner.run_device_login(&id).await });
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::QrReady { .. }
+    ));
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::WaitingScan
+    ));
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::QrScanned
+    ));
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::WaitingScan
+    ));
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::WaitingScan
+    ));
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert!(matches!(
+        next_event(&mut events).await.step,
+        LoginStep::Settled(LoginAttemptOutcome::Authenticated(_))
+    ));
+    task.await.unwrap();
+    assert_eq!(fixture.device_poll_at(), vec![2, 4, 6]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lgn05_slow_down_doubles_base_interval() {
     let fixture = Fixture::default();
     fixture.script_device(
         2,
@@ -202,6 +251,7 @@ async fn lgn05_slow_down_backs_off() {
         vec![
             Ok(DeviceLoginPoll::Pending),
             Ok(DeviceLoginPoll::SlowDown),
+            Ok(DeviceLoginPoll::Pending),
             Ok(DeviceLoginPoll::Authenticated(credential("synthetic-a"))),
         ],
     );
@@ -215,8 +265,7 @@ async fn lgn05_slow_down_backs_off() {
 
     let ready = next_event(&mut events).await;
     assert!(matches!(ready.step, LoginStep::QrReady { .. }));
-    // interval 2 → pending (2 s) → slow_down widens by +5 s → 7 s to the next.
-    for gap in [2, 2, 7] {
+    for gap in [2, 2, 4, 2] {
         let scan = next_event(&mut events).await;
         assert!(matches!(scan.step, LoginStep::WaitingScan));
         tokio::time::advance(Duration::from_secs(gap)).await;
@@ -227,7 +276,7 @@ async fn lgn05_slow_down_backs_off() {
         LoginStep::Settled(LoginAttemptOutcome::Authenticated(_))
     ));
     task.await.unwrap();
-    assert_eq!(fixture.device_poll_at(), vec![2, 4, 11]);
+    assert_eq!(fixture.device_poll_at(), vec![2, 4, 8, 10]);
 }
 
 #[tokio::test(start_paused = true)]

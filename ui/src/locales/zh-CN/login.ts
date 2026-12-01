@@ -54,5 +54,8 @@ export const login = {
   qrScanDesc: "扫码并在手机上确认后，将自动返回本应用完成登录。",
   qrWaitingScan: "等待手机确认",
   qrExpired: "二维码已过期，请刷新后重新扫码。",
+  qrScannedTitle: "扫描成功",
+  qrScannedDesc: "请在手机端确认登录",
+  qrLoadFailed: "二维码获取失败，请刷新重试。",
   qrRefresh: "刷新二维码",
 } as const;

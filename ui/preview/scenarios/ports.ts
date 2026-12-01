@@ -40,6 +40,7 @@ export type PreviewScenarioId =
   | "lgn-qr-success"
   | "lgn-qr-expired"
   | "lgn-qr-denied"
+  | "lgn-qr-scanned"
   | "root-fail-once"
   | "append-fail-once"
   | "slow-travel-race"
@@ -276,6 +277,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
               error: { code: "auth_expired", messageKey: "auth.expired", retry: "manual" },
             });
           }, 3200));
+        } else if (options.scenario === "lgn-qr-scanned") {
+          // R12d-②: the phone scanned and the desktop waits for consent.
+          timers.push(window.setTimeout(() => callbacks.onQrScanned(attemptId), 900));
         } else if (denied) {
           // R12: the poll sees access_denied while the ticket itself is still valid.
           timers.push(window.setTimeout(() => {

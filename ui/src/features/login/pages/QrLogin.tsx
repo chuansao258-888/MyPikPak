@@ -28,7 +28,8 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
   const deadlinePassed =
     state.qr !== null && state.phase !== "verifying" && nowMs >= state.qr.expiresAtMs;
   const invalid = failed || deadlinePassed;
-  const showOverlay = state.qr !== null && invalid && !verifying;
+  const scanned = state.qrScanned && !invalid && !verifying;
+  const showOverlay = state.qr !== null && (invalid || scanned) && !verifying;
   const overlayMessage =
     deadlinePassed || (failed && state.error?.code === "auth_expired")
       ? zhCN.login.qrExpired
@@ -50,7 +51,7 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
         <div className="mp-login-notice">
           <InlineNotice
             tone={state.phase === "cancelled" ? "info" : "error"}
-            message={resolveMessage(state.error.messageKey)}
+            message={state.qr === null && state.error.code === "launch_failed" ? zhCN.login.qrLoadFailed : resolveMessage(state.error.messageKey)}
           />
         </div>
       ) : null}
@@ -66,26 +67,35 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
       ) : state.qr ? (
         <div className="mp-login-qr-wrap">
           <div
-            className={`mp-login-qr-box${showOverlay ? " mp-login-qr-box--dim" : ""}`}
+            className={`mp-login-qr-box${scanned ? " mp-login-qr-box--scanned" : showOverlay ? " mp-login-qr-box--dim" : ""}`}
             aria-label={zhCN.login.qrTitle}
             role="img"
           >
             <div className="mp-login-qr-svg" dangerouslySetInnerHTML={{ __html: state.qr.svg }} />
             {showOverlay ? (
-              <div className="mp-login-qr-expired" role="alert">
-                <p>{overlayMessage}</p>
-                <Button variant="secondary" size="sm" onClick={onRefresh}>
+              <div className={`mp-login-qr-expired${scanned ? " mp-login-qr-expired--scanned" : ""}`} role="alert">
+                {scanned ? (
+                  <>
+                    <svg className="mp-login-qr-scanned-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                      <circle cx="24" cy="24" r="22" stroke="currentColor" strokeWidth="3" />
+                      <path d="M14 24l7 7 13-14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <p>{zhCN.login.qrScannedTitle}</p>
+                    <p>{zhCN.login.qrScannedDesc}</p>
+                  </>
+                ) : <p>{overlayMessage}</p>}
+                {!scanned ? <Button variant="secondary" size="sm" onClick={onRefresh}>
                   <Icon name="refresh" size={16} />
                   <span>{zhCN.login.qrRefresh}</span>
-                </Button>
+                </Button> : null}
               </div>
             ) : null}
           </div>
           {!invalid && !verifying ? (
             <>
-              <p className="mp-login-qr-hint">{zhCN.login.qrWaitingScan}</p>
+              {!scanned ? <p className="mp-login-qr-hint">{zhCN.login.qrWaitingScan}</p> : null}
               <p className="mp-login-qr-desc">{zhCN.login.qrScanHint}</p>
-              <p className="mp-login-qr-desc">{zhCN.login.qrScanDesc}</p>
+              {!scanned ? <p className="mp-login-qr-desc">{zhCN.login.qrScanDesc}</p> : null}
             </>
           ) : null}
         </div>

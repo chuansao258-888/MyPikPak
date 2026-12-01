@@ -215,6 +215,10 @@ pub enum LoginAttemptEvent {
         attempt_id: String,
         seq: u32,
     },
+    QrScanned {
+        attempt_id: String,
+        seq: u32,
+    },
     Verifying {
         attempt_id: String,
         seq: u32,
@@ -251,6 +255,7 @@ impl LoginAttemptEvent {
                 svg: render_qr(&url).map_err(|_| IpcError::from(DomainError::LaunchFailed))?,
             },
             LoginStep::WaitingScan => Self::WaitingScan { attempt_id, seq },
+            LoginStep::QrScanned => Self::QrScanned { attempt_id, seq },
             LoginStep::Verifying => Self::Verifying { attempt_id, seq },
             LoginStep::Settled(outcome) => Self::Settled {
                 attempt_id,

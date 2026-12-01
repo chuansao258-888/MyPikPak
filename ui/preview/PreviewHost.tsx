@@ -49,6 +49,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "lgn-qr-success",
   "lgn-qr-expired",
   "lgn-qr-denied",
+  "lgn-qr-scanned",
   "root-fail-once",
   "append-fail-once",
   "slow-travel-race",

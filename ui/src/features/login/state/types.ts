@@ -38,6 +38,7 @@ export interface SessionStartCallbacks {
   onWaitingBrowser: (attemptId: string) => void;
   onCodeSent: (attemptId: string, resendSecs?: number) => void;
   onQrReady: (attemptId: string, svg: string, expiresInSecs: number) => void;
+  onQrScanned: (attemptId: string) => void;
   onWaitingScan: (attemptId: string) => void;
   onReturnedToApp: (attemptId: string) => void;
   onResult: (outcome: AuthAttemptOutcome) => void;
@@ -80,6 +81,7 @@ export interface LoginState {
   error: AuthPortError | null;
   session: SessionSnapshot | null;
   qr: QrAttemptView | null;
+  qrScanned: boolean;
   codeSentAtMs: number | null;
   codeResendSecs: number;
 }

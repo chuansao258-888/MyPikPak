@@ -11,13 +11,21 @@ use serde_json::{Value, json};
 
 use super::{
     password::map_login_status,
-    provider_oauth::{AuthInner, required_str},
+    provider_oauth::AuthInner,
     tokens::{account_label, from_response},
 };
 
 /// AUTH-03: the literal is the standard OAuth device grant; confirmed against
 /// the official `_checkDeviceAuthorization` (2.16.1, read-only static check).
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+
+fn required_device_str(root: &Value, key: &str) -> Result<String, DomainError> {
+    root.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .ok_or(DomainError::LaunchFailed)
+}
 
 impl AuthInner {
     pub(super) async fn begin_device_login(
@@ -32,13 +40,17 @@ impl AuthInner {
             )
             .await?;
         if !(200..=299).contains(&response.status) {
-            return Err(map_login_status(response.status));
+            return Err(match response.status {
+                429 => DomainError::RateLimited,
+                500..=599 => DomainError::NetworkFailed,
+                _ => DomainError::LaunchFailed,
+            });
         }
         let root = response.body.get("data").unwrap_or(&response.body);
-        let device_code = required_str(root, "device_code")?;
+        let device_code = required_device_str(root, "device_code")?;
         // R12b (LIVE 2026-12-01 + official `_startDeviceAuthorization`): the QR
         // payload is `verification_uri_complete`; the response has no `url`.
-        let url = required_str(root, "verification_uri_complete")?;
+        let url = required_device_str(root, "verification_uri_complete")?;
         let interval_secs = root
             .get("interval")
             .and_then(Value::as_u64)
@@ -48,7 +60,7 @@ impl AuthInner {
             .get("expires_in")
             .and_then(Value::as_u64)
             .filter(|secs| *secs > 0)
-            .ok_or(DomainError::AuthDenied)?;
+            .ok_or(DomainError::LaunchFailed)?;
         self.device_attempts
             .lock()
             .await
@@ -100,6 +112,15 @@ impl AuthInner {
             .and_then(Value::as_str)
             .unwrap_or_default()
         {
+            "authorization_pending"
+                if response
+                    .body
+                    .pointer("/details/0/state")
+                    .and_then(Value::as_str)
+                    == Some("WAITING_CONSENT") =>
+            {
+                Ok(DeviceLoginPoll::Scanned)
+            }
             "authorization_pending" => Ok(DeviceLoginPoll::Pending),
             "slow_down" => Ok(DeviceLoginPoll::SlowDown),
             "expired_token" => Err(DomainError::AuthExpired),

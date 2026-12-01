@@ -41,6 +41,7 @@ pub enum LoginStep {
     WaitingCode,
     QrReady { url: String, expires_in_secs: u64 },
     WaitingScan,
+    QrScanned,
     Verifying,
     Settled(LoginAttemptOutcome),
 }

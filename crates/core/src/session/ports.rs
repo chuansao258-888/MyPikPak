@@ -21,6 +21,7 @@ pub struct DeviceLoginTicket {
 
 pub enum DeviceLoginPoll {
     Pending,
+    Scanned,
     SlowDown,
     Authenticated(VerifiedAccountTokens),
 }

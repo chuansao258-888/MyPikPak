@@ -66,6 +66,9 @@ export function createSessionAdapter() {
           case "qr_ready":
             callbacks.onQrReady(event.attemptId, event.svg, event.expiresInSecs);
             break;
+          case "qr_scanned":
+            callbacks.onQrScanned(event.attemptId);
+            break;
           case "waiting_scan":
             callbacks.onWaitingScan(event.attemptId);
             break;

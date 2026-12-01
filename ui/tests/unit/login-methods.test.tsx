@@ -72,6 +72,40 @@ afterEach(() => {
 });
 
 describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
+  it("UI-L1 qr scanned shows confirm-on-phone overlay", async () => {
+    const h = createHarness();
+    render(<LoginPage sessionPort={h.port} onAuthenticated={vi.fn()} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "扫码" })));
+    act(() => h.emit("att-1", c => c.onQrScanned("att-1")));
+    expect(screen.getByText("扫描成功")).toBeInTheDocument();
+    expect(screen.getByText("请在手机端确认登录")).toBeInTheDocument();
+    const qr = screen.getByRole("img", { name: "扫码登录" });
+    expect(qr.querySelector(".mp-login-qr-svg svg")).toBeInTheDocument();
+    expect(qr.querySelector(".mp-login-qr-scanned-icon circle")).toBeInTheDocument();
+    expect(qr.querySelector(".mp-login-qr-scanned-icon path")).toBeInTheDocument();
+    expect(qr).toHaveClass("mp-login-qr-box--scanned");
+    expect(qr).not.toHaveClass("mp-login-qr-box--dim");
+    expect(screen.getByText("打开 PikPak 手机 App，扫一扫登录")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "刷新二维码" })).not.toBeInTheDocument();
+  });
+
+  it("UI-L1 qr scanned is ignored for a stale attempt", async () => {
+    const h = createHarness();
+    render(<LoginPage sessionPort={h.port} onAuthenticated={vi.fn()} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "扫码" })));
+    act(() => h.emit("att-1", c => c.onQrScanned("stale")));
+    expect(screen.queryByText("扫描成功")).not.toBeInTheDocument();
+  });
+
+  it("UI-L1 qr launch failure shows load-failed notice not denial", async () => {
+    const h = createHarness();
+    h.port.startLogin = async () => { throw { code: "launch_failed", messageKey: "auth.launch_failed", retry: "manual" }; };
+    render(<LoginPage sessionPort={h.port} onAuthenticated={vi.fn()} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "扫码" })));
+    expect(screen.getByText("二维码获取失败，请刷新重试。")).toBeInTheDocument();
+    expect(screen.queryByText("授权未获得批准，请重新发起授权。")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新二维码" })).toBeInTheDocument();
+  });
   it("UI-L1 main page shows providers and quick operations", () => {
     const harness = createHarness();
     render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);

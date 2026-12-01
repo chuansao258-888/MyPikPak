@@ -90,6 +90,10 @@ pub(super) fn development_state<R: Runtime>(
         // R12 repro: the QR attempt settles with access_denied after one pending poll.
         auth.fail_next_device_poll(DomainError::AuthDenied);
     }
+    if scenario == "lgn-qr-scanned" {
+        auth.next_device_poll_scanned();
+        auth.next_device_poll_scanned();
+    }
     let drive_scenario = match scenario.as_str() {
         "drive-append-fail-once" => DriveScenario::AppendFailOnce,
         "drive-duplicate-cursor" => DriveScenario::DuplicateCursor,

@@ -344,6 +344,24 @@
   color: var(--color-ink-primary);
 }
 
+.mp-login-qr-box--scanned .mp-login-qr-expired--scanned {
+  background: rgba(255, 255, 255, 0.9);
+  gap: 6px;
+}
+
+.mp-login-qr-scanned-icon {
+  /* R12d-②: brighter than the text token, still 4.3:1 on white for a graphic. */
+  color: #1f8a4c;
+  margin-bottom: 6px;
+}
+
+.mp-login-qr-expired--scanned p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--color-ink-strong);
+}
+
 .mp-login-qr-hint {
   margin: 0;
   font-size: 14px;

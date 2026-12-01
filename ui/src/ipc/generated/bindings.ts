@@ -1137,9 +1137,9 @@ export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "emp
 
 export type LoginAttemptEvent = LoginAttemptEvent_Serialize | LoginAttemptEvent_Deserialize;
 
-export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
+export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "qr_scanned"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
 
-export type LoginAttemptEvent_Serialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Serialize };
+export type LoginAttemptEvent_Serialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "qr_scanned"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Serialize };
 
 export type LoginItemState = "enabled" | "disabled" | "unknown";
 

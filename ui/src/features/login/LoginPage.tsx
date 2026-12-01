@@ -107,6 +107,9 @@ export function LoginPage({
         });
       }
     },
+    onQrScanned: (attemptId) => {
+      if (mountedRef.current) dispatch({ type: "QR_SCANNED", attemptId });
+    },
     onWaitingScan: (attemptId) => {
       if (mountedRef.current) dispatch({ type: "WAITING_SCAN", attemptId });
     },

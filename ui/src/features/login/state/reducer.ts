@@ -18,6 +18,7 @@ export const initialLoginState: LoginState = {
   error: null,
   session: null,
   qr: null,
+  qrScanned: false,
   codeSentAtMs: null,
   codeResendSecs: CODE_RESEND_DEFAULT_SECS,
 };
@@ -32,6 +33,7 @@ export type LoginAction =
   | { type: "WAITING_BROWSER"; attemptId: string }
   | { type: "CODE_SENT"; attemptId: string; sentAtMs: number; resendSecs?: number }
   | { type: "QR_READY"; attemptId: string; svg: string; expiresAtMs: number }
+  | { type: "QR_SCANNED"; attemptId: string }
   | { type: "WAITING_SCAN"; attemptId: string }
   | { type: "CODE_SUBMIT_FAILED"; attemptId: string; error: AuthPortError }
   | { type: "RETURNED_TO_APP"; attemptId: string }
@@ -128,6 +130,7 @@ function clearAttemptFields(state: LoginState): LoginState {
     ...state,
     activeAttemptId: null,
     qr: null,
+    qrScanned: false,
     codeSentAtMs: null,
     codeResendSecs: CODE_RESEND_DEFAULT_SECS,
   };
@@ -281,6 +284,11 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
         error: null,
         qr: { svg: action.svg, expiresAtMs: action.expiresAtMs },
       };
+    }
+
+    case "QR_SCANNED": {
+      if (state.phase !== "waiting_scan" || state.activeAttemptId !== action.attemptId) return state;
+      return { ...state, qrScanned: true };
     }
 
     case "WAITING_SCAN": {

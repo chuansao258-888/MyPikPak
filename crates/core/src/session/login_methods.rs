@@ -108,7 +108,9 @@ impl SessionService {
         ) {
             return;
         }
-        let mut interval_secs = ticket.interval_secs.max(1);
+        let base_interval = ticket.interval_secs.max(1);
+        let mut interval_secs = base_interval;
+        let mut scanned = false;
         // The core clock seam forbids Instant in core; the poll budget is the
         // sum of the intervals actually slept (LGN-05 expiry).
         let mut slept_secs: u64 = 0;
@@ -136,8 +138,18 @@ impl SessionService {
                 Err(error) => Err(error),
             };
             match outcome {
-                Ok(DeviceLoginPoll::Pending) => {}
-                Ok(DeviceLoginPoll::SlowDown) => interval_secs = interval_secs.saturating_add(5),
+                Ok(DeviceLoginPoll::Pending) => interval_secs = base_interval,
+                Ok(DeviceLoginPoll::Scanned) => {
+                    interval_secs = base_interval;
+                    if !scanned {
+                        scanned = true;
+                        if !self.advance(id, epoch, SessionPhase::WaitingScan, LoginStep::QrScanned)
+                        {
+                            return;
+                        }
+                    }
+                }
+                Ok(DeviceLoginPoll::SlowDown) => interval_secs = base_interval.saturating_mul(2),
                 Ok(DeviceLoginPoll::Authenticated(tokens)) => {
                     self.complete_login_attempt(id, epoch, Ok(tokens)).await;
                     return;

@@ -30,6 +30,7 @@ function callbacks() {
     onWaitingBrowser: vi.fn(),
     onCodeSent: vi.fn(),
     onQrReady: vi.fn(),
+    onQrScanned: vi.fn(),
     onWaitingScan: vi.fn(),
     onReturnedToApp: vi.fn(),
     onResult: vi.fn(),

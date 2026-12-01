@@ -66,6 +66,7 @@ struct Controls {
     /// R12 repro: error answered by the next N device polls (access_denied).
     device_poll_error: Option<DomainError>,
     device_poll_denials: u32,
+    device_poll_scans: u32,
     /// Device attempts: (scenario, polls already made).
     devices: HashMap<String, (Scenario, u32)>,
     pauses: HashMap<AuthStep, Gate>,
@@ -119,6 +120,10 @@ impl FakeAuth {
         let mut c = self.controls.lock().unwrap();
         c.device_poll_error = Some(error);
         c.device_poll_denials = 2;
+    }
+
+    pub fn next_device_poll_scanned(&self) {
+        self.controls.lock().unwrap().device_poll_scans += 1;
     }
 
     pub fn calls(&self, step: AuthStep) -> usize {
@@ -333,10 +338,14 @@ impl AuthRemote for FakeAuth {
             if entry.1 < 2 {
                 return Ok(DeviceLoginPoll::Pending);
             }
+            if controls.device_poll_scans > 0 {
+                controls.device_poll_scans -= 1;
+                return Ok(DeviceLoginPoll::Scanned);
+            }
             let (scenario, _) = controls.devices.remove(&attempt_id.0).unwrap();
             if controls.device_poll_denials > 0 {
                 controls.device_poll_denials -= 1;
-                if let Some(error) = controls.device_poll_error.clone() {
+                if let Some(error) = controls.device_poll_error {
                     return Err(error);
                 }
             }
