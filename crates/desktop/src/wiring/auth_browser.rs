@@ -80,6 +80,10 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
                     .title("使用 Google 登录")
                     .inner_size(480.0, 640.0)
                     .resizable(true)
+                    // SES-R1: InPrivate, so the PikPak web sign-in never
+                    // outlives one attempt; after logout the next login asks
+                    // for credentials again instead of auto-approving.
+                    .incognito(true)
                     .on_navigation(move |url| {
                         if is_redirect(url, &redirect_nav) {
                             settle(
