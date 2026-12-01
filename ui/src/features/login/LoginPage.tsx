@@ -67,7 +67,14 @@ export function LoginPage({
   }, []);
 
   useEffect(() => {
-    if (signedOutReason === "explicit_logout") dispatch({ type: "SESSION_RESET" });
+    // R10: only a stale `authenticated` phase needs the reset. The live shell
+    // re-publishes signedOutReason on every projection while it is still
+    // explicit_logout (R12: core keeps it until the next session), so an
+    // unguarded reset would kick an in-flight QR/phone attempt back to main
+    // and orphan the core attempt (every later start then RequestConflicts).
+    if (signedOutReason === "explicit_logout" && stateRef.current.phase === "authenticated") {
+      dispatch({ type: "SESSION_RESET" });
+    }
   }, [signedOutReason]);
 
   useEffect(() => {
@@ -117,7 +124,9 @@ export function LoginPage({
       if (ACTIVE_ATTEMPT_PHASES.has(current.phase)) {
         if (!opts?.restart) return;
         if (current.activeAttemptId) {
-          void sessionPort.cancelLogin(current.activeAttemptId).catch(() => undefined);
+          // R12: the core is single-flight (start while an attempt lives fails with
+          // request_conflict), so the old attempt must be gone before starting.
+          await sessionPort.cancelLogin(current.activeAttemptId).catch(() => undefined);
         }
       }
 
@@ -125,7 +134,7 @@ export function LoginPage({
       epochRef.current = myEpoch;
       const nextSeq = launchSeqRef.current + 1;
       launchSeqRef.current = nextSeq;
-      dispatch({ type: "START_REQUESTED", method });
+      dispatch({ type: "START_REQUESTED", method, restart: opts?.restart });
 
       try {
         const { attemptId } = await sessionPort.startLogin(method, makeCallbacks());
@@ -220,7 +229,7 @@ export function LoginPage({
         <span className="mp-login-lang">{zhCN.languageLabel}</span>
       </header>
 
-      <main className={`mp-login-card mp-glass ${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? "mp-signed-out-card" : ""}`.trim()} aria-live="polite">
+      <main className={`mp-login-card mp-glass${signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? " mp-signed-out-card" : ""}${state.page !== "main" ? " mp-login-card--sub" : ""}`} aria-live="polite">
         {signedOutReason === "explicit_logout" && !ackSignedOut && state.phase === "signed_out" && state.page === "main" ? (
           <>
             <img src={brandMarkImg} alt="" width={56} height={56} style={{ borderRadius: 14 }} />

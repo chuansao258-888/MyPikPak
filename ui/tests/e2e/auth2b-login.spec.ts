@@ -100,3 +100,29 @@ test("UI-L1 expired QR offers a refresh that starts a new attempt", async ({ pag
   await expect(page.locator(".mp-login-qr-expired")).toHaveCount(0);
   await expect(page.getByText("等待手机确认")).toBeVisible();
 });
+
+test("UI-L1 qr denied keeps qr and back returns to main", async ({ page }) => {
+  await openLogin(page, "lgn-qr-denied");
+  await page.getByRole("button", { name: "扫码", exact: true }).click();
+  await expect(page.locator(".mp-login-qr-svg svg")).toBeVisible();
+  // R12: the poll settles with access_denied while the ticket is still valid.
+  await expect(page.getByRole("alert")).toContainText("授权未获得批准", { timeout: 8_000 });
+  // The QR must stay rendered, dimmed under an overlay with the denial wording.
+  await expect(page.locator(".mp-login-qr-svg svg")).toBeVisible();
+  await expect(page.locator(".mp-login-qr-expired")).toContainText("授权未获得批准，请重新发起授权");
+  await expect(page.getByRole("button", { name: "刷新二维码" })).toBeVisible();
+  // The dead-back regression: 返回 must leave the QR page for the main page.
+  await page.getByRole("button", { name: "返回" }).click();
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+});
+
+test("UI-L1 qr expired keeps qr with refresh", async ({ page }) => {
+  await openLogin(page, "lgn-qr-expired");
+  await page.getByRole("button", { name: "扫码", exact: true }).click();
+  await expect(page.locator(".mp-login-qr-svg svg")).toBeVisible();
+  // R12: ticket deadline expiry keeps the QR rendered with the expiry overlay.
+  await expect(page.locator(".mp-login-qr-expired")).toContainText("二维码已过期，请刷新后重新扫码");
+  await expect(page.getByRole("button", { name: "刷新二维码" })).toBeVisible();
+  await page.getByRole("button", { name: "返回" }).click();
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toBeVisible();
+});
