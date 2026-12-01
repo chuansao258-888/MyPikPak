@@ -5,6 +5,15 @@ use mypikpak_core::session::{CredentialStore, PortResult, StoredCredential};
 use mypikpak_domain::{error::DomainError, session::AccountScope};
 use tokio::sync::oneshot;
 
+// DSK-REL-2: release builds keep a separate Windows credential target so dev and
+// release logins stay independent, mirroring `wiring::setup::APP_IDENTIFIER`.
+pub const DEV_SLOT: &str = "MyPikPak.Rust.v1";
+pub const RELEASE_SLOT: &str = "MyPikPak.Rust.Release.v1";
+#[cfg(debug_assertions)]
+pub const SLOT: &str = DEV_SLOT;
+#[cfg(not(debug_assertions))]
+pub const SLOT: &str = RELEASE_SLOT;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoreStep {
     Load,
@@ -147,7 +156,6 @@ mod windows_store {
 
     use super::*;
 
-    const SLOT: &str = "MyPikPak.Rust.v1";
     static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
     pub struct WindowsCredentialStore {

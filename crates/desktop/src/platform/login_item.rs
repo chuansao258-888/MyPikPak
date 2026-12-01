@@ -1,6 +1,15 @@
 use mypikpak_core::settings::{LoginItemPort, SettingsFuture};
 use mypikpak_domain::settings::{LoginItemOutcome, LoginItemState};
 
+// DSK-REL-2: release builds register their own Run value name, mirroring the
+// credential slot and `wiring::setup::APP_IDENTIFIER`.
+pub const DEV_VALUE_NAME: &str = "MyPikPak.Rust.v1";
+pub const RELEASE_VALUE_NAME: &str = "MyPikPak.Rust.Release.v1";
+#[cfg(debug_assertions)]
+pub const VALUE_NAME: &str = DEV_VALUE_NAME;
+#[cfg(not(debug_assertions))]
+pub const VALUE_NAME: &str = RELEASE_VALUE_NAME;
+
 #[cfg(windows)]
 pub use windows_login_item::WindowsLoginItemPort;
 
@@ -41,7 +50,6 @@ mod windows_login_item {
     const ERROR_ACCESS_DENIED: u32 = 5;
 
     const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    const VALUE_NAME: &str = "MyPikPak.Rust.v1";
 
     #[link(name = "advapi32")]
     unsafe extern "system" {

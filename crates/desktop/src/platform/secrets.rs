@@ -3,6 +3,15 @@ use std::{collections::HashMap, sync::Mutex};
 use mypikpak_core::settings::{SecretStore, SettingsFuture};
 use mypikpak_domain::{error::DomainError, settings::SecretText};
 
+// DSK-REL-2: release builds keep a separate secret-store prefix, mirroring the
+// credential slot and `wiring::setup::APP_IDENTIFIER`.
+pub const DEV_TARGET_PREFIX: &str = "MyPikPak.Rust.v1.secret.";
+pub const RELEASE_TARGET_PREFIX: &str = "MyPikPak.Rust.Release.v1.secret.";
+#[cfg(debug_assertions)]
+pub const TARGET_PREFIX: &str = DEV_TARGET_PREFIX;
+#[cfg(not(debug_assertions))]
+pub const TARGET_PREFIX: &str = RELEASE_TARGET_PREFIX;
+
 #[derive(Default)]
 pub struct InMemorySecretStore {
     slots: Mutex<HashMap<String, SecretText>>,
@@ -55,8 +64,6 @@ mod windows_secrets {
     };
 
     use super::*;
-
-    const TARGET_PREFIX: &str = "MyPikPak.Rust.v1.secret.";
 
     #[derive(Default)]
     pub struct WindowsSecretStore;

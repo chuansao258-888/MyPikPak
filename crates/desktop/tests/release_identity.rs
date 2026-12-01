@@ -1,6 +1,7 @@
 //! DSK-REL-1 release identity contract: `tauri.release.conf.json` must carry the
 //! release product name, identifier, window titles, NSIS-only targets and
 //! per-user install mode, while the dev identity stays untouched.
+//! DSK-REL-2: release builds keep distinct Windows credential names.
 
 use std::{fs, path::PathBuf};
 
@@ -103,4 +104,30 @@ fn debug_build_identity_stays_dev_and_release_identity_is_distinct() {
         DEV_APP_IDENTIFIER,
         "debug builds keep the dev data directory"
     );
+}
+
+#[test]
+fn dsk_rel2_release_credential_names_are_distinct() {
+    use mypikpak_desktop::platform::{credentials, login_item, secrets};
+
+    assert_eq!(credentials::DEV_SLOT, "MyPikPak.Rust.v1");
+    assert_eq!(credentials::RELEASE_SLOT, "MyPikPak.Rust.Release.v1");
+    assert_ne!(credentials::DEV_SLOT, credentials::RELEASE_SLOT);
+    #[cfg(debug_assertions)]
+    assert_eq!(credentials::SLOT, credentials::DEV_SLOT);
+
+    assert_eq!(secrets::DEV_TARGET_PREFIX, "MyPikPak.Rust.v1.secret.");
+    assert_eq!(
+        secrets::RELEASE_TARGET_PREFIX,
+        "MyPikPak.Rust.Release.v1.secret."
+    );
+    assert_ne!(secrets::DEV_TARGET_PREFIX, secrets::RELEASE_TARGET_PREFIX);
+    #[cfg(debug_assertions)]
+    assert_eq!(secrets::TARGET_PREFIX, secrets::DEV_TARGET_PREFIX);
+
+    assert_eq!(login_item::DEV_VALUE_NAME, "MyPikPak.Rust.v1");
+    assert_eq!(login_item::RELEASE_VALUE_NAME, "MyPikPak.Rust.Release.v1");
+    assert_ne!(login_item::DEV_VALUE_NAME, login_item::RELEASE_VALUE_NAME);
+    #[cfg(debug_assertions)]
+    assert_eq!(login_item::VALUE_NAME, login_item::DEV_VALUE_NAME);
 }
