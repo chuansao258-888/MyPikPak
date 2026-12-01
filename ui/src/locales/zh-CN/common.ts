@@ -39,6 +39,7 @@ export const errors: Record<string, string> = {
   "archive.outcome_unknown": "解压提交结果待核对。",
   "archive.status_failed": "读取解压状态失败，请重试。",
   "auth.cancelled": "已取消本次登录，可以重新发起授权。",
+  "auth.apple_web_config_unavailable": "无法获取 Apple 登录所需的网页配置，请检查网络连接并重新启动应用。",
   "auth.launch_failed": "无法打开授权浏览器，请检查默认浏览器设置后重试。",
   "auth.rejected": "授权未获得批准，请重新发起授权。",
   "auth.expired": "本次授权尝试已过期，请重新发起授权。",

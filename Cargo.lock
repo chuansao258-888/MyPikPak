@@ -2349,6 +2349,8 @@ dependencies = [
  "mypikpak-provider-pikpak",
  "mypikpak-storage-sqlite",
  "qrcode",
+ "regex",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha1",

@@ -434,6 +434,7 @@ fn routes_declared_hosts() {
         drive_host: "drive.example.test".into(),
         redirect_uri: "https://local.example.test/auth".into(),
         login_web_origin: None,
+        login_web_client_id: None,
         captcha_salts: vec!["s".into()],
     };
     assert_eq!(base_host(&identity, "user"), "user.example.test");
