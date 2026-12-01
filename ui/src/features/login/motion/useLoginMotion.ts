@@ -1,0 +1,83 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, isReducedMotionActive, runInterruptibleAnimation } from "../../../components/motion";
+import type { LoginState } from "../state/types";
+import { zhCN } from "../../../locales/zh-CN";
+import "./login-motion.css";
+
+const standard = "cubic-bezier(0.2, 0, 0, 1)";
+
+export function useLoginMotion(state: LoginState) {
+  const cardRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const topbarRef = useRef<HTMLElement>(null);
+  const [entrance, setEntrance] = useState<"entering" | "idle">("entering");
+  const contentAnimation = useRef<Animation | null>(null);
+  const heightAnimation = useRef<Animation | null>(null);
+  const previousPage = useRef(state.page);
+  const previousHeight = useRef<number | null>(null);
+  const lastSubpage = useRef<Exclude<LoginState["page"], "main">>("phone");
+  const lastShake = useRef(-1);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card || typeof card.animate !== "function") { setEntrance("idle"); return; }
+    const reduced = isReducedMotionActive();
+    const animation = card.animate(reduced ? [{ opacity: 0 }, { opacity: 1 }] : [
+      { opacity: 0, transform: "translateY(12px) scale(.98)" },
+      { opacity: 1, transform: "translateY(0) scale(1)" },
+    ], { duration: reduced ? 120 : INDICATOR_DURATION_MS, easing: reduced ? "ease-out" : SPRING_INDICATOR_EASING });
+    const top = topbarRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 120 : 140, delay: reduced ? 0 : 60, fill: "backwards" });
+    animation.finished.then(() => setEntrance("idle")).catch(() => undefined);
+    return () => { animation.cancel(); top?.cancel(); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const content = contentRef.current;
+    if (!card || !content) return;
+    if (previousPage.current !== state.page) {
+      const back = state.page === "main";
+      const oldHeight = previousHeight.current;
+      if (typeof card.animate === "function") {
+        const reduced = isReducedMotionActive();
+        heightAnimation.current?.cancel();
+        const endHeight = card.getBoundingClientRect().height;
+        if (!reduced && oldHeight !== null) {
+          const animation = card.animate([{ height: `${oldHeight}px` }, { height: `${endHeight}px` }], { duration: 220, easing: standard });
+          heightAnimation.current = animation;
+        }
+        runInterruptibleAnimation(content, contentAnimation,
+          [{ opacity: 0, transform: `translateX(${back ? -16 : 16}px)` }, { opacity: 1, transform: "translateX(0)" }],
+          [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: standard });
+      }
+      if (state.page !== "main") {
+        lastSubpage.current = state.page;
+        const title = content.querySelector<HTMLElement>("h1");
+        if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+      } else {
+        const label = { phone: zhCN.login.quickPhone, email: zhCN.login.quickEmail, qr: zhCN.login.quickQr }[lastSubpage.current];
+        Array.from(content.querySelectorAll<HTMLButtonElement>(".mp-login-quick-btn")).find(button => button.textContent === label)?.focus({ preventScroll: true });
+      }
+      previousPage.current = state.page;
+    }
+  }, [state.page]);
+
+  useLayoutEffect(() => {
+    if (cardRef.current) previousHeight.current = cardRef.current.getBoundingClientRect().height;
+  });
+
+  useLayoutEffect(() => {
+    if (state.phase !== "failed" || state.method?.kind !== "password" || !["auth_denied", "invalid_account_or_password"].includes(state.error?.code ?? "") || lastShake.current === state.launchSeq) return;
+    lastShake.current = state.launchSeq;
+    if (isReducedMotionActive()) cardRef.current?.animate?.([{ opacity: .8 }, { opacity: 1 }], { duration: 120 });
+    else cardRef.current?.animate?.([0, -6, 6, -6, 6, -6, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300 });
+  }, [state.phase, state.method, state.error, state.launchSeq]);
+
+  useLayoutEffect(() => {
+    if (state.phase !== "authenticated") return;
+    const reduced = isReducedMotionActive();
+    cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.98)" }], { duration: reduced ? 120 : 154, fill: "forwards" });
+  }, [state.phase]);
+
+  return { cardRef, contentRef, topbarRef, entrance };
+}

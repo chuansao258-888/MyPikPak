@@ -10,6 +10,7 @@ test.use({ locale: "zh-CN", timezoneId: "Asia/Singapore", deviceScaleFactor: 1 }
 
 test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
   await open(page);
+  await expect(page.locator('.mp-login-screen[data-login-motion="idle"]')).toBeVisible();
   await settle(page);
   const src = await wallpaper(page);
   await expectSurface(page.locator(".mp-login-card"), elevatedGlass);

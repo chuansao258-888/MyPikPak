@@ -5,6 +5,7 @@ test.use({ locale: "zh-CN", reducedMotion: "reduce" });
 async function openLogin(page: import("@playwright/test").Page, scenario: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await expect(page.locator('.mp-login-screen[data-login-motion="idle"]')).toBeVisible();
 }
 
 test("UI-L1 login main page shows providers and quick operations", async ({ page }) => {
