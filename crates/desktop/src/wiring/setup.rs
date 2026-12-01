@@ -379,12 +379,9 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
             };
             if let Some(window) = handle.get_webview_window(label) {
                 // DESK-R4: the incoming main window takes the outgoing one's
-                // place, so login -> workspace does not jump on screen.
-                if let Some(old) = handle.get_webview_window(other)
-                    && old.is_visible().unwrap_or(false)
-                    && let Ok(position) = old.outer_position()
-                {
-                    let _ = window.set_position(position);
+                // place, size and maximized state, so switching never jumps.
+                if let Some(old) = handle.get_webview_window(other) {
+                    crate::windows::workspace::take_place_of(&window, &old);
                 }
                 let _ = window.show();
                 let _ = window.set_focus();

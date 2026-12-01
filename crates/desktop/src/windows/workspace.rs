@@ -18,6 +18,28 @@ pub fn exits_app_on_destroy(label: &str) -> bool {
     matches!(label, "workspace" | "login")
 }
 
+/// DESK-R4: before a login <-> workspace switch, the incoming window copies the
+/// outgoing visible window's maximized state, or else its size and position.
+pub fn take_place_of<R: Runtime>(
+    incoming: &tauri::WebviewWindow<R>,
+    outgoing: &tauri::WebviewWindow<R>,
+) {
+    if !outgoing.is_visible().unwrap_or(false) || outgoing.is_minimized().unwrap_or(false) {
+        return;
+    }
+    if outgoing.is_maximized().unwrap_or(false) {
+        let _ = incoming.maximize();
+        return;
+    }
+    let _ = incoming.unmaximize();
+    if let Ok(size) = outgoing.inner_size() {
+        let _ = incoming.set_size(size);
+    }
+    if let Ok(position) = outgoing.outer_position() {
+        let _ = incoming.set_position(position);
+    }
+}
+
 pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
     let labels = app.webview_windows();
     if let Some(label) = activation_target(labels.keys().map(String::as_str))
