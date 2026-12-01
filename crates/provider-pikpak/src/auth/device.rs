@@ -76,7 +76,13 @@ impl AuthInner {
         let response = self
             .post_json(
                 "/v1/auth/token",
-                json!({"grant_type": DEVICE_GRANT, "device_code": device_code}),
+                // R12c (LIVE 2026-12-01 + official `grantToken`): without client_id
+                // the poll is 400 `invalid_argument` "client id not set".
+                json!({
+                    "grant_type": DEVICE_GRANT,
+                    "device_code": device_code,
+                    "client_id": self.identity.client_id,
+                }),
                 None,
             )
             .await?;

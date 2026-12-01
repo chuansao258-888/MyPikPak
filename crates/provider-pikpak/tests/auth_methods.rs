@@ -798,6 +798,7 @@ async fn device_poll_uses_official_grant_and_error_mapping() {
         "urn:ietf:params:oauth:grant-type:device_code"
     );
     assert_eq!(poll_body["device_code"], "dev-code-1");
+    assert_eq!(poll_body["client_id"], "cid");
 
     for (error, outcome) in [
         ("slow_down", Ok(PollTag::SlowDown)),
