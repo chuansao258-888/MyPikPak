@@ -92,6 +92,28 @@ describe("search reducer (M7-D01/D03)", () => {
 });
 
 describe("search results page (M7-AC-06)", () => {
+  it("R18 search scroll restored on back", async () => {
+    const searchPort = port({ query: vi.fn(async () => ({
+      items: [hit("a", "海边图片")], nextCursor: null,
+      coverage: { source: "local", completeness: "complete", reason: null },
+    })) as SearchPort["query"] });
+    const page = (active: boolean) => <div className="mp-content-scroll"><SearchResultsPage
+      sessionId="s1" active={active} port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      query={{ keyword: "海边", filter: null, token: 1 }} indexStatus={null}
+      onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()}
+      onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} /> </div>;
+    const view = render(page(true));
+    await screen.findByText("海边图片");
+    const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    scroll.scrollTop = 420;
+    fireEvent.scroll(scroll);
+    view.rerender(page(false));
+    scroll.scrollTop = 0;
+    fireEvent.scroll(scroll);
+    view.rerender(page(true));
+    await waitFor(() => expect(scroll.scrollTop).toBe(420));
+  });
   it("renders hits with <mark> highlighting, header meta and location labels", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({

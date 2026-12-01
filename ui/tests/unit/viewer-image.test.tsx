@@ -247,6 +247,30 @@ describe("ImageTransform reducer (M8-R14, M8-R29)", () => {  it("computes fit sc
 });
 
 describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", () => {
+  it("R17 prefetch pauses while current read in flight", async () => {
+    const h = createPrefetchPort(2);
+    render(<ViewerPage port={h.port} entryId="e-3" sessionId="s-1" />);
+    await waitFor(() => expect(h.readImage).toHaveBeenCalledTimes(1));
+    expect(h.prefetchImage).not.toHaveBeenCalled();
+    h.resolveFullImage({ blobUrl: "blob:r17", width: 1000, height: 800 });
+    await waitFor(() => expect(h.prefetchImage).toHaveBeenCalledTimes(3));
+  });
+
+  it("R17 fast step retries rate limited read", async () => {
+    const readImage = vi.fn<PlaybackPort["readImage"]>()
+      .mockRejectedValueOnce({ code: "rate_limited" })
+      .mockResolvedValue({ blobUrl: "blob:r17-retry", width: 800, height: 600 });
+    const { port } = createTestPlaybackPort({ readImage });
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await screen.findByText("800 × 600");
+    expect(readImage).toHaveBeenCalledTimes(2);
+  });
+
+  it("R17 error copy distinguishes rate limit", async () => {
+    const { port } = createTestPlaybackPort({ readImage: vi.fn().mockRejectedValue({ code: "rate_limited" }) });
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    expect(await screen.findByText("请求过于频繁，请稍后重试。", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
   it("serializes step requests, ignores second key press while in-flight, and closes active key once on unmount", async () => {
     let resolveStep!: (val: OpenedPlayback) => void;
     const { port, controlCalls, closeCalls } = createTestPlaybackPort({

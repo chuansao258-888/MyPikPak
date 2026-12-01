@@ -264,12 +264,22 @@ export function SearchResultsPage({
     if (active) return;
     setState((prev) => prev.selectedIds.length > 0 ? { ...prev, selectedIds: [] } : prev);
   }, [active]);
-  const savedScrollTop = useRef(0);
+  const scrollMemory = useRef(new Map<string, number>());
+  const scrollKey = JSON.stringify([query.keyword, query.filter]);
+  const scrollKeyRef = useRef(scrollKey);
+  scrollKeyRef.current = scrollKey;
+  const queryTokenRef = useRef(query.token);
   useEffect(() => {
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
     const record = () => {
-      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
+      if (activeRef.current) {
+        const memory = scrollMemory.current;
+        const key = scrollKeyRef.current;
+        memory.delete(key);
+        memory.set(key, Math.max(0, scroll.scrollTop));
+        if (memory.size > 50) memory.delete(memory.keys().next().value!);
+      }
     };
     scroll.addEventListener("scroll", record, { passive: true });
     return () => scroll.removeEventListener("scroll", record);
@@ -278,13 +288,21 @@ export function SearchResultsPage({
     if (!active) return;
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
-    scroll.scrollTop = savedScrollTop.current;
-    const raf = requestAnimationFrame(() => {
-      scroll.scrollTop = savedScrollTop.current;
-      scroll.dispatchEvent(new Event("scroll"));
-    });
+    if (queryTokenRef.current !== query.token) {
+      queryTokenRef.current = query.token;
+      scrollMemory.current.delete(scrollKey);
+    }
+    const top = scrollMemory.current.get(scrollKey) ?? 0;
+    let frames = 0;
+    let raf = 0;
+    const restore = () => {
+      scroll.scrollTop = top;
+      if (++frames < 10) raf = requestAnimationFrame(restore);
+      else scroll.dispatchEvent(new Event("scroll"));
+    };
+    restore();
     return () => cancelAnimationFrame(raf);
-  }, [active]);
+  }, [active, query.token, scrollKey]);
 
   const openDetails = (hitId: string, anchor: HTMLElement) => {
     if (!drivePort.getEntry) return;

@@ -35,6 +35,7 @@ export function ViewerPage({
     opened,
     currentKey,
     loadStatus,
+    loadErrorCode,
     image,
     thumbPreviewUrl,
     boundary,
@@ -361,7 +362,7 @@ export function ViewerPage({
         {loadStatus === "failed" ? (
           <div className="mp-viewer-overlay-card" role="alert">
             <h2 className="mp-viewer-overlay-title">{zhCN.viewer.loadFailedTitle}</h2>
-            <p className="mp-viewer-overlay-desc">{zhCN.viewer.loadFailedDesc}</p>
+            <p className="mp-viewer-overlay-desc">{loadErrorCode === "rate_limited" ? zhCN.viewer.loadRateLimited : loadErrorCode === "network_failed" ? zhCN.viewer.loadNetworkFailed : loadErrorCode === "transfer_source_expired" ? zhCN.viewer.loadSourceExpired : zhCN.viewer.loadFailedDesc}</p>
             <div className="mp-viewer-overlay-actions">
               <button
                 type="button"
