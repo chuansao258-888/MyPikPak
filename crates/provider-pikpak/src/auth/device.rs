@@ -36,7 +36,9 @@ impl AuthInner {
         }
         let root = response.body.get("data").unwrap_or(&response.body);
         let device_code = required_str(root, "device_code")?;
-        let url = required_str(root, "url")?;
+        // R12b (LIVE 2026-12-01 + official `_startDeviceAuthorization`): the QR
+        // payload is `verification_uri_complete`; the response has no `url`.
+        let url = required_str(root, "verification_uri_complete")?;
         let interval_secs = root
             .get("interval")
             .and_then(Value::as_u64)

@@ -345,7 +345,7 @@ fn default_respond(url: &str, _body: Option<&Value>) -> HttpResponse {
     if url.ends_with("/v1/auth/device/code") {
         return ok(json!({
             "device_code": "dev-code-1",
-            "url": "https://device.example.invalid/qr?code=x",
+            "verification_uri_complete": "https://device.example.invalid/qr?code=x",
             "interval": 2,
             "expires_in": 120,
         }));
