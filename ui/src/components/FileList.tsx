@@ -195,7 +195,7 @@ export function FileList({
         }
       }
     }
-    paintedIdsRef.current = new Set(itemRefs.current.keys());
+    paintedIdsRef.current = new Set(items.map((item) => item.id));
     mountedSnapshotsRef.current = new Map(
       [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
     );
