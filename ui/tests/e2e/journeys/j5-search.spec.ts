@@ -19,7 +19,7 @@ for (const vp of VIEWPORTS) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     // Measure Files SelectionActionBar geometry first, then deselect so only one bar is open during search.

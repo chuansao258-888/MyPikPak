@@ -12,6 +12,7 @@ function createHarness() {
   let emitProjection: ((projection: SessionProjection) => void) | undefined;
   const sessionPort: SessionPort = {
     startLogin: vi.fn(),
+    submitLoginCode: vi.fn(),
     cancelLogin: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
   };

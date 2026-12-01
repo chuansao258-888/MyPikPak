@@ -4,7 +4,7 @@ test("shares keeps rows, scroll position and hides controls from role queries wh
   await page.setViewportSize({ width: 1280, height: 420 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=share-lifecycle&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
@@ -35,7 +35,7 @@ test("history keeps rows, scroll position and hides controls from role queries w
   await page.setViewportSize({ width: 1280, height: 420 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=history-list&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   await page.getByRole("navigation").getByRole("button", { name: "播放历史", exact: true }).click();

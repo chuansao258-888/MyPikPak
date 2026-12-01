@@ -7,19 +7,23 @@ import {
   initialLoginState,
   loginReducer,
   type AuthAttemptOutcome,
+  type LoginMethod,
   type SessionPort,
   type SessionStartCallbacks,
 } from "../../src/features/login";
 
+const GOOGLE_METHOD: LoginMethod = { kind: "provider", provider: "google" };
+
 function createControllableSessionPort() {
   let seq = 0;
   const callbacksByAttempt = new Map<string, SessionStartCallbacks>();
+  const methods: LoginMethod[] = [];
   const cancelCalls: string[] = [];
   const logoutCalls: string[] = [];
   let failNextLaunch = false;
 
   const port: SessionPort = {
-    async startLogin(callbacks) {
+    async startLogin(method, callbacks) {
       if (failNextLaunch) {
         failNextLaunch = false;
         throw {
@@ -30,10 +34,14 @@ function createControllableSessionPort() {
       }
       seq += 1;
       const attemptId = `attempt-${seq}`;
+      methods.push(method);
       callbacksByAttempt.set(attemptId, callbacks);
-      callbacks.onWaitingBrowser(attemptId);
+      if (method.kind === "provider") {
+        callbacks.onWaitingBrowser(attemptId);
+      }
       return { attemptId };
     },
+    async submitLoginCode() {},
     async cancelLogin(attemptId) {
       cancelCalls.push(attemptId);
     },
@@ -44,6 +52,7 @@ function createControllableSessionPort() {
 
   return {
     port,
+    methods,
     cancelCalls,
     logoutCalls,
     setFailNextLaunch(v: boolean) {
@@ -60,7 +69,7 @@ function createControllableSessionPort() {
 
 describe("login state and session isolation (FE-AC-02)", () => {
   it("fences cancelled attempt A after attempt B succeeds and ignores duplicate return callbacks", () => {
-    let s = loginReducer(initialLoginState, { type: "START_REQUESTED" });
+    let s = loginReducer(initialLoginState, { type: "START_REQUESTED", method: GOOGLE_METHOD });
     s = loginReducer(s, { type: "LAUNCH_SUCCEEDED", launchSeq: s.launchSeq, attemptId: "A" });
     expect(s.phase).toBe("waiting_browser");
 
@@ -70,7 +79,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
     expect(s.activeAttemptId).toBeNull();
 
     // Start B
-    s = loginReducer(s, { type: "START_REQUESTED" });
+    s = loginReducer(s, { type: "START_REQUESTED", method: GOOGLE_METHOD });
     s = loginReducer(s, { type: "LAUNCH_SUCCEEDED", launchSeq: s.launchSeq, attemptId: "B" });
     s = loginReducer(s, { type: "RETURNED_TO_APP", attemptId: "B" });
     expect(s.phase).toBe("verifying");
@@ -111,7 +120,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
       { code: "expired", messageKey: "auth.expired" },
       { code: "storage_failed", messageKey: "auth.storage_failed" },
     ]) {
-      let s = loginReducer(initialLoginState, { type: "START_REQUESTED" });
+      let s = loginReducer(initialLoginState, { type: "START_REQUESTED", method: GOOGLE_METHOD });
       if (errCase.code === "launch_failed") {
         s = loginReducer(s, {
           type: "LAUNCH_FAILED",
@@ -185,16 +194,17 @@ describe("login state and session isolation (FE-AC-02)", () => {
 
     // Launch failure -> retry -> waiting -> cancel A
     sessionCtrl.setFailNextLaunch(true);
-    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     expect(await screen.findByText(/无法打开授权浏览器/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "重新发起授权" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     expect(await screen.findByRole("button", { name: "取消登录" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "取消登录" }));
     expect(sessionCtrl.cancelCalls).toEqual(["attempt-1"]);
+    expect(sessionCtrl.methods.map((m) => m.kind)).toEqual(["provider"]);
 
     // Start B and verify
-    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     act(() => {
       sessionCtrl.emitReturned("attempt-2");
     });
@@ -230,7 +240,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
     expect(sessionCtrl.logoutCalls).toEqual(["session-b"]);
     expect(screen.queryByText("B账号专属目录")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     act(() => {
       sessionCtrl.emitReturned("attempt-3");
       sessionCtrl.emitResult({
@@ -267,7 +277,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
       });
 
     render(<App sessionPort={sessionCtrl.port} drivePort={{ listDirectory: listMock }} />);
-    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     act(() => {
       sessionCtrl.emitReturned("attempt-1");
       sessionCtrl.emitResult({
@@ -322,7 +332,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
 
     act(() => publish(signedOut));
     expect(screen.queryByText("已恢复账号")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "发起授权登录" }));
+    await user.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     act(() => sessionCtrl.emitResult({ ok: true, attemptId: "attempt-1", session: signedIn.session }));
     expect(screen.queryByText("已恢复账号")).not.toBeInTheDocument();
     act(() => publish({ ...signedOut, logoutFailure: { revision: 7, error: storageError } }));

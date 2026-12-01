@@ -131,7 +131,7 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
       return () => {};
     }),
   };
-  const sessionPort = { startLogin: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() };
+  const sessionPort = { startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() };
   const sessionControl: AppProps["sessionControl"] = {
     attach: vi.fn((receive) => { projection = receive; return () => {}; }),
     resync: vi.fn().mockResolvedValue(undefined),

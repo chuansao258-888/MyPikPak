@@ -6,6 +6,7 @@ type TestChannel = { onmessage: (value: unknown) => void };
 const ipc = vi.hoisted(() => ({
   sessionGet: vi.fn(),
   sessionStartLogin: vi.fn(),
+  sessionSubmitLoginCode: vi.fn().mockResolvedValue(null),
   sessionCancelLogin: vi.fn().mockResolvedValue(null),
   sessionLogout: vi.fn().mockResolvedValue(null),
   sessionSubscribe: vi.fn(),
@@ -25,7 +26,14 @@ function deferred<T>() {
 }
 
 function callbacks() {
-  return { onWaitingBrowser: vi.fn(), onReturnedToApp: vi.fn(), onResult: vi.fn() };
+  return {
+    onWaitingBrowser: vi.fn(),
+    onCodeSent: vi.fn(),
+    onQrReady: vi.fn(),
+    onWaitingScan: vi.fn(),
+    onReturnedToApp: vi.fn(),
+    onResult: vi.fn(),
+  };
 }
 
 function attempt(attemptId: string, seq: number, kind: string) {
@@ -67,7 +75,7 @@ describe("formal IPC session adapter", () => {
     });
     const observer = callbacks();
     const port = createSessionAdapter().sessionPort;
-    const starting = port.startLogin(observer);
+    const starting = port.startLogin({ kind: "provider", provider: "google" }, observer);
     response.resolve({ attemptId: "A" });
     await expect(starting).resolves.toEqual({ attemptId: "A" });
     expect(observer.onResult).not.toHaveBeenCalled();
@@ -94,10 +102,10 @@ describe("formal IPC session adapter", () => {
     const dispose = sessionControl.attach(vi.fn(), vi.fn());
     const first = callbacks();
     const second = callbacks();
-    await sessionPort.startLogin(first);
+    await sessionPort.startLogin({ kind: "provider", provider: "google" }, first);
     await sessionPort.cancelLogin("A");
     expect(ipc.sessionCancelLogin).toHaveBeenCalledExactlyOnceWith({ attemptId: "A" });
-    await sessionPort.startLogin(second);
+    await sessionPort.startLogin({ kind: "provider", provider: "google" }, second);
     await vi.runAllTimersAsync();
     ports[0]!.onmessage(settled("A", 1));
     ports[1]!.onmessage(attempt("B", 1, "waiting_browser"));
@@ -107,6 +115,47 @@ describe("formal IPC session adapter", () => {
     dispose();
     ports[1]!.onmessage(settled("B", 2));
     expect(second.onResult).not.toHaveBeenCalled();
+  });
+
+  it("maps every login method to its wire shape and delivers code/QR events in order", async () => {
+    vi.useFakeTimers();
+    let channel!: TestChannel;
+    ipc.sessionStartLogin.mockImplementation((_input: { method: unknown }, target: TestChannel) => {
+      channel = target;
+      return Promise.resolve({ attemptId: "A" });
+    });
+    const port = createSessionAdapter().sessionPort;
+    const methods = [
+      { kind: "provider", provider: "facebook" },
+      { kind: "password", username: "user@example.invalid", password: "sentinel-pw" },
+      { kind: "phone_code", phone: "+0055512345678" },
+      { kind: "qr_code" },
+    ];
+    await port.startLogin({ kind: "provider", provider: "facebook" }, callbacks());
+    expect(ipc.sessionStartLogin.mock.calls[0]?.[0]).toEqual({ method: methods[0] });
+    await port.startLogin({ kind: "password", username: "user@example.invalid", password: "sentinel-pw" }, callbacks());
+    expect(ipc.sessionStartLogin.mock.calls[1]?.[0]).toEqual({ method: methods[1] });
+    await port.startLogin({ kind: "phoneCode", phone: "+0055512345678" }, callbacks());
+    expect(ipc.sessionStartLogin.mock.calls[2]?.[0]).toEqual({ method: methods[2] });
+    const observer = callbacks();
+    await port.startLogin({ kind: "qrCode" }, observer);
+    expect(ipc.sessionStartLogin.mock.calls[3]?.[0]).toEqual({ method: methods[3] });
+
+    channel.onmessage({ attemptId: "A", seq: 1, kind: "code_sent" });
+    channel.onmessage({ attemptId: "A", seq: 2, kind: "qr_ready", svg: "<svg/>", expiresInSecs: 120 });
+    channel.onmessage({ attemptId: "A", seq: 3, kind: "waiting_scan" });
+    await vi.runAllTimersAsync();
+    expect(observer.onCodeSent).toHaveBeenCalledExactlyOnceWith("A");
+    expect(observer.onQrReady).toHaveBeenCalledExactlyOnceWith("A", "<svg/>", 120);
+    expect(observer.onWaitingScan).toHaveBeenCalledExactlyOnceWith("A");
+  });
+
+  it("submits a login code and surfaces a retryable IPC error to the caller (R8)", async () => {
+    const port = createSessionAdapter().sessionPort;
+    await port.submitLoginCode("A", "123456");
+    expect(ipc.sessionSubmitLoginCode).toHaveBeenCalledExactlyOnceWith({ attemptId: "A", code: "123456" });
+    ipc.sessionSubmitLoginCode.mockRejectedValueOnce({ code: "auth_denied", messageKey: "auth.rejected", retry: "manual" });
+    await expect(port.submitLoginCode("A", "000000")).rejects.toMatchObject({ code: "auth_denied" });
   });
 
   it("merges snapshot and get, pauses deltas at gaps, and invalidates refresh after disposal", async () => {

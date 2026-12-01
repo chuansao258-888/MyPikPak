@@ -17,12 +17,18 @@ test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
     measure(page.locator(".mp-login-brand-mini img"), "顶栏 Logo", [20, 14, 32, 32]),
     measure(page.locator(".mp-login-brand-mini-title").first(), "顶栏字标", [62, 18, 82, 24]),
     measure(page.locator(".mp-login-lang"), "语言位", [1364, 20, 56, 20]),
-    measure(page.locator(".mp-login-card"), "登录卡片", [480, 335, 480, 230], "移除其余渠道与方式区"),
-    measure(page.locator(".mp-login-card-brand img"), "卡内 Logo", [654, 363, 40, 40], "卡片居中，纵移 118"),
-    measure(page.locator(".mp-login-card-brand span"), "卡内字标", [704, 371, 82, 24], "卡片居中，纵移 118"),
-    measure(page.locator(".mp-login-title"), "标题", [512, 423, 416, 26], "卡片居中，纵移 118"),
-    measure(page.locator(".mp-login-subtitle"), "副标题", [512, 457, 416, 16], "卡片居中，纵移 118"),
-    measure(page.getByRole("button", { name: "发起授权登录" }), "授权按钮", [560, 493, 320, 40], "卡片居中，纵移 118"),
+    // AUTH-2B UI-L1: three provider buttons + quick-operation row replace the single CTA (R5).
+    measure(page.locator(".mp-login-card"), "登录卡片", [480, 222, 480, 456], "多方式登录后高度 230→456"),
+    measure(page.locator(".mp-login-card-brand img"), "卡内 Logo", [654, 251, 40, 40], "卡片居中"),
+    measure(page.locator(".mp-login-card-brand span"), "卡内字标", [704, 259, 82, 24], "卡片居中"),
+    measure(page.locator(".mp-login-title"), "标题", [513, 311, 414, 26], "卡片居中"),
+    measure(page.locator(".mp-login-subtitle"), "副标题", [513, 345, 414, 16], "卡片居中"),
+    measure(page.getByRole("button", { name: "使用 Google 登录" }), "Google 按钮", [513, 377, 414, 44], "AUTH-2B 全宽按钮"),
+    measure(page.getByRole("button", { name: "使用 Facebook 登录" }), "Facebook 按钮", [513, 431, 414, 44], "AUTH-2B 全宽按钮"),
+    measure(page.getByRole("button", { name: "使用 Apple 登录" }), "Apple 按钮", [513, 485, 414, 44], "AUTH-2B 全宽按钮"),
+    measure(page.getByRole("button", { name: "手机", exact: true }), "手机入口", [554, 583, 84, 62], "快捷入口行"),
+    measure(page.getByRole("button", { name: "邮箱", exact: true }), "邮箱入口", [678, 583, 84, 62], "快捷入口行"),
+    measure(page.getByRole("button", { name: "扫码", exact: true }), "扫码入口", [803, 583, 84, 62], "快捷入口行"),
   ]), ".mp-login-title");
   await signIn(page);
   expect(await wallpaper(page)).toBe(src);

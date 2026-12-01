@@ -9,7 +9,7 @@ async function signIn(page: Page, scenario: string, reducedMotion = false, width
   await page.setViewportSize({ width, height: 900 });
   if (reducedMotion) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
@@ -245,7 +245,7 @@ test("UI-R62 A9 no edge effect on pinned pages", async ({ page }) => {
 test("UI-R62 A10 other pages keep the toolbar edge", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 260 });
   await page.goto("/?scenario=ui-active-transfers&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /传输/ }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   const scroll = page.getByTestId("content-scroll");

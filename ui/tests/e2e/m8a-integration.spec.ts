@@ -7,14 +7,14 @@ test("preview viewer.html entry renders ViewerPage directly without login shell"
 
   await expect(page.getByText("4032 × 3024")).toBeVisible();
   await expect(page.getByText("3 / 16")).toBeVisible();
-  await expect(page.getByRole("button", { name: "发起授权登录" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "使用 Google 登录" })).toHaveCount(0);
 });
 
 test("history 打开/继续播放 calls playback_open port, and mediaResolve=0 hides sidebar entry and preview", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=history-list&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "播放历史" }).click();
@@ -26,7 +26,7 @@ test("history 打开/继续播放 calls playback_open port, and mediaResolve=0 h
 
   // Capability off: sidebar entry 播放历史 is hidden
   await page.goto("/?scenario=history-list&chrome=hidden&delayMs=0&mediaResolve=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "播放历史" })).toHaveCount(0);
 });

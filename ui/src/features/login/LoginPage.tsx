@@ -1,10 +1,27 @@
-import { useEffect, useReducer, useRef, useState } from "react";
-import { Button, Icon, InlineNotice } from "../../components";
-import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Button } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
 import brandMarkImg from "../../assets/mypikpak-mark.png";
 import wallpaperImg from "../../assets/wallpaper";
-import { initialLoginState, loginReducer, parseAuthPortError } from "./state/reducer";
-import type { AuthPortError, SessionPort, SessionSnapshot } from "./state/types";
+import {
+  ACTIVE_ATTEMPT_PHASES,
+  initialLoginState,
+  loginReducer,
+  parseAuthPortError,
+} from "./state/reducer";
+import type {
+  AuthPortError,
+  LoginPageId,
+  LoginMethod,
+  OAuthProviderName,
+  SessionPort,
+  SessionSnapshot,
+  SessionStartCallbacks,
+} from "./state/types";
+import { MainLogin } from "./pages/MainLogin";
+import { PhoneLogin } from "./pages/PhoneLogin";
+import { EmailLogin } from "./pages/EmailLogin";
+import { QrLogin } from "./pages/QrLogin";
 import "./LoginPage.css";
 
 export interface LoginPageProps {
@@ -30,13 +47,17 @@ export function LoginPage({
   });
 
   const mountedRef = useRef(true);
-  const launchSeqRef = useRef(state.launchSeq);
-  launchSeqRef.current = state.launchSeq;
-  const activeAttemptRef = useRef<string | null>(state.activeAttemptId);
-  activeAttemptRef.current = state.activeAttemptId;
+  // Synchronous invalidation counter: every start/cancel bumps it, so a startLogin
+  // that resolves after its attempt was already cancelled can still be revoked
+  // without depending on React render timing.
+  const epochRef = useRef(0);
+  const launchSeqRef = useRef(initialLoginState.launchSeq);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const onAuthenticatedRef = useRef(onAuthenticated);
   onAuthenticatedRef.current = onAuthenticated;
   const notifiedSessionRef = useRef<string | null>(null);
+  const qrAutoStartedRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -56,72 +77,130 @@ export function LoginPage({
     }
   }, [state.phase, state.session]);
 
-  const handleStartLogin = async () => {
-    if (
-      state.phase === "launching" ||
-      state.phase === "waiting_browser" ||
-      state.phase === "verifying"
-    ) {
-      return;
-    }
+  const makeCallbacks = (): SessionStartCallbacks => ({
+    onWaitingBrowser: (attemptId) => {
+      if (mountedRef.current) dispatch({ type: "WAITING_BROWSER", attemptId });
+    },
+    onCodeSent: (attemptId, resendSecs) => {
+      if (mountedRef.current) {
+        dispatch({ type: "CODE_SENT", attemptId, sentAtMs: Date.now(), resendSecs });
+      }
+    },
+    onQrReady: (attemptId, svg, expiresInSecs) => {
+      if (mountedRef.current) {
+        dispatch({
+          type: "QR_READY",
+          attemptId,
+          svg,
+          expiresAtMs: Date.now() + expiresInSecs * 1000,
+        });
+      }
+    },
+    onWaitingScan: (attemptId) => {
+      if (mountedRef.current) dispatch({ type: "WAITING_SCAN", attemptId });
+    },
+    onReturnedToApp: (attemptId) => {
+      if (mountedRef.current) dispatch({ type: "RETURNED_TO_APP", attemptId });
+    },
+    onResult: (outcome) => {
+      if (mountedRef.current) dispatch({ type: "ATTEMPT_SETTLED", outcome });
+    },
+  });
 
-    const nextSeq = launchSeqRef.current + 1;
-    dispatch({ type: "START_REQUESTED" });
-
-    try {
-      const { attemptId } = await sessionPort.startLogin({
-        onWaitingBrowser: (id) => {
-          if (mountedRef.current) {
-            dispatch({ type: "WAITING_BROWSER", attemptId: id });
-          }
-        },
-        onReturnedToApp: (id) => {
-          if (mountedRef.current) {
-            dispatch({ type: "RETURNED_TO_APP", attemptId: id });
-          }
-        },
-        onResult: (outcome) => {
-          if (mountedRef.current) {
-            dispatch({ type: "ATTEMPT_SETTLED", outcome });
-          }
-        },
-      });
-
-      if (!mountedRef.current) {
-        return;
+  const startAttempt = useCallback(
+    async (method: LoginMethod, opts?: { restart?: boolean }) => {
+      const current = stateRef.current;
+      if (ACTIVE_ATTEMPT_PHASES.has(current.phase)) {
+        if (!opts?.restart) return;
+        if (current.activeAttemptId) {
+          void sessionPort.cancelLogin(current.activeAttemptId).catch(() => undefined);
+        }
       }
 
-      if (launchSeqRef.current !== nextSeq) {
-        // User cancelled while startLogin was resolving
-        void sessionPort.cancelLogin(attemptId).catch(() => undefined);
-        return;
-      }
+      const myEpoch = epochRef.current + 1;
+      epochRef.current = myEpoch;
+      const nextSeq = launchSeqRef.current + 1;
+      launchSeqRef.current = nextSeq;
+      dispatch({ type: "START_REQUESTED", method });
 
-      dispatch({ type: "LAUNCH_SUCCEEDED", launchSeq: nextSeq, attemptId });
-    } catch (err) {
-      if (!mountedRef.current) {
-        return;
-      }
-      dispatch({
-        type: "LAUNCH_FAILED",
-        launchSeq: nextSeq,
-        error: parseAuthPortError(err),
-      });
-    }
-  };
+      try {
+        const { attemptId } = await sessionPort.startLogin(method, makeCallbacks());
 
-  const handleCancelLogin = () => {
-    const attemptId = activeAttemptRef.current;
+        if (!mountedRef.current) return;
+
+        if (epochRef.current !== myEpoch) {
+          // User cancelled while startLogin was resolving
+          void sessionPort.cancelLogin(attemptId).catch(() => undefined);
+          return;
+        }
+
+        dispatch({ type: "LAUNCH_SUCCEEDED", launchSeq: nextSeq, attemptId });
+      } catch (err) {
+        if (!mountedRef.current) return;
+        dispatch({
+          type: "LAUNCH_FAILED",
+          launchSeq: nextSeq,
+          error: parseAuthPortError(err),
+        });
+      }
+    },
+    [sessionPort],
+  );
+
+  const cancelAttempt = () => {
+    epochRef.current += 1;
+    const attemptId = stateRef.current.activeAttemptId;
     dispatch({ type: "CANCEL_REQUESTED" });
     if (attemptId) {
       void sessionPort.cancelLogin(attemptId).catch(() => undefined);
     }
   };
 
-  const isBusy =
-    state.phase === "launching" ||
-    state.phase === "waiting_browser" ||
-    state.phase === "verifying";
+  const abandonAttempt = () => {
+    epochRef.current += 1;
+    const attemptId = stateRef.current.activeAttemptId;
+    dispatch({ type: "ABANDON_ATTEMPT" });
+    if (attemptId) {
+      void sessionPort.cancelLogin(attemptId).catch(() => undefined);
+    }
+  };
+
+  const backToMain = () => {
+    epochRef.current += 1;
+    const current = stateRef.current;
+    if (ACTIVE_ATTEMPT_PHASES.has(current.phase) && current.activeAttemptId) {
+      void sessionPort.cancelLogin(current.activeAttemptId).catch(() => undefined);
+    }
+    dispatch({ type: "BACK_TO_MAIN" });
+  };
+
+  const openPage = (page: Exclude<LoginPageId, "main">) => {
+    dispatch({ type: "OPEN_PAGE", page });
+  };
+
+  const submitCode = async (code: string) => {
+    const current = stateRef.current;
+    if (current.phase !== "waiting_code" || !current.activeAttemptId) return;
+    const attemptId = current.activeAttemptId;
+    try {
+      await sessionPort.submitLoginCode(attemptId, code);
+    } catch (err) {
+      if (mountedRef.current) {
+        dispatch({ type: "CODE_SUBMIT_FAILED", attemptId, error: parseAuthPortError(err) });
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (state.page !== "qr") {
+      qrAutoStartedRef.current = false;
+      return;
+    }
+    if (!qrAutoStartedRef.current && !ACTIVE_ATTEMPT_PHASES.has(state.phase)) {
+      qrAutoStartedRef.current = true;
+      void startAttempt({ kind: "qrCode" });
+    }
+  }, [state.page, state.phase, startAttempt]);
 
   return (
     <div className="mp-login-screen">
@@ -156,79 +235,41 @@ export function LoginPage({
               </Button>
             </div>
           </>
+        ) : state.page === "phone" ? (
+          <PhoneLogin
+            state={state}
+            onSendCode={(phone) => void startAttempt({ kind: "phoneCode", phone })}
+            onResendCode={(phone) => void startAttempt({ kind: "phoneCode", phone }, { restart: true })}
+            onSubmitCode={submitCode}
+            onPasswordSubmit={(username, password) =>
+              void startAttempt({ kind: "password", username, password })
+            }
+            onAbandonAttempt={abandonAttempt}
+            onBack={backToMain}
+          />
+        ) : state.page === "email" ? (
+          <EmailLogin
+            state={state}
+            onPasswordSubmit={(username, password) =>
+              void startAttempt({ kind: "password", username, password })
+            }
+            onBack={backToMain}
+          />
+        ) : state.page === "qr" ? (
+          <QrLogin
+            state={state}
+            onRefresh={() => void startAttempt({ kind: "qrCode" }, { restart: true })}
+            onBack={backToMain}
+          />
         ) : (
-          <>
-        <div className="mp-login-card-brand">
-          <img src={brandMarkImg} alt="" width={40} height={40} style={{ borderRadius: 10 }} />
-          <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
-        </div>
-
-        {state.phase === "launching" || state.phase === "waiting_browser" ? (
-          <>
-            <h1 className="mp-login-title">
-              {state.phase === "launching" ? zhCN.login.launchingTitle : zhCN.login.waitingTitle}
-            </h1>
-            <p className="mp-login-subtitle">
-              {state.phase === "launching" ? zhCN.login.launchingDesc : zhCN.login.waitingDesc}
-            </p>
-            <div className="mp-login-status-box">
-              <Icon name="clock" size={20} />
-              <div>
-                <p className="mp-login-status-title">
-                  {state.phase === "launching"
-                    ? zhCN.login.launchingTitle
-                    : zhCN.login.waitingTitle}
-                </p>
-                <p className="mp-login-status-desc">{zhCN.login.waitingDesc}</p>
-              </div>
-            </div>
-            <div className="mp-login-actions">
-              <Button variant="secondary" className="mp-login-cta" onClick={handleCancelLogin}>
-                {zhCN.login.cancelAuth}
-              </Button>
-            </div>
-          </>
-        ) : state.phase === "verifying" ? (
-          <>
-            <h1 className="mp-login-title">{zhCN.login.verifyingTitle}</h1>
-            <p className="mp-login-subtitle">{zhCN.login.verifyingSubtitle}</p>
-            <div className="mp-login-status-box">
-              <Icon name="clock" size={20} />
-              <div>
-                <p className="mp-login-status-title">{zhCN.login.verifyingCardTitle}</p>
-                <p className="mp-login-status-desc">{zhCN.login.verifyingCardDesc}</p>
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <h1 className="mp-login-title">
-              {state.phase === "failed" ? zhCN.login.failedTitle : zhCN.login.title}
-            </h1>
-            <p className="mp-login-subtitle">{zhCN.login.subtitle}</p>
-
-            {state.error ? (
-              <div style={{ width: "100%", textAlign: "left" }}>
-                <InlineNotice
-                  tone={state.phase === "cancelled" ? "info" : "error"}
-                  message={resolveMessage(state.error.messageKey)}
-                />
-              </div>
-            ) : null}
-
-            <div className="mp-login-actions">
-              <Button
-                variant="secondary"
-                className="mp-login-cta"
-                disabled={isBusy}
-                onClick={handleStartLogin}
-              >
-                {state.phase === "failed" ? zhCN.login.retryAuth : zhCN.login.startAuth}
-              </Button>
-            </div>
-          </>
-        )}
-          </>
+          <MainLogin
+            state={state}
+            onStartProvider={(provider: OAuthProviderName) =>
+              void startAttempt({ kind: "provider", provider })
+            }
+            onOpenPage={openPage}
+            onCancel={cancelAttempt}
+          />
         )}
       </main>
     </div>

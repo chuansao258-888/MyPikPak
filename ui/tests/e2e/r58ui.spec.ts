@@ -9,7 +9,7 @@ async function signInFiles(page: Page, scenario = "normal", reduce = true) {
   await page.setViewportSize({ width: 1440, height: 900 });
   if (reduce) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
@@ -155,7 +155,7 @@ test.describe("B5 — details-close layout flash", () => {
   test("content width never changes across the details dialog close (sampled every frame)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/?scenario=m4-writes&chrome=hidden&delayMs=0");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     await page.getByRole("option").first().press("Shift+F10");

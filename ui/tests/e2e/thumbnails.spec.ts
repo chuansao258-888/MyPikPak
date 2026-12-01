@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("THC-B05: first load fades in 140ms, cached revisit renders without fade, and reduced motion disables fade", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 720 });
   await page.goto("/?scenario=normal&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 
   // First load in grid view: file cards fade in with 140ms (0.14s) transition and no is-cached class.

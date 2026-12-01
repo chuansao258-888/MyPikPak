@@ -35,7 +35,7 @@ for (const vp of VIEWPORTS) {
     await installAnimateSpy(page);
     await page.goto("/?scenario=large-folder&chrome=hidden&delayMs=0");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     await expect(page.getByRole("option").first()).toBeVisible();
     // Title back button is hidden at root (BRW-B11).
@@ -74,7 +74,7 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=m2&chrome=hidden&delayMs=500");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible({ timeout: 5_000 });
 
     await page.getByRole("option", { name: /旅行照片/ }).dblclick();

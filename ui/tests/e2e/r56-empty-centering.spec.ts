@@ -90,7 +90,7 @@ for (const viewport of viewports) {
     // The synthetic drive read is held long enough that the loading state is still
     // on screen when the geometry is sampled.
     await open(page, viewport, "normal", 4_000);
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "正在读取目录" })).toBeVisible({ timeout: 20_000 });
     // UI-R63-2 (extended): no item count in the header while the folder is loading.
     await expect(page.locator(".mp-content-header")).not.toContainText("个项目");
@@ -100,7 +100,7 @@ for (const viewport of viewports) {
 
   test(`an empty folder centres in the visible area at ${tag}`, async ({ page }) => {
     await open(page, viewport, "slow-travel-race", 0);
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("option", { name: /空归档夹/ })).toBeVisible();
     await page.getByRole("option", { name: /空归档夹/ }).dblclick();
     await expect(page.getByRole("heading", { name: "此文件夹为空" })).toBeVisible();
@@ -112,7 +112,7 @@ for (const viewport of viewports) {
     // R63-3: the preview search query is held by the searchDelayMs knob, so the loading state
     // (R63-2 copy) is still on screen when the geometry is sampled.
     await open(page, viewport, "m7a", 0, "&searchDelayMs=12000");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
     await field.fill("海边");
@@ -125,7 +125,7 @@ for (const viewport of viewports) {
 
   test(`a search with no hits centres in the visible area at ${tag}`, async ({ page }) => {
     await open(page, viewport, "m7a", 0);
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
     await field.fill("zzz-不存在");
@@ -137,7 +137,7 @@ for (const viewport of viewports) {
 
   test(`the trash empty state centres in the visible area at ${tag}`, async ({ page }) => {
     await open(page, viewport, "m4-scope-change", 0);
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("option").first()).toBeVisible();
     await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
     await page.getByRole("button", { name: "清空回收站", exact: true }).click();

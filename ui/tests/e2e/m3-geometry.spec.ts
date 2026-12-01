@@ -5,7 +5,7 @@ for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=transfer-mixed&chrome=hidden&delayMs=0");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await page.getByRole("button", { name: "传输", exact: true }).click();
     const chip = page.getByRole("button", { name: "未完成", exact: true });
     await expect(chip).toHaveCSS("white-space", "nowrap");
@@ -26,7 +26,7 @@ for (const width of [1440, 1024]) {
 test("download and removal dialogs use their adopted shared widths", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=transfer-mixed&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("option", { name: /海边日记.mp4/ }).click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
   const download = page.getByRole("dialog", { name: "下载到 PC" });

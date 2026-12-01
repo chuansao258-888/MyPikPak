@@ -15,7 +15,7 @@ export async function open(page: Page, width = 1440, height = 900, scenario = "n
 }
 
 export async function signIn(page: Page, itemCount = 4) {
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option")).toHaveCount(itemCount);
 }
 

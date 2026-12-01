@@ -5,7 +5,7 @@ import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
 
 const session = { sessionId: "current", accountLabel: "Synthetic" };
-const sessionPort = { startLogin: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() };
+const sessionPort = { startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() };
 
 function control() {
   let projection!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];

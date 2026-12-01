@@ -5,7 +5,7 @@ async function signIn(page: Page, searchState?: string, extra = "", viewport = {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const state = searchState ? `&searchState=${searchState}` : "";
   await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}${extra}`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 

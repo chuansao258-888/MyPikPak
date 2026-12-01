@@ -20,7 +20,7 @@ function workspace(uploadPort?: UploadPort) {
     retryLogout: vi.fn(),
   };
   const view = render(<App
-    sessionPort={{ startLogin: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
+    sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
     sessionControl={sessionControl} windowLabel="workspace" uploadPort={uploadPort}
     drivePort={{
       listDirectory: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),

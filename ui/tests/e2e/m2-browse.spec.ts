@@ -4,7 +4,7 @@ async function browse(page: Page, scenario = "pagination", width = 1100, height 
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0&driveTest=1`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 }
 
@@ -17,7 +17,7 @@ test("DRV-R1 streams continuation with one in-flight request even with simultane
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=pagination&chrome=hidden&delayMs=0&driveTest=1");
   await page.evaluate(() => window.previewDriveTest!.hold());
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   const options = page.getByRole("option");
   await expect(options.first()).toBeVisible();
   await expect(options).toHaveCount(8);

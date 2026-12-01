@@ -10,7 +10,7 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=m7a&facetPaging=contract&driveTest=1&chrome=hidden&delayMs=0");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     const nav = page.getByRole("navigation", { name: "主导航" });

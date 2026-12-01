@@ -17,7 +17,7 @@ for (const vp of VIEWPORTS) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     // UI-R59-G1: sidebar and toolbar share --radius-shell, sidebar top-right corner is 0.
@@ -79,7 +79,7 @@ for (const vp of VIEWPORTS) {
 
     // Reduced transparency disables the slider and keeps surfaces opaque.
     await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0&rt=1");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     if (await settingsBtn.isVisible()) {
       await settingsBtn.click();
       await page.getByRole("dialog", { name: "设置" }).getByRole("button", { name: "外观" }).click();

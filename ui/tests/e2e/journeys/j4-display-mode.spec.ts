@@ -35,7 +35,7 @@ for (const vp of VIEWPORTS) {
     await page.evaluate(() => window.sessionStorage.clear());
     await page.reload();
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     // Folder B (root) starts at default: 修改时间（最新优先）, grid.
@@ -61,7 +61,7 @@ for (const vp of VIEWPORTS) {
 
     // Reload keeps A's sort and view.
     await page.reload();
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     await page.getByRole("option", { name: /旅行照片/ }).dblclick();
     await expectSortSelected(page, "名称（升序）");

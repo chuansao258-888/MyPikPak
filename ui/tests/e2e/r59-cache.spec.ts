@@ -29,7 +29,7 @@ test("a folder that answers immediately paints without the loading notice and wi
   await page.setViewportSize({ width: 1200, height: 720 });
   await installAnimateSpy(page);
   await page.goto("/?scenario=m2&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 
   await page.getByRole("option", { name: /旅行照片/ }).dblclick();
@@ -44,7 +44,7 @@ test("a slow folder shows the notice only after the 200 ms gate and keeps its ar
   await page.setViewportSize({ width: 1200, height: 720 });
   await installAnimateSpy(page);
   await page.goto("/?scenario=m2&chrome=hidden&delayMs=500");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   await page.getByRole("option", { name: /旅行照片/ }).dblclick();

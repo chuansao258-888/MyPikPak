@@ -1,5 +1,5 @@
 import type { DriveListInput, DriveListOutput, DrivePort, FolderDisplayMode } from "../../src/features/files";
-import type { SessionPort, SessionStartCallbacks } from "../../src/features/login";
+import type { LoginMethod, SessionPort, SessionStartCallbacks } from "../../src/features/login";
 import type { TransferEvent, TransferPort, TransferTask } from "../../src/features/transfers";
 import type { UploadAdmission, UploadCandidate, UploadPort } from "../../src/features/uploads";
 import type { CloudPort } from "../../src/features/cloud-downloads";
@@ -32,6 +32,13 @@ export type PreviewScenarioId =
   | "auth-slow"
   | "auth-launch-fail"
   | "auth-storage-fail"
+  | "lgn-password-ok"
+  | "lgn-password-denied"
+  | "lgn-phone-ok"
+  | "lgn-phone-wrong-code"
+  | "lgn-phone-unregistered"
+  | "lgn-qr-success"
+  | "lgn-qr-expired"
   | "root-fail-once"
   | "append-fail-once"
   | "slow-travel-race"
@@ -166,8 +173,24 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     activeTimers.delete(attemptId);
   };
 
+  const attemptCallbacks = new Map<string, SessionStartCallbacks>();
+  let phoneWrongCodeUsed = false;
+
+  // Deterministic placeholder pattern; the real QR SVG is rendered natively by the desktop crate.
+  const fakeQrSvg = (seed: number) => {
+    const cells: string[] = [];
+    for (let y = 0; y < 21; y += 1) {
+      for (let x = 0; x < 21; x += 1) {
+        const inFinder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+        const finderRing = inFinder && (x % 6 === 0 || y % 6 === 0 || (x > 1 && x < 5 && y > 1 && y < 5) || (x > 15 && (x - 14) % 4 !== 2) || (y > 15 && (y - 14) % 4 !== 2));
+        if (finderRing || (!inFinder && (x * 31 + y * 17 + seed * 7) % 5 < 2)) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#ffffff"/><g fill="#111111">${cells.join("")}</g></svg>`;
+  };
+
   const sessionPort: SessionPort = {
-    async startLogin(callbacks: SessionStartCallbacks) {
+    async startLogin(method: LoginMethod, callbacks: SessionStartCallbacks) {
       authAttempts += 1;
       if (options.scenario === "auth-launch-fail" && authAttempts === 1) {
         throw {
@@ -181,14 +204,10 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       const attemptId = `preview-attempt-${attemptCounter}`;
       const waitMs = options.scenario === "auth-slow" ? 900 : baseDelay;
       const verifyMs = options.scenario === "auth-slow" ? 250 : baseDelay;
+      attemptCallbacks.set(attemptId, callbacks);
+      const timers: number[] = [];
 
-      callbacks.onWaitingBrowser(attemptId);
-
-      const t1 = window.setTimeout(() => {
-        callbacks.onReturnedToApp(attemptId);
-      }, waitMs);
-
-      const t2 = window.setTimeout(() => {
+      const finish = () => {
         if (options.scenario === "auth-storage-fail" && authAttempts === 1) {
           callbacks.onResult({
             ok: false,
@@ -211,14 +230,96 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
             accountLabel: attemptCounter % 2 === 1 ? "演示账号 A" : "演示账号 B",
           },
         });
-      }, waitMs + verifyMs);
+      };
 
-      activeTimers.set(attemptId, [t1, t2]);
+      if (method.kind === "provider") {
+        callbacks.onWaitingBrowser(attemptId);
+        timers.push(window.setTimeout(() => {
+          callbacks.onReturnedToApp(attemptId);
+        }, waitMs));
+        timers.push(window.setTimeout(finish, waitMs + verifyMs));
+      } else if (method.kind === "password") {
+        if (options.scenario === "lgn-password-denied") {
+          timers.push(window.setTimeout(() => {
+            callbacks.onResult({
+              ok: false,
+              attemptId,
+              error: { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" },
+            });
+          }, waitMs));
+        } else {
+          timers.push(window.setTimeout(() => {
+            callbacks.onReturnedToApp(attemptId);
+          }, waitMs));
+          timers.push(window.setTimeout(finish, waitMs + verifyMs));
+        }
+      } else if (method.kind === "phoneCode") {
+        timers.push(window.setTimeout(() => {
+          callbacks.onCodeSent(attemptId);
+        }, waitMs));
+      } else {
+        const expiring = options.scenario === "lgn-qr-expired";
+        // Fixed pacing so the QR states remain observable even with delayMs=0.
+        timers.push(window.setTimeout(() => {
+          callbacks.onQrReady(attemptId, fakeQrSvg(attemptCounter), expiring ? 3 : 120);
+        }, 200));
+        timers.push(window.setTimeout(() => {
+          callbacks.onWaitingScan(attemptId);
+        }, 500));
+        if (expiring) {
+          timers.push(window.setTimeout(() => {
+            callbacks.onResult({
+              ok: false,
+              attemptId,
+              error: { code: "auth_expired", messageKey: "auth.expired", retry: "manual" },
+            });
+          }, 3200));
+        } else {
+          timers.push(window.setTimeout(finish, 1600));
+        }
+      }
+
+      activeTimers.set(attemptId, timers);
       return { attemptId };
+    },
+
+    async submitLoginCode(attemptId: string, code: string) {
+      const callbacks = attemptCallbacks.get(attemptId);
+      if (!callbacks) {
+        throw { code: "session_changed", messageKey: "session.changed", retry: "none" };
+      }
+      if (options.scenario === "lgn-phone-wrong-code" && !phoneWrongCodeUsed) {
+        phoneWrongCodeUsed = true;
+        throw { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" };
+      }
+      void code;
+      const waitMs = baseDelay;
+      const settled = options.scenario === "lgn-phone-unregistered"
+        ? () => {
+            callbacks.onResult({
+              ok: false,
+              attemptId,
+              error: { code: "phone_not_registered", messageKey: "auth.phone_not_registered", retry: "manual" },
+            });
+          }
+        : () => {
+            const sessionId = `fixture-session-${attemptCounter}`;
+            activeSessionId = sessionId;
+            callbacks.onResult({
+              ok: true,
+              attemptId,
+              session: { sessionId, accountLabel: "演示账号 A" },
+            });
+          };
+      window.setTimeout(() => {
+        callbacks.onReturnedToApp(attemptId);
+      }, waitMs);
+      window.setTimeout(settled, waitMs * 2);
     },
 
     async cancelLogin(attemptId: string) {
       clearTimers(attemptId);
+      attemptCallbacks.delete(attemptId);
     },
 
     async logout(sessionId: string) {

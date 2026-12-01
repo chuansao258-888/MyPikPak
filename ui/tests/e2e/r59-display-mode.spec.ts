@@ -7,7 +7,7 @@ test("R59-D: per-folder sort and view memory persists across navigation", async 
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
 
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   // Default sort on unsaved root is 修改时间（最新优先）.
@@ -48,7 +48,7 @@ test("DSP-B05: search uses the search display row and navigating search -> folde
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
 
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   // Set root folder to list view; wait > 300ms debounce.

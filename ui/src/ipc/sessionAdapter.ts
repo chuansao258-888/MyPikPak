@@ -1,20 +1,34 @@
 import { Channel } from "@tauri-apps/api/core";
-import type { AuthPortError, SessionPort } from "../features/login";
+import type { AuthPortError, LoginMethod, SessionPort } from "../features/login";
 import { callIpc, normalizeIpcError } from "./client";
 import {
   commands,
   type LoginAttemptEvent_Deserialize as LoginAttemptEvent,
   type SessionEventDto_Deserialize as SessionEvent,
+  type SessionLoginMethodInput,
   type SessionProjectionDto,
   type SessionProjectionDto_Serialize as SessionProjection,
 } from "./generated/bindings";
+
+function toWireMethod(method: LoginMethod): SessionLoginMethodInput {
+  switch (method.kind) {
+    case "provider":
+      return { kind: "provider", provider: method.provider };
+    case "password":
+      return { kind: "password", username: method.username, password: method.password };
+    case "phoneCode":
+      return { kind: "phone_code", phone: method.phone };
+    case "qrCode":
+      return { kind: "qr_code" };
+  }
+}
 
 export function createSessionAdapter() {
   const attempts = new Map<string, () => void>();
   const listeners = new Set<() => void>();
 
   const sessionPort: SessionPort = {
-    async startLogin(callbacks) {
+    async startLogin(method, callbacks) {
       const early: LoginAttemptEvent[] = [];
       let attemptId: string | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,8 +61,13 @@ export function createSessionAdapter() {
             callbacks.onReturnedToApp(event.attemptId);
             break;
           case "code_sent":
+            callbacks.onCodeSent(event.attemptId);
+            break;
           case "qr_ready":
+            callbacks.onQrReady(event.attemptId, event.svg, event.expiresInSecs);
+            break;
           case "waiting_scan":
+            callbacks.onWaitingScan(event.attemptId);
             break;
           case "settled":
             close();
@@ -63,7 +82,7 @@ export function createSessionAdapter() {
       listeners.add(close);
       try {
         const response = await callIpc(() => commands.sessionStartLogin({
-          method: { kind: "provider", provider: "google" },
+          method: toWireMethod(method),
         }, channel));
         if (!closed) {
           attemptId = response.attemptId;
@@ -86,6 +105,9 @@ export function createSessionAdapter() {
     async cancelLogin(attemptId) {
       attempts.get(attemptId)?.();
       await callIpc(() => commands.sessionCancelLogin({ attemptId }));
+    },
+    async submitLoginCode(attemptId, code) {
+      await callIpc(() => commands.sessionSubmitLoginCode({ attemptId, code }));
     },
     async logout(sessionId) {
       await callIpc(() => commands.sessionLogout({ expectedSessionId: sessionId }));

@@ -4,7 +4,7 @@ import { openM4, trashNav } from "./m4-helpers";
 async function signIn(page: Page, scenario = "m7a") {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 

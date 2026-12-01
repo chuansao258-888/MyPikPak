@@ -23,6 +23,7 @@ const folderEntry: DriveEntry = {
 const sessionPort = {
   async getSession() { return null; },
   async startLogin() { return { attemptId: "a1" }; },
+  async submitLoginCode() {},
   async cancelLogin() {},
   async logout() {},
 };

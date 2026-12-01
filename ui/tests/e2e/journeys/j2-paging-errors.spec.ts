@@ -11,7 +11,7 @@ for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
       await page.goto(`/?scenario=append-fail-once&appendError=${appendError}&chrome=hidden&delayMs=0`);
 
-      await page.getByRole("button", { name: "发起授权登录" }).click();
+      await page.getByRole("button", { name: "使用 Google 登录" }).click();
       await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
       const retryAppend = page.getByRole("button", { name: "重试下一页" });
@@ -30,7 +30,7 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=root-fail-once&chrome=hidden&delayMs=0");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByText("暂时无法读取此目录")).toBeVisible();
 
     // BRW-B10: re-clicking the active sidebar entry after an error re-requests page 1.
@@ -42,7 +42,7 @@ for (const vp of VIEWPORTS) {
   test(`BRW-B06, BRW-B10: facet page-2 failure keeps items and facet page-1 error recovers on sidebar re-click (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=m7a&facetFail=append&chrome=hidden&delayMs=0");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     const nav = page.getByRole("navigation", { name: "主导航" });
@@ -56,7 +56,7 @@ for (const vp of VIEWPORTS) {
 
     // Facet page-1 failure -> full-page error -> re-click active sidebar entry.
     await page.goto("/?scenario=m7a&facetFail=initial&chrome=hidden&delayMs=0");
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await nav.getByRole("button", { name: "最近添加" }).click();
     await expect(page.getByText("暂时无法读取此目录")).toBeVisible();
     await nav.getByRole("button", { name: "最近添加" }).click();

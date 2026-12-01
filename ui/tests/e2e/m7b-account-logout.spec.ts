@@ -4,7 +4,7 @@ async function signInM7b(page: Page, query = "", width = 1440, height = 900) {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=m7b&chrome=hidden&delayMs=0${query}`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
@@ -45,7 +45,7 @@ test("AccountDialog matches 960x490 without overflow across default/partial/unav
   expect(Math.round(cardBox!.width)).toBe(480);
   expect(Math.round(cardBox!.height)).toBeGreaterThanOrEqual(254);
   await signedOutCard.getByRole("button", { name: "重新登录" }).click();
-  await expect(page.getByRole("heading", { name: "登录或注册" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
 });
 
 test("AccountDialog fits narrow 980x700 viewport, shows 333 on active transfers, and m7b has full nav", async ({ page }) => {

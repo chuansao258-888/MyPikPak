@@ -10,7 +10,7 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=normal&chrome=hidden&delayMs=400");
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible({ timeout: 5_000 });
 
     await page.getByRole("option", { name: /旅行照片/ }).click();

@@ -4,7 +4,7 @@ import { beginShare, openM6 } from "./m6-helpers";
 async function openFiles(page: Page, query = "scenario=normal") {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?${query}&chrome=hidden&delayMs=0&driveTest=1`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 }
 
@@ -54,7 +54,7 @@ test("UI-R55 Select first open and shared mask exit are animated", async ({ page
 
 test("UI-R55 reduced motion disables chevron transform transitions and quota fill transitions transform", async ({ page }) => {
   await page.goto("/?scenario=quota-normal&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   const quotaTransition = await page.locator(".mp-sidebar-quota-fill").evaluate((node) => getComputedStyle(node).transition);
   expect(quotaTransition).toContain("transform");
   await page.emulateMedia({ reducedMotion: "reduce" });

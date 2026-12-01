@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function signIn(page: Page, scenario = "normal") {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 }
 

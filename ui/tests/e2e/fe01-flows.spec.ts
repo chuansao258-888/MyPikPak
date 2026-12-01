@@ -100,11 +100,11 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=pagination&chrome=hidden");
 
-  await expect(page.getByRole("heading", { name: "登录或注册" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
   await saveScreenshot(page, "fe01-login-1440x900.png");
 
   // FE-01-IR-02 / FE-AC-10: verify login primary CTA contrast (>= 4.5:1) across default, keyboard focus, hover, and active states
-  const loginBtn = page.getByRole("button", { name: "发起授权登录" });
+  const loginBtn = page.getByRole("button", { name: "使用 Google 登录" });
   const readLoginBtnStyle = () =>
     loginBtn.evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -370,27 +370,27 @@ test("negative, retry, empty directory, duplicate cursor, and rapid race scenari
 }) => {
   // 1. Auth cancel & slow wait
   await page.goto("/?scenario=auth-slow&chrome=hidden");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("button", { name: "取消登录" }).click();
   await expect(page.getByText(/已取消本次登录/)).toBeVisible();
 
   // 2. Auth storage failure -> retry succeeds
   await page.goto("/?scenario=auth-storage-fail&chrome=hidden&delayMs=20");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByText(/本地会话保存失败/)).toBeVisible();
-  await page.getByRole("button", { name: "重新发起授权" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件" })).toBeVisible();
 
   // 3. Root initial load fail -> retry succeeds
   await page.goto("/?scenario=root-fail-once&chrome=hidden&delayMs=20");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByText("暂时无法读取此目录")).toBeVisible();
   await page.getByRole("button", { name: "重试加载" }).click();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
 
   // 4. Append failure -> keeps loaded items -> retry succeeds
   await page.goto("/?scenario=append-fail-once&chrome=hidden&delayMs=20");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
   await expect(page.getByText(/加载下一页失败/)).toBeVisible();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
@@ -399,7 +399,7 @@ test("negative, retry, empty directory, duplicate cursor, and rapid race scenari
 
   // 5. Empty folder & duplicate cursor folder & rapid directory switch race
   await page.goto("/?scenario=slow-travel-race&chrome=hidden&delayMs=20");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option", { name: /空归档夹/ })).toBeVisible();
 
   await page.getByRole("option", { name: /空归档夹/ }).dblclick();

@@ -5,7 +5,7 @@ test("large synthetic folder virtualizes, scrolls, and moves keyboard focus to a
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=large-folder&chrome=hidden&delayMs=0");
 
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   const options = page.getByRole("option");
   await expect(options.first()).toBeVisible();
 

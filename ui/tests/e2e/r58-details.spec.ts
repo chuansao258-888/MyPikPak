@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("R58-C DriveDetails renders official FileDetailInfo layout and navigates on location link", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=normal&chrome=hidden&delayMs=0&driveTest=1");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 
   // Open details for a folder.

@@ -4,7 +4,7 @@ async function signIn(page: Page, scenario = "m5a-uploads", width = 1440) {
   await page.setViewportSize({ width, height: width < 1000 ? 700 : 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 

@@ -1,28 +1,42 @@
-import type {
-  AuthAttemptOutcome,
-  AuthPortError,
-  LoginPhase,
-  LoginState,
-  SessionSnapshot,
+import {
+  CODE_RESEND_DEFAULT_SECS,
+  type AuthAttemptOutcome,
+  type AuthPortError,
+  type LoginPageId,
+  type LoginMethod,
+  type LoginPhase,
+  type LoginState,
+  type SessionSnapshot,
 } from "./types";
 
 export const initialLoginState: LoginState = {
   phase: "signed_out",
+  page: "main",
+  method: null,
   launchSeq: 0,
   activeAttemptId: null,
   error: null,
   session: null,
+  qr: null,
+  codeSentAtMs: null,
+  codeResendSecs: CODE_RESEND_DEFAULT_SECS,
 };
 
 export type LoginAction =
-  | { type: "START_REQUESTED" }
+  | { type: "OPEN_PAGE"; page: Exclude<LoginPageId, "main"> }
+  | { type: "BACK_TO_MAIN" }
+  | { type: "ABANDON_ATTEMPT" }
+  | { type: "START_REQUESTED"; method: LoginMethod }
   | { type: "LAUNCH_SUCCEEDED"; launchSeq: number; attemptId: string }
   | { type: "LAUNCH_FAILED"; launchSeq: number; error: AuthPortError }
   | { type: "WAITING_BROWSER"; attemptId: string }
+  | { type: "CODE_SENT"; attemptId: string; sentAtMs: number; resendSecs?: number }
+  | { type: "QR_READY"; attemptId: string; svg: string; expiresAtMs: number }
+  | { type: "WAITING_SCAN"; attemptId: string }
+  | { type: "CODE_SUBMIT_FAILED"; attemptId: string; error: AuthPortError }
   | { type: "RETURNED_TO_APP"; attemptId: string }
   | { type: "CANCEL_REQUESTED" }
-  | { type: "ATTEMPT_SETTLED"; outcome: unknown }
-  | { type: "RESET_SESSION"; noticeError?: AuthPortError };
+  | { type: "ATTEMPT_SETTLED"; outcome: unknown };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -100,22 +114,88 @@ export function parseAuthOutcome(raw: unknown): AuthAttemptOutcome | null {
   return null;
 }
 
-const ACTIVE_ATTEMPT_PHASES = new Set<LoginPhase>([
+export const ACTIVE_ATTEMPT_PHASES: ReadonlySet<LoginPhase> = new Set<LoginPhase>([
   "launching",
   "waiting_browser",
+  "waiting_code",
+  "waiting_scan",
   "verifying",
 ]);
 
+function clearAttemptFields(state: LoginState): LoginState {
+  return {
+    ...state,
+    activeAttemptId: null,
+    qr: null,
+    codeSentAtMs: null,
+    codeResendSecs: CODE_RESEND_DEFAULT_SECS,
+  };
+}
+
+// Events for a fenced attempt may only attach to the attempt the UI is tracking:
+// either it is already known, or it is the one launched by the current launchSeq.
+function acceptsAttemptEvent(state: LoginState, attemptId: string): boolean {
+  if (state.activeAttemptId === attemptId) {
+    return true;
+  }
+  return state.activeAttemptId === null && state.phase === "launching";
+}
+
 export function loginReducer(state: LoginState, action: LoginAction): LoginState {
   switch (action.type) {
+    case "OPEN_PAGE": {
+      if (ACTIVE_ATTEMPT_PHASES.has(state.phase)) {
+        return state;
+      }
+      return {
+        ...clearAttemptFields(state),
+        phase: "signed_out",
+        page: action.page,
+        method: null,
+        error: null,
+      };
+    }
+
+    case "BACK_TO_MAIN": {
+      return {
+        ...clearAttemptFields(state),
+        phase: "signed_out",
+        page: "main",
+        method: null,
+        error: null,
+      };
+    }
+
+    case "ABANDON_ATTEMPT": {
+      if (!ACTIVE_ATTEMPT_PHASES.has(state.phase)) {
+        return state;
+      }
+      return {
+        ...clearAttemptFields(state),
+        phase: "signed_out",
+        error: null,
+      };
+    }
+
     case "START_REQUESTED": {
       if (ACTIVE_ATTEMPT_PHASES.has(state.phase)) {
         return state;
       }
       return {
+        ...clearAttemptFields(state),
         phase: "launching",
+        page:
+          action.method.kind === "phoneCode"
+            ? "phone"
+            : action.method.kind === "qrCode"
+              ? "qr"
+              : action.method.kind === "password"
+                ? state.page === "phone" || state.page === "email"
+                  ? state.page
+                  : "main"
+                : "main",
+        method: action.method,
         launchSeq: state.launchSeq + 1,
-        activeAttemptId: null,
         error: null,
         session: null,
       };
@@ -127,7 +207,7 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
       }
       return {
         ...state,
-        phase: "waiting_browser",
+        phase: state.method?.kind === "provider" ? "waiting_browser" : "launching",
         activeAttemptId: action.attemptId,
       };
     }
@@ -137,7 +217,7 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
         return state;
       }
       return {
-        ...state,
+        ...clearAttemptFields(state),
         phase: "failed",
         activeAttemptId: null,
         error: action.error,
@@ -146,19 +226,13 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
     }
 
     case "WAITING_BROWSER": {
-      if (
-        state.launchSeq === 0 ||
-        state.phase === "cancelled" ||
-        state.phase === "failed" ||
-        state.phase === "authenticated" ||
-        state.phase === "signed_out"
-      ) {
-        return state;
-      }
-      if (state.activeAttemptId !== null && state.activeAttemptId !== action.attemptId) {
+      if (state.launchSeq === 0 || !acceptsAttemptEvent(state, action.attemptId)) {
         return state;
       }
       if (state.phase === "verifying") {
+        return state;
+      }
+      if (state.method?.kind !== "provider") {
         return state;
       }
       return {
@@ -168,12 +242,73 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
       };
     }
 
+    case "CODE_SENT": {
+      if (
+        (state.phase !== "launching" && state.phase !== "waiting_code") ||
+        !acceptsAttemptEvent(state, action.attemptId)
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        phase: "waiting_code",
+        activeAttemptId: action.attemptId,
+        error: null,
+        codeSentAtMs: action.sentAtMs,
+        codeResendSecs:
+          typeof action.resendSecs === "number" && action.resendSecs > 0
+            ? action.resendSecs
+            : CODE_RESEND_DEFAULT_SECS,
+      };
+    }
+
+    case "QR_READY": {
+      if (
+        (state.phase !== "launching" && state.phase !== "waiting_scan") ||
+        !acceptsAttemptEvent(state, action.attemptId)
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        phase: "waiting_scan",
+        activeAttemptId: action.attemptId,
+        error: null,
+        qr: { svg: action.svg, expiresAtMs: action.expiresAtMs },
+      };
+    }
+
+    case "WAITING_SCAN": {
+      if (!acceptsAttemptEvent(state, action.attemptId)) {
+        return state;
+      }
+      if (state.phase === "waiting_scan") {
+        return state;
+      }
+      if (state.phase !== "launching" || state.method?.kind !== "qrCode") {
+        return state;
+      }
+      return { ...state, phase: "waiting_scan", activeAttemptId: action.attemptId };
+    }
+
+    case "CODE_SUBMIT_FAILED": {
+      // R8: a retryable code error keeps the attempt in waiting_code; only the
+      // inline notice changes so the resend countdown is not reset.
+      if (
+        state.phase !== "waiting_code" ||
+        state.activeAttemptId !== action.attemptId
+      ) {
+        return state;
+      }
+      return { ...state, error: action.error };
+    }
+
     case "RETURNED_TO_APP": {
       if (
         state.activeAttemptId !== action.attemptId ||
-        (state.phase !== "waiting_browser" && state.phase !== "launching")
+        !ACTIVE_ATTEMPT_PHASES.has(state.phase) ||
+        state.phase === "verifying"
       ) {
-        // Ignore stale attempts or duplicate return callbacks while already verifying
         return state;
       }
       return {
@@ -187,9 +322,8 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
         return state;
       }
       return {
-        ...state,
+        ...clearAttemptFields(state),
         phase: "cancelled",
-        activeAttemptId: null,
         error: {
           code: "cancelled",
           messageKey: "auth.cancelled",
@@ -210,30 +344,27 @@ export function loginReducer(state: LoginState, action: LoginAction): LoginState
       }
       if (outcome.ok) {
         return {
-          ...state,
+          ...clearAttemptFields(state),
           phase: "authenticated",
-          activeAttemptId: null,
           error: null,
           session: outcome.session,
         };
       }
       const nextPhase: LoginPhase = outcome.error.code === "cancelled" ? "cancelled" : "failed";
+      const keepFormState = state.phase === "waiting_code" || state.phase === "waiting_scan";
       return {
-        ...state,
+        ...clearAttemptFields(state),
         phase: nextPhase,
-        activeAttemptId: null,
+        // R8: phone_not_registered is terminal for the attempt and R2 routes the
+        // user back to the main page with the notice; other terminal failures
+        // stay on the page that started the attempt.
+        page:
+          outcome.error.code === "phone_not_registered"
+            ? "main"
+            : state.page,
         error: outcome.error,
         session: null,
-      };
-    }
-
-    case "RESET_SESSION": {
-      return {
-        phase: action.noticeError ? "failed" : "signed_out",
-        launchSeq: state.launchSeq + 1,
-        activeAttemptId: null,
-        error: action.noticeError ?? null,
-        session: null,
+        qr: keepFormState ? state.qr : null,
       };
     }
   }

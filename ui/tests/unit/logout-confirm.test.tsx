@@ -10,7 +10,7 @@ import { createSyntheticSettingsPort } from "../../preview/scenarios/settings";
 function createTestPorts(activeTasks: TransferTask[] = []) {
   const logoutSpy = vi.fn(async () => {});
   const sessionPort: SessionPort = {
-    async startLogin(callbacks) {
+    async startLogin(_method, callbacks) {
       callbacks.onWaitingBrowser("att-1");
       setTimeout(() => {
         callbacks.onReturnedToApp("att-1");
@@ -22,6 +22,7 @@ function createTestPorts(activeTasks: TransferTask[] = []) {
       }, 0);
       return { attemptId: "att-1" };
     },
+    async submitLoginCode() {},
     async cancelLogin() {},
     logout: logoutSpy,
   };
@@ -75,7 +76,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     const { props, logoutSpy } = createTestPorts([]);
     render(<App {...props} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "发起授权登录" }));
+    fireEvent.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     await screen.findByRole("heading", { name: "全部文件" });
 
     expect(screen.queryByRole("button", { name: "退出登录" })).not.toBeInTheDocument();
@@ -97,7 +98,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     expect(screen.getByText("会话已结束，可以重新登录。")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "重新登录" }));
-    expect(await screen.findByRole("heading", { name: "登录或注册" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "登录" })).toBeInTheDocument();
   });
 
   it("shows 333 active transfer warning when local transfers are active", async () => {
@@ -119,7 +120,7 @@ describe("M7b logout confirmation and 189 signed-out flow", () => {
     ]);
     render(<App {...props} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "发起授权登录" }));
+    fireEvent.click(screen.getByRole("button", { name: "使用 Google 登录" }));
     await screen.findByRole("heading", { name: "全部文件" });
 
     fireEvent.click(screen.getByRole("button", { name: /账号与存储空间：/ }));

@@ -41,7 +41,7 @@ export function sessionControl() {
 }
 
 export function sessionPort(): SessionPort {
-  return { startLogin: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn(async () => undefined) };
+  return { startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn(async () => undefined) };
 }
 
 export const snapOf = (tasks: TransferTask[], expectedSessionId = "session-1") =>

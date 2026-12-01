@@ -48,7 +48,7 @@ for (const vp of VIEWPORTS) {
     await page.evaluate(() => window.sessionStorage.clear());
     await page.reload();
 
-    await page.getByRole("button", { name: "发起授权登录" }).click();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
     // 1. Files header no longer has a switch named 应用到所有文件夹.

@@ -45,6 +45,8 @@ export const errors: Record<string, string> = {
   "auth.expired": "本次授权尝试已过期，请重新发起授权。",
   "auth.storage_failed": "授权核验通过，但本地会话保存失败，未进入工作台，请重试。",
   "auth.network_failed": "核验登录状态时遇到网络异常，请重试。",
+  "auth.phone_not_registered": "该手机号尚未注册 PikPak，请先在官方 App 注册。",
+  "auth.captcha_cancelled": "人机验证窗口已关闭，本次登录未完成，可重新尝试。",
   "session.changed": "当前登录会话已失效或发生切换，请重新登录。",
   "ipc.invalid_input": "请求已失效或参数无效。",
   "ipc.permission_denied": "此窗口无权访问该操作。",

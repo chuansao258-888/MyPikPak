@@ -1,0 +1,186 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LoginPage } from "../../src/features/login";
+import type { LoginMethod, SessionPort, SessionStartCallbacks } from "../../src/features/login";
+
+const QR_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 21 21\"><rect width=\"21\" height=\"21\"/></svg>";
+
+function createHarness() {
+  let seq = 0;
+  const byAttempt = new Map<string, SessionStartCallbacks>();
+  const started: LoginMethod[] = [];
+  const cancels: string[] = [];
+  const codeSubmits: Array<{ attemptId: string; code: string }> = [];
+  let submitMode: "ok" | "reject" | "pending" = "ok";
+  let releaseSubmit: (() => void) | undefined;
+
+  const port: SessionPort = {
+    async startLogin(method, callbacks) {
+      started.push(method);
+      seq += 1;
+      const attemptId = `att-${seq}`;
+      byAttempt.set(attemptId, callbacks);
+      if (method.kind === "phoneCode") callbacks.onCodeSent(attemptId);
+      if (method.kind === "qrCode") callbacks.onQrReady(attemptId, QR_SVG, 120);
+      return { attemptId };
+    },
+    async submitLoginCode(attemptId, code) {
+      codeSubmits.push({ attemptId, code });
+      if (submitMode === "reject") {
+        throw { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" };
+      }
+      if (submitMode === "pending") {
+        return new Promise<void>((resolve) => {
+          releaseSubmit = resolve;
+        });
+      }
+    },
+    async cancelLogin(attemptId) {
+      cancels.push(attemptId);
+    },
+    async logout() {},
+  };
+
+  return {
+    port,
+    started,
+    cancels,
+    codeSubmits,
+    setSubmitMode(mode: "ok" | "reject" | "pending") {
+      submitMode = mode;
+    },
+    releasePendingSubmit() {
+      releaseSubmit?.();
+    },
+    emit(attemptId: string, send: (callbacks: SessionStartCallbacks) => void) {
+      const callbacks = byAttempt.get(attemptId);
+      if (callbacks) send(callbacks);
+    },
+  };
+}
+
+async function openPhoneCodeStage() {
+  fireEvent.click(screen.getByRole("button", { name: "手机" }));
+  fireEvent.change(screen.getByLabelText("手机号", { selector: "input" }), { target: { value: "+005550102030" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
+  it("UI-L1 main page shows providers and quick operations", () => {
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "使用 Facebook 登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "使用 Apple 登录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "手机" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "邮箱" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "扫码" })).toBeInTheDocument();
+    expect(harness.started).toEqual([]);
+  });
+
+  it("UI-L1 back cancels active attempt", async () => {
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "扫码" }));
+    });
+    expect(harness.started).toEqual([{ kind: "qrCode" }]);
+    expect(await screen.findByText("等待手机确认")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "返回" }));
+    });
+    expect(harness.cancels).toEqual(["att-1"]);
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+  });
+
+  it("UI-L2 code resend countdown", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await openPhoneCodeStage();
+    expect(harness.started).toEqual([{ kind: "phoneCode", phone: "+005550102030" }]);
+    expect(screen.getByRole("timer")).toHaveTextContent("60 秒后可重新发送");
+
+    act(() => {
+      vi.advanceTimersByTime(59_000);
+    });
+    expect(screen.getByRole("timer")).toHaveTextContent("1 秒后可重新发送");
+    expect(screen.queryByRole("button", { name: "重新发送验证码" })).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByRole("button", { name: "重新发送验证码" })).toBeInTheDocument();
+  });
+
+  it("UI-L2 submit disabled while pending", async () => {
+    const harness = createHarness();
+    harness.setSubmitMode("pending");
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await openPhoneCodeStage();
+    fireEvent.change(screen.getByLabelText("验证码", { selector: "input" }), { target: { value: "246810" } });
+
+    let clickDone = false;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "验证并登录" }));
+      await Promise.resolve();
+      clickDone = true;
+    });
+    expect(clickDone).toBe(true);
+    expect(harness.codeSubmits).toEqual([{ attemptId: "att-1", code: "246810" }]);
+    expect(screen.getByRole("button", { name: "验证并登录" })).toBeDisabled();
+
+    await act(async () => {
+      harness.releasePendingSubmit();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "验证并登录" })).toBeEnabled();
+  });
+
+  it("UI-L2 error shown inline", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    const harness = createHarness();
+    harness.setSubmitMode("reject");
+    render(<LoginPage sessionPort={harness.port} onAuthenticated={vi.fn()} />);
+    await openPhoneCodeStage();
+    fireEvent.change(screen.getByLabelText("验证码", { selector: "input" }), { target: { value: "000000" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "验证并登录" }));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("授权未获得批准，请重新发起授权。");
+    // R8: the attempt stays in waiting_code — same inputs remain, no new code was sent
+    expect(screen.getByLabelText("验证码", { selector: "input" })).toBeInTheDocument();
+    expect(screen.getByLabelText("手机号", { selector: "input" })).toHaveValue("+005550102030");
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByRole("timer")).toHaveTextContent("55 秒后可重新发送");
+
+    // phone_not_registered is terminal and returns to the main page with the R2 notice
+    harness.setSubmitMode("ok");
+    act(() => {
+      harness.emit("att-1", (callbacks) =>
+        callbacks.onResult({
+          ok: false,
+          attemptId: "att-1",
+          error: { code: "phone_not_registered", messageKey: "auth.phone_not_registered", retry: "manual" },
+        }),
+      );
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "该手机号尚未注册 PikPak，请先在官方 App 注册。",
+    );
+    expect(screen.getByRole("button", { name: "使用 Google 登录" })).toBeInTheDocument();
+  });
+});

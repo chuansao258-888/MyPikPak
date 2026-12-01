@@ -5,7 +5,7 @@ async function signIn(page: Page, shareMode = "") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const mode = shareMode ? `&shareMode=${shareMode}` : "";
   await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${mode}`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
@@ -55,7 +55,7 @@ test("a valid code routes to the 155 preview and the save flow completes (deskto
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   const dialog = await openShareDialog(page);
   await dialog.getByLabel("分享码").fill("DEMO-155");

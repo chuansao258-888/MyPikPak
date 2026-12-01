@@ -5,7 +5,7 @@ const LONG_FOLDER_NAME = "这是一个用于验证单行省略号和完整标题
 async function signIn(page: Page, scenario: string, width = 980, height = 700) {
   await page.setViewportSize({ width, height });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 

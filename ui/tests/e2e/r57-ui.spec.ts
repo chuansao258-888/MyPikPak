@@ -4,7 +4,7 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=m2&chrome=hidden&delayMs=0");
-  await page.getByRole("button", { name: "发起授权登录" }).click();
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   // U5: select an item and verify selection capsule ("已选 1 项" + clear button) is inside main column with >= 16px inset
