@@ -46,6 +46,10 @@ export function createSessionAdapter() {
           case "verifying":
             callbacks.onReturnedToApp(event.attemptId);
             break;
+          case "code_sent":
+          case "qr_ready":
+          case "waiting_scan":
+            break;
           case "settled":
             close();
             if (event.result.ok && event.result.session) {
@@ -58,7 +62,9 @@ export function createSessionAdapter() {
       }
       listeners.add(close);
       try {
-        const response = await callIpc(() => commands.sessionStartLogin({}, channel));
+        const response = await callIpc(() => commands.sessionStartLogin({
+          method: { kind: "provider", provider: "google" },
+        }, channel));
         if (!closed) {
           attemptId = response.attemptId;
           attempts.set(attemptId, close);

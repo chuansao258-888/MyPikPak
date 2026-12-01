@@ -1,6 +1,7 @@
 //! Session lifecycle: login, credential restore, refresh and logout.
 
 mod login;
+mod login_methods;
 mod logout;
 mod ports;
 mod service;
@@ -10,8 +11,8 @@ mod tests;
 mod views;
 
 pub use ports::{
-    AuthLaunchTicket, AuthRemote, CredentialStore, PortFuture, PortResult, StoredCredential,
-    VerifiedAccountTokens,
+    AuthLaunchTicket, AuthRemote, CredentialStore, DeviceLoginPoll, DeviceLoginTicket, PortFuture,
+    PortResult, StoredCredential, VerifiedAccountTokens,
 };
 pub use service::SessionService;
 

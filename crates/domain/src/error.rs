@@ -21,6 +21,8 @@ pub enum DomainError {
     LaunchFailed,
     AuthDenied,
     AuthExpired,
+    PhoneNotRegistered,
+    CaptchaCancelled,
     NetworkFailed,
     StorageFailed,
     Cancelled,

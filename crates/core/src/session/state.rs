@@ -38,6 +38,9 @@ pub struct SessionEvent {
 #[derive(Debug)]
 pub enum LoginStep {
     WaitingBrowser,
+    WaitingCode,
+    QrReady { url: String, expires_in_secs: u64 },
+    WaitingScan,
     Verifying,
     Settled(LoginAttemptOutcome),
 }
@@ -59,6 +62,9 @@ pub(super) struct Attempt {
     pub epoch: u64,
     pub seq: u32,
     pub sender: mpsc::UnboundedSender<LoginEvent>,
+    /// LGN-05: set when the attempt is revoked, so a device-poll sleep ends
+    /// immediately instead of running to the next server interval.
+    pub cancel: watch::Sender<bool>,
 }
 
 impl Attempt {
@@ -237,6 +243,7 @@ impl State {
             gate.send_replace(Some(Err(gate_error)));
         }
         let attempt = self.attempt.take().map(|mut attempt| {
+            attempt.cancel.send_replace(true);
             attempt.send(LoginStep::Settled(LoginAttemptOutcome::Failed(
                 DomainError::Cancelled,
             )));

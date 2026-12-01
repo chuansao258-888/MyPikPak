@@ -5,8 +5,9 @@ use crate::{
     ipc::{
         access,
         dto::{
-            LoginAttemptEvent, SessionCancelInput, SessionEventDto, SessionLogoutInput,
-            SessionProjectionDto, SessionStartInput, StartedLoginDto,
+            LoginAttemptEvent, LoginResultDto, SessionCancelInput, SessionEventDto,
+            SessionLogoutInput, SessionProjectionDto, SessionStartInput,
+            SessionSubmitLoginCodeInput, StartedLoginDto,
         },
         error::IpcError,
     },
@@ -32,30 +33,61 @@ pub async fn session_start_login<R: Runtime>(
     on_event: Channel<LoginAttemptEvent>,
 ) -> Result<StartedLoginDto, IpcError> {
     access::session_window(window.label(), true)?;
-    let _ = input;
-    let started = state.session.start_login().await?;
+    let started = state
+        .session
+        .start_login_with_method(input.method.into())
+        .await?;
     let attempt_id = started.attempt_id;
     let mut events = started.events;
+    let session = state.session.clone();
     state.streams.replace(
         window.label(),
         StreamKind::Login(attempt_id.0.clone()),
         state.streams.next_generation(),
         async move {
             while let Some(event) = events.recv().await {
-                if on_event.send(event.into()).is_err() {
+                let seq = event.seq;
+                let attempt = event.attempt_id.0.clone();
+                let dto = match LoginAttemptEvent::from_login(event, crate::wiring::qr_svg) {
+                    Ok(dto) => dto,
+                    // LGN-05 degradation: the attempt is dead (e.g. the QR
+                    // cannot be rendered); report the clear error, then cancel
+                    // so no provider-side polling or window outlives it.
+                    Err(error) => {
+                        let _ = on_event.send(LoginAttemptEvent::Settled {
+                            attempt_id: attempt.clone(),
+                            seq,
+                            result: LoginResultDto::Failure { ok: false, error },
+                        });
+                        tauri::async_runtime::spawn(async move {
+                            let _ = session.cancel_login(&AttemptId(attempt)).await;
+                        });
+                        break;
+                    }
+                };
+                if on_event.send(dto).is_err() {
                     break;
                 }
             }
         },
     );
-    let service = state.session.clone();
-    let id = attempt_id.clone();
-    tauri::async_runtime::spawn(async move {
-        service.run_login(&id).await;
-    });
     Ok(StartedLoginDto {
         attempt_id: attempt_id.0,
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn session_submit_login_code<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: SessionSubmitLoginCodeInput,
+) -> Result<(), IpcError> {
+    access::session_window(window.label(), true)?;
+    Ok(state
+        .session
+        .submit_login_code(&AttemptId(input.attempt_id), &input.code)
+        .await?)
 }
 
 #[tauri::command]

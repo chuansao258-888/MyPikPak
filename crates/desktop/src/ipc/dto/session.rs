@@ -2,7 +2,12 @@ use super::super::error::IpcError;
 use mypikpak_core::session::{
     LoginEvent, LoginStep, LogoutInput, Projection, SessionEvent, SignedOutReason,
 };
-use mypikpak_domain::session::{AttemptId, LoginAttemptOutcome, SessionPhase, SessionSnapshot};
+use mypikpak_domain::{
+    error::DomainError,
+    session::{
+        AttemptId, LoginAttemptOutcome, LoginMethod, OAuthProvider, SessionPhase, SessionSnapshot,
+    },
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -105,8 +110,39 @@ impl From<SessionEvent> for SessionEventDto {
 }
 
 #[derive(Deserialize, Type)]
-#[serde(deny_unknown_fields)]
-pub struct SessionStartInput {}
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SessionLoginMethodInput {
+    Provider { provider: OAuthProvider },
+    Password { username: String, password: String },
+    PhoneCode { phone: String },
+    QrCode,
+}
+
+impl From<SessionLoginMethodInput> for LoginMethod {
+    fn from(value: SessionLoginMethodInput) -> Self {
+        match value {
+            SessionLoginMethodInput::Provider { provider } => Self::Provider(provider),
+            SessionLoginMethodInput::Password { username, password } => {
+                Self::Password { username, password }
+            }
+            SessionLoginMethodInput::PhoneCode { phone } => Self::PhoneCode { phone },
+            SessionLoginMethodInput::QrCode => Self::QrCode,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionStartInput {
+    pub method: SessionLoginMethodInput,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionSubmitLoginCodeInput {
+    pub attempt_id: String,
+    pub code: String,
+}
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -165,6 +201,20 @@ pub enum LoginAttemptEvent {
         attempt_id: String,
         seq: u32,
     },
+    CodeSent {
+        attempt_id: String,
+        seq: u32,
+    },
+    QrReady {
+        attempt_id: String,
+        seq: u32,
+        svg: String,
+        expires_in_secs: u32,
+    },
+    WaitingScan {
+        attempt_id: String,
+        seq: u32,
+    },
     Verifying {
         attempt_id: String,
         seq: u32,
@@ -176,12 +226,31 @@ pub enum LoginAttemptEvent {
     },
 }
 
-impl From<LoginEvent> for LoginAttemptEvent {
-    fn from(value: LoginEvent) -> Self {
+impl LoginAttemptEvent {
+    /// `render_qr` is injected from `wiring` (the only desktop layer allowed to
+    /// reach `platform::qr`); a render failure fails the conversion so the
+    /// command settles the attempt with a clear error instead of emitting an
+    /// empty SVG (LGN-05 degradation).
+    pub(crate) fn from_login(
+        value: LoginEvent,
+        render_qr: fn(&str) -> Result<String, ()>,
+    ) -> Result<Self, IpcError> {
         let attempt_id = value.attempt_id.0;
         let seq = value.seq;
-        match value.step {
+        Ok(match value.step {
             LoginStep::WaitingBrowser => Self::WaitingBrowser { attempt_id, seq },
+            LoginStep::WaitingCode => Self::CodeSent { attempt_id, seq },
+            LoginStep::QrReady {
+                url,
+                expires_in_secs,
+            } => Self::QrReady {
+                attempt_id,
+                seq,
+                // Specta forbids 64-bit numbers in TS; seconds fit u32 anyway.
+                expires_in_secs: expires_in_secs.try_into().unwrap_or(u32::MAX),
+                svg: render_qr(&url).map_err(|_| IpcError::from(DomainError::LaunchFailed))?,
+            },
+            LoginStep::WaitingScan => Self::WaitingScan { attempt_id, seq },
             LoginStep::Verifying => Self::Verifying { attempt_id, seq },
             LoginStep::Settled(outcome) => Self::Settled {
                 attempt_id,
@@ -197,6 +266,6 @@ impl From<LoginEvent> for LoginAttemptEvent {
                     },
                 },
             },
-        }
+        })
     }
 }

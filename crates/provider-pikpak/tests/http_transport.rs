@@ -153,6 +153,7 @@ fn harness(
         identity(),
         "device-1".into(),
         clock,
+        None,
     ));
     let transport = Arc::new(HttpApiTransport::new(
         subject,

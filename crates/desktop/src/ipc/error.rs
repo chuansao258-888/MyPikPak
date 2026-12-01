@@ -208,6 +208,12 @@ impl From<DomainError> for IpcError {
             DomainError::LaunchFailed => ("launch_failed", "auth.launch_failed", Manual),
             DomainError::AuthDenied => ("auth_denied", "auth.rejected", Manual),
             DomainError::AuthExpired => ("auth_expired", "auth.expired", Manual),
+            DomainError::PhoneNotRegistered => {
+                ("phone_not_registered", "auth.phone_not_registered", Manual)
+            }
+            DomainError::CaptchaCancelled => {
+                ("captcha_cancelled", "auth.captcha_cancelled", Manual)
+            }
             DomainError::NetworkFailed => ("network_failed", "auth.network_failed", Manual),
             DomainError::StorageFailed => ("storage_failed", "auth.storage_failed", Manual),
             DomainError::DriveNotFound => ("drive_not_found", "drive.not_found", None),

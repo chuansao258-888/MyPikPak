@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use mypikpak_domain::{
     error::DomainError,
-    session::{AttemptId, LoginAttemptOutcome, SessionPhase},
+    session::{AttemptId, LoginAttemptOutcome, LoginMethod, OAuthProvider, SessionPhase},
 };
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::session::{
     ports::StoredCredential,
@@ -35,18 +35,44 @@ impl SessionService {
         state.identity += 1;
         let attempt_id = AttemptId(format!("{}-{}", self.instance, state.identity));
         let (sender, events) = mpsc::unbounded_channel();
+        let (cancel, _) = watch::channel(false);
         state.attempt = Some(Attempt {
             id: attempt_id.clone(),
             epoch: state.epoch,
             seq: 0,
             sender,
+            cancel,
         });
         state.phase = SessionPhase::Launching;
         state.publish();
         Ok(StartedLogin { attempt_id, events })
     }
 
+    pub async fn start_login_with_method(
+        self: &Arc<Self>,
+        method: LoginMethod,
+    ) -> Result<StartedLogin, DomainError> {
+        let started = self.start_login().await?;
+        let service = Arc::clone(self);
+        let id = started.attempt_id.clone();
+        tokio::spawn(async move {
+            match method {
+                LoginMethod::Provider(provider) => service.run_provider_login(&id, provider).await,
+                LoginMethod::Password { username, password } => {
+                    service.run_password_login(&id, &username, &password).await
+                }
+                LoginMethod::PhoneCode { phone } => service.run_phone_start(&id, &phone).await,
+                LoginMethod::QrCode => service.run_device_login(&id).await,
+            }
+        });
+        Ok(started)
+    }
+
     pub async fn run_login(&self, id: &AttemptId) {
+        self.run_provider_login(id, OAuthProvider::Google).await;
+    }
+
+    pub async fn run_provider_login(&self, id: &AttemptId, provider: OAuthProvider) {
         let epoch = {
             let state = self.state();
             let Some(attempt) = state.attempt.as_ref().filter(|attempt| attempt.id == *id) else {
@@ -57,7 +83,7 @@ impl SessionService {
         let Ok(remote) = self.auth_remote() else {
             return;
         };
-        let ticket = match remote.begin_login(id).await {
+        let ticket = match remote.begin_provider_login(id, provider).await {
             Ok(ticket) => ticket,
             Err(error) => {
                 let mut state = self.state();

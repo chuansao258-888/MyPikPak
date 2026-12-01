@@ -1,7 +1,8 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use mypikpak_core::session::{
-    AuthLaunchTicket, AuthRemote, PortFuture, PortResult, VerifiedAccountTokens,
+    AuthLaunchTicket, AuthRemote, DeviceLoginPoll, DeviceLoginTicket, PortFuture, PortResult,
+    VerifiedAccountTokens,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -56,6 +57,14 @@ struct Scenario {
 struct Controls {
     next: Scenario,
     attempts: HashMap<String, Scenario>,
+    /// R2 demo switch: the next `send_phone_code` marks its attempt as an
+    /// unregistered phone, so `sign_in_phone_code` yields `PhoneNotRegistered`.
+    unregistered_next: bool,
+    registered: HashMap<String, bool>,
+    /// R8: one-shot error on the next code submit; the attempt survives it.
+    phone_submit_error: Option<DomainError>,
+    /// Device attempts: (scenario, polls already made).
+    devices: HashMap<String, (Scenario, u32)>,
     pauses: HashMap<AuthStep, Gate>,
     calls: HashMap<AuthStep, usize>,
     refresh_error: Option<DomainError>,
@@ -83,6 +92,18 @@ impl FakeAuth {
 
     pub fn next_login(&self, account: Account, error: Option<DomainError>) {
         self.controls.lock().unwrap().next = Scenario { account, error };
+    }
+
+    /// Dev scenario (ruling R2): the next phone-code send is for a number that
+    /// has no account; submitting its code fails with `PhoneNotRegistered`.
+    pub fn next_phone_unregistered(&self) {
+        self.controls.lock().unwrap().unregistered_next = true;
+    }
+
+    /// Dev scenario (ruling R8): the next code submit fails (e.g. wrong code)
+    /// but the verification attempt stays alive for a retry.
+    pub fn fail_next_phone_submit(&self, error: DomainError) {
+        self.controls.lock().unwrap().phone_submit_error = Some(error);
     }
 
     pub fn fail_next_refresh(&self, error: DomainError) {
@@ -177,8 +198,137 @@ impl AuthRemote for FakeAuth {
 
     fn cancel_login<'a>(&'a self, attempt_id: &'a AttemptId) -> PortResult<'a, ()> {
         Box::pin(async move {
-            self.controls.lock().unwrap().attempts.remove(&attempt_id.0);
+            let mut controls = self.controls.lock().unwrap();
+            controls.attempts.remove(&attempt_id.0);
+            controls.devices.remove(&attempt_id.0);
+            controls.registered.remove(&attempt_id.0);
             Ok(())
+        })
+    }
+
+    fn sign_in_password<'a>(
+        &'a self,
+        username: &'a str,
+        password: &'a str,
+    ) -> PortResult<'a, VerifiedAccountTokens> {
+        Box::pin(async move {
+            if username.is_empty() || password.is_empty() {
+                return Err(DomainError::InvalidInput);
+            }
+            let scenario = std::mem::take(&mut self.controls.lock().unwrap().next);
+            match scenario.error {
+                Some(error) => Err(error),
+                None => Ok(scenario.account.credential()),
+            }
+        })
+    }
+
+    fn send_phone_code<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+        phone: &'a str,
+    ) -> PortResult<'a, ()> {
+        Box::pin(async move {
+            if phone.is_empty() {
+                return Err(DomainError::InvalidInput);
+            }
+            let mut controls = self.controls.lock().unwrap();
+            let scenario = std::mem::take(&mut controls.next);
+            if let Some(error) = scenario.error {
+                return Err(error);
+            }
+            let unregistered = controls.unregistered_next;
+            controls.unregistered_next = false;
+            controls.attempts.insert(attempt_id.0.clone(), scenario);
+            controls
+                .registered
+                .insert(attempt_id.0.clone(), !unregistered);
+            Ok(())
+        })
+    }
+
+    fn sign_in_phone_code<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+        code: &'a str,
+    ) -> PortResult<'a, VerifiedAccountTokens> {
+        Box::pin(async move {
+            if code.is_empty() {
+                return Err(DomainError::InvalidInput);
+            }
+            let mut controls = self.controls.lock().unwrap();
+            let scenario = *controls
+                .attempts
+                .get(&attempt_id.0)
+                .ok_or(DomainError::Cancelled)?;
+            // Ruling R2: an unregistered phone is terminal (and the fake, like
+            // the real client, never signs anyone up): the attempt is cleared.
+            if !controls
+                .registered
+                .get(&attempt_id.0)
+                .copied()
+                .unwrap_or(true)
+            {
+                controls.attempts.remove(&attempt_id.0);
+                controls.registered.remove(&attempt_id.0);
+                return Err(DomainError::PhoneNotRegistered);
+            }
+            // Ruling R8: a retryable failure keeps the attempt for the next
+            // submit; only success consumes it.
+            if let Some(error) = controls.phone_submit_error.take() {
+                return Err(error);
+            }
+            if let Some(error) = scenario.error {
+                return Err(error);
+            }
+            controls.attempts.remove(&attempt_id.0);
+            controls.registered.remove(&attempt_id.0);
+            Ok(scenario.account.credential())
+        })
+    }
+
+    fn begin_device_login<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+    ) -> PortResult<'a, DeviceLoginTicket> {
+        Box::pin(async move {
+            let mut controls = self.controls.lock().unwrap();
+            let scenario = std::mem::take(&mut controls.next);
+            if let Some(error) = scenario.error {
+                return Err(error);
+            }
+            controls.devices.insert(attempt_id.0.clone(), (scenario, 0));
+            Ok(DeviceLoginTicket {
+                url: "https://example.invalid/device".into(),
+                interval_secs: 2,
+                expires_in_secs: 300,
+            })
+        })
+    }
+
+    fn poll_device_login<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+    ) -> PortResult<'a, DeviceLoginPoll> {
+        Box::pin(async move {
+            let mut controls = self.controls.lock().unwrap();
+            let entry = controls
+                .devices
+                .get_mut(&attempt_id.0)
+                .ok_or(DomainError::Cancelled)?;
+            entry.1 += 1;
+            // Dev flow sequence (LGN-05): first poll stays pending, the second
+            // delivers tokens — the UI sees WaitingScan before it sees success.
+            if entry.1 < 2 {
+                return Ok(DeviceLoginPoll::Pending);
+            }
+            let (scenario, _) = controls.devices.remove(&attempt_id.0).unwrap();
+            match scenario.error {
+                Some(error) => Err(error),
+                None => Ok(DeviceLoginPoll::Authenticated(
+                    scenario.account.credential(),
+                )),
+            }
         })
     }
 

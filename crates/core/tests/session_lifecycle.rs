@@ -5,6 +5,8 @@ mod session_common;
 mod cold_start;
 #[path = "session_lifecycle/login_cancel.rs"]
 mod login_cancel;
+#[path = "session_lifecycle/login_methods.rs"]
+mod login_methods;
 #[path = "session_lifecycle/logout.rs"]
 mod logout;
 #[path = "session_lifecycle/refresh.rs"]

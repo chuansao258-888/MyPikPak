@@ -81,7 +81,7 @@ pub use server_subtitle::{
 pub use session::{
     LoginAttemptEvent, LoginResultDto, LogoutFailureDto, SessionCancelInput, SessionEventDto,
     SessionLogoutInput, SessionProjectionDto, SessionSnapshotDto, SessionStartInput,
-    SignedOutReasonDto, StartedLoginDto,
+    SessionSubmitLoginCodeInput, SignedOutReasonDto, StartedLoginDto,
 };
 pub use settings::{
     ClearCacheResultDto, PickWallpaperResultDto, PreferenceValueDto, PreferenceValueInputDto,

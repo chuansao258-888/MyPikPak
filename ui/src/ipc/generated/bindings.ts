@@ -41,6 +41,7 @@ export const commands = {
 	shareResolveCode: (input: ShareResolveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareResolveDto_Serialize>("share_resolve_code", { input }, options),
 	shareSave: (input: ShareSaveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareSavedDto_Serialize>("share_save", { input }, options),
 	sessionStartLogin: (input: SessionStartInput, onEvent: Channel<LoginAttemptEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<StartedLoginDto>("session_start_login", { input, onEvent }, options),
+	sessionSubmitLoginCode: (input: SessionSubmitLoginCodeInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_submit_login_code", { input }, options),
 	sessionCancelLogin: (input: SessionCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_cancel_login", { input }, options),
 	sessionLogout: (input: SessionLogoutInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_logout", { input }, options),
 	sessionSubscribe: (onEvent: Channel<SessionEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_subscribe", { onEvent }, options),
@@ -1136,9 +1137,9 @@ export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "emp
 
 export type LoginAttemptEvent = LoginAttemptEvent_Serialize | LoginAttemptEvent_Deserialize;
 
-export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
+export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
 
-export type LoginAttemptEvent_Serialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Serialize };
+export type LoginAttemptEvent_Serialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Serialize };
 
 export type LoginItemState = "enabled" | "disabled" | "unknown";
 
@@ -1232,6 +1233,8 @@ export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M
 export type MutationOutcome = "succeeded" | "failed" | "unknown";
 
 export type NotificationPermission = "granted" | "denied" | "unknown";
+
+export type OAuthProvider = "google" | "facebook" | "apple";
 
 export type OpenedPlaybackDto = OpenedPlaybackDto_Serialize | OpenedPlaybackDto_Deserialize;
 
@@ -1849,6 +1852,8 @@ export type SessionEventDto_Serialize = {
 
 export type SessionEventKind = "snapshot" | "delta";
 
+export type SessionLoginMethodInput = { kind: "provider"; provider: OAuthProvider } | { kind: "password"; username: string; password: string } | { kind: "phone_code"; phone: string } | { kind: "qr_code" };
+
 export type SessionLogoutInput = SessionLogoutInput_Serialize | SessionLogoutInput_Deserialize;
 
 export type SessionLogoutInput_Deserialize = {
@@ -1863,7 +1868,7 @@ export type SessionLogoutInput_Serialize = {
 	retryRevision: number | null,
 };
 
-export type SessionPhase = "signed_out" | "launching" | "waiting_browser" | "verifying" | "restoring" | "authenticated" | "failed";
+export type SessionPhase = "signed_out" | "launching" | "waiting_browser" | "waiting_code" | "waiting_scan" | "verifying" | "restoring" | "authenticated" | "failed";
 
 export type SessionProjectionDto = SessionProjectionDto_Serialize | SessionProjectionDto_Deserialize;
 
@@ -1892,7 +1897,14 @@ export type SessionSnapshotDto = {
 	accountLabel: string,
 };
 
-export type SessionStartInput = Record<string, never>;
+export type SessionStartInput = {
+	method: SessionLoginMethodInput,
+};
+
+export type SessionSubmitLoginCodeInput = {
+	attemptId: string,
+	code: string,
+};
 
 export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string };
 

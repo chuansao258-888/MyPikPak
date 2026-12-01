@@ -34,6 +34,7 @@ fn main() {
             "share_resolve_code",
             "share_save",
             "session_start_login",
+            "session_submit_login_code",
             "session_cancel_login",
             "session_logout",
             "session_subscribe",

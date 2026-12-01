@@ -5,6 +5,7 @@
     "allow-capability-get",
     "allow-session-get",
     "allow-session-start-login",
+    "allow-session-submit-login-code",
     "allow-session-cancel-login",
     "allow-session-logout",
     "allow-session-subscribe"

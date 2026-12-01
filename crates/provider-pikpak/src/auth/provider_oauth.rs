@@ -1,24 +1,28 @@
 use std::{collections::HashMap, sync::Arc};
 
-use mypikpak_core::session::{AuthLaunchTicket, AuthRemote, PortFuture, PortResult};
+use mypikpak_core::session::{
+    AuthLaunchTicket, AuthRemote, DeviceLoginPoll, DeviceLoginTicket, PortFuture, PortResult,
+};
 use mypikpak_domain::{
     error::DomainError,
-    session::{AccountScope, AttemptId, CredentialRecord},
+    session::{AccountScope, AttemptId, CredentialRecord, OAuthProvider},
 };
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
+use super::verification::PhoneAttempt;
 use crate::{
-    auth::tokens::{
-        ClockSec, TokenHub, account_label, from_response, normalize_device_id,
-        user_id_from_access_token,
+    auth::{
+        captcha::CaptchaService,
+        tokens::{
+            ClockSec, TokenHub, account_label, from_response, normalize_device_id,
+            user_id_from_access_token,
+        },
     },
     http_port::{HttpPort, HttpRequest, HttpResponse},
     identity::Identity,
     transport::{SecretText, percent_encode},
 };
-
-const GOOGLE_ID: &str = "google.com";
 
 /// Platform seam for the embedded authorization window (implemented in
 /// `desktop`; the provider crate stays free of any window toolkit).
@@ -82,7 +86,7 @@ pub struct Callback {
     pub id_token: Option<String>,
 }
 
-fn percent_decode(value: &str) -> String {
+pub(super) fn percent_decode(value: &str) -> String {
     let mut out = Vec::with_capacity(value.len());
     let bytes = value.as_bytes();
     let mut i = 0;
@@ -139,24 +143,37 @@ pub fn parse_callback(
     Ok(Callback { code, id_token })
 }
 
+/// Shared shape guard for auth response fields the flow cannot proceed without.
+pub(super) fn required_str(root: &Value, key: &str) -> Result<String, DomainError> {
+    root.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or(DomainError::AuthDenied)
+}
+
 struct Attempt {
     expected_state: String,
+    provider: OAuthProvider,
     callback: Option<Result<String, DomainError>>,
 }
 
-struct AuthInner {
-    http: Arc<dyn HttpPort>,
-    identity: Arc<Identity>,
-    device_id: String,
-    hub: Arc<TokenHub>,
-    clock: Arc<dyn ClockSec>,
-    browser: Arc<dyn LoginBrowser>,
+pub(super) struct AuthInner {
+    pub(super) http: Arc<dyn HttpPort>,
+    pub(super) identity: Arc<Identity>,
+    pub(super) device_id: String,
+    pub(super) hub: Arc<TokenHub>,
+    pub(super) clock: Arc<dyn ClockSec>,
+    pub(super) browser: Arc<dyn LoginBrowser>,
+    pub(super) captcha: Arc<CaptchaService>,
     attempts: Mutex<HashMap<String, Attempt>>,
+    pub(super) phone_attempts: Mutex<HashMap<String, PhoneAttempt>>,
+    pub(super) device_attempts: Mutex<HashMap<String, String>>,
 }
 
 /// Real `AuthRemote` over the LIVE-verified AUTH-02/04/05 sequence.
 pub struct PikPakAuth {
-    inner: Arc<AuthInner>,
+    pub(super) inner: Arc<AuthInner>,
 }
 
 impl std::fmt::Debug for PikPakAuth {
@@ -173,6 +190,7 @@ impl PikPakAuth {
         hub: Arc<TokenHub>,
         clock: Arc<dyn ClockSec>,
         browser: Arc<dyn LoginBrowser>,
+        captcha: Arc<CaptchaService>,
     ) -> Self {
         Self {
             inner: Arc::new(AuthInner {
@@ -182,7 +200,10 @@ impl PikPakAuth {
                 hub,
                 clock,
                 browser,
+                captcha,
                 attempts: Mutex::new(HashMap::new()),
+                phone_attempts: Mutex::new(HashMap::new()),
+                device_attempts: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -202,17 +223,29 @@ impl PikPakAuth {
 }
 
 impl AuthInner {
-    async fn post_json(
+    pub(super) async fn post_json(
         &self,
         path: &str,
         body: Value,
         bearer: Option<&str>,
     ) -> Result<HttpResponse, DomainError> {
-        self.request("POST", path, body, bearer).await
+        self.post_json_captcha(path, body, bearer, None).await
+    }
+
+    /// LGN-03/LGN-04: the official wrapper sends the solved captcha token as
+    /// the `x-captcha-token` header (verified statically in 2.16.1).
+    pub(super) async fn post_json_captcha(
+        &self,
+        path: &str,
+        body: Value,
+        bearer: Option<&str>,
+        captcha: Option<&str>,
+    ) -> Result<HttpResponse, DomainError> {
+        self.request("POST", path, body, bearer, captcha).await
     }
 
     async fn get_json(&self, path_with_query: &str) -> Result<HttpResponse, DomainError> {
-        self.request("GET", path_with_query, Value::Null, None)
+        self.request("GET", path_with_query, Value::Null, None, None)
             .await
     }
 
@@ -222,6 +255,7 @@ impl AuthInner {
         path: &str,
         body: Value,
         bearer: Option<&str>,
+        captcha: Option<&str>,
     ) -> Result<HttpResponse, DomainError> {
         let mut headers = vec![
             ("x-device-id".into(), SecretText::new(&self.device_id)),
@@ -239,6 +273,9 @@ impl AuthInner {
                 "authorization".into(),
                 SecretText::new(format!("Bearer {access}")),
             ));
+        }
+        if let Some(token) = captcha {
+            headers.push(("x-captcha-token".into(), SecretText::new(token)));
         }
         let request = HttpRequest {
             method: method.into(),
@@ -263,7 +300,7 @@ impl AuthInner {
         }
     }
 
-    fn record_of(
+    pub(super) fn record_of(
         &self,
         tokens: &crate::auth::Tokens,
         label: String,
@@ -283,11 +320,12 @@ impl AuthInner {
     async fn exchange_tokens(
         &self,
         callback: &Callback,
+        provider: OAuthProvider,
         now: u64,
     ) -> Result<crate::auth::Tokens, DomainError> {
         let mut body = json!({
             "client_id": self.identity.client_id,
-            "provider_id": GOOGLE_ID,
+            "provider_id": provider.provider_id(),
             "provider_redirect_uri": self.identity.redirect_uri,
         });
         if let Some(code) = &callback.code {
@@ -327,12 +365,20 @@ impl AuthInner {
 
 impl AuthRemote for PikPakAuth {
     fn begin_login<'a>(&'a self, attempt_id: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
+        self.begin_provider_login(attempt_id, OAuthProvider::Google)
+    }
+
+    fn begin_provider_login<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+        provider: OAuthProvider,
+    ) -> PortResult<'a, AuthLaunchTicket> {
         let inner = Arc::clone(&self.inner);
         let id = attempt_id.0.clone();
         Box::pin(async move {
             let state = state()?;
             let payload = state_payload(&state, &inner.identity.redirect_uri);
-            let full_url = authorization_url(&inner.identity, GOOGLE_ID, &payload);
+            let full_url = authorization_url(&inner.identity, provider.provider_id(), &payload);
             let path = full_url
                 .split_once("://")
                 .and_then(|(_, rest)| rest.split_once('/'))
@@ -353,6 +399,7 @@ impl AuthRemote for PikPakAuth {
                 id.clone(),
                 Attempt {
                     expected_state: payload,
+                    provider,
                     callback: None,
                 },
             );
@@ -390,7 +437,9 @@ impl AuthRemote for PikPakAuth {
             let callback =
                 parse_callback(&url, &inner.identity.redirect_uri, &attempt.expected_state)?;
             let now = inner.clock.now_secs();
-            let tokens = inner.exchange_tokens(&callback, now).await?;
+            let tokens = inner
+                .exchange_tokens(&callback, attempt.provider, now)
+                .await?;
             let label = account_label(
                 &*inner.http,
                 &inner.identity,
@@ -409,9 +458,49 @@ impl AuthRemote for PikPakAuth {
         let id = attempt_id.0.clone();
         Box::pin(async move {
             inner.attempts.lock().await.remove(&id);
+            inner.phone_attempts.lock().await.remove(&id);
+            inner.device_attempts.lock().await.remove(&id);
             let _ = inner.browser.close(&id).await;
             Ok(())
         })
+    }
+
+    fn sign_in_password<'a>(
+        &'a self,
+        username: &'a str,
+        password: &'a str,
+    ) -> PortResult<'a, CredentialRecord> {
+        Box::pin(self.inner.sign_in_password(username, password))
+    }
+
+    fn send_phone_code<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+        phone: &'a str,
+    ) -> PortResult<'a, ()> {
+        Box::pin(self.inner.send_phone_code(attempt_id, phone))
+    }
+
+    fn sign_in_phone_code<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+        code: &'a str,
+    ) -> PortResult<'a, CredentialRecord> {
+        Box::pin(self.inner.sign_in_phone_code(attempt_id, code))
+    }
+
+    fn begin_device_login<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+    ) -> PortResult<'a, DeviceLoginTicket> {
+        Box::pin(self.inner.begin_device_login(attempt_id))
+    }
+
+    fn poll_device_login<'a>(
+        &'a self,
+        attempt_id: &'a AttemptId,
+    ) -> PortResult<'a, DeviceLoginPoll> {
+        Box::pin(self.inner.poll_device_login(attempt_id))
     }
 
     fn refresh_tokens<'a>(
@@ -434,92 +523,5 @@ impl AuthRemote for PikPakAuth {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn id() -> Identity {
-        Identity {
-            client_id: "client".into(),
-            client_version: "v".into(),
-            package_name: "p".into(),
-            shield_captcha_timestamp: "t".into(),
-            user_host: "host.example.invalid".into(),
-            drive_host: "drive.example.invalid".into(),
-            redirect_uri: "https://local.example.invalid/auth".into(),
-            captcha_salts: vec!["s".into()],
-        }
-    }
-
-    #[test]
-    fn provider_uri_request_omits_pkce_like_the_live_flow() {
-        let url = authorization_url(&id(), GOOGLE_ID, "state-payload");
-        assert!(url.contains("provider_id=google.com"));
-        assert!(url.contains("client_id=client"));
-        assert!(!url.contains("code_challenge"));
-        assert!(url.starts_with("https://host.example.invalid/v1/auth/provider/uri?"));
-    }
-
-    #[test]
-    fn reads_uri_field_from_provider_response() {
-        let v: Value = serde_json::from_str(r#"{"uri":"https://accounts.example/o"}"#).unwrap();
-        assert_eq!(authorization_target(&v), Some("https://accounts.example/o"));
-        let v: Value = serde_json::from_str(r#"{"data":{"url":"https://a.example/x"}}"#).unwrap();
-        assert_eq!(authorization_target(&v), Some("https://a.example/x"));
-        let v: Value = serde_json::from_str(r#"{"uri":"http://insecure.example"}"#).unwrap();
-        assert_eq!(authorization_target(&v), None);
-    }
-
-    #[test]
-    fn validates_callback_state_like_the_live_flow() {
-        let state = state_payload("s", "https://local.example.invalid/auth");
-        let returned_state = percent_encode(&state);
-        let url =
-            format!("https://local.example.invalid/auth?state={returned_state}&code=synthetic");
-        assert!(parse_callback(&url, "https://local.example.invalid/auth", &state).is_ok());
-        let fragment =
-            format!("https://local.example.invalid/auth#state={returned_state}&code=synthetic");
-        assert!(parse_callback(&fragment, "https://local.example.invalid/auth", &state).is_ok());
-        // A single-encoded state is not the double-encoded one we sent.
-        let single = format!("https://local.example.invalid/auth?state={state}&code=x");
-        assert!(parse_callback(&single, "https://local.example.invalid/auth", &state).is_err());
-        let wrong = "https://local.example.invalid/auth?state=wrong&code=x";
-        assert!(parse_callback(wrong, "https://local.example.invalid/auth", &state).is_err());
-        let denied = format!(
-            "https://local.example.invalid/auth?state={returned_state}&error=access_denied"
-        );
-        assert!(parse_callback(&denied, "https://local.example.invalid/auth", &state).is_err());
-        let other_target = format!("https://evil.example/auth?state={returned_state}&code=x");
-        assert!(
-            parse_callback(&other_target, "https://local.example.invalid/auth", &state).is_err()
-        );
-        let no_code = format!("https://local.example.invalid/auth?state={returned_state}");
-        assert!(parse_callback(&no_code, "https://local.example.invalid/auth", &state).is_err());
-    }
-
-    #[test]
-    fn state_is_hex_and_payload_carries_the_redirect() {
-        let s = state().unwrap();
-        assert_eq!(s.len(), 32);
-        assert!(s.chars().all(|c| c.is_ascii_hexdigit()));
-        let payload = state_payload("abc", "https://x.invalid/cb");
-        assert!(payload.contains("%7B%22state%22"));
-    }
-
-    #[test]
-    fn browser_echo_of_the_url_state_round_trips_through_parse() {
-        // Exactly the chain the real flow takes: payload → provider/uri param →
-        // server-embedded state in the returned Google uri → echo → verify.
-        let subject = id();
-        let inner_state = "deadbeef";
-        let payload = state_payload(inner_state, &subject.redirect_uri);
-        let url = authorization_url(&subject, GOOGLE_ID, &payload);
-        let echoed_state = url.split("state=").nth(1).expect("state param present");
-        let echo = format!(
-            "{}?state={echoed_state}&code=synthetic-auth-code",
-            subject.redirect_uri
-        );
-        let callback =
-            parse_callback(&echo, &subject.redirect_uri, &payload).expect("echo must validate");
-        assert_eq!(callback.code.as_deref(), Some("synthetic-auth-code"));
-    }
-}
+#[path = "provider_oauth_tests.rs"]
+mod tests;

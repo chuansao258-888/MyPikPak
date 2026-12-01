@@ -3,7 +3,7 @@
 //! naming all belong to provider-pikpak (CA-2); the 30 s early-retirement rule
 //! is verified there (`auth::captcha::tests::caches_per_action_until_expiry_minus_the_margin`).
 use crate::model::{Error, Identity, Result};
-use mypikpak_provider_pikpak::auth::captcha::{build_init_body, parse_init_response};
+use mypikpak_provider_pikpak::auth::captcha::{InitOutcome, build_init_body, parse_init_response};
 use reqwest::Client;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -90,7 +90,12 @@ pub async fn init(
         .map_err(|_| Error("captcha initialization response unreadable".into()))?;
     let doc = serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null);
     match parse_init_response(status.as_u16(), &doc) {
-        Ok(pair) => Ok(pair),
+        Ok(InitOutcome::Token { token, expires_in }) => Ok((token, expires_in)),
+        Ok(InitOutcome::Challenge { .. }) => Err(Error(format!(
+            "captcha init demanded an interactive challenge ({}xx, {} bytes, content-type {content_type})",
+            status.as_u16() / 100,
+            raw.len(),
+        ))),
         Err(_) => Err(Error(format!(
             "captcha init failed ({}xx, {} bytes, content-type {content_type}): {}",
             status.as_u16() / 100,

@@ -2,6 +2,7 @@ pub mod account;
 mod assemblies;
 mod assembly;
 mod auth_browser;
+mod captcha_challenge;
 mod close_guard;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
@@ -25,6 +26,12 @@ mod thumb_assembly;
 mod thumbnail_handles;
 
 pub use crate::platform::diag::{playback_timeline_mark, playback_timeline_open_start};
+
+/// Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so
+/// the QR SVG renderer reaches the login event DTO through `wiring` only.
+pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {
+    crate::platform::qr::svg(value).map_err(|_| ())
+}
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,

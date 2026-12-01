@@ -1,15 +1,19 @@
 use std::{collections::HashMap, sync::Arc};
 
+use mypikpak_core::session::PortFuture;
 use mypikpak_domain::error::DomainError;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use crate::{
-    auth::tokens::{ClockSec, user_id_from_access_token},
+    auth::{
+        provider_oauth::{percent_decode, state as random_state},
+        tokens::{ClockSec, user_id_from_access_token},
+    },
     http_port::{HttpPort, HttpRequest},
     identity::Identity,
     signing::captcha_sign,
-    transport::SecretText,
+    transport::{SecretText, percent_encode},
 };
 
 /// Captcha action id, official collapse: all file reads share one action.
@@ -44,7 +48,7 @@ pub fn build_init_body(
     })
 }
 
-pub fn parse_init_response(status: u16, doc: &Value) -> Result<(String, u64), DomainError> {
+pub fn parse_init_response(status: u16, doc: &Value) -> Result<InitOutcome, DomainError> {
     if !(200..300).contains(&status) {
         return Err(DomainError::NetworkFailed);
     }
@@ -58,11 +62,103 @@ pub fn parse_init_response(status: u16, doc: &Value) -> Result<(String, u64), Do
             .and_then(Value::as_u64)
             .filter(|secs| *secs > 0)
             .ok_or(DomainError::NetworkFailed)?;
-        return Ok((token.to_string(), expires_in));
+        return Ok(InitOutcome::Token {
+            token: token.to_string(),
+            expires_in,
+        });
     }
-    // An interactive challenge cannot be satisfied headlessly; AUTH-06's
-    // interactive branch is out of P02 scope (never observed in the A wave).
+    // CAP-01: risk control answers with an interactive challenge page instead
+    // of a token (official `_refreshCaptchaToken` `url` branch).
+    if let Some(url) = doc
+        .get("url")
+        .and_then(Value::as_str)
+        .filter(|url| !url.is_empty())
+    {
+        return Ok(InitOutcome::Challenge {
+            url: url.to_string(),
+        });
+    }
     Err(DomainError::NetworkFailed)
+}
+
+#[derive(Debug, PartialEq)]
+pub enum InitOutcome {
+    Token { token: String, expires_in: u64 },
+    Challenge { url: String },
+}
+
+/// Platform seam for CAP-01 (implemented in `desktop` as an InPrivate window,
+/// mirroring the AUTH-02 login browser): open the challenge, intercept the
+/// navigation to the redirect target and hand the final URL back, or report
+/// that the user dismissed the window.
+pub struct ChallengeRequest {
+    /// Random per-challenge value; doubles as the platform window label and
+    /// the `state` the redirect must echo back.
+    pub state: String,
+    /// Challenge URL with `redirect_uri` and `state` already appended (R7).
+    pub url: String,
+    pub redirect_uri: String,
+}
+
+pub enum ChallengeOutcome {
+    /// The webview reached the redirect target; the query carries the answer.
+    Completed(String),
+    /// The user closed the challenge window before finishing.
+    Cancelled,
+}
+
+pub trait ChallengeSolver: Send + Sync {
+    fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome>;
+}
+
+/// Ruling R7 (official `_viewCaptchaUrl`, verified statically in 2.16.1): the
+/// challenge page is opened with `&redirect_uri=<cb>&state=<s>` appended; the
+/// solved token arrives as query parameters on a navigation to the redirect.
+pub fn challenge_url(url: &str, redirect_uri: &str, state: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!(
+        "{url}{sep}redirect_uri={}&state={}",
+        percent_encode(redirect_uri),
+        percent_encode(state)
+    )
+}
+
+/// Extracts `captcha_token` + `expires_in` from the intercepted redirect URL.
+/// The official client only prefix-matches the redirect; we additionally
+/// require the state to echo back (R7 ruling) and reject an empty answer.
+pub fn parse_challenge_callback(
+    value: &str,
+    redirect: &str,
+    expected_state: &str,
+) -> Result<(String, u64), DomainError> {
+    let Some(split) = value.find(['?', '#']) else {
+        return Err(DomainError::NetworkFailed);
+    };
+    if !value[..split].starts_with(redirect) {
+        return Err(DomainError::NetworkFailed);
+    }
+    let pairs = value[split + 1..]
+        .split('&')
+        .filter_map(|part| part.split_once('='))
+        .map(|(key, val)| (percent_decode(key), percent_decode(val)))
+        .collect::<HashMap<_, _>>();
+    if !pairs
+        .get("state")
+        .is_some_and(|state| state == expected_state)
+    {
+        return Err(DomainError::NetworkFailed);
+    }
+    let token = pairs
+        .get("captcha_token")
+        .filter(|token| !token.is_empty())
+        .cloned()
+        .ok_or(DomainError::NetworkFailed)?;
+    let expires_in = pairs
+        .get("expires_in")
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|secs| *secs > 0)
+        .ok_or(DomainError::NetworkFailed)?;
+    Ok((token, expires_in))
 }
 
 fn json_error_reason(doc: &Value) -> String {
@@ -98,7 +194,25 @@ pub struct CaptchaService {
     identity: Arc<Identity>,
     device_id: String,
     clock: Arc<dyn ClockSec>,
+    challenge: Option<Arc<dyn ChallengeSolver>>,
     entries: Mutex<HashMap<String, Entry>>,
+}
+
+fn meta_is_empty(meta: &Value) -> bool {
+    match meta {
+        Value::Null => true,
+        Value::Object(map) => map.is_empty(),
+        _ => false,
+    }
+}
+
+/// Official caches per `(action, meta)` pair; an empty meta keeps the bare
+/// action key so the long-standing per-action cache behavior is unchanged.
+fn cache_key(action: &str, meta: Option<&Value>) -> String {
+    match meta {
+        Some(meta) if !meta_is_empty(meta) => format!("{action}\u{1}{meta}"),
+        _ => action.to_string(),
+    }
 }
 
 impl CaptchaService {
@@ -107,36 +221,50 @@ impl CaptchaService {
         identity: Arc<Identity>,
         device_id: String,
         clock: Arc<dyn ClockSec>,
+        challenge: Option<Arc<dyn ChallengeSolver>>,
     ) -> Self {
         Self {
             http,
             identity,
             device_id,
             clock,
+            challenge,
             entries: Mutex::new(HashMap::new()),
         }
     }
 
     pub async fn token_for(&self, action: &str, access_token: &str) -> Result<String, DomainError> {
+        self.token_for_meta(action, access_token, None).await
+    }
+
+    /// CAP-01 login flows: the official sends the account-shaped key
+    /// (`phone_number` / `email` / `username`) inside the init meta.
+    pub async fn token_for_meta(
+        &self,
+        action: &str,
+        access_token: &str,
+        meta: Option<&Value>,
+    ) -> Result<String, DomainError> {
         let mut entries = self.entries.lock().await;
+        let key = cache_key(action, meta);
         let now = self.clock.now_secs();
-        if let Some(entry) = entries.get(action)
+        if let Some(entry) = entries.get(&key)
             && entry.expires_at > now
         {
             return Ok(entry.token.clone());
         }
         let previous = entries
-            .get(action)
+            .get(&key)
             .map(|entry| entry.token.clone())
             .unwrap_or_default();
         let (token, expires_in) = self
-            .init(action, access_token, &previous)
+            .init(action, access_token, &previous, meta)
             .await
             .inspect_err(|_| {
-                entries.remove(action);
+                entries.remove(&key);
             })?;
         entries.insert(
-            action.to_string(),
+            key,
             Entry {
                 token: token.clone(),
                 expires_at: now.saturating_add(expires_in.saturating_sub(30)),
@@ -149,11 +277,19 @@ impl CaptchaService {
         self.entries.lock().await.remove(action);
     }
 
+    pub async fn invalidate_meta(&self, action: &str, meta: &Value) {
+        self.entries
+            .lock()
+            .await
+            .remove(&cache_key(action, Some(meta)));
+    }
+
     async fn init(
         &self,
         action: &str,
         access_token: &str,
         previous_token: &str,
+        meta: Option<&Value>,
     ) -> Result<(String, u64), DomainError> {
         let request = HttpRequest {
             method: "POST".into(),
@@ -173,12 +309,13 @@ impl CaptchaService {
                     SecretText::new(&self.identity.client_version),
                 ),
             ],
-            body: Some(build_init_body(
+            body: Some(init_body_with_meta(
                 &self.identity,
                 &self.device_id,
                 access_token,
                 action,
                 previous_token,
+                meta,
             )),
         };
         let response = self
@@ -186,182 +323,53 @@ impl CaptchaService {
             .request(request)
             .await
             .map_err(|_| DomainError::NetworkFailed)?;
-        parse_init_response(response.status, &response.body)
+        match parse_init_response(response.status, &response.body)? {
+            InitOutcome::Token { token, expires_in } => Ok((token, expires_in)),
+            InitOutcome::Challenge { url } => self.solve_challenge(url).await,
+        }
     }
+
+    /// CAP-01 (R7): open the challenge in the platform window, then read the
+    /// token back from the intercepted redirect. Closing the window fails the
+    /// attempt with `CaptchaCancelled`; an answer that does not carry our
+    /// state is rejected without a retry.
+    async fn solve_challenge(&self, url: String) -> Result<(String, u64), DomainError> {
+        let solver = self.challenge.as_ref().ok_or(DomainError::NetworkFailed)?;
+        let state = random_state()?;
+        let redirect_uri = self.identity.redirect_uri.clone();
+        let outcome = solver
+            .solve(ChallengeRequest {
+                redirect_uri: redirect_uri.clone(),
+                state: state.clone(),
+                url: challenge_url(&url, &redirect_uri, &state),
+            })
+            .await;
+        match outcome {
+            ChallengeOutcome::Completed(final_url) => {
+                parse_challenge_callback(&final_url, &redirect_uri, &state)
+            }
+            ChallengeOutcome::Cancelled => Err(DomainError::CaptchaCancelled),
+        }
+    }
+}
+
+fn init_body_with_meta(
+    identity: &Identity,
+    device_id: &str,
+    access_token: &str,
+    action: &str,
+    previous_token: &str,
+    meta: Option<&Value>,
+) -> Value {
+    let mut body = build_init_body(identity, device_id, access_token, action, previous_token);
+    if let Some(extra) = meta.and_then(Value::as_object)
+        && let Some(base) = body["meta"].as_object_mut()
+    {
+        base.extend(extra.clone());
+    }
+    body
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn identity() -> Identity {
-        Identity {
-            client_id: "cid-1".into(),
-            client_version: "1.2.3".into(),
-            package_name: "com.example.app".into(),
-            shield_captcha_timestamp: "1700000000".into(),
-            user_host: "user.example.invalid".into(),
-            drive_host: "api-drive.example.invalid".into(),
-            redirect_uri: "https://example.invalid/cb".into(),
-            captcha_salts: vec!["salt1".into(), "salt2".into()],
-        }
-    }
-
-    #[test]
-    fn maps_actions_like_the_official_client() {
-        assert_eq!(action("GET", "/drive/v1/files"), "GET:/drive/v1/files");
-        assert_eq!(action("GET", "/drive/v1/files/{id}"), "GET:/drive/v1/files");
-        assert_eq!(
-            action("GET", "/drive/v1/files/abc/medias"),
-            "GET:/drive/v1/files"
-        );
-        assert_eq!(action("GET", "/drive/v1/about"), "GET:/drive/v1/about");
-        assert_eq!(action("GET", "/v1/user/me"), "GET:/v1/user/me");
-        assert_eq!(action("POST", "/drive/v1/files"), "POST:/drive/v1/files");
-    }
-
-    #[test]
-    fn init_body_carries_sign_and_jwt_sub() {
-        let subject = identity();
-        let jwt = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyLTQyIn0.sig";
-        let body = build_init_body(&subject, "dev-9", jwt, "GET:/drive/v1/files", "prev-tok");
-        assert_eq!(body["client_id"], "cid-1");
-        assert_eq!(body["action"], "GET:/drive/v1/files");
-        assert_eq!(body["device_id"], "dev-9");
-        assert_eq!(body["captcha_token"], "prev-tok");
-        assert_eq!(
-            body["meta"]["captcha_sign"],
-            captcha_sign(&subject, "dev-9")
-        );
-        assert_eq!(body["meta"]["user_id"], "user-42");
-        assert_eq!(body["meta"]["timestamp"], "1700000000");
-    }
-
-    #[test]
-    fn parses_only_non_interactive_token_shapes() {
-        assert_eq!(
-            parse_init_response(200, &json!({"captcha_token": "t", "expires_in": 300})),
-            Ok(("t".to_string(), 300))
-        );
-        assert!(parse_init_response(200, &json!({"url": "https://challenge"})).is_err());
-        assert!(parse_init_response(200, &json!({"captcha_token": ""})).is_err());
-        assert!(parse_init_response(200, &json!({"captcha_token": "t"})).is_err());
-        assert!(parse_init_response(400, &json!({"error": "bad_sign"})).is_err());
-    }
-
-    #[test]
-    fn detects_captcha_errors_like_legacy() {
-        assert!(looks_like_captcha_error(
-            &json!({"error": "captcha_invalid"})
-        ));
-        assert!(looks_like_captcha_error(
-            &json!({"data": {"message": "Captcha required"}})
-        ));
-        assert!(!looks_like_captcha_error(
-            &json!({"error": "file_not_found"})
-        ));
-        assert!(!looks_like_captcha_error(&Value::Null));
-    }
-
-    use crate::http_port::{HttpFuture, HttpResponse};
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    struct CountingHttp {
-        calls: AtomicU64,
-    }
-
-    impl HttpPort for CountingHttp {
-        fn request<'a>(&'a self, _request: HttpRequest) -> HttpFuture<'a> {
-            Box::pin(async move {
-                self.calls.fetch_add(1, Ordering::SeqCst);
-                Ok(HttpResponse {
-                    status: 200,
-                    body: json!({"captcha_token": format!("tok-{}", self.calls.load(Ordering::SeqCst)), "expires_in": 300}),
-                    content_type: "application/json".into(),
-                })
-            })
-        }
-    }
-
-    struct FixedClock(AtomicU64);
-
-    impl ClockSec for FixedClock {
-        fn now_secs(&self) -> u64 {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
-
-    fn service(http: Arc<CountingHttp>, now: u64) -> (CaptchaService, Arc<FixedClock>) {
-        let clock = Arc::new(FixedClock(AtomicU64::new(now)));
-        let service = CaptchaService::new(
-            http as Arc<dyn HttpPort>,
-            Arc::new(identity()),
-            "dev".into(),
-            clock.clone() as Arc<dyn ClockSec>,
-        );
-        (service, clock)
-    }
-
-    #[tokio::test]
-    async fn caches_per_action_until_expiry_minus_the_margin() {
-        let http = Arc::new(CountingHttp {
-            calls: AtomicU64::new(0),
-        });
-        let (service, clock) = service(http.clone(), 1000);
-        assert_eq!(
-            service.token_for("GET:/drive/v1/files", "a").await.unwrap(),
-            "tok-1"
-        );
-        assert_eq!(
-            service.token_for("GET:/drive/v1/files", "a").await.unwrap(),
-            "tok-1"
-        );
-        assert_eq!(http.calls.load(Ordering::SeqCst), 1);
-        // usable until 1000+300-30, gone one second later.
-        clock.0.store(1270, Ordering::SeqCst);
-        assert_eq!(
-            service.token_for("GET:/drive/v1/files", "a").await.unwrap(),
-            "tok-2"
-        );
-        assert_eq!(http.calls.load(Ordering::SeqCst), 2);
-        service.invalidate("GET:/drive/v1/files").await;
-        assert_eq!(
-            service.token_for("GET:/drive/v1/files", "a").await.unwrap(),
-            "tok-3"
-        );
-        assert_eq!(
-            service
-                .token_for("POST:/drive/v1/files", "a")
-                .await
-                .unwrap(),
-            "tok-4"
-        );
-        assert_eq!(http.calls.load(Ordering::SeqCst), 4);
-    }
-
-    #[tokio::test]
-    async fn init_failure_surfaces_as_network_failed() {
-        struct FailingHttp;
-        impl HttpPort for FailingHttp {
-            fn request<'a>(&'a self, _request: HttpRequest) -> HttpFuture<'a> {
-                Box::pin(async {
-                    Ok(HttpResponse {
-                        status: 400,
-                        body: json!({"error": "bad_sign"}),
-                        content_type: "application/json".into(),
-                    })
-                })
-            }
-        }
-        let failing = CaptchaService::new(
-            Arc::new(FailingHttp) as Arc<dyn HttpPort>,
-            Arc::new(identity()),
-            "dev".into(),
-            Arc::new(FixedClock(AtomicU64::new(0))) as Arc<dyn ClockSec>,
-        );
-        assert_eq!(
-            failing.token_for("GET:/drive/v1/about", "a").await.err(),
-            Some(DomainError::NetworkFailed)
-        );
-    }
-}
+#[path = "captcha_tests.rs"]
+mod tests;

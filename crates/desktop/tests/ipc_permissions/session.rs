@@ -1,5 +1,11 @@
 use crate::ipc_common::*;
 
+/// Slice A: `session_start_login` requires a method; the tests keep the old
+/// provider-browser flow.
+fn start_input() -> Value {
+    json!({"method": {"kind": "provider", "provider": "google"}})
+}
+
 #[test]
 fn session_acl_precedes_service_and_disabled_login_has_zero_provider_calls() {
     scenario(async {
@@ -13,6 +19,7 @@ fn session_acl_precedes_service_and_disabled_login_has_zero_provider_calls() {
             "session_get",
             "session_subscribe",
             "session_start_login",
+            "session_submit_login_code",
             "session_cancel_login",
             "session_logout",
         ] {
@@ -25,7 +32,11 @@ fn session_acl_precedes_service_and_disabled_login_has_zero_provider_calls() {
                 "permission_denied"
             );
         }
-        for command in ["session_start_login", "session_cancel_login"] {
+        for command in [
+            "session_start_login",
+            "session_submit_login_code",
+            "session_cancel_login",
+        ] {
             acl_denied(
                 command,
                 invoke(&workspace, command, json!({})).await.unwrap_err(),
@@ -40,7 +51,7 @@ fn session_acl_precedes_service_and_disabled_login_has_zero_provider_calls() {
             invoke(
                 &login,
                 "session_start_login",
-                json!({"input": {}, "onEvent": channel(1)})
+                json!({"input": start_input(), "onEvent": channel(1)})
             )
             .await
             .unwrap_err()["code"],
@@ -109,7 +120,7 @@ fn paused_credential_restore_orders_actual_login_window_invokes() {
         let mut start = request(
             &login,
             "session_start_login",
-            json!({"input":{},"onEvent":channel(21)}),
+            json!({"input":start_input(),"onEvent":channel(21)}),
         );
         let mut cancel = request(
             &login,
@@ -221,7 +232,7 @@ fn paused_tombstone_clear_orders_actual_login_window_invokes() {
             let mut start = request(
                 &login,
                 "session_start_login",
-                json!({"input":{},"onEvent":channel(31)}),
+                json!({"input":start_input(),"onEvent":channel(31)}),
             );
             for pending in [&mut get1, &mut get2, &mut sub, &mut start] {
                 assert!(matches!(
@@ -266,7 +277,7 @@ fn paused_tombstone_clear_orders_actual_login_window_invokes() {
                 invoke(
                     &login,
                     "session_start_login",
-                    json!({"input":{},"onEvent":channel(31)}),
+                    json!({"input":start_input(),"onEvent":channel(31)}),
                 )
                 .await
                 .unwrap();
@@ -327,7 +338,7 @@ fn fake_failures_and_cancellation_have_one_redacted_terminal_frame() {
             let attempt = invoke(
                 &login,
                 "session_start_login",
-                json!({"input":{},"onEvent":channel(callback)}),
+                json!({"input":start_input(),"onEvent":channel(callback)}),
             )
             .await
             .unwrap();
@@ -355,7 +366,7 @@ fn fake_failures_and_cancellation_have_one_redacted_terminal_frame() {
         let attempt = invoke(
             &login,
             "session_start_login",
-            json!({"input":{},"onEvent":channel(50)}),
+            json!({"input":start_input(),"onEvent":channel(50)}),
         )
         .await
         .unwrap();

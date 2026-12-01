@@ -180,6 +180,7 @@ async fn run(mode: LiveMode) -> bool {
         Arc::clone(&subject),
         device.clone(),
         Arc::new(SystemClock),
+        None,
     ));
     let transport = Arc::new(HttpApiTransport::new(
         Arc::clone(&http),

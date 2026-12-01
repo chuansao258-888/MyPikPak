@@ -1,5 +1,5 @@
 pub use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     future::{Future, poll_fn},
     pin::Pin,
     sync::{Arc, Mutex},
@@ -9,8 +9,9 @@ pub use std::{
 pub use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     session::{
-        AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, LoginStep, LogoutInput,
-        PortResult, SessionService, StartedLogin, StoredCredential,
+        AuthLaunchTicket, AuthRemote, CredentialStore, DeviceLoginPoll, DeviceLoginTicket,
+        LOGIN_OPERATION, LoginEvent, LoginStep, LogoutInput, PortResult, SessionService,
+        StartedLogin, StoredCredential,
     },
 };
 pub use mypikpak_domain::{
@@ -33,6 +34,11 @@ pub enum Step {
     Browser,
     Verify,
     Refresh,
+    Password,
+    PhoneSend,
+    PhoneCode,
+    DeviceBegin,
+    DevicePoll,
 }
 
 mod fixture;

@@ -121,6 +121,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "tempfile",
                 "getrandom",
                 "sha1",
+                "qrcode",
             ],
             "mypikpak-probe" => &[
                 // CA-2: the probe shares the provider's signing/identity/auth primitives

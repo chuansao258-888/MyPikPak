@@ -284,6 +284,7 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         Arc::new(NeverOpensBrowser) as Arc<dyn LoginBrowser>,
         Arc::new(DeadContent) as Arc<dyn ContentTransport>,
         Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
+        None,
     );
     let ports: PikPakPorts = real.ports;
     let host = HostServices {

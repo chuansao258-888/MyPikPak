@@ -7,8 +7,8 @@ use mypikpak_core::session::{AuthRemote, PortFuture, PortResult};
 use mypikpak_domain::{error::DomainError, session::AttemptId};
 use mypikpak_provider_pikpak::{
     auth::{
-        ClockSec, LoginBrowser, LoginBrowserEvent, LoginBrowserRequest, PikPakAuth, RefreshContext,
-        TokenHub, parse_callback,
+        CaptchaService, ClockSec, LoginBrowser, LoginBrowserEvent, LoginBrowserRequest, PikPakAuth,
+        RefreshContext, TokenHub, parse_callback,
     },
     http_port::{HttpFuture, HttpPort, HttpRequest, HttpResponse},
     identity::Identity,
@@ -184,6 +184,13 @@ fn harness(respond: impl Fn(&str) -> HttpResponse + Send + Sync + 'static) -> Ha
         clock.clone() as Arc<dyn ClockSec>,
     ));
     let browser = Arc::new(FakeBrowser::default());
+    let captcha = CaptchaService::new(
+        subject.clone(),
+        identity(),
+        "device-1".into(),
+        clock.clone() as Arc<dyn ClockSec>,
+        None,
+    );
     let auth = PikPakAuth::new(
         subject,
         identity(),
@@ -191,6 +198,7 @@ fn harness(respond: impl Fn(&str) -> HttpResponse + Send + Sync + 'static) -> Ha
         hub.clone(),
         clock as Arc<dyn ClockSec>,
         browser.clone() as Arc<dyn LoginBrowser>,
+        Arc::new(captcha),
     );
     Harness {
         auth,

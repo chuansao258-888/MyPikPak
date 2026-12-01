@@ -1,4 +1,7 @@
-use mypikpak_core::session::{AuthLaunchTicket, AuthRemote, PortResult, VerifiedAccountTokens};
+use mypikpak_core::session::{
+    AuthLaunchTicket, AuthRemote, DeviceLoginPoll, DeviceLoginTicket, PortResult,
+    VerifiedAccountTokens,
+};
 use mypikpak_domain::{
     error::DomainError,
     session::{AccountScope, AttemptId},
@@ -15,6 +18,29 @@ impl AuthRemote for IdentityUnavailableAuth {
         Box::pin(async { Err(DomainError::IdentityUnavailable) })
     }
     fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()> {
+        Box::pin(async { Err(DomainError::IdentityUnavailable) })
+    }
+    fn sign_in_password<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> PortResult<'a, VerifiedAccountTokens> {
+        Box::pin(async { Err(DomainError::IdentityUnavailable) })
+    }
+    fn send_phone_code<'a>(&'a self, _: &'a AttemptId, _: &'a str) -> PortResult<'a, ()> {
+        Box::pin(async { Err(DomainError::IdentityUnavailable) })
+    }
+    fn sign_in_phone_code<'a>(
+        &'a self,
+        _: &'a AttemptId,
+        _: &'a str,
+    ) -> PortResult<'a, VerifiedAccountTokens> {
+        Box::pin(async { Err(DomainError::IdentityUnavailable) })
+    }
+    fn begin_device_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, DeviceLoginTicket> {
+        Box::pin(async { Err(DomainError::IdentityUnavailable) })
+    }
+    fn poll_device_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, DeviceLoginPoll> {
         Box::pin(async { Err(DomainError::IdentityUnavailable) })
     }
     fn refresh_tokens<'a>(

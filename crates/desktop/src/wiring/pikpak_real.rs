@@ -8,14 +8,17 @@ use mypikpak_provider_pikpak::{
     ApiTransport, ContentTransport, HttpApiTransport, HttpContentTransport, ObjectStorage,
     OssHttpPort, OssObjectStorage, ReqwestOssHttpPort,
     auth::{
-        CaptchaService, ClockSec, LoginBrowser, PikPakAuth, RefreshContext, SystemClock, TokenHub,
+        CaptchaService, ChallengeSolver, ClockSec, LoginBrowser, PikPakAuth, RefreshContext,
+        SystemClock, TokenHub,
     },
     http_port::{HttpPort, ReqwestHttpPort},
     identity::Identity,
 };
 use tauri::{AppHandle, Runtime};
 
-use super::{auth_browser::TauriLoginBrowser, pikpak::PikPakPorts};
+use super::{
+    auth_browser::TauriLoginBrowser, captcha_challenge::TauriChallengeSolver, pikpak::PikPakPorts,
+};
 
 /// Constructed only behind `MYPIKPAK_REAL_PORTS=1` (debug) — the production
 /// switch happens after the P02 live acceptance.
@@ -40,7 +43,10 @@ impl std::fmt::Display for RealPortsError {
 impl std::error::Error for RealPortsError {}
 
 /// Pure assembly of the real provider graph over injected parts, so wiring
-/// tests can build the same shapes with scripted ports.
+/// tests can build the same shapes with scripted ports. `challenge` is the
+/// CAP-01 solver window; `None` keeps the headless (pre-AUTH-2) behavior of
+/// failing interactive challenges as network errors.
+#[allow(clippy::too_many_arguments)]
 pub fn assemble_ports(
     http: Arc<dyn HttpPort>,
     identity: Arc<Identity>,
@@ -49,6 +55,7 @@ pub fn assemble_ports(
     browser: Arc<dyn LoginBrowser>,
     content: Arc<dyn ContentTransport>,
     objects: Arc<dyn ObjectStorage>,
+    challenge: Option<Arc<dyn ChallengeSolver>>,
 ) -> RealPorts {
     let clock: Arc<dyn ClockSec> = Arc::new(SystemClock);
     let hub = Arc::new(TokenHub::new(
@@ -60,6 +67,13 @@ pub fn assemble_ports(
         Some(credentials),
         Arc::clone(&clock),
     ));
+    let captcha = Arc::new(CaptchaService::new(
+        Arc::clone(&http),
+        Arc::clone(&identity),
+        device_id.clone(),
+        Arc::clone(&clock),
+        challenge,
+    ));
     let auth = Arc::new(PikPakAuth::new(
         Arc::clone(&http),
         Arc::clone(&identity),
@@ -67,12 +81,7 @@ pub fn assemble_ports(
         Arc::clone(&hub),
         Arc::clone(&clock),
         browser,
-    ));
-    let captcha = Arc::new(CaptchaService::new(
-        Arc::clone(&http),
-        Arc::clone(&identity),
-        device_id.clone(),
-        Arc::clone(&clock),
+        Arc::clone(&captcha),
     ));
     let api: Arc<dyn ApiTransport> = Arc::new(HttpApiTransport::new(
         http, &identity, device_id, hub, captcha,
@@ -147,6 +156,7 @@ pub fn real_ports<R: Runtime>(
     let credentials: Arc<dyn CredentialStore> =
         Arc::new(crate::platform::credentials::FakeCredentialStore::default());
     let browser: Arc<dyn LoginBrowser> = Arc::new(TauriLoginBrowser::new(handle.clone()));
+    let challenge: Arc<dyn ChallengeSolver> = Arc::new(TauriChallengeSolver::new(handle.clone()));
     let content: Arc<dyn ContentTransport> =
         Arc::new(HttpContentTransport::new().map_err(|_| RealPortsError::HttpUnavailable)?);
     // PV-23: the real object plane is the Aliyun OSS V1 storage over its own
@@ -162,6 +172,7 @@ pub fn real_ports<R: Runtime>(
         browser,
         content,
         objects,
+        Some(challenge),
     ))
 }
 

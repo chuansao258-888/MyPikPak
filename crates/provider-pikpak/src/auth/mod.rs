@@ -1,9 +1,14 @@
 pub mod captcha;
+mod device;
+mod password;
 pub mod provider_oauth;
 pub mod tokens;
 mod unavailable;
+mod verification;
 
-pub use captcha::{CaptchaService, action as captcha_action};
+pub use captcha::{
+    CaptchaService, ChallengeOutcome, ChallengeRequest, ChallengeSolver, action as captcha_action,
+};
 pub use provider_oauth::{
     Callback, LoginBrowser, LoginBrowserEvent, LoginBrowserRequest, PikPakAuth,
     authorization_target, authorization_url, parse_callback, state as oauth_state,

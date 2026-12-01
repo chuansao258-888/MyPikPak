@@ -15,6 +15,11 @@ pub struct Data {
     pub stored: Option<StoredCredential>,
     pub marker: Option<AccountScope>,
     pub next_account: &'static str,
+    /// (interval_secs, expires_in_secs) for the device ticket; default 2/20.
+    pub device_ticket: Option<(u64, u64)>,
+    pub device_polls: VecDeque<Result<DeviceLoginPoll, DomainError>>,
+    pub device_poll_at: Vec<u64>,
+    pub device_start: Option<tokio::time::Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -79,6 +84,35 @@ impl Fixture {
             .as_ref()
             .map(|credential| credential.account_scope.clone())
     }
+
+    pub fn script_device(
+        &self,
+        interval_secs: u64,
+        expires_in_secs: u64,
+        polls: Vec<Result<DeviceLoginPoll, DomainError>>,
+    ) {
+        let mut data = self.0.lock().unwrap();
+        data.device_ticket = Some((interval_secs, expires_in_secs));
+        data.device_polls = polls.into();
+        data.device_start = Some(tokio::time::Instant::now());
+    }
+
+    /// Virtual seconds (tokio clock) at each `poll_device_login` entry.
+    pub fn device_poll_at(&self) -> Vec<u64> {
+        self.0.lock().unwrap().device_poll_at.clone()
+    }
+
+    /// The ordered credential-store mutations of the whole run.
+    pub fn store_calls(&self) -> Vec<Step> {
+        self.0
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .copied()
+            .filter(|step| matches!(step, Step::Clear | Step::Save))
+            .collect()
+    }
 }
 
 pub fn credential(account: &str) -> StoredCredential {
@@ -113,6 +147,64 @@ impl AuthRemote for Fixture {
 
     fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn sign_in_password<'a>(
+        &'a self,
+        _username: &'a str,
+        _password: &'a str,
+    ) -> PortResult<'a, StoredCredential> {
+        Box::pin(async move {
+            let value = credential(self.0.lock().unwrap().next_account);
+            self.step(Step::Password).await?;
+            Ok(value)
+        })
+    }
+
+    fn send_phone_code<'a>(&'a self, _: &'a AttemptId, _: &'a str) -> PortResult<'a, ()> {
+        Box::pin(async move { self.step(Step::PhoneSend).await })
+    }
+
+    fn sign_in_phone_code<'a>(
+        &'a self,
+        _: &'a AttemptId,
+        _: &'a str,
+    ) -> PortResult<'a, StoredCredential> {
+        Box::pin(async move {
+            let value = credential(self.0.lock().unwrap().next_account);
+            self.step(Step::PhoneCode).await?;
+            Ok(value)
+        })
+    }
+
+    fn begin_device_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, DeviceLoginTicket> {
+        Box::pin(async move {
+            self.step(Step::DeviceBegin).await?;
+            let (interval_secs, expires_in_secs) =
+                self.0.lock().unwrap().device_ticket.unwrap_or((2, 20));
+            Ok(DeviceLoginTicket {
+                url: "https://device.example.invalid/qr".into(),
+                interval_secs,
+                expires_in_secs,
+            })
+        })
+    }
+
+    fn poll_device_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, DeviceLoginPoll> {
+        Box::pin(async move {
+            self.step(Step::DevicePoll).await?;
+            let mut data = self.0.lock().unwrap();
+            let start = data.device_start.expect("script_device called first");
+            data.device_poll_at.push(
+                tokio::time::Instant::now()
+                    .saturating_duration_since(start)
+                    .as_secs(),
+            );
+            match data.device_polls.pop_front() {
+                Some(poll) => poll,
+                None => Err(DomainError::UnsupportedCapability),
+            }
+        })
     }
 
     fn refresh_tokens<'a>(
