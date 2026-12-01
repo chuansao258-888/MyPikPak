@@ -78,8 +78,8 @@ export interface FilesPageProps {
   onRemoveTarTask?: (operationId: string) => void;
   /** M7-D02/BRW-B16: recent/starred facet tab; the facet list loads through listFacet, folders opened inside it through the normal folder path. */
   facet?: DriveFacet | null;
-  /** R59-E N2: the folder view was opened from the search results page; the title-row back returns there. */
-  backToSearch?: () => void;
+  /** R59-E N2 / BRW-B17: the folder view was opened from the search results page; title-row back returns there only at originFolderId. */
+  backToSearch?: { originFolderId: string | null; onBack: () => void; onClear: () => void };
   displayModes?: DriveDisplayModesController;
 }
 
@@ -148,6 +148,7 @@ export function FilesPage({
     pageRef: page, updateFiles, navigateRequest, onNavigateConsumed,
     restoreFacetScroll: listing.restoreFacetScroll,
     onOpenArchive, onOpenMedia, displayModes, markFolderNavigation,
+    searchOrigin: backToSearch ? { folderId: backToSearch.originFolderId, onClear: backToSearch.onClear } : undefined,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
@@ -199,6 +200,8 @@ export function FilesPage({
   // R59-C: the back control mirrors the breadcrumb parent and sits at the start of the title row.
   // Hidden at root and in the facet lists; the search results are a separate page.
   const parentCrumb = canList && !facetList && !isRoot ? state.breadcrumbs.at(-2) ?? null : null;
+  // BRW-B17 (R16): offer "return to search" ONLY while the files view is at the exact origin folder.
+  const atSearchOrigin = Boolean(backToSearch && !facetList && state.parentId === backToSearch.originFolderId);
   const title = getFilesPageTitle({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
@@ -247,8 +250,8 @@ export function FilesPage({
       ) : null}
       <ContentHeader
         pinned
-        titleLeading={backToSearch
-          ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch} />
+        titleLeading={atSearchOrigin && backToSearch
+          ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch.onBack} />
           : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
         sortControl={!compact && canList ? (
           <DriveSort

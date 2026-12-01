@@ -191,3 +191,35 @@ test("R59-E: folder hit opens without a remote detail or a root reload, and 返�
   const queriesAfter = await page.evaluate(() => window.previewSearchCalls!.query);
   expect(queriesAfter).toBe(queriesBefore);
 });
+
+test("BRW-B17 search-origin back respects depth", async ({ page }) => {
+  await signIn(page);
+  await field(page).fill("旅行照片");
+  await page.keyboard.press("Enter");
+  const originHit = page.getByRole("option", { name: /旅行照片/ }).first();
+  await expect(originHit).toBeVisible();
+
+  // Open origin folder A from search results: title-row back offers 返回搜索结果.
+  await originHit.dblclick();
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回搜索结果" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回上一级" })).toHaveCount(0);
+
+  // Drill into subfolder B: back must step up one level (返回上一级), not jump back to search.
+  const subfolder = page.getByRole("option", { name: /海岸与灯塔/ }).first();
+  await expect(subfolder).toBeVisible();
+  await subfolder.dblclick();
+  await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /灯塔晨光\.jpg/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回搜索结果" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "返回上一级" })).toBeVisible();
+
+  // First back lands on origin folder A, which now offers 返回搜索结果 again.
+  await page.getByRole("button", { name: "返回上一级" }).click();
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "返回搜索结果" })).toBeVisible();
+
+  // Second back returns to the search results.
+  await page.getByRole("button", { name: "返回搜索结果" }).click();
+  await expect(page.getByRole("heading", { name: "“旅行照片” 的搜索结果" })).toBeVisible();
+});

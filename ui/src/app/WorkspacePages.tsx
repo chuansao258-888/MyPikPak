@@ -56,8 +56,8 @@ export interface WorkspacePagesProps {
   upload: ReturnType<typeof useUploadFlow>;
   filesNav: ReturnType<typeof useFilesNavigationRequest>;
   displayModes?: DriveDisplayModesController;
-  /** R59-E N2: set while the folder view shows a folder opened from the cached search results. */
-  backToSearch?: () => void;
+  /** R59-E N2 / BRW-B17: set while the folder view was opened from the cached search results. */
+  backToSearch?: { originFolderId: string | null; onBack: () => void; onClear: () => void };
   onActivePageChange: (page: AppRoute) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision: () => void;

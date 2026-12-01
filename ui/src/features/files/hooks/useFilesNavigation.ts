@@ -37,6 +37,7 @@ interface UseFilesNavigationOptions {
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   displayModes?: DriveDisplayModesController;
+  searchOrigin?: { folderId: string | null; onClear: () => void };
 }
 
 export function useFilesNavigation({
@@ -56,6 +57,7 @@ export function useFilesNavigation({
   onOpenArchive,
   onOpenMedia,
   displayModes,
+  searchOrigin,
 }: UseFilesNavigationOptions) {
   const focusAfterNavigation = useRef(false);
   const lastNavigateToken = useRef<number>(0);
@@ -144,12 +146,16 @@ export function useFilesNavigation({
     }
     const idx = stateRef.current.breadcrumbs.findIndex((b) => b.id === segment.id);
     if (idx === -1 || idx === stateRef.current.breadcrumbs.length - 1) return;
+    if (searchOrigin) {
+      const originIdx = stateRef.current.breadcrumbs.findIndex((b) => b.id === searchOrigin.folderId);
+      if (originIdx === -1 || idx < originIdx) searchOrigin.onClear();
+    }
     transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
       parentId: segment.id,
       breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
       ...navTargetDisplay(segment.id, prev.facet),
     })));
-  }, [navTargetDisplay, returnToFacetList, stateRef, transitionFolder, updateFiles]);
+  }, [navTargetDisplay, returnToFacetList, searchOrigin, stateRef, transitionFolder, updateFiles]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
