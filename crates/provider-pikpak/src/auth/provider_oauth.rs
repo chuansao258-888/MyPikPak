@@ -20,7 +20,7 @@ use crate::{
         },
     },
     http_port::{HttpPort, HttpRequest, HttpResponse},
-    identity::Identity,
+    identity::{Identity, web_config::WebConfigSource},
     transport::{SecretText, percent_encode},
 };
 
@@ -74,6 +74,16 @@ pub fn authorization_url(
     } else {
         &identity.client_id
     };
+    authorization_url_with_client_id(identity, provider, state, redirect_uri, client_id)
+}
+
+fn authorization_url_with_client_id(
+    identity: &Identity,
+    provider: &str,
+    state: &str,
+    redirect_uri: &str,
+    client_id: &str,
+) -> String {
     format!(
         "https://{}/v1/auth/provider/uri?client_id={}&provider_id={}&redirect_uri={}&state={}",
         identity.user_host,
@@ -195,6 +205,8 @@ pub(super) struct AuthInner {
     pub(super) clock: Arc<dyn ClockSec>,
     pub(super) browser: Arc<dyn LoginBrowser>,
     pub(super) captcha: Arc<CaptchaService>,
+    web_client_id: Mutex<Option<String>>,
+    web_config: std::sync::Mutex<Option<Arc<dyn WebConfigSource>>>,
     attempts: Mutex<HashMap<String, Attempt>>,
     pub(super) phone_attempts: Mutex<HashMap<String, PhoneAttempt>>,
     pub(super) device_attempts: Mutex<HashMap<String, String>>,
@@ -224,6 +236,13 @@ impl PikPakAuth {
         Self {
             inner: Arc::new(AuthInner {
                 http,
+                web_client_id: Mutex::new(
+                    identity
+                        .login_web_client_id
+                        .clone()
+                        .filter(|s| !s.is_empty()),
+                ),
+                web_config: std::sync::Mutex::new(None),
                 identity,
                 device_id: normalize_device_id(device_id),
                 hub,
@@ -235,6 +254,10 @@ impl PikPakAuth {
                 device_attempts: Mutex::new(HashMap::new()),
             }),
         }
+    }
+
+    pub fn set_web_config(&self, source: Arc<dyn WebConfigSource>) {
+        *self.inner.web_config.lock().unwrap() = Some(source);
     }
 
     /// Desktop logout hook: server-side revoke of the live session token
@@ -252,6 +275,29 @@ impl PikPakAuth {
 }
 
 impl AuthInner {
+    async fn apple_web_client_id(&self) -> Result<String, DomainError> {
+        if let Some(existing) = self.web_client_id.lock().await.as_ref() {
+            return Ok(existing.clone());
+        }
+        let login_url = self
+            .identity
+            .login_web_origin
+            .as_deref()
+            .ok_or(DomainError::IdentityUnavailable)?;
+        let source = self
+            .web_config
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or(DomainError::AppleWebConfigUnavailable)?;
+        let resolved = source.resolve_client_id(login_url).await?;
+        if resolved.is_empty() {
+            return Err(DomainError::AppleWebConfigUnavailable);
+        }
+        *self.web_client_id.lock().await = Some(resolved.clone());
+        Ok(resolved)
+    }
+
     pub(super) async fn post_json(
         &self,
         path: &str,
@@ -354,13 +400,9 @@ impl AuthInner {
         now: u64,
     ) -> Result<crate::auth::Tokens, DomainError> {
         let client_id = if provider == OAuthProvider::Apple {
-            self.identity
-                .login_web_client_id
-                .as_deref()
-                .filter(|id| !id.is_empty())
-                .ok_or(DomainError::AppleWebConfigUnavailable)?
+            self.apple_web_client_id().await?
         } else {
-            &self.identity.client_id
+            self.identity.client_id.clone()
         };
         let mut body = json!({
             "client_id": client_id,
@@ -415,15 +457,11 @@ impl AuthRemote for PikPakAuth {
         let inner = Arc::clone(&self.inner);
         let id = attempt_id.0.clone();
         Box::pin(async move {
-            if provider == OAuthProvider::Apple
-                && inner
-                    .identity
-                    .login_web_client_id
-                    .as_deref()
-                    .is_none_or(str::is_empty)
-            {
-                return Err(DomainError::AppleWebConfigUnavailable);
-            }
+            let client_id = if provider == OAuthProvider::Apple {
+                inner.apple_web_client_id().await?
+            } else {
+                inner.identity.client_id.clone()
+            };
             let redirect = redirect_for(&inner.identity, provider)?;
             let alt_redirect = match provider {
                 OAuthProvider::Google => inner.identity.login_web_origin.clone(),
@@ -433,8 +471,13 @@ impl AuthRemote for PikPakAuth {
             };
             let state = state()?;
             let payload = state_payload(&state, &redirect);
-            let full_url =
-                authorization_url(&inner.identity, provider.provider_id(), &payload, &redirect);
+            let full_url = authorization_url_with_client_id(
+                &inner.identity,
+                provider.provider_id(),
+                &payload,
+                &redirect,
+                &client_id,
+            );
             let path = full_url
                 .split_once("://")
                 .and_then(|(_, rest)| rest.split_once('/'))

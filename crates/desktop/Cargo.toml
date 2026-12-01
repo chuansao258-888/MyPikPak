@@ -30,8 +30,6 @@ mypikpak-domain.workspace = true
 mypikpak-provider-fake.workspace = true
 mypikpak-provider-pikpak.workspace = true
 mypikpak-storage-sqlite.workspace = true
-regex = "=1.13.2"
-reqwest = { workspace = true, features = ["blocking"] }
 qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
 serde.workspace = true
 serde_json.workspace = true

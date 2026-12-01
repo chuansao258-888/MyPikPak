@@ -12,7 +12,7 @@ use mypikpak_provider_pikpak::{
         SystemClock, TokenHub,
     },
     http_port::{HttpPort, ReqwestHttpPort},
-    identity::Identity,
+    identity::{Identity, web_config::ReqwestWebConfigSource},
 };
 use tauri::{AppHandle, Runtime};
 
@@ -164,7 +164,8 @@ pub fn real_ports<R: Runtime>(
     let oss_http: Arc<dyn OssHttpPort> =
         Arc::new(ReqwestOssHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
     let objects: Arc<dyn ObjectStorage> = Arc::new(OssObjectStorage::new(oss_http));
-    Ok(assemble_ports(
+    let web_config = ReqwestWebConfigSource::new().map_err(|_| RealPortsError::HttpUnavailable)?;
+    let real = assemble_ports(
         http,
         identity,
         device_id(data_dir),
@@ -173,7 +174,9 @@ pub fn real_ports<R: Runtime>(
         content,
         objects,
         Some(challenge),
-    ))
+    );
+    real.auth.set_web_config(Arc::new(web_config));
+    Ok(real)
 }
 
 #[cfg_attr(debug_assertions, allow(dead_code))]

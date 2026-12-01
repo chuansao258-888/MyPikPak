@@ -401,6 +401,25 @@ async fn lgn04_wrong_code_reuses_verification_id() {
     );
 }
 
+struct FakeWebConfig {
+    calls: AtomicUsize,
+    fails: std::sync::atomic::AtomicBool,
+}
+
+impl mypikpak_provider_pikpak::identity::web_config::WebConfigSource for FakeWebConfig {
+    fn resolve_client_id<'a>(&'a self, login_page_url: &'a str) -> PortResult<'a, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(login_page_url, "https://web.example.invalid");
+        Box::pin(async move {
+            if self.fails.load(Ordering::SeqCst) {
+                Err(DomainError::AppleWebConfigUnavailable)
+            } else {
+                Ok("web-cid".into())
+            }
+        })
+    }
+}
+
 #[tokio::test]
 async fn r11g_web_config_fetch_failure_yields_clear_error() {
     let mut missing = identity().as_ref().clone();
@@ -412,6 +431,11 @@ async fn r11g_web_config_fetch_failure_yields_clear_error() {
         None,
         Arc::new(missing),
     );
+    let source = Arc::new(FakeWebConfig {
+        calls: AtomicUsize::new(0),
+        fails: std::sync::atomic::AtomicBool::new(true),
+    });
+    h.auth.set_web_config(source.clone());
     let error = h
         .auth
         .begin_provider_login(
@@ -424,6 +448,15 @@ async fn r11g_web_config_fetch_failure_yields_clear_error() {
     assert_eq!(error, DomainError::AppleWebConfigUnavailable);
     assert!(h.http.urls().is_empty());
     assert!(browser.requests.lock().unwrap().is_empty());
+    source.fails.store(false, Ordering::SeqCst);
+    let ticket = h
+        .auth
+        .begin_provider_login(&AttemptId("retry".into()), OAuthProvider::Apple)
+        .await
+        .unwrap();
+    ticket.browser_return.await;
+    assert_eq!(source.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(browser.requests.lock().unwrap().len(), 1);
 }
 
 struct R11gBrowser {
@@ -471,7 +504,15 @@ async fn r11g_check_chain(provider: OAuthProvider, client: &str, redirect: &str)
     let browser = Arc::new(R11gBrowser {
         target: StdMutex::new(None),
     });
-    let h = harness_with(provider_uri_respond, browser.clone(), None);
+    let mut ident = identity().as_ref().clone();
+    ident.login_web_client_id = None;
+    let h = harness_with_identity(provider_uri_respond, browser.clone(), None, Arc::new(ident));
+    let source = Arc::new(FakeWebConfig {
+        calls: AtomicUsize::new(0),
+        fails: std::sync::atomic::AtomicBool::new(false),
+    });
+    h.auth.set_web_config(source.clone());
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
     let attempt = AttemptId("r11g-chain".into());
     let ticket = h
         .auth
@@ -511,6 +552,10 @@ async fn r11g_check_chain(provider: OAuthProvider, client: &str, redirect: &str)
     let exchange = h.http.body_where("/v1/auth/provider/token").unwrap();
     assert_eq!(exchange["client_id"], client);
     assert_eq!(exchange["provider_redirect_uri"], redirect);
+    assert_eq!(
+        source.calls.load(Ordering::SeqCst),
+        usize::from(provider == OAuthProvider::Apple)
+    );
 }
 
 #[tokio::test]

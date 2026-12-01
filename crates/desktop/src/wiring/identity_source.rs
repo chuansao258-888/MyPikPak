@@ -8,41 +8,31 @@ use crate::platform::official_client::{SystemOfficialClientLocator, locate_bundl
 
 pub fn resolve_identity(data_dir: &Path) -> Result<Identity, DomainError> {
     #[cfg(debug_assertions)]
-    if let Ok(mut identity) = identity::load() {
-        identity.login_web_client_id = super::web_config::fetch();
+    if let Ok(identity) = identity::load() {
         return Ok(identity);
     }
 
-    resolve_identity_from(
-        data_dir,
-        &SystemOfficialClientLocator,
-        super::web_config::fetch,
-    )
+    resolve_identity_from(data_dir, &SystemOfficialClientLocator)
 }
 
 fn resolve_identity_from(
     data_dir: &Path,
     locator: &dyn crate::platform::official_client::OfficialClientLocator,
-    fetch: impl FnOnce() -> Option<String>,
 ) -> Result<Identity, DomainError> {
-    let mut identity = if let Some(files) = locate_bundle_files(locator)
+    if let Some(files) = locate_bundle_files(locator)
         && let (Ok(main), Ok(login)) = (
             fs::read_to_string(files.main),
             fs::read_to_string(files.login),
         )
         && let Ok(identity) = identity::official::parse(&main, &login)
     {
-        identity
-    } else {
-        identity::parse(
-            &fs::read(data_dir.join("identity.json"))
-                .map_err(|_| DomainError::IdentityUnavailable)?,
-        )
-        .map_err(|_| DomainError::IdentityUnavailable)?
-    };
-    identity.login_web_client_id = fetch();
-    write_cache_if_changed(data_dir, &identity)?;
-    Ok(identity)
+        write_cache_if_changed(data_dir, &identity)?;
+        return Ok(identity);
+    }
+    identity::parse(
+        &fs::read(data_dir.join("identity.json")).map_err(|_| DomainError::IdentityUnavailable)?,
+    )
+    .map_err(|_| DomainError::IdentityUnavailable)
 }
 
 fn write_cache_if_changed(data_dir: &Path, identity: &Identity) -> Result<(), DomainError> {
@@ -87,8 +77,7 @@ mod tests {
         fs::create_dir_all(temp.path().join("data")).unwrap();
         fs::write(temp.path().join("data/identity.json"), b"{}").unwrap();
         let identity =
-            resolve_identity_from(&temp.path().join("data"), &Locator(Some(install)), || None)
-                .unwrap();
+            resolve_identity_from(&temp.path().join("data"), &Locator(Some(install))).unwrap();
         assert_eq!(identity.package_name, "example.invalid");
         assert_eq!(
             identity.login_web_origin.as_deref(),
@@ -111,7 +100,7 @@ mod tests {
         let data = temp.path().join("data");
         fs::create_dir_all(&data).unwrap();
         fs::write(data.join("identity.json"), b"{\"clientId\":\"fixture-client-id\",\"clientVersion\":\"undefined\",\"packageName\":\"example.invalid\",\"shieldCaptchaTimestamp\":\"fixture-ts\",\"userHost\":\"user.example.invalid\",\"driveHost\":\"api-drive.example.invalid\",\"redirectUri\":\"https://login.example.invalid/return\",\"loginWebOrigin\":\"https://web.example.invalid\",\"captchaSalts\":[\"fixture-salt\"]}").unwrap();
-        let cached = resolve_identity_from(&data, &Locator(None), || None).unwrap();
+        let cached = resolve_identity_from(&data, &Locator(None)).unwrap();
         assert_eq!(cached.package_name, "example.invalid");
         assert_eq!(
             cached.login_web_origin.as_deref(),
@@ -124,49 +113,18 @@ mod tests {
         let install = temp.path().join("install");
         bundle(&install);
         let data = temp.path().join("data");
-        resolve_identity_from(&data, &Locator(Some(install.clone())), || None).unwrap();
+        resolve_identity_from(&data, &Locator(Some(install.clone()))).unwrap();
         let before = fs::metadata(data.join("identity.json"))
             .unwrap()
             .modified()
             .unwrap();
-        resolve_identity_from(&data, &Locator(Some(install)), || None).unwrap();
+        resolve_identity_from(&data, &Locator(Some(install))).unwrap();
         assert_eq!(
             fs::metadata(data.join("identity.json"))
                 .unwrap()
                 .modified()
                 .unwrap(),
             before
-        );
-    }
-    #[test]
-    fn r11g_fetch_result_is_cached_without_intermediate_rewrite() {
-        let temp = tempfile::tempdir().unwrap();
-        let install = temp.path().join("install");
-        bundle(&install);
-        let data = temp.path().join("data");
-        let locator = Locator(Some(install));
-        let first =
-            resolve_identity_from(&data, &locator, || Some("synthetic-web-id".into())).unwrap();
-        assert_eq!(
-            first.login_web_client_id.as_deref(),
-            Some("synthetic-web-id")
-        );
-        let cache = data.join("identity.json");
-        let before = fs::metadata(&cache).unwrap().modified().unwrap();
-        let second =
-            resolve_identity_from(&data, &locator, || Some("synthetic-web-id".into())).unwrap();
-        assert_eq!(
-            second.login_web_client_id.as_deref(),
-            Some("synthetic-web-id")
-        );
-        assert_eq!(fs::metadata(&cache).unwrap().modified().unwrap(), before);
-        let offline = resolve_identity_from(&data, &locator, || None).unwrap();
-        assert_eq!(offline.login_web_client_id, None);
-        assert_eq!(
-            identity::parse(&fs::read(cache).unwrap())
-                .unwrap()
-                .login_web_client_id,
-            None
         );
     }
 }
