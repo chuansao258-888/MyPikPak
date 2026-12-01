@@ -219,25 +219,28 @@ export function SearchResultsPage({
     return () => scroll.removeEventListener("scroll", check);
   }, [active, state.paginationStatus, state.items.length, handleLoadMore]);
 
-  const toEntry = useCallback((hit: SearchHit): CollectionEntry => {
-    const asDriveEntry: DriveEntry = {
-      id: hit.id,
-      name: hit.name,
-      kind: hit.kind,
-      category: hit.category,
-      sizeBytes: hit.sizeBytes,
-      modifiedAt: hit.modifiedAt,
-      starred: hit.starred,
-    };
-    const currentTime = now();
-    return {
-      ...toCollectionEntry(asDriveEntry, currentTime),
-      secondaryLabel: hit.locationLabel,
-      highlight: highlightSegments(hit.name, hit.matchedRanges),
-    };
-  }, [now]);
-
-  const items = useMemo(() => state.items.map(toEntry), [state.items, toEntry]);
+  const entryCache = useRef<{ epoch: number; now: typeof now; time: Date; entries: WeakMap<SearchHit, CollectionEntry> } | null>(null);
+  const items = useMemo(() => {
+    if (!entryCache.current || entryCache.current.epoch !== state.epoch || entryCache.current.now !== now) {
+      entryCache.current = { epoch: state.epoch, now, time: now(), entries: new WeakMap() };
+    }
+    const cache = entryCache.current;
+    return state.items.map((hit) => {
+      const cached = cache.entries.get(hit);
+      if (cached) return cached;
+      const asDriveEntry: DriveEntry = {
+        id: hit.id, name: hit.name, kind: hit.kind, category: hit.category,
+        sizeBytes: hit.sizeBytes, modifiedAt: hit.modifiedAt, starred: hit.starred,
+      };
+      const entry = {
+        ...toCollectionEntry(asDriveEntry, cache.time),
+        secondaryLabel: hit.locationLabel,
+        highlight: highlightSegments(hit.name, hit.matchedRanges),
+      };
+      cache.entries.set(hit, entry);
+      return entry;
+    });
+  }, [state.items, state.epoch, now]);
   const selectedEntries = useMemo(
     () => getSelectedEntries(state.items, state.selectedIds),
     [state.items, state.selectedIds],
@@ -293,15 +296,11 @@ export function SearchResultsPage({
       scrollMemory.current.delete(scrollKey);
     }
     const top = scrollMemory.current.get(scrollKey) ?? 0;
-    let frames = 0;
-    let raf = 0;
-    const restore = () => {
-      scroll.scrollTop = top;
-      if (++frames < 10) raf = requestAnimationFrame(restore);
-      else scroll.dispatchEvent(new Event("scroll"));
-    };
-    restore();
-    return () => cancelAnimationFrame(raf);
+    scroll.scrollTop = top;
+    if (top > 0 && scroll.scrollTop !== top) {
+      const raf = requestAnimationFrame(() => { scroll.scrollTop = top; });
+      return () => cancelAnimationFrame(raf);
+    }
   }, [active, query.token, scrollKey]);
 
   const openDetails = (hitId: string, anchor: HTMLElement) => {
@@ -464,6 +463,7 @@ export function SearchResultsPage({
       ) : (
         <>
           <FileList
+            active={active}
             items={items}
             selectedIds={state.selectedIds}
             onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}

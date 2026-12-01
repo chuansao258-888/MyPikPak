@@ -134,6 +134,7 @@ export function computeVirtualWindow(
 
 export interface UseVirtualRowsOptions {
   itemCount: number;
+  active?: boolean;
   viewMode: CollectionViewMode;
   containerRef: RefObject<HTMLDivElement | null>;
   listBodyRef: RefObject<HTMLDivElement | null>;
@@ -141,6 +142,7 @@ export interface UseVirtualRowsOptions {
 
 export function useVirtualRows({
   itemCount,
+  active = true,
   viewMode,
   containerRef,
   listBodyRef,
@@ -183,10 +185,11 @@ export function useVirtualRows({
   }, [containerRef, getListElement, getScrollContainer, viewMode]);
 
   useLayoutEffect(() => {
-    syncWindow();
-  }, [itemCount, viewMode, syncWindow]);
+    if (active) syncWindow();
+  }, [active, itemCount, viewMode, syncWindow]);
 
   useEffect(() => {
+    if (!active) return;
     const scrollContainer = getScrollContainer();
     const listEl = getListElement();
     const onScrollOrResize = () => syncWindow();
@@ -201,7 +204,7 @@ export function useVirtualRows({
       window.removeEventListener("resize", onScrollOrResize);
       resizeObserver?.disconnect();
     };
-  }, [getListElement, getScrollContainer, syncWindow]);
+  }, [active, getListElement, getScrollContainer, syncWindow]);
 
   const totalRows = Math.ceil(itemCount / windowState.columns);
   const stride = windowState.rowHeight + windowState.rowGap;

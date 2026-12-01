@@ -88,13 +88,15 @@
 }
 
 .mp-content-scroll::-webkit-scrollbar-thumb {
-  background: rgb(26 26 26 / 30%);
+  background-color: var(--scrollbar-thumb-bg);
   border-right: 4px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--radius-pill);
   background-clip: padding-box;
+  box-shadow: var(--scrollbar-thumb-halo);
 }
 
-.mp-content-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(26 26 26 / 45%); }
+.mp-content-scroll::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover-bg); }
+.mp-content-scroll::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb-active-bg); }
 /* UI-R61 A2: the track starts below the floating toolbar. */
 .mp-content-scroll::-webkit-scrollbar-track { margin-top: var(--topbar-height); }
 

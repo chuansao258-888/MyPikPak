@@ -1,4 +1,8 @@
 :root {
+  --scrollbar-thumb-bg: rgb(20 26 34 / 48%);
+  --scrollbar-thumb-hover-bg: rgb(20 26 34 / 66%);
+  --scrollbar-thumb-active-bg: rgb(20 26 34 / 80%);
+  --scrollbar-thumb-halo: inset 0 0 0 1px rgb(255 255 255 / 62%);
   color-scheme: light;
 
   /* Typography — local font stack only, zero remote font requests */
@@ -182,6 +186,10 @@
 /* High contrast — ordered after reduced-transparency so both stay active together */
 @media (prefers-contrast: more) {
   :root {
+    --scrollbar-thumb-bg: #1a2230;
+    --scrollbar-thumb-hover-bg: #0b1017;
+    --scrollbar-thumb-active-bg: #0b1017;
+    --scrollbar-thumb-halo: inset 0 0 0 1px #ffffff;
     --color-ink-primary: #0b1017;
     --color-ink-strong: #0b1017;
     --color-ink-secondary: #1e2936;
@@ -227,6 +235,10 @@
 }
 
 :root[data-high-contrast="true"] {
+  --scrollbar-thumb-bg: #1a2230;
+  --scrollbar-thumb-hover-bg: #0b1017;
+  --scrollbar-thumb-active-bg: #0b1017;
+  --scrollbar-thumb-halo: inset 0 0 0 1px #ffffff;
   --color-ink-primary: #0b1017;
   --color-ink-strong: #0b1017;
   --color-ink-secondary: #1e2936;
@@ -294,6 +306,10 @@
 /* Forced colors */
 @media (forced-colors: active) {
   :root {
+    --scrollbar-thumb-bg: ButtonText;
+    --scrollbar-thumb-hover-bg: Highlight;
+    --scrollbar-thumb-active-bg: Highlight;
+    --scrollbar-thumb-halo: none;
     --color-wall-solid: Canvas;
     --color-ink-primary: CanvasText;
     --color-ink-strong: CanvasText;

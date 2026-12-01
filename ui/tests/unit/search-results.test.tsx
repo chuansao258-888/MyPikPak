@@ -20,6 +20,7 @@ import {
 } from "../../src/features/files";
 import { useDriveDisplayModes } from "../../src/app/hooks/useDriveDisplayModes";
 import { hit, port } from "./search-helpers";
+import * as searchReducer from "../../src/features/search/state/reducer";
 
 function renderPage(searchPort: SearchPort, query = { keyword: "海边", filter: null, token: 1 }) {
   return render(
@@ -92,6 +93,58 @@ describe("search reducer (M7-D01/D03)", () => {
 });
 
 describe("search results page (M7-AC-06)", () => {
+  it("SRC-B05a hidden search virtual window stays frozen across folder scroll", async () => {
+    const hits = Array.from({ length: 1000 }, (_, i) => hit(`id${i}`, `item${i}`));
+    const searchPort = port({ query: vi.fn(async () => ({ items: hits, nextCursor: null,
+      coverage: { source: "local", completeness: "complete", reason: null } })) as SearchPort["query"] });
+    const page = (active: boolean) => <div className="mp-content-scroll"><SearchResultsPage
+      sessionId="s1" active={active} port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      query={{ keyword: "item", filter: null, token: 1 }} indexStatus={null}
+      onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()}
+      onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} /></div>;
+    const view = render(page(true));
+    await screen.findByText("item0");
+    const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    scroll.scrollTop = 3000;
+    fireEvent.scroll(scroll);
+    const grid = view.container.querySelector<HTMLElement>(".mp-file-grid")!;
+    const before = grid.style.cssText;
+    const ids = () => Array.from(grid.querySelectorAll("[data-entry-id]"), (el) => el.getAttribute("data-entry-id"));
+    const beforeIds = ids();
+    view.rerender(page(false));
+    scroll.scrollTop = 10000;
+    fireEvent.scroll(scroll);
+    fireEvent.resize(window);
+    expect(grid.style.cssText).toBe(before);
+    expect(ids()).toEqual(beforeIds);
+  });
+
+  it("SRC-B05a returning to large search results skips full-list remapping and restores scroll synchronously", async () => {
+    const spy = vi.spyOn(searchReducer, "highlightSegments");
+    const now = vi.fn(() => new Date("2026-01-01"));
+    const hits = Array.from({ length: 1000 }, (_, i) => hit(`id${i}`, `item${i}`));
+    const searchPort = port({ query: vi.fn(async () => ({ items: hits, nextCursor: null,
+      coverage: { source: "local", completeness: "complete", reason: null } })) as SearchPort["query"] });
+    const page = (active: boolean) => <div className="mp-content-scroll"><SearchResultsPage
+      sessionId="s1" active={active} now={now} port={searchPort} drivePort={{ listDirectory: vi.fn() }}
+      query={{ keyword: "item", filter: null, token: 1 }} indexStatus={null}
+      onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()}
+      onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} /></div>;
+    const view = render(page(true));
+    await screen.findByText("item0");
+    const calls = spy.mock.calls.length;
+    expect(calls).toBe(1000);
+    const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    scroll.scrollTop = 420;
+    fireEvent.scroll(scroll);
+    view.rerender(page(false));
+    scroll.scrollTop = 0;
+    fireEvent.scroll(scroll);
+    view.rerender(page(true));
+    expect(scroll.scrollTop).toBe(420);
+    expect(spy).toHaveBeenCalledTimes(calls);
+    spy.mockRestore();
+  });
   it("R18 search scroll restored on back", async () => {
     const searchPort = port({ query: vi.fn(async () => ({
       items: [hit("a", "海边图片")], nextCursor: null,

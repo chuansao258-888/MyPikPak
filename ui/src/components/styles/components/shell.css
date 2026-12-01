@@ -454,3 +454,14 @@ a:focus-visible,
   --surface-elevated-bg: #ffffff;
   --surface-elevated-filter: none;
 }
+/* Shared secondary vertical scrollers use the same six-pixel capsule. */
+:is(.mp-settings-scroll, .mp-settings-nav, .mp-dialog-body, .mp-detail-body, .mp-folder-tree, .mp-bubble-scroll, .mp-cloud-task-list, .mp-menu, .mp-select-popover, .mp-player-server-subtitle-list)::-webkit-scrollbar { width: 10px; }
+:is(.mp-settings-scroll, .mp-settings-nav, .mp-dialog-body, .mp-detail-body, .mp-folder-tree, .mp-bubble-scroll, .mp-cloud-task-list, .mp-menu, .mp-select-popover, .mp-player-server-subtitle-list)::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-bg);
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: padding-box;
+  box-shadow: var(--scrollbar-thumb-halo);
+}
+:is(.mp-settings-scroll, .mp-settings-nav, .mp-dialog-body, .mp-detail-body, .mp-folder-tree, .mp-bubble-scroll, .mp-cloud-task-list, .mp-menu, .mp-select-popover, .mp-player-server-subtitle-list)::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover-bg); }
+:is(.mp-settings-scroll, .mp-settings-nav, .mp-dialog-body, .mp-detail-body, .mp-folder-tree, .mp-bubble-scroll, .mp-cloud-task-list, .mp-menu, .mp-select-popover, .mp-player-server-subtitle-list)::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb-active-bg); }

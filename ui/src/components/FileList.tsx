@@ -33,6 +33,7 @@ export interface FileListLabels {
 
 export interface FileListProps {
   items: readonly CollectionEntry[];
+  active?: boolean;
   selectedIds: readonly string[];
   viewMode: CollectionViewMode;
   labels: FileListLabels;
@@ -57,6 +58,7 @@ export interface FileListProps {
 
 export function FileList({
   items,
+  active = true,
   selectedIds,
   viewMode,
   labels,
@@ -107,6 +109,7 @@ export function FileList({
     getScrollContainer,
   } = useVirtualRows({
     itemCount: items.length,
+    active,
     viewMode,
     containerRef,
     listBodyRef,
@@ -157,12 +160,9 @@ export function FileList({
   });
 
   useLayoutEffect(() => {
-    const current = new Set(items.map((item) => item.id));
     if (!isReducedMotionActive()) {
-      for (const id of paintedIdsRef.current) {
-        if (current.has(id)) continue;
-        const snapshot = mountedSnapshotsRef.current.get(id);
-        if (!snapshot) continue;
+      for (const [id, snapshot] of mountedSnapshotsRef.current) {
+        if (entryLookup.has(id)) continue;
         const ghost = snapshot.node.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true");
         Object.assign(ghost.style, {
@@ -186,20 +186,20 @@ export function FileList({
         }
         firstContentPaintedRef.current = true;
       } else if (!suppressArrivalFade) {
-        for (const id of current) {
+        for (const [id, node] of itemRefs.current) {
           if (!paintedIdsRef.current.has(id)) {
-            itemRefs.current.get(id)?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+            node.animate?.([{ opacity: 0 }, { opacity: 1 }], {
               duration: 120, easing: "ease-out",
             });
           }
         }
       }
     }
-    paintedIdsRef.current = current;
+    paintedIdsRef.current = new Set(itemRefs.current.keys());
     mountedSnapshotsRef.current = new Map(
       [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
     );
-  }, [items, suppressArrivalFade]);
+  }, [items, entryLookup, suppressArrivalFade]);
 
   const focusEntryByIndex = useCallback(
     (targetIndex: number) => {
