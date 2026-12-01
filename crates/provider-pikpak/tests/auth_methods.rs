@@ -269,8 +269,10 @@ fn harness_with_identity(
     Harness { auth, http }
 }
 
+type BrowserRequest = (String, Option<String>, OAuthProvider, String);
+
 struct RecordingBrowser {
-    requests: StdMutex<Vec<(String, Option<String>, OAuthProvider, String)>>,
+    requests: StdMutex<Vec<BrowserRequest>>,
 }
 
 impl RecordingBrowser {

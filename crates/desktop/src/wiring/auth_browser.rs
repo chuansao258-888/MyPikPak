@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Windo
 use tokio::sync::oneshot;
 
 /// Embedded provider authorization window (AUTH-02, R11): both redirect forms
-/// (native `local.mypikpak.com`, official login web origin) are intercepted —
+/// (the native redirect and the official login web origin) are intercepted —
 /// the final URL is captured and the page load cancelled.
 pub struct TauriLoginBrowser<R: Runtime> {
     handle: AppHandle<R>,
