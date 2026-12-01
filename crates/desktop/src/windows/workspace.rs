@@ -12,6 +12,12 @@ pub fn activation_target<'a>(labels: impl IntoIterator<Item = &'a str>) -> Optio
         .find(|wanted| labels.contains(wanted))
 }
 
+/// DESK-R2a: closing a main window (once the close guard allowed it) quits the
+/// app; viewer and auth-browser windows close alone.
+pub fn exits_app_on_destroy(label: &str) -> bool {
+    matches!(label, "workspace" | "login")
+}
+
 pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
     let labels = app.webview_windows();
     if let Some(label) = activation_target(labels.keys().map(String::as_str))
@@ -73,7 +79,17 @@ pub fn on_close_requested<R: Runtime>(window: &tauri::Window<R>, api: &tauri::Cl
 
 #[cfg(test)]
 mod tests {
-    use super::activation_target;
+    use super::{activation_target, exits_app_on_destroy};
+
+    #[test]
+    fn desk_r2a_main_windows_exit_app_others_do_not() {
+        assert!(exits_app_on_destroy("workspace"));
+        assert!(exits_app_on_destroy("login"));
+        // The auth browser window is `login-<attempt id>` (wiring/auth_browser.rs).
+        for other in ["viewer", "viewer-1", "login-1fa0-3", ""] {
+            assert!(!exits_app_on_destroy(other), "{other}");
+        }
+    }
 
     #[test]
     fn workspace_wins_and_login_is_fallback() {

@@ -216,6 +216,11 @@ pub fn run() {
             }
             tauri::WindowEvent::Destroyed => {
                 windows::viewer::on_window_destroyed(window.app_handle(), window.label());
+                // DESK-R2a: a closed main window quits the app instead of
+                // leaving a hidden login window (and the process) behind.
+                if windows::workspace::exits_app_on_destroy(window.label()) {
+                    window.app_handle().exit(0);
+                }
             }
             // PERF-F09: cloud task polling follows the workspace window —
             // blur/minimize pauses the loop, focus resumes with one fetch.
