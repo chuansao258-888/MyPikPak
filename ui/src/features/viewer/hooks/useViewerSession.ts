@@ -51,9 +51,6 @@ export function useViewerSession({
   const [opened, setOpened] = useState<OpenedPlayback | null>(null);
   const [loadStatus, setLoadStatus] = useState<ViewerLoadStatus>("loading");
   const [loadErrorCode, setLoadErrorCode] = useState<string | null>(null);
-  const [currentReadPending, setCurrentReadPending] = useState(false);
-  const currentReadPendingRef = useRef(false);
-  const [prefetchSettled, setPrefetchSettled] = useState(0);
   const [image, setImage] = useState<PlaybackImageResult | null>(null);
   const [thumbPreviewUrl, setThumbPreviewUrl] = useState<string | null>(null);
   const [boundary, setBoundary] = useState<"first" | "last" | null>(null);
@@ -154,8 +151,6 @@ export function useViewerSession({
       const cacheKey = targetEntryId ? imageCacheKey(targetEntryId, currentItem?.modifiedAt) : "";
       const cached = cacheKey ? imageCacheRef.current?.get(cacheKey) : undefined;
       if (cached) {
-        currentReadPendingRef.current = false;
-        setCurrentReadPending(false);
         setLoadErrorCode(null);
         revokeThumbPreview();
         revokeCurrentImage();
@@ -168,8 +163,6 @@ export function useViewerSession({
 
       setLoadStatus("loading");
       setLoadErrorCode(null);
-      currentReadPendingRef.current = true;
-      setCurrentReadPending(true);
       revokeThumbPreview();
       if (!markRecovery) setRecovered(false);
 
@@ -212,7 +205,7 @@ export function useViewerSession({
             const code = (error as { code?: string })?.code;
             if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId ||
               !isSamePlaybackKey(activeKeyRef.current, key) || imageSeqRef.current !== seq ||
-              attempt >= 2 || !["rate_limited", "network_failed", "transfer_source_expired"].includes(code ?? "")) throw error;
+              attempt >= 2 || code !== "rate_limited") throw error;
             await new Promise<void>((resolve) => window.setTimeout(resolve, [300, 900][attempt]));
             if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId ||
               !isSamePlaybackKey(activeKeyRef.current, key) || imageSeqRef.current !== seq) return;
@@ -274,11 +267,6 @@ export function useViewerSession({
         }
         setLoadStatus("failed");
         setRecovered(false);
-      } finally {
-        if (imageSeqRef.current === seq) {
-          currentReadPendingRef.current = false;
-          setCurrentReadPending(false);
-        }
       }
     },
     [onSessionChanged, revokeCurrentImage, revokeThumbPreview],
@@ -414,7 +402,7 @@ export function useViewerSession({
 
   useEffect(() => {
     const snapshot = openedRef.current;
-    if (currentReadPending || !currentKey || !snapshot || snapshot.state === "failed" || !portRef.current.prefetchImage) {
+    if (!currentKey || !snapshot || snapshot.state === "failed" || !portRef.current.prefetchImage) {
       return;
     }
     const items = snapshot.film.items;
@@ -446,7 +434,7 @@ export function useViewerSession({
     };
 
     const pumpQueue = () => {
-      if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch || currentReadPendingRef.current) return;
+      if (cancelled || !mountedRef.current || prefetchEpochRef.current !== epoch) return;
       const prefetchFn = portRef.current.prefetchImage;
       if (!prefetchFn) return;
       while (prefetchInFlightRef.current.size < PREFETCH_MAX_IN_FLIGHT && queue.length > 0) {
@@ -475,7 +463,6 @@ export function useViewerSession({
               if (!imageCacheRef.current?.hasBlobUrl(res.blobUrl)) {
                 portRef.current.release?.(res.blobUrl);
               }
-              if (mountedRef.current) setPrefetchSettled((value) => value + 1);
               return;
             }
             imageCacheRef.current?.set(
@@ -489,7 +476,6 @@ export function useViewerSession({
           () => {
             forgetRecord(candidateKey, record);
             if (record.adopted) return;
-            if (cancelled && mountedRef.current) setPrefetchSettled((value) => value + 1);
             pumpQueue();
           },
         );
@@ -506,8 +492,7 @@ export function useViewerSession({
         if (!record) continue;
         // Adopted downloads belong to the current fetch; they settle and release on their own.
         if (record.adopted) continue;
-        // Keep tracking until settlement so a newer window can adopt the download
-        // and the concurrency limit includes downloads already in progress.
+        forgetRecord(k, record);
       }
     };
   }, [
@@ -517,8 +502,6 @@ export function useViewerSession({
     opened?.state,
     opened?.film.currentIndex,
     prefetchWindowSignature,
-    currentReadPending,
-    prefetchSettled,
   ]);
 
   // M8-R38: when keepLongEdge is enabled, call fitWindow once per loaded image.

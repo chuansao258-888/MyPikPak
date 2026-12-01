@@ -247,15 +247,28 @@ describe("ImageTransform reducer (M8-R14, M8-R29)", () => {  it("computes fit sc
 });
 
 describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", () => {
-  it("R17 prefetch pauses while current read in flight", async () => {
-    const h = createPrefetchPort(2);
-    render(<ViewerPage port={h.port} entryId="e-3" sessionId="s-1" />);
-    await waitFor(() => expect(h.readImage).toHaveBeenCalledTimes(1));
-    expect(h.prefetchImage).not.toHaveBeenCalled();
-    h.resolveFullImage({ blobUrl: "blob:r17", width: 1000, height: 800 });
-    await waitFor(() => expect(h.prefetchImage).toHaveBeenCalledTimes(3));
+  it("R17a rate limited read retries with backoff", async () => {
+    const calls: number[] = [];
+    const readImage = vi.fn<PlaybackPort["readImage"]>(async () => {
+      calls.push(Date.now());
+      if (calls.length < 3) throw { code: "rate_limited" };
+      return { blobUrl: "blob:r17a", width: 800, height: 600 };
+    });
+    const { port } = createTestPlaybackPort({ readImage });
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    await screen.findByText("800 × 600", {}, { timeout: 3000 });
+    expect(calls).toHaveLength(3);
+    expect(calls[1]! - calls[0]!).toBeGreaterThanOrEqual(290);
+    expect(calls[2]! - calls[1]!).toBeGreaterThanOrEqual(890);
   });
 
+  it("R17a network failed still shows failure card immediately", async () => {
+    const readImage = vi.fn<PlaybackPort["readImage"]>().mockRejectedValue({ code: "network_failed" });
+    const { port } = createTestPlaybackPort({ readImage });
+    render(<ViewerPage port={port} entryId="e-2" sessionId="s-1" />);
+    expect(await screen.findByText("网络连接失败，请检查网络后重试。", {}, { timeout: 250 })).toBeInTheDocument();
+    expect(readImage).toHaveBeenCalledTimes(1);
+  });
   it("R17 fast step retries rate limited read", async () => {
     const readImage = vi.fn<PlaybackPort["readImage"]>()
       .mockRejectedValueOnce({ code: "rate_limited" })
