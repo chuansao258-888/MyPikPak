@@ -211,6 +211,7 @@ export function TrashPage({
               <FileList
                 items={collectionItems}
                 selectedIds={state.selectedIds}
+                onClearSelection={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
                 viewMode={state.viewMode}
                 labels={{
                   collectionAriaLabel: zhCN.trash.collectionAriaLabel,

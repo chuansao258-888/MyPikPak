@@ -18,6 +18,7 @@ import {
   useVirtualRows,
 } from "./useVirtualRows";
 import { buildEntryLookup, createCollectionEvents } from "./fileListNavigation";
+import { useBlankClickClear } from "./useBlankClickClear";
 
 export interface FileListLabels {
   collectionAriaLabel: string;
@@ -36,6 +37,7 @@ export interface FileListProps {
   viewMode: CollectionViewMode;
   labels: FileListLabels;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
+  onClearSelection?: () => void;
   onOpen: (entry: CollectionEntry) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
@@ -59,6 +61,7 @@ export function FileList({
   viewMode,
   labels,
   onSelect,
+  onClearSelection,
   onOpen,
   onTailFocus,
   onContext,
@@ -70,6 +73,7 @@ export function FileList({
   suppressArrivalFade = false,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listBodyRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
   const prevViewModeRef = useRef<CollectionViewMode>(viewMode);
@@ -331,6 +335,7 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
+        onKeyDown={(event) => { collectionEvents.onKeyDown(event); handleClearKey(event); }}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
@@ -386,6 +391,7 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
+        onKeyDown={(event) => { collectionEvents.onKeyDown(event); handleClearKey(event); }}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
