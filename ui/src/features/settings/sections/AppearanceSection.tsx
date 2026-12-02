@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import defaultWallpaperImg from "../../../assets/wallpaper";
+import defaultWallpaperImg, { BUILTIN_WALLPAPERS } from "../../../assets/wallpaper";
 import { Slider, WallpaperTile } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback, LiveAppearance } from "../hooks/useSettings";
@@ -69,10 +69,20 @@ export function AppearanceSection({
         <WallpaperTile
           label={t.wallpaperDefault}
           previewSrc={defaultWallpaperImg}
-          selected={!isCustom}
+          selected={wallpaper.kind === "default"}
           disabled={Boolean(savingKeys["appearance.wallpaper"])}
           onSelect={() => onUpdate("appearance.wallpaper", { kind: "default" })}
         />
+        {BUILTIN_WALLPAPERS.map((preset) => (
+          <WallpaperTile
+            key={preset.id}
+            label={t.wallpaperBuiltins[preset.id] ?? preset.id}
+            previewSrc={preset.src}
+            selected={wallpaper.kind === "builtin" && wallpaper.id === preset.id}
+            disabled={Boolean(savingKeys["appearance.wallpaper"])}
+            onSelect={() => onUpdate("appearance.wallpaper", { kind: "builtin", id: preset.id })}
+          />
+        ))}
         {canPickWallpaper ? (
           <WallpaperTile
             label={isCustom ? wallpaper.displayName : t.wallpaperCustom}

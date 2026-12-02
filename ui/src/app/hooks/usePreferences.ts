@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import defaultWallpaperImg from "../../assets/wallpaper";
+import defaultWallpaperImg, { resolveBuiltinWallpaper } from "../../assets/wallpaper";
 import type { IconName } from "../../components";
 import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
 import { transparencyToGlassAlphaScale } from "../../features/settings";
@@ -75,7 +75,9 @@ export function usePreferences({
     const key =
       next.wallpaper.kind === "custom"
         ? `custom:${next.wallpaper.token}:${next.wallpaper.previewUrl ?? ""}`
-        : "default";
+        : next.wallpaper.kind === "builtin"
+          ? `builtin:${next.wallpaper.id}`
+          : "default";
     if (prevWallpaperRef.current !== key) {
       prevWallpaperRef.current = key;
       setWallpaperFallback(false);
@@ -104,7 +106,9 @@ export function usePreferences({
     liveAppearance.wallpaper.kind === "custom" &&
     liveAppearance.wallpaper.previewUrl
       ? liveAppearance.wallpaper.previewUrl
-      : defaultWallpaperImg;
+      : liveAppearance.wallpaper.kind === "builtin"
+        ? resolveBuiltinWallpaper(liveAppearance.wallpaper.id)
+        : defaultWallpaperImg;
 
   const wallpaperStyle = useMemo<CSSProperties | undefined>(() => {
     if (liveAppearance.blur === 0 && liveAppearance.brightness === 100) {

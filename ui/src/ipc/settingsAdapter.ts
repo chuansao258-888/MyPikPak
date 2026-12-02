@@ -93,6 +93,9 @@ function mapWallpaperFromDto(raw: WallpaperSelectionDto): WallpaperPreference {
       previewUrl: raw.previewUrl,
     };
   }
+  if (raw.kind === "builtin") {
+    return { kind: "builtin", id: raw.id };
+  }
   return { kind: "default" };
 }
 
@@ -145,7 +148,9 @@ export function mapPreferenceValueToInput(value: UserPreferenceValue): IpcPrefer
       const sel: WallpaperSelection =
         value.value.kind === "custom"
           ? { kind: "custom", token: value.value.token, display_name: value.value.displayName }
-          : { kind: "default" };
+          : value.value.kind === "builtin"
+            ? { kind: "builtin", id: value.value.id }
+            : { kind: "default" };
       return { kind: "wallpaper", value: sel };
     }
     case "directory":

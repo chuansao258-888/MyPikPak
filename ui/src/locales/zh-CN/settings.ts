@@ -73,7 +73,13 @@ export const settings = {
   appearance: {
     sectionWallpaper: "背景壁纸",
     sectionEffects: "背景效果",
-    wallpaperDefault: "默认壁纸",
+    wallpaperDefault: "纸艺层叠（默认）",
+    wallpaperBuiltins: {
+      "iridescent-waves": "虹彩柔光",
+      "washi-gold": "金箔和纸",
+      "pastel-sketch": "手绘水彩",
+      "paper-hills": "纸艺山丘",
+    } as Record<string, string>,
     wallpaperCustom: "自定义壁纸…",
     wallpaperPickError: "未能设置所选图片，请确认图片格式有效。",
     wallpaperFallbackNotice: "自定义壁纸无法加载，已回退到默认壁纸。",

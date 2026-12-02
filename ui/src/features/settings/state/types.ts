@@ -31,6 +31,7 @@ export type PreferenceKey =
 
 export type WallpaperPreference =
   | { kind: "default" }
+  | { kind: "builtin"; id: string }
   | { kind: "custom"; token: string; displayName: string; previewUrl?: string };
 
 export type ProxyMode = "system" | "none" | "http" | "socks5";
