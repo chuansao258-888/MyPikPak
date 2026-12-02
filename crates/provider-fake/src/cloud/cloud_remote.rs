@@ -1,16 +1,17 @@
 use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::cloud::ports::{
-    CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope, CloudPage, CloudReceipt,
-    CloudRemote, CloudTaskResult,
+    CloudClearRequest, CloudClearScope, CloudCreateRequest, CloudFuture, CloudListRequest,
+    CloudListScope, CloudPage, CloudReceipt, CloudRemote, CloudTaskResult,
 };
 use mypikpak_domain::{
     cloud::{
-        CloudTaskId, CloudTaskKind, CloudTaskRecord, CloudTaskState, TarPackReceipt,
-        TarPackRequest, TarTaskSnapshot, TarTaskState,
+        CloudTaskId, CloudTaskKind, CloudTaskPreview, CloudTaskRecord, CloudTaskState,
+        TarPackReceipt, TarPackRequest, TarTaskSnapshot, TarTaskState,
     },
     error::DomainError,
     session::AccountScope,
+    settings::SecretText,
     transfers::OperationId,
 };
 
@@ -184,10 +185,11 @@ impl FakeCloud {
         let mut state = self.state.lock().unwrap();
         if let Some(task) = state.created.get(&request.operation.0) {
             let task_id = task.task_id.clone();
+            let preview = self.preview_of(task);
             if self.lost_receipt() {
                 return Err(DomainError::OutcomeUnknown);
             }
-            return Ok(CloudReceipt { task_id });
+            return Ok(CloudReceipt { task_id, preview });
         }
         state.next += 1;
         let index = state.next;
@@ -210,9 +212,27 @@ impl FakeCloud {
         if self.lost_receipt() {
             return Err(DomainError::OutcomeUnknown);
         }
+        let preview = self.preview_of(&task);
         Ok(CloudReceipt {
             task_id: task.task_id,
+            preview,
         })
+    }
+
+    /// CLIP-3b: only the preview scenario answers with preview metadata, so
+    /// every other fake path keeps proving the plain receipt shape.
+    fn preview_of(&self, task: &CloudTaskRecord) -> CloudTaskPreview {
+        if self.scenario != CloudScenario::CreatePreview {
+            return CloudTaskPreview::default();
+        }
+        CloudTaskPreview {
+            file_name: Some(task.file_name.clone()),
+            file_size: task.size_bytes,
+            thumbnail_url: Some(SecretText::new(format!(
+                "https://thumbnail.invalid/fake/{}.jpg?sig=secret",
+                task.task_id.0
+            ))),
+        }
     }
 
     pub(super) fn result(&self, operation: &OperationId) -> Result<CloudTaskResult, DomainError> {
@@ -224,6 +244,7 @@ impl FakeCloud {
                 let state = self.state.lock().unwrap();
                 Ok(match state.created.get(&operation.0) {
                     Some(task) => CloudTaskResult::Confirmed(CloudReceipt {
+                        preview: self.preview_of(task),
                         task_id: task.task_id.clone(),
                     }),
                     None => CloudTaskResult::Absent,
@@ -232,8 +253,17 @@ impl FakeCloud {
         }
     }
 
-    pub(super) fn remove(&self, account: &str, task: &CloudTaskId) -> Result<(), DomainError> {
+    pub(super) fn remove(
+        &self,
+        account: &str,
+        task: &CloudTaskId,
+        delete_files: bool,
+    ) -> Result<(), DomainError> {
         self.removes.fetch_add(1, Relaxed);
+        self.remove_records
+            .lock()
+            .unwrap()
+            .push((task.0.clone(), delete_files));
         if self.scenario == CloudScenario::RemoveRejected {
             return Err(DomainError::NetworkFailed);
         }
@@ -251,6 +281,47 @@ impl FakeCloud {
             return Ok(());
         }
         Err(DomainError::TaskNotFound)
+    }
+
+    /// BUB-2d: clears every task whose state the scope's phase list covers.
+    pub(super) fn clear(
+        &self,
+        account: &str,
+        scope: CloudClearScope,
+        delete_files: bool,
+    ) -> Result<u32, DomainError> {
+        let phases: Vec<String> = scope
+            .phases()
+            .iter()
+            .map(|phase| (*phase).to_owned())
+            .collect();
+        self.clear_records
+            .lock()
+            .unwrap()
+            .push((phases.clone(), delete_files));
+        let wants_completed = scope.phases().contains(&"PHASE_TYPE_COMPLETE");
+        let wants_error = scope.phases().contains(&"PHASE_TYPE_ERROR");
+        let mut state = self.state.lock().unwrap();
+        let mut cleared = 0_u32;
+        state.created.retain(|_, record| {
+            let drop = match record.state {
+                CloudTaskState::Completed => wants_completed,
+                CloudTaskState::Failed => wants_error,
+                _ => wants_completed || wants_error,
+            };
+            if drop {
+                cleared += 1;
+            }
+            !drop
+        });
+        let fixture_cleared = fixture_tasks()
+            .filter(|record| {
+                record.account == account
+                    && ((wants_completed && record.state == CloudTaskState::Completed)
+                        || (wants_error && record.state == CloudTaskState::Failed))
+            })
+            .count();
+        Ok(cleared + fixture_cleared as u32)
     }
 }
 
@@ -335,7 +406,16 @@ impl CloudRemote for FakeCloud {
         &'a self,
         account: &'a AccountScope,
         task: &'a CloudTaskId,
+        delete_files: bool,
     ) -> CloudFuture<'a, ()> {
-        Box::pin(async move { self.remove(account, task) })
+        Box::pin(async move { self.remove(account, task, delete_files) })
+    }
+
+    fn clear_tasks<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        clear: CloudClearRequest,
+    ) -> CloudFuture<'a, u32> {
+        Box::pin(async move { self.clear(account, clear.scope, clear.delete_files) })
     }
 }

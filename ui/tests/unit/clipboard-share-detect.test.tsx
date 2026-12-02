@@ -1,5 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ClipboardShareDialog } from "../../src/features/clipboard";
 import {
   CLIPBOARD_SHARE_INTERVAL_MS,
   useClipboardShareDetect,
@@ -127,5 +128,77 @@ describe("CLIP-1 pure helpers", () => {
     expect(label).not.toContain("k7f2");
     expect(label).toContain("已含提取码");
     expect(shareHitLabel(OTHER)).not.toContain("已含提取码");
+  });
+});
+
+describe("CLIP-3d clipboard share modal dialog", () => {
+  it("CLIP-3a opens a modal dialog with a 16:10 card and 转存 / 忽略", () => {
+    const onTransfer = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ClipboardShareDialog hit={OTHER} sessionId="s1" onTransfer={onTransfer} onClose={onClose} />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "发现分享链接" });
+    expect(dialog).toHaveClass("mp-clipboard-share-dialog");
+    expect(dialog.querySelector(".mp-clipboard-preview")).not.toBeNull();
+    expect(dialog.textContent).not.toContain("magnet:");
+    fireEvent.click(screen.getByRole("button", { name: "转存" }));
+    expect(onTransfer).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "忽略" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("CLIP-3d previews read-only metadata and fills the card", async () => {
+    const resolve = vi.fn().mockResolvedValue({
+      status: "ok",
+      snapshot: { titleLabel: "海边日记合集", items: [{ id: "1" }, { id: "2" }, { id: "3" }] },
+    });
+    render(
+      <ClipboardShareDialog hit={OTHER} sessionId="s1" resolve={{ resolve }}
+        onTransfer={vi.fn()} onClose={vi.fn()} />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "发现分享链接" });
+    await waitFor(() => expect(dialog).toHaveTextContent("海边日记合集"));
+    expect(dialog).toHaveTextContent("3 个文件");
+    expect(resolve).toHaveBeenCalledWith({
+      shareCode: "CLIP1UNIT0000000000B", expectedSessionId: "s1",
+    });
+  });
+
+  it("CLIP-3d a passcode hit is never previewed and never printed", async () => {
+    const resolve = vi.fn();
+    render(
+      <ClipboardShareDialog hit={HIT} sessionId="s1" resolve={{ resolve }}
+        onTransfer={vi.fn()} onClose={vi.fn()} />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "发现分享链接" });
+    // The passcode badge is announced, the value itself stays masked (CLIP-1d).
+    expect(dialog).toHaveTextContent("已含提取码");
+    expect(dialog.textContent).not.toContain("k7f2");
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("CLIP-3d falls back to the detected label when the share needs a passcode", async () => {
+    const resolve = vi.fn().mockResolvedValue({ status: "passcode_required" });
+    render(
+      <ClipboardShareDialog hit={OTHER} sessionId="s1" resolve={{ resolve }}
+        onTransfer={vi.fn()} onClose={vi.fn()} />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "发现分享链接" });
+    await waitFor(() => expect(dialog).toHaveTextContent("需要提取码"));
+    // The card keeps the detected (truncated, masked) URL as its label.
+    expect(dialog).toHaveTextContent("mypikpak.com/s/CLIP1UNIT00000");
+  });
+
+  it("CLIP-3d a failed preview degrades to the URL without blocking the dialog", async () => {
+    const resolve = vi.fn().mockRejectedValue(new Error("network"));
+    render(
+      <ClipboardShareDialog hit={OTHER} sessionId="s1" resolve={{ resolve }}
+        onTransfer={vi.fn()} onClose={vi.fn()} />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "发现分享链接" });
+    await waitFor(() =>
+      expect(dialog.querySelector(".mp-clipboard-preview-meta")).toHaveTextContent("mypikpak.com"));
+    expect(screen.getByRole("button", { name: "转存" })).toBeEnabled();
   });
 });

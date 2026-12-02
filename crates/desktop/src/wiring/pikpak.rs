@@ -105,6 +105,7 @@ pub fn build_pikpak_state_with_catalog(
         source_change: false,
     });
     let cloud = Arc::new(PikPakCloud::new(api.clone()));
+    let preview_images = Arc::new(super::ContentPreviewImages(ports.content.clone()));
     let archive = Arc::new(PikPakArchive::new(api.clone()));
     let account = Arc::new(PikPakAccount::new(api.clone()));
     let subtitle_fetcher = Arc::new(DownloadingSubtitleFetcher::new(Arc::new(
@@ -173,6 +174,7 @@ pub fn build_pikpak_state_with_catalog(
         catalog,
     )?;
     let _ = session_slot.set(Arc::clone(&state.session));
+    state.set_preview_images(preview_images);
     if let Some(hook) = ports.post_logout {
         state.set_post_logout(hook);
     }

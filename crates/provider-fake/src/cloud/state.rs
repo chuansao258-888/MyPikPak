@@ -26,6 +26,10 @@ pub struct FakeCloud {
     pub(super) reconciles: AtomicUsize,
     pub(super) removes: AtomicUsize,
     pub(super) list_filters: Mutex<Vec<Option<String>>>,
+    /// BUB-2c: every CLD-06 call with the `delete_files` it carried.
+    pub(super) remove_records: Mutex<Vec<(String, bool)>>,
+    /// BUB-2d: every CLD-07 call with its phases and `delete_files`.
+    pub(super) clear_records: Mutex<Vec<(Vec<String>, bool)>>,
 }
 
 impl Default for FakeCloud {
@@ -50,11 +54,23 @@ impl FakeCloud {
             reconciles: AtomicUsize::new(0),
             removes: AtomicUsize::new(0),
             list_filters: Mutex::new(Vec::new()),
+            remove_records: Mutex::new(Vec::new()),
+            clear_records: Mutex::new(Vec::new()),
         }
     }
 
     pub fn list_filters(&self) -> Vec<Option<String>> {
         self.list_filters.lock().unwrap().clone()
+    }
+
+    /// BUB-2c: `(task_id, delete_files)` in call order.
+    pub fn remove_records(&self) -> Vec<(String, bool)> {
+        self.remove_records.lock().unwrap().clone()
+    }
+
+    /// BUB-2d: `(phases, delete_files)` in call order.
+    pub fn clear_records(&self) -> Vec<(Vec<String>, bool)> {
+        self.clear_records.lock().unwrap().clone()
     }
 
     pub fn counters(&self) -> (usize, usize, usize, usize, usize) {

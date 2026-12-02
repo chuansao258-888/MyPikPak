@@ -281,6 +281,156 @@
   }
 }
 
+/* BUB-2a: the full task list scrolls inside the panel. `overscroll-behavior`
+   keeps the wheel from dragging the page behind it, and `min-height: 0` is what
+   lets a flex child scroll instead of growing the panel. */
+.mp-bubble-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+  padding-right: 2px;
+}
+
+.mp-bubble-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.mp-bubble-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mp-bubble-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.22);
+}
+
+.mp-bubble-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.34);
+}
+
+/* BUB-2b: a compact Apple checkbox on every row. */
+.mp-bubble-recent-row {
+  grid-template-columns: 18px 6px minmax(0, 1fr) auto;
+}
+
+.mp-bubble-recent-row:has(.mp-bubble-source) {
+  grid-template-columns: 18px 6px minmax(0, 1fr) auto auto;
+}
+
+.mp-bubble-recent-row .mp-bubble-check {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  gap: 0;
+  justify-content: center;
+}
+
+.mp-bubble-recent-row .mp-bubble-check .mp-checkbox-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+
+.mp-bubble-recent-row .mp-bubble-check svg {
+  width: 11px;
+  height: 11px;
+}
+
+.mp-bubble-recent-row[data-selected="true"] {
+  border-radius: 7px;
+  background: rgba(0, 113, 227, 0.10);
+}
+
+.mp-bubble-source {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--color-ink-secondary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* BUB-2c/2d: the action bar under the list. */
+.mp-bubble-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--surface-hair-color);
+}
+
+.mp-bubble-actions-count {
+  margin-right: auto;
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-bubble-actions .mp-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.mp-bubble-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* BUB-2c/2d: the inline confirmation sits over the list, inside the panel. */
+.mp-bubble-confirm {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  font-size: 12px;
+  color: var(--color-ink-primary);
+}
+
+.mp-bubble-confirm strong {
+  font-size: 13px;
+}
+
+.mp-bubble-confirm-hint,
+.mp-bubble-confirm-note {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-bubble-confirm-note {
+  font-size: 11px;
+}
+
+.mp-bubble-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mp-bubble-confirm-actions .mp-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 /* Stage I surface ownership: floating-ball glass and progress presentation. */
 .mp-bubble-anchor .mp-bubble-ball {
   background: var(--surface-glass-bg);

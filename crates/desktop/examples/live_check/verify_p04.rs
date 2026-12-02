@@ -352,9 +352,12 @@ async fn run_cloud_check<T: ApiTransport>(
         }
     };
 
-    let delete_ok = bounded("p04.cloud.delete", cloud.remove_task_record(scope, &tid))
-        .await
-        .is_some();
+    let delete_ok = bounded(
+        "p04.cloud.delete",
+        cloud.remove_task_record(scope, &tid, false),
+    )
+    .await
+    .is_some();
     if delete_ok {
         super::verdict("p04.cloud.delete", "PASS delete_files=false");
     }

@@ -53,5 +53,6 @@ pub use setup::{
 pub use state::{AppState, ClipboardMagnetHit, MAX_PENDING_EXTERNAL_MAGNETS};
 pub use streams::{StreamKind, WindowStreams};
 pub use thumbnail_handles::{
-    ThumbnailHandleRegistry, extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
+    ContentPreviewImages, PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry,
+    extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
 };

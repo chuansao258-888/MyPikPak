@@ -126,6 +126,7 @@ function parseInitialParams() {
     accountMode: (params.get("accountMode") ?? "default") as PreviewAccountMode,
     webManagement: params.get("webManagement") !== "0",
     activeTransfers: params.get("activeTransfers") === "1",
+    bubbleRows: Number(params.get("bubbleRows") ?? 0) || 0,
     mediaResolve: params.get("mediaResolve") !== "0",
     mediaPlayback: params.get("mediaPlayback") === "1",
     mediaFail,
@@ -235,6 +236,7 @@ export function PreviewHost() {
       accountMode: initial.accountMode,
       webManagement: initial.webManagement,
       activeTransfers: initial.activeTransfers,
+      bubbleRows: initial.bubbleRows,
       appendError: initial.appendError,
       facetFail: initial.facetFail,
       facetPaging: initial.facetPaging,
@@ -246,7 +248,7 @@ export function PreviewHost() {
       clipboardShare: initial.clipboardShare,
       clipboardMagnet: initial.clipboardMagnet,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

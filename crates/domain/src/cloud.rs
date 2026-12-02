@@ -1,6 +1,6 @@
 //! Cloud download, archive extraction values and transient secrets.
 
-use crate::{error::DomainError, transfers::OperationId};
+use crate::{error::DomainError, settings::SecretText, transfers::OperationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudTaskKind {
@@ -20,11 +20,24 @@ pub struct CloudSubmissionLine {
     pub display_hint: String,
 }
 
+/// CLIP-3b: the preview metadata a CLD-01 reply carries with the admitted
+/// task. Every member is optional — an older or partial server reply simply
+/// yields `None` and the surface falls back to the submitted display name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CloudTaskPreview {
+    pub file_name: Option<String>,
+    pub file_size: Option<u64>,
+    /// Signed CDN link (PV-12): it stops at the desktop boundary, where it is
+    /// exchanged for a `mypikpak-thumb://` handle. `Debug` never prints it.
+    pub thumbnail_url: Option<SecretText>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CloudAdmission {
     pub operation_id: OperationId,
     pub task_id: Option<CloudTaskId>,
     pub error: Option<DomainError>,
+    pub preview: CloudTaskPreview,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

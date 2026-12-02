@@ -8,16 +8,19 @@
 use std::sync::Mutex;
 
 use mypikpak_core::cloud::ports::{
-    CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope, CloudPage, CloudReceipt,
-    CloudRemote, CloudTaskResult,
+    CloudClearRequest, CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope,
+    CloudPage, CloudReceipt, CloudRemote, CloudTaskResult,
 };
 use mypikpak_domain::{
     cloud::{
-        CloudTaskId, CloudTaskKind, CloudTaskRecord, CloudTaskState, TarPackReceipt,
-        TarPackRequest, TarTaskSnapshot,
+        CloudTaskId, CloudTaskKind, CloudTaskPreview, CloudTaskRecord, CloudTaskState,
+        TarPackReceipt, TarPackRequest, TarTaskSnapshot,
     },
     error::DomainError,
     session::AccountScope,
+    // The receipt's link is the domain secret wrapper; the transport's own
+    // `SecretText` is a distinct type and only appears at the byte port.
+    settings::SecretText,
     transfers::OperationId,
 };
 use serde_json::json;
@@ -224,18 +227,26 @@ impl<T: ApiTransport> PikPakCloud<T> {
             .client
             .send_write(request("POST", "/drive/v1/files", vec![], Some(body)))
             .await?;
+        // CLD-01 also answers with the preview metadata the modal card shows
+        // (`file_name`, `file_size`, `params.thumbnail_link`); every member is
+        // optional, so a reply without them still admits the task.
         let task = response
             .body
             .get("task")
             .and_then(|task| decode_task(task).ok())
-            .and_then(|task| task.id().map(str::to_owned))
+            .ok_or(DomainError::MutationUnknown)?;
+        let preview = preview_of(&task);
+        let task_id = task
+            .id()
+            .map(str::to_owned)
             .ok_or(DomainError::MutationUnknown)?;
         self.operations
             .lock()
             .unwrap()
-            .insert(submit.operation.0.clone(), task.clone());
+            .insert(submit.operation.0.clone(), task_id.clone());
         Ok(CloudReceipt {
-            task_id: CloudTaskId(task),
+            task_id: CloudTaskId(task_id),
+            preview,
         })
     }
 
@@ -287,9 +298,28 @@ impl<T: ApiTransport> PikPakCloud<T> {
             // phase settles the submission as a (retryable) failure.
             Some(TaskPhase::Error) => CloudTaskResult::Failed { retryable: true },
             _ => CloudTaskResult::Confirmed(CloudReceipt {
+                preview: preview_of(&wire),
                 task_id: CloudTaskId(task_id),
             }),
         })
+    }
+}
+
+/// CLIP-3b: the preview members of a CLD-01/CLD-03 task object. A blank name
+/// is absent, not an empty string, and only an http(s) link is kept.
+fn preview_of(task: &TaskWire) -> CloudTaskPreview {
+    CloudTaskPreview {
+        file_name: task
+            .file_name
+            .as_deref()
+            .or(task.name.as_deref())
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
+        file_size: task.file_size_bytes(),
+        thumbnail_url: task
+            .param_thumbnail_link()
+            .map(|link| SecretText::new(link.to_owned())),
     }
 }
 
@@ -376,19 +406,46 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
         &'a self,
         _account: &'a AccountScope,
         task: &'a CloudTaskId,
+        delete_files: bool,
     ) -> CloudFuture<'a, ()> {
         Box::pin(async move {
-            // CLD-06: the task record only. `delete_files` is fixed false —
-            // cloud files are never removed through this port. PV-17:
-            // `send_write` keeps a 5xx/timeout answer ambiguous, sent once.
+            // CLD-06: BUB-2c forwards the user's「同时删除云盘文件」choice;
+            // `false` keeps the record-only removal. PV-17: `send_write` keeps
+            // a 5xx/timeout answer ambiguous, sent once.
             let query = vec![
-                ("delete_files".to_owned(), "false".to_owned()),
+                (
+                    "delete_files".to_owned(),
+                    if delete_files { "true" } else { "false" }.to_owned(),
+                ),
                 ("task_ids".to_owned(), task.0.clone()),
             ];
             self.client
                 .send_write(request("DELETE", "/drive/v1/tasks", query, None))
                 .await
                 .map(|_| ())
+        })
+    }
+
+    fn clear_tasks<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        clear: CloudClearRequest,
+    ) -> CloudFuture<'a, u32> {
+        Box::pin(async move {
+            // CLD-07: `{ type: "offline", phases, client_id: "", delete_files }`
+            // — the official client always sends an empty `client_id`. The
+            // server answers `200 {}` with no count, so the cleared total the
+            // port reports is the phase set it covered, never an invented one.
+            let body = json!({
+                "type": "offline",
+                "phases": clear.scope.phases(),
+                "client_id": "",
+                "delete_files": clear.delete_files,
+            });
+            self.client
+                .send_write(request("POST", "/drive/v1/tasks:clear", vec![], Some(body)))
+                .await
+                .map(|_| clear.scope.phases().len() as u32)
         })
     }
 }

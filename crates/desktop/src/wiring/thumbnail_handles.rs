@@ -1,11 +1,69 @@
-use std::{collections::VecDeque, sync::Mutex};
+use std::{
+    collections::VecDeque,
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex},
+};
 
 use mypikpak_core::thumbnails::{ThumbnailCancelToken, normalize_modified_at};
-use mypikpak_domain::{drive::EntryId, session::AccountScope};
+use mypikpak_domain::{
+    drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText,
+};
+use mypikpak_provider_pikpak::ContentTransport;
 
 use super::media_handles::is_valid_media_handle;
 
 pub const THUMB_HANDLE_MAX_ITEMS: usize = 4_096;
+/// CLIP-3b: a preview card image is small by contract, and the budget is what
+/// keeps a hostile or oversized link from buffering into memory.
+pub const PREVIEW_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// One preview fetch: bytes out, or a domain error. The link never returns.
+pub type PreviewFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Vec<u8>, DomainError>> + Send + 'a>>;
+
+/// Fetches the bytes behind a provider-signed preview link. The link is a
+/// `SecretText` and stays inside the desktop process: only bytes cross back.
+pub trait PreviewImageSource: Send + Sync {
+    fn fetch<'a>(&'a self, url: &'a SecretText, max_bytes: usize) -> PreviewFuture<'a>;
+}
+
+/// The real-PikPak source: the provider's content plane, deliberately without
+/// account headers (PV-20/PV-28), mirroring the subtitle link reader.
+pub struct ContentPreviewImages(pub(super) Arc<dyn ContentTransport>);
+
+impl PreviewImageSource for ContentPreviewImages {
+    fn fetch<'a>(&'a self, url: &'a SecretText, max_bytes: usize) -> PreviewFuture<'a> {
+        Box::pin(async move {
+            let link = mypikpak_provider_pikpak::SecretText::new(url.expose().to_owned());
+            // One byte past the budget makes an oversized body detectable.
+            let window = (max_bytes as u64).saturating_add(1);
+            let mut response = self
+                .0
+                .get_range(&link, 0, window)
+                .await
+                .map_err(|_| DomainError::NetworkFailed)?;
+            if !(200..300).contains(&response.status) {
+                return Err(DomainError::SourceUnreadable);
+            }
+            let mut bytes = Vec::new();
+            while bytes.len() <= max_bytes {
+                let want = max_bytes + 1 - bytes.len();
+                match response.body.next(want).await {
+                    Err(_) => return Err(DomainError::NetworkFailed),
+                    Ok(None) => return Ok(bytes),
+                    Ok(Some(chunk)) => {
+                        bytes.extend_from_slice(&chunk);
+                        if bytes.len() > max_bytes {
+                            return Err(DomainError::SourceUnreadable);
+                        }
+                    }
+                }
+            }
+            Err(DomainError::SourceUnreadable)
+        })
+    }
+}
 
 #[derive(Clone)]
 pub struct ThumbHandleTarget {
@@ -16,6 +74,10 @@ pub struct ThumbHandleTarget {
     pub entry_id: EntryId,
     pub modified_at: Option<String>,
     pub cancel_token: ThumbnailCancelToken,
+    /// CLIP-3b: a task preview is served from the provider link the create
+    /// reply carried, instead of the drive entry's own thumbnail. The link is
+    /// a `SecretText`, so it can never be printed or serialized.
+    pub remote_url: Option<SecretText>,
 }
 
 #[derive(Default)]
@@ -65,6 +127,52 @@ impl ThumbnailHandleRegistry {
             entry_id,
             modified_at,
             cancel_token,
+            remote_url: None,
+        });
+        Some(handle)
+    }
+
+    /// CLIP-3b: registers a task preview link under the window-scoped
+    /// `mypikpak-thumb://` proxy. Re-entry with the same (window, session,
+    /// task, link) returns the same handle; the raw link never leaves here.
+    pub fn insert_preview(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        account: AccountScope,
+        task_id: &str,
+        remote_url: SecretText,
+        cancel_token: ThumbnailCancelToken,
+    ) -> Option<String> {
+        let entry_id = EntryId(format!("cloud-preview:{task_id}"));
+        let mut entries = self.entries.lock().unwrap();
+        if let Some(pos) = entries.iter().position(|entry| {
+            entry.window_label == window_label
+                && entry.session_id == session_id
+                && entry.entry_id == entry_id
+                && entry.remote_url.as_ref().map(SecretText::expose) == Some(remote_url.expose())
+        }) {
+            let entry = entries.remove(pos).expect("position from iter");
+            let handle = entry.handle.clone();
+            entries.push_back(entry);
+            return Some(handle);
+        }
+        let handle = crate::platform::token::confirmation_token()?;
+        while entries.len() >= THUMB_HANDLE_MAX_ITEMS {
+            let Some(evicted) = entries.pop_front() else {
+                break;
+            };
+            evicted.cancel_token.cancel();
+        }
+        entries.push_back(ThumbHandleTarget {
+            handle: handle.clone(),
+            window_label: window_label.to_owned(),
+            session_id: session_id.to_owned(),
+            account,
+            entry_id,
+            modified_at: None,
+            cancel_token,
+            remote_url: Some(remote_url),
         });
         Some(handle)
     }

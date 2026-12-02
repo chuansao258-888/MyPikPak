@@ -2,8 +2,8 @@ use std::{future::Future, pin::Pin};
 
 use mypikpak_domain::{
     cloud::{
-        ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
+        ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskPreview,
+        CloudTaskRecord, SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
     },
     error::DomainError,
     session::AccountScope,
@@ -32,6 +32,8 @@ pub struct CloudCreateRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CloudReceipt {
     pub task_id: CloudTaskId,
+    /// CLIP-3b: preview metadata the CLD-01 reply carries with the task.
+    pub preview: CloudTaskPreview,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +51,45 @@ impl CloudListScope {
             Self::All => None,
         }
     }
+}
+
+/// CLD-07 (`POST /tasks:clear`) selects the phases to clear. Official evidence
+/// sends a phase list, so the scope never reaches the wire as a raw word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudClearScope {
+    /// Everything the active listing covers: pending, running and failed.
+    Active,
+    /// Only finished tasks.
+    Completed,
+    /// Active plus completed phases in one call.
+    All,
+}
+
+impl CloudClearScope {
+    /// The `PHASE_TYPE_*` list for the scope (order is stable for tests).
+    pub fn phases(self) -> &'static [&'static str] {
+        match self {
+            Self::Active => &[
+                "PHASE_TYPE_PENDING",
+                "PHASE_TYPE_RUNNING",
+                "PHASE_TYPE_ERROR",
+            ],
+            Self::Completed => &["PHASE_TYPE_COMPLETE"],
+            Self::All => &[
+                "PHASE_TYPE_PENDING",
+                "PHASE_TYPE_RUNNING",
+                "PHASE_TYPE_ERROR",
+                "PHASE_TYPE_COMPLETE",
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloudClearRequest {
+    pub scope: CloudClearScope,
+    /// BUB-2c/2d: the user's「同时删除云盘文件」choice, forwarded verbatim.
+    pub delete_files: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -114,7 +155,14 @@ pub trait CloudRemote: Send + Sync {
         &'a self,
         account: &'a AccountScope,
         task: &'a CloudTaskId,
+        delete_files: bool,
     ) -> CloudFuture<'a, ()>;
+    /// CLD-07: bulk-clear the scope's phases; replies with the cleared count.
+    fn clear_tasks<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: CloudClearRequest,
+    ) -> CloudFuture<'a, u32>;
 }
 
 #[derive(Debug)]

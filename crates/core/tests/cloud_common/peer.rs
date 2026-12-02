@@ -24,6 +24,13 @@ pub struct PeerState {
     pub tar: HashMap<String, TarTaskSnapshot>,
     pub tar_create_error: Option<DomainError>,
     pub tar_status_error: Option<DomainError>,
+    /// BUB-2c: (task_id, delete_files) in call order.
+    pub remove_records: Vec<(String, bool)>,
+    /// BUB-2d: (phases, delete_files) in call order.
+    pub clear_records: Vec<(Vec<String>, bool)>,
+    pub clear_error: Option<DomainError>,
+    /// CLIP-3b: preview metadata the create reply carries.
+    pub receipt_preview: CloudTaskPreview,
 }
 
 #[derive(Default)]
@@ -34,6 +41,7 @@ pub struct CloudPeer {
     pub gets: AtomicUsize,
     pub results: AtomicUsize,
     pub removes: AtomicUsize,
+    pub clears: AtomicUsize,
     pub archive_lists: AtomicUsize,
     pub archive_extracts: AtomicUsize,
     pub archive_statuses: AtomicUsize,
@@ -48,6 +56,16 @@ pub struct CloudPeer {
 }
 
 impl CloudPeer {
+    /// BUB-2c: the (task_id, delete_files) pairs the peer observed.
+    pub fn remove_records(&self) -> Vec<(String, bool)> {
+        self.state.lock().unwrap().remove_records.clone()
+    }
+
+    /// BUB-2d: the (phases, delete_files) triples the peer observed.
+    pub fn clear_records(&self) -> Vec<(Vec<String>, bool)> {
+        self.state.lock().unwrap().clear_records.clone()
+    }
+
     pub fn counters(&self) -> (usize, usize, usize, usize, usize) {
         (
             self.creates.load(Relaxed),
@@ -151,6 +169,7 @@ impl CloudPeer {
         if let Some(task) = state.created.get(&request.operation.0) {
             return Ok(CloudReceipt {
                 task_id: task.task_id.clone(),
+                preview: CloudTaskPreview::default(),
             });
         }
         let index = state.created.len() + 1;
@@ -175,6 +194,7 @@ impl CloudPeer {
             return Err(DomainError::OutcomeUnknown);
         }
         Ok(CloudReceipt {
+            preview: state.receipt_preview.clone(),
             task_id: task.task_id,
         })
     }
@@ -240,15 +260,17 @@ impl CloudPeer {
         }
         Ok(match state.created.get(&operation.0) {
             Some(task) => CloudTaskResult::Confirmed(CloudReceipt {
+                preview: CloudTaskPreview::default(),
                 task_id: task.task_id.clone(),
             }),
             None => CloudTaskResult::Absent,
         })
     }
 
-    fn remove(&self, task: &CloudTaskId) -> Result<(), DomainError> {
+    fn remove(&self, task: &CloudTaskId, delete_files: bool) -> Result<(), DomainError> {
         self.removes.fetch_add(1, Relaxed);
         let mut state = self.state.lock().unwrap();
+        state.remove_records.push((task.0.clone(), delete_files));
         if let Some(error) = state.remove_error {
             return Err(error);
         }
@@ -427,8 +449,43 @@ impl CloudRemote for CloudPeer {
         &'a self,
         _account: &'a AccountScope,
         task: &'a CloudTaskId,
+        delete_files: bool,
     ) -> CloudFuture<'a, ()> {
-        Box::pin(async move { self.remove(task) })
+        Box::pin(async move { self.remove(task, delete_files) })
+    }
+
+    fn clear_tasks<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        clear: CloudClearRequest,
+    ) -> CloudFuture<'a, u32> {
+        Box::pin(async move {
+            self.clears.fetch_add(1, Relaxed);
+            let mut state = self.state.lock().unwrap();
+            state.clear_records.push((
+                clear
+                    .scope
+                    .phases()
+                    .iter()
+                    .map(|phase| (*phase).to_owned())
+                    .collect(),
+                clear.delete_files,
+            ));
+            if let Some(error) = state.clear_error {
+                return Err(error);
+            }
+            let phases = clear.scope.phases();
+            let wants_completed = phases.contains(&"PHASE_TYPE_COMPLETE");
+            let wants_open = phases.iter().any(|phase| *phase != "PHASE_TYPE_COMPLETE");
+            let keep = |record: &CloudTaskRecord| match record.state {
+                CloudTaskState::Completed => !wants_completed,
+                _ => !wants_open,
+            };
+            let before = state.tasks.len();
+            state.tasks.retain(keep);
+            state.created.retain(|_, record| keep(record));
+            Ok((before - state.tasks.len()) as u32)
+        })
     }
 }
 

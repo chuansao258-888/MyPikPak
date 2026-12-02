@@ -3,7 +3,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use mypikpak_domain::{
-    cloud::{CloudAdmission, CloudTaskId, CloudTaskKind},
+    cloud::{CloudAdmission, CloudTaskId, CloudTaskKind, CloudTaskPreview},
     error::DomainError,
 };
 
@@ -80,6 +80,7 @@ impl CloudService {
                         operation_id: line.operation_id,
                         task_id: Some(receipt.task_id),
                         error: None,
+                        preview: receipt.preview,
                     });
                 }
                 Err(DomainError::OutcomeUnknown) => {
@@ -91,6 +92,7 @@ impl CloudService {
                         operation_id: line.operation_id,
                         task_id: None,
                         error: Some(DomainError::OutcomeUnknown),
+                        preview: CloudTaskPreview::default(),
                     });
                 }
                 Err(error) => {
@@ -102,6 +104,7 @@ impl CloudService {
                         operation_id: line.operation_id,
                         task_id: None,
                         error: Some(error),
+                        preview: CloudTaskPreview::default(),
                     });
                 }
             }
@@ -134,6 +137,7 @@ pub(in crate::cloud) fn replayed_admission(existing: Submission) -> CloudAdmissi
         operation_id: existing.operation_id,
         task_id,
         error,
+        preview: CloudTaskPreview::default(),
     }
 }
 

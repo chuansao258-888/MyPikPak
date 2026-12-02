@@ -619,6 +619,7 @@ impl AppState {
             thumbnail_handles: Arc::new(
                 super::thumbnail_handles::ThumbnailHandleRegistry::default(),
             ),
+            preview_images: None,
             feedback_hub,
             viewer_windows,
             mpv_controller,

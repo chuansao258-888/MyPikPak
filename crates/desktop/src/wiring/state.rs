@@ -26,9 +26,12 @@ use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 use tauri::Runtime;
 
 use super::{
-    assemblies::UploadPicker, media_handles::MediaHandleRegistry,
-    notifications::NotificationBridge, playback::WorkspaceFeedbackHub, streams::WindowStreams,
-    thumbnail_handles::ThumbnailHandleRegistry,
+    assemblies::UploadPicker,
+    media_handles::MediaHandleRegistry,
+    notifications::NotificationBridge,
+    playback::WorkspaceFeedbackHub,
+    streams::WindowStreams,
+    thumbnail_handles::{PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry},
 };
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
@@ -94,6 +97,9 @@ pub struct AppState {
     pub media_handles: Arc<MediaHandleRegistry>,
     pub thumbnails: Arc<ThumbnailService>,
     pub thumbnail_handles: Arc<ThumbnailHandleRegistry>,
+    /// CLIP-3b: the content-plane source behind a task preview handle. Wired
+    /// only on the real-PikPak path; without it a preview handle answers 404.
+    pub(super) preview_images: Option<Arc<dyn PreviewImageSource>>,
     pub feedback_hub: Arc<WorkspaceFeedbackHub>,
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
     pub mpv_controller: Option<Arc<crate::platform::mpv::MpvController>>,
@@ -108,6 +114,21 @@ pub struct AppState {
 impl AppState {
     pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
         self.post_logout = Some(hook);
+    }
+
+    /// CLIP-3b: installs the content-plane preview source on the real path.
+    pub fn set_preview_images(&mut self, source: Arc<dyn PreviewImageSource>) {
+        self.preview_images = Some(source);
+    }
+
+    /// Reads a preview handle's bytes. `None` when no content plane is wired,
+    /// which the protocol answers as a plain 404.
+    pub fn read_preview_image<'a>(
+        &'a self,
+        url: &'a mypikpak_domain::settings::SecretText,
+    ) -> Option<PreviewFuture<'a>> {
+        let source = self.preview_images.as_ref()?;
+        Some(source.fetch(url, super::thumbnail_handles::PREVIEW_IMAGE_MAX_BYTES))
     }
 
     #[doc(hidden)]

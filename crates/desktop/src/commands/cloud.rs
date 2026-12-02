@@ -10,6 +10,7 @@ use mypikpak_core::cloud::{
     state::MAX_CLOUD_LINES,
 };
 use mypikpak_core::share::SHARE_RESOLVE_OPERATION;
+use mypikpak_core::thumbnails::ThumbnailCancelToken;
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::OperationId};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
@@ -18,16 +19,16 @@ use crate::{
         access,
         dto::{
             ClipboardMagnetDto, ClipboardMagnetHitDto, ClipboardShareDto, CloudAdmissionDto,
-            CloudClipboardInput, CloudCreateInput, CloudListInput, CloudListingDto,
-            CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
-            CloudReconcileInput, CloudReconcileOutcomeDto, CloudReconcileResultDto,
-            CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput,
-            LineCheckDto, TarCreateInputDto, TarCreateResultDto, TarStatusInputDto,
-            TarTaskSnapshotDto, TorrentPickDto,
+            CloudClearInput, CloudClearResultDto, CloudClipboardInput, CloudCreateInput,
+            CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
+            CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
+            CloudReconcileResultDto, CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto,
+            CloudSubscribeInput, LineCheckDto, TarCreateInputDto, TarCreateResultDto,
+            TarStatusInputDto, TarTaskSnapshotDto, TorrentPickDto,
         },
         error::IpcError,
     },
-    wiring::{AppState, StreamKind},
+    wiring::{AppState, StreamKind, thumb_handle_url},
 };
 
 const PICK_TORRENT_OPERATION: &str = "cloud.pick_torrent";
@@ -109,6 +110,15 @@ pub(super) async fn require_session(state: &AppState, expected: &str) -> Result<
     let projection = state.session.restore_or_get_session().await?;
     match projection.session {
         Some(session) if session.session_id == expected => Ok(()),
+        _ => Err(DomainError::SessionChanged),
+    }
+}
+
+/// CLIP-3b: the committed account scope, for a preview handle's ownership.
+async fn session_account(state: &AppState, expected: &str) -> Result<String, DomainError> {
+    let projection = state.session.restore_or_get_session().await?;
+    match projection.session {
+        Some(session) if session.session_id == expected => Ok(session.account_scope),
         _ => Err(DomainError::SessionChanged),
     }
 }
@@ -370,6 +380,7 @@ pub async fn cloud_create_tasks<R: Runtime>(
                 },
             )
             .await?;
+        let account = session_account(&state, &input.expected_session_id).await?;
         admissions
             .into_iter()
             .map(|admission| {
@@ -377,7 +388,31 @@ pub async fn cloud_create_tasks<R: Runtime>(
                     .get(&admission.operation_id.0)
                     .copied()
                     .ok_or(DomainError::InvalidInput)?;
-                Ok(CloudAdmissionDto::new(index, admission))
+                // CLIP-3b: the signed link is exchanged for this window's
+                // `mypikpak-thumb://` handle before anything crosses IPC.
+                let thumbnail_preview_url = match admission.preview.thumbnail_url.as_ref() {
+                    Some(link) if !link.is_empty() => state
+                        .thumbnail_handles
+                        .insert_preview(
+                            window.label(),
+                            &input.expected_session_id,
+                            account.clone(),
+                            admission
+                                .task_id
+                                .as_ref()
+                                .map(|task| task.0.as_str())
+                                .unwrap_or_default(),
+                            link.clone(),
+                            ThumbnailCancelToken::default(),
+                        )
+                        .map(|handle| thumb_handle_url(&handle)),
+                    _ => None,
+                };
+                Ok(CloudAdmissionDto::new(
+                    index,
+                    admission,
+                    thumbnail_preview_url,
+                ))
             })
             .collect::<Result<Vec<_>, DomainError>>()
     }
@@ -534,9 +569,38 @@ pub async fn cloud_remove_task<R: Runtime>(
             .remove_task(
                 &input.expected_session_id,
                 &mypikpak_domain::cloud::CloudTaskId(input.task_id),
+                input.delete_files,
             )
             .await?;
         Ok(CloudRemoveResultDto { removed: true })
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, REMOVE_OPERATION));
+    state.diag_report(REMOVE_OPERATION, started, &result);
+    result
+}
+
+/// BUB-2d: CLD-07 bulk clear, workspace-only and `cloud.task.remove`-gated.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_clear_tasks<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClearInput,
+) -> Result<CloudClearResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let cleared = state
+            .cloud
+            .clear_tasks(
+                &input.expected_session_id,
+                input.scope.into(),
+                input.delete_files,
+            )
+            .await?;
+        Ok(CloudClearResultDto { cleared })
     }
     .await
     .map_err(|error| IpcError::cloud(error, REMOVE_OPERATION));

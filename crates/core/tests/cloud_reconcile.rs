@@ -370,7 +370,7 @@ async fn logout_stops_polling_and_rejects_cloud_calls() {
     assert_eq!(
         fixture
             .service
-            .remove_task(&fixture.sid, &CloudTaskId("t1".into()))
+            .remove_task(&fixture.sid, &CloudTaskId("t1".into()), false)
             .await
             .err(),
         Some(DomainError::SessionChanged)

@@ -19,8 +19,9 @@ export async function flushPromises() {
   });
 }
 
+/** CLIP-3a: the open clipboard modal surfaces (magnet or share). */
 export function clipboardBars(): Element[] {
-  return [...document.querySelectorAll(".mp-clipboard-share")];
+  return [...document.querySelectorAll(".mp-clipboard-dialog")];
 }
 
 interface HarnessOptions {

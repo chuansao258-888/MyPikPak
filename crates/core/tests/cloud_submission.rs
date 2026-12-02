@@ -1,8 +1,9 @@
 mod cloud_common;
 
-use cloud_common::{CloudFixture, TestClock, input, line, row_has_secret, task};
+use cloud_common::{CloudFixture, TestClock, input, line, next_snapshot, row_has_secret, task};
 use mypikpak_core::cloud::{
     CloudCreateInput, CloudCreateLine,
+    ports::CloudClearScope,
     precheck::{LineStatus, LinkInput, TorrentInput, precheck_lines},
 };
 use mypikpak_domain::{
@@ -239,7 +240,7 @@ async fn validation_and_capability_gates_run_before_any_provider_call() {
     assert_eq!(
         disabled
             .service
-            .remove_task(&disabled.sid, &CloudTaskId("task-1".into()))
+            .remove_task(&disabled.sid, &CloudTaskId("task-1".into()), false)
             .await
             .err(),
         Some(DomainError::UnsupportedCapability)
@@ -274,7 +275,7 @@ async fn remove_deletes_the_record_only_and_surfaces_failures() {
     fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Queued, 0, 1024)];
     fixture
         .service
-        .remove_task(&fixture.sid, &CloudTaskId("t1".into()))
+        .remove_task(&fixture.sid, &CloudTaskId("t1".into()), false)
         .await
         .unwrap();
     assert_eq!(fixture.peer.counters().4, 1);
@@ -282,7 +283,7 @@ async fn remove_deletes_the_record_only_and_surfaces_failures() {
     assert_eq!(
         fixture
             .service
-            .remove_task(&fixture.sid, &CloudTaskId("t1".into()))
+            .remove_task(&fixture.sid, &CloudTaskId("t1".into()), false)
             .await
             .err(),
         Some(DomainError::TaskNotFound)
@@ -293,7 +294,7 @@ async fn remove_deletes_the_record_only_and_surfaces_failures() {
     assert_eq!(
         fixture
             .service
-            .remove_task(&fixture.sid, &CloudTaskId("t2".into()))
+            .remove_task(&fixture.sid, &CloudTaskId("t2".into()), false)
             .await
             .err(),
         Some(DomainError::NetworkFailed)
@@ -302,9 +303,78 @@ async fn remove_deletes_the_record_only_and_surfaces_failures() {
     assert_eq!(
         fixture
             .service
-            .remove_task(&fixture.sid, &CloudTaskId("bad\nid".into()))
+            .remove_task(&fixture.sid, &CloudTaskId("bad\nid".into()), false)
             .await
             .err(),
         Some(DomainError::InvalidInput)
     );
+}
+
+#[tokio::test]
+async fn bub2c_remove_forwards_delete_files() {
+    // BUB-2c: the service passes the caller's「同时删除云盘文件」choice to the
+    // port unchanged, and only the default keeps the record-only behaviour.
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![
+        task("t1", CloudTaskState::Queued, 0, 1024),
+        task("t2", CloudTaskState::Running, 0, 1024),
+    ];
+    fixture
+        .service
+        .remove_task(&fixture.sid, &CloudTaskId("t1".into()), true)
+        .await
+        .unwrap();
+    fixture
+        .service
+        .remove_task(&fixture.sid, &CloudTaskId("t2".into()), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.peer.remove_records(),
+        vec![("t1".to_owned(), true), ("t2".to_owned(), false)]
+    );
+}
+
+#[tokio::test]
+async fn bub2d_clear_forwards_delete_files_and_projects_the_scope() {
+    // BUB-2d: CLD-07 runs under `cloud.task.remove`, forwards `delete_files`
+    // and drops the cleared tasks from the pushed snapshot projection.
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![
+        task("a", CloudTaskState::Queued, 0, 1024),
+        task("b", CloudTaskState::Completed, 1000, 1024),
+    ];
+    let mut events = fixture.subscribe().await;
+    let cleared = fixture
+        .service
+        .clear_tasks(&fixture.sid, CloudClearScope::All, true)
+        .await
+        .unwrap();
+    assert_eq!(cleared, 2);
+    let records = fixture.peer.clear_records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].0.len(), 4);
+    assert!(records[0].0.contains(&"PHASE_TYPE_COMPLETE".to_owned()));
+    assert!(records[0].1);
+    assert!(fixture.peer.state.lock().unwrap().tasks.is_empty());
+    let snapshot = next_snapshot(&mut events).await;
+    assert!(snapshot.active.is_empty());
+    assert_eq!(snapshot.completed_count, 0);
+    assert_eq!(snapshot.failed_count, 0);
+}
+
+#[tokio::test]
+async fn bub2d_clear_requires_the_remove_capability() {
+    // The clear rides the existing `cloud.task.remove` gate, so a wiring
+    // without it reaches no provider call at all.
+    let disabled = CloudFixture::build(false, true, true, TestClock::manual()).await;
+    assert_eq!(
+        disabled
+            .service
+            .clear_tasks(&disabled.sid, CloudClearScope::Active, false)
+            .await
+            .err(),
+        Some(DomainError::UnsupportedCapability)
+    );
+    assert!(disabled.peer.clear_records().is_empty());
 }

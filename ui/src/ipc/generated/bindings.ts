@@ -88,7 +88,9 @@ export const commands = {
 	cloudListTasks: (input: CloudListInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize>("cloud_list_tasks", { input }, options),
 	cloudSubscribe: (input: CloudSubscribeInput, onEvent: Channel<CloudSnapshotDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("cloud_subscribe", { input, onEvent }, options),
 	cloudSetPolling: (input: CloudPollingInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudPollingDto>("cloud_set_polling", { input }, options),
-	cloudRemoveTask: (input: CloudRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudRemoveResultDto>("cloud_remove_task", { input }, options),
+	cloudRemoveTask: (input: CloudRemoveInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudRemoveResultDto>("cloud_remove_task", { input }, options),
+	/**  BUB-2d: CLD-07 bulk clear, workspace-only and `cloud.task.remove`-gated. */
+	cloudClearTasks: (input: CloudClearInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudClearResultDto>("cloud_clear_tasks", { input }, options),
 	archiveListEntries: (input: ArchiveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveListingDto_Serialize>("archive_list_entries", { input }, options),
 	archiveIssueOperationId: (input: ArchiveIssueInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveIssueDto>("archive_issue_operation_id", { input }, options),
 	archiveStartExtract: (input: ArchiveStartInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ArchiveExtractStartDto_Serialize>("archive_start_extract", { input }, options),
@@ -456,6 +458,17 @@ export type CloudAdmissionDto_Deserialize = {
 	taskId?: string | null,
 	errorCode?: string | null,
 	outcome: CloudAdmissionOutcomeDto,
+	/**
+	 *  CLIP-3b: the preview card's file name / size, absent when the server
+	 *  did not report them.
+	 */
+	fileName?: string | null,
+	fileSize?: number | null,
+	/**
+	 *  CLIP-3b: a `mypikpak-thumb://` handle issued by this window, never the
+	 *  provider's signed link.
+	 */
+	thumbnailPreviewUrl?: string | null,
 };
 
 export type CloudAdmissionDto_Serialize = {
@@ -464,9 +477,46 @@ export type CloudAdmissionDto_Serialize = {
 	taskId: string | null,
 	errorCode: string | null,
 	outcome: CloudAdmissionOutcomeDto,
+	/**
+	 *  CLIP-3b: the preview card's file name / size, absent when the server
+	 *  did not report them.
+	 */
+	fileName: string | null,
+	fileSize: number | null,
+	/**
+	 *  CLIP-3b: a `mypikpak-thumb://` handle issued by this window, never the
+	 *  provider's signed link.
+	 */
+	thumbnailPreviewUrl: string | null,
 };
 
 export type CloudAdmissionOutcomeDto = "confirmed" | "failed" | "outcome_unknown";
+
+export type CloudClearInput = CloudClearInput_Serialize | CloudClearInput_Deserialize;
+
+export type CloudClearInput_Deserialize = {
+	expectedSessionId: string,
+	scope: CloudClearScopeDto,
+	/**  BUB-2d「同时删除云盘文件」, defaulting to the record-only clear. */
+	deleteFiles?: boolean,
+};
+
+export type CloudClearInput_Serialize = {
+	expectedSessionId: string,
+	scope: CloudClearScopeDto,
+	/**  BUB-2d「同时删除云盘文件」, defaulting to the record-only clear. */
+	deleteFiles: boolean,
+};
+
+export type CloudClearResultDto = {
+	cleared: number,
+};
+
+/**
+ *  BUB-2d: which bubble tab's tasks a clear covers. `active` is the cloud tab,
+ *  `completed` the 已完成 tab; `all` clears both phase sets.
+ */
+export type CloudClearScopeDto = "active" | "completed" | "all";
 
 export type CloudClipboardInput = {
 	expectedSessionId: string,
@@ -585,9 +635,20 @@ export type CloudReconcileResultDto_Serialize = {
 	taskId: string | null,
 };
 
-export type CloudRemoveInput = {
+export type CloudRemoveInput = CloudRemoveInput_Serialize | CloudRemoveInput_Deserialize;
+
+export type CloudRemoveInput_Deserialize = {
 	expectedSessionId: string,
 	taskId: string,
+	/**  BUB-2c「同时删除云盘文件」; absent callers keep the record-only default. */
+	deleteFiles?: boolean,
+};
+
+export type CloudRemoveInput_Serialize = {
+	expectedSessionId: string,
+	taskId: string,
+	/**  BUB-2c「同时删除云盘文件」; absent callers keep the record-only default. */
+	deleteFiles: boolean,
 };
 
 export type CloudRemoveResultDto = {

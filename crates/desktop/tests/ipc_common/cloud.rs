@@ -166,7 +166,13 @@ pub fn command_bodies(sid: &Value) -> Vec<(&'static str, Value)> {
         ),
         (
             "cloud_remove_task",
-            json!({"input": {"expectedSessionId": sid, "taskId": "fixture-cloud-1"}}),
+            json!({"input": {"expectedSessionId": sid, "taskId": "fixture-cloud-1",
+                "deleteFiles": false}}),
+        ),
+        (
+            "cloud_clear_tasks",
+            json!({"input": {"expectedSessionId": sid, "scope": "active",
+                "deleteFiles": false}}),
         ),
         (
             "archive_list_entries",

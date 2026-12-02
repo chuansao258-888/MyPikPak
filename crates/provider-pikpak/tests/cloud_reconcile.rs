@@ -3,9 +3,12 @@
 mod common;
 
 use common::{Fake, query_value, resp, timed};
-use mypikpak_core::cloud::ports::{CloudCreateRequest, CloudReceipt, CloudRemote, CloudTaskResult};
+use mypikpak_core::cloud::ports::{
+    CloudClearRequest, CloudClearScope, CloudCreateRequest, CloudReceipt, CloudRemote,
+    CloudTaskResult,
+};
 use mypikpak_domain::{
-    cloud::{CloudTaskId, CloudTaskKind},
+    cloud::{CloudTaskId, CloudTaskKind, CloudTaskPreview},
     error::DomainError,
     transfers::OperationId,
 };
@@ -87,7 +90,14 @@ async fn get_task_result_known_operation_confirmed() {
     assert_eq!(
         result,
         CloudTaskResult::Confirmed(CloudReceipt {
-            task_id: CloudTaskId("t-ok".into())
+            // CLD-03 reports the same preview fields, so the reconciled
+            // receipt carries the name the task listing already had.
+            task_id: CloudTaskId("t-ok".into()),
+            preview: CloudTaskPreview {
+                file_name: Some("t-ok.bin".into()),
+                file_size: None,
+                thumbnail_url: None,
+            },
         })
     );
     let read = &fake.requests()[1];
@@ -129,10 +139,10 @@ async fn get_task_result_unknown_operation_is_unknown() {
 }
 
 #[tokio::test]
-async fn remove_never_deletes_files() {
-    // CLD-06: the task record only; `delete_files` is fixed `false`.
+async fn remove_forwards_delete_files_false() {
+    // BUB-2c: `delete_files=false` is the record-only default.
     let (fake, cloud) = build(vec![resp(200, json!({}))]);
-    timed(cloud.remove_task_record(&ACCOUNT.into(), &CloudTaskId("t-x".into())))
+    timed(cloud.remove_task_record(&ACCOUNT.into(), &CloudTaskId("t-x".into()), false))
         .await
         .unwrap();
     assert_eq!(fake.count(), 1);
@@ -151,10 +161,91 @@ async fn remove_never_deletes_files() {
 }
 
 #[tokio::test]
+async fn remove_forwards_delete_files_true() {
+    // BUB-2c: the「同时删除云盘文件」checkbox travels as `delete_files=true`.
+    let (fake, cloud) = build(vec![resp(200, json!({}))]);
+    timed(cloud.remove_task_record(&ACCOUNT.into(), &CloudTaskId("t-d".into()), true))
+        .await
+        .unwrap();
+    let sent = &fake.requests()[0];
+    assert_eq!(query_value(sent, "delete_files"), Some("true"));
+    assert_eq!(query_value(sent, "task_ids"), Some("t-d"));
+}
+
+#[tokio::test]
+async fn clear_tasks_posts_the_official_shape() {
+    // CLD-07: `{ type: "offline", phases, client_id: "", delete_files }`.
+    let (fake, cloud) = build(vec![resp(200, json!({}))]);
+    let cleared = timed(cloud.clear_tasks(
+        &ACCOUNT.into(),
+        CloudClearRequest {
+            scope: CloudClearScope::Completed,
+            delete_files: true,
+        },
+    ))
+    .await
+    .unwrap();
+    assert!(cleared > 0);
+    assert_eq!(fake.count(), 1);
+    let sent = &fake.requests()[0];
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.path, "/drive/v1/tasks:clear");
+    assert_eq!(
+        sent.body.clone().unwrap(),
+        json!({
+            "type": "offline",
+            "phases": ["PHASE_TYPE_COMPLETE"],
+            "client_id": "",
+            "delete_files": true,
+        })
+    );
+}
+
+#[tokio::test]
+async fn clear_tasks_active_scope_and_default_delete_files() {
+    let (fake, cloud) = build(vec![resp(200, json!({}))]);
+    timed(cloud.clear_tasks(
+        &ACCOUNT.into(),
+        CloudClearRequest {
+            scope: CloudClearScope::Active,
+            delete_files: false,
+        },
+    ))
+    .await
+    .unwrap();
+    let body = fake.requests()[0].body.clone().unwrap();
+    assert_eq!(body["delete_files"], json!(false));
+    assert_eq!(
+        body["phases"],
+        json!([
+            "PHASE_TYPE_PENDING",
+            "PHASE_TYPE_RUNNING",
+            "PHASE_TYPE_ERROR"
+        ])
+    );
+}
+
+#[tokio::test]
+async fn clear_5xx_is_ambiguous_and_sent_once() {
+    let (fake, cloud) = build(vec![resp(500, json!({"error": "internal"}))]);
+    let error = timed(cloud.clear_tasks(
+        &ACCOUNT.into(),
+        CloudClearRequest {
+            scope: CloudClearScope::All,
+            delete_files: false,
+        },
+    ))
+    .await
+    .unwrap_err();
+    assert_eq!(error, DomainError::MutationUnknown);
+    assert_eq!(fake.count(), 1);
+}
+
+#[tokio::test]
 async fn remove_5xx_is_ambiguous_and_sent_once() {
     // PV-17: 5xx on a write is `MutationUnknown`, sent exactly once.
     let (fake, cloud) = build(vec![resp(500, json!({"error": "internal"}))]);
-    let error = timed(cloud.remove_task_record(&ACCOUNT.into(), &CloudTaskId("t-y".into())))
+    let error = timed(cloud.remove_task_record(&ACCOUNT.into(), &CloudTaskId("t-y".into()), false))
         .await
         .unwrap_err();
     assert_eq!(error, DomainError::MutationUnknown);

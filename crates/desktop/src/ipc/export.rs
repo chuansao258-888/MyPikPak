@@ -76,6 +76,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::cloud_subscribe::<tauri::Wry>,
             crate::commands::cloud::cloud_set_polling::<tauri::Wry>,
             crate::commands::cloud::cloud_remove_task::<tauri::Wry>,
+            crate::commands::cloud::cloud_clear_tasks::<tauri::Wry>,
             crate::commands::archive::archive_list_entries::<tauri::Wry>,
             crate::commands::archive::archive_issue_operation_id::<tauri::Wry>,
             crate::commands::archive::archive_start_extract::<tauri::Wry>,

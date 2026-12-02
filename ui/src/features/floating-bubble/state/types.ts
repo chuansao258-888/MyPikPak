@@ -13,3 +13,27 @@ export interface Insets {
   right: number;
   bottom: number;
 }
+
+/** BUB-2c: the remove/clear surface the bubble needs, structurally satisfied
+ *  by `CloudPort`; the feature never imports another feature's port type. */
+export interface BubbleCloudPort {
+  removeTask(input: {
+    expectedSessionId: string;
+    taskId: string;
+    deleteFiles?: boolean;
+  }): Promise<boolean>;
+  clearTasks?(input: {
+    expectedSessionId: string;
+    scope: "active" | "completed" | "all";
+    deleteFiles?: boolean;
+  }): Promise<{ cleared: number }>;
+}
+
+/** BUB-2c/2d: the local-record removal the bubble needs from `TransferPort`. */
+export interface BubbleTransferPort {
+  removeRecords(input: {
+    transferIds: string[];
+    deleteLocalFiles: boolean;
+    expectedSessionId: string;
+  }): Promise<unknown>;
+}

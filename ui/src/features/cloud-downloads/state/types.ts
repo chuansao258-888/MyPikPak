@@ -62,7 +62,18 @@ export interface CloudPort {
     onError?: (error: CloudPortError) => void;
   }): () => void;
   setPolling(input: { expectedSessionId: string; enabled: boolean }): Promise<{ enabled: boolean }>;
-  removeTask(input: { expectedSessionId: string; taskId: string }): Promise<boolean>;
+  /** BUB-2c: `deleteFiles` is the「同时删除云盘文件」choice, default false. */
+  removeTask(input: {
+    expectedSessionId: string;
+    taskId: string;
+    deleteFiles?: boolean;
+  }): Promise<boolean>;
+  /** BUB-2d: CLD-07 bulk clear for the tab's phase scope. */
+  clearTasks?(input: {
+    expectedSessionId: string;
+    scope: "active" | "completed" | "all";
+    deleteFiles?: boolean;
+  }): Promise<{ cleared: number }>;
   readClipboardMagnet(input: { expectedSessionId: string }): Promise<ClipboardMagnet | null>;
 }
 

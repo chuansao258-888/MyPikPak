@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../../components";
-import type { QueueSummary } from "../../domain/queues";
+import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
-import { BubblePanel } from "./components/BubblePanel";
+import { BubblePanel, rowKey } from "./components/BubblePanel";
+import { BubbleConfirm } from "./components/BubbleConfirm";
 import {
   BALL,
   DRAG_THRESHOLD,
@@ -11,6 +12,8 @@ import {
   PANEL_HEIGHT,
   PANEL_WIDTH,
   TAB_ORDER,
+  type BubbleCloudPort,
+  type BubbleTransferPort,
   type FailedKind,
   type Insets,
   type Tab,
@@ -21,9 +24,15 @@ const labels = zhCN.bubble;
 export interface FloatingBubbleProps {
   sessionId: string;
   summary: QueueSummary | null;
+  /** BUB-2c/2d: the ports the bubble acts through; absent means read-only. */
+  cloudPort?: BubbleCloudPort;
+  transferPort?: BubbleTransferPort;
+  canRemoveCloud?: boolean;
   onOpenCreate: (origin: HTMLElement | null) => void;
   onOpenFull: (tab: Tab) => void;
   onOpenFailed: (kind: FailedKind) => void;
+  /** BUB-2c/2d: the app refreshes its listings after a bubble mutation. */
+  onChanged?: () => void;
 }
 
 function clampInsets(next: Insets, width: number, height: number, box: number): Insets {
@@ -46,11 +55,15 @@ export function selectionBarTop(): number | null {
   return null;
 }
 
-export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, onOpenFailed }: FloatingBubbleProps) {
+export function FloatingBubble({
+  sessionId, summary, cloudPort, transferPort, canRemoveCloud = false,
+  onOpenCreate, onOpenFull, onOpenFailed, onChanged,
+}: FloatingBubbleProps) {
   const current = summary && summary.sessionId === sessionId ? summary : null;
   const cloud = current?.cloud;
   const upload = current?.upload;
   const download = current?.download;
+  const completedRows = current?.completedRows ?? [];
   const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0) + (download?.activeCount ?? 0);
   const box = activeTotal > 0 ? 64 : BALL;
 
@@ -64,6 +77,10 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
   const [dismissed, setDismissed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tab, setTab] = useState<Tab>("cloud");
+  // BUB-2b/2c: selection and the open confirmation both pin the panel open.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [confirm, setConfirm] = useState<"delete" | "clear" | null>(null);
+  const [busy, setBusy] = useState(false);
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
     startX: number;
@@ -130,8 +147,15 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
     }
   };
 
+  // BUB-2b: a live selection or an open confirmation pins the panel, so moving
+  // the mouse to the checkbox row never drops the work in progress.
+  const pinned = selected.size > 0 || confirm !== null;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+
   const scheduleClose = () => {
     cancelHoverTimer();
+    if (pinnedRef.current) return;
     hoverTimer.current = window.setTimeout(() => {
       setOpen(false);
       setDismissed(false);
@@ -139,10 +163,86 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
   };
 
   const closePanel = (refocus: boolean) => {
+    setSelected(new Set());
+    setConfirm(null);
     setOpen(false);
     setDismissed(true);
     if (refocus) ballRef.current?.focus({ preventScroll: true });
   };
+
+  // The rows the active tab shows; selection and actions are always tab-scoped.
+  const tabRows: QueueSummaryItem[] = tab === "cloud" ? (cloud?.recent ?? [])
+    : tab === "upload" ? (upload?.recent ?? []) : completedRows;
+
+  const changeTab = useCallback((next: Tab) => {
+    setSelected(new Set());
+    setConfirm(null);
+    setTab(next);
+  }, []);
+
+  const toggleRow = useCallback((key: string) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const selectAll = useCallback((rows: QueueSummaryItem[]) => {
+    setSelected((previous) => {
+      const all = rows.every((row) => previous.has(rowKey(row.source, row.taskId)));
+      if (all) return new Set();
+      return new Set(rows.map((row) => rowKey(row.source, row.taskId)));
+    });
+  }, []);
+
+  const selectedRows = tabRows.filter((row) => selected.has(rowKey(row.source, row.taskId)));
+
+  /** BUB-2c/2d: cloud rows go through the task ports, local rows through the
+   *  transfer record port. `deleteFiles` is the user's cloud-file choice. */
+  const runMutation = useCallback(async (mode: "delete" | "clear", deleteFiles: boolean) => {
+    setBusy(true);
+    try {
+      if (mode === "clear") {
+        if (tab !== "upload" && cloudPort?.clearTasks) {
+          await cloudPort.clearTasks({
+            expectedSessionId: sessionId,
+            scope: tab === "cloud" ? "active" : "completed",
+            deleteFiles,
+          });
+        }
+        const localIds = (tab === "upload" ? upload?.recent ?? [] : completedRows)
+          .filter((row) => row.source !== "cloud")
+          .map((row) => row.taskId);
+        if (localIds.length > 0 && transferPort) {
+          await transferPort.removeRecords({
+            transferIds: localIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+          });
+        }
+      } else {
+        const cloudIds = selectedRows.filter((row) => row.source === "cloud");
+        const localIds = selectedRows.filter((row) => row.source !== "cloud").map((row) => row.taskId);
+        if (cloudPort && canRemoveCloud) {
+          for (const row of cloudIds) {
+            await cloudPort.removeTask({
+              expectedSessionId: sessionId, taskId: row.taskId, deleteFiles,
+            });
+          }
+        }
+        if (localIds.length > 0 && transferPort) {
+          await transferPort.removeRecords({
+            transferIds: localIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+          });
+        }
+      }
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+      setSelected(new Set());
+      onChanged?.();
+    }
+  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, selectedRows, upload?.recent, completedRows, onChanged]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -237,7 +337,7 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
     else if (event.key === "End") next = TAB_ORDER[TAB_ORDER.length - 1] ?? null;
     if (next === null) return;
     event.preventDefault();
-    setTab(next);
+    changeTab(next);
     tabRefs.current[TAB_ORDER.indexOf(next)]?.focus();
   };
 
@@ -273,7 +373,11 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && open) {
+            // BUB-2b: Escape steps back out of the confirmation before it
+            // drops the whole panel, so a mis-click is recoverable.
             event.preventDefault();
+            if (confirm) { setConfirm(null); return; }
+            if (selected.size > 0) { setSelected(new Set()); return; }
             closePanel(true);
           }
         }}
@@ -287,14 +391,33 @@ export function FloatingBubble({ sessionId, summary, onOpenCreate, onOpenFull, o
               cloud={cloud}
               upload={upload}
               download={download}
+              completedRows={completedRows}
+              selected={selected}
+              busy={busy}
+              canMutate={Boolean(cloudPort || transferPort) && !confirm}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN) }}
               onTabKeyDown={handleTabKeyDown}
-              onTabChange={setTab}
+              onTabChange={changeTab}
               tabRefs={tabRefs}
               onOpenFull={onOpenFull}
               onClose={() => closePanel(true)}
               onOpenFailed={onOpenFailed}
+              onToggle={(key) => { void toggleRow(key); }}
+              onSelectAll={selectAll}
+              onClearSelection={() => setSelected(new Set())}
+              onRequestDelete={() => setConfirm("delete")}
+              onRequestClear={() => setConfirm("clear")}
             />
+            {confirm ? (
+              <BubbleConfirm
+                mode={confirm}
+                tab={tab}
+                rows={confirm === "delete" ? selectedRows : tabRows}
+                busy={busy}
+                onCancel={() => setConfirm(null)}
+                onConfirm={(deleteFiles) => { void runMutation(confirm, deleteFiles); }}
+              />
+            ) : null}
           </>
         ) : null}
         <button

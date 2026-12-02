@@ -19,9 +19,10 @@ use mypikpak_core::{
         CLOUD_STATUS_OPERATION, CloudCreateInput, CloudCreateLine, CloudEvent, CloudService,
         CloudSnapshot, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
         ports::{
-            ArchiveListRequest, ArchivePage, ArchiveRemote, CloudClock, CloudCreateRequest,
-            CloudFuture, CloudListRequest, CloudListScope, CloudPage, CloudReceipt, CloudRemote,
-            CloudTaskResult, ExtractReceipt, ExtractRequest, ExtractStatus,
+            ArchiveListRequest, ArchivePage, ArchiveRemote, CloudClearRequest, CloudClock,
+            CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope, CloudPage,
+            CloudReceipt, CloudRemote, CloudTaskResult, ExtractReceipt, ExtractRequest,
+            ExtractStatus,
         },
     },
     ledger::{
@@ -32,9 +33,9 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{
     cloud::{
-        ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskRecord,
-        CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest, TarTaskSnapshot,
-        TarTaskState,
+        ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskPreview,
+        CloudTaskRecord, CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest,
+        TarTaskSnapshot, TarTaskState,
     },
     error::DomainError,
     session::AccountScope,

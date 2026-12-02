@@ -134,11 +134,11 @@ fn created_tasks_replay_by_operation_and_lost_receipts_reconcile() {
         CloudTaskResult::Confirmed(receipt) => assert_eq!(receipt.task_id.0, "cloud-task-1"),
         other => panic!("unexpected reconcile result: {other:?}"),
     }
-    api.remove("synthetic-a", &CloudTaskId("cloud-task-1".into()))
+    api.remove("synthetic-a", &CloudTaskId("cloud-task-1".into()), false)
         .unwrap();
     assert_eq!(list(&api, CloudListScope::Active, None).tasks.len(), 2);
     assert_eq!(
-        api.remove("synthetic-a", &CloudTaskId("cloud-task-1".into()))
+        api.remove("synthetic-a", &CloudTaskId("cloud-task-1".into()), false)
             .err(),
         Some(DomainError::TaskNotFound)
     );

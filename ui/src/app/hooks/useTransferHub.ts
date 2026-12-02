@@ -100,6 +100,8 @@ export function useTransferHub({
 
   const queueSummary = useMemo<QueueSummary | null>(() => {
     if (!sessionId) return null;
+    // BUB-2a: every tab carries its full list; the panel scrolls instead of
+    // truncating, so nothing is silently hidden from the bubble.
     const sectionFor = (kind: "upload" | "download"): QueueSectionSummary => {
       const scoped = transferTasks.filter((task) => (task.queueKind ?? "download") === kind);
       const active = scoped.filter((task) =>
@@ -108,7 +110,9 @@ export function useTransferHub({
         activeCount: active.length,
         completedCount: scoped.filter((task) => task.state === "completed").length,
         failedCount: scoped.filter((task) => task.state === "failed").length,
-        recent: active.slice(0, 3).map((task) => ({ taskId: task.transferId, name: task.name, state: task.state })),
+        recent: active.map((task) => ({
+          taskId: task.transferId, name: task.name, state: task.state, source: kind,
+        })),
       };
     };
     const cloud: QueueSectionSummary | undefined = cloudPort && canListCloud && cloudSnapshot ? {
@@ -118,12 +122,31 @@ export function useTransferHub({
       unresolvedCount: cloudSnapshot.unresolved.length,
       transferredBytes: cloudSnapshot.transferredBytes,
       totalBytes: cloudSnapshot.totalBytes,
-      recent: [...cloudSnapshot.active, ...cloudSnapshot.unresolved].slice(0, 3)
-        .map((task) => ({ taskId: task.taskId, name: task.fileName, state: task.state })),
+      recent: [...cloudSnapshot.active, ...cloudSnapshot.unresolved]
+        .map((task) => ({
+          taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const,
+        })),
     } : undefined;
     const upload = canUpload ? sectionFor("upload") : undefined;
     const download = transferPort && canDownload ? sectionFor("download") : undefined;
-    return { sessionId, cloud, upload, download };
+    // BUB-2a: the 已完成 tab merges finished and failed rows from all queues.
+    const finishedState = (state: string) => state === "completed" || state === "failed";
+    const completedRows = [
+      ...(transferTasks
+        .filter((task) => finishedState(task.state))
+        .map((task) => ({
+          taskId: task.transferId,
+          name: task.name,
+          state: task.state,
+          source: (task.queueKind ?? "download") === "upload"
+            ? "upload" as const : "download" as const,
+        }))),
+      ...((cloudSnapshot?.active ?? []).filter((task) => finishedState(task.state))
+        .map((task) => ({
+          taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const,
+        }))),
+    ];
+    return { sessionId, cloud, upload, download, completedRows };
   }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, transferTasks]);
 
   const handleEnqueued = useCallback((result: EnqueueResult) => {

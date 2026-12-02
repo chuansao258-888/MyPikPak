@@ -122,6 +122,9 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         taskId: item.taskId ?? null,
         errorCode: item.errorCode ?? null,
         outcome: item.outcome,
+        fileName: item.fileName ?? null,
+        fileSize: item.fileSize ?? null,
+        thumbnailPreviewUrl: item.thumbnailPreviewUrl ?? null,
       })),
     ),
     createTarPack: canCreateTar ? (input) => callIpc(() => commands.cloudCreateTarPack(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, replayed: dto.replayed, errorCode: dto.errorCode ?? null })) : undefined,
@@ -155,7 +158,16 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
     },
 
     setPolling: (input) => callIpc(() => commands.cloudSetPolling(input)),
-    removeTask: (input) => callIpc(() => commands.cloudRemoveTask(input)).then((dto) => dto.removed),
+    removeTask: (input) => callIpc(() => commands.cloudRemoveTask({
+      expectedSessionId: input.expectedSessionId,
+      taskId: input.taskId,
+      deleteFiles: input.deleteFiles ?? false,
+    })).then((dto) => dto.removed),
+    clearTasks: canRemoveCloud ? (input) => callIpc(() => commands.cloudClearTasks({
+      expectedSessionId: input.expectedSessionId,
+      scope: input.scope,
+      deleteFiles: input.deleteFiles ?? false,
+    })).then((dto) => ({ cleared: dto.cleared })) : undefined,
     readClipboardMagnet: (input) => callIpc(() => commands.cloudReadClipboardMagnet(input)).then(
       (dto) => dto.found && dto.grantId
         ? { grantId: dto.grantId, displayHint: dto.displayHint ?? "" }

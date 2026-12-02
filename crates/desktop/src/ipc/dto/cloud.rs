@@ -153,10 +153,22 @@ pub struct CloudAdmissionDto {
     pub task_id: Option<String>,
     pub error_code: Option<String>,
     pub outcome: CloudAdmissionOutcomeDto,
+    /// CLIP-3b: the preview card's file name / size, absent when the server
+    /// did not report them.
+    pub file_name: Option<String>,
+    #[specta(type = Option<Number>)]
+    pub file_size: Option<u64>,
+    /// CLIP-3b: a `mypikpak-thumb://` handle issued by this window, never the
+    /// provider's signed link.
+    pub thumbnail_preview_url: Option<String>,
 }
 
 impl CloudAdmissionDto {
-    pub fn new(index: u32, admission: mypikpak_domain::cloud::CloudAdmission) -> Self {
+    pub fn new(
+        index: u32,
+        admission: mypikpak_domain::cloud::CloudAdmission,
+        thumbnail_preview_url: Option<String>,
+    ) -> Self {
         let (outcome, error_code) = match admission.error {
             None => (CloudAdmissionOutcomeDto::Confirmed, None),
             Some(DomainError::OutcomeUnknown) => (
@@ -174,6 +186,9 @@ impl CloudAdmissionDto {
             task_id: admission.task_id.map(|task| task.0),
             error_code,
             outcome,
+            file_name: admission.preview.file_name,
+            file_size: admission.preview.file_size,
+            thumbnail_preview_url,
         }
     }
 }
@@ -452,12 +467,52 @@ pub struct CloudPollingDto {
 pub struct CloudRemoveInput {
     pub expected_session_id: String,
     pub task_id: String,
+    /// BUB-2c「同时删除云盘文件」; absent callers keep the record-only default.
+    #[serde(default)]
+    pub delete_files: bool,
 }
 
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudRemoveResultDto {
     pub removed: bool,
+}
+
+/// BUB-2d: which bubble tab's tasks a clear covers. `active` is the cloud tab,
+/// `completed` the 已完成 tab; `all` clears both phase sets.
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudClearScopeDto {
+    Active,
+    Completed,
+    All,
+}
+
+impl From<CloudClearScopeDto> for mypikpak_core::cloud::ports::CloudClearScope {
+    fn from(scope: CloudClearScopeDto) -> Self {
+        use mypikpak_core::cloud::ports::CloudClearScope;
+        match scope {
+            CloudClearScopeDto::Active => CloudClearScope::Active,
+            CloudClearScopeDto::Completed => CloudClearScope::Completed,
+            CloudClearScopeDto::All => CloudClearScope::All,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudClearInput {
+    pub expected_session_id: String,
+    pub scope: CloudClearScopeDto,
+    /// BUB-2d「同时删除云盘文件」, defaulting to the record-only clear.
+    #[serde(default)]
+    pub delete_files: bool,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudClearResultDto {
+    pub cleared: u32,
 }
 
 #[derive(Deserialize, Type)]

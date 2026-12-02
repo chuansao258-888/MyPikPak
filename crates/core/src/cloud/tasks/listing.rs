@@ -5,7 +5,7 @@ use std::sync::Arc;
 use mypikpak_domain::{cloud::CloudTaskId, error::DomainError};
 
 use crate::cloud::{
-    ports::{CloudListRequest, CloudListScope, CloudPage},
+    ports::{CloudClearRequest, CloudClearScope, CloudListRequest, CloudListScope, CloudPage},
     state::{valid_token, view_of},
     views::{CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION, *},
 };
@@ -76,6 +76,7 @@ impl CloudService {
         &self,
         expected: &str,
         task_id: &CloudTaskId,
+        delete_files: bool,
     ) -> Result<(), DomainError> {
         if !valid_token(&task_id.0) {
             return Err(DomainError::InvalidInput);
@@ -84,8 +85,11 @@ impl CloudService {
         let remote = self.cloud_remote()?;
         let account = self.account(expected, epoch)?;
         self.fence(expected, epoch)?;
-        // Removes the remote task record only; cloud files are never deleted.
-        remote.remove_task_record(&account, task_id).await?;
+        // BUB-2c: `delete_files` is the user's explicit「同时删除云盘文件」
+        // choice; the default (false) keeps the record-only behaviour.
+        remote
+            .remove_task_record(&account, task_id, delete_files)
+            .await?;
         self.fence(expected, epoch)?;
         let mut inner = self.inner.lock().unwrap();
         if let Some(runtime) = inner
@@ -98,5 +102,55 @@ impl CloudService {
             emit_snapshot(runtime);
         }
         Ok(())
+    }
+
+    /// BUB-2d: CLD-07 bulk clear, then the same-fenced local projection drops.
+    pub async fn clear_tasks(
+        &self,
+        expected: &str,
+        scope: CloudClearScope,
+        delete_files: bool,
+    ) -> Result<u32, DomainError> {
+        let epoch = self.require_cloud(expected, CLOUD_REMOVE_OPERATION)?;
+        let remote = self.cloud_remote()?;
+        let account = self.account(expected, epoch)?;
+        self.fence(expected, epoch)?;
+        let cleared = remote
+            .clear_tasks(
+                &account,
+                CloudClearRequest {
+                    scope,
+                    delete_files,
+                },
+            )
+            .await?;
+        self.fence(expected, epoch)?;
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(runtime) = inner
+            .runtime
+            .as_mut()
+            .filter(|runtime| runtime.session_id == expected)
+        {
+            match scope {
+                // The active phase list carries PHASE_TYPE_ERROR, so the
+                // failed tally is the active scope's to reset (CLD-07).
+                CloudClearScope::Active => {
+                    runtime.active.clear();
+                    runtime.unresolved.clear();
+                    runtime.failed_count = 0;
+                }
+                CloudClearScope::Completed => {
+                    runtime.completed_count = 0;
+                }
+                CloudClearScope::All => {
+                    runtime.active.clear();
+                    runtime.unresolved.clear();
+                    runtime.completed_count = 0;
+                    runtime.failed_count = 0;
+                }
+            }
+            emit_snapshot(runtime);
+        }
+        Ok(cleared)
     }
 }

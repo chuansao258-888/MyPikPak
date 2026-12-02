@@ -124,6 +124,29 @@ pub async fn thumb_http_response_async(
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
     };
+    // CLIP-3b: a task preview handle answers from the provider link the
+    // CLD-01 reply carried; everything else keeps the drive-entry path.
+    if let Some(link) = target.remote_url.as_ref() {
+        let fetched = match state.read_preview_image(link) {
+            Some(future) => future.await,
+            None => Err(mypikpak_domain::error::DomainError::UnsupportedCapability),
+        };
+        return match fetched {
+            Ok(bytes) if !bytes.is_empty() => {
+                let mime = wiring::sniff_thumbnail_mime(&bytes);
+                tauri::http::Response::builder()
+                    .status(200)
+                    .header("Cache-Control", "private, max-age=86400, immutable")
+                    .header("Content-Type", mime)
+                    .body(bytes)
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+            }
+            _ => builder
+                .status(404)
+                .body(Vec::new())
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        };
+    }
     match state
         .thumbnails
         .fetch_thumbnail_for_session(

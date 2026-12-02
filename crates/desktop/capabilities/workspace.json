@@ -65,6 +65,7 @@
     "allow-cloud-subscribe",
     "allow-cloud-set-polling",
     "allow-cloud-remove-task",
+    "allow-cloud-clear-tasks",
     "allow-archive-list-entries",
     "allow-archive-issue-operation-id",
     "allow-archive-start-extract",

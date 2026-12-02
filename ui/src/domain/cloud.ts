@@ -83,6 +83,11 @@ export interface CloudAdmissionItem {
   taskId: string | null;
   errorCode: string | null;
   outcome: CloudAdmissionOutcome;
+  /** CLIP-3b: the preview the CLD-01 reply carried, absent when it did not. */
+  fileName?: string | null;
+  fileSize?: number | null;
+  /** CLIP-3b: a window-scoped `mypikpak-thumb://` handle, never a remote URL. */
+  thumbnailPreviewUrl?: string | null;
 }
 
 export type CloudReconcileOutcome = "confirmed" | "failed" | "unknown";

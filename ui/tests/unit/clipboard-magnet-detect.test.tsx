@@ -2,11 +2,16 @@ import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library
 import { describe, expect, it, vi } from "vitest";
 import {
   CLIPBOARD_MAGNET_INTERVAL_MS,
-  ClipboardMagnetBar,
+  ClipboardMagnetDialog,
   useClipboardMagnetDetect,
 } from "../../src/features/clipboard";
 import type { ClipboardMagnetHit, ClipboardShareHit } from "../../src/domain/clipboard";
-import { clipboardBars, flushPromises, focusWindow, mountClipboardApp } from "./clipboard-app-harness";
+import {
+  clipboardBars,
+  flushPromises,
+  focusWindow,
+  mountClipboardApp,
+} from "./clipboard-app-harness";
 
 const HIT: ClipboardMagnetHit = {
   grantId: "grant-magnet-1",
@@ -104,27 +109,111 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(onFound).toHaveBeenCalledTimes(3);
   });
 
-  it("CLIP-2c bar shows the display name and offers 添加 / 忽略", () => {
-    const onAdd = vi.fn();
-    const onDismiss = vi.fn();
-    render(<ClipboardMagnetBar hit={HIT} onAdd={onAdd} onDismiss={onDismiss} />);
-    const bar = screen.getByRole("status");
-    expect(bar).toHaveClass("mp-clipboard-magnet");
-    expect(bar).toHaveTextContent("检测到磁力链接");
-    expect(bar).toHaveTextContent("演示磁力链接");
-    // Only the grant id travels: no raw magnet text in the UI (CLIP-2b).
-    expect(bar.textContent).not.toContain("magnet:");
-    fireEvent.click(screen.getByRole("button", { name: "添加" }));
-    expect(onAdd).toHaveBeenCalledTimes(1);
+  it("CLIP-3c dialog shows the 16:10 preview card and the three actions", () => {
+    const onOpenAdvanced = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
+        target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={onOpenAdvanced} onOpenTasks={vi.fn()} onClose={onClose} />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "发现磁力链接" });
+    // CLIP-3a: a modal dialog, not the old bottom capsule.
+    expect(dialog).toHaveClass("mp-clipboard-magnet-dialog");
+    const card = dialog.querySelector(".mp-clipboard-preview");
+    expect(card).toHaveAttribute("data-phase", "confirm");
+    expect(card).toHaveTextContent("演示磁力链接");
+    // Only the short fingerprint badge travels, never the raw magnet (CLIP-2b).
+    expect(card).toHaveTextContent("a1b2c3d4");
+    expect(dialog.textContent).not.toContain("magnet:");
+    expect(screen.getByRole("button", { name: "立即添加云下载" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "高级添加" }));
+    expect(onOpenAdvanced).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "忽略" }));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("CLIP-2c 添加 opens CloudCreateDialog with the magnet grant prefilled", async () => {
+  it("CLIP-3c 立即添加 submits the grant and transitions in place to the result card", async () => {
+    const createTasks = vi.fn().mockResolvedValue([{
+      index: 0,
+      operationId: "op-1",
+      taskId: "cloud-task-9",
+      errorCode: null,
+      outcome: "confirmed",
+      fileName: "海边纪录片.mkv",
+      fileSize: 1073741824,
+      thumbnailPreviewUrl: "http://mypikpak-thumb.localhost/abc",
+    }]);
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+        target={{ id: "folder-7", name: "影视" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
+    const card = await waitFor(() => {
+      const node = document.querySelector(".mp-clipboard-preview");
+      expect(node).toHaveAttribute("data-phase", "result");
+      return node;
+    });
+    // The official SpeedSave result card: thumbnail, name, size and status.
+    expect(card).toHaveAttribute("data-thumbnail", "true");
+    expect(card).toHaveTextContent("海边纪录片.mkv");
+    expect(card).toHaveTextContent("已确认");
+    expect(screen.getByRole("button", { name: "查看云下载" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "完成" })).toBeVisible();
+    expect(createTasks).toHaveBeenCalledTimes(1);
+    expect(createTasks.mock.calls[0]?.[0]).toMatchObject({
+      expectedSessionId: "s1",
+      targetFolderId: "folder-7",
+      lines: [{ index: 0, kind: "magnet", grantId: "grant-magnet-1" }],
+    });
+    // Only the proxied handle reaches the DOM.
+    expect(document.querySelector(".mp-clipboard-preview-image")).toHaveAttribute(
+      "src", "http://mypikpak-thumb.localhost/abc",
+    );
+  });
+
+  it("CLIP-3c a second click replays one submission, not two tasks", async () => {
+    const createTasks = vi.fn().mockResolvedValue([{
+      index: 0, operationId: "op-1", taskId: "t-1", errorCode: null, outcome: "confirmed",
+    }]);
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+        target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
+    );
+    const add = screen.getByRole("button", { name: "立即添加云下载" });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
+    const first = createTasks.mock.calls[0]?.[0];
+    expect(first?.requestId).toBeTruthy();
+    expect(first?.lines?.[0]?.operationId).toBeTruthy();
+  });
+
+  it("CLIP-3c a failed create still lands on the result card with 添加失败", async () => {
+    const createTasks = vi.fn().mockRejectedValue(new Error("network"));
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+        target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
+    await waitFor(() => {
+      expect(document.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-phase", "result");
+    });
+    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveTextContent("添加失败");
+    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
+    // No thumbnail came back, so the card keeps its glyph fallback.
+    expect(document.querySelector(".mp-clipboard-preview-image")).toBeNull();
+    expect(document.querySelector(".mp-clipboard-preview-glyph")).not.toBeNull();
+  });
+
+  it("CLIP-3c 高级添加 opens CloudCreateDialog with the magnet grant prefilled", async () => {
     const app = mountClipboardApp({ magnet: HIT });
     focusWindow();
     await flushPromises();
-    fireEvent.click(await screen.findByRole("button", { name: "添加" }));
+    fireEvent.click(await screen.findByRole("button", { name: "高级添加" }));
     const dialog = await screen.findByRole("dialog", { name: "粘贴链接或打开种子" });
     expect(dialog).toHaveTextContent("演示磁力链接");
     // The grant is prefilled for confirmation, never auto-submitted.
@@ -132,18 +221,19 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(app.cloudPort.readClipboardMagnet).not.toHaveBeenCalled();
   });
 
-  it("CLIP-2d magnet takes priority and reveals the pending share bar after dismissal", async () => {
+  it("CLIP-3a magnet dialog wins over a pending share and reveals it on close", async () => {
     const app = mountClipboardApp({ magnet: HIT, share: SHARE_HIT });
     focusWindow();
     await flushPromises();
-    await waitFor(() => expect(clipboardBars()).toHaveLength(1));
-    expect(clipboardBars()[0]).toHaveClass("mp-clipboard-magnet");
-    expect(screen.queryByRole("button", { name: "转存" })).not.toBeInTheDocument();
+    // CLIP-3a: the surfaces are modal dialogs, and only one is up at a time.
+    expect(screen.queryByRole("dialog", { name: "发现磁力链接" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "发现分享链接" })).not.toBeInTheDocument();
+    expect(clipboardBars()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "忽略" }));
-    await waitFor(() => expect(clipboardBars()).toHaveLength(1));
-    expect(clipboardBars()[0]).not.toHaveClass("mp-clipboard-magnet");
-    expect(clipboardBars()[0]).toHaveTextContent("检测到分享链接");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "发现分享链接" })).toBeInTheDocument());
+    expect(screen.queryByRole("dialog", { name: "发现磁力链接" })).not.toBeInTheDocument();
     expect(app.clipboardPort.detectMagnet).toHaveBeenCalledTimes(1);
     expect(app.clipboardPort.readShare).toHaveBeenCalledTimes(1);
   });

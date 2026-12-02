@@ -14,6 +14,25 @@ export const bubble = {
   emptyCloud: "暂无云下载任务",
   emptyUpload: "暂无本地上传任务",
   emptyCompleted: "暂无已完成任务",
+  // BUB-2a: the source badge on a merged 已完成 row.
+  source: { cloud: "云下载", upload: "本地上传", download: "本地下载" },
+  rowAria: (name: string) => `选择任务 ${name}`,
+  // BUB-2b: selection affordances.
+  selectAll: "全选",
+  clearSelection: "取消选择",
+  selectedCount: (count: number) => `已选 ${count} 项`,
+  // BUB-2c/2d: the action bar and its confirmations.
+  deleteTasks: "删除任务",
+  clearAll: "全部清除",
+  deleteConfirmTitle: "删除所选任务？",
+  clearConfirmTitle: (tab: string) => `清除${tab}任务？`,
+  deleteConfirmHint: (count: number) => `将删除 ${count} 项任务记录。`,
+  clearConfirmHint: "将清除该分类下的全部任务记录。",
+  deleteFilesTogether: "同时删除云盘文件",
+  localFileNote: (count: number) => `其中 ${count} 项为本地任务，仅移除记录。`,
+  confirm: "确定",
+  cancel: "取消",
+  busy: "处理中…",
   state: {
     queued: "排队中",
     running: "进行中",

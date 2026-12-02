@@ -12,8 +12,8 @@ import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
 import {
-  ClipboardMagnetBar,
-  ClipboardShareBar,
+  ClipboardMagnetDialog,
+  ClipboardShareDialog,
   useClipboardMagnetDetect,
   useClipboardShareDetect,
   useExternalMagnetHandoff,
@@ -174,7 +174,8 @@ export function App({
     detectMagnet: clipboardPort?.detectMagnet,
     onFound: setMagnetHit,
   });
-  const addClipboardMagnet = useCallback(() => {
+  /** CLIP-3c: 「高级添加」hands the same grant to CloudCreateDialog. */
+  const openClipboardMagnetAdvanced = useCallback(() => {
     if (!magnetHit) return;
     setMagnetHit(null);
     cloud.appendCloudGrant({ grantId: magnetHit.grantId, displayName: magnetHit.displayName });
@@ -478,18 +479,26 @@ export function App({
         <Toast key={feedback.appToast.key} message={feedback.appToast.message} icon={feedback.appToast.icon}
           action={feedback.appToast.action} onDone={feedback.dismissAppToast} />
       ) : null}
-      {/* CLIP-2d: one clipboard bar at a time, magnet first; a pending share
-          hit shows once the magnet bar is dismissed. */}
-      {magnetHit ? (
-        <ClipboardMagnetBar hit={magnetHit} onAdd={addClipboardMagnet}
-          onDismiss={() => setMagnetHit(null)} />
+      {/* CLIP-3a: one clipboard modal at a time, magnet first; a pending share
+          hit shows once the magnet dialog is dismissed. */}
+      {magnetHit && cloudPort && canCreateCloud ? (
+        <ClipboardMagnetDialog hit={magnetHit} sessionId={session.sessionId} port={cloudPort}
+          target={cloud.cloudTarget} onTargetChange={cloud.setCloudTarget}
+          listFolders={drivePort.listFolders}
+          onOpenAdvanced={openClipboardMagnetAdvanced}
+          onOpenTasks={() => { setMagnetHit(null); cloud.openCloudTasks("active"); }}
+          onClose={() => setMagnetHit(null)} />
       ) : clipboardHit ? (
-        <ClipboardShareBar hit={clipboardHit} onTransfer={transferClipboardShare}
-          onDismiss={() => setClipboardHit(null)} />
+        <ClipboardShareDialog hit={clipboardHit} sessionId={session.sessionId}
+          resolve={sharePort} onTransfer={transferClipboardShare}
+          onClose={() => setClipboardHit(null)} />
       ) : null}
       {showBubble ? (
         <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
-          summary={transfers.queueSummary} onOpenCreate={handleBubbleOpenCreate}
+          summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
+          transferPort={transferPort} canRemoveCloud={canRemoveCloud}
+          onChanged={() => setContentRevision((n) => n + 1)}
+          onOpenCreate={handleBubbleOpenCreate}
           onOpenFull={handleBubbleOpenFull} onOpenFailed={handleBubbleOpenFailed} />
       ) : null}
     </AppShell>

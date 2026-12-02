@@ -16,11 +16,11 @@ function summary(overrides: Partial<QueueSummary> = {}): QueueSummary {
     cloud: section({
       activeCount: 2, completedCount: 4, failedCount: 1, unresolvedCount: 1,
       transferredBytes: 512, totalBytes: 2048,
-      recent: [{ taskId: "c1", name: "纪录片.mkv", state: "running" }],
+      recent: [{ taskId: "c1", name: "纪录片.mkv", state: "running", source: "cloud" }],
     }),
     upload: section({
       activeCount: 1, completedCount: 2, failedCount: 1,
-      recent: [{ taskId: "u1", name: "会议记录.pdf", state: "queued" }],
+      recent: [{ taskId: "u1", name: "会议记录.pdf", state: "queued", source: "upload" }],
     }),
     download: section({ activeCount: 0, completedCount: 5, failedCount: 2 }),
     ...overrides,

@@ -385,3 +385,61 @@ fn mag1e_magnet_protocol_key_is_os_bound_without_port() {
         );
     });
 }
+
+/// CLIP-3b: a task preview handle is window-scoped, is a local proxy URL and
+/// carries no trace of the provider's signed link.
+#[test]
+fn clip3b_preview_handle_is_window_scoped_and_link_free() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (_reads, state) = state_with_store(
+            "clip3b-preview",
+            Arc::new(InMemoryPreferenceStore::default()),
+        );
+        let sid = session_id(&state).await;
+        let link =
+            mypikpak_domain::settings::SecretText::new("https://cdn.invalid/thumb.jpg?sig=secret");
+        let handle = state
+            .thumbnail_handles
+            .insert_preview(
+                "workspace",
+                &sid,
+                Account::A.credential().account_scope,
+                "cloud-task-1",
+                link.clone(),
+                mypikpak_core::thumbnails::ThumbnailCancelToken::default(),
+            )
+            .expect("handle issued");
+        let url = mypikpak_desktop::wiring::thumb_handle_url(&handle);
+        // Only the local scheme crosses IPC; the signed link never does.
+        assert!(!url.contains("invalid"));
+        assert!(!url.contains("secret"));
+        assert!(url.starts_with(&mypikpak_desktop::wiring::thumb_handle_url("")));
+
+        let uri: tauri::http::Uri = url.parse().unwrap();
+        // Another window may not spend this handle.
+        let foreign = mypikpak_desktop::thumb_http_response_async(&state, "viewer-1", &uri).await;
+        assert_eq!(foreign.status(), 404);
+        // Its own window resolves the handle; with no content plane wired the
+        // answer is a bare 404, never a redirect to the external link.
+        let own = mypikpak_desktop::thumb_http_response_async(&state, "workspace", &uri).await;
+        assert_eq!(own.status(), 404);
+        let body = String::from_utf8_lossy(own.body());
+        assert!(!body.contains("invalid"));
+        assert!(!body.contains("secret"));
+
+        // Re-registering the same (window, session, task, link) is stable.
+        let again = state
+            .thumbnail_handles
+            .insert_preview(
+                "workspace",
+                &sid,
+                Account::A.credential().account_scope,
+                "cloud-task-1",
+                link,
+                mypikpak_core::thumbnails::ThumbnailCancelToken::default(),
+            )
+            .expect("handle issued");
+        assert_eq!(again, handle);
+    });
+}

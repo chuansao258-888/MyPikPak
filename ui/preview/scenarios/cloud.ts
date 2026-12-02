@@ -37,13 +37,21 @@ const fixtureTasks: FixtureTask[] = tasksFixture.trimEnd().split(/\r?\n/).slice(
 
 const PAGE_SIZE = 3;
 
+/** CLIP-3c: a tiny inline stand-in for the proxied thumbnail the desktop
+ *  would normally serve from `mypikpak-thumb://`. */
+const CLIP3_PREVIEW_THUMB =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAP+hns3Oyv///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==";
+
 function lineCheck(index: number, status: LineStatus, hint = ""): LineCheck {
   const kind = status === "valid_url" ? "url" : status === "valid_magnet" ? "magnet"
     : status === "torrent_path" ? "torrent" : null;
   return { index, status, kind, displayHint: hint };
 }
 
-export function createSyntheticCloud(accountFor: (sessionId: string) => string): CloudPort {
+export function createSyntheticCloud(
+  accountFor: (sessionId: string) => string,
+  extraActiveRows = 0,
+): CloudPort {
   let session: string | null = null;
   let revision = 0;
   let sequence = 0;
@@ -72,6 +80,19 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
       progressPermille: task.progressPermille,
       errorCode: task.errorCode,
     }));
+    // BUB-2a e2e: opt-in long list so the scroll container is exercised
+    // without changing the fixture the pixel gate depends on.
+    for (let index = 0; index < extraActiveRows; index += 1) {
+      tasks.push({
+        taskId: `preview-bubble-${index + 1}`,
+        kind: "url",
+        state: index % 2 === 0 ? "running" : "queued",
+        fileName: `滚动任务 ${index + 1}.mkv`,
+        sizeBytes: 4 * 1024 * 1024,
+        progressPermille: 250,
+        errorCode: null,
+      });
+    }
   };
 
   const snapshot = (): CloudSnapshot => {
@@ -175,17 +196,22 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
         }
         sequence += 1;
         const taskId = `preview-cloud-${sequence}`;
+        const fileName = line.kind === "torrent" ? "示例种子内容.mkv" : `云下载任务 ${line.index + 1}`;
         tasks = [{
           taskId,
           kind: line.kind,
           state: "running",
-          fileName: line.kind === "torrent" ? "示例种子内容.mkv" : `云下载任务 ${line.index + 1}`,
+          fileName,
           sizeBytes: 8 * 1024 * 1024,
           progressPermille: targetFolderId ? 120 : 80,
           errorCode: null,
         }, ...tasks];
+        // CLIP-3b: the preview card reads these; the thumbnail is a local
+        // data: stand-in because the preview host has no thumb protocol.
         items.push({ index: line.index, operationId: line.operationId, taskId,
-          errorCode: null, outcome: "confirmed" });
+          errorCode: null, outcome: "confirmed",
+          fileName, fileSize: 8 * 1024 * 1024,
+          thumbnailPreviewUrl: line.kind === "magnet" ? CLIP3_PREVIEW_THUMB : null });
         settle(taskId);
       }
       emit();
@@ -237,6 +263,18 @@ export function createSyntheticCloud(accountFor: (sessionId: string) => string):
       tasks = tasks.filter((task) => task.taskId !== taskId);
       emit();
       return true;
+    },
+
+    async clearTasks({ expectedSessionId, scope }) {
+      activate(expectedSessionId);
+      const before = tasks.length;
+      tasks = scope === "completed"
+        ? tasks.filter((task) => task.state !== "completed" && task.state !== "failed")
+        : scope === "active"
+          ? tasks.filter((task) => task.state === "completed" || task.state === "failed")
+          : [];
+      emit();
+      return { cleared: before - tasks.length };
     },
 
     async readClipboardMagnet({ expectedSessionId }) {

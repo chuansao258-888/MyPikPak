@@ -12,6 +12,9 @@ pub enum CloudScenario {
     ListDuplicateToken,
     ListCircularToken,
     RemoveRejected,
+    /// CLIP-3b: the create reply carries the preview metadata the real
+    /// `CLD-01` answers with, including a signed thumbnail link.
+    CreatePreview,
 }
 
 impl CloudScenario {
@@ -27,6 +30,7 @@ impl CloudScenario {
             "list-duplicate-token" => Self::ListDuplicateToken,
             "list-circular-token" => Self::ListCircularToken,
             "remove-rejected" => Self::RemoveRejected,
+            "create-preview" => Self::CreatePreview,
             _ => Self::Normal,
         }
     }
@@ -44,6 +48,7 @@ impl CloudScenario {
             Self::ListDuplicateToken => "list-duplicate-token",
             Self::ListCircularToken => "list-circular-token",
             Self::RemoveRejected => "remove-rejected",
+            Self::CreatePreview => "create-preview",
         }
     }
 }

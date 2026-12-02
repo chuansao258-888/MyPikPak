@@ -126,6 +126,16 @@ impl TaskWire {
             .and_then(|params| params.get("url"))
             .and_then(Value::as_str)
     }
+
+    /// CLD-01 `params.thumbnail_link` (CLIP-3b): a signed CDN link, so it is
+    /// only ever read into a redacting `SecretText` and never printed.
+    pub fn param_thumbnail_link(&self) -> Option<&str> {
+        self.params
+            .as_ref()
+            .and_then(|params| params.get("thumbnail_link"))
+            .and_then(Value::as_str)
+            .filter(|link| link.starts_with("https://") || link.starts_with("http://"))
+    }
 }
 
 pub fn decode_task(value: &Value) -> Result<TaskWire, WireDecodeError> {

@@ -351,3 +351,138 @@ fn cloud_subscribe_returns_with_first_frame_when_refresh_fails() {
         assert_eq!(first["sessionId"], sid);
     });
 }
+
+/// BUB-2c: `cloud_remove_task` forwards the「同时删除云盘文件」choice.
+#[test]
+fn bub2c_remove_task_forwards_delete_files() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+
+        invoke(
+            &workspace,
+            "cloud_remove_task",
+            json!({"input": {"expectedSessionId": sid, "taskId": "fixture-cloud-1",
+                "deleteFiles": true}}),
+        )
+        .await
+        .unwrap();
+        // Omitting the field keeps the record-only default.
+        invoke(
+            &workspace,
+            "cloud_remove_task",
+            json!({"input": {"expectedSessionId": sid, "taskId": "fixture-cloud-2"}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            cloud.remove_records(),
+            vec![
+                ("fixture-cloud-1".to_owned(), true),
+                ("fixture-cloud-2".to_owned(), false),
+            ]
+        );
+    });
+}
+
+/// BUB-2d: `cloud_clear_tasks` is workspace-gated and forwards scope + files.
+#[test]
+fn bub2d_clear_tasks_forwards_scope_and_delete_files() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let login = window(&app, "login");
+        let sid = session(&workspace).await;
+
+        acl_denied(
+            "cloud_clear_tasks",
+            invoke(
+                &login,
+                "cloud_clear_tasks",
+                json!({"input": {"expectedSessionId": sid, "scope": "completed",
+                    "deleteFiles": true}}),
+            )
+            .await
+            .unwrap_err(),
+        );
+
+        let cleared = invoke(
+            &workspace,
+            "cloud_clear_tasks",
+            json!({"input": {"expectedSessionId": sid, "scope": "completed",
+                "deleteFiles": true}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cleared["cleared"].as_u64().unwrap(), 1);
+        let records = cloud.clear_records();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].0, vec!["PHASE_TYPE_COMPLETE".to_owned()]);
+        assert!(records[0].1);
+
+        invoke(
+            &workspace,
+            "cloud_clear_tasks",
+            json!({"input": {"expectedSessionId": sid, "scope": "active"}}),
+        )
+        .await
+        .unwrap();
+        let records = cloud.clear_records();
+        assert_eq!(
+            records[1].0,
+            vec![
+                "PHASE_TYPE_PENDING".to_owned(),
+                "PHASE_TYPE_RUNNING".to_owned(),
+                "PHASE_TYPE_ERROR".to_owned(),
+            ]
+        );
+        assert!(!records[1].1);
+    });
+}
+
+/// CLIP-3b: a create reply's preview becomes a window-scoped thumb handle and
+/// the provider's signed link never crosses IPC.
+#[test]
+fn clip3b_create_issues_preview_handle_without_leaking_the_link() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::CreatePreview), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        let admissions = invoke(
+            &workspace,
+            "cloud_create_tasks",
+            json!({"input": {"expectedSessionId": sid, "requestId": "req-preview",
+            "targetFolderId": null, "lines": [
+                {"index": 0, "kind": "magnet",
+                 "text": "magnet:?xt=urn:btih:secret-token", "operationId": "op-preview"}
+            ]}}),
+        )
+        .await
+        .unwrap();
+        let admitted = admissions.as_array().unwrap();
+        assert_eq!(admitted.len(), 1);
+        assert_eq!(admitted[0]["outcome"], "confirmed");
+        assert_eq!(admitted[0]["fileName"], "cloud-magnet-1.bin");
+        assert_eq!(admitted[0]["fileSize"], 1024);
+        let preview = admitted[0]["thumbnailPreviewUrl"]
+            .as_str()
+            .expect("preview handle");
+        assert!(
+            preview.starts_with(&wiring::thumb_handle_url("")),
+            "preview must be a local proxy url, got {preview}"
+        );
+        // The signed link, its host and its query never travel.
+        let text = admissions.to_string();
+        assert!(!text.contains("thumbnail.invalid"));
+        assert!(!text.contains("sig=secret"));
+        assert!(!text.contains("https://"));
+        assert!(!text.contains("urn:btih"));
+    });
+}

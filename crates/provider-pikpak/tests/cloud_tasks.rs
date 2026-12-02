@@ -79,6 +79,108 @@ async fn create_url_request_shape() {
 }
 
 #[tokio::test]
+async fn clip3b_create_parses_preview_metadata() {
+    // CLD-01 answers a `with_thumbnail` create with the preview the modal card
+    // shows: `file_name`, `file_size` (string or number) and the signed
+    // `params.thumbnail_link`.
+    let (fake, cloud) = cloud_ok(vec![resp(
+        200,
+        json!({
+            "task": {
+                "id": "t-p",
+                "type": "offline",
+                "phase": "PHASE_TYPE_PENDING",
+                "file_name": "海边纪录片.mkv",
+                "file_size": "1073741824",
+                "params": { "thumbnail_link": "https://cdn.example/thumb/a.jpg?sig=secret" }
+            }
+        }),
+    )])
+    .await;
+    let magnet = "magnet:?xt=urn:btih:abc";
+    let receipt = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request("op-p", CloudTaskKind::Magnet, Some(magnet), None),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(receipt.task_id, CloudTaskId("t-p".into()));
+    assert_eq!(receipt.preview.file_name.as_deref(), Some("海边纪录片.mkv"));
+    assert_eq!(receipt.preview.file_size, Some(1_073_741_824));
+    assert_eq!(
+        receipt
+            .preview
+            .thumbnail_url
+            .as_ref()
+            .map(|link| link.expose()),
+        Some("https://cdn.example/thumb/a.jpg?sig=secret")
+    );
+    // PV-12: the signed link never renders, and neither does the raw magnet.
+    let shown = format!("{receipt:?}");
+    assert!(
+        !shown.contains("secret"),
+        "thumbnail link leaked into Debug"
+    );
+    assert!(!shown.contains("magnet:?"), "grant leaked into Debug");
+    assert_eq!(fake.count(), 1);
+}
+
+#[tokio::test]
+async fn clip3b_create_accepts_numeric_size_and_absent_preview() {
+    // A numeric `file_size` reads the same, and a reply without preview fields
+    // still admits the task with every member absent.
+    let (numeric, cloud) = cloud_ok(vec![resp(
+        200,
+        json!({ "task": { "id": "t-n", "file_size": 2048, "name": "n.bin" } }),
+    )])
+    .await;
+    let receipt = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request("op-n", CloudTaskKind::Url, Some(LINK), None),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(receipt.preview.file_size, Some(2048));
+    assert_eq!(receipt.preview.file_name.as_deref(), Some("n.bin"));
+    assert!(receipt.preview.thumbnail_url.is_none());
+    assert_eq!(numeric.count(), 1);
+
+    let (_, cloud) = cloud_ok(vec![created("t-bare")]).await;
+    let bare = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request("op-b", CloudTaskKind::Url, Some(LINK), None),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(bare.task_id, CloudTaskId("t-bare".into()));
+    assert!(bare.preview.file_name.is_none());
+    assert!(bare.preview.file_size.is_none());
+    assert!(bare.preview.thumbnail_url.is_none());
+}
+
+#[tokio::test]
+async fn clip3b_ignores_a_non_http_thumbnail_link() {
+    // A malformed or non-http link is a bug or an attack, never a proxied URL.
+    let (_, cloud) = cloud_ok(vec![resp(
+        200,
+        json!({
+            "task": {
+                "id": "t-x",
+                "params": { "thumbnail_link": "javascript:alert(1)" }
+            }
+        }),
+    )])
+    .await;
+    let receipt = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request("op-x", CloudTaskKind::Url, Some(LINK), None),
+    ))
+    .await
+    .unwrap();
+    assert!(receipt.preview.thumbnail_url.is_none());
+}
+
+#[tokio::test]
 async fn create_magnet_request_shape() {
     let magnet = "magnet:?xt=urn:btih:deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
     let (fake, cloud) = cloud_ok(vec![created("t-m")]).await;

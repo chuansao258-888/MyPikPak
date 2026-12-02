@@ -96,6 +96,8 @@ export interface PreviewPortsOptions {
   accountMode?: PreviewAccountMode;
   webManagement?: boolean;
   activeTransfers?: boolean;
+  /** BUB-2a: extra active cloud rows so the bubble list overflows. */
+  bubbleRows?: number;
   appendError?: "network" | "decode" | "session_changed";
   facetFail?: "initial" | "append";
   facetPaging?: "contract";
@@ -504,7 +506,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
-  const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;
+  const cloudPort = m5bPreview || m7bPreview
+    ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "pending"
     ? createSyntheticClipboardPort({

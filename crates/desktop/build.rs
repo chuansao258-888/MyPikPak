@@ -65,6 +65,7 @@ fn main() {
             "cloud_subscribe",
             "cloud_set_polling",
             "cloud_remove_task",
+            "cloud_clear_tasks",
             "archive_list_entries",
             "archive_issue_operation_id",
             "archive_start_extract",
