@@ -135,6 +135,7 @@ export function computeVirtualWindow(
 export interface UseVirtualRowsOptions {
   itemCount: number;
   active?: boolean;
+  restoreScrollTop?: number | null;
   viewMode: CollectionViewMode;
   containerRef: RefObject<HTMLDivElement | null>;
   listBodyRef: RefObject<HTMLDivElement | null>;
@@ -143,10 +144,12 @@ export interface UseVirtualRowsOptions {
 export function useVirtualRows({
   itemCount,
   active = true,
+  restoreScrollTop,
   viewMode,
   containerRef,
   listBodyRef,
 }: UseVirtualRowsOptions) {
+  const wasActiveRef = useRef(active);
   const itemCountRef = useRef(itemCount);
   itemCountRef.current = itemCount;
 
@@ -185,8 +188,17 @@ export function useVirtualRows({
   }, [containerRef, getListElement, getScrollContainer, viewMode]);
 
   useLayoutEffect(() => {
-    if (active) syncWindow();
-  }, [active, itemCount, viewMode, syncWindow]);
+    const reactivating = !wasActiveRef.current && active;
+    wasActiveRef.current = active;
+    if (!active) return;
+    const scrollContainer = reactivating && restoreScrollTop != null ? getScrollContainer() : null;
+    if (scrollContainer && restoreScrollTop != null) scrollContainer.scrollTop = restoreScrollTop;
+    syncWindow();
+    if (scrollContainer && restoreScrollTop != null && restoreScrollTop > 0 && scrollContainer.scrollTop !== restoreScrollTop) {
+      const raf = requestAnimationFrame(() => { scrollContainer.scrollTop = restoreScrollTop; syncWindow(); });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [active, itemCount, viewMode, restoreScrollTop, getScrollContainer, syncWindow]);
 
   useEffect(() => {
     if (!active) return;

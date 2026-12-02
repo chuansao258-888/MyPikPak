@@ -11,17 +11,31 @@ test("UI-R64 unified dual-tone capsule scrollbars across workspace and settings"
     const thumb = getComputedStyle(el, "::-webkit-scrollbar-thumb");
     return { scrollbarWidth: getComputedStyle(el).scrollbarWidth, width: scrollbar.width,
       left: thumb.borderLeftWidth, right: thumb.borderRightWidth,
-      radius: thumb.borderRadius, shadow: thumb.boxShadow, color: thumb.backgroundColor };
+      top: thumb.borderTopWidth, bottom: thumb.borderBottomWidth,
+      corners: [thumb.borderTopLeftRadius, thumb.borderTopRightRadius,
+        thumb.borderBottomRightRadius, thumb.borderBottomLeftRadius],
+      shadow: thumb.boxShadow, color: thumb.backgroundColor };
   });
   const workspace = await read(".mp-content-scroll");
   const settings = await read(".mp-settings-scroll");
-  for (const style of [workspace, settings]) {
+  const nav = await read(".mp-settings-nav");
+  for (const style of [workspace, settings, nav]) {
     expect(style.scrollbarWidth).not.toBe("thin");
     expect(style.width).toBe("10px");
     expect(10 - parseFloat(style.left) - parseFloat(style.right)).toBe(6);
     expect(style.shadow).toContain("inset");
+    expect(style.shadow).toContain("rgba(255, 255, 255, 0.82)");
+    expect(style.color).toBe("rgba(86, 96, 112, 0.74)");
   }
-  expect(workspace.radius).toBe(settings.radius);
+  for (const style of [workspace, settings]) {
+    const sides = [[style.left, style.top], [style.right, style.top],
+      [style.right, style.bottom], [style.left, style.bottom]];
+    style.corners.forEach((radius, index) => {
+      const parts = radius.split(/\s+/).map(parseFloat);
+      expect(parts[0]! - parseFloat(sides[index]![0]!)).toBe(3);
+      expect((parts[1] ?? parts[0]!) - parseFloat(sides[index]![1]!)).toBe(3);
+    });
+  }
   await page.evaluate(() => document.documentElement.dataset.highContrast = "true");
   const high = await read(".mp-settings-scroll");
   expect(high.color).toBe("rgb(26, 34, 48)");

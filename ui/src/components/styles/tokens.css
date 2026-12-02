@@ -1,8 +1,8 @@
 :root {
-  --scrollbar-thumb-bg: rgb(20 26 34 / 48%);
-  --scrollbar-thumb-hover-bg: rgb(20 26 34 / 66%);
-  --scrollbar-thumb-active-bg: rgb(20 26 34 / 80%);
-  --scrollbar-thumb-halo: inset 0 0 0 1px rgb(255 255 255 / 62%);
+  --scrollbar-thumb-bg: rgb(86 96 112 / 74%);
+  --scrollbar-thumb-hover-bg: rgb(64 74 90 / 86%);
+  --scrollbar-thumb-active-bg: rgb(44 52 66 / 94%);
+  --scrollbar-thumb-halo: inset 0 0 0 1px rgb(255 255 255 / 82%);
   color-scheme: light;
 
   /* Typography — local font stack only, zero remote font requests */

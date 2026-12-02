@@ -34,6 +34,7 @@ export interface FileListLabels {
 export interface FileListProps {
   items: readonly CollectionEntry[];
   active?: boolean;
+  restoreScrollTop?: number | null;
   selectedIds: readonly string[];
   viewMode: CollectionViewMode;
   labels: FileListLabels;
@@ -59,6 +60,7 @@ export interface FileListProps {
 export function FileList({
   items,
   active = true,
+  restoreScrollTop,
   selectedIds,
   viewMode,
   labels,
@@ -84,6 +86,11 @@ export function FileList({
   const focusedIdRef = useRef<string | null>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
   const paintedIdsRef = useRef<Set<string>>(new Set());
+  const prevItemsMetaRef = useRef<{ len: number; firstId: string | null; lastId: string | null }>({
+    len: 0,
+    firstId: null,
+    lastId: null,
+  });
   const mountedSnapshotsRef = useRef<Map<string, { node: HTMLElement; rect: DOMRect }>>(new Map());
   const exitTimersRef = useRef<Set<number>>(new Set());
   const firstContentPaintedRef = useRef(false);
@@ -110,6 +117,7 @@ export function FileList({
   } = useVirtualRows({
     itemCount: items.length,
     active,
+    restoreScrollTop,
     viewMode,
     containerRef,
     listBodyRef,
@@ -195,7 +203,31 @@ export function FileList({
         }
       }
     }
-    paintedIdsRef.current = new Set(items.map((item) => item.id));
+    const previous = prevItemsMetaRef.current;
+    if (items.length === 0) {
+      paintedIdsRef.current.clear();
+      prevItemsMetaRef.current = { len: 0, firstId: null, lastId: null };
+    } else if (
+      previous.len > 0
+      && items.length > previous.len
+      && items[0]?.id === previous.firstId
+      && items[previous.len - 1]?.id === previous.lastId
+    ) {
+      for (let i = previous.len; i < items.length; i++) paintedIdsRef.current.add(items[i]!.id);
+      prevItemsMetaRef.current = {
+        len: items.length,
+        firstId: items[0]!.id,
+        lastId: items[items.length - 1]!.id,
+      };
+    } else {
+      paintedIdsRef.current.clear();
+      for (const item of items) paintedIdsRef.current.add(item.id);
+      prevItemsMetaRef.current = {
+        len: items.length,
+        firstId: items[0]?.id ?? null,
+        lastId: items[items.length - 1]?.id ?? null,
+      };
+    }
     mountedSnapshotsRef.current = new Map(
       [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
     );
@@ -324,8 +356,9 @@ export function FileList({
   );
 
   useEffect(() => {
+    if (!active) return;
     onVisibleEntriesChange?.(visibleItems);
-  }, [onVisibleEntriesChange, visibleItems]);
+  }, [active, onVisibleEntriesChange, visibleItems]);
 
   if (viewMode === "grid") {
     return (

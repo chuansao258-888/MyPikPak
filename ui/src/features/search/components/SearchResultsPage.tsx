@@ -272,6 +272,11 @@ export function SearchResultsPage({
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
   const queryTokenRef = useRef(query.token);
+  if (active && queryTokenRef.current !== query.token) {
+    scrollMemory.current.delete(scrollKey);
+    queryTokenRef.current = query.token;
+  }
+  const targetScrollTop = scrollMemory.current.get(scrollKey) ?? 0;
   useEffect(() => {
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
@@ -291,17 +296,8 @@ export function SearchResultsPage({
     if (!active) return;
     const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
-    if (queryTokenRef.current !== query.token) {
-      queryTokenRef.current = query.token;
-      scrollMemory.current.delete(scrollKey);
-    }
-    const top = scrollMemory.current.get(scrollKey) ?? 0;
-    scroll.scrollTop = top;
-    if (top > 0 && scroll.scrollTop !== top) {
-      const raf = requestAnimationFrame(() => { scroll.scrollTop = top; });
-      return () => cancelAnimationFrame(raf);
-    }
-  }, [active, query.token, scrollKey]);
+    if (scroll.scrollTop !== targetScrollTop) scroll.scrollTop = targetScrollTop;
+  }, [active, query.token, scrollKey, targetScrollTop]);
 
   const openDetails = (hitId: string, anchor: HTMLElement) => {
     if (!drivePort.getEntry) return;
@@ -464,6 +460,7 @@ export function SearchResultsPage({
         <>
           <FileList
             active={active}
+            restoreScrollTop={targetScrollTop}
             items={items}
             selectedIds={state.selectedIds}
             onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}

@@ -21,6 +21,8 @@ import {
 import { useDriveDisplayModes } from "../../src/app/hooks/useDriveDisplayModes";
 import { hit, port } from "./search-helpers";
 import * as searchReducer from "../../src/features/search/state/reducer";
+import { FileList } from "../../src/components/FileList";
+import { toCollectionEntry } from "../../src/features/files/format";
 
 function renderPage(searchPort: SearchPort, query = { keyword: "海边", filter: null, token: 1 }) {
   return render(
@@ -93,6 +95,64 @@ describe("search reducer (M7-D01/D03)", () => {
 });
 
 describe("search results page (M7-AC-06)", () => {
+  it("SRC-B05b reactivation restores scroll before virtual-window sync without row-0 thrash", async () => {
+    const hits = Array.from({ length: 300 }, (_, i) => hit(`id${i}`, `item${i}`));
+    const searchPort = port({ query: vi.fn(async () => ({ items: hits, nextCursor: null,
+      coverage: { source: "local", completeness: "complete", reason: null } })) as SearchPort["query"] });
+    const requestThumbnailHandles = vi.fn(() => new Promise<never>(() => {}));
+    const cancelThumbnails = vi.fn(async () => {});
+    const drivePort = { listDirectory: vi.fn(), requestThumbnailHandles, cancelThumbnails };
+    const page = (active: boolean) => <div className="mp-content-scroll"><SearchResultsPage
+      sessionId="s1" active={active} port={searchPort} drivePort={drivePort}
+      query={{ keyword: "item", filter: null, token: 1 }} indexStatus={null} viewMode="list"
+      onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()}
+      onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} /></div>;
+    const view = render(page(true));
+    await screen.findByText("item0");
+    const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    Object.defineProperty(scroll, "clientHeight", { value: 400, configurable: true });
+    Object.defineProperty(scroll, "scrollHeight", { value: 20000, configurable: true });
+    scroll.scrollTop = 2400;
+    fireEvent.scroll(scroll);
+    expect(view.container.querySelector('[data-entry-id="id0"]')).toBeNull();
+    expect(requestThumbnailHandles).toHaveBeenCalled();
+    const before = Array.from(view.container.querySelectorAll("[data-entry-id]"), (node) => node.getAttribute("data-entry-id"));
+    expect(before.some((id) => Number(id?.slice(2)) >= 50)).toBe(true);
+    view.rerender(page(false));
+    scroll.scrollTop = 0;
+    fireEvent.scroll(scroll);
+    requestThumbnailHandles.mockClear();
+    cancelThumbnails.mockClear();
+    const observer = new MutationObserver(() => {});
+    observer.observe(scroll, { childList: true, subtree: true });
+    view.rerender(page(true));
+    const records = observer.takeRecords();
+    observer.disconnect();
+    expect(scroll.scrollTop).toBe(2400);
+    expect(records.flatMap((record) => Array.from(record.addedNodes)).some((node) =>
+      node instanceof Element && (node.matches('[data-entry-id="id0"]') || !!node.querySelector('[data-entry-id="id0"]')))).toBe(false);
+    expect(Array.from(view.container.querySelectorAll("[data-entry-id]"), (node) => node.getAttribute("data-entry-id"))).toEqual(before);
+    expect(cancelThumbnails).not.toHaveBeenCalled();
+    expect(requestThumbnailHandles).not.toHaveBeenCalled();
+  });
+
+  it("SRC-B05b hidden FilesPage virtual window stays frozen while scrolling search", () => {
+    const onVisibleEntriesChange = vi.fn();
+    const items = Array.from({ length: 200 }, (_, i) => toCollectionEntry(hit(`id${i}`, `item${i}`), new Date()));
+    const view = render(<div className="mp-content-scroll"><FileList active={false} items={items}
+      selectedIds={[]} viewMode="list" labels={{ collectionAriaLabel: "files", colName: "name", colSize: "size",
+        colModified: "modified", folderKindLabel: "folder", starredLabel: "starred" }}
+      onSelect={vi.fn()} onOpen={vi.fn()} onVisibleEntriesChange={onVisibleEntriesChange} /></div>);
+    const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const ids = () => Array.from(view.container.querySelectorAll("[data-entry-id]"), (node) => node.getAttribute("data-entry-id"));
+    const before = ids();
+    scroll.scrollTop = 2400;
+    fireEvent.scroll(scroll);
+    fireEvent.resize(window);
+    expect(ids()).toEqual(before);
+    expect(onVisibleEntriesChange).not.toHaveBeenCalled();
+  });
+
   it("SRC-B05a hidden search virtual window stays frozen across folder scroll", async () => {
     const hits = Array.from({ length: 1000 }, (_, i) => hit(`id${i}`, `item${i}`));
     const searchPort = port({ query: vi.fn(async () => ({ items: hits, nextCursor: null,

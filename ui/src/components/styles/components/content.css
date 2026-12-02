@@ -89,8 +89,10 @@
 
 .mp-content-scroll::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb-bg);
+  border-block: 2px solid transparent;
+  border-left: 0;
   border-right: 4px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: 3px 7px 7px 3px / 5px 5px 5px 5px;
   background-clip: padding-box;
   box-shadow: var(--scrollbar-thumb-halo);
 }

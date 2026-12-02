@@ -192,6 +192,7 @@ export function WorkspacePages({
       ) : (
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
+            active={inFilesGroup}
             key={sessionId}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
             backToSearch={activePage === "files" ? backToSearch : undefined}

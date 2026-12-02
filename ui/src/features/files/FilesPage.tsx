@@ -37,6 +37,7 @@ const systemNow = () => new Date();
 export type { TrashUndoResult };
 
 export interface FilesPageProps {
+  active?: boolean;
   sessionId: string;
   drivePort: DrivePort;
   canList?: boolean;
@@ -84,7 +85,7 @@ export interface FilesPageProps {
 }
 
 export function FilesPage({
-  sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
+  active = true, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
@@ -186,10 +187,20 @@ export function FilesPage({
     onHostActionConsumed?.();
   }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps]);
 
+  const entryCache = useRef<{ epoch: number; now: typeof now; time: Date; entries: WeakMap<DriveEntry, CollectionEntry> } | null>(null);
   const collectionItems = useMemo(() => {
-    const currentTime = now();
-    return state.items.map((entry) => toCollectionEntry(entry, currentTime));
-  }, [state.items, now]);
+    if (!entryCache.current || entryCache.current.epoch !== state.collectionEpoch || entryCache.current.now !== now) {
+      entryCache.current = { epoch: state.collectionEpoch, now, time: now(), entries: new WeakMap() };
+    }
+    const cache = entryCache.current;
+    return state.items.map((item) => {
+      const cached = cache.entries.get(item);
+      if (cached) return cached;
+      const entry = toCollectionEntry(item, cache.time);
+      cache.entries.set(item, entry);
+      return entry;
+    });
+  }, [state.items, state.collectionEpoch, now]);
   const allSelected = areAllSelected(state.items, state.selectedIds);
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
@@ -281,6 +292,7 @@ export function FilesPage({
         </FilterChips> : null}
         <div className="mp-file-region">
         <FilesBody
+          active={active}
           canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}

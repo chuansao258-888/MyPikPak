@@ -13,6 +13,7 @@ import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import type { FilesState } from "../state/types";
 
 interface FilesBodyProps {
+  active?: boolean;
   canList: boolean;
   state: FilesState;
   collectionItems: CollectionEntry[];
@@ -34,6 +35,7 @@ interface FilesBodyProps {
 }
 
 export function FilesBody({
+  active = true,
   canList,
   state,
   collectionItems,
@@ -141,6 +143,7 @@ export function FilesBody({
   return (
     <>
       <FileList
+        active={active}
         items={collectionItems}
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}
