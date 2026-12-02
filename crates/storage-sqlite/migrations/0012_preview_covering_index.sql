@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_search_entries_preview ON search_index_entries(account_scope, generation, parent_id, entry_id, category, modified_at) WHERE entry_kind = 'file' AND category IN ('image', 'video');

@@ -6,6 +6,7 @@
   "permissions": [
     "allow-capability-get",
     "allow-drive-list",
+    "allow-drive-folder-previews",
     "allow-drive-display-list",
     "allow-drive-display-set",
     "allow-drive-thumbnail-handles",

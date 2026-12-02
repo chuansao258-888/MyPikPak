@@ -212,41 +212,60 @@ impl SqliteTransferStore {
         let account = account.to_owned();
         let parent_ids = parent_ids.to_vec();
         self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else {
+            let tx = conn.unchecked_transaction().map_err(|_| storage_error())?;
+            let Some(generation) = selected_generation(&tx, &account)? else {
                 return Ok(Vec::new());
             };
-            let placeholders = (0..parent_ids.len())
-                .map(|index| format!("?{}", index + 3))
-                .collect::<Vec<_>>()
-                .join(",");
-            let rank_param = parent_ids.len() + 3;
-            let sql = format!(
-                "WITH ranked AS (
-                   SELECT {ROW_COLUMNS},
-                          ROW_NUMBER() OVER (PARTITION BY parent_id ORDER BY entry_id) AS preview_rank
-                   FROM search_index_entries INDEXED BY idx_search_entries_parent
-                   WHERE account_scope = ?1 AND generation = ?2
-                     AND parent_id IN ({placeholders})
-                     AND entry_kind = 'file' AND category IN ('image', 'video')
-                 )
-                 SELECT {ROW_COLUMNS} FROM ranked WHERE preview_rank <= ?{rank_param}
-                 ORDER BY parent_id, preview_rank"
-            );
-            let mut values = Vec::with_capacity(parent_ids.len() + 3);
-            values.push(Value::Text(account));
-            values.push(Value::Integer(generation));
-            values.extend(parent_ids.into_iter().map(Value::Text));
-            values.push(Value::Integer(limit.min(i64::MAX as usize) as i64));
-            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
-            let rows = statement
-                .query_map(params_from_iter(values), RawEntryRow::from_row)
-                .map_err(|_| storage_error())?;
             let mut out = Vec::new();
-            for raw in rows {
-                let raw = raw.map_err(|_| storage_error())?;
-                let parent_id = raw.parent_id.clone().ok_or_else(storage_error)?;
-                out.push((parent_id, raw_to_indexed(raw, String::new())?));
+            {
+                let mut statement = tx
+                    .prepare(
+                        "SELECT entry_id, category, modified_at FROM search_index_entries
+                     WHERE account_scope = ?1 AND generation = ?2 AND parent_id = ?3
+                       AND entry_kind = 'file' AND category IN ('image', 'video')
+                     ORDER BY entry_id LIMIT ?4",
+                    )
+                    .map_err(|_| storage_error())?;
+                for parent_id in parent_ids {
+                    let rows = statement
+                        .query_map(
+                            params![
+                                account,
+                                generation,
+                                parent_id,
+                                limit.min(i64::MAX as usize) as i64
+                            ],
+                            |row| {
+                                Ok((
+                                    row.get::<_, String>(0)?,
+                                    row.get::<_, String>(1)?,
+                                    row.get::<_, Option<i64>>(2)?,
+                                ))
+                            },
+                        )
+                        .map_err(|_| storage_error())?;
+                    for row in rows {
+                        let (entry_id, category, modified_at_ms) =
+                            row.map_err(|_| storage_error())?;
+                        let indexed = IndexedRow {
+                            entry_id,
+                            parent_id: Some(parent_id.clone()),
+                            display_name: String::new(),
+                            folded_name: String::new(),
+                            entry_kind: mypikpak_domain::drive::EntryKind::File,
+                            category: crate::store::category_from(&category)
+                                .map_err(|_| storage_error())?,
+                            size_bytes: None,
+                            modified_at_ms,
+                            created_at_ms: None,
+                            starred: false,
+                            location_label: String::new(),
+                        };
+                        out.push((parent_id.clone(), indexed));
+                    }
+                }
             }
+            tx.commit().map_err(|_| storage_error())?;
             Ok(out)
         })
     }

@@ -172,6 +172,13 @@ pub struct DriveGetInputDto {
     pub local_only: bool,
 }
 
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveFolderPreviewsInputDto {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DrivePreviewChildDto {

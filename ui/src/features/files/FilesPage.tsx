@@ -117,7 +117,7 @@ export function FilesPage({
     displayModes,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
-  const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
 
   // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and
   // are never delayed by an animation. The incoming list transition is keyed only to an
@@ -195,12 +195,14 @@ export function FilesPage({
     const cache = entryCache.current;
     return state.items.map((item) => {
       const cached = cache.entries.get(item);
-      if (cached) return cached;
+      if (cached && !folderPreviews.has(item.id)) return cached;
       const entry = toCollectionEntry(item, cache.time);
+      const previews = folderPreviews.get(item.id);
+      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews };
       cache.entries.set(item, entry);
       return entry;
     });
-  }, [state.items, state.collectionEpoch, now]);
+  }, [state.items, state.collectionEpoch, now, folderPreviews]);
   const allSelected = areAllSelected(state.items, state.selectedIds);
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);

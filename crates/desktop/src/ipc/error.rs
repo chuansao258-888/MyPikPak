@@ -12,6 +12,7 @@ pub struct IpcError {
     pub operation_id: Option<String>,
 }
 
+#[derive(Clone, Copy)]
 pub enum DriveContext {
     Initial,
     Append,
@@ -207,6 +208,7 @@ impl From<DomainError> for IpcError {
             ),
             DomainError::PermissionDenied => ("permission_denied", "ipc.permission_denied", None),
             DomainError::InvalidInput => ("invalid_input", "ipc.invalid_input", None),
+            DomainError::InvalidCursor => ("invalid_cursor", "drive.invalid_cursor", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
             DomainError::StaleSession => ("stale_session", "session.stale", None),
             DomainError::RequestConflict => ("request_conflict", "ipc.request_conflict", None),

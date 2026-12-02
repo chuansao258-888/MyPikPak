@@ -159,6 +159,7 @@ export function createInitialFilesState(
     query: initialQuery,
     collectionEpoch: 1,
     items: [],
+    localRefreshItems: undefined,
     pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>,
     selectedIds: [],
     selectionAnchorId: null,
@@ -228,6 +229,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
   return {
     ...state,
     items: [],
+    localRefreshItems: undefined,
     selectedIds: [],
     selectionAnchorId: null,
     requestEpoch: nextEpoch,
@@ -251,6 +253,7 @@ export function beginLocalRefresh(
   return {
     ...state,
     requestEpoch: nextEpoch,
+    localRefreshItems: undefined,
     inFlight: {
       sessionId: state.sessionId, parentId: state.parentId, facet: state.facet,
       epoch: nextEpoch, cursor: undefined, kind: "initial", query: state.query,
@@ -325,6 +328,7 @@ export function beginLoadMore(state: FilesState, retry = false): FilesState {
     epoch: nextEpoch,
     cursor,
     kind: "append",
+    localOnly: cursor.startsWith("lf1:"),
     query: state.query,
   };
   return {
@@ -357,7 +361,7 @@ export function settleFilesRequest(
       : parseDrivePortError(outcome.error);
     // R59-C: session_changed is NOT a reload trigger on an append; real session changes arrive
     // through the session channel, and a continuation failure must never wipe the loaded view.
-    const reload = ["invalid_input", "drive_pagination_limit"].includes(parsedError.code);
+    const reload = ["invalid_input", "invalid_cursor", "drive_pagination_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
       if (scope.preserveVisible) {
         if (scope.silent) {
@@ -378,6 +382,7 @@ export function settleFilesRequest(
           ...state,
           inFlight: null,
           items: [],
+    localRefreshItems: undefined,
           selectedIds: [],
           selectionAnchorId: null,
           nextCursor: null,
@@ -412,13 +417,17 @@ export function settleFilesRequest(
   if (scope.kind === "initial") {
     const deduped = dedupeEntries([], parsed.items);
     if (scope.preserveVisible) {
+      if (scope.localOnly && parsed.nextCursor?.startsWith("lf1:")) {
+        return { state: { ...state, inFlight: null, localRefreshItems: deduped,
+          seenCursors: [], nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
+      }
       const reconciled = reconcileEntries(state.items, deduped);
       const projected = projectPending(state, reconciled);
       const visible = projected.items;
       const liveIds = new Set(visible.map((item) => item.id));
       return {
         state: {
-          ...state, ...projected, inFlight: null, items: visible,
+          ...state, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
           seenCursors: [], nextCursor: parsed.nextCursor,
           loadStatus: reconciled.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
@@ -441,6 +450,21 @@ export function settleFilesRequest(
       },
       notifySessionChanged: false,
     };
+  }
+
+  if (scope.cursor?.startsWith("lf1:") && state.localRefreshItems) {
+    const accumulated = dedupeEntries(state.localRefreshItems, parsed.items);
+    const seenCursors = [...state.seenCursors, scope.cursor];
+    if (parsed.nextCursor) {
+      return { state: { ...state, inFlight: null, localRefreshItems: accumulated, seenCursors,
+        nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
+    }
+    const reconciled = reconcileEntries(state.items, accumulated);
+    const projected = projectPending(state, reconciled);
+    const liveIds = new Set(projected.items.map(item => item.id));
+    return { state: { ...state, ...projected, inFlight: null, localRefreshItems: undefined,
+      selectedIds: state.selectedIds.filter(id => liveIds.has(id)), seenCursors, nextCursor: null,
+      loadStatus: reconciled.length ? "ready" : "empty", paginationStatus: "exhausted", error: null }, notifySessionChanged: false };
   }
 
   const nextSeen =

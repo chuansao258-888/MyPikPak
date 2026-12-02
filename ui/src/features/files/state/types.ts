@@ -153,6 +153,7 @@ export interface DrivePort {
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;
   subscribeChanges?(input: { expectedSessionId: string }, onEvent: (event: DriveChangeEvent) => void): () => void;
+  folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, import("../../../domain/drive").DrivePreviewChild[]>>;
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
     entries: { entryId: string; modifiedAt?: string | null }[];
@@ -212,6 +213,7 @@ export interface FilesState {
   query: DriveQueryOptions;
   collectionEpoch: number;
   items: DriveEntry[];
+  localRefreshItems?: DriveEntry[];
   pendingOverlay: import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>;
   selectedIds: string[];
   selectionAnchorId: string | null;

@@ -7,6 +7,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	driveFolderPreviews: (input: DriveFolderPreviewsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: DrivePreviewChildDto_Serialize[] }>("drive_folder_previews", { input }, options),
 	driveSubscribeChanges: (input: DriveSubscribeChangesInputDto, onEvent: Channel<DriveChangeDto>, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_subscribe_changes", { input, onEvent }, options),
 	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
 	driveCancelThumbnails: (input: DriveCancelThumbnailsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_cancel_thumbnails", { input }, options),
@@ -937,6 +938,11 @@ export type DriveEntryDto_Serialize = {
 export type DriveFacet = "recent" | "starred";
 
 export type DriveFacetChangeDto = "recent" | "starred";
+
+export type DriveFolderPreviewsInputDto = {
+	expectedSessionId: string,
+	folderIds: string[],
+};
 
 export type DriveFoldersDto = DriveFoldersDto_Serialize | DriveFoldersDto_Deserialize;
 

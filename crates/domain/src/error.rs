@@ -16,6 +16,7 @@ pub enum DomainError {
     AppleWebConfigUnavailable,
     PermissionDenied,
     InvalidInput,
+    InvalidCursor,
     SessionChanged,
     StaleSession,
     RequestConflict,

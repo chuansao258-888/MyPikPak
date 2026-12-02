@@ -15,8 +15,9 @@ use crate::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
             DriveCancelThumbnailsInputDto, DriveChangeDto, DriveCreateFolderInputDto,
             DriveDisplayListInputDto, DriveDisplayListOutputDto, DriveDisplaySetInputDto,
-            DriveEntryDetailDto, DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto,
-            DriveListFacetInputDto, DriveListFoldersInputDto, DriveListInputDto, DrivePageDto,
+            DriveEntryDetailDto, DriveFolderPreviewsInputDto, DriveFoldersDto,
+            DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
+            DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DrivePreviewChildDto,
             DriveRenameInputDto, DriveSetStarredInputDto, DriveSubscribeChangesInputDto,
             DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto, FolderDisplayModeDto,
             ReconcileInputDto, ReconcileResultDto, RenameResultDto,
@@ -27,6 +28,7 @@ use crate::{
 };
 
 const ROOT_LABEL: &str = "全部文件";
+const INITIAL_PREVIEW_FOLDERS: usize = 48;
 
 #[tauri::command]
 #[specta::specta]
@@ -209,15 +211,35 @@ pub async fn drive_list<R: Runtime>(
     let local_only = input.local_only;
     let query = input.into();
     let mut page = (if local_only {
-        state
-            .search
-            .local_folder_page_for_session(&expected, &query)
+        let search = state.search.clone();
+        let session = expected.clone();
+        tokio::task::spawn_blocking(move || search.local_folder_page_for_session(&session, &query))
+            .await
+            .map_err(|_| {
+                IpcError::drive(
+                    mypikpak_domain::error::DomainError::StorageFailed,
+                    context,
+                    LIST_OPERATION,
+                )
+            })?
     } else {
         state.drive.list_directory(&expected, query).await
     })
     .and_then(DrivePageDto::try_from)
     .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
-    attach_folder_previews(&state, &expected, &mut page);
+    let search = state.search.clone();
+    page = tokio::task::spawn_blocking(move || {
+        attach_folder_previews(&search, &expected, &mut page);
+        page
+    })
+    .await
+    .map_err(|_| {
+        IpcError::drive(
+            mypikpak_domain::error::DomainError::StorageFailed,
+            context,
+            LIST_OPERATION,
+        )
+    })?;
     Ok(page)
 }
 
@@ -238,30 +260,112 @@ pub async fn drive_list_facet<R: Runtime>(
     let local_only = input.local_only;
     let query = input.into();
     let mut page = (if local_only {
-        state.search.local_facet_page_for_session(&expected, &query)
+        let search = state.search.clone();
+        let session = expected.clone();
+        tokio::task::spawn_blocking(move || search.local_facet_page_for_session(&session, &query))
+            .await
+            .map_err(|_| {
+                IpcError::drive(
+                    mypikpak_domain::error::DomainError::StorageFailed,
+                    context,
+                    FACET_OPERATION,
+                )
+            })?
     } else {
         state.drive.list_facet(&expected, query).await
     })
     .and_then(DrivePageDto::try_from)
     .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
-    attach_folder_previews(&state, &expected, &mut page);
+    let search = state.search.clone();
+    page = tokio::task::spawn_blocking(move || {
+        attach_folder_previews(&search, &expected, &mut page);
+        page
+    })
+    .await
+    .map_err(|_| {
+        IpcError::drive(
+            mypikpak_domain::error::DomainError::StorageFailed,
+            context,
+            FACET_OPERATION,
+        )
+    })?;
     Ok(page)
 }
 
-fn attach_folder_previews(state: &AppState, expected_session_id: &str, page: &mut DrivePageDto) {
-    let folder_ids: Vec<EntryId> = page
-        .items
-        .iter()
-        .filter(|item| item.kind == EntryKind::Folder)
-        .map(|item| EntryId(item.id.clone()))
-        .collect();
+fn attach_folder_previews(
+    search: &mypikpak_core::search::SearchService,
+    expected_session_id: &str,
+    page: &mut DrivePageDto,
+) {
+    let folder_ids = inline_preview_folder_ids(page);
     if folder_ids.is_empty() {
         return;
     }
-    let previews = state
-        .search
-        .folder_previews(expected_session_id, &folder_ids);
+    let previews = search.folder_previews(expected_session_id, &folder_ids);
     page.apply_folder_previews(&previews);
+}
+
+fn inline_preview_folder_ids(page: &DrivePageDto) -> Vec<EntryId> {
+    page.items
+        .iter()
+        .filter(|item| item.kind == EntryKind::Folder)
+        .take(INITIAL_PREVIEW_FOLDERS)
+        .map(|item| EntryId(item.id.clone()))
+        .collect()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_folder_previews<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveFolderPreviewsInputDto,
+) -> Result<std::collections::HashMap<String, Vec<DrivePreviewChildDto>>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    if input.folder_ids.len() > 100 {
+        return Err(IpcError::drive(
+            mypikpak_domain::error::DomainError::InvalidInput,
+            DriveContext::Initial,
+            LIST_OPERATION,
+        ));
+    }
+    state
+        .session
+        .committed_account(&input.expected_session_id)
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
+    let search = state.search.clone();
+    tokio::task::spawn_blocking(move || {
+        let ids = input
+            .folder_ids
+            .into_iter()
+            .map(EntryId)
+            .collect::<Vec<_>>();
+        search
+            .folder_previews(&input.expected_session_id, &ids)
+            .into_iter()
+            .map(|(id, children)| {
+                (
+                    id,
+                    children
+                        .into_iter()
+                        .map(|child| DrivePreviewChildDto {
+                            id: child.entry_id,
+                            category: child.category,
+                            modified_at: child.modified_at,
+                        })
+                        .collect(),
+                )
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| {
+        IpcError::drive(
+            mypikpak_domain::error::DomainError::StorageFailed,
+            DriveContext::Initial,
+            LIST_OPERATION,
+        )
+    })
 }
 
 #[tauri::command]
@@ -567,4 +671,35 @@ pub async fn drive_reconcile_mutation<R: Runtime>(
         .map_err(|error| {
             IpcError::write(error, "drive.reconcile_mutation", "drive.mutation_failed")
         })
+}
+
+#[cfg(test)]
+mod perf_r7_tests {
+    use super::*;
+    use mypikpak_domain::drive::{DriveEntry, DrivePage, EntryCategory};
+
+    #[test]
+    fn perf_l03_initial_page_caps_inline_previews_at_48() {
+        let items = (0..60)
+            .map(|i| DriveEntry {
+                id: EntryId(format!("folder-{i}")),
+                name: format!("folder-{i}"),
+                kind: EntryKind::Folder,
+                category: EntryCategory::Folder,
+                size_bytes: None,
+                modified_at: None,
+                created_at: None,
+                starred: false,
+            })
+            .collect();
+        let page = DrivePageDto::try_from(DrivePage {
+            items,
+            next_cursor: None,
+        })
+        .unwrap();
+        let ids = inline_preview_folder_ids(&page);
+        assert_eq!(ids.len(), 48);
+        assert_eq!(ids[0].0, "folder-0");
+        assert_eq!(ids[47].0, "folder-47");
+    }
 }

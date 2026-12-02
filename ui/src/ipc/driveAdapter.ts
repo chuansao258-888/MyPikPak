@@ -35,6 +35,7 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       void callIpc(() => commands.driveSubscribeChanges(input, channel));
       return () => { active = false; channel.onmessage = () => {}; };
     },
+    folderPreviews: (input) => callIpc(() => commands.driveFolderPreviews(input)),
     requestThumbnailHandles: (input) => callIpc(() => commands.driveThumbnailHandles(input)),
     cancelThumbnails: (input) => callIpc(() => commands.driveCancelThumbnails(input)).then(() => undefined),
     reconcileMutation: (input) => callIpc(() => commands.driveReconcileMutation(input)),

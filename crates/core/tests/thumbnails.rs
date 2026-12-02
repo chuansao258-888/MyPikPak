@@ -808,3 +808,69 @@ async fn thc_b10_concurrent_same_entry_requests_keep_other_cancellable() {
     assert_eq!(svc.active_token_registrations("acct-1", "f-dup"), 0);
     remote.release_second.store(true, Ordering::SeqCst);
 }
+
+#[tokio::test]
+async fn perf_l08_cancelled_queued_entry_skips_remote_fetch() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(CountingRemote::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let service = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let mut tasks = Vec::new();
+    for i in 0..8 {
+        let service = service.clone();
+        tasks.push(tokio::spawn(async move {
+            service
+                .fetch_thumbnail(
+                    &AccountScope::from("acct-1"),
+                    &EntryId(format!("held-{i}")),
+                    None,
+                    None,
+                )
+                .await
+        }));
+    }
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while remote.calls.load(Ordering::SeqCst) < 8 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let service2 = service.clone();
+    let queued = tokio::spawn(async move {
+        service2
+            .fetch_thumbnail(
+                &AccountScope::from("acct-1"),
+                &EntryId("queued".into()),
+                None,
+                None,
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while service.active_token_registrations("acct-1", "queued") == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    service
+        .cancel_entries(&sid, &[EntryId("queued".into())])
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), queued)
+            .await
+            .unwrap()
+            .unwrap(),
+        Err(DomainError::Cancelled)
+    );
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 8);
+    for task in tasks {
+        task.abort();
+    }
+}

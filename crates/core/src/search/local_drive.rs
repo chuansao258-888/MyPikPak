@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use mypikpak_domain::{
     drive::{
@@ -26,6 +26,24 @@ use super::{
     ports::{FolderCoverage, IndexPatch, IndexedEntry},
 };
 
+const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
+const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
+
+struct FolderChain {
+    session: String,
+    account: AccountScope,
+    query: DriveListQuery,
+    generation: Option<i64>,
+    ids: Vec<String>,
+}
+
+#[derive(Default)]
+pub(super) struct FolderSnapshots {
+    next: u64,
+    chains: HashMap<u64, FolderChain>,
+    order: VecDeque<u64>,
+}
+
 impl SearchService {
     pub fn local_folder_page_for_session(
         &self,
@@ -33,10 +51,97 @@ impl SearchService {
         query: &DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        let (_, _, items) = self.local_folder(&account, query)?;
+        let generation = self.selected_index_generation(&account);
+        let mut key = query.clone();
+        key.cursor = None;
+        if let Some(cursor) = &query.cursor {
+            let parts: Vec<_> = cursor.split(':').collect();
+            let (chain_id, offset) = match parts.as_slice() {
+                ["lf1", chain, offset] => (
+                    chain
+                        .parse::<u64>()
+                        .map_err(|_| DomainError::InvalidCursor)?,
+                    offset
+                        .parse::<usize>()
+                        .map_err(|_| DomainError::InvalidCursor)?,
+                ),
+                _ => return Err(DomainError::InvalidCursor),
+            };
+            let (ids, total) = {
+                let mut state = self.state.lock().unwrap();
+                let snapshots = &mut state.folder_chains;
+                let chain = snapshots
+                    .chains
+                    .get(&chain_id)
+                    .ok_or(DomainError::InvalidCursor)?;
+                if chain.session != expected_session_id
+                    || chain.account != account
+                    || chain.query != key
+                    || chain.generation != generation
+                    || offset >= chain.ids.len()
+                {
+                    return Err(DomainError::InvalidCursor);
+                }
+                let total = chain.ids.len();
+                let ids = chain.ids
+                    [offset..offset.saturating_add(LOCAL_FOLDER_NEXT_PAGE).min(total)]
+                    .to_vec();
+                snapshots.order.retain(|id| *id != chain_id);
+                snapshots.order.push_back(chain_id);
+                (ids, total)
+            };
+            let mut rows: HashMap<_, _> = self
+                .store_ref()?
+                .entries_by_ids(&account, &ids)?
+                .into_iter()
+                .map(|row| (row.entry_id.clone(), row))
+                .collect();
+            let items = ids
+                .iter()
+                .filter_map(|id| rows.remove(id))
+                .map(row_to_entry)
+                .collect();
+            let end = offset + ids.len();
+            return Ok(DrivePage {
+                items,
+                next_cursor: (end < total).then(|| format!("lf1:{chain_id}:{end}")),
+            });
+        }
+        let (_, _, mut items) = self.local_folder(&account, query)?;
+        if items.len() <= LOCAL_FOLDER_FIRST_PAGE {
+            return Ok(DrivePage {
+                items,
+                next_cursor: None,
+            });
+        }
+        let ids = items.iter().map(|item| item.id.0.clone()).collect();
+        let chain_id = {
+            let mut state = self.state.lock().unwrap();
+            let snapshots = &mut state.folder_chains;
+            snapshots.next += 1;
+            let id = snapshots.next;
+            snapshots.chains.insert(
+                id,
+                FolderChain {
+                    session: expected_session_id.to_owned(),
+                    account,
+                    query: key,
+                    generation,
+                    ids,
+                },
+            );
+            snapshots.order.push_back(id);
+            if snapshots.order.len() > 8
+                && let Some(oldest) = snapshots.order.pop_front()
+            {
+                snapshots.chains.remove(&oldest);
+            }
+            id
+        };
+        items.truncate(LOCAL_FOLDER_FIRST_PAGE);
         Ok(DrivePage {
             items,
-            next_cursor: None,
+            next_cursor: Some(format!("lf1:{chain_id}:{LOCAL_FOLDER_FIRST_PAGE}")),
         })
     }
 
