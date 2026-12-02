@@ -58,6 +58,9 @@ fn read_task(row: &Row<'_>) -> rusqlite::Result<UploadTaskRecord> {
             .map_err(|_| rusqlite::Error::InvalidQuery)?,
         needs_reprobe: row.get(22)?,
         request_id: row.get(23)?,
+        create_issued: row.get(24)?,
+        remote_file_id: row.get(25)?,
+        remote_task_id: row.get(26)?,
     })
 }
 
@@ -71,7 +74,8 @@ impl SqliteTransferStore {
             let mut stmt = conn.prepare("SELECT upload_id, account_scope, item_key, source_grant_id, source_path,
                 source_size, source_modified_at, source_identity, source_hash, target_folder_id, target_label,
                 relative_dir, display_name, operation_id, state, transferred_bytes, attempt_id, error_code,
-                remote_entry_id, final_name, created_at, completed_at, needs_reprobe, request_id
+                remote_entry_id, final_name, created_at, completed_at, needs_reprobe, request_id,
+                create_issued, remote_file_id, remote_task_id
                 FROM upload_tasks WHERE account_scope=?1 AND state <> 'removed' ORDER BY rowid")
                 .map_err(|_| StorageError::Failed)?;
             stmt.query_map([account], read_task).and_then(|rows| rows.collect()).map_err(|_| StorageError::Failed)
@@ -198,12 +202,14 @@ impl SqliteTransferStore {
             let receipt = record.receipt.as_ref();
             affected(tx.execute("UPDATE upload_tasks SET state=?3, transferred_bytes=?4, next_offset=?4,
                 attempt_id=?5, error_code=?6, remote_entry_id=?7, final_name=?8,
-                updated_at=?9, completed_at=?10, needs_reprobe=?11
+                updated_at=?9, completed_at=?10, needs_reprobe=?11,
+                create_issued=?15, remote_file_id=?16, remote_task_id=?17
                 WHERE account_scope=?1 AND upload_id=?2 AND state=?12 AND attempt_id=?13 AND operation_id=?14",
                 params![record.account, record.transfer_id.0, state_str(record.state), signed(record.bytes)?, signed(record.attempt)?, record.error,
                     receipt.map(|value| &value.remote_entry_id.0), receipt.map(|value| &value.final_name),
                     signed(updated_at)?, record.completed_at.map(signed).transpose()?, record.needs_reprobe,
-                    state_str(previous), signed(attempt)?, record.operation.0])
+                    state_str(previous), signed(attempt)?, record.operation.0,
+                    record.create_issued, record.remote_file_id, record.remote_task_id])
                 .map_err(|_| StorageError::Failed)?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
@@ -331,9 +337,11 @@ impl SqliteTransferStore {
                 params![transfer_id, updated_at],
             )
             .map_err(|_| StorageError::Failed)?;
+            // TRF-U03: the engine owns the confirmed-parts total; a stored
+            // larger value is stale (session restart), never a floor.
             tx.execute(
                 "UPDATE upload_tasks
-                 SET transferred_bytes = MIN(total_bytes, MAX(transferred_bytes, ?2)),
+                 SET transferred_bytes = MIN(total_bytes, ?2),
                      updated_at = ?3
                  WHERE upload_id = ?1",
                 params![transfer_id, total, updated_at],

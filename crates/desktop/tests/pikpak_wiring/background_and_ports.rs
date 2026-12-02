@@ -94,6 +94,9 @@ fn seed_old_rows(db: &SqliteTransferStore, account: &str) {
         completed_at: None,
         receipt: None,
         needs_reprobe: false,
+        create_issued: false,
+        remote_file_id: None,
+        remote_task_id: None,
     };
     let up_req = TransferRequestRecord {
         account_scope: account.to_owned(),

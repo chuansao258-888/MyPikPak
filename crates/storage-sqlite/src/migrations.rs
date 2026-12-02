@@ -44,6 +44,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 9,
         sql: include_str!("../migrations/0009_folder_display_modes.sql"),
     },
+    Migration {
+        version: 10,
+        sql: include_str!("../migrations/0010_upload_create_intent.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {

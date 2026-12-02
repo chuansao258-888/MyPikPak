@@ -7,7 +7,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc;
 
-use super::ports::UploadCheckpoint;
+use super::ports::{UploadCheckpoint, UploadMultipartCheckpoint, UploadRemoteRef};
 use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
 use crate::transfers::{
     engine::core::Engine,
@@ -99,6 +99,15 @@ impl Engine {
         if matches!(next.state, TransferState::Completed) {
             next.completed_at = Some(self.clock.unix_ms());
         }
+        // TRF-U01: the create intent only guards an unfinished create.
+        if matches!(
+            next.state,
+            TransferState::Completed | TransferState::Removed
+        ) {
+            next.create_issued = false;
+            next.remote_file_id = None;
+            next.remote_task_id = None;
+        }
         let (state, attempt) = (previous.state, previous.attempt);
         store_call(&self.store, {
             let next = next.clone();
@@ -157,13 +166,7 @@ impl Engine {
             self.fail_runtime(id, error).await;
             return;
         }
-        let multipart_checkpoint = store_call(&self.store, {
-            let id = id.clone();
-            move |store| store.load_upload_multipart_checkpoint(&id)
-        })
-        .await
-        .ok()
-        .flatten();
+        let multipart_checkpoint = self.load_multipart_checkpoint(id).await;
         let (tx, stop) = mpsc::channel(1);
         let runtime = self.tasks.get_mut(id).unwrap();
         runtime.attempt = attempt;
@@ -187,6 +190,20 @@ impl Engine {
         };
         let handle = tokio::spawn(worker.run());
         self.workers.lock().unwrap().insert(attempt, handle);
+    }
+
+    /// The persisted multipart breakpoint (TRF-U04), if any.
+    pub(in crate::transfers) async fn load_multipart_checkpoint(
+        &self,
+        id: &TransferId,
+    ) -> Option<UploadMultipartCheckpoint> {
+        store_call(&self.store, {
+            let id = id.clone();
+            move |store| store.load_upload_multipart_checkpoint(&id)
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     pub(in crate::transfers) async fn control_upload(
@@ -225,11 +242,13 @@ impl Engine {
                     )
                 ) =>
             {
+                // TRF-U04: only a rejected checkpoint throws breakpoints away.
+                let rejected = next.error.as_deref() == Some("checkpoint_rejected");
                 next.state = Queued;
                 next.error = None;
-                if self.tasks[id].upload_checkpoint.is_none()
-                    || self.tasks[id].task.error_code.as_deref() == Some("checkpoint_rejected")
-                {
+                let resumable = self.tasks[id].upload_checkpoint.is_some()
+                    || self.load_multipart_checkpoint(id).await.is_some();
+                if rejected || !resumable {
                     next.bytes = 0;
                     reset_checkpoint = true;
                 }
@@ -312,6 +331,46 @@ impl Engine {
         Ok(())
     }
 
+    /// TRF-U01: durably mark the create as issued before the write goes out.
+    /// Any reference from a previous, unresolvable attempt is dropped: this is
+    /// the TRF-U02 `Absent` point where a fresh create becomes allowed.
+    pub(in crate::transfers) async fn record_upload_create_intent(
+        &mut self,
+        id: &TransferId,
+    ) -> Result<(), DomainError> {
+        let mut next = self.tasks[id].upload.clone().unwrap();
+        if next.create_issued && next.remote_file_id.is_none() && next.remote_task_id.is_none() {
+            return Ok(());
+        }
+        next.create_issued = true;
+        next.remote_file_id = None;
+        next.remote_task_id = None;
+        self.save_upload(next).await
+    }
+
+    /// TRF-U01: persist the references a probe returned, right after it lands.
+    pub(in crate::transfers) async fn save_upload_remote_refs(
+        &mut self,
+        id: &TransferId,
+        remote: UploadRemoteRef,
+    ) -> Result<(), DomainError> {
+        let mut next = self.tasks[id].upload.clone().unwrap();
+        if remote.remote_file_id.is_none() && remote.task_id.is_none() && remote.receipt.is_none() {
+            return Ok(());
+        }
+        next.create_issued = true;
+        if remote.remote_file_id.is_some() {
+            next.remote_file_id = remote.remote_file_id;
+        }
+        if remote.task_id.is_some() {
+            next.remote_task_id = remote.task_id;
+        }
+        if let Some(receipt) = remote.receipt {
+            next.receipt = Some(receipt);
+        }
+        self.save_upload(next).await
+    }
+
     pub(in crate::transfers) async fn settle_upload(
         &mut self,
         id: &TransferId,
@@ -374,6 +433,7 @@ impl Engine {
         runtime.attempt = 0;
         runtime.stop = None;
         runtime.speed = None;
+        runtime.hash_bytes = None;
         let update = if runtime.task.state == TransferState::Removed {
             self.tasks.remove(id);
             TransferUpdate::Removed(id.clone())
@@ -408,14 +468,12 @@ impl Engine {
         etag: String,
         total_transferred_bytes: u64,
     ) -> Result<(), DomainError> {
+        // TRF-U03: this is the sum of the remote-acknowledged part sizes; it
+        // is never widened by a runtime value such as hashing progress.
         let total_transferred = {
             let runtime = self.tasks.get(id).ok_or(DomainError::TransferNotFound)?;
             let max_bytes = runtime.task.total_bytes.unwrap_or(u64::MAX);
-            runtime
-                .task
-                .transferred_bytes
-                .max(total_transferred_bytes)
-                .min(max_bytes)
+            total_transferred_bytes.min(max_bytes)
         };
         store_call(&self.store, {
             let id = id.clone();

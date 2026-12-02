@@ -1,0 +1,127 @@
+use mypikpak_domain::{error::DomainError, session::AccountScope, transfers::UploadReceipt};
+use tokio::sync::oneshot;
+
+use super::ports::{
+    UPLOAD_RESULT_OPERATION, UploadPlan, UploadRemoteRef, UploadResult, UploadWrite,
+};
+use super::runner::{UploadWorker, validate_receipt};
+use crate::transfers::engine::core::WorkerReport;
+
+impl UploadWorker {
+    /// TRF-U01: sends an acked worker report; the engine's answer is the
+    /// durability proof, so a lost ack stops the worker before it touches
+    /// the network.
+    async fn persist(
+        &mut self,
+        report: WorkerReport,
+        ack: oneshot::Receiver<bool>,
+    ) -> Result<(), DomainError> {
+        let reports = self.reports.clone();
+        reports.send(report).map_err(|_| DomainError::Cancelled)?;
+        if ack.await != Ok(true) {
+            return Err(DomainError::Cancelled);
+        }
+        self.check_stop()
+    }
+
+    fn intent_report(&self, reply: oneshot::Sender<bool>) -> WorkerReport {
+        WorkerReport::UploadCreateIntent {
+            id: self.record.transfer_id.clone(),
+            attempt: self.record.attempt,
+            reply,
+        }
+    }
+
+    fn refs_report(&self, remote: UploadRemoteRef, reply: oneshot::Sender<bool>) -> WorkerReport {
+        WorkerReport::UploadRemoteRefs {
+            id: self.record.transfer_id.clone(),
+            attempt: self.record.attempt,
+            remote: Box::new(remote),
+            reply,
+        }
+    }
+
+    /// TRF-U01: the create write is only allowed once `create_issued` is
+    /// durable; the references it produced are persisted as soon as it lands.
+    /// A live in-memory session answers the probe without a write (PV-21).
+    pub(super) async fn probe_create(
+        &mut self,
+        account: &AccountScope,
+        write: &UploadWrite<'_>,
+    ) -> Result<UploadPlan, DomainError> {
+        let remote = self.assembly.remote.clone();
+        let operation = self.record.operation.clone();
+        if remote.has_live_session(account, &operation) {
+            return self
+                .fence
+                .call(
+                    "transfer.upload.probe",
+                    remote.probe_instant(account, write),
+                )
+                .await;
+        }
+        let (reply, ack) = oneshot::channel();
+        let intent = self.intent_report(reply);
+        self.persist(intent, ack).await?;
+        let plan = self
+            .fence
+            .call(
+                "transfer.upload.probe",
+                remote.probe_instant(account, write),
+            )
+            .await?;
+        let reference = remote.upload_remote_ref(account, &operation).await?;
+        self.fence.check()?;
+        if let Some(reference) = reference {
+            let (reply, ack) = oneshot::channel();
+            let refs = self.refs_report(reference, reply);
+            self.persist(refs, ack).await?;
+        }
+        Ok(plan)
+    }
+
+    /// TRF-U02 steps 2 to 5: resolve the previous attempt before any new
+    /// create. `Ok(Some(receipt))` completes the task, `Ok(None)` allows a
+    /// fresh probe, `Err(OutcomeUnknown)` forbids one.
+    pub(super) async fn resolve_previous_attempt(
+        &mut self,
+        account: &AccountScope,
+    ) -> Result<Option<UploadReceipt>, DomainError> {
+        if !self.record.create_issued {
+            return Ok(None);
+        }
+        if let Some(receipt) = self.record.receipt.clone() {
+            return validate_receipt(receipt).map(Some);
+        }
+        if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
+            return Err(DomainError::OutcomeUnknown);
+        }
+        let remote = self.assembly.remote.clone();
+        let reference = UploadRemoteRef {
+            remote_file_id: self.record.remote_file_id.clone(),
+            task_id: self.record.remote_task_id.clone(),
+            receipt: None,
+        };
+        let outcome = self
+            .fence
+            .call(
+                UPLOAD_RESULT_OPERATION,
+                remote.get_upload_result_by_ref(account, &reference),
+            )
+            .await?;
+        match outcome {
+            UploadResult::Confirmed(receipt) => validate_receipt(receipt).map(Some),
+            UploadResult::Absent => Ok(None),
+            UploadResult::Unknown | UploadResult::Failed { .. } => Err(DomainError::OutcomeUnknown),
+        }
+    }
+
+    /// TRF-U03: hashing bytes are a view projection, never upload bytes.
+    pub(super) fn hash_report(&self, bytes: Option<u64>) -> WorkerReport {
+        WorkerReport::HashProgress {
+            id: self.record.transfer_id.clone(),
+            attempt: self.record.attempt,
+            bytes,
+        }
+    }
+}

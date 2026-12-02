@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use bytes::Bytes;
 use mypikpak_core::transfers::ports::{
     MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint, UploadPart,
-    UploadPlan, UploadRemote, UploadResult, UploadWrite,
+    UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadWrite,
 };
 use mypikpak_domain::{
     drive::EntryId,
@@ -535,5 +535,33 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 _ => Ok(UploadResult::Unknown),
             }
         })
+    }
+
+    /// TRF-U01: PV-21 — with a live session the probe is answered from the
+    /// cache, so it sends no create write and needs no recorded intent.
+    fn has_live_session(&self, account: &AccountScope, operation: &OperationId) -> bool {
+        let key = Self::session_key(account, operation);
+        self.sessions.lock().unwrap().get(&key).is_some()
+    }
+
+    /// TRF-U01: what the create returned, read straight off the session.
+    fn upload_remote_ref<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
+        Box::pin(async move {
+            let key = Self::session_key(account, operation);
+            Ok(self.session_remote_ref(&key).await)
+        })
+    }
+
+    /// TRF-U02: settle a pre-restart create by its persisted reference.
+    fn get_upload_result_by_ref<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        remote: &'a UploadRemoteRef,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(self.upload_result_by_ref(account, remote))
     }
 }

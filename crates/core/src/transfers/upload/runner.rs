@@ -108,10 +108,10 @@ impl UploadWorker {
         let id = record.transfer_id.clone();
         let attempt = record.attempt;
         let on_progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |bytes| {
-            let _ = reports.send(WorkerReport::Progress {
+            let _ = reports.send(WorkerReport::HashProgress {
                 id: id.clone(),
                 attempt,
-                bytes,
+                bytes: Some(bytes),
             });
         });
         let mut hash_fut =
@@ -124,6 +124,8 @@ impl UploadWorker {
                 return Err(DomainError::Cancelled);
             }
         };
+        // TRF-U03: the hashing phase is over; the row shows confirmed bytes.
+        let _ = self.reports.send(self.hash_report(None));
         self.verify().await?;
         let target = UploadTarget {
             folder: record.target,
@@ -156,38 +158,32 @@ impl UploadWorker {
                 Ok(plan) => plan,
                 Err(DomainError::CheckpointRejected) => {
                     self.multipart_checkpoint = None;
-                    self.fence
-                        .call(
-                            "transfer.upload.probe",
-                            remote.probe_instant(account, &write),
-                        )
-                        .await?
+                    self.probe_create(account, &write).await?
                 }
                 Err(error) => return Err(error),
             }
         } else {
-            let plan = self
-                .fence
-                .call(
-                    "transfer.upload.probe",
-                    remote.probe_instant(account, &write),
-                )
-                .await?;
             if record.needs_reprobe {
-                match self
-                    .fence
-                    .call(
-                        UPLOAD_RESULT_OPERATION,
-                        remote.get_upload_result(account, &record.operation),
-                    )
-                    .await?
-                {
-                    UploadResult::Confirmed(receipt) => return validate_receipt(receipt),
-                    UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
-                    UploadResult::Failed { .. } | UploadResult::Absent => {}
+                if remote.has_live_session(account, &record.operation) {
+                    // PV-26: a live in-memory session still answers for the
+                    // previous attempt, and its probe is not a write.
+                    match self
+                        .fence
+                        .call(
+                            UPLOAD_RESULT_OPERATION,
+                            remote.get_upload_result(account, &record.operation),
+                        )
+                        .await?
+                    {
+                        UploadResult::Confirmed(receipt) => return validate_receipt(receipt),
+                        UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
+                        UploadResult::Failed { .. } | UploadResult::Absent => {}
+                    }
+                } else if let Some(receipt) = self.resolve_previous_attempt(account).await? {
+                    return Ok(receipt);
                 }
             }
-            plan
+            self.probe_create(account, &write).await?
         };
         self.check_stop()?;
         match plan {

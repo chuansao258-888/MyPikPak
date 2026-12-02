@@ -208,6 +208,9 @@ fn multipart_checkpoint_round_trip_and_clear() {
         created_at: 100,
         completed_at: None,
         needs_reprobe: false,
+        create_issued: false,
+        remote_file_id: None,
+        remote_task_id: None,
         request_id: "req-1".into(),
     };
     store.admit_upload(&header, &admission, &[task]).unwrap();

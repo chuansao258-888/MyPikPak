@@ -263,13 +263,8 @@ impl UploadWorker {
             reply,
         });
         let _ = ack.await;
-        let _ = self
-            .fence
-            .call(
-                "transfer.upload.probe",
-                self.assembly.remote.probe_instant(account, write),
-            )
-            .await?;
+        // The burned session means this probe is a create write again.
+        self.probe_create(account, write).await?;
         Ok(())
     }
 }

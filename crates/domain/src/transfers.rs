@@ -100,6 +100,12 @@ pub struct UploadTaskRecord {
     pub completed_at: Option<u64>,
     pub receipt: Option<UploadReceipt>,
     pub needs_reprobe: bool,
+    /// TRF-U01: the create write for this operation was durably issued.
+    pub create_issued: bool,
+    /// TRF-U01: server entry id returned by the create, kept for recovery.
+    pub remote_file_id: Option<String>,
+    /// TRF-U01: server upload task id returned by the create.
+    pub remote_task_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

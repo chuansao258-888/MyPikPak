@@ -1,7 +1,10 @@
 use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::transfers::{
-    ports::{TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadWrite},
+    ports::{
+        TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
+        UploadWrite,
+    },
     state::{MAX_CANDIDATE_ATTEMPTS, candidate_name},
 };
 use mypikpak_domain::{
@@ -267,6 +270,56 @@ impl UploadRemote for FakeUpload {
                     UploadResult::Unknown
                 }
                 Some(receipt) => UploadResult::Confirmed(receipt.clone()),
+                None => UploadResult::Absent,
+            })
+        })
+    }
+
+    /// TRF-U01: the fake names every entry it creates after its operation,
+    /// so the reference a create produced is known without a session.
+    fn upload_remote_ref<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
+        Box::pin(async move {
+            let state = self.state.lock().unwrap();
+            let receipt = state
+                .receipts
+                .get(&(account.clone(), operation.0.clone()))
+                .cloned();
+            Ok(Some(UploadRemoteRef {
+                remote_file_id: Some(operation.0.clone()),
+                task_id: Some(format!("task-{}", operation.0)),
+                receipt,
+            }))
+        })
+    }
+
+    /// TRF-U02: the same answer as `get_upload_result`, proven by the id.
+    fn get_upload_result_by_ref<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        remote: &'a UploadRemoteRef,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(async move {
+            self.reconciles.fetch_add(1, Relaxed);
+            let Some(file_id) = remote.remote_file_id.as_deref().filter(|id| !id.is_empty()) else {
+                return Ok(UploadResult::Unknown);
+            };
+            let state = self.state.lock().unwrap();
+            let receipt = remote.receipt.clone().or_else(|| {
+                state
+                    .receipts
+                    .values()
+                    .find(|value| value.remote_entry_id.0 == file_id)
+                    .cloned()
+            });
+            Ok(match receipt {
+                Some(_) if self.scenario == UploadScenario::ReconcileUnknown => {
+                    UploadResult::Unknown
+                }
+                Some(receipt) => UploadResult::Confirmed(receipt),
                 None => UploadResult::Absent,
             })
         })

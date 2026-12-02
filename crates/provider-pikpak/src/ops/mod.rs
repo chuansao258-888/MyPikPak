@@ -24,6 +24,7 @@ pub mod task_wait;
 pub mod trash;
 pub mod upload;
 mod upload_multipart;
+mod upload_ref;
 pub mod upload_session;
 
 pub use account::PikPakAccount;

@@ -21,8 +21,8 @@ use mypikpak_core::{
         UploadInput,
         ports::{
             InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants, StorageError,
-            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote, UploadResult,
-            UploadWrite,
+            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef,
+            UploadResult, UploadWrite,
         },
     },
 };
@@ -274,6 +274,8 @@ pub struct UploadPeer {
     pub reconciles: AtomicUsize,
     pub offsets: Mutex<Vec<u64>>,
     pub operations: Mutex<Vec<OperationId>>,
+    /// Operations whose create write left the peer (TRF-U01 evidence).
+    pub created: Mutex<HashMap<String, String>>,
     gate: Mutex<Option<Gate>>,
 }
 
@@ -289,6 +291,7 @@ impl UploadPeer {
             reconciles: AtomicUsize::new(0),
             offsets: Mutex::default(),
             operations: Mutex::default(),
+            created: Mutex::default(),
             gate: Mutex::default(),
         }
     }
@@ -329,6 +332,11 @@ impl UploadRemote for UploadPeer {
         Box::pin(async move {
             assert_eq!(write.hash, "synthetic-hash");
             self.probes.fetch_add(1, Relaxed);
+            // The create write left: name the entry it produced (TRF-U01).
+            self.created.lock().unwrap().insert(
+                write.operation.0.clone(),
+                format!("task-{}", write.operation.0),
+            );
             Ok(self.plan)
         })
     }
@@ -395,6 +403,46 @@ impl UploadRemote for UploadPeer {
                 UploadResult::Confirmed(receipt(operation))
             } else {
                 UploadResult::Absent
+            })
+        })
+    }
+    /// TRF-U01: the references the create write produced for this operation.
+    fn upload_remote_ref<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        operation: &'a OperationId,
+    ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
+        Box::pin(async move {
+            let task_id = self.created.lock().unwrap().get(&operation.0).cloned();
+            Ok(task_id.map(|task_id| UploadRemoteRef {
+                remote_file_id: Some(operation.0.clone()),
+                task_id: Some(task_id),
+                receipt: None,
+            }))
+        })
+    }
+    /// TRF-U02: the same answer as `get_upload_result`, proven by the id.
+    fn get_upload_result_by_ref<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        remote: &'a UploadRemoteRef,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(async move {
+            self.reconciles.fetch_add(1, Relaxed);
+            if self.report_unknown.load(Relaxed) {
+                return Ok(UploadResult::Unknown);
+            }
+            let named = remote.remote_file_id.as_deref().unwrap_or_default();
+            let operation = self
+                .operations
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|operation| operation.0 == named)
+                .cloned();
+            Ok(match operation {
+                Some(operation) => UploadResult::Confirmed(receipt(&operation)),
+                None => UploadResult::Absent,
             })
         })
     }

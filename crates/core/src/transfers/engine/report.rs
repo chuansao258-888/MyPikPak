@@ -20,6 +20,9 @@ impl super::core::Engine {
         let stale = self.session_stale();
         let (id, attempt) = match &report {
             WorkerReport::UploadCheckpoint { id, attempt, .. }
+            | WorkerReport::UploadCreateIntent { id, attempt, .. }
+            | WorkerReport::UploadRemoteRefs { id, attempt, .. }
+            | WorkerReport::HashProgress { id, attempt, .. }
             | WorkerReport::UploadMultipartSession { id, attempt, .. }
             | WorkerReport::UploadMultipartPartDone { id, attempt, .. }
             | WorkerReport::UploadMultipartClear { id, attempt, .. }
@@ -66,6 +69,23 @@ impl super::core::Engine {
                     self.pump().await;
                 }
             }
+            WorkerReport::UploadCreateIntent { reply, .. } => {
+                let result = self.record_upload_create_intent(&id).await;
+                let _ = reply.send(result.is_ok());
+                if let Err(error) = result {
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                }
+            }
+            WorkerReport::UploadRemoteRefs { remote, reply, .. } => {
+                let result = self.save_upload_remote_refs(&id, *remote).await;
+                let _ = reply.send(result.is_ok());
+                if let Err(error) = result {
+                    self.fail_runtime(&id, error).await;
+                    self.pump().await;
+                }
+            }
+            WorkerReport::HashProgress { bytes, .. } => self.report_hash_progress(&id, bytes, now),
             WorkerReport::UploadMultipartSession {
                 upload_id,
                 remote_file_id,
@@ -214,6 +234,24 @@ impl super::core::Engine {
             runtime.last_checkpoint_bytes = bytes;
             runtime.last_checkpoint_ms = now;
         }
+        if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
+            runtime.last_tick_ms = now;
+            let view = runtime.view();
+            self.emit(TransferUpdate::Task(view));
+        }
+    }
+
+    /// TRF-U03: hashing bytes reach the task row view only; `None` closes the
+    /// hashing phase so the row falls back to confirmed upload bytes.
+    fn report_hash_progress(&mut self, id: &TransferId, bytes: Option<u64>, now: u64) {
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            return;
+        };
+        let Some(hashed) = bytes else {
+            runtime.hash_bytes = None;
+            return;
+        };
+        runtime.hash_bytes = Some(runtime.view_bytes().max(hashed));
         if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
             runtime.last_tick_ms = now;
             let view = runtime.view();

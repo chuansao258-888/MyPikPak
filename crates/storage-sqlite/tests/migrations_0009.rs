@@ -18,7 +18,16 @@ fn migration_0009_creates_folder_display_modes_idempotently() {
             0
         ))
         .unwrap(),
-        9
+        10
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM schema_migrations WHERE version = 9",
+            [],
+            |row| row.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM folder_display_modes", [], |row| row

@@ -11,6 +11,8 @@ pub(in crate::transfers) struct Runtime {
     pub(in crate::transfers) task: TransferTask,
     pub(in crate::transfers) upload: Option<UploadTaskRecord>,
     pub(in crate::transfers) upload_checkpoint: Option<UploadCheckpoint>,
+    /// TRF-U03: hashing bytes, view-only; never upload progress.
+    pub(in crate::transfers) hash_bytes: Option<u64>,
     pub(in crate::transfers) attempt: u64,
     pub(in crate::transfers) disk_name: String,
     pub(in crate::transfers) candidate_attempt: u32,
@@ -37,6 +39,7 @@ impl Runtime {
             task,
             upload: None,
             upload_checkpoint: None,
+            hash_bytes: None,
             attempt: 0,
             disk_name,
             candidate_attempt: 0,
@@ -52,6 +55,15 @@ impl Runtime {
         }
     }
 
+    /// TRF-U03: while the source is being hashed the row shows hashing bytes;
+    /// the upload bytes themselves stay the confirmed ones.
+    pub(in crate::transfers) fn view_bytes(&self) -> u64 {
+        self.hash_bytes
+            .map_or(self.task.transferred_bytes, |hashed| {
+                hashed.max(self.task.transferred_bytes)
+            })
+    }
+
     pub(in crate::transfers) fn view(&self) -> TransferTaskView {
         TransferTaskView {
             transfer_id: self.task.transfer_id.clone(),
@@ -65,7 +77,7 @@ impl Runtime {
             source_entry_id: self.task.source_entry_id.clone(),
             name: self.task.display_name.clone(),
             category: self.task.category,
-            transferred_bytes: self.task.transferred_bytes,
+            transferred_bytes: self.view_bytes(),
             total_bytes: self.task.total_bytes,
             speed_bytes_per_sec: if self.task.state == TransferState::Running {
                 self.speed

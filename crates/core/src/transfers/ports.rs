@@ -180,8 +180,8 @@ pub trait TransferStore: Send + Sync {
 
 pub use super::upload::{
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, UploadCheckpoint,
-    UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadResult, UploadTarget,
-    UploadWrite,
+    UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
+    UploadTarget, UploadWrite,
 };
 
 #[derive(Clone, Debug)]

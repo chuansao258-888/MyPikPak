@@ -32,7 +32,7 @@ use crate::{
         runtime::{CurrentSession, Runtime, Subscriber},
         scheduler::Scheduler,
         store_call::store_call,
-        upload::{UploadAssembly, UploadCheckpoint, UploadResult, WorkerOutcome},
+        upload::{UploadAssembly, UploadCheckpoint, UploadRemoteRef, UploadResult, WorkerOutcome},
         views::{
             ControlAction, ControlOutcome, RemoveOutcome, TransferEvent, TransferSnapshot,
             TransferUpdate,
@@ -46,6 +46,25 @@ pub(in crate::transfers) enum WorkerReport {
         attempt: u64,
         checkpoint: UploadCheckpoint,
         reply: oneshot::Sender<bool>,
+    },
+    /// TRF-U01: the create write is about to be sent; persist the intent first.
+    UploadCreateIntent {
+        id: TransferId,
+        attempt: u64,
+        reply: oneshot::Sender<bool>,
+    },
+    /// TRF-U01: the remote references a probe produced, persisted after it.
+    UploadRemoteRefs {
+        id: TransferId,
+        attempt: u64,
+        remote: Box<UploadRemoteRef>,
+        reply: oneshot::Sender<bool>,
+    },
+    /// TRF-U03: hashing bytes; view projection only, `None` ends the phase.
+    HashProgress {
+        id: TransferId,
+        attempt: u64,
+        bytes: Option<u64>,
     },
     UploadMultipartSession {
         id: TransferId,

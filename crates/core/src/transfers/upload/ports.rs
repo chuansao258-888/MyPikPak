@@ -127,6 +127,15 @@ pub enum UploadResult {
     Absent,
 }
 
+/// The remote references a create write produced (TRF-U01). They are the only
+/// way a restarted worker can name the entry it may already have created.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UploadRemoteRef {
+    pub remote_file_id: Option<String>,
+    pub task_id: Option<String>,
+    pub receipt: Option<UploadReceipt>,
+}
+
 pub trait UploadRemote: Send + Sync {
     fn probe_instant<'a>(
         &'a self,
@@ -155,6 +164,28 @@ pub trait UploadRemote: Send + Sync {
         account: &'a AccountScope,
         operation: &'a OperationId,
     ) -> TransferFuture<'a, UploadResult>;
+    /// TRF-U01: whether `probe_instant` for this operation would be answered
+    /// from a live in-memory session instead of sending the create write.
+    fn has_live_session(&self, _account: &AccountScope, _operation: &OperationId) -> bool {
+        false
+    }
+    /// TRF-U01: the references the in-memory session holds after a probe.
+    fn upload_remote_ref<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _operation: &'a OperationId,
+    ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// TRF-U02: settle a previous attempt by its persisted reference, without
+    /// any live session.
+    fn get_upload_result_by_ref<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _remote: &'a UploadRemoteRef,
+    ) -> TransferFuture<'a, UploadResult> {
+        Box::pin(async { Ok(UploadResult::Unknown) })
+    }
     fn supports_parallel_parts(&self) -> bool {
         false
     }

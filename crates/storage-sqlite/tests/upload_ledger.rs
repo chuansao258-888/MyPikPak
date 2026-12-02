@@ -41,6 +41,9 @@ fn batch() -> (TransferRequestRecord, UploadAdmission, UploadTaskRecord) {
         completed_at: None,
         receipt: None,
         needs_reprobe: false,
+        create_issued: false,
+        remote_file_id: None,
+        remote_task_id: None,
     };
     let request = TransferRequestRecord {
         account_scope: record.account.clone(),
