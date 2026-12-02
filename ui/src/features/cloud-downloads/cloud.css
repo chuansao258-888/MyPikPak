@@ -241,6 +241,8 @@
   border-top: 1px solid var(--surface-row-separator);
 }
 
+.mp-cloud-task-list--windowed .mp-cloud-task { height: 80px; }
+
 .mp-cloud-task:first-child {
   border-top: 0;
 }

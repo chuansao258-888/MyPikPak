@@ -26,6 +26,8 @@ use crate::{
 
 use super::{browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs};
 
+const RECONCILE_COOLDOWN_MS: i64 = 30_000;
+
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
         entry_id: entry.id.0.clone(),
@@ -139,6 +141,26 @@ impl DriveRemote for ObservedDriveRemote {
                 .as_deref()
                 .and_then(decode_local_reconcile_cursor)
             {
+                let key = (
+                    account.clone(),
+                    query.parent_id.as_ref().map(|id| id.0.clone()),
+                );
+                let now = self.search.monotonic_ms();
+                let cooling = self
+                    .search
+                    .state
+                    .lock()
+                    .unwrap()
+                    .reconcile_cooldowns
+                    .get(&key)
+                    .is_some_and(|last| now >= *last && now - *last < RECONCILE_COOLDOWN_MS);
+                if cooling {
+                    let (_, _, items) = self.search.local_folder(account, query)?;
+                    return Ok(DrivePage {
+                        items,
+                        next_cursor: None,
+                    });
+                }
                 if has_local_rows {
                     self.search.sleep_ms(1_000).await;
                 }
@@ -247,7 +269,7 @@ impl DriveRemote for ObservedDriveRemote {
                 if detail.entry.kind == mypikpak_domain::drive::EntryKind::Folder {
                     let stats = self
                         .search
-                        .local_folder_stats(account, id)
+                        .cached_folder_stats(account, id)
                         .await
                         .ok()
                         .flatten();

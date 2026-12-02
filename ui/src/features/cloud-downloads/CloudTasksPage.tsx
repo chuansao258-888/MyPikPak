@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
+import { useWindowedList } from "../../components/useWindowedList";
 import {
   Button,
   Dialog,
@@ -97,6 +98,7 @@ export function CloudTasksPage({
     filter === "active" ? isCloudTaskActive(task.state)
       : filter === "completed" ? task.state === "completed"
         : task.state === "failed");
+  const windowed = useWindowedList(visible.length, 80);
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 
   const stopWatching = async () => {
@@ -268,8 +270,8 @@ export function CloudTasksPage({
             ? <Button variant="secondary" onClick={(event) => onNewTask(event.currentTarget)}>{labels.newTask}</Button>
             : undefined} />
       ) : (
-        <div className="mp-cloud-task-list mp-glass-panel" role="list" aria-label={labels.collectionAriaLabel}>
-          {visible.map((task) => (
+        <div ref={windowed.ref} style={windowed.style} className={`mp-cloud-task-list mp-glass-panel${visible.length > 60 ? " mp-cloud-task-list--windowed" : ""}`} role="list" aria-label={labels.collectionAriaLabel}>
+          {visible.slice(windowed.start, windowed.end).map((task) => (
             <div key={task.taskId} role="listitem" className="mp-cloud-task" data-state={task.state}
               data-task-id={task.taskId}>
               <span className="mp-task-tile mp-tile-other" aria-hidden="true">

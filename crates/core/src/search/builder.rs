@@ -163,6 +163,7 @@ impl SearchService {
         let service = Arc::clone(self);
         tokio::spawn(async move {
             let activated = service.run_build(build).await;
+            let _gate = service.mutation_gate.lock().unwrap();
             let mut state = service.state.lock().unwrap();
             let mut invalidated = false;
             if activated {
@@ -170,12 +171,17 @@ impl SearchService {
                 // section so an older logged patch can never overwrite a newer
                 // direct one (M7A-IR-18).
                 let late_patches = std::mem::take(&mut *patch_log.lock().unwrap());
-                if !late_patches.is_empty()
-                    && let Ok(outcome) = store.apply_active_patches(&account, &late_patches, None)
-                    && outcome.applied
-                {
-                    Self::invalidate_cache_bytes_locked(&mut state, &account);
-                    invalidated = true;
+                if !late_patches.is_empty() {
+                    let outcome = store.apply_active_patches(&account, &late_patches, None);
+                    state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                    state.stats_cache.clear();
+                    state
+                        .reconcile_cooldowns
+                        .retain(|(scope, _), _| scope != &account);
+                    if outcome.is_ok_and(|outcome| outcome.applied) {
+                        Self::invalidate_cache_bytes_locked(&mut state, &account);
+                        invalidated = true;
+                    }
                 }
                 state.l2_entries.remove(&account);
             } else {
@@ -267,7 +273,16 @@ impl SearchService {
                 } else {
                     let mut patches = catchup_patches;
                     patches.extend(std::mem::take(&mut *build.patch_log.lock().unwrap()));
-                    if let Err(error) = build.store.activate_generation_with_sync(
+                    {
+                        let mut state = self.state.lock().unwrap();
+                        state.activations_in_flight += 1;
+                        state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                        state.stats_cache.clear();
+                        state
+                            .reconcile_cooldowns
+                            .retain(|(scope, _), _| scope != &build.account);
+                    }
+                    let activation = build.store.activate_generation_with_sync(
                         &build.account,
                         build.generation,
                         coverage,
@@ -277,7 +292,17 @@ impl SearchService {
                         sync_time.as_deref(),
                         now,
                         &patches,
-                    ) {
+                    );
+                    {
+                        let mut state = self.state.lock().unwrap();
+                        state.activations_in_flight -= 1;
+                        state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                        state.stats_cache.clear();
+                        state
+                            .reconcile_cooldowns
+                            .retain(|(scope, _), _| scope != &build.account);
+                    }
+                    if let Err(error) = activation {
                         if build
                             .store
                             .fail_generation(

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
+import { useWindowedList } from "../../components/useWindowedList";
 import { Button, EmptyState, Icon, InlineNotice, PageHeader, SelectionCount, TaskRow } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -81,7 +82,8 @@ export function TransfersPage({
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
 
-  const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visible);
+  const windowed = useWindowedList(visible.length, 56);
+  const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visible, windowed.scrollToIndex);
 
   const handleFilter = (filter: TransferFilter) => updateTransfers((prev) => setTransferFilter(prev, filter));
   const handleRetryLoad = () => {
@@ -244,16 +246,21 @@ export function TransfersPage({
             description={zhCN.transfers.emptyCompletedDesc} />
         )
       ) : (
-        <div className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
+        <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
           aria-label={zhCN.transfers.collectionAriaLabel}
           onKeyDown={(event) => {
             if (event.key === "Home" || event.key === "End") {
               event.preventDefault();
               const target = event.key === "End" ? visible.at(-1) : visible[0];
-              if (target) itemRefs.current.get(target.transferId)?.focus();
+              if (target) {
+                const index = event.key === "End" ? visible.length - 1 : 0;
+                const element = itemRefs.current.get(target.transferId);
+                if (element) element.focus();
+                else { windowed.scrollToIndex(index); requestAnimationFrame(() => itemRefs.current.get(target.transferId)?.focus()); }
+              }
             }
           }}>
-          {visible.map((task) => (
+          {visible.slice(windowed.start, windowed.end).map((task) => (
             <TaskRow
               key={task.transferId}
               taskId={task.transferId}

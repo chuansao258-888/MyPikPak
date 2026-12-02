@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { IconName } from "../components";
 import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
@@ -78,7 +78,7 @@ export interface WorkspacePagesProps {
   onCloseArchive: () => void;
 }
 
-export function WorkspacePages({
+export const WorkspacePages = memo(function WorkspacePages({
   collectionsPort,
   localPins,
   activePage,
@@ -374,4 +374,4 @@ export function WorkspacePages({
       ) : null}
     </>
   );
-}
+});

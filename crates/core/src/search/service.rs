@@ -25,6 +25,11 @@ use super::{
 };
 
 pub(super) struct ServiceState {
+    pub(super) mutation_epoch: u64,
+    pub(super) activations_in_flight: usize,
+    pub(super) stats_cache:
+        HashMap<(AccountScope, i64, String), mypikpak_domain::drive::FolderStats>,
+    pub(super) reconcile_cooldowns: HashMap<(AccountScope, Option<String>), i64>,
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
     pub(super) l3: HashMap<String, L3AccountState>,
@@ -44,6 +49,10 @@ pub(super) struct ServiceState {
 impl Default for ServiceState {
     fn default() -> Self {
         Self {
+            mutation_epoch: 0,
+            activations_in_flight: 0,
+            stats_cache: HashMap::new(),
+            reconcile_cooldowns: HashMap::new(),
             building: None,
             history_epochs: HashMap::new(),
             l3: HashMap::new(),
@@ -73,6 +82,7 @@ pub struct SearchService {
     pub(super) clock: Arc<dyn SearchClock>,
     pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
     pub(super) state: Arc<Mutex<ServiceState>>,
+    pub(super) mutation_gate: Mutex<()>,
     pub(super) cache_bytes_service: Mutex<Weak<SearchService>>,
     pub(super) cache_bytes_debounce_ms: std::sync::atomic::AtomicU64,
 }
@@ -95,6 +105,7 @@ impl SearchService {
             clock,
             display_store: None,
             state: Arc::new(Mutex::new(ServiceState::default())),
+            mutation_gate: Mutex::new(()),
             cache_bytes_service: Mutex::new(Weak::new()),
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
         }
@@ -106,6 +117,15 @@ impl SearchService {
     ) -> Self {
         self.display_store = Some(display_store);
         self
+    }
+
+    pub(super) fn invalidate_mutation(&self, account: &AccountScope) {
+        let mut state = self.state.lock().unwrap();
+        state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+        state.stats_cache.clear();
+        state
+            .reconcile_cooldowns
+            .retain(|(scope, _), _| scope != account);
     }
 
     pub(super) fn now_ms(&self) -> i64 {
@@ -302,7 +322,11 @@ impl SearchService {
                 state.building = None;
             }
         }
-        self.store_ref()?.clear_account(&account)?;
+        let _gate = self.mutation_gate.lock().unwrap();
+        self.invalidate_mutation(&account);
+        let cleared = self.store_ref()?.clear_account(&account);
+        self.invalidate_mutation(&account);
+        cleared?;
         self.invalidate_cache_bytes(&account);
         self.store_ref()?.compact_after_clear()?;
         let bytes = self.store_ref()?.cache_bytes(&account)?;

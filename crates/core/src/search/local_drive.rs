@@ -287,7 +287,15 @@ impl SearchService {
         account: &AccountScope,
         parent_id: Option<&EntryId>,
         entries: &[DriveEntry],
-    ) -> Result<(), DomainError> {
+        epoch_before: u64,
+    ) -> Result<bool, DomainError> {
+        let _gate = self.mutation_gate.lock().unwrap();
+        {
+            let state = self.state.lock().unwrap();
+            if state.mutation_epoch != epoch_before || state.activations_in_flight != 0 {
+                return Ok(false);
+            }
+        }
         let indexed = entries
             .iter()
             .map(|entry| IndexedEntry {
@@ -309,19 +317,33 @@ impl SearchService {
                 uploaded: None,
             })
             .collect();
-        self.apply_changes(
+        self.apply_changes_under_gate(
             account,
             vec![IndexPatch::ReconcileParent {
                 parent_id: parent_id.map(|id| id.0.clone()),
                 entries: indexed,
             }],
-        );
+            None,
+        )?;
         self.store_ref()?.mark_folder_coverage(
             account,
             parent_id.map(|id| id.0.as_str()),
             true,
             Some(self.now_ms()),
-        )
+        )?;
+        let mut state = self.state.lock().unwrap();
+        if state.mutation_epoch != epoch_before.wrapping_add(2) || state.activations_in_flight != 0
+        {
+            return Ok(true);
+        }
+        if state.reconcile_cooldowns.len() >= 256 {
+            state.reconcile_cooldowns.clear();
+        }
+        state.reconcile_cooldowns.insert(
+            (account.clone(), parent_id.map(|id| id.0.clone())),
+            self.monotonic_ms(),
+        );
+        Ok(true)
     }
 
     pub(crate) fn mark_folder_covered(
@@ -399,6 +421,38 @@ impl SearchService {
                 })?;
         self.local_detail(&account, &EntryId(entry_id.to_string()))?
             .ok_or(DomainError::DriveNotFound)
+    }
+
+    pub(crate) async fn cached_folder_stats(
+        &self,
+        account: &AccountScope,
+        folder_id: &EntryId,
+    ) -> Result<Option<FolderStats>, DomainError> {
+        let epoch_before = self.state.lock().unwrap().mutation_epoch;
+        let Some(generation) = self.selected_index_generation(account) else {
+            return self.local_folder_stats(account, folder_id).await;
+        };
+        let key = (account.clone(), generation, folder_id.0.clone());
+        {
+            let state = self.state.lock().unwrap();
+            if state.mutation_epoch == epoch_before
+                && state.activations_in_flight == 0
+                && let Some(stats) = state.stats_cache.get(&key)
+            {
+                return Ok(Some(stats.clone()));
+            }
+        }
+        let result = self.local_folder_stats(account, folder_id).await?;
+        if let Some(stats) = &result {
+            let mut state = self.state.lock().unwrap();
+            if state.mutation_epoch == epoch_before && state.activations_in_flight == 0 {
+                if state.stats_cache.len() >= 256 {
+                    state.stats_cache.clear();
+                }
+                state.stats_cache.insert(key, stats.clone());
+            }
+        }
+        Ok(result)
     }
 
     pub(crate) async fn local_folder_stats(

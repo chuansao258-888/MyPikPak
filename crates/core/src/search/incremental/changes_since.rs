@@ -35,6 +35,19 @@ impl SearchService {
         patches: Vec<IndexPatch>,
         new_sync_time: Option<&str>,
     ) -> Result<PatchOutcome, DomainError> {
+        let _gate = self.mutation_gate.lock().unwrap();
+        self.apply_changes_under_gate(account, patches, new_sync_time)
+    }
+
+    pub(in crate::search) fn apply_changes_under_gate(
+        &self,
+        account: &AccountScope,
+        patches: Vec<IndexPatch>,
+        new_sync_time: Option<&str>,
+    ) -> Result<PatchOutcome, DomainError> {
+        if !patches.is_empty() {
+            self.invalidate_mutation(account);
+        }
         let change = self.drive_change_for_patches(account, &patches);
         let has_active = self
             .store
@@ -59,10 +72,14 @@ impl SearchService {
             }
         }
         let outcome = if let Some(store) = self.store.as_ref() {
-            store.apply_active_patches(account, &patches, new_sync_time)?
+            store.apply_active_patches(account, &patches, new_sync_time)
         } else {
-            PatchOutcome::default()
+            Ok(PatchOutcome::default())
         };
+        if !patches.is_empty() {
+            self.invalidate_mutation(account);
+        }
+        let outcome = outcome?;
         if outcome.applied {
             self.invalidate_cache_bytes(account);
             if let Some(change) = change {
@@ -144,6 +161,10 @@ impl SearchService {
     /// Marks the account pending-dirty after a write operation and triggers L3
     /// incremental sync (subject to the 1 s throttle).
     pub fn mark_dirty_and_trigger_l3(self: &Arc<Self>, account: &AccountScope) {
+        {
+            let _gate = self.mutation_gate.lock().unwrap();
+            self.invalidate_mutation(account);
+        }
         {
             let mut state = self.state.lock().unwrap();
             let entry = state.l3.entry(account.clone()).or_default();

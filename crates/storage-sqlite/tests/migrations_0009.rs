@@ -18,7 +18,7 @@ fn migration_0009_creates_folder_display_modes_idempotently() {
             0
         ))
         .unwrap(),
-        12
+        i64::from(MIGRATIONS.last().unwrap().version)
     );
     assert_eq!(
         db.query_row(

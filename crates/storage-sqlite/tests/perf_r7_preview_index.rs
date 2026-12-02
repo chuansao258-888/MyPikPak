@@ -7,7 +7,7 @@ use rusqlite::Connection;
 fn perf_l01_migration_0012_and_covering_plan() {
     let mut conn = Connection::open_in_memory().unwrap();
     migrations::apply(&mut conn, MIGRATIONS).unwrap();
-    assert_eq!(MIGRATIONS.last().unwrap().version, 12);
+    assert!(MIGRATIONS.iter().any(|m| m.version == 12));
     let details: Vec<String> = conn
         .prepare(
             "EXPLAIN QUERY PLAN SELECT entry_id, category, modified_at FROM search_index_entries

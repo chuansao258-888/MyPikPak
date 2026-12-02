@@ -73,15 +73,16 @@ fn commit_if_current(
     parent_id: Option<&EntryId>,
     epoch: u64,
     items: &[DriveEntry],
+    mutation_epoch: u64,
 ) -> Result<bool, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
     let guard = scope_epochs.lock().unwrap();
     if !guard.is_current(account, parent, epoch) {
         return Ok(false);
     }
-    search.reconcile_folder(account, parent_id, items)?;
+    let committed = search.reconcile_folder(account, parent_id, items, mutation_epoch)?;
     drop(guard);
-    Ok(true)
+    Ok(committed)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -93,6 +94,7 @@ pub(super) async fn crawl_and_reconcile(
     query: &DriveListQuery,
     epoch: u64,
 ) -> Result<DrivePage, DomainError> {
+    let mutation_epoch = search.state.lock().unwrap().mutation_epoch;
     let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
     let mut request = query.clone();
     request.cursor = None;
@@ -128,6 +130,7 @@ pub(super) async fn crawl_and_reconcile(
         query.parent_id.as_ref(),
         epoch,
         &items,
+        mutation_epoch,
     )? {
         return superseded_page(search, account, query);
     }

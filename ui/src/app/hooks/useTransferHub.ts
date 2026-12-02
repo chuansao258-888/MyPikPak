@@ -65,16 +65,26 @@ export function useTransferHub({
     let tasks = new Map<string, TransferTask>();
     const completed = new Set<string>();
     let initialized = false;
-    return queue.subscribe({
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      if (activeSessionIdRef.current === sessionId) setTransferTasks([...tasks.values()]);
+    };
+    const unsubscribe = queue.subscribe({
       expectedSessionId: sessionId,
       onEvent: (event) => {
         if (activeSessionIdRef.current !== event.sessionId) return;
+        let immediate = true;
         if (event.kind === "snapshot") {
           tasks = new Map(event.tasks.map((task) => [task.transferId, task]));
           // §2.8: the hub's revision -1 placeholder is not an authoritative snapshot.
           setTransferSnapshotReady(event.revision >= 0);
         } else if (event.kind === "delta") {
           if (event.update.type === "task") {
+            const previous = tasks.get(event.update.task.transferId);
+            immediate = !previous || previous.state !== event.update.task.state ||
+              !["running", "queued", "pausing"].includes(event.update.task.state);
             tasks.set(event.update.task.transferId, event.update.task);
           } else {
             tasks.delete(event.update.transferId);
@@ -93,9 +103,14 @@ export function useTransferHub({
         }
         if (initialized && changed) setContentRevision((n) => n + 1);
         initialized = true;
-        setTransferTasks([...tasks.values()]);
+        if (immediate) flush();
+        else if (timer === undefined) timer = setTimeout(flush, 200);
       },
     });
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [activeSessionIdRef, queue, sessionId, setContentRevision, onUploadCompleted]);
 
   const queueSummary = useMemo<QueueSummary | null>(() => {

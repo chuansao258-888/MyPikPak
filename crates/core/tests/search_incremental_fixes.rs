@@ -337,8 +337,9 @@ async fn m7a_ir_19_l2_moved_vs_trashed_folder_and_unchanged_rebrowse() {
     assert_eq!(source.changes_calls.load(Relaxed), before_unchanged + 1);
 
     // 2. PERF-F01: unseen folder on reconcile deletes moved-dir and its subtree
-    //    (moved-leaf), and L3 is triggered once.
-    h.clock.advance(2_000);
+    //    (moved-leaf), and L3 is triggered once. Advance past PERF-R8's 30 s
+    //    reconcile cooldown so the second browse reconciles remotely.
+    h.clock.advance(31_000);
     let before_moved = source.changes_calls.load(Relaxed);
     inner_drive
         .list_pages

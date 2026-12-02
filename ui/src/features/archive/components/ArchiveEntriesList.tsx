@@ -1,4 +1,5 @@
 import { Checkbox, Icon } from "../../../components";
+import { useWindowedList } from "../../../components/useWindowedList";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ArchiveEntry } from "../state/types";
@@ -12,9 +13,10 @@ export function ArchiveEntriesList({ entries, selected, navigate, toggleEntry }:
   navigate: (path: string | null) => void;
   toggleEntry: (path: string) => void;
 }) {
+  const windowed = useWindowedList(entries.length, 52);
   return (
-    <div className="mp-archive-entries mp-glass-panel" role="list" aria-label={labels.listAria}>
-      {entries.map((entry) => {
+    <div ref={windowed.ref} style={windowed.style} className="mp-archive-entries mp-glass-panel" role="list" aria-label={labels.listAria}>
+      {entries.slice(windowed.start, windowed.end).map((entry) => {
         const name = archiveEntryName(entry.path);
         const checked = selected.has(entry.path);
         return (
