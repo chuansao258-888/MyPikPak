@@ -21,6 +21,18 @@ pub enum EntryCategory {
     Other,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPin {
+    pub entry_id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub entry_kind: EntryKind,
+    pub category: EntryCategory,
+    #[specta(type = f64)]
+    pub pinned_at: i64,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum FilterCategory {

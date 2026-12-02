@@ -58,6 +58,7 @@ pub struct HostServices {
     pub upload_picker: Option<UploadPicker>,
     pub search_store: Option<Arc<dyn SearchIndexStore>>,
     pub display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
+    pub pin_store: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
     pub settings: SettingsAssembly,
     pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub history_store: Option<Arc<dyn PlayHistoryStore>>,
@@ -73,6 +74,7 @@ pub(super) type PersistedStores = (
     Arc<dyn PreferenceStore>,
     Arc<dyn PlayHistoryStore>,
     Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+    Arc<dyn mypikpak_core::drive::LocalPinStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -130,14 +132,15 @@ pub fn production_host_services<R: Runtime>(
         ));
         let pref_store = stored
             .as_ref()
-            .map(|(_, _, _, prefs, _, _)| prefs.clone())
+            .map(|(_, _, _, prefs, _, _, _)| prefs.clone())
             .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
         let history_store = stored
             .as_ref()
-            .map(|(_, _, _, _, history, _)| history.clone());
+            .map(|(_, _, _, _, history, _, _)| history.clone());
         let display_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, display)| display.clone());
+            .map(|(_, _, _, _, _, display, _)| display.clone());
+        let pin_store = stored.as_ref().map(|(_, _, _, _, _, _, pins)| pins.clone());
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -153,18 +156,21 @@ pub fn production_host_services<R: Runtime>(
         HostServices {
             credentials,
             clock,
-            transfer_store: stored.as_ref().map(|(store, _, _, _, _, _)| store.clone()),
+            transfer_store: stored
+                .as_ref()
+                .map(|(store, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _)| ledger.clone()),
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
             )),
             picker: Arc::new(WindowsDirectoryPicker::new(handle.clone())),
             upload_picker: Some(upload_picker),
-            search_store: stored.map(|(_, _, search, _, _, _)| search),
+            search_store: stored.map(|(_, _, search, _, _, _, _)| search),
             display_store,
+            pin_store,
             settings: SettingsAssembly {
                 store: pref_store,
                 secrets: Some(Arc::new(WindowsSecretStore::new())),
@@ -203,6 +209,7 @@ pub fn production_host_services<R: Runtime>(
             upload_picker: None,
             search_store: None,
             display_store: None,
+            pin_store: None,
             settings: SettingsAssembly {
                 store: Arc::new(UnavailablePreferenceStore),
                 secrets: None,
@@ -274,6 +281,7 @@ pub fn production_state<R: Runtime>(
                     host.viewer_windows,
                 ),
                 display_store: host.display_store,
+                pin_store: host.pin_store,
                 thumbnail_remote: None,
                 thumbnail_data_dir: host.data_dir,
             },
@@ -443,7 +451,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn SearchIndexStore>,
                 store.clone() as Arc<dyn PreferenceStore>,
                 store.clone() as Arc<dyn PlayHistoryStore>,
-                store as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+                store.clone() as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+                store as Arc<dyn mypikpak_core::drive::LocalPinStore>,
             ))
         }
         Err(error) => {

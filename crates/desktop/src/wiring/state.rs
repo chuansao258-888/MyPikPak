@@ -68,6 +68,7 @@ pub struct AppState {
     pub session: Arc<SessionService>,
     pub account: Arc<AccountService>,
     pub drive: Arc<DriveService>,
+    pub pins: Option<Arc<mypikpak_core::drive::LocalPinService>>,
     pub display_store: Arc<dyn FolderDisplayStore>,
     pub trash: TrashService,
     pub share: Arc<ShareService>,

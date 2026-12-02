@@ -17,6 +17,7 @@ use rows::{category_from, category_str};
 
 mod display_modes;
 mod ledger;
+mod local_pins;
 mod play_history;
 mod preferences;
 mod rows;

@@ -18,6 +18,9 @@ export const commands = {
 	driveGet: (input: DriveGetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
+	driveListPins: (input: PinSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LocalPin_Serialize[]>("drive_list_pins", { input }, options),
+	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
+	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
 	driveListFolders: (input: DriveListFoldersInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveFoldersDto_Serialize>("drive_list_folders", { input }, options),
 	driveMove: (input: DriveBatchInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveBatchResultDto_Serialize>("drive_move", { input }, options),
@@ -1257,6 +1260,26 @@ export type LineCheckDto_Serialize = {
 
 export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "empty" | "duplicate" | "invalid_format" | "unsupported";
 
+export type LocalPin = LocalPin_Serialize | LocalPin_Deserialize;
+
+export type LocalPin_Deserialize = {
+	entryId: string,
+	parentId?: string | null,
+	name: string,
+	entryKind: EntryKind,
+	category: EntryCategory,
+	pinnedAt: number | null,
+};
+
+export type LocalPin_Serialize = {
+	entryId: string,
+	parentId: string | null,
+	name: string,
+	entryKind: EntryKind,
+	category: EntryCategory,
+	pinnedAt: number | null,
+};
+
 export type LoginAttemptEvent = LoginAttemptEvent_Serialize | LoginAttemptEvent_Deserialize;
 
 export type LoginAttemptEvent_Deserialize = { kind: "waiting_browser"; attemptId: string; seq: number } | { kind: "code_sent"; attemptId: string; seq: number } | { kind: "qr_ready"; attemptId: string; seq: number; svg: string; expiresInSecs: number } | { kind: "waiting_scan"; attemptId: string; seq: number } | { kind: "qr_scanned"; attemptId: string; seq: number } | { kind: "verifying"; attemptId: string; seq: number } | { kind: "settled"; attemptId: string; seq: number; result: LoginResultDto_Deserialize };
@@ -1415,6 +1438,22 @@ export type PickedSubtitleDto = {
 	grantId: string,
 	fileName: string,
 	format: SubtitleFormat,
+};
+
+export type PinEntryInput = PinEntryInput_Serialize | PinEntryInput_Deserialize;
+
+export type PinEntryInput_Deserialize = {
+	expectedSessionId: string,
+	pin: LocalPin_Deserialize,
+};
+
+export type PinEntryInput_Serialize = {
+	expectedSessionId: string,
+	pin: LocalPin_Serialize,
+};
+
+export type PinSessionInput = {
+	expectedSessionId: string,
 };
 
 export type PlayHistoryClearInputDto = {
@@ -2681,6 +2720,11 @@ export type TrashRestoreResultDto_Serialize = { status: "restored"; results: Bat
 export type TrashTokenInputDto = {
 	confirmationToken: string,
 	expectedSessionId: string,
+};
+
+export type UnpinEntryInput = {
+	expectedSessionId: string,
+	entryId: string,
 };
 
 export type UpdateCheckResult = UpdateCheckResult_Serialize | UpdateCheckResult_Deserialize;

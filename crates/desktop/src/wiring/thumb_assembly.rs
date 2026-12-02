@@ -58,6 +58,7 @@ impl AppState {
                 account_remote: None,
                 playback: PlaybackAssembly::disabled(None, None),
                 display_store: None,
+                pin_store: None,
                 thumbnail_remote,
                 thumbnail_data_dir,
             },

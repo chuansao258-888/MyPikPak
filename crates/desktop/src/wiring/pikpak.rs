@@ -159,6 +159,7 @@ pub fn build_pikpak_state_with_catalog(
             controller_events: None,
         },
         display_store: host.display_store,
+        pin_store: host.pin_store,
         thumbnail_remote: Some(drive.clone()),
         thumbnail_data_dir: host.data_dir,
     };

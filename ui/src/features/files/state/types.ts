@@ -145,7 +145,12 @@ export interface DriveReconcileInput {
   expectedSessionId: string;
 }
 
+export type LocalPin = { entryId: string; parentId: string | null; name: string; entryKind: "folder" | "file"; category: import("../../../domain/drive").DriveCategory; pinnedAt: number | null };
+
 export interface DrivePort {
+  listPins?(input: { expectedSessionId: string }): Promise<LocalPin[]>;
+  pinEntry?(input: { expectedSessionId: string; pin: LocalPin }): Promise<void>;
+  unpinEntry?(input: { expectedSessionId: string; entryId: string }): Promise<void>;
   forceSync?(input: { expectedSessionId: string }): Promise<void>;
   displayList?(input: { expectedSessionId: string }): Promise<{ entries: FolderDisplayMode[] }>;
   displaySet?(input: DriveDisplaySetInput): Promise<FolderDisplayMode>;

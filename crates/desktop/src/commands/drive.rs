@@ -527,6 +527,14 @@ pub async fn drive_rename<R: Runtime>(
             ));
         }
     };
+    if let (Some(pins), mypikpak_domain::drive::RenameOutcome::Renamed(entry)) =
+        (state.pins.clone(), &outcome)
+    {
+        let session = expected.clone();
+        let id = entry.id.0.clone();
+        let name = entry.name.clone();
+        let _ = tokio::task::spawn_blocking(move || pins.rename(&session, &id, &name)).await;
+    }
     outcome.try_into().map_err(IpcError::from)
 }
 
@@ -645,6 +653,21 @@ async fn drive_batch(
         }
         Err(error) => return Err(IpcError::write(error, operation, "drive.mutation_failed")),
     };
+    if is_move && let Some(pins) = state.pins.clone() {
+        let session = expected.clone();
+        let parent = target.as_ref().map(|id| id.0.clone());
+        let succeeded: Vec<_> = results
+            .iter()
+            .filter(|item| item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded)
+            .map(|item| item.entry_id.0.clone())
+            .collect();
+        let _ = tokio::task::spawn_blocking(move || {
+            for id in succeeded {
+                let _ = pins.move_to(&session, &id, parent.as_deref());
+            }
+        })
+        .await;
+    }
     let target_label = target_label(state.drive.as_ref(), &expected, target.as_ref()).await;
     Ok(DriveBatchResultDto {
         results: crate::ipc::dto::batch_results(results),

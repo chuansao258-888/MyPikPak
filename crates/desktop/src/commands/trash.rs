@@ -72,9 +72,27 @@ pub async fn trash_move<R: Runtime>(
         .move_to_trash(&expected, &request_id, ids(input.entry_ids))
         .await
     {
-        Ok(results) => Ok(BatchResultsDto {
-            results: batch_results(results),
-        }),
+        Ok(results) => {
+            if let Some(pins) = state.pins.clone() {
+                let session = expected.clone();
+                let succeeded: Vec<_> = results
+                    .iter()
+                    .filter(|item| {
+                        item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+                    })
+                    .map(|item| item.entry_id.0.clone())
+                    .collect();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for id in succeeded {
+                        let _ = pins.unpin(&session, &id);
+                    }
+                })
+                .await;
+            }
+            Ok(BatchResultsDto {
+                results: batch_results(results),
+            })
+        }
         Err(DomainError::MutationUnknown) => {
             Err(trash_unknown(&state, &expected, &request_id, TRASH_REMOVE_OPERATION).await)
         }

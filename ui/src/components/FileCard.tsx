@@ -21,6 +21,7 @@ export interface CollectionEntry {
   secondaryLabel?: string;
   /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
   starred?: boolean;
+  pinned?: boolean;
   /** M7 search hits only: <mark> segments; text and order are never changed. */
   highlight?: { text: string; matched: boolean }[];
   thumbnailUrl?: string | null;
@@ -154,7 +155,7 @@ export const FileCard = memo(function FileCard({
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
-        {renderEntryName(entry)}
+        {renderEntryName(entry)} {entry.pinned ? <span role="img" aria-label="已固定">📌</span> : null}
       </p>
       <p className="mp-file-card-meta">{metaText}</p>
     </div>

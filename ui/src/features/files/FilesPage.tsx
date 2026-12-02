@@ -38,6 +38,7 @@ export type { TrashUndoResult };
 
 export interface FilesPageProps {
   active?: boolean;
+  localPins?: ReturnType<typeof import("./hooks/useLocalPins").useLocalPins>;
   sessionId: string;
   drivePort: DrivePort;
   canList?: boolean;
@@ -85,7 +86,7 @@ export interface FilesPageProps {
 }
 
 export function FilesPage({
-  active = true, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
+  active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
@@ -193,16 +194,18 @@ export function FilesPage({
       entryCache.current = { epoch: state.collectionEpoch, now, time: now(), entries: new WeakMap() };
     }
     const cache = entryCache.current;
-    return state.items.map((item) => {
+    return [...state.items].sort((a, b) => Number(localPins?.pinnedIds.has(b.id) ?? false) - Number(localPins?.pinnedIds.has(a.id) ?? false)).map((item) => {
       const cached = cache.entries.get(item);
-      if (cached && !folderPreviews.has(item.id)) return cached;
+      if (cached && !folderPreviews.has(item.id)) return { ...cached, pinned: localPins?.pinnedIds.has(item.id) };
       const entry = toCollectionEntry(item, cache.time);
       const previews = folderPreviews.get(item.id);
-      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews };
+      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews, pinned: localPins?.pinnedIds.has(item.id) };
       cache.entries.set(item, entry);
-      return entry;
+      return { ...entry, pinned: localPins?.pinnedIds.has(item.id) };
     });
-  }, [state.items, state.collectionEpoch, now, folderPreviews]);
+  }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds]);
+  const allSelectedPinned = selectedEntries.length > 0 && selectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
+  const togglePin = () => { if (!localPins) return; if (allSelectedPinned) void localPins.unpinEntries(selectedEntries.map((entry) => entry.id)); else void localPins.pinEntries(selectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId); };
   const allSelected = areAllSelected(state.items, state.selectedIds);
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
@@ -223,7 +226,7 @@ export function FilesPage({
   const listLoading = state.loadStatus === "loading";
   const rootSummary = facetList ? undefined
     : isRoot ? (listLoading ? zhCN.files.rootLocation : `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`) : undefined;
-  const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare);
+  const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
   });
@@ -297,7 +300,14 @@ export function FilesPage({
           active={active}
           canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
-          onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={nav.handleSelectEntry}
+          onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={(id, modifiers) => {
+            if (!modifiers.range || !localPins) { nav.handleSelectEntry(id, modifiers); return; }
+            updateFiles((prev) => {
+              const ordered = [...prev.items].sort((a, b) => Number(localPins.pinnedIds.has(b.id)) - Number(localPins.pinnedIds.has(a.id)));
+              const selected = selectFilesEntry({ ...prev, items: ordered }, id, modifiers);
+              return { ...selected, items: prev.items };
+            });
+          }}
           onClearSelection={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
@@ -324,7 +334,7 @@ export function FilesPage({
       </div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar
-        open={selectionBarOpen} drivePort={drivePort} selectedIds={state.selectedIds}
+        open={selectionBarOpen || Boolean(localPins && selectedEntries.length)} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
         selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
         hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={Boolean(createTarPack)}
         onShare={onShare} onRunStar={batchOps.runStar} onRequestDetails={nav.requestDetails}
@@ -368,6 +378,7 @@ export function FilesPage({
               <Icon name="star" size={16} />{allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
             </button>
           ) : null}
+          {localPins ? <button type="button" role="menuitem" onClick={() => { nav.setContext(null); togglePin(); }}><span aria-hidden="true">📌</span>{allSelectedPinned ? "取消固定" : "固定"}</button> : null}
           {(drivePort.renameEntry && state.selectedIds.length === 1) || (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) || onDownload || moveToTrash ? <DriveMenuSeparator /> : null}
           {drivePort.renameEntry && state.selectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {

@@ -4,6 +4,8 @@ import type { DriveEntry, DrivePort } from "../state/types";
 
 interface SelectionBarProps {
   open: boolean;
+  allSelectedPinned?: boolean;
+  onTogglePin?: () => void;
   drivePort: DrivePort;
   selectedIds: string[];
   selectedEntries: DriveEntry[];
@@ -23,6 +25,8 @@ interface SelectionBarProps {
 
 export function SelectionBar({
   open,
+  allSelectedPinned,
+  onTogglePin,
   drivePort,
   selectedIds,
   selectedEntries,
@@ -40,6 +44,7 @@ export function SelectionBar({
   onOpenTrashConfirm,
 }: SelectionBarProps) {
   const group1: SelectionAction[] = [];
+  if (onTogglePin) group1.push({ id: "pin", icon: <span aria-hidden="true">📌</span>, label: allSelectedPinned ? "取消固定" : "固定", onSelect: onTogglePin });
   if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, document.activeElement as HTMLElement) });
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
   if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });

@@ -16,6 +16,7 @@ import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 
 export interface WorkspacePagesProps {
+  localPins?: ReturnType<typeof import("../features/files").useLocalPins>;
   activePage: AppRoute;
   sessionId: string;
   isRestoring?: boolean;
@@ -75,6 +76,7 @@ export interface WorkspacePagesProps {
 }
 
 export function WorkspacePages({
+  localPins,
   activePage,
   sessionId,
   isRestoring = false,
@@ -192,6 +194,7 @@ export function WorkspacePages({
       ) : (
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
+            localPins={localPins}
             active={inFilesGroup}
             key={sessionId}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}

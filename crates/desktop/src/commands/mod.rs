@@ -3,6 +3,7 @@ pub mod archive;
 pub mod capability;
 pub mod cloud;
 pub mod drive;
+pub mod pins;
 pub mod play_history;
 pub mod playback;
 pub mod playback_media;

@@ -68,6 +68,7 @@ pub(super) struct ServiceAssemblies {
     pub(super) account_remote: Option<Arc<dyn AccountRemote>>,
     pub(super) playback: super::playback::PlaybackAssembly,
     pub(super) display_store: Option<Arc<dyn FolderDisplayStore>>,
+    pub(super) pin_store: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
     pub(super) thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>,
     pub(super) thumbnail_data_dir: Option<PathBuf>,
 }
@@ -313,6 +314,7 @@ impl AppState {
                 account_remote: None,
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
                 display_store: None,
+                pin_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },
@@ -365,6 +367,7 @@ impl AppState {
             account_remote,
             mut playback,
             display_store,
+            pin_store,
             thumbnail_remote,
             thumbnail_data_dir,
         } = services;
@@ -580,6 +583,12 @@ impl AppState {
             settings_assembly,
         );
         Ok(Self {
+            pins: pin_store.map(|store| {
+                Arc::new(mypikpak_core::drive::LocalPinService::new(
+                    session.clone(),
+                    store,
+                ))
+            }),
             drive: drive_service,
             display_store,
             search: search_service,

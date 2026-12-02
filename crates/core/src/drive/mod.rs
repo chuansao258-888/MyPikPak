@@ -1,12 +1,14 @@
 mod browse;
 mod display;
 mod ledger;
+mod pins;
 mod ports;
 mod service;
 mod write;
 
 pub use display::InMemoryFolderDisplayStore;
 
+pub use pins::{LocalPinService, LocalPinStore};
 pub use ports::{
     COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveFuture, DriveRemote, FACET_OPERATION,
     FolderDisplayStore, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION,

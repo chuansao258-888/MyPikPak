@@ -8,6 +8,9 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
   const enabled = (id: string) => capabilities.operations.some((operation) =>
     operation.operationId === id && operation.enabled);
   const drivePort: DrivePort = {
+    listPins: (input) => callIpc(() => commands.driveListPins(input)),
+    pinEntry: (input) => callIpc(() => commands.drivePinEntry(input)).then(() => undefined),
+    unpinEntry: (input) => callIpc(() => commands.driveUnpinEntry(input)).then(() => undefined),
     forceSync: (input) => callIpc(() => commands.driveForceSync(input)).then(() => undefined),
     displayList: (input) => callIpc(() => commands.driveDisplayList(input)),
     displaySet: (input) => callIpc(() => commands.driveDisplaySet(input)),

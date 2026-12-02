@@ -1,3 +1,4 @@
+import { canOpenMediaEntry, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
@@ -218,6 +219,7 @@ export function App({
     sessionId, activeSessionIdRef, activePage, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
+  const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort);
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
     onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
@@ -310,6 +312,28 @@ export function App({
         restoringStatus={isRestoring ? restoringHint : undefined}
         onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined}
       /> : undefined}
+      pinnedItems={localPins.pins.map((pin) => ({
+        id: pin.entryId, name: pin.name, onRemove: () => void localPins.unpinEntries([pin.entryId]),
+        onSelect: () => {
+          if (!sessionId || !drivePort.getEntry) return;
+          void drivePort.getEntry({ entryId: pin.entryId, expectedSessionId: sessionId }).then((detail) => {
+            if (activeSessionIdRef.current !== sessionId) return;
+            if (canOpenMediaEntry({ kind: pin.entryKind, category: pin.category, name: detail.name }, workspacePlayback)) {
+              void mediaFeedback.openMediaEntry(pin.entryId, false, pin.category);
+              return;
+            }
+            const path = pin.entryKind === "folder" ? [...detail.locationPath, { id: pin.entryId, name: detail.name }] : detail.locationPath;
+            filesNav.setFilesNavigate({ token: Date.now(), path });
+            setFilesSearchOrigin(null); setActivePage("files");
+          }).catch((error: { code?: string }) => {
+            if (activeSessionIdRef.current !== sessionId) return;
+            if (error.code === "drive_not_found" || error.code === "not_found") {
+              void localPins.unpinEntries([pin.entryId]);
+              feedback.publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
+            } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
+          });
+        },
+      }))}
       navItems={createSidebarNavItems({
         activePage,
         canListFacet: Boolean(drivePort.listFacet),
@@ -425,6 +449,7 @@ export function App({
         ) : null}
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
+          localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
           uploadPort={uploadPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}

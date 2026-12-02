@@ -373,7 +373,17 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   };
 
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
+  const pinsByAccount = new Map<string, import("../../src/features/files/state/types").LocalPin[]>();
   const drivePort: DrivePort = {
+    async listPins(input) { return [...(pinsByAccount.get(accountFor(input.expectedSessionId)) ?? [])]; },
+    async pinEntry(input) {
+      const account = accountFor(input.expectedSessionId);
+      pinsByAccount.set(account, [input.pin, ...(pinsByAccount.get(account) ?? []).filter((pin) => pin.entryId !== input.pin.entryId)]);
+    },
+    async unpinEntry(input) {
+      const account = accountFor(input.expectedSessionId);
+      pinsByAccount.set(account, (pinsByAccount.get(account) ?? []).filter((pin) => pin.entryId !== input.entryId));
+    },
     async listDirectory(input: DriveListInput): Promise<DriveListOutput> {
       activeDriveSession = input.expectedSessionId;
       await options.driveTest?.beforeList(input);
