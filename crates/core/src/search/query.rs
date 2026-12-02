@@ -87,9 +87,12 @@ impl SearchService {
         let cursor_gen = building_gen.or(active_gen).unwrap_or(0);
         let folded = fold_name(keyword.as_str());
         let digest = query_digest(&folded, filter, sort_spec);
-        let after = match cursor {
-            None => None,
-            Some(cursor) => Some(parse_cursor(cursor, cursor_gen, &digest)?),
+        let (after, cursor_sort_applied) = match cursor {
+            None => (None, None),
+            Some(cursor) => {
+                let (key, sort_applied) = parse_cursor(cursor, cursor_gen, &digest)?;
+                (Some(key), Some(sort_applied))
+            }
         };
 
         let mut generations = Vec::with_capacity(2);
@@ -113,6 +116,14 @@ impl SearchService {
                 SEARCH_PAGE_SIZE,
             )?
         };
+
+        // SRC-B07a: the effective sort mode decides both the row order and how
+        // the keyset tail is read, so a page whose mode flipped (an index that
+        // grew past, or dropped under, the bounded candidate limit) restarts at
+        // page 1 exactly like a stale generation or digest.
+        if cursor_sort_applied.is_some_and(|mode| mode != sort_applied) {
+            return Err(DomainError::SearchCursorExpired);
+        }
 
         if !l2_snapshot.is_empty() {
             let mut seen_ids: HashSet<String> =
@@ -198,6 +209,7 @@ impl SearchService {
             (count, Some(row)) if count >= SEARCH_PAGE_SIZE => Some(encode_cursor(
                 cursor_gen,
                 &digest,
+                sort_applied,
                 &SearchSortKey {
                     kind: row.entry_kind,
                     category: row.category,
@@ -453,18 +465,21 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Opaque page cursor: generation + query/sort digest + keyset tail. Clients
-/// may only reload the first page when any of them changes (M7-D01, SRC-B07).
-fn encode_cursor(generation: i64, digest: &str, key: &SearchSortKey) -> String {
-    let encoded = encode_hex(&serde_json::to_vec(key).expect("serialize sort key"));
+/// Opaque page cursor: generation + query/sort digest + effective sort mode +
+/// keyset tail. Clients may only reload the first page when any of them changes
+/// (M7-D01, SRC-B07, SRC-B07a).
+fn encode_cursor(generation: i64, digest: &str, sort_applied: bool, key: &SearchSortKey) -> String {
+    let encoded =
+        encode_hex(&serde_json::to_vec(&(key, sort_applied)).expect("serialize sort key"));
     format!("sc2:{generation}:{digest}:{encoded}")
 }
 
+/// Returns the keyset tail together with the sort mode the page was produced in.
 fn parse_cursor(
     cursor: &str,
     active_generation: i64,
     digest: &str,
-) -> Result<SearchSortKey, DomainError> {
+) -> Result<(SearchSortKey, bool), DomainError> {
     if cursor.starts_with("sc1:") {
         let mut parts = cursor.splitn(5, ':');
         let (Some(tag), Some(generation), Some(query), Some(time), Some(id)) = (
@@ -506,7 +521,7 @@ fn parse_cursor(
     let Some(bytes) = decode_hex(payload) else {
         return Err(DomainError::InvalidInput);
     };
-    let Ok(key) = serde_json::from_slice::<SearchSortKey>(&bytes) else {
+    let Ok((key, sort_applied)) = serde_json::from_slice::<(SearchSortKey, bool)>(&bytes) else {
         return Err(DomainError::InvalidInput);
     };
     if key.entry_id.trim().is_empty() {
@@ -515,5 +530,5 @@ fn parse_cursor(
     if generation != active_generation || query != digest {
         return Err(DomainError::SearchCursorExpired);
     }
-    Ok(key)
+    Ok((key, sort_applied))
 }

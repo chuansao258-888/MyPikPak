@@ -35,6 +35,7 @@ pub(super) struct ServiceState {
     pub(super) l2_entries: HashMap<AccountScope, HashMap<String, IndexedEntry>>,
     pub(super) skipped_entries: HashMap<AccountScope, u64>,
     pub(super) cache_bytes: HashMap<AccountScope, super::cache_bytes::CacheBytesEntry>,
+    pub(super) recent_chains: super::recent_snapshot::RecentSnapshots,
     pub(super) entry_limit: u64,
     pub(super) drive_change_subscribers: Vec<DriveChangeSubscriber>,
 }
@@ -52,6 +53,7 @@ impl Default for ServiceState {
             l2_entries: HashMap::new(),
             skipped_entries: HashMap::new(),
             cache_bytes: HashMap::new(),
+            recent_chains: super::recent_snapshot::RecentSnapshots::default(),
             entry_limit: INDEX_ENTRY_LIMIT,
             drive_change_subscribers: Vec::new(),
         }

@@ -11,6 +11,7 @@ mod fold;
 mod history;
 mod local_drive;
 mod query;
+mod recent_snapshot;
 mod service;
 
 pub use drive_changes::DriveChange;

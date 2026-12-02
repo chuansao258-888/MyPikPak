@@ -171,6 +171,14 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_entry(account, entry_id)
     }
 
+    fn entries_by_ids(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_entries_by_ids(account, entry_ids)
+    }
+
     fn folder_stats(
         &self,
         account: &str,

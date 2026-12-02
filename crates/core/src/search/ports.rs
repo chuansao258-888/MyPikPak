@@ -389,6 +389,20 @@ pub trait SearchIndexStore: Send + Sync {
         Ok(None)
     }
 
+    /// Batched read of the given ids in the selected generation (BRW-B08a). Ids
+    /// absent from the index are not returned; the caller keeps the order it
+    /// asked for. Stores override this with one chunked statement.
+    fn entries_by_ids(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        entry_ids
+            .iter()
+            .filter_map(|entry_id| self.entry(account, entry_id).transpose())
+            .collect()
+    }
+
     /// Computes recursive descendant stats (`folder_count`, `file_count`,
     /// `total_size_bytes`, `partial`) for `folder_id` in the selected
     /// generation using `idx_search_entries_parent`. Returns `Ok(None)` when

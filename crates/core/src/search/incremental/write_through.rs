@@ -6,7 +6,7 @@ use std::{
 use mypikpak_domain::{
     drive::{
         BatchItemResult, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryId, FolderCreateOutcome, MutationOutcome, RenameOutcome,
+        DrivePage, EntryId, FilterCategory, FolderCreateOutcome, MutationOutcome, RenameOutcome,
     },
     error::DomainError,
     session::AccountScope,
@@ -24,7 +24,7 @@ use crate::{
     trash::{TrashFuture, TrashRemote},
 };
 
-use super::{browse_diff::BrowseTracker, reconcile_scope::ScopeEpochs};
+use super::{browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs};
 
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
@@ -88,25 +88,6 @@ impl ObservedDriveRemote {
             running.lock().unwrap().remove(&account);
         });
     }
-
-    fn reconcile_is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool {
-        self.scope_epochs
-            .lock()
-            .unwrap()
-            .is_current(account, parent_id, epoch)
-    }
-
-    /// GAP-BRW-2: a failing local read surfaces as an error (the UI keeps the
-    /// open list and offers retry) instead of an empty page that wipes it.
-    fn local_rows(
-        &self,
-        account: &AccountScope,
-        query: &DriveListQuery,
-    ) -> Result<Vec<DriveEntry>, DomainError> {
-        self.search
-            .local_folder(account, query)
-            .map(|(_, _, items)| items)
-    }
 }
 
 async fn crawl_remote_starred(
@@ -116,6 +97,9 @@ async fn crawl_remote_starred(
     mut request: DriveFacetQuery,
 ) -> Result<(), DomainError> {
     request.cursor = None;
+    // BRW-B09a: `reconcile_starred` clears every local star the crawl did not
+    // see, so the starred crawl always reads the account's full star set.
+    request.filter_category = FilterCategory::All;
     // The page already painted; let it settle before spending the API budget.
     search.sleep_ms(1_000).await;
     let Some((session_id, epoch)) = search.current_session_for(account).await else {
@@ -155,56 +139,18 @@ impl DriveRemote for ObservedDriveRemote {
                 .as_deref()
                 .and_then(decode_local_reconcile_cursor)
             {
-                let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
                 if has_local_rows {
                     self.search.sleep_ms(1_000).await;
                 }
-                let mut request = query.clone();
-                request.cursor = None;
-                let mut items = Vec::new();
-                let mut seen = HashSet::new();
-                let mut superseded = !self.reconcile_is_current(account, parent, epoch);
-                while !superseded {
-                    let page = self
-                        .inner
-                        .list_directory_reconcile(account, &request)
-                        .await?;
-                    items.extend(page.items);
-                    let Some(next) = page.next_cursor else {
-                        break;
-                    };
-                    if !seen.insert(next.clone()) {
-                        return Err(DomainError::DriveInvalidResponse);
-                    }
-                    request.cursor = Some(next);
-                    if !self.reconcile_is_current(account, parent, epoch) {
-                        superseded = true;
-                    }
-                }
-                // A partial crawl must never reconcile: `reconcile_folder` marks
-                // the parent covered and deletes the children it did not see.
-                // The UI replaces the list with an `lr1:` answer, so a
-                // superseded crawl re-serves the folder's current local rows —
-                // reconciling to the same data is a no-op; an empty page here
-                // would visibly wipe an open folder.
-                if superseded {
-                    return Ok(DrivePage {
-                        items: self.local_rows(account, query)?,
-                        next_cursor: None,
-                    });
-                }
-                mypikpak_domain::drive_sort::sort_entries(
-                    &mut items,
-                    query.sort_field,
-                    query.sort_direction,
-                    query.folders_first,
-                );
-                self.search
-                    .reconcile_folder(account, query.parent_id.as_ref(), &items)?;
-                return Ok(DrivePage {
-                    items,
-                    next_cursor: None,
-                });
+                return folder_reconcile::crawl_and_reconcile(
+                    &self.inner,
+                    &self.search,
+                    &self.scope_epochs,
+                    account,
+                    query,
+                    epoch,
+                )
+                .await;
             }
 
             if query.cursor.is_none() {

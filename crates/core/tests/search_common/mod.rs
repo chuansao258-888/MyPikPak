@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod audit_a_remote;
 mod fixture;
 pub mod incremental;
 pub mod session;

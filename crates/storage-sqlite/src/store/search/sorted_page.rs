@@ -95,36 +95,107 @@ fn load_bounded_candidates(
         .map_err(|_| storage_error())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn search_query_page_sorted(
+/// SRC-B07a: the single order one query pages every generation in. Two orders
+/// may never be mixed inside one query: the merge of a user-sorted prefix and a
+/// newest-first prefix is not a prefix of any order, so hits go missing on one
+/// page and repeat on the next.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PageOrder {
+    /// Complete bounded candidate set, ordered by the caller's sort.
+    UserSort,
+    /// SQLite keyset order: `COALESCE(modified_at, -1) DESC, entry_id ASC`.
+    NewestFirst,
+}
+
+/// One generation's candidate facts, read before any generation is paged.
+struct GenerationPlan {
+    live: bool,
+    candidate_rowids: Option<Vec<i64>>,
+}
+
+impl GenerationPlan {
+    fn read(
+        conn: &rusqlite::Connection,
+        account: &str,
+        generation: i64,
+        folded_keyword: &str,
+        escaped_pattern: &str,
+    ) -> Result<Self, DomainError> {
+        if !generation_is_live(conn, account, generation)? {
+            return Ok(Self {
+                live: false,
+                candidate_rowids: None,
+            });
+        }
+        Ok(Self {
+            live: true,
+            candidate_rowids: collect_candidate_rowids(
+                conn,
+                account,
+                generation,
+                folded_keyword,
+                escaped_pattern,
+            )?,
+        })
+    }
+
+    /// A generation that returns no rows cannot influence the query's order.
+    fn contributes(&self) -> bool {
+        self.live && !self.candidate_rowids.as_ref().is_some_and(Vec::is_empty)
+    }
+
+    /// True when this generation cannot be paged completely in the user's sort:
+    /// no candidate set, or a candidate set over the bounded limit.
+    fn degrades(&self, sort: SearchSortSpec) -> bool {
+        self.contributes() && (self.candidate_rowids.is_none() || sort.is_sql_default())
+    }
+
+    fn sort_applied(&self, order: PageOrder) -> bool {
+        match order {
+            PageOrder::UserSort => true,
+            PageOrder::NewestFirst => !self.live || self.candidate_rowids.is_some(),
+        }
+    }
+}
+
+fn hydrate_rows(
     conn: &rusqlite::Connection,
     account: &str,
     generation: i64,
+    raw_rows: Vec<RawEntryRow>,
+) -> Result<Vec<IndexedRow>, DomainError> {
+    let parent_ids: Vec<Option<String>> =
+        raw_rows.iter().map(|row| row.parent_id.clone()).collect();
+    let labels = resolve_location_labels(conn, account, generation, &parent_ids)?;
+    raw_rows
+        .into_iter()
+        .zip(labels)
+        .map(|(raw, location_label)| raw_to_indexed(raw, location_label))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn page_in_order(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    plan: &GenerationPlan,
     exclude_generations: &[i64],
-    folded_keyword: &str,
+    escaped_pattern: &str,
     filter: Option<SearchFilter>,
     sort: SearchSortSpec,
     after: Option<&SearchSortKey>,
     limit: u64,
-) -> Result<(Vec<IndexedRow>, bool), DomainError> {
-    let limit_i64 = i64::try_from(limit).map_err(|_| storage_error())?;
-    if !generation_is_live(conn, account, generation)? {
-        return Ok((Vec::new(), true));
+    order: PageOrder,
+) -> Result<Vec<IndexedRow>, DomainError> {
+    if !plan.contributes() {
+        return Ok(Vec::new());
     }
-    let escaped_pattern = escape_like_pattern(folded_keyword);
-    let candidate_rowids =
-        collect_candidate_rowids(conn, account, generation, folded_keyword, &escaped_pattern)?;
-    if let Some(rowids) = candidate_rowids.as_ref()
-        && rowids.is_empty()
-    {
-        return Ok((Vec::new(), true));
-    }
-
-    if candidate_rowids.is_none() || sort.is_sql_default() {
-        let sort_applied = candidate_rowids.is_some();
+    if order == PageOrder::NewestFirst {
+        let limit_i64 = i64::try_from(limit).map_err(|_| storage_error())?;
         let sql_after = after.map(|key| (key.modified_at_ms.unwrap_or(-1), key.entry_id.as_str()));
         let sql = build_query_sql(
-            candidate_rowids.as_deref(),
+            plan.candidate_rowids.as_deref(),
             exclude_generations,
             filter,
             sql_after.is_some(),
@@ -134,31 +205,26 @@ fn search_query_page_sorted(
             &sql,
             account,
             generation,
-            &escaped_pattern,
+            escaped_pattern,
             sql_after,
             limit_i64,
         )?;
-        let parent_ids: Vec<Option<String>> =
-            raw_rows.iter().map(|row| row.parent_id.clone()).collect();
-        let labels = resolve_location_labels(conn, account, generation, &parent_ids)?;
-        let mut out = Vec::with_capacity(raw_rows.len());
-        for (raw, location_label) in raw_rows.into_iter().zip(labels) {
-            out.push(raw_to_indexed(raw, location_label)?);
-        }
-        return Ok((out, sort_applied));
+        return hydrate_rows(conn, account, generation, raw_rows);
     }
 
-    let rowids = candidate_rowids.expect("checked is_some above");
+    let rowids = plan
+        .candidate_rowids
+        .as_deref()
+        .expect("bounded candidates");
     let raw_rows = load_bounded_candidates(
         conn,
         account,
         generation,
-        &rowids,
+        rowids,
         exclude_generations,
-        &escaped_pattern,
+        escaped_pattern,
         filter,
     )?;
-
     let mut pairs: Vec<(RawEntryRow, DriveEntry)> = Vec::with_capacity(raw_rows.len());
     for raw in raw_rows {
         let entry = raw_to_drive_entry(&raw)?;
@@ -192,15 +258,62 @@ fn search_query_page_sorted(
         .take(limit as usize)
         .map(|(raw, _)| raw)
         .collect();
+    hydrate_rows(conn, account, generation, page_raw)
+}
 
-    let parent_ids: Vec<Option<String>> =
-        page_raw.iter().map(|row| row.parent_id.clone()).collect();
-    let labels = resolve_location_labels(conn, account, generation, &parent_ids)?;
-    let mut out = Vec::with_capacity(page_raw.len());
-    for (raw, location_label) in page_raw.into_iter().zip(labels) {
-        out.push(raw_to_indexed(raw, location_label)?);
+fn merge_in_order(rows: &mut [IndexedRow], sort: SearchSortSpec, order: PageOrder) {
+    match order {
+        PageOrder::UserSort => rows.sort_by(|a, b| {
+            compare_entries(
+                &indexed_to_drive_entry(a),
+                &indexed_to_drive_entry(b),
+                sort.field,
+                sort.direction,
+                sort.folders_first,
+            )
+        }),
+        PageOrder::NewestFirst => rows.sort_by(|a, b| {
+            b.modified_at_ms
+                .unwrap_or(-1)
+                .cmp(&a.modified_at_ms.unwrap_or(-1))
+                .then_with(|| a.entry_id.cmp(&b.entry_id))
+        }),
     }
-    Ok((out, true))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_query_page_sorted(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    exclude_generations: &[i64],
+    folded_keyword: &str,
+    filter: Option<SearchFilter>,
+    sort: SearchSortSpec,
+    after: Option<&SearchSortKey>,
+    limit: u64,
+) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+    let escaped_pattern = escape_like_pattern(folded_keyword);
+    let plan = GenerationPlan::read(conn, account, generation, folded_keyword, &escaped_pattern)?;
+    let order = if plan.degrades(sort) {
+        PageOrder::NewestFirst
+    } else {
+        PageOrder::UserSort
+    };
+    let rows = page_in_order(
+        conn,
+        account,
+        generation,
+        &plan,
+        exclude_generations,
+        &escaped_pattern,
+        filter,
+        sort,
+        after,
+        limit,
+        order,
+    )?;
+    Ok((rows, plan.sort_applied(order)))
 }
 
 impl SqliteTransferStore {
@@ -236,43 +349,45 @@ impl SqliteTransferStore {
                     limit,
                 );
             }
-            let mut merged = Vec::new();
-            let mut all_sorted = true;
-            for (idx, &generation) in generations.iter().enumerate() {
-                let (rows, sort_applied) = search_query_page_sorted(
+            let escaped_pattern = escape_like_pattern(&folded);
+            let mut plans = Vec::with_capacity(generations.len());
+            for &generation in &generations {
+                plans.push(GenerationPlan::read(
                     conn,
                     &account,
                     generation,
-                    &generations[..idx],
                     &folded,
+                    &escaped_pattern,
+                )?);
+            }
+            // SRC-B07a: the effective order is decided for the whole query
+            // before any generation is paged, then every generation uses that
+            // order, the same `after` interpretation and the same limit.
+            let order = if plans.iter().any(|plan| plan.degrades(sort)) {
+                PageOrder::NewestFirst
+            } else {
+                PageOrder::UserSort
+            };
+            let sort_applied = plans.iter().all(|plan| plan.sort_applied(order));
+            let mut merged = Vec::new();
+            for (idx, (&generation, plan)) in generations.iter().zip(&plans).enumerate() {
+                merged.extend(page_in_order(
+                    conn,
+                    &account,
+                    generation,
+                    plan,
+                    &generations[..idx],
+                    &escaped_pattern,
                     filter,
                     sort,
                     after.as_ref(),
                     limit,
-                )?;
-                all_sorted &= sort_applied;
-                merged.extend(rows);
+                    order,
+                )?);
             }
-            if all_sorted {
-                merged.sort_by(|a, b| {
-                    compare_entries(
-                        &indexed_to_drive_entry(a),
-                        &indexed_to_drive_entry(b),
-                        sort.field,
-                        sort.direction,
-                        sort.folders_first,
-                    )
-                });
-            } else {
-                merged.sort_by(|a, b| {
-                    b.modified_at_ms
-                        .unwrap_or(-1)
-                        .cmp(&a.modified_at_ms.unwrap_or(-1))
-                        .then_with(|| a.entry_id.cmp(&b.entry_id))
-                });
-            }
+            merge_in_order(&mut merged, sort, order);
             merged.truncate(limit as usize);
-            Ok((merged, all_sorted))
+            Ok((merged, sort_applied))
         })
     }
 }

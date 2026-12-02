@@ -60,35 +60,44 @@ impl SearchService {
             return Err(DomainError::UnsupportedCapability);
         }
         const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
-        let (cutoff, offset) = if query.facet == DriveFacet::Recent {
+        let is_recent = query.facet == DriveFacet::Recent;
+        let (cutoff, offset, chain_id) = if is_recent {
             match query.cursor.as_deref() {
-                None => (self.now_ms().saturating_sub(RECENT_WINDOW_MS), 0usize),
+                None => (self.now_ms().saturating_sub(RECENT_WINDOW_MS), 0usize, None),
                 Some(cursor) => decode_local_recent_cursor(cursor)?,
             }
         } else {
-            (0, 0)
+            (0, 0, None)
         };
+        let limit = if offset == 0 { 100 } else { 500 };
+        if let Some(chain_id) = chain_id
+            && let Some(page) = self.recent_chain_page(account, chain_id, cutoff, offset, limit)?
+        {
+            // BRW-B08a: page 1 already filtered and sorted the whole window, so
+            // this page loads only its own slice of entry ids.
+            return Ok(page);
+        }
         let mut items: Vec<DriveEntry> = self
             .store_ref()?
-            .facet_entries(
-                account,
-                query.facet,
-                (query.facet == DriveFacet::Recent).then_some(cutoff),
-            )?
+            .facet_entries(account, query.facet, is_recent.then_some(cutoff))?
             .into_iter()
             .map(row_to_entry)
             .collect();
         filter_entries(&mut items, query.filter_category);
         sort_entries(&mut items, query.sort_field, query.sort_direction, true);
-        if query.facet == DriveFacet::Starred {
+        if !is_recent {
             return Ok(DrivePage {
                 items,
                 next_cursor: None,
             });
         }
-        let limit = if offset == 0 { 100 } else { 500 };
-        let end = offset.saturating_add(limit).min(items.len());
-        let next_cursor = (end < items.len()).then(|| encode_local_recent_cursor(cutoff, end));
+        let total = items.len();
+        let chain = self.remember_recent_chain(
+            account,
+            items.iter().map(|entry| entry.id.0.clone()).collect(),
+        );
+        let end = offset.saturating_add(limit).min(total);
+        let next_cursor = (end < total).then(|| encode_local_recent_cursor(cutoff, end, chain));
         Ok(DrivePage {
             items: items.into_iter().skip(offset).take(limit).collect(),
             next_cursor,
@@ -348,11 +357,18 @@ impl SearchService {
     }
 }
 
-fn encode_local_recent_cursor(cutoff_ms: i64, offset: usize) -> String {
-    format!("r1:{cutoff_ms}:local:{offset}")
+/// Opaque Local Recent cursor: window cutoff, next offset and the BRW-B08a
+/// chain id of the snapshot that ordered this list (`0` = no snapshot).
+pub(crate) fn encode_local_recent_cursor(
+    cutoff_ms: i64,
+    offset: usize,
+    chain_id: Option<u64>,
+) -> String {
+    let chain_id = chain_id.unwrap_or(0);
+    format!("r1:{cutoff_ms}:local:{offset}:{chain_id}")
 }
 
-fn decode_local_recent_cursor(cursor: &str) -> Result<(i64, usize), DomainError> {
+fn decode_local_recent_cursor(cursor: &str) -> Result<(i64, usize, Option<u64>), DomainError> {
     let mut fields = cursor.split(':');
     match (
         fields.next(),
@@ -360,16 +376,20 @@ fn decode_local_recent_cursor(cursor: &str) -> Result<(i64, usize), DomainError>
         fields.next(),
         fields.next(),
         fields.next(),
+        fields.next(),
     ) {
-        (Some("r1"), Some(cutoff), Some("local"), Some(offset), None) => Ok((
+        (Some("r1"), Some(cutoff), Some("local"), Some(offset), chain, None) => Ok((
             cutoff.parse().map_err(|_| DomainError::InvalidInput)?,
             offset.parse().map_err(|_| DomainError::InvalidInput)?,
+            chain
+                .and_then(|chain| chain.parse::<u64>().ok())
+                .filter(|&chain| chain != 0),
         )),
         _ => Err(DomainError::InvalidInput),
     }
 }
 
-fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
+pub(crate) fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
     DriveEntry {
         id: EntryId(row.entry_id),
         name: row.display_name,
@@ -382,7 +402,7 @@ fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
     }
 }
 
-fn filter_entries(items: &mut Vec<DriveEntry>, filter: FilterCategory) {
+pub(crate) fn filter_entries(items: &mut Vec<DriveEntry>, filter: FilterCategory) {
     items.retain(|entry| match filter {
         FilterCategory::All => true,
         FilterCategory::Folder => entry.kind == mypikpak_domain::drive::EntryKind::Folder,

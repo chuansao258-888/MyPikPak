@@ -10,6 +10,9 @@ use super::{
     rows::{ROW_COLUMNS, storage_error},
 };
 
+/// Host parameters per batched id read; well under SQLite's smallest limit.
+const ENTRIES_BY_IDS_CHUNK: usize = 400;
+
 impl SqliteTransferStore {
     pub(super) fn store_recent_created_at_complete(
         &self,
@@ -126,6 +129,49 @@ impl SqliteTransferStore {
                 .map_err(|_| storage_error())?;
             raw.map(|row| raw_to_indexed(row, String::new()))
                 .transpose()
+        })
+    }
+
+    /// BRW-B08a: one batched read of a Recent page's entry ids in the selected
+    /// generation. Chunked to stay under SQLite's host-parameter limit.
+    pub(super) fn store_entries_by_ids(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        if entry_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let account = account.to_owned();
+        let entry_ids = entry_ids.to_vec();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(Vec::new());
+            };
+            let mut out = Vec::with_capacity(entry_ids.len());
+            for chunk in entry_ids.chunks(ENTRIES_BY_IDS_CHUNK) {
+                let placeholders = (0..chunk.len())
+                    .map(|index| format!("?{}", index + 3))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sql = format!(
+                    "SELECT {ROW_COLUMNS} FROM search_index_entries
+                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id IN ({placeholders})"
+                );
+                let mut values = Vec::with_capacity(chunk.len() + 2);
+                values.push(Value::Text(account.clone()));
+                values.push(Value::Integer(generation));
+                values.extend(chunk.iter().cloned().map(Value::Text));
+                let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+                let rows = statement
+                    .query_map(params_from_iter(values), RawEntryRow::from_row)
+                    .map_err(|_| storage_error())?;
+                for raw in rows {
+                    let raw = raw.map_err(|_| storage_error())?;
+                    out.push(raw_to_indexed(raw, String::new())?);
+                }
+            }
+            Ok(out)
         })
     }
 
