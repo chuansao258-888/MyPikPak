@@ -22,6 +22,8 @@ interface UseTransferHubOptions {
   setContentRevision: Dispatch<SetStateAction<number>>;
   /** ACC-Q01: called once per upload task that turns completed. */
   onUploadCompleted?: () => void;
+  /** UX-1: show in-place feedback toast instead of jumping to transfers page. */
+  onEnqueuedNotice?: (message: string, icon?: "check" | "alert") => void;
 }
 
 export function useTransferHub({
@@ -37,6 +39,7 @@ export function useTransferHub({
   setActivePage,
   setContentRevision,
   onUploadCompleted,
+  onEnqueuedNotice,
 }: UseTransferHubOptions) {
   const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
@@ -126,7 +129,13 @@ export function useTransferHub({
         completedCount: scoped.filter((task) => task.state === "completed").length,
         failedCount: scoped.filter((task) => task.state === "failed").length,
         recent: active.map((task) => ({
-          taskId: task.transferId, name: task.name, state: task.state, source: kind,
+          taskId: task.transferId,
+          name: task.name,
+          state: task.state,
+          source: kind,
+          progressPercent: task.totalBytes && task.totalBytes > 0
+            ? Math.min(100, Math.round((task.transferredBytes / task.totalBytes) * 100))
+            : undefined,
         })),
       };
     };
@@ -139,7 +148,13 @@ export function useTransferHub({
       totalBytes: cloudSnapshot.totalBytes,
       recent: [...cloudSnapshot.active, ...cloudSnapshot.unresolved]
         .map((task) => ({
-          taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const,
+          taskId: task.taskId,
+          name: task.fileName,
+          state: task.state,
+          source: "cloud" as const,
+          progressPercent: task.progressPermille > 0
+            ? Math.min(100, Math.round(task.progressPermille / 10))
+            : undefined,
         })),
     } : undefined;
     const upload = canUpload ? sectionFor("upload") : undefined;
@@ -166,14 +181,19 @@ export function useTransferHub({
 
   const handleEnqueued = useCallback((result: EnqueueResult) => {
     setDownloadRequest(null);
-    setTransferNotice(result.partialFailures.length > 0
+    const partialMsg = result.partialFailures.length > 0
       ? zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"))
-      : null);
-    setActivePage("transfers");
+      : null;
+    setTransferNotice(partialMsg);
     setQueueKind("download");
     setTransferFilter(undefined);
     setTransferEpoch((n) => n + 1);
-  }, [setActivePage]);
+    if (partialMsg) {
+      onEnqueuedNotice?.(partialMsg, "alert");
+    } else if (result.acceptedTransferIds.length > 0) {
+      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check");
+    }
+  }, [onEnqueuedNotice]);
 
   const handleDownload = useCallback((entries: DriveEntry[]) => {
     if (!transferPort || !canDownload || entries.length === 0) return;
@@ -206,10 +226,11 @@ export function useTransferHub({
                 if (activeSessionIdRef.current !== expected) return;
                 const parsed = parseTransferPortError(err);
                 if (parsed.retry === "reconcile" || parsed.code === "outcome_unknown") {
-                  setTransferNotice(resolveMessage(parsed.messageKey));
-                  setActivePage("transfers");
+                  const notice = resolveMessage(parsed.messageKey);
+                  setTransferNotice(notice);
                   setQueueKind("download");
                   setTransferEpoch((n) => n + 1);
+                  onEnqueuedNotice?.(notice, "alert");
                   return;
                 }
                 setDownloadRequest({ entries });
@@ -225,7 +246,7 @@ export function useTransferHub({
       return;
     }
     setDownloadRequest({ entries });
-  }, [transferPort, canDownload, askBeforeDownload, sessionId, activeSessionIdRef, handleEnqueued, setActivePage]);
+  }, [transferPort, canDownload, askBeforeDownload, sessionId, activeSessionIdRef, handleEnqueued, onEnqueuedNotice]);
 
   const handleTransfersNav = useCallback(() => {
     setQueueKind("download");

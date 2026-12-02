@@ -37,6 +37,7 @@ export interface UseWorkspaceFeedbackOptions {
   onDownload: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   publishFeedback: (message: string, icon?: IconName) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  onContentChanged?: () => void;
 }
 
 function mapDetailToDriveEntry(detail: {
@@ -69,6 +70,7 @@ export function useWorkspaceFeedback({
   onDownload,
   publishFeedback,
   onSessionChanged,
+  onContentChanged,
 }: UseWorkspaceFeedbackOptions) {
   const [hostActionRequest, setHostActionRequest] = useState<HostActionRequest | null>(null);
   const [historyReloadToken, setHistoryReloadToken] = useState(0);
@@ -197,6 +199,33 @@ export function useWorkspaceFeedback({
                 }
                 if (action === "download") {
                   onDownloadRef.current([entry], null);
+                  return;
+                }
+                if (action === "star" && drivePortRef.current.setStarred) {
+                  const nextStarred = !entry.starred;
+                  void drivePortRef.current
+                    .setStarred({
+                      entryIds: [entry.id],
+                      starred: nextStarred,
+                      expectedSessionId: reqSessionId,
+                      requestId: crypto.randomUUID(),
+                    })
+                    .then(
+                      () => {
+                        if (activeSessionIdRef.current !== reqSessionId) return;
+                        publishRef.current(zhCN.viewer.starredUpdated(nextStarred), "check");
+                        onContentChanged?.();
+                      },
+                      (err: unknown) => {
+                        if (activeSessionIdRef.current !== reqSessionId) return;
+                        const code = (err as { code?: string })?.code;
+                        if (code === "session_changed") {
+                          onSessionChangedRef.current(err as DrivePortError, reqSessionId);
+                          return;
+                        }
+                        publishRef.current(zhCN.viewer.hostActionResultFailed, "alert");
+                      },
+                    );
                   return;
                 }
                 if (action === "keepLongEdge") return;

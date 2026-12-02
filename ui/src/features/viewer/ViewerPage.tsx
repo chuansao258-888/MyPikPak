@@ -58,6 +58,7 @@ export function ViewerPage({
   const [menuOpen, setMenuOpen] = useState(false);
   const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -155,14 +156,22 @@ export function ViewerPage({
 
   const handleMoreSelect = useCallback(
     async (action: ViewerHostAction) => {
-      const res = await triggerHostAction(action);
-      if (res.accepted && res.route === "workspace") {
-        setActionNotice(zhCN.viewer.hostActionAccepted);
-      } else if (!res.accepted) {
-        setActionNotice(zhCN.viewer.hostActionFailed);
+      if (action === "download") {
+        if (downloading) return;
+        setDownloading(true);
+      }
+      try {
+        const res = await triggerHostAction(action);
+        if (res.accepted && res.route === "workspace") {
+          setActionNotice(action === "download" ? zhCN.viewer.downloadQueued : zhCN.viewer.hostActionAccepted);
+        } else if (!res.accepted) {
+          setActionNotice(zhCN.viewer.hostActionFailed);
+        }
+      } finally {
+        if (action === "download") setDownloading(false);
       }
     },
-    [triggerHostAction, setActionNotice],
+    [downloading, triggerHostAction, setActionNotice],
   );
 
   useEffect(() => {
@@ -452,6 +461,7 @@ export function ViewerPage({
               <Icon name="rotate-cw" size={18} />
             </button>
             <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.menuDownload}
+              disabled={mergedCapabilities?.download === false || downloading}
               onClick={() => void handleMoreSelect("download")}>
               <Icon name="download" size={18} />
             </button>

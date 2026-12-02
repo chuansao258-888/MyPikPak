@@ -88,7 +88,11 @@ export function BubblePanel({
                   {labels.source[item.source]}
                 </span>
               ) : null}
-              <small>{(labels.state as Record<string, string>)[item.state] ?? item.state}</small>
+              <small>
+                {tab !== "completed" && item.progressPercent !== undefined
+                  ? `${item.progressPercent}%`
+                  : (labels.state as Record<string, string>)[item.state] ?? item.state}
+              </small>
             </li>
           );
         })}
@@ -160,6 +164,8 @@ export function BubblePanel({
             </div>
             {cloud && (cloud.totalBytes ?? 0) > 0 ? (
               <ProgressBar value={(cloud.transferredBytes ?? 0) / (cloud.totalBytes ?? 1)} label={labels.tabs.cloud} />
+            ) : cloud && cloud.activeCount > 0 ? (
+              <ProgressBar value={null} label={labels.tabs.cloud} />
             ) : null}
             {(cloud?.unresolvedCount ?? 0) > 0 ? (
               <p className="mp-bubble-unresolved">{labels.unresolvedCount(cloud?.unresolvedCount ?? 0)}</p>

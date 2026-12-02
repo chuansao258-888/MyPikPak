@@ -52,6 +52,8 @@ export const viewer = {
   menuTrash: "移到回收站",
   menuKeepLongEdge: "窗口尺寸 · 保持较长边",
   hostActionAccepted: "已转交工作区处理",
+  downloadQueued: "已加入下载队列",
+  starredUpdated: (starred: boolean) => (starred ? "已加星标" : "已取消星标"),
   hostActionUnsupported: "当前能力未开启，无法执行该操作",
   hostActionFailed: "操作请求未能完成",
   stepFailed: "切换失败，已保留当前图片",

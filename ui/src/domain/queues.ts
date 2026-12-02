@@ -6,6 +6,8 @@ export interface QueueSummaryItem {
   state: string;
   /** BUB-2a: the queue a row came from; the 已完成 tab merges all three. */
   source: QueueKind;
+  /** Optional 0..100 progress percentage for active tasks. */
+  progressPercent?: number;
 }
 
 export interface QueueSectionSummary {

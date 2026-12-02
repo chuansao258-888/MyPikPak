@@ -44,7 +44,7 @@ test("R58-D unsupported format shows the stage card with name, size, download an
   expect(contrastRatio(overlayTitleFg, overlayBg)).toBeGreaterThanOrEqual(4.5);
 
   await card.getByRole("button", { name: "下载", exact: true }).click();
-  await expect(page.getByText("已转交工作区处理")).toBeVisible();
+  await expect(page.getByText("已加入下载队列")).toBeVisible();
   await card.getByRole("button", { name: "用默认应用打开" }).click();
   await expect(page.getByText("已转交工作区处理")).toBeVisible();
 

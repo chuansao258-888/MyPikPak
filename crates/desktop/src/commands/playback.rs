@@ -289,6 +289,26 @@ pub async fn playback_request_host_action<R: Runtime>(
         return res;
     }
     let is_viewer_route = matches!(input.action, ViewerHostAction::KeepLongEdge(_));
+    let should_focus_workspace = match &input.action {
+        ViewerHostAction::KeepLongEdge(_) | ViewerHostAction::Star => false,
+        ViewerHostAction::DownloadToDevice => state
+            .settings
+            .get(&input.expected_session_id)
+            .await
+            .ok()
+            .and_then(|snapshot| {
+                snapshot.entries.into_iter().find_map(|entry| {
+                    (entry.key
+                        == mypikpak_domain::settings::PreferenceKey::TransferAskBeforeDownload)
+                        .then_some(matches!(
+                            entry.value,
+                            mypikpak_domain::settings::PreferenceValue::Bool(true)
+                        ))
+                })
+            })
+            .unwrap_or(true),
+        _ => true,
+    };
     let key = SessionKey {
         playback_id: PlaybackId(input.playback_id),
         window_label: WindowLabel(input.window_id),
@@ -299,7 +319,7 @@ pub async fn playback_request_host_action<R: Runtime>(
         .request_host_action(&key, &input.expected_session_id, input.action)
         .await
         .map(|accepted| {
-            if accepted && !is_viewer_route {
+            if accepted && should_focus_workspace {
                 state.viewer_windows.focus_workspace();
             }
             PlaybackHostActionResultDto {

@@ -335,7 +335,7 @@ it("T0 re-announces an identical create message through a new keyed node", async
   host.remove();
 });
 
-it("§9 announces an accepted upload politely and shows no success capsule", async () => {
+it("UX-1 announces an accepted upload politely, shows an in-place toast, and stays on the current page", async () => {
   const candidate: UploadCandidate = {
     sourceGrantId: "g1", kind: "file", displayName: "报告.pdf", relativeDir: "",
     fileCount: 1, totalBytes: 10, emptyDirectoryCount: 0,
@@ -353,10 +353,10 @@ it("§9 announces an accepted upload politely and shows no success capsule", asy
   await user.click(screen.getByRole("menuitem", { name: /^上传文件$/ }));
   const confirm = await screen.findByRole("dialog", { name: "确认上传" });
   await user.click(within(confirm).getByRole("button", { name: /^开始上传 1 个文件$/ }));
-  expect(await screen.findByRole("heading", { name: "传输" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "确认上传" })).not.toBeInTheDocument());
+  expect(screen.queryByRole("heading", { name: "传输" })).not.toBeInTheDocument();
   expect(announcementSpan("已加入上传队列 1 项")).toBeInTheDocument();
-  expect(document.querySelector(".mp-toast")).toBeNull();
+  expect(document.querySelector(".mp-toast")).not.toBeNull();
   expect(document.querySelector(".mp-batch-result")).toBeNull();
   expect(document.querySelector(".mp-upload-admission")).toBeNull();
 });

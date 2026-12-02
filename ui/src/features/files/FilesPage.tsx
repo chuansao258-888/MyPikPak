@@ -174,8 +174,9 @@ export function FilesPage({
   const lastHostToken = useRef(0);
   useEffect(() => {
     if (!hostActionRequest || hostActionRequest.token === lastHostToken.current) return;
-    lastHostToken.current = hostActionRequest.token;
     const { action, entry } = hostActionRequest;
+    if (action === "details" && !page.current) return;
+    lastHostToken.current = hostActionRequest.token;
     if (action === "details" && page.current) {
       nav.requestDetails(entry.id, page.current);
     } else if (action === "rename") {
@@ -188,7 +189,7 @@ export function FilesPage({
       batchOps.runStarForEntries([entry]);
     }
     onHostActionConsumed?.();
-  }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps]);
+  }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps, page.current]);
 
   const entryCache = useRef<{ epoch: number; now: typeof now; time: Date; entries: WeakMap<DriveEntry, CollectionEntry> } | null>(null);
   const collectionItems = useMemo(() => {

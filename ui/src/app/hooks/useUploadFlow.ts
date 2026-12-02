@@ -31,9 +31,9 @@ interface UseUploadFlowOptions {
   activePage: AppRoute;
   transitionKey: string;
   announceApp: (text: string) => void;
+  publishFeedback?: (message: string, icon?: "check" | "alert") => void;
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   setTransferNotice: Dispatch<SetStateAction<string | null>>;
-  setActivePage: Dispatch<SetStateAction<AppRoute>>;
   setQueueKind: Dispatch<SetStateAction<"upload" | "download">>;
   setTransferFilter: Dispatch<SetStateAction<TransferFilter | undefined>>;
   setTransferEpoch: Dispatch<SetStateAction<number>>;
@@ -47,9 +47,9 @@ export function useUploadFlow({
   activePage,
   transitionKey,
   announceApp,
+  publishFeedback,
   handleSessionChanged,
   setTransferNotice,
-  setActivePage,
   setQueueKind,
   setTransferFilter,
   setTransferEpoch,
@@ -149,11 +149,11 @@ export function useUploadFlow({
       if (activeSessionIdRef.current !== draft.sessionId) return;
       setUploadAdmission(result);
       if (result.acceptedCount > 0) {
-        // §9: all/partial acceptance is T0/T1 with a polite count, never a success capsule.
-        announceApp(zhCN.uploads.acceptedAnnouncement(result.acceptedCount));
+        const message = zhCN.uploads.acceptedAnnouncement(result.acceptedCount);
+        announceApp(message);
+        publishFeedback?.(message, "check");
         setUploadDraft(null);
         setTransferNotice(null);
-        setActivePage("transfers");
         setQueueKind("upload");
         setTransferFilter(undefined);
         setTransferEpoch((n) => n + 1);
@@ -168,8 +168,8 @@ export function useUploadFlow({
     announceApp,
     draft,
     finishUploadAction,
+    publishFeedback,
     reportUploadError,
-    setActivePage,
     setQueueKind,
     setTransferEpoch,
     setTransferFilter,

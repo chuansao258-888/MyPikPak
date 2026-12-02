@@ -167,7 +167,7 @@ export function PlayerPage({
     async (action: ViewerHostAction) => {
       const res = await triggerHostAction(action);
       if (res.accepted && res.route === "workspace") {
-        setActionNotice(zhCN.viewer.hostActionAccepted);
+        setActionNotice(action === "download" ? zhCN.viewer.downloadQueued : zhCN.viewer.hostActionAccepted);
       } else if (!res.accepted) {
         setActionNotice(zhCN.viewer.hostActionFailed);
       }

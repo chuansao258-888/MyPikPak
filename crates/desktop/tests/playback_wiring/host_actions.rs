@@ -302,7 +302,7 @@ fn host_action_focuses_workspace_only_when_accepted_and_routed_to_workspace() {
         assert_eq!(res2["accepted"], true);
         assert_eq!(viewer_windows.workspace_focuses.load(Ordering::Relaxed), 0);
 
-        // Workspace-routed action with active subscriber -> accepted: true -> focuses workspace.
+        // Silent workspace-routed action (star) -> accepted: true -> does not steal focus.
         let res3 = invoke(
             &viewer,
             "playback_request_host_action",
@@ -319,6 +319,25 @@ fn host_action_focuses_workspace_only_when_accepted_and_routed_to_workspace() {
         .await
         .unwrap();
         assert_eq!(res3["accepted"], true);
+        assert_eq!(viewer_windows.workspace_focuses.load(Ordering::Relaxed), 0);
+
+        // Interactive workspace-routed action (rename) -> accepted: true -> focuses workspace.
+        let res4 = invoke(
+            &viewer,
+            "playback_request_host_action",
+            json!({
+                "input": {
+                    "playbackId": opened["playbackId"],
+                    "windowId": opened["windowId"],
+                    "generation": 1,
+                    "action": "rename",
+                    "expectedSessionId": session_id
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res4["accepted"], true);
         assert_eq!(viewer_windows.workspace_focuses.load(Ordering::Relaxed), 1);
     });
 }

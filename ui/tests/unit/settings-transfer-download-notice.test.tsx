@@ -142,9 +142,9 @@ describe("Settings transfer, download and notifications sections", () => {
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
-    await waitFor(() => expect(screen.getByTestId("page")).toHaveTextContent("transfers"));
+    await waitFor(() => expect(screen.getByTestId("notice").textContent).not.toBe(""));
+    expect(screen.getByTestId("page")).toHaveTextContent("files");
     expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");
-    expect(screen.getByTestId("notice").textContent).not.toBe("");
 
     const failPort = createTransferMock(async ({ requestId }) => {
       seenRequestIds.push(requestId);
@@ -210,6 +210,6 @@ describe("Settings transfer, download and notifications sections", () => {
       fireEvent.click(screen.getByText("dl"));
     });
     await waitFor(() => expect(enqueueSpy).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("page")).toHaveTextContent("transfers");
+    expect(screen.getByTestId("page")).toHaveTextContent("files");
   });
 });

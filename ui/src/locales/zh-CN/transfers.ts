@@ -38,6 +38,7 @@ export const transfers = {
   revealMissing: (name: string) => `“${name}”已被移走或替换，无法定位。`,
   deleteFileFailed: (name: string) => `“${name}”的本地文件删除失败，记录已保留。`,
   partialFailed: (names: string) => `部分条目未能加入下载队列：${names}`,
+  enqueuedToast: (count: number) => (count <= 1 ? "已加入下载队列" : `已将 ${count} 项加入下载队列`),
   liveSummary: (active: number, completed: number) => `${active} 项未完成下载，${completed} 项已完成`,
   downloadDialog: {
     title: "下载到 PC",

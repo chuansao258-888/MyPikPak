@@ -98,7 +98,7 @@ export function App({
   // R59-E N2 / BRW-B17: a folder opened from the cached search results offers 返回搜索结果
   // only while the files view is at that exact origin folder.
   const [filesSearchOrigin, setFilesSearchOrigin] = useState<{ folderId: string | null } | null>(null);
-  const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string } | null>(null);
+  const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string; returnPage: AppRoute } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
 
   const clearTrashUndoRef = useRef<() => void>(() => undefined);
@@ -197,6 +197,7 @@ export function App({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
+    onEnqueuedNotice: feedback.publishFeedback,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setClipboardHit(null); setMagnetHit(null); setShareCodePrefill(null); }, [sessionId]);
@@ -213,8 +214,9 @@ export function App({
 
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, drivePort, activePage, transitionKey,
-    announceApp: feedback.announceApp, handleSessionChanged: sessionLife.handleSessionChanged,
-    setTransferNotice: transfers.setTransferNotice, setActivePage, setQueueKind: transfers.setQueueKind,
+    announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback,
+    handleSessionChanged: sessionLife.handleSessionChanged,
+    setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
   });
   const filesNav = useFilesNavigationRequest({
@@ -228,6 +230,7 @@ export function App({
     onDownload: transfers.handleDownload,
     publishFeedback: feedback.publishFeedback,
     onSessionChanged: sessionLife.handleSessionChanged,
+    onContentChanged: () => setContentRevision((n) => n + 1),
   });
 
   const handleTrashNav = useCallback(() => {
@@ -254,7 +257,7 @@ export function App({
   };
   const handleOpenArchive = (entry: { id: string; name: string }) => {
     if (!archivePort || !isZipFileName(entry.name)) return;
-    setArchiveRequest({ fileId: entry.id, name: entry.name });
+    setArchiveRequest({ fileId: entry.id, name: entry.name, returnPage: activePage === "archive" ? "files" : activePage });
     setActivePage("archive");
   };
 
@@ -485,7 +488,11 @@ export function App({
           onShare={(entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin })}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
           onOpenArchive={handleOpenArchive}
-          onCloseArchive={() => { setArchiveRequest(null); setActivePage("files"); }}
+          onCloseArchive={() => {
+            const target = archiveRequest?.returnPage ?? "files";
+            setArchiveRequest(null);
+            setActivePage(target);
+          }}
         />
         <WorkspaceDialogs
           activePage={activePage} sessionId={session.sessionId} accountLabel={session.accountLabel} now={now} drivePort={drivePort}

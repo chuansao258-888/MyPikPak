@@ -280,15 +280,22 @@ export function CloudTasksPage({
               <span className="mp-cloud-task-info">
                 <span className="mp-cloud-task-name" title={task.fileName}>{task.fileName}</span>
                 <span className="mp-cloud-task-meta">
-                  {labels.kindLabel[task.kind]} · {formatByteSize(task.sizeBytes, "file", "—")} · {labels.state[task.state]}
+                  {labels.kindLabel[task.kind]} · {formatByteSize(task.sizeBytes, "file", "—")}
                 </span>
                 {isCloudTaskActive(task.state) ? (
-                  <ProgressBar value={cloudProgress(task)} label={labels.progressLabel(task.fileName)} />
+                  <ProgressBar
+                    value={task.progressPermille === 0 && (task.state === "queued" || task.state === "running") ? null : cloudProgress(task)}
+                    label={labels.progressLabel(task.fileName)}
+                  />
                 ) : task.errorCode ? (
                   <span className="mp-cloud-task-error">{labels.errorText(task.errorCode)}</span>
                 ) : null}
               </span>
-              <span className="mp-cloud-task-status">{labels.state[task.state]}</span>
+              <span className="mp-cloud-task-status">
+                {isCloudTaskActive(task.state) && task.progressPermille > 0
+                  ? `${labels.state[task.state]} ${Math.min(100, Math.round(task.progressPermille / 10))}%`
+                  : labels.state[task.state]}
+              </span>
               <span className="mp-cloud-task-actions">
                 {task.state === "failed" ? (
                   <Button variant="secondary" size="sm" title={labels.resubmitHint}
