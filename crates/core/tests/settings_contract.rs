@@ -76,6 +76,11 @@ async fn runtime_bound_keys_store_then_apply_and_rollback_on_runtime_failure() {
             "clipboard_magnet",
         ),
         (
+            PreferenceKey::GeneralClipboardShare,
+            PreferenceValue::Bool(false),
+            "clipboard_share",
+        ),
+        (
             PreferenceKey::TransferMaxConcurrent,
             PreferenceValue::Int(5),
             "max_concurrent",

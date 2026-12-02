@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
@@ -38,6 +38,8 @@ interface SearchShellProps {
     token: number;
     onBack: () => void;
   }) => ReactNode;
+  /** CLIP-1b: a new object opens 查看分享码 prefilled (转存 from the clipboard bar). */
+  clipboardSharePrefill?: { code: string; passcode: string | null } | null;
   children?: ReactNode;
 }
 
@@ -66,6 +68,7 @@ export function SearchShell({
   now,
   displayModes,
   renderExternalShare,
+  clipboardSharePrefill,
   children,
 }: SearchShellProps) {
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
@@ -81,6 +84,11 @@ export function SearchShell({
   useLayoutEffect(() => {
     setToolbarHost(document.getElementById("mp-search-toolbar-slot"));
   }, []);
+
+  useEffect(() => {
+    if (!shareResolve || !clipboardSharePrefill) return;
+    workspace.setShareCodeDialog({ origin: null, prefill: clipboardSharePrefill });
+  }, [clipboardSharePrefill]);
 
   const toolbar = searchPort ? (
     <SearchToolbarField
@@ -159,6 +167,7 @@ export function SearchShell({
         sessionId={sessionId}
         resolve={shareResolve}
         originElement={workspace.shareCodeDialog?.origin ?? null}
+        prefill={workspace.shareCodeDialog?.prefill ?? null}
         onClose={() => workspace.setShareCodeDialog(null)}
         onValid={workspace.acceptShareCode}
         onSessionChanged={onSessionChanged}

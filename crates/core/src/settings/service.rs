@@ -169,6 +169,23 @@ impl SettingsService {
                 failed.push(PreferenceKey::GeneralClipboardMagnet);
             }
 
+            let clipboard_share = match loaded
+                .entries
+                .get(&PreferenceKey::GeneralClipboardShare)
+                .map(|e| e.value.clone())
+                .or_else(|| default_stored(PreferenceKey::GeneralClipboardShare))
+            {
+                Some(StoredPreferenceValue::Bool(b)) => b,
+                _ => true,
+            };
+            if consumers
+                .set_clipboard_share(clipboard_share)
+                .await
+                .is_err()
+            {
+                failed.push(PreferenceKey::GeneralClipboardShare);
+            }
+
             let (completed, failed_notif) = Self::notification_pair(&loaded.entries);
             if consumers
                 .set_notifications(completed, failed_notif)

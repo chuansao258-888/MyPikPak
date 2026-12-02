@@ -1,6 +1,7 @@
 import { account } from "./account";
 import { archive } from "./archive";
 import { bubble } from "./bubble";
+import { clipboard } from "./clipboard";
 import { cloud } from "./cloud";
 import {
   brandName,
@@ -28,6 +29,7 @@ export const zhCN = {
   cloud,
   archive,
   bubble,
+  clipboard,
   brandName,
   unknownMeta,
   folderKindLabel,

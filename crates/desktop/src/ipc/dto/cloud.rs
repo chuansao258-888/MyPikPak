@@ -473,3 +473,21 @@ pub struct ClipboardMagnetDto {
     pub grant_id: Option<String>,
     pub display_hint: Option<String>,
 }
+
+/// CLIP-1: normalized share link hit. Deliberately without `Debug` so the
+/// passcode cannot reach any log or diagnostic formatting (SEC-01).
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardShareDto {
+    pub url: String,
+    pub passcode: Option<String>,
+}
+
+impl From<mypikpak_core::clipboard::ShareLink> for ClipboardShareDto {
+    fn from(value: mypikpak_core::clipboard::ShareLink) -> Self {
+        Self {
+            url: value.url,
+            passcode: value.passcode,
+        }
+    }
+}

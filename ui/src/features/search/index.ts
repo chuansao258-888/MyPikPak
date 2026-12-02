@@ -1,7 +1,7 @@
 export { SearchToolbarField, type SearchToolbarFieldProps } from "./components/SearchToolbarField";
 export { SearchOverlay, type SearchOverlayProps } from "./components/SearchOverlay";
 export { SearchResultsPage, type SearchResultsPageProps } from "./components/SearchResultsPage";
-export { ShareCodeDialog, type ShareCodeDialogProps } from "./dialogs/ShareCodeDialog";
+export { ShareCodeDialog, type ShareCodeDialogProps, type ShareCodePrefill } from "./dialogs/ShareCodeDialog";
 export { SearchShell } from "./components/SearchShell";
 export { useSearchWorkspace } from "./hooks/useSearchWorkspace";
 export type {

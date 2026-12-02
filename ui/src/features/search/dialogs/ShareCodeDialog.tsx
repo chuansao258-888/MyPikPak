@@ -4,11 +4,18 @@ import { parseDrivePortError, type DrivePortError } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ShareResolveOutcome } from "../state/types";
 
+export interface ShareCodePrefill {
+  code: string;
+  passcode: string | null;
+}
+
 export interface ShareCodeDialogProps {
   open: boolean;
   sessionId: string;
   resolve(input: { shareCode: string; passcode?: string | null; expectedSessionId: string }): Promise<ShareResolveOutcome>;
   originElement: HTMLElement | null;
+  /** CLIP-1b: clipboard share detection prefill (code + passcode fields). */
+  prefill?: ShareCodePrefill | null;
   onClose(): void;
   /** Valid code: the dialog closes and the shell routes to the M6 155 preview. */
   onValid(code: string, passcode: string | null): void;
@@ -25,6 +32,7 @@ export function ShareCodeDialog({
   sessionId,
   resolve,
   originElement,
+  prefill,
   onClose,
   onValid,
   onSessionChanged,
@@ -41,14 +49,14 @@ export function ShareCodeDialog({
   useEffect(() => {
     if (!open) return;
     scope.current += 1;
-    setCode("");
-    setPasscode("");
-    setNeedsPasscode(false);
+    setCode(prefill?.code ?? "");
+    setPasscode(prefill?.passcode ?? "");
+    setNeedsPasscode(Boolean(prefill?.passcode));
     setCodeError(null);
     setPasscodeError(null);
     setBusy(false);
     running.current = false;
-  }, [open]);
+  }, [open, prefill]);
 
   const submit = async () => {
     if (running.current) return;

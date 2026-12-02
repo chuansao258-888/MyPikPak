@@ -42,6 +42,8 @@ use crate::{
 pub type PostLogoutHook =
     Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
 
+type ClipboardTextSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 pub struct AppState {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) capability_reads: AtomicUsize,
@@ -56,6 +58,9 @@ pub struct AppState {
     pub notifications: Arc<NotificationBridge>,
     pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub(super) clipboard_magnet_enabled: Arc<AtomicBool>,
+    pub(super) clipboard_share_enabled: Arc<AtomicBool>,
+    pub(super) clipboard_share_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
+    pub(super) clipboard_share_source: Mutex<Option<ClipboardTextSource>>,
     pub(super) clipboard_fail_once: AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
@@ -206,6 +211,40 @@ impl AppState {
         }
         let text = crate::platform::clipboard::read_magnet()?;
         Some(self.cloud_grants.issue_magnet(window, session, text))
+    }
+
+    /// CLIP-1b/1d: preference-off performs zero clipboard reads; each read is
+    /// spaced by the focus throttle; non-matching text is dropped here.
+    pub fn clipboard_share_hit(&self, now_ms: i64) -> Option<mypikpak_core::clipboard::ShareLink> {
+        if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+            return None;
+        }
+        let text = self.read_clipboard_text()?;
+        mypikpak_core::clipboard::parse_share_link(&text)
+    }
+
+    fn read_clipboard_text(&self) -> Option<String> {
+        if cfg!(debug_assertions) {
+            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            if let Some(source) = injected {
+                return source();
+            }
+        }
+        crate::platform::clipboard::read_text()
+    }
+
+    /// Debug-only test seam (mirrors `clipboard_fail_once`): substitutes the
+    /// platform clipboard so tests can count reads without touching the
+    /// user's real clipboard.
+    #[doc(hidden)]
+    pub fn set_clipboard_share_source(
+        &self,
+        source: impl Fn() -> Option<String> + Send + Sync + 'static,
+    ) {
+        *self.clipboard_share_source.lock().unwrap() = Some(Arc::new(source));
     }
 
     pub fn read_wallpaper_token(

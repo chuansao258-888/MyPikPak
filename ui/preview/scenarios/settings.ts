@@ -26,6 +26,7 @@ function createDefaultValues(): SettingsValues {
     "desktop.launch_at_login": false,
     "general.prevent_sleep": true,
     "general.clipboard_magnet": true,
+    "general.clipboard_share": true,
     "desktop.gpu_acceleration": true,
     "desktop.compat_rendering": false,
     "appearance.wallpaper": { kind: "default" },

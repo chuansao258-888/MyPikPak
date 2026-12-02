@@ -42,12 +42,12 @@ pub fn write<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>, _: &str) -> bool {
     false
 }
 
-const MAX_MAGNET_CHARS: usize = 4096;
+const MAX_CLIPBOARD_TEXT_CHARS: usize = 4096;
 
-/// Reads the clipboard exactly once for the explicit magnet action. Anything
-/// that is not a plausible `magnet:` link is discarded without logging.
+/// Reads the clipboard text exactly once. Content beyond the size cap is
+/// discarded; nothing is logged or retained by this function.
 #[cfg(windows)]
-pub fn read_magnet() -> Option<String> {
+pub fn read_text() -> Option<String> {
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, OpenClipboard,
     };
@@ -69,15 +69,27 @@ pub fn read_magnet() -> Option<String> {
             return None;
         }
         let mut len = 0usize;
-        while len <= MAX_MAGNET_CHARS && *raw.add(len) != 0 {
+        while len <= MAX_CLIPBOARD_TEXT_CHARS && *raw.add(len) != 0 {
             len += 1;
         }
-        let text = (len <= MAX_MAGNET_CHARS)
+        let text = (len <= MAX_CLIPBOARD_TEXT_CHARS)
             .then(|| String::from_utf16_lossy(std::slice::from_raw_parts(raw, len)));
         GlobalUnlock(handle);
         CloseClipboard();
-        text.filter(|value| is_magnet(value))
+        text
     }
+}
+
+#[cfg(not(windows))]
+pub fn read_text() -> Option<String> {
+    None
+}
+
+/// Reads the clipboard exactly once for the explicit magnet action. Anything
+/// that is not a plausible `magnet:` link is discarded without logging.
+#[cfg(windows)]
+pub fn read_magnet() -> Option<String> {
+    read_text().filter(|value| is_magnet(value))
 }
 
 #[cfg(not(windows))]
@@ -87,7 +99,7 @@ pub fn read_magnet() -> Option<String> {
 
 fn is_magnet(value: &str) -> bool {
     let trimmed = value.trim();
-    trimmed.chars().count() <= MAX_MAGNET_CHARS
+    trimmed.chars().count() <= MAX_CLIPBOARD_TEXT_CHARS
         && !trimmed.chars().any(char::is_control)
         && trimmed.len() >= 8
         && trimmed[..8].eq_ignore_ascii_case("magnet:?")

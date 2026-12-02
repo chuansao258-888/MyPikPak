@@ -38,6 +38,7 @@ pub struct SettingsAssembly {
 pub struct DesktopRuntimeConsumers {
     transfer: Arc<TransferService>,
     clipboard_magnet_enabled: Arc<AtomicBool>,
+    clipboard_share_enabled: Arc<AtomicBool>,
     notifications: Arc<NotificationBridge>,
 }
 
@@ -45,11 +46,13 @@ impl DesktopRuntimeConsumers {
     pub fn new(
         transfer: Arc<TransferService>,
         clipboard_magnet_enabled: Arc<AtomicBool>,
+        clipboard_share_enabled: Arc<AtomicBool>,
         notifications: Arc<NotificationBridge>,
     ) -> Self {
         Self {
             transfer,
             clipboard_magnet_enabled,
+            clipboard_share_enabled,
             notifications,
         }
     }
@@ -78,6 +81,14 @@ impl RuntimeConsumers for DesktopRuntimeConsumers {
     fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
             self.clipboard_magnet_enabled
+                .store(enabled, Ordering::Relaxed);
+            Ok(())
+        })
+    }
+
+    fn set_clipboard_share(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.clipboard_share_enabled
                 .store(enabled, Ordering::Relaxed);
             Ok(())
         })
@@ -269,12 +280,14 @@ pub fn build_settings_service(
     destinations: Arc<DestinationRegistry>,
     default_directory: Option<(PathBuf, String)>,
     clipboard_magnet_enabled: Arc<AtomicBool>,
+    clipboard_share_enabled: Arc<AtomicBool>,
     notification_bridge: Arc<NotificationBridge>,
     assembly: SettingsAssembly,
 ) -> Arc<SettingsService> {
     let consumers = Arc::new(DesktopRuntimeConsumers::new(
         transfer,
         clipboard_magnet_enabled,
+        clipboard_share_enabled,
         notification_bridge,
     ));
     let directory_grants = Arc::new(DesktopDirectoryGrantPort::new(

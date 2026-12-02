@@ -45,6 +45,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
       { key: "desktop.launch_at_login", value: { kind: "bool", value: true } },
       { key: "general.prevent_sleep", value: { kind: "bool", value: false } },
       { key: "general.clipboard_magnet", value: { kind: "bool", value: true } },
+      { key: "general.clipboard_share", value: { kind: "bool", value: true } },
       { key: "desktop.gpu_acceleration", value: { kind: "bool", value: true } },
       { key: "desktop.compat_rendering", value: { kind: "bool", value: false } },
       { key: "appearance.wallpaper", value: { kind: "wallpaper", value: { kind: "custom", token: "wp-1", display_name: "海风", previewUrl: "asset://wp-1" } } },

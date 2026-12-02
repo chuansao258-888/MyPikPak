@@ -28,9 +28,9 @@ pub use archive::{
 };
 pub use capability::{CapabilityDescriptorDto, CapabilitySnapshotDto};
 pub use cloud::{
-    ClipboardMagnetDto, CloudAdmissionDto, CloudAdmissionOutcomeDto, CloudClipboardInput,
-    CloudCreateInput, CloudCreateLineDto, CloudLineInput, CloudListInput, CloudListingDto,
-    CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
+    ClipboardMagnetDto, ClipboardShareDto, CloudAdmissionDto, CloudAdmissionOutcomeDto,
+    CloudClipboardInput, CloudCreateInput, CloudCreateLineDto, CloudLineInput, CloudListInput,
+    CloudListingDto, CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
     CloudReconcileInput, CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
     CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, CloudTaskDto, CloudTaskKindDto,
     CloudTaskStateDto, CloudTorrentInput, LineCheckDto, LineStatusDto, PendingSubmissionDto,

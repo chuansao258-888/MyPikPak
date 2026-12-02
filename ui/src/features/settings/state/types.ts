@@ -12,6 +12,7 @@ export type PreferenceKey =
   | "desktop.launch_at_login"
   | "general.prevent_sleep"
   | "general.clipboard_magnet"
+  | "general.clipboard_share"
   | "desktop.gpu_acceleration"
   | "desktop.compat_rendering"
   | "appearance.wallpaper"
@@ -62,6 +63,7 @@ export interface SettingsValues {
   "desktop.launch_at_login": boolean;
   "general.prevent_sleep": boolean;
   "general.clipboard_magnet": boolean;
+  "general.clipboard_share": boolean;
   "desktop.gpu_acceleration": boolean;
   "desktop.compat_rendering": boolean;
   "appearance.wallpaper": WallpaperPreference;

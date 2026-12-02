@@ -67,6 +67,9 @@ impl SettingsService {
             (PreferenceKey::GeneralClipboardMagnet, StoredPreferenceValue::Bool(enabled)) => {
                 consumers.set_clipboard_magnet(*enabled).await
             }
+            (PreferenceKey::GeneralClipboardShare, StoredPreferenceValue::Bool(enabled)) => {
+                consumers.set_clipboard_share(*enabled).await
+            }
             (PreferenceKey::NotificationsTaskCompleted, StoredPreferenceValue::Bool(completed)) => {
                 consumers
                     .set_notifications(*completed, notifications.1)

@@ -60,6 +60,13 @@ export const commands = {
 	transferReveal: (input: TransferRevealInput, options?: InvokeOptions) => __TAURI_INVOKE<RevealResultDto>("transfer_reveal", { input }, options),
 	cloudPickTorrent: (input: CloudPickTorrentInput, options?: InvokeOptions) => __TAURI_INVOKE<TorrentPickDto_Serialize>("cloud_pick_torrent", { input }, options),
 	cloudReadClipboardMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetDto_Serialize>("cloud_read_clipboard_magnet", { input }, options),
+	/**
+	 *  CLIP-1: focus-triggered share-link detection. Reads clipboard text only
+	 *  while the `general.clipboard_share` preference is on and the focus throttle
+	 *  has elapsed; unmatched clipboard content never leaves this call and is
+	 *  never logged or persisted.
+	 */
+	cloudReadClipboardShare: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardShareDto_Serialize | null>("cloud_read_clipboard_share", { input }, options),
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
 	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
@@ -386,6 +393,30 @@ export type ClipboardMagnetDto_Serialize = {
 	found: boolean,
 	grantId: string | null,
 	displayHint: string | null,
+};
+
+/**
+ *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
+ *  passcode cannot reach any log or diagnostic formatting (SEC-01).
+ */
+export type ClipboardShareDto = ClipboardShareDto_Serialize | ClipboardShareDto_Deserialize;
+
+/**
+ *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
+ *  passcode cannot reach any log or diagnostic formatting (SEC-01).
+ */
+export type ClipboardShareDto_Deserialize = {
+	url: string,
+	passcode?: string | null,
+};
+
+/**
+ *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
+ *  passcode cannot reach any log or diagnostic formatting (SEC-01).
+ */
+export type ClipboardShareDto_Serialize = {
+	url: string,
+	passcode: string | null,
 };
 
 export type CloseRequestedEventDto = {
@@ -1602,7 +1633,7 @@ export type PlaybackSwitchVariantResultDto_Serialize = {
 	fellBack: SwitchVariantFellBackDto,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "general.clipboard_share" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 

@@ -74,6 +74,20 @@ export function BasicSection({
           />
         )}
       />
+      <SettingRow
+        title={t.clipboardShareTitle}
+        description={t.clipboardShareDesc}
+        saving={savingKeys["general.clipboard_share"]}
+        feedback={feedback["general.clipboard_share"]}
+        control={(labelId) => (
+          <Toggle
+            labelledBy={labelId}
+            checked={values["general.clipboard_share"]}
+            busy={Boolean(savingKeys["general.clipboard_share"])}
+            onChange={(next) => onUpdate("general.clipboard_share", next)}
+          />
+        )}
+      />
 
       <h3 className="mp-settings-group-title">{t.sectionRendering}</h3>
       <SettingRow

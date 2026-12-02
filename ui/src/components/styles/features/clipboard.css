@@ -1,0 +1,45 @@
+/* CLIP-1: clipboard share-link action bar (non-modal, elevated glass). */
+.mp-clipboard-share {
+  position: fixed;
+  left: var(--main-col-center);
+  bottom: 48px;
+  translate: -50% 0;
+  z-index: 41;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px 0 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+  font-size: 14px;
+  color: var(--color-ink-primary);
+}
+
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-clipboard-share {
+  bottom: 118px;
+}
+
+.mp-clipboard-share-icon {
+  display: inline-flex;
+  color: var(--color-accent);
+}
+
+.mp-clipboard-share-text {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mp-clipboard-share-url {
+  color: var(--color-ink-secondary);
+  direction: rtl;
+  unicode-bidi: plaintext;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

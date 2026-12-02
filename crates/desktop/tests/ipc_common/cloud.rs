@@ -123,6 +123,10 @@ pub fn command_bodies(sid: &Value) -> Vec<(&'static str, Value)> {
             json!({"input": {"expectedSessionId": sid}}),
         ),
         (
+            "cloud_read_clipboard_share",
+            json!({"input": {"expectedSessionId": sid}}),
+        ),
+        (
             "cloud_precheck_links",
             json!({"input": {"expectedSessionId": sid, "lines": [
                 {"index": 0, "text": "https://example.com/precheck.bin"}

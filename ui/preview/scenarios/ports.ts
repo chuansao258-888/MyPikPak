@@ -14,6 +14,8 @@ import { createSyntheticArchive } from "./archive";
 import { createSyntheticSearch, type PreviewSearchPhase } from "./search";
 import type { SearchPort } from "../../src/features/search";
 import { createSyntheticSettingsPort, type PreviewSettingsMode } from "./settings";
+import { CLIP1_PREVIEW_SHARE_HIT, createSyntheticClipboardPort } from "./clipboard";
+import type { ClipboardPort } from "../../src/features/clipboard";
 import type { SettingsPort } from "../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountMode, type PreviewAccountQuotaHandle } from "./account";
 import type { AccountPort } from "../../src/features/account";
@@ -100,6 +102,8 @@ export interface PreviewPortsOptions {
   /** BRW-B16 preview harness: seed a low-position folder with children into both facets, scrolled lists included. */
   facetDrill?: boolean;
   writeFailure?: "trash" | "rename" | "star";
+  /** CLIP-1 preview harness: "share" seeds a synthetic clipboard share hit. */
+  clipboardShare?: string;
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];
@@ -494,6 +498,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
   const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;
+  const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
+    ? createSyntheticClipboardPort(CLIP1_PREVIEW_SHARE_HIT)
+    : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
   const search = options.scenario === "m7a" || m7bPreview
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
@@ -518,6 +525,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     } } } : {}),
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),
+    ...(clipboardPort ? { clipboardPort } : {}),
     canCreateCloud: Boolean(cloudPort),
     canListCloud: Boolean(cloudPort),
     canReconcileCloud: Boolean(cloudPort),

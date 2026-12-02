@@ -122,6 +122,7 @@ pub trait RuntimeConsumers: Send + Sync {
     fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()>;
     fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()>;
     fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()>;
+    fn set_clipboard_share(&self, enabled: bool) -> SettingsFuture<'_, ()>;
     fn set_notifications(&self, completed: bool, failed: bool) -> SettingsFuture<'_, ()>;
 }
 

@@ -13,6 +13,7 @@
 @import "./components/details-dialog.css";
 @import "./features/login.css";
 @import "./components/toast.css";
+@import "./features/clipboard.css";
 @import "./features/files.css";
 @import "./features/trash.css";
 @import "./features/transfers.css";

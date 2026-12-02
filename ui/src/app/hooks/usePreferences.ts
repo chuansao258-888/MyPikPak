@@ -24,6 +24,7 @@ export function usePreferences({
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountOrigin, setAccountOrigin] = useState<HTMLElement | null>(null);
   const [askBeforeDownload, setAskBeforeDownload] = useState(true);
+  const [clipboardShare, setClipboardShare] = useState(true);
   const [wallpaperFallback, setWallpaperFallback] = useState(false);
   const [liveAppearance, setLiveAppearance] = useState<LiveAppearance>({
     wallpaper: { kind: "default" },
@@ -39,6 +40,7 @@ export function usePreferences({
     setSettingsOpen(false);
     setAccountOpen(false);
     setAskBeforeDownload(true);
+    setClipboardShare(true);
     setWallpaperFallback(false);
     prevWallpaperRef.current = "default";
     setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50, sidebarBlur: 28 });
@@ -85,6 +87,7 @@ export function usePreferences({
     open: settingsOpen,
     onLiveAppearance: handleLiveAppearance,
     onAskBeforeDownloadChanged: setAskBeforeDownload,
+    onClipboardShareChanged: setClipboardShare,
   });
 
   const handleWallpaperError = useCallback(() => {
@@ -150,6 +153,7 @@ export function usePreferences({
     openAccount,
     openSettings,
     askBeforeDownload,
+    clipboardShare,
     wallpaperSrc,
     wallpaperStyle,
     handleWallpaperError,

@@ -535,6 +535,7 @@ impl AppState {
         );
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
+        let clipboard_share_enabled = Arc::new(AtomicBool::new(true));
         let notification_port = settings_assembly
             .notifications
             .clone()
@@ -572,6 +573,7 @@ impl AppState {
             destinations.clone(),
             default_directory,
             clipboard_magnet_enabled.clone(),
+            clipboard_share_enabled.clone(),
             notifications.clone(),
             settings_assembly,
         );
@@ -582,6 +584,11 @@ impl AppState {
             trash: trash_service,
             share: share_service,
             clipboard_magnet_enabled,
+            clipboard_share_enabled,
+            clipboard_share_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(
+                mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
+            )),
+            clipboard_share_source: Mutex::new(None),
             clipboard_fail_once: AtomicBool::new(false),
             session,
             account,

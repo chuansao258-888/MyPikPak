@@ -38,7 +38,10 @@ export function useSearchWorkspace({
   const [indexStatus, setIndexStatus] = useState<SearchIndexStatus | null>(null);
   const [searchFilter, setSearchFilter] = useState<SearchFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState<SearchWorkspaceQuery | null>(null);
-  const [shareCodeDialog, setShareCodeDialog] = useState<{ origin: HTMLElement | null } | null>(null);
+  const [shareCodeDialog, setShareCodeDialog] = useState<{
+    origin: HTMLElement | null;
+    prefill?: { code: string; passcode: string | null } | null;
+  } | null>(null);
   const [externalShare, setExternalShare] = useState<{ code: string; passcode: string | null; token: number } | null>(null);
   const [searchViewMode, setSearchViewModeState] = useState<"grid" | "list">(() =>
     displayModes ? displayModes.resolve(SEARCH_DISPLAY_KEY).viewMode : "grid",

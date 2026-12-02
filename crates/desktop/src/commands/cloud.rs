@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::HashMap,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
 use mypikpak_core::cloud::{
     CloudCreateInput as CoreCloudCreateInput, CloudCreateLine, CloudEvent, ReconcileOutcome,
@@ -6,6 +9,7 @@ use mypikpak_core::cloud::{
     precheck::{LinkInput, MAX_PRECHECK_LINES, TorrentInput, precheck_lines},
     state::MAX_CLOUD_LINES,
 };
+use mypikpak_core::share::SHARE_RESOLVE_OPERATION;
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::OperationId};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
@@ -13,12 +17,13 @@ use crate::{
     ipc::{
         access,
         dto::{
-            ClipboardMagnetDto, CloudAdmissionDto, CloudClipboardInput, CloudCreateInput,
-            CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
-            CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
-            CloudReconcileResultDto, CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto,
-            CloudSubscribeInput, LineCheckDto, TarCreateInputDto, TarCreateResultDto,
-            TarStatusInputDto, TarTaskSnapshotDto, TorrentPickDto,
+            ClipboardMagnetDto, ClipboardShareDto, CloudAdmissionDto, CloudClipboardInput,
+            CloudCreateInput, CloudListInput, CloudListingDto, CloudPickTorrentInput,
+            CloudPollingDto, CloudPollingInput, CloudPrecheckInput, CloudReconcileInput,
+            CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
+            CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, LineCheckDto,
+            TarCreateInputDto, TarCreateResultDto, TarStatusInputDto, TarTaskSnapshotDto,
+            TorrentPickDto,
         },
         error::IpcError,
     },
@@ -32,6 +37,7 @@ const RECONCILE_OPERATION: &str = "cloud.task.status";
 const LIST_OPERATION: &str = "cloud.task.list";
 const REMOVE_OPERATION: &str = "cloud.task.remove";
 const CLIPBOARD_OPERATION: &str = "cloud.read_clipboard_magnet";
+const CLIPBOARD_SHARE_OPERATION: &str = "cloud.read_clipboard_share";
 const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
 const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
 
@@ -163,6 +169,37 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
     .await
     .map_err(|error| IpcError::cloud(error, CLIPBOARD_OPERATION));
     state.diag_report(CLIPBOARD_OPERATION, started, &result);
+    result
+}
+
+/// CLIP-1: focus-triggered share-link detection. Reads clipboard text only
+/// while the `general.clipboard_share` preference is on and the focus throttle
+/// has elapsed; unmatched clipboard content never leaves this call and is
+/// never logged or persisted.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_read_clipboard_share<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardShareDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(SHARE_RESOLVE_OPERATION)?;
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+            .unwrap_or(0);
+        Ok(state
+            .clipboard_share_hit(now_ms)
+            .map(ClipboardShareDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CLIPBOARD_SHARE_OPERATION));
+    state.diag_report(CLIPBOARD_SHARE_OPERATION, started, &result);
     result
 }
 

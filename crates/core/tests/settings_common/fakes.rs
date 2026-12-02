@@ -57,6 +57,7 @@ pub struct MemConsumers {
     pub rate_limits: Mutex<Vec<u32>>,
     pub prevent_sleep: Mutex<Vec<bool>>,
     pub clipboard_magnet: Mutex<Vec<bool>>,
+    pub clipboard_share: Mutex<Vec<bool>>,
     pub notifications: Mutex<Vec<(bool, bool)>>,
 }
 
@@ -97,6 +98,16 @@ impl RuntimeConsumers for MemConsumers {
                 return Err(DomainError::InvalidInput);
             }
             self.clipboard_magnet.lock().unwrap().push(enabled);
+            Ok(())
+        })
+    }
+
+    fn set_clipboard_share(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            if self.fail_on.lock().unwrap().contains("clipboard_share") {
+                return Err(DomainError::InvalidInput);
+            }
+            self.clipboard_share.lock().unwrap().push(enabled);
             Ok(())
         })
     }

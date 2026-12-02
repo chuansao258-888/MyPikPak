@@ -11,6 +11,7 @@ import { createCloudAdapter } from "./ipc/cloudAdapter";
 import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import { createSearchAdapter } from "./ipc/searchAdapter";
 import { createSettingsAdapter } from "./ipc/settingsAdapter";
+import { createClipboardAdapter } from "./ipc/clipboardAdapter";
 import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
 import { createHistoryAdapter } from "./ipc/historyAdapter";
@@ -39,6 +40,7 @@ void getCapabilities().then((capabilities) => {
       {...createArchiveAdapter(capabilities)}
       {...createSearchAdapter(capabilities)}
       {...createSettingsAdapter(capabilities)}
+      {...createClipboardAdapter()}
       {...createAccountAdapter()}
       {...createHistoryAdapter(capabilities)}
       workspacePlayback={createWorkspacePlaybackAdapter(capabilities).workspacePlayback}

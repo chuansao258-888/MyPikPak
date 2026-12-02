@@ -54,6 +54,8 @@ pub enum PreferenceKey {
     GeneralPreventSleep,
     #[serde(rename = "general.clipboard_magnet")]
     GeneralClipboardMagnet,
+    #[serde(rename = "general.clipboard_share")]
+    GeneralClipboardShare,
     #[serde(rename = "desktop.gpu_acceleration")]
     DesktopGpuAcceleration,
     #[serde(rename = "desktop.compat_rendering")]
@@ -89,10 +91,11 @@ pub enum PreferenceKey {
 }
 
 impl PreferenceKey {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
+        Self::GeneralClipboardShare,
         Self::DesktopGpuAcceleration,
         Self::DesktopCompatRendering,
         Self::AppearanceWallpaper,
@@ -116,6 +119,7 @@ impl PreferenceKey {
             Self::DesktopLaunchAtLogin => "desktop.launch_at_login",
             Self::GeneralPreventSleep => "general.prevent_sleep",
             Self::GeneralClipboardMagnet => "general.clipboard_magnet",
+            Self::GeneralClipboardShare => "general.clipboard_share",
             Self::DesktopGpuAcceleration => "desktop.gpu_acceleration",
             Self::DesktopCompatRendering => "desktop.compat_rendering",
             Self::AppearanceWallpaper => "appearance.wallpaper",

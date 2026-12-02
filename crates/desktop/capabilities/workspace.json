@@ -53,6 +53,7 @@
     "allow-transfer-reveal",
     "allow-cloud-pick-torrent",
     "allow-cloud-read-clipboard-magnet",
+    "allow-cloud-read-clipboard-share",
     "allow-cloud-precheck-links",
     "allow-cloud-create-tasks",
     "allow-cloud-create-tar-pack",

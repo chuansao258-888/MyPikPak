@@ -11,6 +11,8 @@ import { isZipFileName, type ArchivePort } from "../features/archive";
 import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
+import { ClipboardShareBar, useClipboardShareDetect, type ClipboardPort } from "../features/clipboard";
+import { shareCodeFromMatchedUrl, type ClipboardShareHit } from "../domain/clipboard";
 import { formatBytesCompact, useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
 import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
@@ -59,6 +61,7 @@ export interface AppProps {
   sessionControl?: SessionControl;
   windowClosePort?: WindowClosePort;
   settingsPort?: SettingsPort;
+  clipboardPort?: ClipboardPort;
   accountPort?: AccountPort;
   tarNameManagedByServer?: boolean;
   historyPort?: HistoryPort;
@@ -72,6 +75,7 @@ export function App({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
+  clipboardPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -127,6 +131,22 @@ export function App({
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
   const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
+  // CLIP-1: window-focus share detection (throttled ≥2 s, preference-gated).
+  const [clipboardHit, setClipboardHit] = useState<ClipboardShareHit | null>(null);
+  const [shareCodePrefill, setShareCodePrefill] = useState<{ code: string; passcode: string | null } | null>(null);
+  useClipboardShareDetect({
+    enabled: prefs.clipboardShare && !isRestoring,
+    sessionId: sessionId ?? null,
+    readShare: clipboardPort?.readShare,
+    onFound: setClipboardHit,
+  });
+  const transferClipboardShare = useCallback(() => {
+    if (!clipboardHit) return;
+    const code = shareCodeFromMatchedUrl(clipboardHit.url);
+    setClipboardHit(null);
+    if (code) setShareCodePrefill({ code, passcode: clipboardHit.passcode });
+  }, [clipboardHit]);
+
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort: quotaAwareTrashPort,
     announceApp: feedback.announceApp, setContentRevision, clearAppToast: feedback.clearAppToast,
@@ -144,7 +164,7 @@ export function App({
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setClipboardHit(null); setShareCodePrefill(null); }, [sessionId]);
 
   const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
   const logoutGuard = useLogoutGuard({
@@ -315,6 +335,7 @@ export function App({
         searchPort={searchPort}
         drivePort={drivePort}
         shareResolve={sharePort?.resolve}
+        clipboardSharePrefill={shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
         onOpenFolder={(folderId, folderName) => {
@@ -425,6 +446,10 @@ export function App({
       {feedback.appToast ? (
         <Toast key={feedback.appToast.key} message={feedback.appToast.message} icon={feedback.appToast.icon}
           action={feedback.appToast.action} onDone={feedback.dismissAppToast} />
+      ) : null}
+      {clipboardHit ? (
+        <ClipboardShareBar hit={clipboardHit} onTransfer={transferClipboardShare}
+          onDismiss={() => setClipboardHit(null)} />
       ) : null}
       {showBubble ? (
         <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}

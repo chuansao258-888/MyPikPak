@@ -29,6 +29,7 @@ interface UseSettingsOptions {
   open?: boolean;
   onLiveAppearance?: (appearance: LiveAppearance) => void;
   onAskBeforeDownloadChanged?: (ask: boolean) => void;
+  onClipboardShareChanged?: (enabled: boolean) => void;
 }
 export function useSettings({
   port,
@@ -36,6 +37,7 @@ export function useSettings({
   open = true,
   onLiveAppearance,
   onAskBeforeDownloadChanged,
+  onClipboardShareChanged,
 }: UseSettingsOptions) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [values, setValues] = useState<SettingsValues | null>(null);
@@ -63,6 +65,8 @@ export function useSettings({
   onLiveAppearanceRef.current = onLiveAppearance;
   const onAskRef = useRef(onAskBeforeDownloadChanged);
   onAskRef.current = onAskBeforeDownloadChanged;
+  const onClipboardShareRef = useRef(onClipboardShareChanged);
+  onClipboardShareRef.current = onClipboardShareChanged;
 
   const setKeySaving = useCallback((key: PreferenceKey, saving: boolean) => {
     savingKeysRef.current = { ...savingKeysRef.current, [key]: saving };
@@ -118,6 +122,7 @@ export function useSettings({
       setValues(nextValues);
       syncAppearance(nextValues);
       onAskRef.current?.(nextValues["transfer.ask_before_download"]);
+      onClipboardShareRef.current?.(nextValues["general.clipboard_share"]);
     } catch {
       if (activeSessionRef.current !== expected) return;
       failedRef.current = true;
@@ -248,6 +253,7 @@ export function useSettings({
           setValues(committedNext);
           syncAppearance(committedNext);
           if (key === "transfer.ask_before_download") onAskRef.current?.(finalValue as boolean);
+          if (key === "general.clipboard_share") onClipboardShareRef.current?.(finalValue as boolean);
           setKeyFeedback(key, result.status === "saved_requires_restart"
             ? { kind: "requires_restart", message: zhCN.settings.requiresRestart }
             : { kind: "saved", message: zhCN.settings.saved });

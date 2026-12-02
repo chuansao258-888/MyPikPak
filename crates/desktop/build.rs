@@ -53,6 +53,7 @@ fn main() {
             "transfer_reveal",
             "cloud_pick_torrent",
             "cloud_read_clipboard_magnet",
+            "cloud_read_clipboard_share",
             "cloud_precheck_links",
             "cloud_create_tasks",
             "cloud_create_tar_pack",
