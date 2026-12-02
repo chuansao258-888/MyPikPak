@@ -1,22 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AccountDialog } from "../../src/features/account";
+import { AccountPanelHost } from "./account-summary-helpers";
 import { createSyntheticAccountPort } from "../../preview/scenarios/account";
+import type { AccountPort } from "../../src/features/account";
+
+const accountPort = (mode: "default" | "partial" | "unavailable", webManagement: boolean): AccountPort =>
+  createSyntheticAccountPort(mode, webManagement).port;
 
 describe("Account panel (M7b-R6)", () => {
   it("renders read-only login & integration rows, opens WebDAV/Quota dialogs, and checks ProgressBar 0..1 fraction (M7B-U-02)", async () => {
-    const port = createSyntheticAccountPort("default", true).port;
+    const port = accountPort("default", true);
     const webMgmtSpy = vi.spyOn(port, "openWebManagement");
-    render(
-      <AccountDialog
-        open
-        sessionId="s1"
-        accountLabel="测试账号"
-        port={port}
-        onClose={() => {}}
-        onRequestLogout={() => {}}
-      />,
-    );
+    render(<AccountPanelHost port={port} />);
 
     expect(await screen.findByText("高级会员")).toBeInTheDocument();
     expect(screen.getByText("已设置")).toBeInTheDocument();
@@ -50,34 +45,16 @@ describe("Account panel (M7b-R6)", () => {
   });
 
   it("hides 在网页版管理 when openWebManagement is absent and renders 暂未获取 for partial nulls", async () => {
-    const port = createSyntheticAccountPort("partial", false).port;
-    render(
-      <AccountDialog
-        open
-        sessionId="s1"
-        accountLabel="测试账号"
-        port={port}
-        onClose={() => {}}
-        onRequestLogout={vi.fn()}
-      />,
-    );
+    const port = accountPort("partial", false);
+    render(<AccountPanelHost port={port} />);
     expect(await screen.findByText("未设置")).toBeInTheDocument();
     expect(screen.getAllByText("暂未获取").length).toBeGreaterThanOrEqual(5);
     expect(screen.queryByRole("button", { name: "在网页版管理" })).not.toBeInTheDocument();
   });
 
   it("renders InlineNotice 账号信息暂不可用 and keeps account name when summaryAvailable=false", async () => {
-    const port = createSyntheticAccountPort("unavailable", false).port;
-    render(
-      <AccountDialog
-        open
-        sessionId="s1"
-        accountLabel="测试账号"
-        port={port}
-        onClose={() => {}}
-        onRequestLogout={vi.fn()}
-      />,
-    );
+    const port = accountPort("unavailable", false);
+    render(<AccountPanelHost port={port} />);
     expect(await screen.findByText("账号信息暂不可用")).toBeInTheDocument();
     expect(screen.getByText("测试账号")).toBeInTheDocument();
     expect(screen.getAllByText("暂未获取").length).toBeGreaterThanOrEqual(8);

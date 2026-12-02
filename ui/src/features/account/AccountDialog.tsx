@@ -4,14 +4,14 @@ import { Avatar } from "../../components/Avatar";
 import { zhCN } from "../../locales/zh-CN";
 import { QuotaDialog } from "./dialogs/QuotaDialog";
 import { WebDavDialog } from "./dialogs/WebDavDialog";
-import type { AccountPort } from "./state/types";
-import { useAccountSummary } from "./hooks/useAccountSummary";
+import type { AccountPort, AccountSummaryState } from "./state/types";
 
 export interface AccountDialogProps {
   open: boolean;
   sessionId: string;
   accountLabel: string;
   port: AccountPort;
+  summaryState: AccountSummaryState;
   originElement?: HTMLElement | null;
   logoutPending?: boolean;
   onClose: () => void;
@@ -35,6 +35,7 @@ export function AccountDialog({
   sessionId,
   accountLabel,
   port,
+  summaryState,
   originElement,
   logoutPending = false,
   onClose,
@@ -44,12 +45,17 @@ export function AccountDialog({
   const [webdavOpen, setWebdavOpen] = useState(false);
   const quotaBtnRef = useRef<HTMLButtonElement | null>(null);
   const webdavBtnRef = useRef<HTMLButtonElement | null>(null);
-  const { summary, loading, error, loadSummary } = useAccountSummary(port, sessionId, open);
+  // ACC-Q02: the dialog reads the app-level summary; opening it never re-reads by itself.
+  const { summary, loading, error, reload } = summaryState;
 
   useEffect(() => {
     setQuotaOpen(false);
     setWebdavOpen(false);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (open && !summary && !loading && !error) void reload();
+  }, [open, summary, loading, error, reload]);
 
   const t = zhCN.account;
   const fallback = t.unavailableValue;
@@ -103,7 +109,7 @@ export function AccountDialog({
                 tone="error"
                 message={t.loadError}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => void loadSummary()}>
+                  <Button variant="secondary" size="sm" onClick={() => void reload()}>
                     {t.retry}
                   </Button>
                 }

@@ -3,7 +3,7 @@ import { CloudCreateDialog, type CloudPort } from "../features/cloud-downloads";
 import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import { SettingsModal, type SettingsPort } from "../features/settings";
-import { AccountDialog, type AccountPort } from "../features/account";
+import { AccountDialog, type AccountPort, type AccountSummaryState } from "../features/account";
 import { UploadConfirmDialog } from "../features/uploads";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
@@ -43,6 +43,7 @@ export interface WorkspaceDialogsProps {
   canReconcileCloud: boolean;
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  accountSummaryState: AccountSummaryState;
   preferences: ReturnType<typeof usePreferences>;
   displayModes?: DriveDisplayModesController;
   upload: ReturnType<typeof useUploadFlow>;
@@ -67,6 +68,7 @@ export function WorkspaceDialogs({
   canReconcileCloud,
   settingsPort,
   accountPort,
+  accountSummaryState,
   preferences,
   displayModes,
   upload,
@@ -225,6 +227,7 @@ export function WorkspaceDialogs({
           sessionId={sessionId}
           accountLabel={accountLabel}
           port={accountPort}
+          summaryState={accountSummaryState}
           originElement={preferences.accountOrigin}
           logoutPending={logoutGuard.logoutPending}
           onClose={() => preferences.setAccountOpen(false)}

@@ -29,6 +29,14 @@ export interface AccountSecuritySummary {
   summaryAvailable: boolean;
 }
 
+/** ACC-Q02: the single app-level summary state the account dialog reads instead of its own copy. */
+export interface AccountSummaryState {
+  summary: AccountSecuritySummary | null;
+  loading: boolean;
+  error: boolean;
+  reload: () => Promise<void>;
+}
+
 export interface AccountPort {
   getSecuritySummary(input: { expectedSessionId: string }): Promise<AccountSecuritySummary>;
   openWebManagement?(input: { expectedSessionId: string }): Promise<void>;

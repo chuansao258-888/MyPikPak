@@ -11,7 +11,7 @@ import { isZipFileName, type ArchivePort } from "../features/archive";
 import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
-import { formatBytesCompact, useAccountSummary, type AccountPort } from "../features/account";
+import { formatBytesCompact, useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
 import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
@@ -107,6 +107,13 @@ export function App({
   const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
   const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
+  // ACC-Q02: one summary per session — the account dialog reads this same app-level state.
+  const accountSummaryState: AccountSummaryState = {
+    summary: sidebarAccount.summary,
+    loading: sidebarAccount.loading,
+    error: sidebarAccount.error,
+    reload: sidebarAccount.loadSummary,
+  };
   // ACC-Q01: one debounced, single-flight re-read of the sidebar quota after committed changes.
   const notifyStorageChanged = useStorageRefresh({
     load: sidebarAccount.loadSummary,
@@ -404,7 +411,7 @@ export function App({
           onContentRevision={() => setContentRevision((n) => n + 1)}
           onSessionChanged={sessionLife.handleSessionChanged}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canReconcileCloud={canReconcileCloud}
-          settingsPort={settingsPort} accountPort={accountPort} preferences={prefs}
+          settingsPort={settingsPort} accountPort={accountPort} accountSummaryState={accountSummaryState} preferences={prefs}
           displayModes={displayModes}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
