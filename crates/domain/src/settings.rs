@@ -54,6 +54,8 @@ pub enum PreferenceKey {
     GeneralPreventSleep,
     #[serde(rename = "general.clipboard_magnet")]
     GeneralClipboardMagnet,
+    #[serde(rename = "desktop.magnet_protocol")]
+    DesktopMagnetProtocol,
     #[serde(rename = "general.clipboard_share")]
     GeneralClipboardShare,
     #[serde(rename = "desktop.gpu_acceleration")]
@@ -91,10 +93,11 @@ pub enum PreferenceKey {
 }
 
 impl PreferenceKey {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
+        Self::DesktopMagnetProtocol,
         Self::GeneralClipboardShare,
         Self::DesktopGpuAcceleration,
         Self::DesktopCompatRendering,
@@ -119,6 +122,7 @@ impl PreferenceKey {
             Self::DesktopLaunchAtLogin => "desktop.launch_at_login",
             Self::GeneralPreventSleep => "general.prevent_sleep",
             Self::GeneralClipboardMagnet => "general.clipboard_magnet",
+            Self::DesktopMagnetProtocol => "desktop.magnet_protocol",
             Self::GeneralClipboardShare => "general.clipboard_share",
             Self::DesktopGpuAcceleration => "desktop.gpu_acceleration",
             Self::DesktopCompatRendering => "desktop.compat_rendering",
@@ -393,6 +397,9 @@ pub struct SettingsReadonlySummary {
     pub default_directory_label: String,
     pub notification_permission: NotificationPermission,
     pub login_item_state: LoginItemState,
+    /// MAG-1e: `HKCU\Software\Classes\magnet` ownership, same shape as the
+    /// login-item state (Enabled / Disabled / Unknown).
+    pub magnet_protocol_state: LoginItemState,
     pub active_proxy_label: String,
     pub proxy_available: bool,
     pub proxy_has_password: bool,

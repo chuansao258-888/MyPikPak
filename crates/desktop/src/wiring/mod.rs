@@ -50,7 +50,7 @@ pub use setup::{
     bootstrap_database_path, data_dir, production_host_services, production_state,
     prune_wallpapers, read_boot_render_flags, setup,
 };
-pub use state::AppState;
+pub use state::{AppState, ClipboardMagnetHit, MAX_PENDING_EXTERNAL_MAGNETS};
 pub use streams::{StreamKind, WindowStreams};
 pub use thumbnail_handles::{
     ThumbnailHandleRegistry, extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,

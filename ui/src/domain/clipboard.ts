@@ -6,6 +6,17 @@ export interface ClipboardShareHit {
 }
 
 /**
+ * CLIP-2 / MAG-1: a detected magnet link, already converted into a one-shot
+ * cloud grant. The raw `magnet:` URI never reaches the UI: `grantId` is what
+ * CloudCreateDialog submits and `fingerprint` is the dedupe key.
+ */
+export interface ClipboardMagnetHit {
+  grantId: string;
+  fingerprint: string;
+  displayName: string;
+}
+
+/**
  * Share code of an already-whitelisted `https://…/s/<code>` url (the desktop
  * command only returns normalized whitelisted links). `null` is a contract
  * violation, never a guess.

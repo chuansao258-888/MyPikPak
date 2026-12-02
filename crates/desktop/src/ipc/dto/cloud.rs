@@ -491,3 +491,24 @@ impl From<mypikpak_core::clipboard::ShareLink> for ClipboardShareDto {
         }
     }
 }
+
+/// CLIP-2b / MAG-1c: magnet detection handoff. Deliberately without `Debug` and
+/// without the raw URI: the link only travels back as a one-shot grant id
+/// (SEC-01). `fingerprint` is the dedupe key, `displayName` is display-safe.
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardMagnetHitDto {
+    pub grant_id: String,
+    pub fingerprint: String,
+    pub display_name: String,
+}
+
+impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
+    fn from(value: crate::wiring::ClipboardMagnetHit) -> Self {
+        Self {
+            grant_id: value.grant_id,
+            fingerprint: value.fingerprint,
+            display_name: value.display_name,
+        }
+    }
+}

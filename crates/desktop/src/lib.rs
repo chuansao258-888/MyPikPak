@@ -6,7 +6,7 @@ pub mod windows;
 pub mod wiring;
 pub use wiring::power as wiring_power;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub fn extract_wallpaper_token(uri: &tauri::http::Uri) -> Option<&str> {
     if uri.query().is_some() {
@@ -157,8 +157,19 @@ pub fn run() {
     bootstrap::apply_webview2_args();
     let commands = ipc::export::builder();
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // MAG-1b: a second launch — typically a browser `magnet:` click —
+            // hands its arguments to the running instance before focusing.
+            let queued = {
+                let state = app.state::<wiring::AppState>();
+                state.queue_external_magnets(argv.iter().skip(1))
+            };
             windows::workspace::activate(app);
+            if queued > 0
+                && let Some(window) = app.get_webview_window("workspace")
+            {
+                let _ = window.emit("external_magnet_received", ());
+            }
         }))
         .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol(

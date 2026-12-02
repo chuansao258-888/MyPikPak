@@ -29,6 +29,7 @@ use crate::platform::{
     clock::MonotonicClock,
     diag,
     login_item::WindowsLoginItemPort,
+    magnet_protocol::WindowsMagnetProtocolPort,
     notifications::TauriNotificationPort,
     pickers::DirectoryPicker,
     secrets::WindowsSecretStore,
@@ -168,6 +169,7 @@ pub fn production_host_services<R: Runtime>(
                 store: pref_store,
                 secrets: Some(Arc::new(WindowsSecretStore::new())),
                 login_item: Some(Arc::new(WindowsLoginItemPort::new())),
+                magnet_protocol: Some(Arc::new(WindowsMagnetProtocolPort::new())),
                 notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: None,
@@ -205,6 +207,7 @@ pub fn production_host_services<R: Runtime>(
                 store: Arc::new(UnavailablePreferenceStore),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
                 wallpaper: None,
                 proxy_tester: None,
@@ -328,6 +331,9 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     });
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
+    // MAG-1b: a cold start through the `magnet:` protocol handler carries the
+    // link in argv; the workspace picks it up once the session is ready.
+    state.queue_external_magnets(std::env::args().skip(1));
     app.manage(state);
     // Config windows are `create: false`: build them once AppState is managed
     // (no command races setup) and before the commit listener below runs, so a

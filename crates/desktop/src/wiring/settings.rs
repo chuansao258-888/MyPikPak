@@ -12,10 +12,10 @@ use mypikpak_core::{
     search::SearchService,
     session::SessionService,
     settings::{
-        BuildInfo, DirectoryGrantPort, LoginItemPort, NotificationPort, PreferenceStore,
-        ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SearchCachePort,
-        SecretStore, SettingsClock, SettingsFuture, SettingsPorts, SettingsService, UpdateFeed,
-        WallpaperStore,
+        BuildInfo, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort,
+        PreferenceStore, ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers,
+        SearchCachePort, SecretStore, SettingsClock, SettingsFuture, SettingsPorts,
+        SettingsService, UpdateFeed, WallpaperStore,
     },
     transfers::TransferService,
 };
@@ -28,6 +28,8 @@ pub struct SettingsAssembly {
     pub store: Arc<dyn PreferenceStore>,
     pub secrets: Option<Arc<dyn SecretStore>>,
     pub login_item: Option<Arc<dyn LoginItemPort>>,
+    /// MAG-1e: `HKCU\Software\Classes\magnet` ownership (Windows host only).
+    pub magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
     pub notifications: Option<Arc<dyn NotificationPort>>,
     pub wallpaper: Option<Arc<dyn WallpaperStore>>,
     pub proxy_tester: Option<Arc<dyn ProxyTester>>,
@@ -301,6 +303,7 @@ pub fn build_settings_service(
         store: assembly.store,
         secrets: assembly.secrets,
         login_item: assembly.login_item,
+        magnet_protocol: assembly.magnet_protocol,
         notifications: assembly.notifications,
         directory_grants: Some(directory_grants),
         wallpaper: assembly.wallpaper,

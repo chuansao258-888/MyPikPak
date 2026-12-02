@@ -75,6 +75,20 @@ export function BasicSection({
         )}
       />
       <SettingRow
+        title={t.magnetProtocolTitle}
+        description={t.magnetProtocolDesc}
+        saving={savingKeys["desktop.magnet_protocol"]}
+        feedback={feedback["desktop.magnet_protocol"]}
+        control={(labelId) => (
+          <Toggle
+            labelledBy={labelId}
+            checked={values["desktop.magnet_protocol"]}
+            busy={Boolean(savingKeys["desktop.magnet_protocol"])}
+            onChange={(next) => onUpdate("desktop.magnet_protocol", next)}
+          />
+        )}
+      />
+      <SettingRow
         title={t.clipboardShareTitle}
         description={t.clipboardShareDesc}
         saving={savingKeys["general.clipboard_share"]}

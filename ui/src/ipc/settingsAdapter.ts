@@ -38,6 +38,7 @@ const REQUIRED_KEYS: readonly PreferenceKey[] = [
   "desktop.launch_at_login",
   "general.prevent_sleep",
   "general.clipboard_magnet",
+  "desktop.magnet_protocol",
   "general.clipboard_share",
   "desktop.gpu_acceleration",
   "desktop.compat_rendering",
@@ -238,11 +239,21 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
       : loginItem === "disabled"
         ? false
         : readBool("desktop.launch_at_login");
+  // MAG-1e: the stored intent loses to what HKCU actually says (another client
+  // may have taken or dropped the handler).
+  const magnetProtocol = normalizeLoginItemState(dto.summary.magnetProtocolState);
+  const magnetProtocolEnabled =
+    magnetProtocol === "enabled"
+      ? true
+      : magnetProtocol === "disabled"
+        ? false
+        : readBool("desktop.magnet_protocol");
 
   const values: SettingsValues = {
     "desktop.launch_at_login": launchAtLogin,
     "general.prevent_sleep": readBool("general.prevent_sleep"),
     "general.clipboard_magnet": readBool("general.clipboard_magnet"),
+    "desktop.magnet_protocol": magnetProtocolEnabled,
     "general.clipboard_share": readBool("general.clipboard_share"),
     "desktop.gpu_acceleration": readBool("desktop.gpu_acceleration"),
     "desktop.compat_rendering": readBool("desktop.compat_rendering"),

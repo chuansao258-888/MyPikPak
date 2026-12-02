@@ -9,8 +9,8 @@ pub mod wallpaper;
 
 pub use ports::{
     BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
-    NotificationPort, PickedWallpaper, PreferenceStore, ProxyConsumer, ProxyTester,
-    ResolvedDirectory, RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock,
+    MagnetProtocolPort, NotificationPort, PickedWallpaper, PreferenceStore, ProxyConsumer,
+    ProxyTester, ResolvedDirectory, RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock,
     SettingsFuture, SettingsPorts, StoredPreference, StoredPreferenceValue, UpdateFeed,
     WallpaperStore,
 };

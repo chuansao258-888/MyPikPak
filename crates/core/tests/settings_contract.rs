@@ -60,6 +60,89 @@ async fn os_bound_launch_at_login_applies_os_first_handles_denied_and_rolls_back
 }
 
 #[tokio::test]
+async fn os_bound_magnet_protocol_uses_its_own_port_and_rolls_back_on_store_fail() {
+    let f = SettingsFixture::new(false);
+    let sid = f.login("synthetic-a").await;
+
+    // Default is off: taking over the browser handler is opt-in (MAG-1e).
+    assert_eq!(
+        f.store.get_stored(PreferenceKey::DesktopMagnetProtocol),
+        None
+    );
+    let snap = with_timeout(f.service.get(&sid)).await.unwrap();
+    assert_eq!(
+        snap.entries
+            .iter()
+            .find(|entry| entry.key == PreferenceKey::DesktopMagnetProtocol)
+            .map(|entry| entry.value.clone()),
+        Some(PreferenceValue::Bool(false))
+    );
+
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
+            PreferenceKey::DesktopMagnetProtocol,
+            PreferenceValue::Bool(true),
+        ))
+        .await
+        .unwrap(),
+        SettingsApplyStatus::Applied
+    );
+    assert!(f.magnet_protocol.is_enabled());
+    // The login-item port must not be touched by the protocol toggle.
+    assert_eq!(f.login_item.calls.lock().unwrap().len(), 0);
+    assert_eq!(
+        f.store.get_stored(PreferenceKey::DesktopMagnetProtocol),
+        Some(StoredPreferenceValue::Bool(true))
+    );
+
+    f.magnet_protocol.set_outcome(LoginItemOutcome::Denied);
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
+            PreferenceKey::DesktopMagnetProtocol,
+            PreferenceValue::Bool(false),
+        ))
+        .await
+        .unwrap(),
+        SettingsApplyStatus::OsDenied
+    );
+    assert_eq!(
+        f.store.get_stored(PreferenceKey::DesktopMagnetProtocol),
+        Some(StoredPreferenceValue::Bool(true))
+    );
+
+    f.magnet_protocol.set_outcome(LoginItemOutcome::Applied);
+    f.store.fail_put.store(true, Ordering::Relaxed);
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
+            PreferenceKey::DesktopMagnetProtocol,
+            PreferenceValue::Bool(false),
+        ))
+        .await
+        .unwrap(),
+        SettingsApplyStatus::StorageFailed
+    );
+    assert_eq!(
+        f.magnet_protocol.calls(),
+        [true, false, false, true],
+        "store failure rolls the OS state back"
+    );
+
+    // Only Bool input is accepted, mirroring the other OS-bound key.
+    assert_eq!(
+        with_timeout(f.service.update(
+            &sid,
+            PreferenceKey::DesktopMagnetProtocol,
+            PreferenceValue::Int(1),
+        ))
+        .await,
+        Err(DomainError::InvalidInput)
+    );
+}
+
+#[tokio::test]
 async fn runtime_bound_keys_store_then_apply_and_rollback_on_runtime_failure() {
     let f = SettingsFixture::new(false);
     let sid = f.login("synthetic-a").await;

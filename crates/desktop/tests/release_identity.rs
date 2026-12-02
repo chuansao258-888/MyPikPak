@@ -72,6 +72,11 @@ fn release_config_matches_release_identity() {
             &release["bundle"]["windows"]["nsis"]["installerIcon"],
             "nsis.installerIcon",
         ),
+        // MAG-1f: the magnet: protocol hooks ship with the release installer.
+        (
+            &release["bundle"]["windows"]["nsis"]["installerHooks"],
+            "nsis.installerHooks",
+        ),
         (&release["bundle"]["licenseFile"], "bundle.licenseFile"),
     ] {
         let rel = value.as_str().unwrap_or_else(|| panic!("{key} is set"));

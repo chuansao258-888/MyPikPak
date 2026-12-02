@@ -45,6 +45,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
       { key: "desktop.launch_at_login", value: { kind: "bool", value: true } },
       { key: "general.prevent_sleep", value: { kind: "bool", value: false } },
       { key: "general.clipboard_magnet", value: { kind: "bool", value: true } },
+      { key: "desktop.magnet_protocol", value: { kind: "bool", value: false } },
       { key: "general.clipboard_share", value: { kind: "bool", value: true } },
       { key: "desktop.gpu_acceleration", value: { kind: "bool", value: true } },
       { key: "desktop.compat_rendering", value: { kind: "bool", value: false } },
@@ -73,6 +74,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
       defaultDirectoryLabel: "下载",
       notificationPermission: "denied",
       loginItemState: "enabled",
+      magnetProtocolState: "disabled",
       activeProxyLabel: "SOCKS5 127.0.0.1:1080",
       proxyAvailable: true,
       proxyHasPassword: true,
@@ -260,6 +262,27 @@ describe("settingsAdapter", () => {
     unknownDto.entries[0] = { key: "desktop.launch_at_login", value: { kind: "bool", value: true } };
     unknownDto.summary.loginItemState = "unknown";
     expect(mapSnapshotDto(unknownDto).summary.values["desktop.launch_at_login"]).toBe(true);
+  });
+
+  it("MAG-1E: maps magnetProtocolState over the stored desktop.magnet_protocol intent", () => {
+    const entryIndex = (dto: SettingsSnapshotDto_Serialize) =>
+      dto.entries.findIndex((entry) => entry.key === "desktop.magnet_protocol");
+
+    const enabledDto = makeSnapshotDto();
+    enabledDto.entries[entryIndex(enabledDto)] = { key: "desktop.magnet_protocol", value: { kind: "bool", value: false } };
+    enabledDto.summary.magnetProtocolState = "enabled";
+    expect(mapSnapshotDto(enabledDto).summary.values["desktop.magnet_protocol"]).toBe(true);
+
+    const disabledDto = makeSnapshotDto();
+    disabledDto.entries[entryIndex(disabledDto)] = { key: "desktop.magnet_protocol", value: { kind: "bool", value: true } };
+    disabledDto.summary.magnetProtocolState = "disabled";
+    expect(mapSnapshotDto(disabledDto).summary.values["desktop.magnet_protocol"]).toBe(false);
+
+    // Unknown OS state falls back to the stored intent.
+    const unknownDto = makeSnapshotDto();
+    unknownDto.entries[entryIndex(unknownDto)] = { key: "desktop.magnet_protocol", value: { kind: "bool", value: true } };
+    unknownDto.summary.magnetProtocolState = "unknown";
+    expect(mapSnapshotDto(unknownDto).summary.values["desktop.magnet_protocol"]).toBe(true);
   });
 
   it("PERF-R5c: maps null searchCacheBytes to null cacheBytes", () => {

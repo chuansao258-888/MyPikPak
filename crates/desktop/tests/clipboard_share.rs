@@ -28,6 +28,7 @@ fn state_with_store(
             store,
             secrets: None,
             login_item: None,
+            magnet_protocol: None,
             notifications: None,
             wallpaper: None,
             proxy_tester: None,

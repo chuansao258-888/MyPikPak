@@ -11,7 +11,8 @@ use mypikpak_desktop::{
 use mypikpak_provider_fake::{
     auth::Account,
     settings::{
-        FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
+        FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort, FakeProxyConsumer,
+        FakeProxyTester, FakeUpdateFeed,
     },
 };
 use serde_json::{Value, json};
@@ -100,6 +101,7 @@ fn settings_ipc_commands_enforce_window_and_redact_passwords_and_paths() {
                 store: Arc::new(InMemoryPreferenceStore::default()),
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(Arc::new(FakeProxyTester::default())),
@@ -268,6 +270,17 @@ fn settings_ipc_commands_enforce_window_and_redact_passwords_and_paths() {
     )
     .unwrap();
     assert_eq!(snap_after["summary"]["loginItemState"], "disabled");
+    // MAG-1E: the DTO carries the protocol state next to the login item and a
+    // bool row for the new device-scoped key.
+    assert_eq!(snap_after["summary"]["magnetProtocolState"], "disabled");
+    let magnet_protocol_entry = snap_after["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["key"] == "desktop.magnet_protocol")
+        .expect("settings_get exposes desktop.magnet_protocol");
+    assert_eq!(magnet_protocol_entry["value"]["kind"], "bool");
+    assert_eq!(magnet_protocol_entry["value"]["value"], false);
     let wp_entry = snap_after["entries"]
         .as_array()
         .unwrap()

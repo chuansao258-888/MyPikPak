@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -44,6 +45,20 @@ pub type PostLogoutHook =
 
 type ClipboardTextSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
+/// MAG-1b: memory-only cap for magnets handed over by the OS before the UI is
+/// ready; the oldest entry is dropped on overflow. Never persisted, never
+/// logged.
+pub const MAX_PENDING_EXTERNAL_MAGNETS: usize = 8;
+
+/// CLIP-2b / MAG-1c: a magnet the workspace may add, already converted into a
+/// one-shot grant. The raw URI deliberately does not leave this type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipboardMagnetHit {
+    pub grant_id: String,
+    pub fingerprint: String,
+    pub display_name: String,
+}
+
 pub struct AppState {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) capability_reads: AtomicUsize,
@@ -58,9 +73,12 @@ pub struct AppState {
     pub notifications: Arc<NotificationBridge>,
     pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub(super) clipboard_magnet_enabled: Arc<AtomicBool>,
+    pub(super) clipboard_magnet_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
     pub(super) clipboard_share_enabled: Arc<AtomicBool>,
     pub(super) clipboard_share_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
     pub(super) clipboard_share_source: Mutex<Option<ClipboardTextSource>>,
+    /// MAG-1b: magnets handed over by the OS (protocol launch), memory-only.
+    pub(super) pending_external_magnets: Mutex<VecDeque<mypikpak_core::clipboard::MagnetLink>>,
     pub(super) clipboard_fail_once: AtomicBool,
     pub streams: WindowStreams,
     pub transfer: Arc<TransferService>,
@@ -205,12 +223,87 @@ impl AppState {
             .issue_torrent(window, session, display_name)
     }
 
-    pub fn clipboard_magnet_grant(&self, window: &str, session: &str) -> Option<String> {
+    /// Explicit 「读取剪贴板磁力」 action (CLIP-2a): preference-gated, unthrottled.
+    pub fn clipboard_magnet_grant(
+        &self,
+        window: &str,
+        session: &str,
+    ) -> Option<ClipboardMagnetHit> {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        let text = crate::platform::clipboard::read_magnet()?;
-        Some(self.cloud_grants.issue_magnet(window, session, text))
+        self.magnet_hit(window, session, self.read_clipboard_magnet())
+    }
+
+    /// CLIP-2b: focus-triggered magnet detection. Preference off performs zero
+    /// clipboard reads; each read is spaced by this path's own focus throttle;
+    /// non-matching text is dropped here and never leaves this call.
+    pub fn clipboard_magnet_hit(
+        &self,
+        window: &str,
+        session: &str,
+        now_ms: i64,
+    ) -> Option<ClipboardMagnetHit> {
+        if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+            return None;
+        }
+        self.magnet_hit(window, session, self.read_clipboard_magnet())
+    }
+
+    fn magnet_hit(
+        &self,
+        window: &str,
+        session: &str,
+        link: Option<mypikpak_core::clipboard::MagnetLink>,
+    ) -> Option<ClipboardMagnetHit> {
+        let link = link?;
+        Some(ClipboardMagnetHit {
+            grant_id: self
+                .cloud_grants
+                .issue_magnet(window, session, link.uri.clone()),
+            fingerprint: link.fingerprint.clone(),
+            display_name: link.display_name.clone(),
+        })
+    }
+
+    fn read_clipboard_magnet(&self) -> Option<mypikpak_core::clipboard::MagnetLink> {
+        if cfg!(debug_assertions) {
+            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            if let Some(source) = injected {
+                return source()
+                    .as_deref()
+                    .and_then(mypikpak_core::clipboard::parse_magnet_link);
+            }
+        }
+        crate::platform::clipboard::read_magnet()
+    }
+
+    /// MAG-1b: enqueue the first magnet found in a launch argument list
+    /// (cold-start argv or the single-instance handoff). Returns the number of
+    /// entries added, so callers stay free of URI handling.
+    pub fn queue_external_magnets<I, S>(&self, args: I) -> usize
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let Some(link) = mypikpak_core::clipboard::extract_magnet_from_args(args) else {
+            return 0;
+        };
+        let mut pending = self.pending_external_magnets.lock().unwrap();
+        pending.push_back(link);
+        while pending.len() > MAX_PENDING_EXTERNAL_MAGNETS {
+            pending.pop_front();
+        }
+        1
+    }
+
+    /// MAG-1c: pop one pending external magnet and turn it into a grant.
+    pub fn take_pending_magnet(&self, window: &str, session: &str) -> Option<ClipboardMagnetHit> {
+        let link = self.pending_external_magnets.lock().unwrap().pop_front();
+        self.magnet_hit(window, session, link)
     }
 
     /// CLIP-1b/1d: preference-off performs zero clipboard reads; each read is

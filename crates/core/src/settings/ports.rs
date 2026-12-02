@@ -87,6 +87,14 @@ pub trait LoginItemPort: Send + Sync {
     fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome>;
 }
 
+/// MAG-1d: OS-level `magnet:` protocol ownership (HKCU, no elevation). Same
+/// shape as `LoginItemPort`: reading status must never mutate, and disabling
+/// must only remove what this app owns.
+pub trait MagnetProtocolPort: Send + Sync {
+    fn status(&self) -> SettingsFuture<'_, LoginItemState>;
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome>;
+}
+
 pub trait NotificationPort: Send + Sync {
     fn permission(&self) -> SettingsFuture<'_, NotificationPermission>;
     fn deliver(&self, kind: NotificationKind) -> SettingsFuture<'_, ()>;
@@ -161,6 +169,7 @@ pub struct SettingsPorts {
     pub store: Arc<dyn PreferenceStore>,
     pub secrets: Option<Arc<dyn SecretStore>>,
     pub login_item: Option<Arc<dyn LoginItemPort>>,
+    pub magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
     pub notifications: Option<Arc<dyn NotificationPort>>,
     pub directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub wallpaper: Option<Arc<dyn WallpaperStore>>,

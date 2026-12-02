@@ -43,3 +43,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* CLIP-2c: the magnet bar reuses the share-bar capsule; the label is a file
+   name, so it keeps its natural reading direction. */
+.mp-clipboard-magnet .mp-clipboard-share-url {
+  direction: ltr;
+  max-width: 260px;
+}

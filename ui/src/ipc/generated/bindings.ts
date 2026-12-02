@@ -67,6 +67,19 @@ export const commands = {
 	 *  never logged or persisted.
 	 */
 	cloudReadClipboardShare: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardShareDto_Serialize | null>("cloud_read_clipboard_share", { input }, options),
+	/**
+	 *  CLIP-2b: focus-triggered magnet detection. Reads clipboard text only while
+	 *  the `general.clipboard_magnet` preference is on and this path's own focus
+	 *  throttle has elapsed. A hit leaves this call as a one-shot grant id plus a
+	 *  dedupe fingerprint and a display-safe name; the raw magnet text never
+	 *  crosses this IPC and is never logged or persisted.
+	 */
+	cloudDetectClipboardMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetHitDto | null>("cloud_detect_clipboard_magnet", { input }, options),
+	/**
+	 *  MAG-1c: hand one OS-launched `magnet:` link to the workspace as a one-shot
+	 *  grant. The queue is memory-only and the raw URI never crosses this IPC.
+	 */
+	cloudTakePendingMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetHitDto | null>("cloud_take_pending_magnet", { input }, options),
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
 	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
@@ -393,6 +406,17 @@ export type ClipboardMagnetDto_Serialize = {
 	found: boolean,
 	grantId: string | null,
 	displayHint: string | null,
+};
+
+/**
+ *  CLIP-2b / MAG-1c: magnet detection handoff. Deliberately without `Debug` and
+ *  without the raw URI: the link only travels back as a one-shot grant id
+ *  (SEC-01). `fingerprint` is the dedupe key, `displayName` is display-safe.
+ */
+export type ClipboardMagnetHitDto = {
+	grantId: string,
+	fingerprint: string,
+	displayName: string,
 };
 
 /**
@@ -1633,7 +1657,7 @@ export type PlaybackSwitchVariantResultDto_Serialize = {
 	fellBack: SwitchVariantFellBackDto,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "general.clipboard_share" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 
@@ -1961,6 +1985,8 @@ export type SettingsReadonlySummaryDto_Deserialize = {
 	defaultDirectoryLabel: string,
 	notificationPermission: NotificationPermission,
 	loginItemState: LoginItemState,
+	/**  MAG-1e: `desktop.magnet_protocol` OS ownership. */
+	magnetProtocolState: LoginItemState,
 	activeProxyLabel: string,
 	proxyAvailable: boolean,
 	proxyHasPassword: boolean,
@@ -1974,6 +2000,8 @@ export type SettingsReadonlySummaryDto_Serialize = {
 	defaultDirectoryLabel: string,
 	notificationPermission: NotificationPermission,
 	loginItemState: LoginItemState,
+	/**  MAG-1e: `desktop.magnet_protocol` OS ownership. */
+	magnetProtocolState: LoginItemState,
 	activeProxyLabel: string,
 	proxyAvailable: boolean,
 	proxyHasPassword: boolean,

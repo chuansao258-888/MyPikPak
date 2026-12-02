@@ -144,6 +144,7 @@ export function WorkspaceDialogs({
           listFolders={drivePort.listFolders}
           canReconcile={canReconcileCloud}
           originElement={cloud.cloudCreateOrigin}
+          externalGrants={cloud.cloudExternalGrants}
           onClose={() => cloud.setCloudCreateOpen(false)}
           onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
           onOpenTasks={() => {

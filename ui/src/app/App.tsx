@@ -11,8 +11,15 @@ import { isZipFileName, type ArchivePort } from "../features/archive";
 import { FloatingBubble } from "../features/floating-bubble";
 import { SearchShell, type SearchPort } from "../features/search";
 import type { SettingsPort } from "../features/settings";
-import { ClipboardShareBar, useClipboardShareDetect, type ClipboardPort } from "../features/clipboard";
-import { shareCodeFromMatchedUrl, type ClipboardShareHit } from "../domain/clipboard";
+import {
+  ClipboardMagnetBar,
+  ClipboardShareBar,
+  useClipboardMagnetDetect,
+  useClipboardShareDetect,
+  useExternalMagnetHandoff,
+  type ClipboardPort,
+} from "../features/clipboard";
+import { shareCodeFromMatchedUrl, type ClipboardMagnetHit, type ClipboardShareHit } from "../domain/clipboard";
 import { formatBytesCompact, useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
 import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
@@ -158,13 +165,37 @@ export function App({
     publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
     onCloudCompleted: notifyStorageChanged,
   });
+
+  // CLIP-2c: window-focus magnet detection (throttled ≥2 s, preference-gated).
+  const [magnetHit, setMagnetHit] = useState<ClipboardMagnetHit | null>(null);
+  useClipboardMagnetDetect({
+    enabled: prefs.clipboardMagnet && !isRestoring && canCreateCloud,
+    sessionId: sessionId ?? null,
+    detectMagnet: clipboardPort?.detectMagnet,
+    onFound: setMagnetHit,
+  });
+  const addClipboardMagnet = useCallback(() => {
+    if (!magnetHit) return;
+    setMagnetHit(null);
+    cloud.appendCloudGrant({ grantId: magnetHit.grantId, displayName: magnetHit.displayName });
+  }, [magnetHit, cloud]);
+
+  // MAG-1c: magnets handed over by the `magnet:` protocol go straight to the
+  // create dialog (opened, never auto-submitted).
+  useExternalMagnetHandoff({
+    enabled: !isRestoring && canCreateCloud,
+    sessionId: sessionId ?? null,
+    takePendingMagnet: clipboardPort?.takePendingMagnet,
+    subscribeExternalMagnet: clipboardPort?.subscribeExternalMagnet,
+    onHit: (hit) => cloud.appendCloudGrant({ grantId: hit.grantId, displayName: hit.displayName }),
+  });
   const transfers = useTransferHub({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setClipboardHit(null); setShareCodePrefill(null); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setClipboardHit(null); setMagnetHit(null); setShareCodePrefill(null); }, [sessionId]);
 
   const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
   const logoutGuard = useLogoutGuard({
@@ -447,7 +478,12 @@ export function App({
         <Toast key={feedback.appToast.key} message={feedback.appToast.message} icon={feedback.appToast.icon}
           action={feedback.appToast.action} onDone={feedback.dismissAppToast} />
       ) : null}
-      {clipboardHit ? (
+      {/* CLIP-2d: one clipboard bar at a time, magnet first; a pending share
+          hit shows once the magnet bar is dismissed. */}
+      {magnetHit ? (
+        <ClipboardMagnetBar hit={magnetHit} onAdd={addClipboardMagnet}
+          onDismiss={() => setMagnetHit(null)} />
+      ) : clipboardHit ? (
         <ClipboardShareBar hit={clipboardHit} onTransfer={transferClipboardShare}
           onDismiss={() => setClipboardHit(null)} />
       ) : null}

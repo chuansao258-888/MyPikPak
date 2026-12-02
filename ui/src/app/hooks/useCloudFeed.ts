@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { IconName } from "../../components";
 import type { TarTaskSnapshot } from "../../domain/cloud";
-import { useCloudSnapshot, type CloudPort, type CloudTarget } from "../../features/cloud-downloads";
+import { useCloudSnapshot, type CloudPort, type CloudPrefillGrant, type CloudTarget } from "../../features/cloud-downloads";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 
@@ -29,6 +29,9 @@ export function useCloudFeed({
 }: UseCloudFeedOptions) {
   const [cloudCreateOpen, setCloudCreateOpen] = useState(false);
   const [cloudCreateOrigin, setCloudCreateOrigin] = useState<HTMLElement | null>(null);
+  // CLIP-2c / MAG-1c: magnet grants handed to the create dialog from outside
+  // it (clipboard bar, `magnet:` protocol). Consumed when the dialog closes.
+  const [cloudExternalGrants, setCloudExternalGrants] = useState<CloudPrefillGrant[]>([]);
   const [cloudTarget, setCloudTarget] = useState<CloudTarget>({ id: null, name: cloudLabels.root });
   const [cloudRefreshToken, setCloudRefreshToken] = useState(0);
   const [cloudInitialFilter, setCloudInitialFilter] = useState<"active" | "completed" | "failed">("active");
@@ -59,6 +62,11 @@ export function useCloudFeed({
     setCloudInitialFilter("active");
     setCloudPageEpoch(0);
   }, [sessionId]);
+
+  // Closing the dialog consumes the handoff: a later manual open starts clean.
+  useEffect(() => {
+    if (!cloudCreateOpen) setCloudExternalGrants([]);
+  }, [cloudCreateOpen]);
 
   const mergedTarTasks = useMemo(
     () => (cloudSnapshot.snapshot?.tarTasks ?? []).map((task) => {
@@ -103,6 +111,16 @@ export function useCloudFeed({
     setCloudCreateOpen(true);
   }, []);
 
+  /** CLIP-2c / MAG-1c: show a magnet in the create dialog without submitting it. */
+  const appendCloudGrant = useCallback((grant: CloudPrefillGrant) => {
+    setCloudExternalGrants((previous) =>
+      previous.some((item) => item.grantId === grant.grantId)
+        ? previous
+        : [...previous, grant],
+    );
+    setCloudCreateOpen(true);
+  }, []);
+
   const visibleTarTasks = useMemo(
     () => mergedTarTasks.filter((task) => !dismissedTarIds.has(task.operationId)),
     [dismissedTarIds, mergedTarTasks],
@@ -113,6 +131,8 @@ export function useCloudFeed({
     cloudCreateOpen,
     setCloudCreateOpen,
     cloudCreateOrigin,
+    cloudExternalGrants,
+    appendCloudGrant,
     cloudTarget,
     setCloudTarget,
     cloudRefreshToken,

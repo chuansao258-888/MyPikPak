@@ -74,6 +74,7 @@ fn account_ipc_returns_masked_summary_and_signed_out_reason_on_logout() {
                 store: Arc::new(InMemoryPreferenceStore::default()),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: None,
                 proxy_tester: None,

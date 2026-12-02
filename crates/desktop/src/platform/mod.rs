@@ -3,6 +3,7 @@ pub mod clock;
 pub mod credentials;
 pub mod diag;
 pub mod login_item;
+pub mod magnet_protocol;
 pub mod mpv;
 pub mod notifications;
 pub mod official_client;

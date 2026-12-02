@@ -140,6 +140,7 @@ function parseInitialParams() {
     searchDelayMs,
     writeFailure,
     clipboardShare: params.get("clipboardShare") ?? "",
+    clipboardMagnet: params.get("clipboardMagnet") ?? "",
   };
 }
 
@@ -243,8 +244,9 @@ export function PreviewHost() {
       searchDelayMs: initial.searchDelayMs,
       writeFailure: initial.writeFailure,
       clipboardShare: initial.clipboardShare,
+      clipboardMagnet: initial.clipboardMagnet,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

@@ -22,7 +22,8 @@ use mypikpak_provider_fake::{
     playback::{FakePlayback, PlaybackScenario},
     search::{FakeSearchSource, SearchScenario},
     settings::{
-        FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
+        FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort, FakeProxyConsumer,
+        FakeProxyTester, FakeUpdateFeed,
     },
     share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
@@ -203,8 +204,10 @@ pub(super) fn development_state<R: Runtime>(
         make_windows_wallpaper_picker(handle.clone()),
     ));
     let login_item = Arc::new(FakeLoginItemPort::default());
+    let magnet_protocol = Arc::new(FakeMagnetProtocolPort::default());
     if scenario == "settings-os-denied" {
         login_item.set_outcome(LoginItemOutcome::Denied);
+        magnet_protocol.set_outcome(LoginItemOutcome::Denied);
     }
     let proxy_tester = Arc::new(FakeProxyTester::default());
     if scenario == "proxy-test-fail" {
@@ -361,6 +364,7 @@ pub(super) fn development_state<R: Runtime>(
                 store: pref_store,
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(login_item),
+                magnet_protocol: Some(magnet_protocol),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(proxy_tester),

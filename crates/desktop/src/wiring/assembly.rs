@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -301,6 +302,7 @@ impl AppState {
                     store: Arc::new(InMemoryPreferenceStore::default()),
                     secrets: None,
                     login_item: None,
+                    magnet_protocol: None,
                     notifications: Some(Arc::new(WindowsNotificationPort::new())),
                     wallpaper: None,
                     proxy_tester: None,
@@ -584,11 +586,15 @@ impl AppState {
             trash: trash_service,
             share: share_service,
             clipboard_magnet_enabled,
+            clipboard_magnet_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(
+                mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
+            )),
             clipboard_share_enabled,
             clipboard_share_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(
                 mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
             )),
             clipboard_share_source: Mutex::new(None),
+            pending_external_magnets: Mutex::new(VecDeque::new()),
             clipboard_fail_once: AtomicBool::new(false),
             session,
             account,

@@ -18,10 +18,10 @@ use crate::{capability::CapabilityService, session::SessionService};
 use super::{
     PROXY_PASSWORD_SLOT, UPDATE_OPERATION,
     ports::{
-        BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoginItemPort, NotificationPort,
-        PreferenceStore, ProxyConsumer, ProxyTester, RuntimeConsumers, SearchCachePort,
-        SecretStore, SettingsClock, SettingsPorts, StoredPreferenceValue, UpdateFeed,
-        WallpaperStore,
+        BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort,
+        NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester, RuntimeConsumers,
+        SearchCachePort, SecretStore, SettingsClock, SettingsPorts, StoredPreferenceValue,
+        UpdateFeed, WallpaperStore,
     },
     registry::{ApplyKind, apply_kind, categories, default_stored, scope_for, validate_input},
 };
@@ -49,6 +49,7 @@ pub struct SettingsService {
     pub(crate) store: Arc<dyn PreferenceStore>,
     pub(crate) secrets: Option<Arc<dyn SecretStore>>,
     pub(crate) login_item: Option<Arc<dyn LoginItemPort>>,
+    pub(crate) magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
     pub(crate) notifications: Option<Arc<dyn NotificationPort>>,
     pub(crate) directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub(crate) wallpaper: Option<Arc<dyn WallpaperStore>>,
@@ -70,6 +71,7 @@ impl SettingsService {
             store: ports.store,
             secrets: ports.secrets,
             login_item: ports.login_item,
+            magnet_protocol: ports.magnet_protocol,
             notifications: ports.notifications,
             directory_grants: ports.directory_grants,
             wallpaper: ports.wallpaper,
@@ -364,6 +366,10 @@ impl SettingsService {
             Some(port) => port.status().await.unwrap_or(LoginItemState::Unknown),
             None => LoginItemState::Unknown,
         };
+        let magnet_protocol_state = match &self.magnet_protocol {
+            Some(port) => port.status().await.unwrap_or(LoginItemState::Unknown),
+            None => LoginItemState::Unknown,
+        };
         let proxy_has_password = match &self.secrets {
             Some(secrets) => secrets
                 .get(PROXY_PASSWORD_SLOT)
@@ -393,6 +399,7 @@ impl SettingsService {
                 default_directory_label: default_dir_label,
                 notification_permission,
                 login_item_state,
+                magnet_protocol_state,
                 active_proxy_label: active_proxy.label(),
                 proxy_available,
                 proxy_has_password,

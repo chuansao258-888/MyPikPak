@@ -74,6 +74,7 @@ fn wallpaper_store_validates_format_magic_size_and_protocol_rejects_traversal() 
                 store: Arc::new(InMemoryPreferenceStore::default()),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: Some(store.clone()),
                 proxy_tester: None,

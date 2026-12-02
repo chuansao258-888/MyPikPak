@@ -106,6 +106,7 @@ fn host() -> HostServices {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),
             login_item: None,
+            magnet_protocol: None,
             notifications: None,
             wallpaper: None,
             proxy_tester: None,

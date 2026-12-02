@@ -30,6 +30,7 @@ interface UseSettingsOptions {
   onLiveAppearance?: (appearance: LiveAppearance) => void;
   onAskBeforeDownloadChanged?: (ask: boolean) => void;
   onClipboardShareChanged?: (enabled: boolean) => void;
+  onClipboardMagnetChanged?: (enabled: boolean) => void;
 }
 export function useSettings({
   port,
@@ -38,6 +39,7 @@ export function useSettings({
   onLiveAppearance,
   onAskBeforeDownloadChanged,
   onClipboardShareChanged,
+  onClipboardMagnetChanged,
 }: UseSettingsOptions) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [values, setValues] = useState<SettingsValues | null>(null);
@@ -67,6 +69,8 @@ export function useSettings({
   onAskRef.current = onAskBeforeDownloadChanged;
   const onClipboardShareRef = useRef(onClipboardShareChanged);
   onClipboardShareRef.current = onClipboardShareChanged;
+  const onClipboardMagnetRef = useRef(onClipboardMagnetChanged);
+  onClipboardMagnetRef.current = onClipboardMagnetChanged;
 
   const setKeySaving = useCallback((key: PreferenceKey, saving: boolean) => {
     savingKeysRef.current = { ...savingKeysRef.current, [key]: saving };
@@ -123,6 +127,7 @@ export function useSettings({
       syncAppearance(nextValues);
       onAskRef.current?.(nextValues["transfer.ask_before_download"]);
       onClipboardShareRef.current?.(nextValues["general.clipboard_share"]);
+      onClipboardMagnetRef.current?.(nextValues["general.clipboard_magnet"]);
     } catch {
       if (activeSessionRef.current !== expected) return;
       failedRef.current = true;
@@ -254,6 +259,7 @@ export function useSettings({
           syncAppearance(committedNext);
           if (key === "transfer.ask_before_download") onAskRef.current?.(finalValue as boolean);
           if (key === "general.clipboard_share") onClipboardShareRef.current?.(finalValue as boolean);
+          if (key === "general.clipboard_magnet") onClipboardMagnetRef.current?.(finalValue as boolean);
           setKeyFeedback(key, result.status === "saved_requires_restart"
             ? { kind: "requires_restart", message: zhCN.settings.requiresRestart }
             : { kind: "saved", message: zhCN.settings.saved });

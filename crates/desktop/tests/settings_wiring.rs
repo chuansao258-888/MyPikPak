@@ -15,13 +15,15 @@ use mypikpak_desktop::{
     },
 };
 use mypikpak_domain::settings::{
-    PreferenceKey, PreferenceScope, SettingsApplyStatus, SettingsCategory, UpdateCheckResult,
+    LoginItemState, PreferenceKey, PreferenceScope, PreferenceValue, SettingsApplyStatus,
+    SettingsCategory, UpdateCheckResult,
 };
 use mypikpak_provider_fake::{
     auth::Account,
     search::{FakeSearchSource, SearchScenario},
     settings::{
-        FakeLoginItemPort, FakeNotificationPort, FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
+        FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort, FakeProxyConsumer,
+        FakeProxyTester, FakeUpdateFeed,
     },
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
@@ -53,6 +55,7 @@ fn settings_wiring_connects_runtime_consumers_grants_cache_and_release_defaults(
                 store: db_store.clone() as Arc<dyn PreferenceStore>,
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: None,
@@ -147,6 +150,7 @@ fn settings_wiring_dev_fakes_enable_proxy_and_update() {
                 store: Arc::new(InMemoryPreferenceStore::default()),
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(Arc::new(FakeProxyTester::default())),
@@ -178,6 +182,105 @@ fn settings_wiring_dev_fakes_enable_proxy_and_update() {
     });
 }
 
+/// MAG-1E: the assembled `desktop.magnet_protocol` row is OS-bound — the port
+/// is applied first and the readonly summary reports what the OS actually says.
+#[test]
+fn mag1e_magnet_protocol_toggle_applies_the_port_and_reports_state() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            dir.path().to_path_buf(),
+        ));
+        let magnet_protocol = Arc::new(FakeMagnetProtocolPort::default());
+        let state = AppState::with_settings_services(
+            "settings-wiring-magnet-protocol".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: Some(Arc::new(InMemorySecretStore::default())),
+                login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                magnet_protocol: Some(magnet_protocol.clone()),
+                notifications: Some(Arc::new(FakeNotificationPort::default())),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            Some(wallpaper_store),
+            None,
+        )
+        .unwrap();
+        let sid = state
+            .session
+            .restore_or_get_session()
+            .await
+            .unwrap()
+            .session
+            .unwrap()
+            .session_id;
+
+        // Opt-in default: off, and the OS says the same.
+        let snapshot = state.settings.get(&sid).await.unwrap();
+        assert_eq!(
+            snapshot
+                .entries
+                .iter()
+                .find(|entry| entry.key == PreferenceKey::DesktopMagnetProtocol)
+                .map(|entry| entry.value.clone()),
+            Some(PreferenceValue::Bool(false))
+        );
+        assert_eq!(
+            snapshot.summary.magnet_protocol_state,
+            LoginItemState::Disabled
+        );
+
+        assert_eq!(
+            state
+                .settings
+                .update(
+                    &sid,
+                    PreferenceKey::DesktopMagnetProtocol,
+                    PreferenceValue::Bool(true),
+                )
+                .await
+                .unwrap(),
+            SettingsApplyStatus::Applied
+        );
+        assert!(magnet_protocol.is_enabled());
+        assert_eq!(
+            state
+                .settings
+                .get(&sid)
+                .await
+                .unwrap()
+                .summary
+                .magnet_protocol_state,
+            LoginItemState::Enabled
+        );
+
+        // A denied OS write stores nothing (another client may own the key).
+        magnet_protocol.set_outcome(mypikpak_domain::settings::LoginItemOutcome::Denied);
+        assert_eq!(
+            state
+                .settings
+                .update(
+                    &sid,
+                    PreferenceKey::DesktopMagnetProtocol,
+                    PreferenceValue::Bool(false),
+                )
+                .await
+                .unwrap(),
+            SettingsApplyStatus::OsDenied
+        );
+        assert!(magnet_protocol.is_enabled());
+    });
+}
+
 #[test]
 fn unavailable_preference_store_falls_back_to_defaults_on_load_and_reports_storage_failed_on_save()
 {
@@ -194,6 +297,7 @@ fn unavailable_preference_store_falls_back_to_defaults_on_load_and_reports_stora
                 store: Arc::new(UnavailablePreferenceStore),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: None,
                 proxy_tester: None,
@@ -306,6 +410,7 @@ fn corrupted_wallpaper_preference_blocks_startup_prune() {
                 store: Arc::new(CorruptedWallpaperStore),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: None,
@@ -370,6 +475,7 @@ fn prune_wallpapers_keeps_referenced_and_removes_unreferenced_hex_orphan() {
                 store: pref_store,
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: None,
@@ -427,6 +533,7 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
                 store: Arc::new(InMemoryPreferenceStore::default()),
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: None,
                 proxy_tester: None,
@@ -522,6 +629,7 @@ fn default_destination_uses_stored_directory_and_falls_back_when_removed() {
                 store: db_store as Arc<dyn PreferenceStore>,
                 secrets: None,
                 login_item: None,
+                magnet_protocol: None,
                 notifications: None,
                 wallpaper: None,
                 proxy_tester: None,

@@ -47,6 +47,7 @@ impl AppState {
                     store: Arc::new(InMemoryPreferenceStore::default()),
                     secrets: None,
                     login_item: None,
+                    magnet_protocol: None,
                     notifications: Some(Arc::new(WindowsNotificationPort::new())),
                     wallpaper: None,
                     proxy_tester: None,

@@ -297,6 +297,7 @@ pub async fn build_settings_app_with_sqlite() -> (
             store: sqlite.clone(),
             secrets: None,
             login_item: None,
+            magnet_protocol: None,
             notifications: None,
             wallpaper: None,
             proxy_tester: None,

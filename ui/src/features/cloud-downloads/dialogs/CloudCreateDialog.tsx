@@ -50,11 +50,23 @@ export interface CloudCreateDialogProps {
   canReconcile: boolean;
   /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
   originElement?: HTMLElement | null;
+  /**
+   * CLIP-2c / MAG-1c: magnet links handed over from outside the dialog
+   * (clipboard bar 「添加」, `magnet:` protocol). They arrive as ready grants,
+   * are appended to the list and never submitted on their own.
+   */
+  externalGrants?: CloudPrefillGrant[];
   onClose: () => void;
   onCreated: (items: CloudAdmissionItem[]) => void;
   onOpenTasks: () => void;
   onTargetChange: (target: CloudTarget) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
+}
+
+/** A one-shot magnet grant waiting to be shown in the dialog. */
+export interface CloudPrefillGrant {
+  grantId: string;
+  displayName: string;
 }
 
 export function CloudCreateDialog({
@@ -64,6 +76,7 @@ export function CloudCreateDialog({
   listFolders,
   canReconcile,
   originElement,
+  externalGrants,
   onClose,
   onCreated,
   onOpenTasks,
@@ -73,7 +86,13 @@ export function CloudCreateDialog({
   const [text, setText] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutoGrowTextarea(textareaRef, text);
-  const [grants, setGrants] = useState<GrantRow[]>([]);
+  const [grants, setGrants] = useState<GrantRow[]>(() =>
+    (externalGrants ?? []).map((grant) => ({
+      grantId: grant.grantId,
+      kind: "magnet" as const,
+      displayName: grant.displayName,
+    })),
+  );
   const [checks, setChecks] = useState<LineCheck[]>([]);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<CloudPortError | null>(null);
@@ -92,6 +111,20 @@ export function CloudCreateDialog({
   const locked = busy || admission !== null;
   const textLines = text.length === 0 ? [] : text.split(/\r?\n/);
   const lineCount = textLines.length;
+
+  // MAG-1c: a handoff that arrives while the dialog is open appends its grant;
+  // anything the user already typed or added stays untouched.
+  useEffect(() => {
+    const incoming = externalGrants ?? [];
+    if (incoming.length === 0) return;
+    setGrants((previous) => {
+      const known = new Set(previous.map((row) => row.grantId));
+      const added = incoming
+        .filter((grant) => !known.has(grant.grantId))
+        .map((grant) => ({ grantId: grant.grantId, kind: "magnet" as const, displayName: grant.displayName }));
+      return added.length === 0 ? previous : [...previous, ...added];
+    });
+  }, [externalGrants]);
 
   useEffect(() => {
     if (admission) return;

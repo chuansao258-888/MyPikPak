@@ -54,6 +54,8 @@ fn main() {
             "cloud_pick_torrent",
             "cloud_read_clipboard_magnet",
             "cloud_read_clipboard_share",
+            "cloud_detect_clipboard_magnet",
+            "cloud_take_pending_magnet",
             "cloud_precheck_links",
             "cloud_create_tasks",
             "cloud_create_tar_pack",

@@ -66,6 +66,7 @@ describe("historyAdapter", () => {
         defaultDirectoryLabel: "下载",
         notificationPermission: "unknown",
         loginItemState: "unknown",
+        magnetProtocolState: "unknown",
         searchCacheBytes: 0,
         proxyHasPassword: false,
         activeProxyLabel: "",

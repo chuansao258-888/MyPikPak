@@ -20,9 +20,9 @@ use mypikpak_core::{
         SessionService, StoredCredential, VerifiedAccountTokens,
     },
     settings::{
-        BuildInfo, DirectoryGrantPort, LoadedPreferences, LoginItemPort, NotificationPort,
-        PreferenceStore, ResolvedDirectory, SecretStore, SettingsFuture, SettingsPorts,
-        SettingsService, StoredPreference, StoredPreferenceValue, UpdateFeed,
+        BuildInfo, DirectoryGrantPort, LoadedPreferences, LoginItemPort, MagnetProtocolPort,
+        NotificationPort, PreferenceStore, ResolvedDirectory, SecretStore, SettingsFuture,
+        SettingsPorts, SettingsService, StoredPreference, StoredPreferenceValue, UpdateFeed,
     },
 };
 use mypikpak_domain::{
@@ -305,6 +305,34 @@ impl LoginItemPort for MemLoginItem {
     }
 }
 
+/// MAG-1e: the `magnet:` protocol port shares the login-item state machine.
+#[derive(Default)]
+pub struct MemMagnetProtocol(MemLoginItem);
+
+impl MemMagnetProtocol {
+    pub fn is_enabled(&self) -> bool {
+        self.0.is_enabled()
+    }
+
+    pub fn set_outcome(&self, outcome: LoginItemOutcome) {
+        *self.0.outcome.lock().unwrap() = outcome;
+    }
+
+    pub fn calls(&self) -> Vec<bool> {
+        self.0.calls.lock().unwrap().clone()
+    }
+}
+
+impl MagnetProtocolPort for MemMagnetProtocol {
+    fn status(&self) -> SettingsFuture<'_, LoginItemState> {
+        self.0.status()
+    }
+
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
+        self.0.set(enabled)
+    }
+}
+
 pub struct MemNotifications {
     pub perm: Mutex<NotificationPermission>,
 }
@@ -422,6 +450,7 @@ pub struct SettingsFixture {
     pub store: Arc<MemPrefStore>,
     pub secrets: Arc<MemSecretStore>,
     pub login_item: Arc<MemLoginItem>,
+    pub magnet_protocol: Arc<MemMagnetProtocol>,
     pub notifications: Arc<MemNotifications>,
     pub grants: Arc<MemDirectoryGrants>,
     pub wallpaper: Arc<MemWallpaper>,
@@ -451,6 +480,7 @@ impl SettingsFixture {
         let store = Arc::new(MemPrefStore::default());
         let secrets = Arc::new(MemSecretStore::default());
         let login_item = Arc::new(MemLoginItem::default());
+        let magnet_protocol = Arc::new(MemMagnetProtocol::default());
         let notifications = Arc::new(MemNotifications::default());
         let grants = Arc::new(MemDirectoryGrants::default());
         let wallpaper = Arc::new(MemWallpaper::default());
@@ -467,6 +497,7 @@ impl SettingsFixture {
             store: store.clone(),
             secrets: Some(secrets.clone()),
             login_item: Some(login_item.clone()),
+            magnet_protocol: Some(magnet_protocol.clone()),
             notifications: Some(notifications.clone()),
             directory_grants: Some(grants.clone()),
             wallpaper: Some(wallpaper.clone()),
@@ -485,6 +516,7 @@ impl SettingsFixture {
             store,
             secrets,
             login_item,
+            magnet_protocol,
             notifications,
             grants,
             wallpaper,

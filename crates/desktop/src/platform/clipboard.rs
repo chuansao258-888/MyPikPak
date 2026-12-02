@@ -85,22 +85,17 @@ pub fn read_text() -> Option<String> {
     None
 }
 
-/// Reads the clipboard exactly once for the explicit magnet action. Anything
-/// that is not a plausible `magnet:` link is discarded without logging.
+/// Reads the clipboard exactly once for the explicit magnet action, reusing the
+/// shared CLIP-2a parser so embedded and multi-line magnet text is recognized.
+/// Content without a plausible `magnet:` link is discarded without logging.
 #[cfg(windows)]
-pub fn read_magnet() -> Option<String> {
-    read_text().filter(|value| is_magnet(value))
+pub fn read_magnet() -> Option<mypikpak_core::clipboard::MagnetLink> {
+    read_text()
+        .as_deref()
+        .and_then(mypikpak_core::clipboard::parse_magnet_link)
 }
 
 #[cfg(not(windows))]
-pub fn read_magnet() -> Option<String> {
+pub fn read_magnet() -> Option<mypikpak_core::clipboard::MagnetLink> {
     None
-}
-
-fn is_magnet(value: &str) -> bool {
-    let trimmed = value.trim();
-    trimmed.chars().count() <= MAX_CLIPBOARD_TEXT_CHARS
-        && !trimmed.chars().any(char::is_control)
-        && trimmed.len() >= 8
-        && trimmed[..8].eq_ignore_ascii_case("magnet:?")
 }

@@ -14,7 +14,12 @@ import { createSyntheticArchive } from "./archive";
 import { createSyntheticSearch, type PreviewSearchPhase } from "./search";
 import type { SearchPort } from "../../src/features/search";
 import { createSyntheticSettingsPort, type PreviewSettingsMode } from "./settings";
-import { CLIP1_PREVIEW_SHARE_HIT, createSyntheticClipboardPort } from "./clipboard";
+import {
+  CLIP1_PREVIEW_SHARE_HIT,
+  CLIP2_PREVIEW_MAGNET_HIT,
+  MAG1_PREVIEW_PENDING_HIT,
+  createSyntheticClipboardPort,
+} from "./clipboard";
 import type { ClipboardPort } from "../../src/features/clipboard";
 import type { SettingsPort } from "../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountMode, type PreviewAccountQuotaHandle } from "./account";
@@ -104,6 +109,8 @@ export interface PreviewPortsOptions {
   writeFailure?: "trash" | "rename" | "star";
   /** CLIP-1 preview harness: "share" seeds a synthetic clipboard share hit. */
   clipboardShare?: string;
+  /** CLIP-2/MAG-1 preview harness: "magnet" seeds a clipboard magnet hit, "pending" an external one. */
+  clipboardMagnet?: string;
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];
@@ -499,7 +506,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
   const cloudPort = m5bPreview || m7bPreview ? createSyntheticCloud(accountFor) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
-    ? createSyntheticClipboardPort(CLIP1_PREVIEW_SHARE_HIT)
+    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "pending"
+    ? createSyntheticClipboardPort({
+      share: options.clipboardShare === "share" ? CLIP1_PREVIEW_SHARE_HIT : null,
+      magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT : null,
+      pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
+    })
     : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
   const search = options.scenario === "m7a" || m7bPreview

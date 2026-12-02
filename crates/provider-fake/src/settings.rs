@@ -7,9 +7,9 @@ use std::{
 };
 
 use mypikpak_core::settings::{
-    DirectoryGrantPort, LoginItemPort, NotificationPort, PickedWallpaper, ProxyConsumer,
-    ProxyTester, ResolvedDirectory, RuntimeConsumers, SecretStore, SettingsClock, SettingsFuture,
-    UpdateFeed, WallpaperStore,
+    DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort, PickedWallpaper,
+    ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SecretStore, SettingsClock,
+    SettingsFuture, UpdateFeed, WallpaperStore,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -169,6 +169,35 @@ impl LoginItemPort for FakeLoginItemPort {
             }
             Ok(outcome)
         })
+    }
+}
+
+/// MAG-1e: in-memory `magnet:` protocol handoff; never touches the host
+/// registry. Same state machine as the login-item fake (OS-bound apply).
+#[derive(Default)]
+pub struct FakeMagnetProtocolPort(FakeLoginItemPort);
+
+impl FakeMagnetProtocolPort {
+    pub fn set_outcome(&self, outcome: LoginItemOutcome) {
+        self.0.set_outcome(outcome);
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.0.is_enabled()
+    }
+
+    pub fn calls(&self) -> Vec<bool> {
+        self.0.calls()
+    }
+}
+
+impl MagnetProtocolPort for FakeMagnetProtocolPort {
+    fn status(&self) -> SettingsFuture<'_, LoginItemState> {
+        self.0.status()
+    }
+
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
+        self.0.set(enabled)
     }
 }
 

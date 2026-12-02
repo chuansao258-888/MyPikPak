@@ -54,6 +54,8 @@
     "allow-cloud-pick-torrent",
     "allow-cloud-read-clipboard-magnet",
     "allow-cloud-read-clipboard-share",
+    "allow-cloud-detect-clipboard-magnet",
+    "allow-cloud-take-pending-magnet",
     "allow-cloud-precheck-links",
     "allow-cloud-create-tasks",
     "allow-cloud-create-tar-pack",

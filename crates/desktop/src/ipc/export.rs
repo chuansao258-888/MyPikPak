@@ -65,6 +65,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::cloud_pick_torrent::<tauri::Wry>,
             crate::commands::cloud::cloud_read_clipboard_magnet::<tauri::Wry>,
             crate::commands::cloud::cloud_read_clipboard_share::<tauri::Wry>,
+            crate::commands::cloud::cloud_detect_clipboard_magnet::<tauri::Wry>,
+            crate::commands::cloud::cloud_take_pending_magnet::<tauri::Wry>,
             crate::commands::cloud::cloud_precheck_links::<tauri::Wry>,
             crate::commands::cloud::cloud_create_tasks::<tauri::Wry>,
             crate::commands::cloud::cloud_create_tar_pack::<tauri::Wry>,

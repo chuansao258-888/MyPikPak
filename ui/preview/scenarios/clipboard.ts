@@ -1,4 +1,7 @@
-import type { ClipboardShareHit } from "../../src/domain/clipboard";
+import type {
+  ClipboardMagnetHit,
+  ClipboardShareHit,
+} from "../../src/domain/clipboard";
 import type { ClipboardPort } from "../../src/features/clipboard";
 
 /** CLIP-1 e2e fixture: synthetic share hit (example hosts only, SEC-01). */
@@ -7,10 +10,42 @@ export const CLIP1_PREVIEW_SHARE_HIT: ClipboardShareHit = {
   passcode: "k7f2",
 };
 
-export function createSyntheticClipboardPort(hit: ClipboardShareHit | null): ClipboardPort {
+/** CLIP-2c e2e fixture: synthetic magnet hit (grant id only, no real URI). */
+export const CLIP2_PREVIEW_MAGNET_HIT: ClipboardMagnetHit = {
+  grantId: "preview-clip2-magnet-grant",
+  fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  displayName: "演示磁力链接",
+};
+
+/** MAG-1c e2e fixture: a magnet handed over before the window was ready. */
+export const MAG1_PREVIEW_PENDING_HIT: ClipboardMagnetHit = {
+  grantId: "preview-mag1-pending-grant",
+  fingerprint: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
+  displayName: "演示外部磁力链接",
+};
+
+export interface PreviewClipboardFixture {
+  share?: ClipboardShareHit | null;
+  magnet?: ClipboardMagnetHit | null;
+  pending?: ClipboardMagnetHit[];
+}
+
+export function createSyntheticClipboardPort(fixture: PreviewClipboardFixture): ClipboardPort {
+  const pending = [...(fixture.pending ?? [])];
   return {
     async readShare() {
-      return hit;
+      return fixture.share ?? null;
+    },
+    async detectMagnet() {
+      return fixture.magnet ?? null;
+    },
+    async takePendingMagnet() {
+      return pending.shift() ?? null;
+    },
+    subscribeExternalMagnet() {
+      // The preview host has no single-instance handoff; tests drive the hook
+      // directly (ui/tests/unit/external-magnet-handoff.test.tsx).
+      return () => undefined;
     },
   };
 }

@@ -17,13 +17,13 @@ use crate::{
     ipc::{
         access,
         dto::{
-            ClipboardMagnetDto, ClipboardShareDto, CloudAdmissionDto, CloudClipboardInput,
-            CloudCreateInput, CloudListInput, CloudListingDto, CloudPickTorrentInput,
-            CloudPollingDto, CloudPollingInput, CloudPrecheckInput, CloudReconcileInput,
-            CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
-            CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, LineCheckDto,
-            TarCreateInputDto, TarCreateResultDto, TarStatusInputDto, TarTaskSnapshotDto,
-            TorrentPickDto,
+            ClipboardMagnetDto, ClipboardMagnetHitDto, ClipboardShareDto, CloudAdmissionDto,
+            CloudClipboardInput, CloudCreateInput, CloudListInput, CloudListingDto,
+            CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
+            CloudReconcileInput, CloudReconcileOutcomeDto, CloudReconcileResultDto,
+            CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput,
+            LineCheckDto, TarCreateInputDto, TarCreateResultDto, TarStatusInputDto,
+            TarTaskSnapshotDto, TorrentPickDto,
         },
         error::IpcError,
     },
@@ -38,8 +38,19 @@ const LIST_OPERATION: &str = "cloud.task.list";
 const REMOVE_OPERATION: &str = "cloud.task.remove";
 const CLIPBOARD_OPERATION: &str = "cloud.read_clipboard_magnet";
 const CLIPBOARD_SHARE_OPERATION: &str = "cloud.read_clipboard_share";
+const CLIPBOARD_DETECT_OPERATION: &str = "cloud.detect_clipboard_magnet";
+const TAKE_PENDING_OPERATION: &str = "cloud.take_pending_magnet";
 const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
 const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
+
+/// Focus-triggered commands throttle on wall-clock milliseconds.
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
 
 #[tauri::command]
 #[specta::specta]
@@ -151,8 +162,7 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
     let result = async {
         require_session(&state, &input.expected_session_id).await?;
         state.require_capability(CREATE_OPERATION)?;
-        let Some(grant_id) =
-            state.clipboard_magnet_grant(window.label(), &input.expected_session_id)
+        let Some(hit) = state.clipboard_magnet_grant(window.label(), &input.expected_session_id)
         else {
             return Ok(ClipboardMagnetDto {
                 found: false,
@@ -162,8 +172,8 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
         };
         Ok(ClipboardMagnetDto {
             found: true,
-            grant_id: Some(grant_id),
-            display_hint: Some("磁力链接".into()),
+            grant_id: Some(hit.grant_id),
+            display_hint: Some(hit.display_name),
         })
     }
     .await
@@ -188,18 +198,64 @@ pub async fn cloud_read_clipboard_share<R: Runtime>(
     let result = async {
         require_session(&state, &input.expected_session_id).await?;
         state.require_capability(SHARE_RESOLVE_OPERATION)?;
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-            .unwrap_or(0);
         Ok(state
-            .clipboard_share_hit(now_ms)
+            .clipboard_share_hit(now_ms())
             .map(ClipboardShareDto::from))
     }
     .await
     .map_err(|error| IpcError::cloud(error, CLIPBOARD_SHARE_OPERATION));
     state.diag_report(CLIPBOARD_SHARE_OPERATION, started, &result);
+    result
+}
+
+/// CLIP-2b: focus-triggered magnet detection. Reads clipboard text only while
+/// the `general.clipboard_magnet` preference is on and this path's own focus
+/// throttle has elapsed. A hit leaves this call as a one-shot grant id plus a
+/// dedupe fingerprint and a display-safe name; the raw magnet text never
+/// crosses this IPC and is never logged or persisted.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_detect_clipboard_magnet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardMagnetHitDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        Ok(state
+            .clipboard_magnet_hit(window.label(), &input.expected_session_id, now_ms())
+            .map(ClipboardMagnetHitDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CLIPBOARD_DETECT_OPERATION));
+    state.diag_report(CLIPBOARD_DETECT_OPERATION, started, &result);
+    result
+}
+
+/// MAG-1c: hand one OS-launched `magnet:` link to the workspace as a one-shot
+/// grant. The queue is memory-only and the raw URI never crosses this IPC.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_take_pending_magnet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardMagnetHitDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        Ok(state
+            .take_pending_magnet(window.label(), &input.expected_session_id)
+            .map(ClipboardMagnetHitDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, TAKE_PENDING_OPERATION));
+    state.diag_report(TAKE_PENDING_OPERATION, started, &result);
     result
 }
 
