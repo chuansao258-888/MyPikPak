@@ -1,13 +1,13 @@
-import { memo, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import type { IconName } from "../components";
 import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
 import { CloudTasksPage, type CloudPort } from "../features/cloud-downloads";
 import { FilesPage, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
-import { HistoryPage, type HistoryEntry, type HistoryPort } from "../features/history";
+import type { HistoryEntry, HistoryPort } from "../features/history";
 import { SharesPage, type SharePort } from "../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferPort, type TransferTask } from "../features/transfers";
-import { TrashPage, type TrashPort } from "../features/trash";
+import type { TrashPort } from "../features/trash";
 import { UploadAdmissionNotice, type UploadMode, type UploadPort } from "../features/uploads";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
@@ -15,7 +15,16 @@ import type { useTransferHub } from "./hooks/useTransferHub";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 import type { CollectionsPort } from "../domain/collections";
-import { CollectionPickerDialog, CollectionsPage } from "../features/collections";
+
+// PERF-R9-02: keep FilesPage eager for instant first paint; lazy-load secondary routes.
+const loadCollections = () => import("../features/collections");
+const loadHistory = () => import("../features/history");
+const loadTrash = () => import("../features/trash");
+
+const CollectionsPage = lazy(() => loadCollections().then((m) => ({ default: m.CollectionsPage })));
+const CollectionPickerDialog = lazy(() => loadCollections().then((m) => ({ default: m.CollectionPickerDialog })));
+const HistoryPage = lazy(() => loadHistory().then((m) => ({ default: m.HistoryPage })));
+const TrashPage = lazy(() => loadTrash().then((m) => ({ default: m.TrashPage })));
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
@@ -163,8 +172,28 @@ export const WorkspacePages = memo(function WorkspacePages({
   const mountHistory = Boolean(historyPort) && (isHistoryActive || historyVisitedSession === sessionId);
   const mountTrash = Boolean(trashPort) && canListTrash && (isTrashActive || trashVisitedSession === sessionId);
 
+  // PERF-R9-02: prefetch secondary chunks during idle time after first paint (skipped in test).
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    const prefetch = () => {
+      void loadCollections().catch(() => undefined);
+      void loadTrash().catch(() => undefined);
+      void loadHistory().catch(() => undefined);
+    };
+    const ric = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof ric.requestIdleCallback === "function") {
+      const id = ric.requestIdleCallback(prefetch, { timeout: 2_000 });
+      return () => ric.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1_200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
-    <>
+    <Suspense fallback={null}>
       {activePage === "transfers" && queue ? (
         <>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
@@ -372,6 +401,119 @@ export const WorkspacePages = memo(function WorkspacePages({
           />
         </div>
       ) : null}
-    </>
+    </Suspense>
   );
-});
+}, areWorkspacePagesPropsEqual);
+
+// PERF-R9-01: isolate WorkspacePages from high-frequency transfer/cloud ticks
+// that only drive FloatingBubble when the user is on another page.
+function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspacePagesProps): boolean {
+  if (
+    prev.activePage !== next.activePage
+    || prev.sessionId !== next.sessionId
+    || prev.isRestoring !== next.isRestoring
+    || prev.now !== next.now
+    || prev.collectionsPort !== next.collectionsPort
+    || prev.drivePort !== next.drivePort
+    || prev.canListDrive !== next.canListDrive
+    || prev.transferPort !== next.transferPort
+    || prev.canDownload !== next.canDownload
+    || prev.canUpload !== next.canUpload
+    || prev.uploadPort !== next.uploadPort
+    || prev.trashPort !== next.trashPort
+    || prev.canListTrash !== next.canListTrash
+    || prev.sharePort !== next.sharePort
+    || prev.cloudPort !== next.cloudPort
+    || prev.canCreateCloud !== next.canCreateCloud
+    || prev.canListCloud !== next.canListCloud
+    || prev.canReconcileCloud !== next.canReconcileCloud
+    || prev.canRemoveCloud !== next.canRemoveCloud
+    || prev.tarNameManagedByServer !== next.tarNameManagedByServer
+    || prev.archivePort !== next.archivePort
+    || prev.canExtractArchive !== next.canExtractArchive
+    || prev.historyPort !== next.historyPort
+    || prev.historyReloadToken !== next.historyReloadToken
+    || prev.onPlayHistoryEntry !== next.onPlayHistoryEntry
+    || prev.onOpenMedia !== next.onOpenMedia
+    || prev.openingEntryIds !== next.openingEntryIds
+    || prev.hostActionRequest !== next.hostActionRequest
+    || prev.onHostActionConsumed !== next.onHostActionConsumed
+    || prev.compactToolbar !== next.compactToolbar
+    || prev.toolbarActionsHost !== next.toolbarActionsHost
+    || prev.contentRevision !== next.contentRevision
+    || prev.trashRevision !== next.trashRevision
+    || prev.canUndoTrash !== next.canUndoTrash
+    || prev.archiveRequest !== next.archiveRequest
+    || prev.backToSearch !== next.backToSearch
+    || prev.onActivePageChange !== next.onActivePageChange
+    || prev.onSessionChanged !== next.onSessionChanged
+    || prev.onContentRevision !== next.onContentRevision
+    || prev.onPublishFeedback !== next.onPublishFeedback
+    || prev.onShare !== next.onShare
+    || prev.onTrashSucceeded !== next.onTrashSucceeded
+    || prev.onUndoTrash !== next.onUndoTrash
+    || prev.onOpenArchive !== next.onOpenArchive
+    || prev.onCloseArchive !== next.onCloseArchive
+  ) {
+    return false;
+  }
+  if (
+    prev.localPins?.pins !== next.localPins?.pins
+    || prev.localPins?.pinEntries !== next.localPins?.pinEntries
+    || prev.localPins?.unpinEntries !== next.localPins?.unpinEntries
+  ) {
+    return false;
+  }
+  if (
+    prev.filesNav.rootResetSignal !== next.filesNav.rootResetSignal
+    || prev.filesNav.filesNavigate !== next.filesNav.filesNavigate
+    || prev.filesNav.handleOpenExtractFolder !== next.filesNav.handleOpenExtractFolder
+  ) {
+    return false;
+  }
+  if (prev.displayModes !== next.displayModes) return false;
+  if (
+    prev.transfers.downloadRequest !== next.transfers.downloadRequest
+    || prev.transfers.handleDownload !== next.transfers.handleDownload
+    || prev.transfers.handleEnqueued !== next.transfers.handleEnqueued
+  ) {
+    return false;
+  }
+  if (
+    next.activePage === "transfers"
+    && (
+      prev.transfers.queue !== next.transfers.queue
+      || prev.transfers.queueKind !== next.transfers.queueKind
+      || prev.transfers.transferFilter !== next.transfers.transferFilter
+      || prev.transfers.transferEpoch !== next.transfers.transferEpoch
+      || prev.transfers.transferNotice !== next.transfers.transferNotice
+      || prev.upload.uploadAdmission !== next.upload.uploadAdmission
+    )
+  ) {
+    return false;
+  }
+  if (
+    next.activePage === "cloud"
+    && (
+      prev.cloud.cloudSnapshot !== next.cloud.cloudSnapshot
+      || prev.cloud.cloudPageEpoch !== next.cloud.cloudPageEpoch
+      || prev.cloud.cloudInitialFilter !== next.cloud.cloudInitialFilter
+      || prev.cloud.cloudRefreshToken !== next.cloud.cloudRefreshToken
+      || prev.cloud.openCloudCreate !== next.cloud.openCloudCreate
+    )
+  ) {
+    return false;
+  }
+  const inFiles = next.activePage === "files" || next.activePage === "recent" || next.activePage === "starred";
+  if (
+    inFiles
+    && (
+      prev.cloud.visibleTarTasks !== next.cloud.visibleTarTasks
+      || prev.cloud.openCloudCreate !== next.cloud.openCloudCreate
+      || prev.upload.pickUpload !== next.upload.pickUpload
+    )
+  ) {
+    return false;
+  }
+  return true;
+}

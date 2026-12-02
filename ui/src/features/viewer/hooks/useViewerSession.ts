@@ -471,6 +471,13 @@ export function useViewerSession({
               res.byteSize ?? candidate.sizeBytes ?? 0,
               currentItemKey,
             );
+            // PERF-R9-05: warm-decode prefetched images off the main thread before stepping.
+            if (typeof Image !== "undefined") {
+              const predecode = new Image();
+              predecode.decoding = "async";
+              predecode.src = res.blobUrl;
+              void predecode.decode?.().catch(() => undefined);
+            }
             pumpQueue();
           },
           () => {

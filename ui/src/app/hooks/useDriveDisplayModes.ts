@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   GLOBAL_DISPLAY_KEY,
   resolveDisplayMode,
@@ -232,7 +232,7 @@ export function useDriveDisplayModes({
     [],
   );
 
-  return {
+  return useMemo(() => ({
     loaded,
     version,
     resolve,
@@ -241,5 +241,5 @@ export function useDriveDisplayModes({
     toggleOrderGlobal,
     toggleViewGlobal,
     flush,
-  };
+  }), [loaded, version, resolve, saveSort, saveView, toggleOrderGlobal, toggleViewGlobal, flush]);
 }

@@ -1,8 +1,8 @@
-import paperLayers from "./wallpaper-paper-layers.jpg";
-import iridescentWaves from "./wallpaper-iridescent-waves.jpg";
-import washiGold from "./wallpaper-washi-gold.jpg";
-import pastelSketch from "./wallpaper-pastel-sketch.jpg";
-import paperHills from "./wallpaper-paper-hills.png";
+import paperLayers from "./wallpaper-paper-layers.webp";
+import iridescentWaves from "./wallpaper-iridescent-waves.webp";
+import washiGold from "./wallpaper-washi-gold.webp";
+import pastelSketch from "./wallpaper-pastel-sketch.webp";
+import paperHills from "./wallpaper-paper-hills.webp";
 
 export type BuiltinWallpaperId =
   | "iridescent-waves"

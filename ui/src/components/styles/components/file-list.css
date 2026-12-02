@@ -30,6 +30,7 @@
 .mp-file-row {
   position: relative;
   height: var(--list-row-height);
+  contain: layout style;
   cursor: pointer;
   user-select: none;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);

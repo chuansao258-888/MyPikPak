@@ -255,11 +255,39 @@ export function App({
     if ((kind === "upload" && (!canUpload || !transferPort)) || (kind === "download" && !transferPort)) return;
     transfers.openTransfersQueue(kind, "failed");
   };
-  const handleOpenArchive = (entry: { id: string; name: string }) => {
+  const handleOpenArchive = useCallback((entry: { id: string; name: string }) => {
     if (!archivePort || !isZipFileName(entry.name)) return;
     setArchiveRequest({ fileId: entry.id, name: entry.name, returnPage: activePage === "archive" ? "files" : activePage });
     setActivePage("archive");
-  };
+  }, [archivePort, activePage]);
+  const handleCloseArchive = useCallback(() => {
+    setArchiveRequest((current) => {
+      setActivePage(current?.returnPage ?? "files");
+      return null;
+    });
+  }, []);
+  const handleContentRevision = useCallback(() => setContentRevision((n) => n + 1), []);
+  const handleShareEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null) => {
+    const currentSessionId = activeSessionIdRef.current;
+    if (currentSessionId) setShareRequest({ sessionId: currentSessionId, entries, origin });
+  }, [activeSessionIdRef]);
+  const handlePlayHistoryEntry = useMemo(
+    () => onPlayHistoryEntry ?? (workspacePlayback ? (entry: HistoryEntry) => { void mediaFeedback.openMediaEntry(entry.entryId, true, entry.category); } : undefined),
+    [onPlayHistoryEntry, workspacePlayback, mediaFeedback.openMediaEntry],
+  );
+  const handleOpenMedia = useMemo(
+    () => (workspacePlayback ? (entry: { id: string; name: string; category: string }) => { void mediaFeedback.openMediaEntry(entry.id, false, entry.category); } : undefined),
+    [workspacePlayback, mediaFeedback.openMediaEntry],
+  );
+  const backToSearch = useMemo(() => (
+    filesSearchOrigin
+      ? {
+          originFolderId: filesSearchOrigin.folderId,
+          onBack: () => { setFilesSearchOrigin(null); setActivePage("search"); },
+          onClear: () => setFilesSearchOrigin(null),
+        }
+      : undefined
+  ), [filesSearchOrigin]);
 
   const hasCloud = Boolean(cloudPort && (canCreateCloud || canListCloud));
   const showBubble = hasCloud || canUpload || Boolean(transferPort && canDownload);
@@ -464,8 +492,8 @@ export function App({
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
           canExtractArchive={canExtractArchive} historyPort={historyPort}
           historyReloadToken={mediaFeedback.historyReloadToken}
-          onPlayHistoryEntry={onPlayHistoryEntry ?? (workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.entryId, true, entry.category) : undefined)}
-          onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
+          onPlayHistoryEntry={handlePlayHistoryEntry}
+          onOpenMedia={handleOpenMedia}
           openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}
           onHostActionConsumed={mediaFeedback.consumeHostActionRequest}
@@ -473,26 +501,16 @@ export function App({
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           displayModes={displayModes}
-          backToSearch={filesSearchOrigin
-            ? {
-                originFolderId: filesSearchOrigin.folderId,
-                onBack: () => { setFilesSearchOrigin(null); setActivePage("search"); },
-                onClear: () => setFilesSearchOrigin(null),
-              }
-            : undefined}
+          backToSearch={backToSearch}
           tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage}
           onSessionChanged={sessionLife.handleSessionChanged}
-          onContentRevision={() => setContentRevision((n) => n + 1)}
+          onContentRevision={handleContentRevision}
           onPublishFeedback={feedback.publishFeedback}
-          onShare={(entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin })}
+          onShare={handleShareEntries}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
           onOpenArchive={handleOpenArchive}
-          onCloseArchive={() => {
-            const target = archiveRequest?.returnPage ?? "files";
-            setArchiveRequest(null);
-            setActivePage(target);
-          }}
+          onCloseArchive={handleCloseArchive}
         />
         <WorkspaceDialogs
           activePage={activePage} sessionId={session.sessionId} accountLabel={session.accountLabel} now={now} drivePort={drivePort}
