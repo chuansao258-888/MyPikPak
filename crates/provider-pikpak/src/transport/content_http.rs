@@ -29,8 +29,12 @@ impl HttpContentTransport {
     pub fn new() -> Result<Self, TransportError> {
         // No overall timeout: range reads stream gigabytes; the caller stops
         // the transfer by dropping the body (stream cancellation).
+        // TRF-D01: the 60 s read-idle bound still catches a server that accepts
+        // the connection and never answers, and surfaces as the same
+        // retryable transport failure any other dead read does.
         let client = tuning::apply(reqwest::Client::builder())
             .connect_timeout(std::time::Duration::from_secs(20))
+            .read_timeout(std::time::Duration::from_secs(60))
             .build()
             .map_err(|_| TransportError)?;
         Ok(Self { client })

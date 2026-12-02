@@ -235,7 +235,10 @@ impl TransferFileSystem for WindowsTransferFs {
         })
     }
 
-    fn delete_owned_staging<'a>(&'a self, staging: &'a StagingFile) -> TransferFuture<'a, ()> {
+    fn delete_owned_staging<'a>(
+        &'a self,
+        staging: &'a StagingFile,
+    ) -> TransferFuture<'a, DeleteOutcome> {
         let root = self.staging_root.clone();
         let staging = staging.clone();
         fs_io(move || {
@@ -247,14 +250,16 @@ impl TransferFileSystem for WindowsTransferFs {
                         .ends_with(&format!("-{}.part", staging.owner))
                 })
                 .unwrap_or(false);
+            // TRF-D02: a path outside our staging root or without our owner
+            // token can never hold a file we own, so there is nothing to delete.
             if path.parent() != Some(root.as_path()) || !owned_name {
-                return Ok(());
+                return Ok(DeleteOutcome::Missing);
             }
             if let Some(expected) = staging.identity.as_ref() {
-                delete_matching(&path, expected)?;
-                return Ok(());
+                return delete_matching(&path, expected);
             }
-            remove_file_if_exists(&path)
+            remove_file_if_exists(&path)?;
+            Ok(DeleteOutcome::Deleted)
         })
     }
 

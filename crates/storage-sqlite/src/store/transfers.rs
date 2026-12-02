@@ -469,21 +469,7 @@ impl TransferStore for SqliteTransferStore {
     }
 
     fn clear_staging(&self, id: &TransferId) -> Result<(), StorageError> {
-        let id = id.0.clone();
-        self.call(move |conn| {
-            affected(
-                conn.execute(
-                    "UPDATE transfers SET staging_state = 'absent', staging_path = NULL,
-                       staging_owner = NULL, staging_volume_serial = NULL, staging_file_index = NULL,
-                       commit_candidate = NULL, commit_expected_size = NULL, commit_source_path = NULL,
-                       commit_source_volume_serial = NULL, commit_source_file_index = NULL,
-                       updated_at = ?2
-                     WHERE transfer_id = ?1",
-                    params![id, now_ms() as i64],
-                )
-                .map_err(|_| StorageError::Failed)?,
-            )
-        })
+        self.write_clear_staging(id)
     }
 
     fn clear_commit(&self, id: &TransferId) -> Result<(), StorageError> {
@@ -515,7 +501,8 @@ impl TransferStore for SqliteTransferStore {
                        staging_path = NULL, staging_owner = NULL, staging_volume_serial = NULL,
                        staging_file_index = NULL, commit_candidate = NULL, commit_expected_size = NULL,
                        commit_source_path = NULL, commit_source_volume_serial = NULL,
-                       commit_source_file_index = NULL, updated_at = ?2
+                       commit_source_file_index = NULL, staging_cleanup_pending = 0,
+                       updated_at = ?2
                      WHERE transfer_id = ?1",
                     params![id, now_ms() as i64],
                 )
@@ -550,22 +537,21 @@ impl TransferStore for SqliteTransferStore {
     }
 
     fn mark_removed(&self, id: &TransferId) -> Result<(), StorageError> {
-        let id = id.0.clone();
-        self.call(move |conn| {
-            affected(
-                conn.execute(
-                    "UPDATE transfers SET state = 'removed', removal_intent = 0,
-                       staging_state = 'absent', staging_path = NULL, staging_owner = NULL,
-                       staging_volume_serial = NULL, staging_file_index = NULL,
-                       commit_candidate = NULL, commit_expected_size = NULL, commit_source_path = NULL,
-                       commit_source_volume_serial = NULL, commit_source_file_index = NULL,
-                       updated_at = ?2
-                     WHERE transfer_id = ?1",
-                    params![id, now_ms() as i64],
-                )
-                .map_err(|_| StorageError::Failed)?,
-            )
-        })
+        self.write_mark_removed(id)
+    }
+
+    /// TRF-D02: tombstone that keeps a staging file the removal could not delete.
+    fn mark_removed_pending_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.write_mark_removed_pending_cleanup(id)
+    }
+
+    /// TRF-D02: defer this task's staging cleanup to the next startup.
+    fn mark_staging_cleanup_pending(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.write_mark_staging_cleanup_pending(id)
+    }
+
+    fn load_staging_cleanups(&self) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
+        self.read_staging_cleanups()
     }
 
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError> {

@@ -78,13 +78,17 @@ fn admitted(store: &SqliteTransferStore) -> UploadTaskRecord {
 
 #[test]
 fn migration_0010_is_pinned_after_0009() {
-    let last = MIGRATIONS.last().expect("migration list");
-    assert_eq!(last.version, 10);
+    // TRF-D02 added 0011, so 0010 is no longer the last entry; the pinned
+    // ordering (0010 directly after 0009, with that SQL) is what must hold.
+    let at = MIGRATIONS
+        .iter()
+        .position(|entry| entry.version == 10)
+        .expect("migration 0010 is present");
+    assert_eq!(MIGRATIONS[at - 1].version, 9);
     assert_eq!(
-        migrations::checksum(last.sql),
+        migrations::checksum(MIGRATIONS[at].sql),
         migrations::checksum(include_str!("../migrations/0010_upload_create_intent.sql"))
     );
-    assert_eq!(MIGRATIONS[MIGRATIONS.len() - 2].version, 9);
 }
 
 #[test]

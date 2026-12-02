@@ -42,7 +42,7 @@ impl TransferFileSystem for DisabledFs {
             owner: &'a str,
         ) -> ()
     );
-    disabled!(delete_owned_staging(staging: &'a StagingFile) -> ());
+    disabled!(delete_owned_staging(staging: &'a StagingFile) -> DeleteOutcome);
     disabled!(delete_completed(file: &'a FinalFile) -> DeleteOutcome);
     disabled!(create_directory(destination: &'a PrivatePath, relative_dir: &'a str) -> ());
     disabled!(

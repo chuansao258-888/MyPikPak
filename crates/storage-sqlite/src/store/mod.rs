@@ -21,6 +21,7 @@ mod play_history;
 mod preferences;
 mod rows;
 mod search;
+mod staging_cleanup;
 mod transfers;
 mod uploads;
 mod vacuum;

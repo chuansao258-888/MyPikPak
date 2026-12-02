@@ -59,6 +59,8 @@ enum Bootstrap {
     Planned(DownloadStream),
     /// Provider returned a whole-file range; stream the file instead.
     Fallback(DownloadStream),
+    /// TRF-D01: the stop signal interrupted opening; `bytes` are committed.
+    Stopped(u64),
     /// Terminal report sent (or aborted); the worker must return.
     Aborted,
 }
@@ -67,7 +69,17 @@ enum Bootstrap {
 enum Probe {
     Planned(Vec<SegmentCheckpoint>, DownloadStream),
     Fallback(DownloadStream),
+    /// TRF-D01: the stop signal interrupted the probe open.
+    Stopped(u64),
     Aborted,
+}
+
+/// TRF-D01 outcome of a content-stream open raced against the worker's stop
+/// signal: an open that never resolves must not hold the task in `Pausing`.
+enum Opened {
+    Ready(Result<DownloadStream, DomainError>),
+    /// The stop signal won the race; `bytes` are already committed.
+    Stopped(u64),
 }
 
 /// Per-run state threaded through the named worker steps.
@@ -175,12 +187,40 @@ impl Run {
         }
     }
 
+    /// TRF-D01: open a content stream, raced against the stop signal. No bytes
+    /// are written by an open, so whichever arm wins loses nothing.
+    async fn open_raced(
+        &mut self,
+        token: &DownloadSourceToken,
+        offset: u64,
+        max_len: u64,
+    ) -> Opened {
+        let remote = Arc::clone(&self.remote);
+        let account = self.account.clone();
+        tokio::select! {
+            opened = remote.open_stream(&account, token, offset, max_len) => Opened::Ready(opened),
+            _ = self.context.stop.recv() => Opened::Stopped(self.offset),
+        }
+    }
+
+    /// TRF-D01 stop leg for an interrupted open: report the committed bytes so
+    /// the engine completes `Pausing → Paused` and releases the scheduler slot.
+    fn report_stopped(&self, bytes: u64) -> Step {
+        let _ = self.context.reports.send(WorkerReport::Stopped {
+            id: self.id.clone(),
+            attempt: self.attempt,
+            bytes,
+        });
+        Step::Done
+    }
+
     async fn run_segmented(&mut self) -> Step {
         let mut segments = self.context.segments.clone();
         let mut preopened = None;
         if segments.is_empty() {
             match self.bootstrap(&mut segments).await {
                 Bootstrap::Aborted => return Step::Done,
+                Bootstrap::Stopped(bytes) => return self.report_stopped(bytes),
                 Bootstrap::Fallback(stream) => {
                     let result =
                         run_single_stream(&mut self.context, &self.staging, 0, self.total, stream)
@@ -358,16 +398,12 @@ impl Run {
         let mut refreshed = false;
         let mut cur_token = self.token.clone();
         let stream = loop {
-            match self
-                .remote
-                .open_stream(
-                    &self.account,
-                    &cur_token,
-                    self.offset,
-                    self.total - self.offset,
-                )
-                .await
-            {
+            let (offset, total) = (self.offset, self.total);
+            let opened = match self.open_raced(&cur_token, offset, total - offset).await {
+                Opened::Ready(result) => result,
+                Opened::Stopped(bytes) => return self.report_stopped(bytes),
+            };
+            match opened {
                 Ok(stream)
                     if stream.start == self.offset
                         && stream.end == self.total
@@ -420,10 +456,16 @@ impl Run {
     async fn bootstrap(&mut self, segments: &mut Vec<SegmentCheckpoint>) -> Bootstrap {
         let planned = partition_segments(self.total, SEGMENTS_PER_FILE);
         let seg0_end = planned[0].end_offset;
-        let _permit = Arc::clone(&self.context.connections).acquire_owned().await;
+        // TRF-D01: the permit wait precedes the probe open, so it is raced too.
+        let connections = Arc::clone(&self.context.connections);
+        let _permit = tokio::select! {
+            permit = connections.acquire_owned() => permit,
+            _ = self.context.stop.recv() => return Bootstrap::Stopped(self.offset),
+        };
         let (planned, stream) = match self.probe_seg0(planned, seg0_end).await {
             Probe::Planned(planned, stream) => (planned, stream),
             Probe::Fallback(stream) => return Bootstrap::Fallback(stream),
+            Probe::Stopped(bytes) => return Bootstrap::Stopped(bytes),
             Probe::Aborted => return Bootstrap::Aborted,
         };
         *segments = planned;
@@ -449,11 +491,11 @@ impl Run {
         let mut refreshed = false;
         let mut cur_token = self.token.clone();
         loop {
-            match self
-                .remote
-                .open_stream(&self.account, &cur_token, 0, seg0_end)
-                .await
-            {
+            let opened = match self.open_raced(&cur_token, 0, seg0_end).await {
+                Opened::Ready(result) => result,
+                Opened::Stopped(bytes) => return Probe::Stopped(bytes),
+            };
+            match opened {
                 Ok(stream)
                     if stream.start == 0
                         && stream.end == self.total

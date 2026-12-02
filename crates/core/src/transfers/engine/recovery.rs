@@ -4,15 +4,33 @@ use mypikpak_domain::{
 };
 
 use crate::transfers::{
-    ports::{CandidateState, CommitOutcome, PreparedCommit},
+    ports::{CandidateState, CommitOutcome, DeleteOutcome, PreparedCommit},
     state::{MAX_CANDIDATE_ATTEMPTS, candidate_name, sanitize_segment},
     store_call::store_call,
 };
 
 impl super::core::Engine {
+    /// TRF-D02: staging ownership is dropped only once the file is gone; a
+    /// failed deletion keeps path, owner and identity and defers the retry to
+    /// the next startup cleanup pass.
     pub(in crate::transfers) async fn cleanup_staging(&mut self, task: &mut TransferTask) {
-        if let Some(staging) = task.staging.as_ref() {
-            let _ = self.files.delete_owned_staging(staging).await;
+        let deleted = match task.staging.as_ref() {
+            Some(staging) => self
+                .files
+                .delete_owned_staging(staging)
+                .await
+                .is_ok_and(DeleteOutcome::is_gone),
+            None => true,
+        };
+        if !deleted {
+            let _ = store_call(&self.store, {
+                let id = task.transfer_id.clone();
+                move |store| store.mark_staging_cleanup_pending(&id)
+            })
+            .await;
+            task.staging_state = StagingState::Owned;
+            task.commit = None;
+            return;
         }
         let _ = store_call(&self.store, {
             let id = task.transfer_id.clone();
@@ -22,6 +40,26 @@ impl super::core::Engine {
         task.staging = None;
         task.staging_state = StagingState::Absent;
         task.commit = None;
+    }
+
+    /// TRF-D02: startup retry for the staging files an earlier deletion could
+    /// not remove, addressed by their recorded identity.
+    pub(in crate::transfers) async fn retry_staging_cleanups(&mut self) {
+        let Ok(pending) = store_call(&self.store, |store| store.load_staging_cleanups()).await
+        else {
+            return;
+        };
+        for (id, staging) in pending {
+            if !self
+                .files
+                .delete_owned_staging(&staging)
+                .await
+                .is_ok_and(DeleteOutcome::is_gone)
+            {
+                continue;
+            }
+            let _ = store_call(&self.store, move |store| store.clear_staging(&id)).await;
+        }
     }
 
     async fn complete_from_recovery(
@@ -208,12 +246,8 @@ impl super::core::Engine {
                     }
                 };
                 if gone {
-                    let _ = store_call(&self.store, {
-                        let id = task.transfer_id.clone();
-                        move |store| store.mark_removed(&id)
-                    })
-                    .await;
-                    task.state = TransferState::Removed;
+                    let cleanup_pending = !self.delete_task_staging(task).await;
+                    let _ = self.tombstone_removed(task, cleanup_pending).await;
                 } else {
                     let _ = store_call(&self.store, {
                         let id = task.transfer_id.clone();
@@ -223,23 +257,8 @@ impl super::core::Engine {
                     task.removal_intent = false;
                 }
             } else {
-                if let Some(staging) = task.staging.as_ref() {
-                    let _ = self.files.delete_owned_staging(staging).await;
-                    let _ = self
-                        .files
-                        .discard_orphan_prepared(
-                            &task.destination_path,
-                            &task.transfer_id,
-                            &staging.owner,
-                        )
-                        .await;
-                }
-                let _ = store_call(&self.store, {
-                    let id = task.transfer_id.clone();
-                    move |store| store.mark_removed(&id)
-                })
-                .await;
-                task.state = TransferState::Removed;
+                let cleanup_pending = !self.delete_task_staging(task).await;
+                let _ = self.tombstone_removed(task, cleanup_pending).await;
             }
             return Ok(());
         }
@@ -249,6 +268,11 @@ impl super::core::Engine {
         }
         if task.state == TransferState::Completed {
             self.cleanup_staging(task).await;
+            return Ok(());
+        }
+        // TRF-D03: a Failed download keeps its failure and error code across a
+        // restart; only non-terminal tasks need the paused fallback.
+        if task.state == TransferState::Failed {
             return Ok(());
         }
         self.paused_fallback(task).await

@@ -79,11 +79,16 @@ pub(super) async fn run_segment(mut params: SegmentTaskParams) -> Result<(), Dom
         let mut stream = if let Some(stream) = params.preopened.take() {
             stream
         } else {
-            match params
-                .remote
-                .open_stream(&params.account, &params.token, seg_offset, remaining)
-                .await
-            {
+            // TRF-D01: a stalled segment open must not outlive the stop signal,
+            // so the open is raced against it before any byte is committed.
+            let remote = Arc::clone(&params.remote);
+            let account = params.account.clone();
+            let token = params.token.clone();
+            let opened = tokio::select! {
+                opened = remote.open_stream(&account, &token, seg_offset, remaining) => opened,
+                _ = params.stop.changed() => return Err(DomainError::Cancelled),
+            };
+            match opened {
                 Ok(stream)
                     if stream.start == seg_offset
                         && stream.end == params.segment.end_offset

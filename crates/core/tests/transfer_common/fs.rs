@@ -389,17 +389,23 @@ impl TransferFileSystem for FakeFs {
         })
     }
 
-    fn delete_owned_staging<'a>(&'a self, staging: &'a StagingFile) -> TransferFuture<'a, ()> {
+    fn delete_owned_staging<'a>(
+        &'a self,
+        staging: &'a StagingFile,
+    ) -> TransferFuture<'a, DeleteOutcome> {
         Box::pin(async move {
             let mut inner = self.inner.lock().unwrap();
-            if inner
-                .staging
-                .get(&staging.path.0)
-                .is_some_and(|entry| entry.owner.as_deref() == Some(staging.owner.as_str()))
-            {
-                inner.staging.remove(&staging.path.0);
+            Self::check_fail(&mut inner, "delete_owned_staging")?;
+            match inner.staging.get(&staging.path.0) {
+                None => Ok(DeleteOutcome::Missing),
+                Some(entry) if entry.owner.as_deref() != Some(staging.owner.as_str()) => {
+                    Ok(DeleteOutcome::IdentityMismatch)
+                }
+                Some(_) => {
+                    inner.staging.remove(&staging.path.0);
+                    Ok(DeleteOutcome::Deleted)
+                }
             }
-            Ok(())
         })
     }
 

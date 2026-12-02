@@ -321,6 +321,9 @@ impl Engine {
             Ok((store.load_account(&account)?, store.load_uploads(&account)?))
         })
         .await?;
+        // TRF-D02: staging files an earlier session could not delete are retried
+        // by their recorded identity before the task table is rebuilt.
+        self.retry_staging_cleanups().await;
         let now = self.clock.now_ms();
         let mut recovered = HashMap::new();
         for mut task in loaded {

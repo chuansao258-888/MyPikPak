@@ -1,6 +1,6 @@
 use mypikpak_domain::{
     error::DomainError,
-    transfers::{StagingState, TransferId, TransferState},
+    transfers::{StagingState, TransferId, TransferState, TransferTask},
 };
 
 use crate::transfers::{
@@ -259,6 +259,46 @@ impl super::core::Engine {
         })
     }
 
+    /// TRF-D02: delete everything the task owns locally and report whether
+    /// nothing of ours is left on disk.
+    pub(in crate::transfers) async fn delete_task_staging(&mut self, task: &TransferTask) -> bool {
+        let Some(staging) = task.staging.as_ref() else {
+            return true;
+        };
+        let gone = self
+            .files
+            .delete_owned_staging(staging)
+            .await
+            .is_ok_and(DeleteOutcome::is_gone);
+        let _ = self
+            .files
+            .discard_orphan_prepared(&task.destination_path, &task.transfer_id, &staging.owner)
+            .await;
+        gone
+    }
+
+    /// TRF-D02: write the Removed tombstone, keeping the staging record and its
+    /// cleanup marker when the owned file could not be deleted.
+    pub(in crate::transfers) async fn tombstone_removed(
+        &mut self,
+        task: &mut TransferTask,
+        cleanup_pending: bool,
+    ) -> Result<(), DomainError> {
+        store_call(&self.store, {
+            let id = task.transfer_id.clone();
+            move |store| {
+                if cleanup_pending {
+                    store.mark_removed_pending_cleanup(&id)
+                } else {
+                    store.mark_removed(&id)
+                }
+            }
+        })
+        .await?;
+        task.state = TransferState::Removed;
+        Ok(())
+    }
+
     pub(in crate::transfers) async fn remove_task(
         &mut self,
         id: &TransferId,
@@ -269,28 +309,15 @@ impl super::core::Engine {
         if runtime.upload.is_some() {
             return self.remove_upload(id).await;
         }
-        let staging = runtime.task.staging.clone();
-        let destination = runtime.task.destination_path.clone();
-        let owner = staging.as_ref().map(|file| file.owner.clone());
+        let mut task = runtime.task.clone();
         store_call(&self.store, {
             let id = id.clone();
             move |store| store.set_removal_intent(&id)
         })
         .await?;
-        if let Some(staging) = staging.as_ref() {
-            let _ = self.files.delete_owned_staging(staging).await;
-        }
-        if let Some(owner) = owner {
-            let _ = self
-                .files
-                .discard_orphan_prepared(&destination, id, &owner)
-                .await;
-        }
-        store_call(&self.store, {
-            let id = id.clone();
-            move |store| store.mark_removed(&id)
-        })
-        .await?;
+        // TRF-D02: the tombstone keeps the staging record until the file is gone.
+        let cleanup_pending = !self.delete_task_staging(&task).await;
+        self.tombstone_removed(&mut task, cleanup_pending).await?;
         self.tasks.remove(id);
         self.emit(TransferUpdate::Removed(id.clone()));
         Ok(())
@@ -302,7 +329,7 @@ impl super::core::Engine {
     ) -> Result<(), DomainError> {
         let runtime = self.tasks.get_mut(id).expect("worker report has a task");
         if let Some(staging) = runtime.task.staging.as_ref() {
-            self.files.delete_owned_staging(staging).await?;
+            let _ = self.files.delete_owned_staging(staging).await?;
         }
         store_call(&self.store, {
             let id = id.clone();

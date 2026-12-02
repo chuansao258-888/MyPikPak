@@ -174,6 +174,20 @@ pub trait TransferStore: Send + Sync {
         bytes: u64,
     ) -> Result<(), StorageError>;
     fn mark_removed(&self, id: &TransferId) -> Result<(), StorageError>;
+    /// TRF-D02: the staging file could not be deleted yet; keep its path, owner
+    /// and identity on the row and retry the cleanup at startup.
+    fn mark_staging_cleanup_pending(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// TRF-D02: removed tombstone that still owns a staging file to delete.
+    fn mark_removed_pending_cleanup(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// TRF-D02: staging files awaiting cleanup, addressed by their recorded
+    /// identity; every row is one whose deletion failed earlier.
+    fn load_staging_cleanups(&self) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
+        Ok(Vec::new())
+    }
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError>;
     fn clear_intent(&self, id: &TransferId) -> Result<(), StorageError>;
 }
@@ -202,6 +216,13 @@ pub enum DeleteOutcome {
     Deleted,
     Missing,
     IdentityMismatch,
+}
+
+impl DeleteOutcome {
+    /// TRF-D02: nothing this task owned is left on disk.
+    pub fn is_gone(self) -> bool {
+        matches!(self, Self::Deleted | Self::Missing)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,7 +296,13 @@ pub trait TransferFileSystem: Send + Sync {
         id: &'a TransferId,
         owner: &'a str,
     ) -> TransferFuture<'a, ()>;
-    fn delete_owned_staging<'a>(&'a self, staging: &'a StagingFile) -> TransferFuture<'a, ()>;
+    /// Delete the staging file this task owns. `Ok(Deleted)` and `Ok(Missing)`
+    /// mean nothing of ours is left; `Ok(IdentityMismatch)` never deletes a file
+    /// whose identity differs and `Err` is a retryable failure (TRF-D02).
+    fn delete_owned_staging<'a>(
+        &'a self,
+        staging: &'a StagingFile,
+    ) -> TransferFuture<'a, DeleteOutcome>;
     fn delete_completed<'a>(&'a self, file: &'a FinalFile) -> TransferFuture<'a, DeleteOutcome>;
     fn create_directory<'a>(
         &'a self,

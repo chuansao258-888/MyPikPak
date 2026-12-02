@@ -16,6 +16,8 @@ struct MemInner {
     requests: HashMap<(String, String), TransferRequestRecord>,
     tasks: HashMap<TransferId, TransferTask>,
     segments: HashMap<TransferId, Vec<SegmentCheckpoint>>,
+    /// TRF-D02: rows whose staging file could not be deleted yet.
+    pending_cleanups: HashSet<TransferId>,
 }
 
 #[derive(Default)]
@@ -211,6 +213,7 @@ impl TransferStore for MemStore {
             task.staging_state = StagingState::Absent;
             task.commit = None;
             task.updated_at_ms += 1;
+            inner.pending_cleanups.remove(id);
             Ok(())
         })
     }
@@ -278,6 +281,7 @@ impl TransferStore for MemStore {
     fn reset_progress(&self, id: &TransferId) -> Result<(), StorageError> {
         self.logged("reset_progress", |inner| {
             inner.segments.remove(id);
+            inner.pending_cleanups.remove(id);
             let task = Self::task_mut(inner, id)?;
             task.transferred_bytes = 0;
             task.staging = None;
@@ -312,7 +316,47 @@ impl TransferStore for MemStore {
             task.commit = None;
             task.removal_intent = false;
             task.updated_at_ms += 1;
+            inner.pending_cleanups.remove(id);
             Ok(())
+        })
+    }
+
+    fn mark_staging_cleanup_pending(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.logged("mark_staging_cleanup_pending", |inner| {
+            inner.pending_cleanups.insert(id.clone());
+            let task = Self::task_mut(inner, id)?;
+            task.staging_state = StagingState::Owned;
+            task.commit = None;
+            task.updated_at_ms += 1;
+            Ok(())
+        })
+    }
+
+    fn mark_removed_pending_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.logged("mark_removed_pending_cleanup", |inner| {
+            inner.pending_cleanups.insert(id.clone());
+            let task = Self::task_mut(inner, id)?;
+            task.state = TransferState::Removed;
+            task.commit = None;
+            task.removal_intent = false;
+            task.updated_at_ms += 1;
+            Ok(())
+        })
+    }
+
+    fn load_staging_cleanups(&self) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
+        self.logged("load_staging_cleanups", |inner| {
+            Ok(inner
+                .pending_cleanups
+                .iter()
+                .filter_map(|id| {
+                    inner.tasks.get(id).and_then(|task| {
+                        task.staging
+                            .as_ref()
+                            .map(|staging| (id.clone(), staging.clone()))
+                    })
+                })
+                .collect())
         })
     }
 
