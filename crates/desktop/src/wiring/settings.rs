@@ -191,13 +191,16 @@ impl SearchCachePort for DesktopSearchCachePort {
         Box::pin(async move {
             // DSP-B06: the settings cache clear is derived data only; display
             // modes survive it and are removed on logout (`session_logout`).
+            // THC-B09a: the thumbnail disk work runs on a blocking worker.
             let search_remaining = self.search.clear_account(expected_session_id)?;
             let _ = self
                 .thumbnails
-                .clear_account_for_session(expected_session_id)?;
+                .clear_account_for_session_async(expected_session_id)
+                .await?;
             let thumb_remaining = self
                 .thumbnails
-                .cache_bytes_for_session(expected_session_id)?;
+                .cache_bytes_for_session_async(expected_session_id)
+                .await?;
             Ok(search_remaining.saturating_add(thumb_remaining))
         })
     }
@@ -207,9 +210,11 @@ impl SearchCachePort for DesktopSearchCachePort {
             let Some(search_bytes) = self.search.cache_bytes(expected_session_id)? else {
                 return Ok(None);
             };
+            // THC-B09a: the thumbnail disk size is measured on a blocking worker.
             let thumb_bytes = self
                 .thumbnails
-                .cache_bytes_for_session(expected_session_id)?;
+                .cache_bytes_for_session_async(expected_session_id)
+                .await?;
             Ok(Some(search_bytes.saturating_add(thumb_bytes)))
         })
     }

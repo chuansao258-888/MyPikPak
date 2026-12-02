@@ -8,6 +8,7 @@ use mypikpak_domain::{
 
 use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
+    ports::DeleteOutcome,
     state::{candidate_name, random_tag, stable_code},
     store_call::store_call,
     views::TransferUpdate,
@@ -172,7 +173,22 @@ impl super::core::Engine {
                     return Ok(());
                 }
             }
-            let _ = self.files.delete_owned_staging(staging).await;
+            // TRF-D02a: a stale breakpoint is reset only once the owned staging
+            // file is provably gone; otherwise the record keeps its identity and
+            // startup recovery retries the cleanup.
+            let gone = self
+                .files
+                .delete_owned_staging(staging)
+                .await
+                .is_ok_and(DeleteOutcome::is_gone);
+            if !gone {
+                let _ = store_call(&self.store, {
+                    let id = task.transfer_id.clone();
+                    move |store| store.mark_staging_cleanup_pending(&id)
+                })
+                .await;
+                return Err(DomainError::StorageFailed);
+            }
             task.staging = None;
             task.staging_state = StagingState::None;
             task.transferred_bytes = 0;

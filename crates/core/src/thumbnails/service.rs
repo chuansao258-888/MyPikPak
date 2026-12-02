@@ -217,16 +217,50 @@ impl ThumbnailService {
         let Some(remote) = &self.remote else {
             return Ok(account);
         };
-        let mut misses = Vec::new();
+        // THC-B09a: memory is probed synchronously; the disk probe for the
+        // remaining candidates runs as one batch on a blocking worker.
+        let mut candidates: Vec<(EntryId, Option<String>)> = Vec::new();
         for (entry_id, modified_at) in items {
             if entry_id.0.trim().is_empty() {
                 continue;
             }
-            if self.is_cached(&account, &entry_id.0, modified_at.as_deref()) {
+            let modified_key = normalize_modified_at(modified_at.as_deref());
+            let key = CacheKey {
+                account_id: account.clone(),
+                entry_id: entry_id.0.clone(),
+                modified_at: modified_key.clone(),
+            };
+            if self.mem_cache.lock().unwrap().get(&key).is_some() {
                 continue;
             }
-            misses.push(entry_id.clone());
+            candidates.push((entry_id.clone(), modified_key));
         }
+        let misses = match self.disk_cache.as_ref().map(Arc::clone) {
+            Some(disk) => {
+                let account_id = account.clone();
+                let unreadable: Vec<EntryId> = candidates
+                    .iter()
+                    .map(|(entry_id, _)| entry_id.clone())
+                    .collect();
+                // A failed blocking probe proves nothing about the cache, so
+                // every candidate is treated as a miss and gets its link refreshed.
+                tokio::task::spawn_blocking(move || {
+                    candidates
+                        .into_iter()
+                        .filter(|(entry_id, modified_key)| {
+                            !disk.contains(&account_id, &entry_id.0, modified_key.as_deref())
+                        })
+                        .map(|(entry_id, _)| entry_id)
+                        .collect()
+                })
+                .await
+                .unwrap_or(unreadable)
+            }
+            None => candidates
+                .into_iter()
+                .map(|(entry_id, _)| entry_id)
+                .collect(),
+        };
         if !misses.is_empty() {
             remote.refresh_thumbnail_links(&account, &misses).await?;
         }
@@ -275,14 +309,31 @@ impl ThumbnailService {
         if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
             return Ok(hit.as_ref().to_vec());
         }
-        if let Some(disk) = &self.disk_cache
-            && let Some(bytes) = disk.get(account, &entry_id.0, modified_key.as_deref())
-        {
-            self.mem_cache
-                .lock()
-                .unwrap()
-                .insert(key, Arc::from(bytes.as_slice()));
-            return Ok(bytes);
+        // THC-B09a: reading the disk cache is blocking file I/O, so it runs on a
+        // blocking worker with the caller's cancellation checked on both sides of
+        // the hand-off; a failed probe is only a cache miss.
+        if let Some(disk) = self.disk_cache.as_ref().map(Arc::clone) {
+            if external_cancel.is_some_and(ThumbnailCancelToken::is_cancelled) {
+                return Err(DomainError::Cancelled);
+            }
+            let account_id = account.clone();
+            let entry = entry_id.0.clone();
+            let modified = modified_key.clone();
+            let stored: Option<Vec<u8>> = tokio::task::spawn_blocking(move || {
+                disk.get(&account_id, &entry, modified.as_deref())
+            })
+            .await
+            .unwrap_or_default();
+            if external_cancel.is_some_and(ThumbnailCancelToken::is_cancelled) {
+                return Err(DomainError::Cancelled);
+            }
+            if let Some(bytes) = stored {
+                self.mem_cache
+                    .lock()
+                    .unwrap()
+                    .insert(key, Arc::from(bytes.as_slice()));
+                return Ok(bytes);
+            }
         }
         let remote = self
             .remote
@@ -359,7 +410,9 @@ impl ThumbnailService {
         Ok(())
     }
 
-    pub fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
+    /// In-memory half of a cache clear: drop the LRU rows and retire the
+    /// account's in-flight requests.
+    fn clear_account_memory(&self, account_id: &str) {
         self.mem_cache.lock().unwrap().clear_account(account_id);
         {
             let mut active = self.active_tokens.lock().unwrap();
@@ -376,6 +429,10 @@ impl ThumbnailService {
                 }
             }
         }
+    }
+
+    pub fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
+        self.clear_account_memory(account_id);
         match &self.disk_cache {
             Some(disk) => disk.clear_account(account_id),
             None => Ok(0),
@@ -389,6 +446,27 @@ impl ThumbnailService {
         self.clear_account(&account)
     }
 
+    /// THC-B09a: same clear, but the disk traversal runs on a blocking worker so
+    /// async callers never hold a tokio worker thread.
+    pub async fn clear_account_for_session_async(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<u64, DomainError> {
+        let account =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, acct| Ok(acct.to_owned()))?;
+        self.clear_account_memory(&account);
+        match self.disk_cache.as_ref().map(Arc::clone) {
+            Some(disk) => {
+                let account_id = account.clone();
+                tokio::task::spawn_blocking(move || disk.clear_account(&account_id))
+                    .await
+                    .map_err(|_| DomainError::StorageFailed)?
+            }
+            None => Ok(0),
+        }
+    }
+
     pub fn cache_bytes_for_session(&self, expected_session_id: &str) -> Result<u64, DomainError> {
         let account =
             self.session
@@ -396,25 +474,30 @@ impl ThumbnailService {
         Ok(self.cache_bytes(&account))
     }
 
+    /// THC-B09a: same size query, measured on a blocking worker.
+    pub async fn cache_bytes_for_session_async(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<u64, DomainError> {
+        let account =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, acct| Ok(acct.to_owned()))?;
+        match self.disk_cache.as_ref().map(Arc::clone) {
+            Some(disk) => {
+                let account_id = account.clone();
+                let bytes = tokio::task::spawn_blocking(move || disk.account_bytes(&account_id))
+                    .await
+                    .map_err(|_| DomainError::StorageFailed)?;
+                Ok(bytes)
+            }
+            None => Ok(0),
+        }
+    }
+
     pub fn cache_bytes(&self, account_id: &str) -> u64 {
         self.disk_cache
             .as_ref()
             .map_or(0, |disk| disk.account_bytes(account_id))
-    }
-
-    fn is_cached(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
-        let modified_key = normalize_modified_at(modified_at);
-        let key = CacheKey {
-            account_id: account_id.to_owned(),
-            entry_id: entry_id.to_owned(),
-            modified_at: modified_key.clone(),
-        };
-        if self.mem_cache.lock().unwrap().get(&key).is_some() {
-            return true;
-        }
-        self.disk_cache
-            .as_ref()
-            .is_some_and(|disk| disk.contains(account_id, entry_id, modified_key.as_deref()))
     }
 
     /// THC-B10: registers one in-flight request and returns its unique

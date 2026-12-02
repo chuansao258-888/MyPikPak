@@ -567,6 +567,179 @@ async fn thc_b10_completed_requests_leave_no_tokens() {
     remote.release.notify_waiters();
 }
 
+/// THC-B09a probe store: every disk call records the thread it ran on.
+#[derive(Default)]
+struct ThreadProbeStore {
+    entries: Mutex<CacheMap>,
+    calls: Mutex<Vec<(&'static str, std::thread::ThreadId)>>,
+}
+
+impl ThreadProbeStore {
+    fn record(&self, method: &'static str) {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((method, std::thread::current().id()));
+    }
+
+    fn threads(&self, method: &str) -> Vec<std::thread::ThreadId> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(name, _)| *name == method)
+            .map(|(_, id)| *id)
+            .collect()
+    }
+
+    /// Non-recording check so a test can wait for the fire-and-forget write.
+    fn holds(&self, account: &str, entry: &str, modified_at: Option<&str>) -> bool {
+        self.entries.lock().unwrap().contains_key(&(
+            account.to_owned(),
+            entry.to_owned(),
+            modified_at.map(str::to_owned),
+        ))
+    }
+
+    fn key(
+        account: &str,
+        entry: &str,
+        modified_at: Option<&str>,
+    ) -> (String, String, Option<String>) {
+        (
+            account.to_owned(),
+            entry.to_owned(),
+            modified_at.map(str::to_owned),
+        )
+    }
+}
+
+impl ThumbnailCacheStore for ThreadProbeStore {
+    fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>> {
+        self.record("get");
+        self.entries
+            .lock()
+            .unwrap()
+            .get(&Self::key(account_id, entry_id, modified_at))
+            .cloned()
+    }
+    fn contains(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
+        self.record("contains");
+        self.entries
+            .lock()
+            .unwrap()
+            .contains_key(&Self::key(account_id, entry_id, modified_at))
+    }
+    fn put(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>, bytes: &[u8]) {
+        self.entries
+            .lock()
+            .unwrap()
+            .insert(Self::key(account_id, entry_id, modified_at), bytes.to_vec());
+    }
+    fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
+        self.record("clear_account");
+        let mut map = self.entries.lock().unwrap();
+        let mut freed = 0u64;
+        map.retain(|(acct, _, _), bytes| {
+            if acct == account_id {
+                freed += bytes.len() as u64;
+                false
+            } else {
+                true
+            }
+        });
+        Ok(freed)
+    }
+    fn account_bytes(&self, account_id: &str) -> u64 {
+        self.record("account_bytes");
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((acct, _, _), _)| acct == account_id)
+            .map(|(_, bytes)| bytes.len() as u64)
+            .sum()
+    }
+}
+
+/// THC-B09a: the remaining disk-cache probes leave the tokio worker thread.
+#[tokio::test]
+async fn thc_b09a_disk_get_and_prepare_batch_run_on_blocking_thread() {
+    let store = Arc::new(ThreadProbeStore::default());
+    let remote = Arc::new(CountingRemote::default());
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(store.clone()));
+    let acct = AccountScope::from("acct-1");
+    let runtime_thread = std::thread::current().id();
+    let modified = "2026-11-01T00:00:00Z";
+    let key = normalize_modified_at(Some(modified));
+
+    // Populate the disk cache through the provider.
+    svc.fetch_thumbnail(&acct, &EntryId("f-off".into()), Some(modified), None)
+        .await
+        .unwrap();
+    wait_until("the fire-and-forget disk write", || {
+        store.holds("acct-1", "f-off", key.as_deref())
+    })
+    .await;
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+
+    // Restart: an empty memory LRU must be served by the disk read.
+    let store2 = store.clone();
+    let remote2 = Arc::new(CountingRemote::default());
+    let (cap2, session2, sid2) = make_session("acct-1").await;
+    let svc2 = ThumbnailService::new(cap2, session2, Some(remote2.clone()), Some(store2));
+    let hit = svc2
+        .fetch_thumbnail(&acct, &EntryId("f-off".into()), Some(modified), None)
+        .await
+        .unwrap();
+    assert_eq!(hit, b"png-f-off");
+    assert_eq!(
+        remote2.calls.load(Ordering::SeqCst),
+        0,
+        "the bytes came from the disk cache"
+    );
+    assert!(!store.threads("get").is_empty(), "disk.get never ran");
+
+    // prepare_batch answers the memory hit without a disk probe and batches the
+    // remaining candidate(s) into one blocking call.
+    let before_probe = store.threads("contains").len();
+    svc2.prepare_batch(
+        &sid2,
+        &[
+            (EntryId("f-off".into()), Some(modified.to_owned())),
+            (EntryId("f-new".into()), Some(modified.to_owned())),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        store.threads("contains").len() - before_probe,
+        1,
+        "THC-B09a: only the memory miss reaches the disk batch"
+    );
+
+    assert!(
+        svc2.cache_bytes_for_session_async(&sid2).await.unwrap() > 0,
+        "the account has cached bytes"
+    );
+    let cleared = svc2.clear_account_for_session_async(&sid2).await.unwrap();
+    assert!(cleared > 0, "the disk clear reports the freed bytes");
+    assert_eq!(svc2.cache_bytes_for_session_async(&sid2).await.unwrap(), 0);
+
+    // None of the disk calls may run on the runtime thread.
+    for method in ["get", "contains", "account_bytes", "clear_account"] {
+        let threads = store.threads(method);
+        assert!(!threads.is_empty(), "THC-B09a: disk.{method} never ran");
+        assert!(
+            threads.iter().all(|id| *id != runtime_thread),
+            "THC-B09a: disk.{method} ran on the tokio worker thread"
+        );
+    }
+    // The sync entry points stay available for sync callers.
+    assert_eq!(svc2.cache_bytes("acct-1"), 0);
+}
+
 #[tokio::test]
 async fn thc_b10_concurrent_same_entry_requests_keep_other_cancellable() {
     let (cap, session, sid) = make_session("acct-1").await;

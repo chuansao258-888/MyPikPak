@@ -329,7 +329,21 @@ impl super::core::Engine {
     ) -> Result<(), DomainError> {
         let runtime = self.tasks.get_mut(id).expect("worker report has a task");
         if let Some(staging) = runtime.task.staging.as_ref() {
-            let _ = self.files.delete_owned_staging(staging).await?;
+            // TRF-D02a: an un-removed staging file keeps its record and identity;
+            // the reset is refused and startup recovery retries the cleanup.
+            let gone = self
+                .files
+                .delete_owned_staging(staging)
+                .await
+                .is_ok_and(DeleteOutcome::is_gone);
+            if !gone {
+                let _ = store_call(&self.store, {
+                    let id = id.clone();
+                    move |store| store.mark_staging_cleanup_pending(&id)
+                })
+                .await;
+                return Err(DomainError::StorageFailed);
+            }
         }
         store_call(&self.store, {
             let id = id.clone();
