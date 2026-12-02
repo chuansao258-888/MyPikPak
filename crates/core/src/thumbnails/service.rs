@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -141,6 +141,13 @@ impl MemLruCache {
     }
 }
 
+/// One in-flight registration: `(registration id, cancel token)`.
+///
+/// THC-B10: the table holds only requests that are still running, so an entry
+/// is keyed by the registration id that `register_token` returned instead of
+/// being filtered by "not cancelled".
+type TokenRegistrations = Vec<(u64, ThumbnailCancelToken)>;
+
 pub struct ThumbnailService {
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
@@ -148,7 +155,8 @@ pub struct ThumbnailService {
     mem_cache: Mutex<MemLruCache>,
     disk_cache: Option<Arc<dyn ThumbnailCacheStore>>,
     semaphore: Arc<Semaphore>,
-    active_tokens: Mutex<HashMap<(String, String), Vec<ThumbnailCancelToken>>>,
+    active_tokens: Mutex<HashMap<(String, String), TokenRegistrations>>,
+    next_token_registration: AtomicU64,
 }
 
 impl ThumbnailService {
@@ -185,6 +193,7 @@ impl ThumbnailService {
             disk_cache,
             semaphore: Arc::new(Semaphore::new(THUMBNAIL_CONCURRENCY)),
             active_tokens: Mutex::new(HashMap::new()),
+            next_token_registration: AtomicU64::new(1),
         }
     }
 
@@ -281,11 +290,12 @@ impl ThumbnailService {
             .ok_or(DomainError::UnsupportedCapability)?;
 
         let cancel = external_cancel.cloned().unwrap_or_default();
-        self.register_token(account, &entry_id.0, cancel.clone());
+        let registration = self.register_token(account, &entry_id.0, cancel.clone());
         let _guard = TokenCleanup {
             service: self,
             account_id: account.clone(),
             entry_id: entry_id.0.clone(),
+            registration,
         };
 
         let permit = tokio::select! {
@@ -308,12 +318,21 @@ impl ThumbnailService {
         drop(permit);
 
         if !bytes.is_empty() {
+            let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
             self.mem_cache
                 .lock()
                 .unwrap()
-                .insert(key, Arc::from(bytes.as_slice()));
-            if let Some(disk) = &self.disk_cache {
-                disk.put(account, &entry_id.0, modified_key.as_deref(), &bytes);
+                .insert(key, Arc::clone(&shared));
+            if let Some(disk) = self.disk_cache.as_ref().map(Arc::clone) {
+                // THC-B09: writing the disk cache is blocking file I/O, so the
+                // service hands it to a blocking worker and does not await it;
+                // the response never waits for the cache write.
+                let account_id = account.clone();
+                let entry = entry_id.0.clone();
+                let modified = modified_key.clone();
+                drop(tokio::task::spawn_blocking(move || {
+                    disk.put(&account_id, &entry, modified.as_deref(), &shared);
+                }));
             }
         }
         Ok(bytes)
@@ -332,7 +351,7 @@ impl ThumbnailService {
         let mut active = self.active_tokens.lock().unwrap();
         for entry_id in entry_ids {
             if let Some(tokens) = active.remove(&(account_id.clone(), entry_id.0.clone())) {
-                for token in tokens {
+                for (_registration, token) in tokens {
                     token.cancel();
                 }
             }
@@ -351,7 +370,7 @@ impl ThumbnailService {
                 .collect();
             for key in keys {
                 if let Some(tokens) = active.remove(&key) {
-                    for token in tokens {
+                    for (_registration, token) in tokens {
                         token.cancel();
                     }
                 }
@@ -398,13 +417,27 @@ impl ThumbnailService {
             .is_some_and(|disk| disk.contains(account_id, entry_id, modified_key.as_deref()))
     }
 
-    fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) {
+    /// THC-B10: registers one in-flight request and returns its unique
+    /// registration id, so a finished request removes exactly itself.
+    fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) -> u64 {
+        let registration = self.next_token_registration.fetch_add(1, Ordering::SeqCst);
         self.active_tokens
             .lock()
             .unwrap()
             .entry((account_id.to_owned(), entry_id.to_owned()))
             .or_default()
-            .push(token);
+            .push((registration, token));
+        registration
+    }
+
+    /// Number of still-registered (in-flight) requests for one cache key.
+    #[doc(hidden)]
+    pub fn active_token_registrations(&self, account_id: &str, entry_id: &str) -> usize {
+        self.active_tokens
+            .lock()
+            .unwrap()
+            .get(&(account_id.to_owned(), entry_id.to_owned()))
+            .map_or(0, Vec::len)
     }
 }
 
@@ -412,15 +445,19 @@ struct TokenCleanup<'a> {
     service: &'a ThumbnailService,
     account_id: String,
     entry_id: String,
+    registration: u64,
 }
 
 impl Drop for TokenCleanup<'_> {
     fn drop(&mut self) {
+        // THC-B10: success, failure or cancel, the guard retires only its own
+        // registration, never another request's cancel ability.
         let mut active = self.service.active_tokens.lock().unwrap();
-        if let Some(tokens) = active.get_mut(&(self.account_id.clone(), self.entry_id.clone())) {
-            tokens.retain(|t| !t.is_cancelled());
+        let key = (self.account_id.clone(), self.entry_id.clone());
+        if let Some(tokens) = active.get_mut(&key) {
+            tokens.retain(|(registration, _)| *registration != self.registration);
             if tokens.is_empty() {
-                active.remove(&(self.account_id.clone(), self.entry_id.clone()));
+                active.remove(&key);
             }
         }
     }

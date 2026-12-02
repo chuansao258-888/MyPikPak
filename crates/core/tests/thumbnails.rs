@@ -14,7 +14,9 @@ use mypikpak_core::{
     drive::{DriveFuture, ThumbnailContentRemote},
     search::{IndexPatch, IndexedEntry},
     session::SessionService,
-    thumbnails::{ThumbnailCacheStore, ThumbnailService, normalize_modified_at},
+    thumbnails::{
+        ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailService, normalize_modified_at,
+    },
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId, EntryKind},
@@ -179,6 +181,15 @@ async fn persistent_cache_hits_on_second_session_and_misses_on_modified_time_cha
         .unwrap();
     assert_eq!(got1, b"png-f-1");
     assert_eq!(remote1.calls.load(Ordering::SeqCst), 1);
+    // THC-B09: the disk write is fire-and-forget, so wait for it to land before
+    // the restarted service is expected to hit it.
+    wait_for_disk_write(
+        &store,
+        "acct-1",
+        "f-1",
+        normalize_modified_at(Some("2026-11-01T00:00:00Z")).as_deref(),
+    )
+    .await;
 
     let remote2 = Arc::new(CountingRemote::default());
     let (cap2, session2, sid2) = make_session("acct-1").await;
@@ -247,6 +258,14 @@ async fn same_instant_in_zulu_and_offset_spelling_shares_one_key_across_restart(
         .await
         .unwrap();
     assert_eq!(remote1.calls.load(Ordering::SeqCst), 1);
+    // THC-B09: wait for the fire-and-forget disk write before restarting.
+    wait_for_disk_write(
+        &store,
+        "acct-1",
+        "f-n",
+        normalize_modified_at(Some(zulu)).as_deref(),
+    )
+    .await;
     svc1.fetch_thumbnail(&acct, &EntryId("f-n".into()), Some(offset), None)
         .await
         .unwrap();
@@ -396,4 +415,216 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
     );
     assert_eq!(previews.get("folder-a").map(Vec::len), Some(3));
     assert!(!previews.contains_key("folder-missing"));
+}
+
+/// Bounded wait so a test can never hang (PK-008).
+async fn wait_until(what: &str, ready: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if ready() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+/// THC-B09: the disk write left the async path, so a follow-up reader waits for
+/// the fire-and-forget write to land before asserting a disk hit.
+async fn wait_for_disk_write(
+    store: &MemPersistentStore,
+    account: &str,
+    entry: &str,
+    modified_at: Option<&str>,
+) {
+    wait_until("the fire-and-forget disk write", || {
+        store.contains(account, entry, modified_at)
+    })
+    .await;
+}
+
+#[derive(Default)]
+struct FailingRemote;
+
+impl ThumbnailContentRemote for FailingRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move { Err(DomainError::NetworkFailed) })
+    }
+}
+
+/// Holds each call on its own gate so a test can finish exactly one of two
+/// concurrent in-flight requests.
+#[derive(Default)]
+struct GatedRemote {
+    calls: AtomicUsize,
+    release_first: AtomicBool,
+    release_second: AtomicBool,
+}
+
+impl ThumbnailContentRemote for GatedRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            let index = self.calls.fetch_add(1, Ordering::SeqCst);
+            let gate = if index == 0 {
+                &self.release_first
+            } else {
+                &self.release_second
+            };
+            for _ in 0..400 {
+                if gate.load(Ordering::SeqCst) {
+                    return Ok(b"png-gated".to_vec());
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            panic!("gated remote was never released");
+        })
+    }
+}
+
+#[tokio::test]
+async fn thc_b10_completed_requests_leave_no_tokens() {
+    let acct = AccountScope::from("acct-1");
+
+    // Success: the finished request retires its own registration.
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let remote = Arc::new(CountingRemote::default());
+    let svc = ThumbnailService::new(cap, session, Some(remote), None);
+    let got = svc
+        .fetch_thumbnail(&acct, &EntryId("f-ok".into()), Some("t1"), None)
+        .await
+        .unwrap();
+    assert_eq!(got, b"png-f-ok");
+    assert_eq!(
+        svc.active_token_registrations("acct-1", "f-ok"),
+        0,
+        "THC-B10: a completed request leaves no token behind"
+    );
+
+    // Failure: same.
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let svc = ThumbnailService::new(cap, session, Some(Arc::new(FailingRemote)), None);
+    assert_eq!(
+        svc.fetch_thumbnail(&acct, &EntryId("f-fail".into()), Some("t1"), None)
+            .await,
+        Err(DomainError::NetworkFailed)
+    );
+    assert_eq!(
+        svc.active_token_registrations("acct-1", "f-fail"),
+        0,
+        "THC-B10: a failed request leaves no token behind"
+    );
+
+    // Cancel: same.
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let remote = Arc::new(CountingRemote::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let token = ThumbnailCancelToken::default();
+    let svc_task = svc.clone();
+    let token_task = token.clone();
+    let task = tokio::spawn(async move {
+        let acct = AccountScope::from("acct-1");
+        svc_task
+            .fetch_thumbnail(
+                &acct,
+                &EntryId("f-cancelled".into()),
+                Some("t1"),
+                Some(&token_task),
+            )
+            .await
+    });
+    wait_until("the cancelled fetch to reach the remote", || {
+        remote.calls.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert_eq!(svc.active_token_registrations("acct-1", "f-cancelled"), 1);
+    token.cancel();
+    assert_eq!(task.await.unwrap(), Err(DomainError::Cancelled));
+    assert_eq!(
+        svc.active_token_registrations("acct-1", "f-cancelled"),
+        0,
+        "THC-B10: a cancelled request leaves no token behind"
+    );
+    remote.release.notify_waiters();
+}
+
+#[tokio::test]
+async fn thc_b10_concurrent_same_entry_requests_keep_other_cancellable() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(GatedRemote::default());
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let acct = AccountScope::from("acct-1");
+    let entry = EntryId("f-dup".into());
+    let mut tasks = Vec::new();
+    for token in [
+        ThumbnailCancelToken::default(),
+        ThumbnailCancelToken::default(),
+    ] {
+        let svc_task = svc.clone();
+        let account_task = acct.clone();
+        let entry_task = entry.clone();
+        tasks.push(tokio::spawn(async move {
+            svc_task
+                .fetch_thumbnail(&account_task, &entry_task, Some("t1"), Some(&token))
+                .await
+        }));
+    }
+
+    wait_until("both fetches to reach the remote", || {
+        remote.calls.load(Ordering::SeqCst) == 2
+    })
+    .await;
+    assert_eq!(
+        svc.active_token_registrations("acct-1", "f-dup"),
+        2,
+        "THC-B10: both in-flight requests of one entry are registered"
+    );
+
+    // The first to finish retires exactly itself.
+    remote.release_first.store(true, Ordering::SeqCst);
+    wait_until("the finished request to retire", || {
+        svc.active_token_registrations("acct-1", "f-dup") == 1
+    })
+    .await;
+    assert_eq!(
+        svc.active_token_registrations("acct-1", "f-dup"),
+        1,
+        "THC-B10: the first request to finish never removes the other's registration"
+    );
+
+    // The survivor is still cancellable, and leaves nothing behind.
+    svc.cancel_entries(&sid, &[entry]).unwrap();
+    let mut results = Vec::new();
+    while let Some(task) = tasks.pop() {
+        results.push(task.await.unwrap());
+    }
+    let succeeded = results.iter().filter(|res| res.is_ok()).count();
+    let cancelled = results
+        .iter()
+        .filter(|res| **res == Err(DomainError::Cancelled))
+        .count();
+    assert_eq!(
+        (succeeded, cancelled),
+        (1, 1),
+        "THC-B10: one completed, the concurrent one was cancelled: {results:?}"
+    );
+    assert_eq!(svc.active_token_registrations("acct-1", "f-dup"), 0);
+    remote.release_second.store(true, Ordering::SeqCst);
 }

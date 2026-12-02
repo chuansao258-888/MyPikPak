@@ -2,7 +2,10 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -10,6 +13,34 @@ use mypikpak_core::thumbnails::{ThumbnailCacheStore, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// `(mtime, size, path)` of one cached file.
+type FileStamp = (SystemTime, u64, PathBuf);
+
+/// Cross-account byte accounting for the disk cache (THC-B09).
+///
+/// `Arc`-wrapped because the detached eviction worker needs a `'static` handle
+/// to it; clones of a `DiskThumbnailCache` share one accounting.
+#[derive(Debug, Default)]
+struct CacheTotals {
+    /// `None` = never counted. The first write counts the whole cache once;
+    /// later writes move it by a delta instead of rescanning.
+    total: Mutex<Option<u64>>,
+    /// Single-flight flag: triggers while an eviction is running coalesce.
+    evicting: AtomicBool,
+    /// Whole-cache directory scans performed (THC-B09 evidence: a `put` must
+    /// not scan once the total is counted).
+    scans: AtomicU64,
+}
+
+/// Clears the single-flight flag when the eviction pass ends.
+struct EvictionFlight(Arc<CacheTotals>);
+
+impl Drop for EvictionFlight {
+    fn drop(&mut self) {
+        self.0.evicting.store(false, Ordering::SeqCst);
+    }
+}
 
 /// Account-scoped persistent LRU disk cache for thumbnail bytes.
 ///
@@ -20,6 +51,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 pub struct DiskThumbnailCache {
     root: PathBuf,
     cap_bytes: u64,
+    state: Arc<CacheTotals>,
 }
 
 impl DiskThumbnailCache {
@@ -27,6 +59,7 @@ impl DiskThumbnailCache {
         Self {
             root: app_data_dir.join("thumbnails"),
             cap_bytes,
+            state: Arc::new(CacheTotals::default()),
         }
     }
 
@@ -46,12 +79,15 @@ impl DiskThumbnailCache {
         self.account_dir(account_id).join(sha256_hex(&key_bytes))
     }
 
-    fn evict_if_needed(&self) {
+    /// The only enumeration of the cache tree: every account directory, every
+    /// file (THC-B09). Transient `.tmp-*` writes stay out of the total.
+    fn scan(&self) -> (Vec<FileStamp>, u64) {
+        self.state.scans.fetch_add(1, Ordering::Relaxed);
         let Ok(accounts) = fs::read_dir(&self.root) else {
-            return;
+            return (Vec::new(), 0);
         };
-        let mut files: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
-        let mut total: u64 = 0;
+        let mut files: Vec<FileStamp> = Vec::new();
+        let mut total = 0u64;
         for acct in accounts.flatten() {
             let Ok(entries) = fs::read_dir(acct.path()) else {
                 continue;
@@ -77,17 +113,60 @@ impl DiskThumbnailCache {
                 files.push((mtime, size, path));
             }
         }
-        if total <= self.cap_bytes {
+        (files, total)
+    }
+
+    /// THC-B09: keeps the total by delta (new size minus replaced size); the
+    /// first write counts the tree once instead. Returns whether the cap is
+    /// exceeded and an eviction is due.
+    fn record_write(&self, added: u64, replaced: u64) -> bool {
+        let mut total = self.state.total.lock().unwrap();
+        // The file is already renamed into place, so a first count covers it.
+        let next = match *total {
+            None => self.scan().1,
+            Some(current) => current.saturating_sub(replaced).saturating_add(added),
+        };
+        *total = Some(next);
+        next > self.cap_bytes
+    }
+
+    /// THC-B09: one scan, oldest-mtime-first eviction back to `cap_bytes`, then
+    /// the total becomes the post-eviction figure.
+    fn evict_to_cap(&self) {
+        let (mut files, mut total) = self.scan();
+        if total > self.cap_bytes {
+            files.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
+            for (_, size, path) in files {
+                if total <= self.cap_bytes {
+                    break;
+                }
+                if fs::remove_file(&path).is_ok() {
+                    total = total.saturating_sub(size);
+                }
+            }
+        }
+        *self.state.total.lock().unwrap() = Some(total);
+    }
+
+    /// THC-B09: runs one eviction pass on a blocking worker thread; the adapter
+    /// owns that thread because it owns the filesystem.
+    fn schedule_eviction(&self) {
+        if self.state.evicting.swap(true, Ordering::SeqCst) {
             return;
         }
-        files.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-        for (_, size, path) in files {
-            if total <= self.cap_bytes {
-                break;
-            }
-            if fs::remove_file(&path).is_ok() {
-                total = total.saturating_sub(size);
-            }
+        let cache = self.clone();
+        let worker = move || {
+            let _flight = EvictionFlight(Arc::clone(&cache.state));
+            cache.evict_to_cap();
+        };
+        let spawned = std::thread::Builder::new()
+            .name("mypikpak-thumb-evict".to_owned())
+            .spawn(worker);
+        if spawned.is_err() {
+            // No thread available: evict on this one, which is already off the
+            // async request path, so the cap still holds.
+            let _flight = EvictionFlight(Arc::clone(&self.state));
+            self.evict_to_cap();
         }
     }
 }
@@ -118,6 +197,8 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
             return;
         }
         let target = self.entry_path(account_id, entry_id, modified_at);
+        // THC-B09: one stat of the target for the replaced size, not a scan.
+        let replaced = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
         let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let tmp = dir.join(format!(".tmp-{}-{seq}", std::process::id()));
         let write_ok = fs::OpenOptions::new()
@@ -141,7 +222,9 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
                 return;
             }
         }
-        self.evict_if_needed();
+        if self.record_write(bytes.len() as u64, replaced) {
+            self.schedule_eviction();
+        }
     }
 
     fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
@@ -151,6 +234,12 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
         }
         let freed = dir_bytes(&dir);
         fs::remove_dir_all(&dir).map_err(|_| DomainError::StorageFailed)?;
+        // THC-B09: the maintained total follows the freed bytes; an uncounted
+        // cache stays uncounted (the next write counts the truth).
+        let mut total = self.state.total.lock().unwrap();
+        if let Some(current) = *total {
+            *total = Some(current.saturating_sub(freed));
+        }
         Ok(freed)
     }
 
@@ -265,4 +354,152 @@ fn sha256(input: &[u8]) -> [u8; 32] {
         out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    const MODIFIED: &str = "2026-11-01T00:00:00Z";
+
+    fn payload(len: usize) -> Vec<u8> {
+        vec![b'x'; len]
+    }
+
+    fn maintained_total(cache: &DiskThumbnailCache) -> Option<u64> {
+        *cache.state.total.lock().unwrap()
+    }
+
+    fn disk_total(cache: &DiskThumbnailCache, accounts: &[&str]) -> u64 {
+        accounts.iter().map(|acct| cache.account_bytes(acct)).sum()
+    }
+
+    /// THC-B09: one count on the first write, then deltas only.
+    #[test]
+    fn thc_b09_put_does_not_rescan_cache_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024 * 1024);
+        let entry_bytes = payload(8);
+
+        for index in 0..200 {
+            cache.put("acct-a", &format!("e{index}"), Some(MODIFIED), &entry_bytes);
+        }
+
+        assert_eq!(
+            cache.state.scans.load(Ordering::Relaxed),
+            1,
+            "THC-B09: only the first write counts the tree; a put never rescans"
+        );
+        assert_eq!(maintained_total(&cache), Some(200 * 8));
+        assert_eq!(cache.account_bytes("acct-a"), 200 * 8);
+        assert_eq!(
+            cache.get("acct-a", "e7", Some(MODIFIED)),
+            Some(entry_bytes.clone())
+        );
+    }
+
+    /// THC-B09: rewriting a key moves the total by new size minus replaced size.
+    #[test]
+    fn thc_b09_replacing_entry_adjusts_total_by_delta() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024);
+        let wide = payload(100);
+        let narrow = payload(40);
+        let back = payload(90);
+
+        cache.put("acct-a", "e1", Some(MODIFIED), &wide);
+        assert_eq!(maintained_total(&cache), Some(100));
+        cache.put("acct-a", "e1", Some(MODIFIED), &narrow);
+        assert_eq!(maintained_total(&cache), Some(40), "shrinking by delta");
+        cache.put("acct-a", "e1", Some(MODIFIED), &back);
+        assert_eq!(maintained_total(&cache), Some(90), "growing by delta");
+        cache.put("acct-b", "e1", Some(MODIFIED), &narrow);
+        assert_eq!(
+            maintained_total(&cache),
+            Some(130),
+            "the cap stays cross-account"
+        );
+
+        assert_eq!(
+            cache.state.scans.load(Ordering::Relaxed),
+            1,
+            "replacing an entry costs a stat of the target, never a scan"
+        );
+        assert_eq!(cache.get("acct-a", "e1", Some(MODIFIED)), Some(back));
+        assert_eq!(disk_total(&cache, &["acct-a", "acct-b"]), 130);
+    }
+
+    /// THC-B09: one coalesced background eviction holds the cross-account cap.
+    #[test]
+    fn thc_b09_eviction_keeps_total_under_cap_across_accounts() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = DiskThumbnailCache::new(dir.path().to_path_buf(), 100);
+        let accounts = ["acct-a", "acct-b"];
+        let chunk = payload(40);
+
+        // 5 x 40 bytes over two accounts against a 100-byte cross-account cap.
+        for (acct, entry) in [("acct-a", "a1"), ("acct-b", "b1"), ("acct-a", "a2")] {
+            cache.put(acct, entry, Some(MODIFIED), &chunk);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for _ in 0..400 {
+            if !cache.state.evicting.load(Ordering::SeqCst)
+                && disk_total(&cache, &accounts) <= 100
+                && maintained_total(&cache).is_some_and(|total| total <= 100)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        assert!(
+            !cache.state.evicting.load(Ordering::SeqCst),
+            "THC-B09: the eviction worker must finish"
+        );
+        assert!(
+            disk_total(&cache, &accounts) <= 100,
+            "THC-B09: bytes on disk stay under the cap, got {}",
+            disk_total(&cache, &accounts)
+        );
+        assert_eq!(
+            maintained_total(&cache),
+            Some(disk_total(&cache, &accounts)),
+            "THC-B09: the total becomes the post-eviction scan figure"
+        );
+        // Oldest-mtime-first, regardless of which account held it.
+        assert!(!cache.contains("acct-a", "a1", Some(MODIFIED)));
+        assert!(cache.contains("acct-a", "a2", Some(MODIFIED)));
+
+        for (acct, entry) in [("acct-b", "b2"), ("acct-a", "a3")] {
+            cache.put(acct, entry, Some(MODIFIED), &chunk);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut settled = false;
+        for _ in 0..400 {
+            if !cache.state.evicting.load(Ordering::SeqCst)
+                && disk_total(&cache, &accounts) <= 100
+                && maintained_total(&cache).is_some_and(|total| total <= 100)
+            {
+                settled = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            settled,
+            "THC-B09: eviction stays under the cap across accounts (disk {})",
+            disk_total(&cache, &accounts)
+        );
+        assert!(cache.contains("acct-a", "a3", Some(MODIFIED)));
+        assert!(cache.contains("acct-b", "b2", Some(MODIFIED)));
+
+        // clear_account subtracts the freed bytes from the maintained total.
+        let before_clear = maintained_total(&cache).unwrap();
+        let kept = cache.account_bytes("acct-b");
+        let freed = cache.clear_account("acct-a").unwrap();
+        assert_eq!(freed, before_clear - kept);
+        assert_eq!(maintained_total(&cache), Some(kept));
+        assert_eq!(disk_total(&cache, &["acct-a", "acct-b"]), kept);
+    }
 }

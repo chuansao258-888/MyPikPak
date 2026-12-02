@@ -128,7 +128,20 @@ fn disk_thumbnail_cache_persists_by_modified_time_evicts_lru_and_clears_account(
     // Inserting a third entry evicts oldest beyond the 16-byte cap.
     std::thread::sleep(Duration::from_millis(20));
     cache2.put("acct-a", "e3", Some("2026-11-01T00:00:00Z"), b"ijklmnop");
-    assert!(cache2.account_bytes("acct-a") <= 16);
+    // THC-B09: eviction runs on a background worker, so wait for it to settle.
+    let mut evicted = false;
+    for _ in 0..400 {
+        if cache2.account_bytes("acct-a") <= 16 {
+            evicted = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        evicted,
+        "inserting beyond the cap evicts back to it (acct-a holds {} bytes)",
+        cache2.account_bytes("acct-a")
+    );
 
     // Clearing account wipes all cached files for that account.
     cache2.clear_account("acct-a").unwrap();
@@ -380,6 +393,17 @@ async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_c
     assert_eq!(res.status(), 200);
     assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
     let disk_probe = DiskThumbnailCache::new(dir.path().to_path_buf(), 512 * 1024 * 1024);
+    // THC-B09: the response no longer waits for the disk write, so wait here for
+    // the fire-and-forget put to land before clearing.
+    let mut written = false;
+    for _ in 0..400 {
+        if disk_probe.account_bytes(&account) > 0 {
+            written = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(written, "a fetched thumbnail must reach the disk cache");
     assert!(disk_probe.account_bytes(&account) > 0);
     assert!(
         state
