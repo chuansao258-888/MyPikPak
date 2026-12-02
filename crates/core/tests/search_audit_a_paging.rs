@@ -310,11 +310,7 @@ async fn src_b07a_cursor_rejects_sort_mode_flip() {
         .expect("page 1 succeeds");
     assert!(first.sort_applied);
     let cursor = first.next_cursor.expect("a full page produces a cursor");
-    let first_ids: Vec<String> = first
-        .hits
-        .iter()
-        .map(|hit| hit.entry.id.clone())
-        .collect();
+    let first_ids: Vec<String> = first.hits.iter().map(|hit| hit.entry.id.clone()).collect();
 
     // Index growth flips the effective mode: the keyset tail means something else
     // now, so the cursor is stale instead of silently re-ordered.
@@ -333,11 +329,7 @@ async fn src_b07a_cursor_rejects_sort_mode_flip() {
         .query(&sid, "flip", None, Some(&cursor))
         .await
         .expect("an unflipped cursor still pages");
-    let second_ids: Vec<String> = second
-        .hits
-        .iter()
-        .map(|hit| hit.entry.id.clone())
-        .collect();
+    let second_ids: Vec<String> = second.hits.iter().map(|hit| hit.entry.id.clone()).collect();
     assert!(!second_ids.is_empty());
     let overlap: Vec<&String> = second_ids
         .iter()

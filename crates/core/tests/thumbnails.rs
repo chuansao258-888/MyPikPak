@@ -193,7 +193,7 @@ async fn persistent_cache_hits_on_second_session_and_misses_on_modified_time_cha
 
     let remote2 = Arc::new(CountingRemote::default());
     let (cap2, session2, sid2) = make_session("acct-1").await;
-    let svc2 = ThumbnailService::new(cap2, session2, Some(remote2.clone()), Some(store));
+    let svc2 = ThumbnailService::new(cap2, session2, Some(remote2.clone()), Some(store.clone()));
     let got2 = svc2
         .fetch_thumbnail(
             &acct,
@@ -217,6 +217,13 @@ async fn persistent_cache_hits_on_second_session_and_misses_on_modified_time_cha
         .unwrap();
     assert_eq!(got3, b"png-f-1");
     assert_eq!(remote2.calls.load(Ordering::SeqCst), 1);
+    wait_for_disk_write(
+        &store,
+        "acct-1",
+        "f-1",
+        normalize_modified_at(Some("2026-11-02T00:00:00Z")).as_deref(),
+    )
+    .await;
 
     assert!(svc2.cache_bytes_for_session(&sid2).unwrap() > 0);
     svc2.clear_account_for_session(&sid2).unwrap();
