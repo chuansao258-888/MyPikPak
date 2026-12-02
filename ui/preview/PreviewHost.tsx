@@ -382,6 +382,7 @@ export function PreviewHost() {
         key={`${scenario}:${resetTick}`}
         sessionPort={ports.sessionPort}
         drivePort={ports.drivePort}
+        collectionsPort={ports.collectionsPort}
         transferPort={ports.transferPort}
         uploadPort={ports.uploadPort}
         canDownload={ports.canDownload}

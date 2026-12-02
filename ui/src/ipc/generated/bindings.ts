@@ -19,6 +19,14 @@ export const commands = {
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
 	driveListPins: (input: PinSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LocalPin_Serialize[]>("drive_list_pins", { input }, options),
+	collectionListTree: (input: CollectionSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize[]>("collection_list_tree", { input }, options),
+	collectionCreate: (input: CollectionCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_create", { input }, options),
+	collectionRename: (input: CollectionRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_rename", { input }, options),
+	collectionDelete: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_delete", { input }, options),
+	collectionListItems: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionItemDto_Serialize[]>("collection_list_items", { input }, options),
+	collectionSetMemberships: (input: CollectionSetInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_set_memberships", { input }, options),
+	collectionRemoveItems: (input: CollectionRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_remove_items", { input }, options),
+	collectionEntryMemberships: (input: CollectionEntriesInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionMembershipDto[]>("collection_entry_memberships", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
@@ -722,6 +730,92 @@ export type CloudTaskStateDto = "queued" | "running" | "paused" | "completed" | 
 export type CloudTorrentInput = {
 	index: number,
 	grantId: string,
+};
+
+export type CollectionCreateInput = CollectionCreateInput_Serialize | CollectionCreateInput_Deserialize;
+
+export type CollectionCreateInput_Deserialize = {
+	expectedSessionId: string,
+	parentId?: string | null,
+	name: string,
+};
+
+export type CollectionCreateInput_Serialize = {
+	expectedSessionId: string,
+	parentId: string | null,
+	name: string,
+};
+
+export type CollectionEntriesInput = {
+	expectedSessionId: string,
+	entryIds: string[],
+};
+
+export type CollectionIdInput = {
+	expectedSessionId: string,
+	collectionId: string,
+};
+
+export type CollectionItemDto = CollectionItemDto_Serialize | CollectionItemDto_Deserialize;
+
+export type CollectionItemDto_Deserialize = {
+	entryId: string,
+	addedAtMs: number,
+	entry?: DriveEntryDto_Deserialize | null,
+};
+
+export type CollectionItemDto_Serialize = {
+	entryId: string,
+	addedAtMs: number,
+	entry: DriveEntryDto_Serialize | null,
+};
+
+export type CollectionMembershipDto = {
+	entryId: string,
+	collectionIds: string[],
+};
+
+export type CollectionNodeDto = CollectionNodeDto_Serialize | CollectionNodeDto_Deserialize;
+
+export type CollectionNodeDto_Deserialize = {
+	collectionId: string,
+	parentId?: string | null,
+	name: string,
+	itemCount: number,
+	createdAtMs: number,
+	updatedAtMs: number,
+};
+
+export type CollectionNodeDto_Serialize = {
+	collectionId: string,
+	parentId: string | null,
+	name: string,
+	itemCount: number,
+	createdAtMs: number,
+	updatedAtMs: number,
+};
+
+export type CollectionRemoveInput = {
+	expectedSessionId: string,
+	collectionId: string,
+	entryIds: string[],
+};
+
+export type CollectionRenameInput = {
+	expectedSessionId: string,
+	collectionId: string,
+	name: string,
+};
+
+export type CollectionSessionInput = {
+	expectedSessionId: string,
+};
+
+export type CollectionSetInput = {
+	expectedSessionId: string,
+	entryIds: string[],
+	addCollectionIds: string[],
+	removeCollectionIds: string[],
 };
 
 export type ConfirmationScopeDto = { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all"; discoveredTotalCount: number; scopeEpoch: number };

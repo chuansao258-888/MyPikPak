@@ -3,7 +3,7 @@ import { zhCN } from "../locales/zh-CN";
 
 export type AppRoute =
   | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive"
-  | "recent" | "starred" | "search" | "external" | "history";
+  | "recent" | "starred" | "search" | "external" | "history" | "collections";
 
 interface FacetNavItemsOptions {
   activePage: AppRoute;
@@ -17,10 +17,11 @@ interface SidebarNavItemsOptions extends FacetNavItemsOptions {
   showTrash: boolean;
   canListShares: boolean;
   hasHistory?: boolean;
+  hasCollections?: boolean;
   onFiles: () => void;
   onTransfers: () => void;
   onTrash: () => void;
-  onNavigate: (page: "recent" | "starred" | "shares" | "history") => void;
+  onNavigate: (page: "recent" | "starred" | "shares" | "history" | "collections") => void;
 }
 
 export function createSidebarNavItems({
@@ -31,6 +32,7 @@ export function createSidebarNavItems({
   showTrash,
   canListShares,
   hasHistory = false,
+  hasCollections = false,
   onFiles,
   onTransfers,
   onTrash,
@@ -45,6 +47,7 @@ export function createSidebarNavItems({
       onSelect: onFiles,
     },
     ...createFacetNavItems({ activePage, canListFacet, onNavigate }),
+    ...(hasCollections ? [{ id: "collections", label: "合集", icon: "folder" as const, active: activePage === "collections", onSelect: () => onNavigate("collections") }] : []),
     ...(hasTransfers ? [{
       id: "transfers",
       label: zhCN.shell.navTransfers,

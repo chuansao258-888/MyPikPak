@@ -469,6 +469,7 @@ impl super::state::AppState {
                 playback: super::playback::PlaybackAssembly::disabled(None, None),
                 display_store: None,
                 pin_store: None,
+                collection_store: None,
                 thumbnail_remote: None,
                 thumbnail_data_dir: None,
             },

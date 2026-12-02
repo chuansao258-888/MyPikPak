@@ -2,6 +2,7 @@ pub mod account;
 pub mod capability;
 /// Cloud task, archive extraction values and transient secrets.
 pub mod cloud;
+pub mod collections;
 pub mod drive;
 pub mod drive_sort;
 pub mod error;

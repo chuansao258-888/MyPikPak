@@ -24,6 +24,8 @@ import type { ClipboardPort } from "../../src/features/clipboard";
 import type { SettingsPort } from "../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountMode, type PreviewAccountQuotaHandle } from "./account";
 import type { AccountPort } from "../../src/features/account";
+import type { CollectionsPort } from "../../src/domain/collections";
+import { createSyntheticCollections } from "./collections";
 import {
   createDriveFaultState,
   detailFaultAnswer,
@@ -127,6 +129,7 @@ function wait(ms: number): Promise<void> {
 export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
   drivePort: DrivePort;
+  collectionsPort: CollectionsPort;
   transferPort: TransferPort;
   canDownload: boolean;
   uploadPort?: UploadPort;
@@ -515,7 +518,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       shiftQuota: account?.quota.shiftUsedBytes,
     })
     : undefined;
+  const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
+  if (trashPort?.moveToTrash) {
+    const move = trashPort.moveToTrash;
+    trashPort.moveToTrash = async (input) => { const result = await move(input); collections.purge(input.expectedSessionId, result.filter((item) => item.outcome === "succeeded").map((item) => item.entryId)); return result; };
+  }
   const cloudPort = m5bPreview || m7bPreview
     ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
@@ -535,7 +543,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   const accountPort = account?.port;
   return {
-    sessionPort, drivePort, transferPort, canDownload, trashPort,
+    sessionPort, drivePort, collectionsPort: collections.port, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),

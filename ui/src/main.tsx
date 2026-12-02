@@ -16,6 +16,7 @@ import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
 import { createHistoryAdapter } from "./ipc/historyAdapter";
 import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
+import { createCollectionsAdapter } from "./ipc/collectionsAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
 
@@ -32,6 +33,7 @@ void getCapabilities().then((capabilities) => {
       sessionControl={sessionControl}
       {...createWindowCloseAdapter()}
       {...createDriveAdapter(capabilities)}
+      {...createCollectionsAdapter()}
       {...createTransferAdapter(capabilities)}
       {...createTrashAdapter(capabilities)}
       {...createShareAdapter(capabilities)}

@@ -44,10 +44,12 @@ import { WorkspacePages } from "./WorkspacePages";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
 import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
+import type { CollectionsPort } from "../domain/collections";
 
 export interface AppProps {
   sessionPort: SessionPort;
   drivePort: DrivePort;
+  collectionsPort?: CollectionsPort;
   transferPort?: TransferPort;
   canDownload?: boolean;
   uploadPort?: UploadPort;
@@ -83,7 +85,7 @@ export function App({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
-  clipboardPort,
+  clipboardPort, collectionsPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -342,6 +344,7 @@ export function App({
         showTrash: canListTrash && Boolean(trashPort),
         canListShares: Boolean(sharePort?.list),
         hasHistory: Boolean(historyPort),
+        hasCollections: Boolean(collectionsPort),
         onFiles: () => { setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
         onTransfers: transfers.handleTransfersNav,
         onTrash: handleTrashNav,
@@ -449,6 +452,7 @@ export function App({
         ) : null}
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
+          collectionsPort={collectionsPort}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}

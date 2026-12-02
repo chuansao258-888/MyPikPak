@@ -14,8 +14,11 @@ import type { useFilesNavigationRequest } from "./hooks/useFilesNavigationReques
 import type { useTransferHub } from "./hooks/useTransferHub";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
+import type { CollectionsPort } from "../domain/collections";
+import { CollectionPickerDialog, CollectionsPage } from "../features/collections";
 
 export interface WorkspacePagesProps {
+  collectionsPort?: CollectionsPort;
   localPins?: ReturnType<typeof import("../features/files").useLocalPins>;
   activePage: AppRoute;
   sessionId: string;
@@ -76,6 +79,7 @@ export interface WorkspacePagesProps {
 }
 
 export function WorkspacePages({
+  collectionsPort,
   localPins,
   activePage,
   sessionId,
@@ -128,6 +132,7 @@ export function WorkspacePages({
   onCloseArchive,
 }: WorkspacePagesProps) {
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
+  const [collectionPickerIds, setCollectionPickerIds] = useState<string[] | null>(null);
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
   const [historyVisitedSession, setHistoryVisitedSession] = useState<string | null>(null);
@@ -194,6 +199,7 @@ export function WorkspacePages({
       ) : (
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
+            onAddToCollections={collectionsPort ? setCollectionPickerIds : undefined}
             localPins={localPins}
             active={inFilesGroup}
             key={sessionId}
@@ -235,7 +241,7 @@ export function WorkspacePages({
             }}
             onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
           />
-          {activePage === "files" && downloadRequest && transferPort ? (
+          {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
             <DownloadConfirmDialog
               entries={downloadRequest.entries}
               sessionId={sessionId}
@@ -246,6 +252,17 @@ export function WorkspacePages({
             />
           ) : null}
         </div>
+      )}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} drivePort={drivePort}
+        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} />}
+      {collectionsPort && collectionPickerIds && (
+        <CollectionPickerDialog
+          port={collectionsPort}
+          sessionId={sessionId}
+          entryIds={collectionPickerIds}
+          onClose={() => setCollectionPickerIds(null)}
+        />
       )}
       {mountTrash && trashPort ? (
         <div

@@ -15,6 +15,7 @@ use mypikpak_core::transfers::ports::StorageError;
 use crate::migrations;
 use rows::{category_from, category_str};
 
+mod collections;
 mod display_modes;
 mod ledger;
 mod local_pins;

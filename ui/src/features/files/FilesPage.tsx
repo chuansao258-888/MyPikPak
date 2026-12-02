@@ -37,6 +37,7 @@ const systemNow = () => new Date();
 export type { TrashUndoResult };
 
 export interface FilesPageProps {
+  onAddToCollections?: (entryIds: string[]) => void;
   active?: boolean;
   localPins?: ReturnType<typeof import("./hooks/useLocalPins").useLocalPins>;
   sessionId: string;
@@ -86,6 +87,7 @@ export interface FilesPageProps {
 }
 
 export function FilesPage({
+  onAddToCollections,
   active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
@@ -226,7 +228,7 @@ export function FilesPage({
   const listLoading = state.loadStatus === "loading";
   const rootSummary = facetList ? undefined
     : isRoot ? (listLoading ? zhCN.files.rootLocation : `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`) : undefined;
-  const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
+  const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
   });
@@ -334,7 +336,7 @@ export function FilesPage({
       </div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar
-        open={selectionBarOpen || Boolean(localPins && selectedEntries.length)} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
+        open={selectionBarOpen || Boolean((localPins || onAddToCollections) && selectedEntries.length)} onAddToCollections={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
         selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
         hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={Boolean(createTarPack)}
         onShare={onShare} onRunStar={batchOps.runStar} onRequestDetails={nav.requestDetails}
@@ -354,6 +356,7 @@ export function FilesPage({
             top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
+          {onAddToCollections && <button type="button" role="menuitem" onClick={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }}>加入合集…</button>}
           {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);

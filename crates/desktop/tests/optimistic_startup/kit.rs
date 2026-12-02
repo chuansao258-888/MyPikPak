@@ -300,6 +300,7 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         search_store: Some(db.clone()),
         display_store: Some(db.clone()),
         pin_store: Some(db.clone()),
+        collection_store: Some(db.clone()),
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),

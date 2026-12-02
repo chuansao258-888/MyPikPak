@@ -73,6 +73,20 @@ pub async fn trash_move<R: Runtime>(
         .await
     {
         Ok(results) => {
+            if let Some(collections) = state.collections.clone() {
+                let session = expected.clone();
+                let succeeded: Vec<_> = results
+                    .iter()
+                    .filter(|item| {
+                        item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+                    })
+                    .map(|item| item.entry_id.0.clone())
+                    .collect();
+                let _ = tokio::task::spawn_blocking(move || {
+                    collections.purge_entries(&session, &succeeded)
+                })
+                .await;
+            }
             if let Some(pins) = state.pins.clone() {
                 let session = expected.clone();
                 let succeeded: Vec<_> = results

@@ -2,6 +2,7 @@ pub mod account;
 pub mod archive;
 pub mod capability;
 pub mod cloud;
+pub mod collections;
 pub mod drive;
 pub mod pins;
 pub mod play_history;

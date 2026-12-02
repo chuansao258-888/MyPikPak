@@ -59,6 +59,7 @@ impl AppState {
                 playback: PlaybackAssembly::disabled(None, None),
                 display_store: None,
                 pin_store: None,
+                collection_store: None,
                 thumbnail_remote,
                 thumbnail_data_dir,
             },

@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { Button, Dialog } from "../../../components";
+import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
+
+interface Props {
+  port: CollectionsPort;
+  sessionId: string;
+  entryIds: string[];
+  onClose: () => void;
+  onSaved?: () => void;
+}
+
+type Choice = "all" | "none" | "mixed";
+
+export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onSaved }: Props) {
+  const [tree, setTree] = useState<CollectionNode[]>([]);
+  const [initial, setInitial] = useState<Record<string, Choice>>({});
+  const [changes, setChanges] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState("");
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    setPending(true);
+    Promise.all([
+      port.listTree({ expectedSessionId: sessionId }),
+      port.entryMemberships({ expectedSessionId: sessionId, entryIds }),
+    ]).then(([nodes, memberships]) => {
+      if (!live) return;
+      const choices: Record<string, Choice> = {};
+      for (const node of nodes) {
+        const count = memberships.filter((entry) => entry.collectionIds.includes(node.collectionId)).length;
+        choices[node.collectionId] = count === 0 ? "none" : count === entryIds.length ? "all" : "mixed";
+      }
+      setTree(nodes); setInitial(choices); setPending(false);
+    }).catch(() => { if (live) { setError("无法加载合集，请重试"); setPending(false); } });
+    return () => { live = false; };
+  }, [port, sessionId, entryIds]);
+
+  const save = async () => {
+    setPending(true); setError("");
+    try {
+      const entries = Object.entries(changes);
+      await port.setMemberships({ expectedSessionId: sessionId, entryIds,
+        addCollectionIds: entries.filter(([, value]) => value).map(([id]) => id),
+        removeCollectionIds: entries.filter(([, value]) => !value).map(([id]) => id) });
+      onSaved?.(); onClose();
+    } catch { setError("保存失败，请重试"); setPending(false); }
+  };
+  const create = async () => {
+    if (!name.trim()) return;
+    setPending(true); setError("");
+    try {
+      const node = await port.create({ expectedSessionId: sessionId, parentId: null, name: name.trim() });
+      setTree((nodes) => [...nodes, node]); setInitial((old) => ({ ...old, [node.collectionId]: "none" }));
+      setChanges((old) => ({ ...old, [node.collectionId]: true })); setName("");
+    } catch { setError("新建失败，请重试"); } finally { setPending(false); }
+  };
+  const renderNodes = (parentId: string | null, depth: number): React.ReactNode => tree.filter((node) => node.parentId === parentId).map((node) => {
+    const value = changes[node.collectionId];
+    const mixed = value === undefined && initial[node.collectionId] === "mixed";
+    const checked = value ?? initial[node.collectionId] === "all";
+    return <div key={node.collectionId}>
+      {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: depth * 20 }}>
+        <input type="checkbox" checked={checked} ref={(element) => { if (element) element.indeterminate = mixed; }}
+          onChange={(event) => setChanges((old) => ({ ...old, [node.collectionId]: event.target.checked }))} />
+        <span>{node.name}</span>
+      </label>}
+      {renderNodes(node.collectionId, depth + 1)}
+    </div>;
+  });
+  return <Dialog open labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
+    <header className="mp-dialog-header"><h2 id="collection-picker-title">加入合集</h2></header>
+    <input aria-label="搜索合集" value={query} onChange={(event) => setQuery(event.target.value)} />
+    <div className="mp-collection-picker-tree">{renderNodes(null, 0)}</div>
+    <div><input aria-label="新合集名称" value={name} onChange={(event) => setName(event.target.value)} />
+      <Button variant="secondary" disabled={pending || !name.trim()} onClick={() => void create()}>新建合集</Button></div>
+    {error && <p role="alert">{error}</p>}
+    <footer className="mp-dialog-footer"><Button variant="secondary" onClick={onClose}>取消</Button>
+      <Button variant="primary" disabled={pending} onClick={() => void save()}>完成</Button></footer>
+  </Dialog>;
+}

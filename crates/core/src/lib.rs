@@ -2,6 +2,7 @@ pub mod account;
 pub mod capability;
 pub mod clipboard;
 pub mod cloud;
+pub mod collections;
 pub mod desktop_policy;
 pub mod drive;
 pub mod ledger;

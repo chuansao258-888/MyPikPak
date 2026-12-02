@@ -1,0 +1,10 @@
+.mp-collections { display: flex; flex: 1; min-height: 0; gap: 20px; }
+.mp-collections > section:first-child { width: 260px; flex: none; overflow: auto; }
+.mp-collections-content { flex: 1; min-width: 0; overflow: auto; }
+.mp-collection-tree-row, .mp-collection-picker-row { display: flex; align-items: center; min-height: 32px; }
+.mp-collection-tree-row button { min-width: 28px; min-height: 28px; }
+.mp-collection-tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.mp-collection-count { font-variant-numeric: tabular-nums; }
+.mp-collection-disclosure-spacer { width: 28px; }
+.mp-collection-picker-tree { max-height: 40vh; overflow: auto; }
+.mp-collections-actions { display: flex; gap: 8px; }
