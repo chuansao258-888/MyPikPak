@@ -12,7 +12,7 @@
 
 [English](README.md) · [为什么选 MyPikPak](#为什么选择-mypikpak) · [截图](#截图) · [对比官方](#与官方客户端对比) · [下载](#下载与安装) · [项目结构](#项目目录结构) · [更新日志](CHANGELOG.zh-CN.md)
 
-![MyPikPak](assets/readme/files-grid.jpg)
+![MyPikPak](assets/readme/files-grid.webp)
 
 </div>
 
@@ -39,15 +39,15 @@
 
 | 文件（网格） | 文件（列表） |
 |---|---|
-| ![文件网格](assets/readme/files-grid.jpg) | ![文件列表](assets/readme/files-list.jpg) |
+| ![文件网格](assets/readme/files-grid.webp) | ![文件列表](assets/readme/files-list.webp) |
 | **悬浮球与多选栏** | **右键菜单** |
-| ![悬浮球](assets/readme/floating-bubble.jpg) | ![右键菜单](assets/readme/context-menu.jpg) |
+| ![悬浮球](assets/readme/floating-bubble.webp) | ![右键菜单](assets/readme/context-menu.webp) |
 | **搜索** | **传输** |
-| ![搜索](assets/readme/search.jpg) | ![传输](assets/readme/transfers.jpg) |
+| ![搜索](assets/readme/search.webp) | ![传输](assets/readme/transfers.webp) |
 | **回收站** | **我的分享** |
-| ![回收站](assets/readme/trash.jpg) | ![我的分享](assets/readme/shares.jpg) |
+| ![回收站](assets/readme/trash.webp) | ![我的分享](assets/readme/shares.webp) |
 | **云下载** | **详细信息** |
-| ![云下载](assets/readme/cloud-create.jpg) | ![详细信息](assets/readme/details.jpg) |
+| ![云下载](assets/readme/cloud-create.webp) | ![详细信息](assets/readme/details.webp) |
 
 <sub>截图使用演示数据，不是真实账号。</sub>
 

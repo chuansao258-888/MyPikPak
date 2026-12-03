@@ -12,7 +12,7 @@ Local index · Full-text search · Collections & Pins · Built-in player · No t
 
 [简体中文](README.zh-CN.md) · [Why MyPikPak](#why-mypikpak) · [Screenshots](#screenshots) · [vs. official](#compared-with-the-official-client) · [Download](#download-and-install) · [Project structure](#project-structure) · [Changelog](CHANGELOG.md)
 
-![MyPikPak](assets/readme/files-grid.jpg)
+![MyPikPak](assets/readme/files-grid.webp)
 
 </div>
 
@@ -39,15 +39,15 @@ MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud d
 
 | Files (grid) | Files (list) |
 |---|---|
-| ![Files grid](assets/readme/files-grid.jpg) | ![Files list](assets/readme/files-list.jpg) |
+| ![Files grid](assets/readme/files-grid.webp) | ![Files list](assets/readme/files-list.webp) |
 | **Floating bubble & selection bar** | **Context menu** |
-| ![Floating bubble](assets/readme/floating-bubble.jpg) | ![Context menu](assets/readme/context-menu.jpg) |
+| ![Floating bubble](assets/readme/floating-bubble.webp) | ![Context menu](assets/readme/context-menu.webp) |
 | **Search** | **Transfers** |
-| ![Search](assets/readme/search.jpg) | ![Transfers](assets/readme/transfers.jpg) |
+| ![Search](assets/readme/search.webp) | ![Transfers](assets/readme/transfers.webp) |
 | **Trash** | **My shares** |
-| ![Trash](assets/readme/trash.jpg) | ![Shares](assets/readme/shares.jpg) |
+| ![Trash](assets/readme/trash.webp) | ![Shares](assets/readme/shares.webp) |
 | **Cloud download** | **Details** |
-| ![Cloud download](assets/readme/cloud-create.jpg) | ![Details](assets/readme/details.jpg) |
+| ![Cloud download](assets/readme/cloud-create.webp) | ![Details](assets/readme/details.webp) |
 
 <sub>Screenshots use demo data, not a real account.</sub>
 

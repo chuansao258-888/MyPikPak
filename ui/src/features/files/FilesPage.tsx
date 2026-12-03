@@ -357,7 +357,7 @@ export function FilesPage({
             top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
-          {onAddToCollections && <button type="button" role="menuitem" onClick={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }}>加入合集…</button>}
+          {onAddToCollections && <button type="button" role="menuitem" onClick={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }}><Icon name="folder" size={16} />加入合集…</button>}
           {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);

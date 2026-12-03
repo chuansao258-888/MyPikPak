@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Dialog, FileList, type CollectionEntry, type CollectionViewMode } from "../../components";
+import { Button, Dialog, FileList, Icon, type CollectionEntry, type CollectionViewMode } from "../../components";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
 import { formatByteSize } from "../../domain/format";
@@ -97,7 +97,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, onOpenM
         <button type="button" onClick={() => setView(view === "list" ? "grid" : "list")}>{view === "list" ? "网格视图" : "列表视图"}</button></header>
       {selected.length > 0 && <div className="mp-collections-actions">
         <button type="button" onClick={() => void remove()}>移出合集</button>
-        <button type="button" onClick={() => setPicker(selected)}>加入合集…</button>
+        <button type="button" onClick={() => setPicker(selected)}><Icon name="folder" size={16} />加入合集…</button>
         {onDownload && <button type="button" onClick={() => onDownload(chosen)}>下载</button>}
         {onShare && <button type="button" onClick={(event) => onShare(chosen, event.currentTarget)}>分享</button>}
         {trashPort?.moveToTrash && <button type="button" className="mp-menu-danger" onClick={() => setConfirm(true)}>删除云盘原文件</button>}
@@ -114,7 +114,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, onOpenM
     </section>
     {context && <div className="mp-context-menu mp-glass" role="menu" aria-label="条目操作" style={{ position: "fixed", left: context.x, top: context.y, zIndex: 40 }} onMouseLeave={() => setContext(null)}>
       <button type="button" role="menuitem" onClick={() => { setContext(null); void remove(); }}>移出合集</button>
-      <button type="button" role="menuitem" onClick={() => { setContext(null); setPicker(selected); }}>加入合集…</button>
+      <button type="button" role="menuitem" onClick={() => { setContext(null); setPicker(selected); }}><Icon name="folder" size={16} />加入合集…</button>
       {trashPort?.moveToTrash && <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setContext(null); setConfirm(true); }}>删除云盘原文件</button>}
     </div>}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={() => { void collections.refreshItems(); void collections.refreshTree(); }} />}
