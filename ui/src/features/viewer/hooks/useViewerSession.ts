@@ -75,6 +75,8 @@ export function useViewerSession({
   const imageSeqRef = useRef(0);
   const prefetchEpochRef = useRef(0);
   const stepInFlightRef = useRef(false);
+  const pendingStepDeltaRef = useRef(0);
+  const inFlightLandingIndexRef = useRef(0);
   const staleResyncAttemptedRef = useRef(false);
   const currentImageUrlRef = useRef<string | null>(null);
   const thumbPreviewUrlRef = useRef<string | null>(null);
@@ -195,17 +197,25 @@ export function useViewerSession({
       try {
         let result: PlaybackImageResult;
         let attempt = 0;
+        let adopted = adoptedPrefetch;
         for (;;) {
           try {
-            result = attempt === 0 && adoptedPrefetch
-              ? await adoptedPrefetch.promise
+            result = adopted
+              ? await adopted.promise
               : await portRef.current.readImage({ key, expectedSessionId: reqSessionId });
             break;
           } catch (error) {
             const code = (error as { code?: string })?.code;
             if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId ||
-              !isSamePlaybackKey(activeKeyRef.current, key) || imageSeqRef.current !== seq ||
-              attempt >= 2 || code !== "rate_limited") throw error;
+              !isSamePlaybackKey(activeKeyRef.current, key) || imageSeqRef.current !== seq) throw error;
+            if (adopted) {
+              // VWR-FS-01: the adopted prefetch may carry an older generation; fall back to
+              // readImage with the current key instead of failing the preview.
+              if (code === "session_changed") throw error;
+              adopted = undefined;
+              continue;
+            }
+            if (attempt >= 2 || code !== "rate_limited") throw error;
             await new Promise<void>((resolve) => window.setTimeout(resolve, [300, 900][attempt]));
             if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId ||
               !isSamePlaybackKey(activeKeyRef.current, key) || imageSeqRef.current !== seq) return;
@@ -296,6 +306,7 @@ export function useViewerSession({
   useEffect(() => {
     const reqSessionId = sessionId;
     stepInFlightRef.current = false;
+    pendingStepDeltaRef.current = 0;
     activeKeyRef.current = null;
     activeEntryIdRef.current = entryId;
     prefetchEpochRef.current += 1;
@@ -334,6 +345,7 @@ export function useViewerSession({
       imageSeqRef.current += 1;
       prefetchEpochRef.current += 1;
       stepInFlightRef.current = false;
+      pendingStepDeltaRef.current = 0;
       const prevKey = activeKeyRef.current;
       activeKeyRef.current = null;
       if (prevKey) closeKeyOnce(prevKey, reqSessionId);
@@ -527,17 +539,46 @@ export function useViewerSession({
   }, [keepLongEdge, loadStatus, image, currentKey?.playbackId, currentKey?.windowId, currentKey?.generation]);
 
   const runSerializedControl = useCallback(
-    async (action: "step_prev" | "step_next" | "select", targetEntryId?: string) => {
-      const current = opened;
+    async function runControl(
+      action: "step_prev" | "step_next" | "select",
+      targetEntryId?: string,
+    ): Promise<void> {
+      const current = openedRef.current;
       const key = activeKeyRef.current;
-      if (!current || !key || stepInFlightRef.current) return;
+      if (!current || !key) return;
 
       const { currentIndex, items } = current.film;
+      if (stepInFlightRef.current) {
+        if (action === "step_prev" || action === "step_next") {
+          // VWR-FS-03: coalesce rapid step clicks relative to the in-flight landing index,
+          // clamped to the film bounds, instead of dropping them.
+          const base = inFlightLandingIndexRef.current;
+          const delta = action === "step_next" ? 1 : -1;
+          const target = Math.min(Math.max(base + pendingStepDeltaRef.current + delta, 0), items.length - 1);
+          pendingStepDeltaRef.current = target - base;
+        }
+        return;
+      }
       if (action === "step_prev" && currentIndex <= 0) { setBoundary("first"); return; }
       if (action === "step_next" && currentIndex >= items.length - 1) { setBoundary("last"); return; }
       if (action === "select" && targetEntryId === current.entryId) { setBoundary(null); return; }
 
       stepInFlightRef.current = true;
+      inFlightLandingIndexRef.current = action === "select"
+        ? Math.max(0, items.findIndex((item) => item.entryId === targetEntryId))
+        : currentIndex + (action === "step_next" ? 1 : -1);
+      const takePendingStepTarget = (reqSessionId: string): string | undefined => {
+        const pending = pendingStepDeltaRef.current;
+        pendingStepDeltaRef.current = 0;
+        if (pending === 0 || !mountedRef.current || activeSessionIdRef.current !== reqSessionId) return undefined;
+        const snapshot = openedRef.current;
+        if (!snapshot) return undefined;
+        const { currentIndex: landedIndex, items: landedItems } = snapshot.film;
+        const targetIndex = Math.min(Math.max(landedIndex + pending, 0), landedItems.length - 1);
+        const target = landedItems[targetIndex]?.entryId;
+        if (!target || target === (snapshot.entryId || landedItems[landedIndex]?.entryId)) return undefined;
+        return target;
+      };
       const reqSessionId = activeSessionIdRef.current;
       const seq = ++openSeqRef.current;
       setBoundary(null);
@@ -560,6 +601,7 @@ export function useViewerSession({
           generation: nextOpened.generation,
         };
         if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId || openSeqRef.current !== seq) {
+          pendingStepDeltaRef.current = 0;
           closeKeyOnce(nextKey, reqSessionId);
           return;
         }
@@ -570,29 +612,36 @@ export function useViewerSession({
         dispatchTransform({ type: "reset" });
         if (nextOpened.state === "failed") {
           setActionNotice(zhCN.viewer.stepFailed);
-          return;
+        } else {
+          // MU-22: image fetch runs asynchronously after stepInFlightRef is released.
+          void fetchImageForKey(nextKey, reqSessionId, false);
         }
-        // MU-22: image fetch runs asynchronously after stepInFlightRef is released.
-        void fetchImageForKey(nextKey, reqSessionId, false);
+        const pendingTarget = takePendingStepTarget(reqSessionId);
+        if (pendingTarget) await runControl("select", pendingTarget);
       } catch (err) {
         stepInFlightRef.current = false;
         if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId || openSeqRef.current !== seq) {
+          pendingStepDeltaRef.current = 0;
           return;
         }
         const code = (err as { code?: string })?.code;
         if (code === "session_changed") {
+          pendingStepDeltaRef.current = 0;
           setSessionClosedCode("session_changed");
           onSessionChanged?.(err, reqSessionId);
           return;
         }
         if (code === "stale_session") {
+          pendingStepDeltaRef.current = 0;
           void resyncViaBootstrap(reqSessionId, current.entryId);
           return;
         }
         setActionNotice(zhCN.viewer.stepFailed);
+        const pendingTarget = takePendingStepTarget(reqSessionId);
+        if (pendingTarget) await runControl("select", pendingTarget);
       }
     },
-    [opened, closeKeyOnce, fetchImageForKey, onSessionChanged, resyncViaBootstrap],
+    [closeKeyOnce, fetchImageForKey, onSessionChanged, resyncViaBootstrap],
   );
 
   const retryLoad = useCallback(() => {

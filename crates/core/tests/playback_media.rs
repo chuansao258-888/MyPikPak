@@ -19,7 +19,11 @@ use mypikpak_core::{
     session::LOGIN_OPERATION,
     thumbnails::ThumbnailService,
 };
-use mypikpak_domain::{error::DomainError, playback::EntryId, session::AccountScope};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{EntryId, PlaybackAction},
+    session::AccountScope,
+};
 use playback_common::{Harness, with_timeout};
 use tokio::sync::{Notify, oneshot};
 
@@ -1134,4 +1138,99 @@ async fn perf_r8_expired_grant_retries_once_with_fresh_grant() {
         .unwrap_err();
     assert!(matches!(err, DomainError::TransferSourceExpired));
     assert_eq!(content2.calls.load(Ordering::SeqCst), 2);
+}
+
+/// VWR-FS-02: a prefetch download that completes after the generation advanced
+/// keeps the generation-fence rejection but caches its validated bytes for the
+/// same login session, so the fallback read_image hits memory without a second
+/// remote download.
+#[tokio::test]
+async fn read_image_entry_caches_bytes_when_generation_advances_same_session() {
+    struct GatedCountingMediaContent {
+        image_calls: AtomicUsize,
+        entered: Notify,
+        release: tokio::sync::Mutex<Option<oneshot::Receiver<()>>>,
+    }
+
+    impl MediaContent for GatedCountingMediaContent {
+        fn image<'a>(
+            &'a self,
+            _account: &'a str,
+            entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            self.image_calls.fetch_add(1, Ordering::SeqCst);
+            let tag = entry.0.bytes().last().unwrap_or(1);
+            Box::pin(async move {
+                self.entered.notify_one();
+                let rx = self.release.lock().await.take();
+                if let Some(rx) = rx {
+                    let _ = rx.await;
+                }
+                Ok(MediaBytes {
+                    bytes: CountingMediaContent::png_bytes(tag, 32),
+                    mime: "image/png".to_owned(),
+                })
+            })
+        }
+
+        fn thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async {
+                Ok(MediaBytes {
+                    bytes: CountingMediaContent::png_bytes(9, 16),
+                    mime: "image/png".to_owned(),
+                })
+            })
+        }
+    }
+
+    let h = Harness::new().await;
+    *h.ports.entries.lock().unwrap() = vec![
+        make_image_entry("img-1", "1.png", Some("2026-12-01T00:00:00Z")),
+        make_image_entry("img-2", "2.png", Some("2026-12-01T00:00:00Z")),
+    ];
+    let (tx, rx) = oneshot::channel();
+    let content = Arc::new(GatedCountingMediaContent {
+        image_calls: AtomicUsize::new(0),
+        entered: Notify::new(),
+        release: tokio::sync::Mutex::new(Some(rx)),
+    });
+    let service = build_service(&h, content.clone());
+    let opened = service
+        .open(&h.session_id, "viewer-fast-step", EntryId("img-1".into()))
+        .await
+        .unwrap();
+    service.wait_for_siblings("viewer-fast-step").await;
+
+    let svc = service.clone();
+    let key = opened.key.clone();
+    let sess = h.session_id.clone();
+    let prefetch = tokio::spawn(async move {
+        svc.read_image_entry(&key, &sess, &EntryId("img-2".into()))
+            .await
+    });
+    with_timeout("enter gated prefetch", content.entered.notified()).await;
+
+    // Step to img-2 while the gen-1 prefetch download is still in flight.
+    let stepped = service
+        .control(&opened.key, &h.session_id, PlaybackAction::StepNext)
+        .await
+        .unwrap();
+    assert_eq!(stepped.key.generation, opened.key.generation + 1);
+    let _ = tx.send(());
+    let prefetch_result = with_timeout("gated prefetch result", prefetch)
+        .await
+        .unwrap();
+    assert_eq!(prefetch_result, Err(DomainError::StaleSession));
+
+    // The fallback read on the new generation hits the byte cache: no second download.
+    let bytes = service
+        .read_image(&stepped.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(bytes.bytes, CountingMediaContent::png_bytes(b'2', 32));
+    assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
 }

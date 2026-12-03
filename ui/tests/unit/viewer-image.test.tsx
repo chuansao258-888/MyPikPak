@@ -134,6 +134,7 @@ function createPrefetchPort(initialIndex = 2) {
   let generation = 1;
   const fullImageResolvers: ((value: DeferredImageResult) => void)[] = [];
   const deferredPrefetch: Record<string, ((value: DeferredImageResult) => void)[]> = {};
+  const deferredPrefetchRejects: Record<string, ((reason?: unknown) => void)[]> = {};
   const releasedUrls: string[] = [];
   const listeners = new Set<(evt: PlaybackEventDto) => void>();
 
@@ -152,8 +153,9 @@ function createPrefetchPort(initialIndex = 2) {
   );
   const prefetchImage = vi.fn<NonNullable<PlaybackPort["prefetchImage"]>>(
     ({ entryId }) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         (deferredPrefetch[entryId] ??= []).push(resolve);
+        (deferredPrefetchRejects[entryId] ??= []).push(reject);
       }),
   );
 
@@ -192,6 +194,7 @@ function createPrefetchPort(initialIndex = 2) {
       prefetchImage.mock.calls.filter((call) => call[0]?.entryId === entryId).length,
     resolveFullImage: (value: DeferredImageResult) => { fullImageResolvers.shift()?.(value); },
     resolvePrefetch: (entryId: string, value: DeferredImageResult) => { deferredPrefetch[entryId]?.shift()?.(value); },
+    rejectPrefetch: (entryId: string, reason: unknown) => { deferredPrefetchRejects[entryId]?.shift()?.(reason); },
     emitEvent: (evt: PlaybackEventDto) => {
       for (const listener of [...listeners]) listener(evt);
     },
@@ -676,6 +679,96 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(h.readImage).toHaveBeenCalledTimes(1);
     expect(h.prefetchCallsFor("e-4")).toBe(1);
     expect(h.releasedUrls).not.toContain("blob:pref-e4");
+  });
+
+  it("fast_step_falls_back_to_read_image_when_adopted_prefetch_rejects_stale_session (VWR-FS-01)", async () => {
+    const h = createPrefetchPort(2);
+    render(<ViewerPage port={h.port} entryId="e-3" sessionId="s-1" />);
+    await waitFor(() => expect(Object.keys(h.deferredPrefetch).sort()).toEqual(["e-2", "e-4", "e-5"]));
+
+    h.resolveFullImage({ blobUrl: "blob:full-e3", width: 1000, height: 800, byteSize: 1024 });
+    await waitFor(() => expect(screen.getByText("1000 × 800")).toBeInTheDocument());
+    expect(h.readImage).toHaveBeenCalledTimes(1);
+
+    // Step to e-4 while its gen-1 prefetch is still in flight: the download is adopted.
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    await waitFor(() => expect(screen.getByText("4 / 5")).toBeInTheDocument());
+    expect(h.readImage).toHaveBeenCalledTimes(1);
+
+    // The adopted prefetch was issued under gen 1 and rejects stale_session after the step.
+    h.rejectPrefetch("e-4", { code: "stale_session" });
+    await waitFor(() => expect(h.readImage).toHaveBeenCalledTimes(2));
+    expect(h.readImage.mock.calls[1]![0].key.generation).toBe(2);
+    expect(screen.queryByText("预览读取失败")).not.toBeInTheDocument();
+
+    h.resolveFullImage({ blobUrl: "blob:fallback-e4", width: 800, height: 600, byteSize: 1024 });
+    await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
+    expect(screen.queryByText("预览读取失败")).not.toBeInTheDocument();
+  });
+
+  it("rapid_step_clicks_coalesce_instead_of_dropping (VWR-FS-03)", async () => {
+    const items = [
+      { entryId: "e-1", name: "图1.jpg", category: "image" as const },
+      { entryId: "e-2", name: "图2.jpg", category: "image" as const },
+      { entryId: "e-3", name: "图3.jpg", category: "image" as const },
+    ];
+    let currentIndex = 0;
+    let generation = 1;
+    let firstControl = true;
+    let resolveFirst!: (value: OpenedPlayback) => void;
+    const makeOpened = (): OpenedPlayback => ({
+      playbackId: "pb-1",
+      windowId: "viewer",
+      generation,
+      entryId: items[currentIndex]!.entryId,
+      name: items[currentIndex]!.name,
+      state: "ready",
+      film: { items, currentIndex },
+    });
+    const { port, controlCalls } = createTestPlaybackPort({
+      open: vi.fn(async () => makeOpened()),
+      control: vi.fn(async (input) => {
+        controlCalls.push({
+          playbackId: input.playbackId,
+          windowId: input.windowId,
+          generation: input.generation,
+          action: input.action,
+          entryId: input.entryId,
+        });
+        if (input.action === "step_next" && currentIndex < items.length - 1) {
+          currentIndex += 1;
+          generation += 1;
+        } else if (input.action === "select" && input.entryId) {
+          const idx = items.findIndex((item) => item.entryId === input.entryId);
+          if (idx >= 0) {
+            currentIndex = idx;
+            generation += 1;
+          }
+        }
+        if (firstControl) {
+          firstControl = false;
+          return new Promise<OpenedPlayback>((resolve) => { resolveFirst = resolve; });
+        }
+        return makeOpened();
+      }),
+    });
+
+    render(<ViewerPage port={port} entryId="e-1" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("1 / 3")).toBeInTheDocument());
+
+    // Three rapid Next clicks while the first control is pending: two queue up (clamped to last).
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+    expect(controlCalls).toHaveLength(1);
+
+    resolveFirst(makeOpened());
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    expect(controlCalls).toHaveLength(2);
+    expect(controlCalls[1]).toMatchObject({ action: "select", entryId: "e-3", generation: 2 });
+    await waitFor(() => expect(port.readImage).toHaveBeenCalledWith(
+      expect.objectContaining({ key: expect.objectContaining({ generation: 3 }) }),
+    ));
   });
 
   it("MU-26 prefetch effect stable across film identity refresh", async () => {

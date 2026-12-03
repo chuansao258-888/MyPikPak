@@ -169,9 +169,18 @@ impl PlaybackService {
                 .image_with_grant(&account, entry_id, cached_grant.as_ref())
                 .await?
         };
-        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
-        self.store_cached_image(cache_key, media.clone());
+        // VWR-FS-02: keep validated bytes for the same login epoch even when the generation
+        // fence below rejects, so the UI fallback read_image hits cache without re-downloading.
+        if self
+            .fence(expected_session_id)
+            .is_ok_and(|(committed_account, committed_epoch)| {
+                committed_account == account && committed_epoch == epoch
+            })
+        {
+            self.store_cached_image(cache_key, media.clone());
+        }
+        self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         Ok(media)
     }
 
