@@ -6,13 +6,27 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
-- More sign-in methods: email/phone + password, phone verification code, QR code scan, Facebook and Apple — alongside the existing Google sign-in. An unregistered phone number is reported as such; the client never creates an account.
+- More sign-in methods: email/phone + password, phone verification code, QR code scan, Facebook and Apple — alongside the existing Google sign-in.
+- Local multi-level collections (`COL-1`): split-view collections tree, multi-select picker with search & inline creation, and strict separation between removing from a collection (local-only with undo) and moving cloud files to trash.
+- Local pins (`PIN-1`): pin any folder or file to the sidebar and top of its folder with automatic rename/move/trash sync.
+- Clipboard smart detection & preview dialogs (`CLIP-1/2/3`) for PikPak share links and magnet links, plus optional Windows `magnet:` browser protocol registration (`MAG-1`).
+- Enhanced floating bubble (`BUB-2`): full scrollable task lists, live progress percentages, multi-select delete (with optional cloud file deletion) and bulk clear.
+- 4 new built-in wave wallpapers (`WALL-1`, `paper-layers` default), all optimized as WebP.
 
 ### Changed
 
-- Release builds use an independent Windows credential name, so dev and release logins no longer share credentials. After updating, the release app asks you to sign in once.
+- Release builds use an independent Windows credential name, so dev and release logins no longer share credentials.
+- Large-folder & full-stack performance (`PERF-R7`, `PERF-R8`, `PERF-R9`): covering preview index, lazy viewport folder covers, local folder paging, thumbnail viewport debounce, `folder_stats` cache, 30 s reconcile cooldown, list virtualization, `WorkspacePages` zero-rerender isolation during background transfers, lazy route splitting, viewer background image pre-decoding, foreground QoS gate for background indexing, and 60 s streaming descriptor caching.
+
+### Fixed
+
+- Enqueueing downloads or uploads stays on the current page with in-place toast feedback instead of jumping to Transfers (`UX-1`).
+- Viewer/player download and star actions run silently without stealing main-window focus or switching pages; archive preview returns to its origin page on close.
+- Cloud download progress bars now display percentages and animate while queued/resolving at 0%.
 
 ## [0.1.0] - 2026-12-01
 

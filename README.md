@@ -4,7 +4,7 @@
 
 **A lightweight, local-first PikPak client for Windows**
 
-Local index · Full-text search · Built-in player · No telemetry · Open source
+Local index · Full-text search · Collections & Pins · Built-in player · No telemetry · Open source
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
@@ -20,17 +20,23 @@ Local index · Full-text search · Built-in player · No telemetry · Open sourc
 
 ## Highlights
 
-**⚡ Local first**
-Your drive is mirrored in a local database. Folders, Recent and Starred show local results right away (about 14 ms), then reconcile with the server in the background. Your own changes appear immediately, without waiting for a sync.
+**⚡ Local first & large-folder ready**
+Your drive is mirrored in a local database. Folders, Recent and Starred show local results right away (about 14 ms), then reconcile with the server in the background (with a 30 s cooldown and foreground QoS so indexing yields to browsing). Large folders use covering preview indexes, viewport lazy folder covers, local paging, and virtualized lists.
+
+**🗂️ Local collections & pins**
+Organize files and folders into multi-level local collections or pin favorites to the sidebar and top of each folder — zero cloud writes, with automatic rename/move/trash sync and strict separation between removing from a collection and moving cloud files to trash.
+
+**🧲 Smart clipboard & floating bubble**
+Copy a PikPak share link or magnet link (even inside a block of text) and switch back to preview and act immediately; optional Windows `magnet:` browser protocol handler. The floating transfer bubble shows full scrollable queues, live percentages, multi-select delete and bulk clear.
 
 **🔍 Full-text search**
 A built-in full-text index answers 1–2 character queries in about 175 ms across roughly 1 million files. Longer queries use a trigram index, and you can filter by category. If index building is interrupted, it resumes instead of starting over.
 
 **🎬 Built-in player**
-Based on libmpv, with hardware decoding, resume, quality switching, subtitles and a film strip.
+Based on libmpv, with hardware decoding, resume, quality switching, subtitles, a film strip, 60 s streaming descriptor caching, and background image pre-decoding.
 
 **🪶 Small footprint**
-The installer is 37 MB, and the installed app is about 130 MB (98 MB of that is the player library). The official Electron client is about 427 MB installed.
+The installer is 38.9 MB (with 5 built-in WebP wallpapers), and the installed app is about 130 MB (98 MB of that is the player library). The official Electron client is about 427 MB installed.
 
 **🔒 No telemetry**
 No usage analytics and no crash reporting. Your sign-in is kept in the Windows Credential Manager. All of the source is public, so you can check this yourself.
@@ -40,8 +46,8 @@ No usage analytics and no crash reporting. Your sign-in is kept in the Windows C
 | Files (grid) | Files (list) |
 |---|---|
 | ![Files grid](assets/readme/files-grid.jpg) | ![Files list](assets/readme/files-list.jpg) |
-| **Context menu and batch actions** | **Recent** |
-| ![Context menu](assets/readme/context-menu.jpg) | ![Recent](assets/readme/recent.jpg) |
+| **Floating bubble & selection bar** | **Context menu** |
+| ![Floating bubble](assets/readme/floating-bubble.jpg) | ![Context menu](assets/readme/context-menu.jpg) |
 | **Search** | **Transfers** |
 | ![Search](assets/readme/search.jpg) | ![Transfers](assets/readme/transfers.jpg) |
 | **Trash** | **My shares** |
@@ -55,15 +61,16 @@ No usage analytics and no crash reporting. Your sign-in is kept in the Windows C
 
 | | |
 |---|---|
-| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, move and copy. Shift/Ctrl multi-select and batch actions. |
+| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, pin, move and copy. Shift/Ctrl multi-select and batch actions. |
+| **Collections & Pins** | Multi-level local collections tree with multi-select picker and inline creation; pin folders or files to the sidebar and top of their folder without touching cloud storage. |
 | **Search** | Local full-text index with category filters. Open a result directly or jump to its folder. |
-| **Transfers** | Upload and download queues with pause, resume and retry. Interrupted downloads resume where they stopped. |
-| **Cloud downloads** | Magnet and URL tasks, with progress and task management. |
-| **Sharing** | Create links with an optional expiry and password, then update or revoke them. Open other people's links and save their files to your drive. |
-| **Archives** | Preview archive contents and extract them in the cloud. |
-| **Media** | Video and audio player (libmpv) with resume, quality switching, subtitles, film strip and volume control. Also includes an image viewer and a text reader. |
+| **Transfers** | Upload and download queues with pause, resume, retry and virtualized large lists. Enqueueing stays on your current page with toast feedback and floating bubble progress. |
+| **Cloud downloads** | Magnet and URL tasks with live progress percentages, clipboard auto-detect preview dialogs, optional Windows `magnet:` protocol handler, and full scrollable bubble management. |
+| **Sharing** | Create links with an optional expiry and password, then update or revoke them. Open other people's links (or auto-detect from clipboard) and save their files to your drive. |
+| **Archives** | Preview archive contents (virtualized for large archives) and extract them in the cloud, returning to your origin page on close. |
+| **Media** | Video and audio player (libmpv) with resume, quality switching, subtitles, film strip, volume control and 60 s descriptor caching. Image viewer with background pre-decoding and non-intrusive download/star actions, plus a text reader. |
 | **Trash** | Restore, delete permanently, empty. |
-| **Account** | Storage usage in the sidebar, an account and security overview, and settings. |
+| **Account & Appearance** | Multiple sign-in methods (Google, password, phone code, QR, Apple, Facebook), storage usage in the sidebar, 5 built-in WebP wallpapers (plus custom wallpaper), and settings. |
 
 ## Compared with the official client
 
@@ -72,7 +79,7 @@ The comparison is against the official Windows client 2.16.1. Each official beha
 | | Official 2.16.1 | MyPikPak |
 |---|---|---|
 | Stack | Electron (bundled Chromium + Node.js) | Rust + the system's WebView2 |
-| Installed size | about 427 MB | about 130 MB (37 MB installer) |
+| Installed size | about 427 MB | about 130 MB (38.9 MB installer) |
 | Search | Scans a local IndexedDB | SQLite FTS5 full-text index, about 175 ms over about 1 M files |
 | Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; a bad record is skipped, the rest of its page still loads |
 | Your own changes | Appear after the next sync | Written straight into the local index |
@@ -145,7 +152,7 @@ npm --prefix ui run test
 npm --prefix ui run test:e2e
 ```
 
-The automated tests: 1,414 Rust tests, 486 UI unit tests and 237 end-to-end tests, plus 91 screens compared pixel by pixel.
+The automated tests: 1,400+ Rust tests, 605 UI unit tests and 237+ end-to-end tests, plus 98 screens compared pixel by pixel.
 
 **Build the installer**
 
