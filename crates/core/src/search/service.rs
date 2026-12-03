@@ -74,6 +74,7 @@ impl Default for ServiceState {
 /// Generation-based local index, queries and history (M7-D01). All authority
 /// for generation/activation/coverage/escaping/cursors lives here (CONS-02).
 pub struct SearchService {
+    pub(super) foreground_gate: Arc<crate::drive::ForegroundActivityGate>,
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) source: Option<Arc<dyn SearchIndexSource>>,
@@ -97,6 +98,7 @@ impl SearchService {
         clock: Arc<dyn SearchClock>,
     ) -> Self {
         Self {
+            foreground_gate: Arc::new(crate::drive::ForegroundActivityGate::default()),
             capability,
             session,
             source,
@@ -109,6 +111,11 @@ impl SearchService {
             cache_bytes_service: Mutex::new(Weak::new()),
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
         }
+    }
+
+    pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self {
+        self.foreground_gate = gate;
+        self
     }
 
     pub fn with_display_store(

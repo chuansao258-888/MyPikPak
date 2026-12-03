@@ -37,6 +37,7 @@ pub(super) fn is_blocked_phase(phase: PlaybackPhase) -> bool {
 }
 
 pub struct PlaybackService {
+    pub(super) foreground_gate: Arc<crate::drive::ForegroundActivityGate>,
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Arc<dyn PlaybackRemote>,
@@ -55,6 +56,7 @@ pub struct PlaybackService {
     pub(super) local_film_source: Option<Arc<dyn super::ports::LocalFilmSource>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
+    pub(super) descriptor_cache: Mutex<super::descriptor_cache::DescriptorCache>,
     pub(super) image_cache: Mutex<super::image_cache::ImageByteCache>,
     pub(super) next_playback_id: AtomicU64,
     pub(super) next_subtitle_grant_id: AtomicU64,
@@ -76,6 +78,7 @@ impl PlaybackService {
         let sibling_source: Arc<dyn SiblingSource> =
             Arc::new(FilmSourceSiblings(film_source.clone()));
         Self {
+            foreground_gate: Arc::new(crate::drive::ForegroundActivityGate::default()),
             capability,
             session,
             remote,
@@ -94,6 +97,7 @@ impl PlaybackService {
             local_film_source: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
+            descriptor_cache: Mutex::new(super::descriptor_cache::DescriptorCache::default()),
             image_cache: Mutex::new(super::image_cache::ImageByteCache::default()),
             next_playback_id: AtomicU64::new(1),
             next_subtitle_grant_id: AtomicU64::new(1),
@@ -103,6 +107,11 @@ impl PlaybackService {
 
     pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {
         self.sibling_source = sibling_source;
+        self
+    }
+
+    pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self {
+        self.foreground_gate = gate;
         self
     }
 

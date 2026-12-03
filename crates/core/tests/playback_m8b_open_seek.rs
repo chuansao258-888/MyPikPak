@@ -103,7 +103,7 @@ async fn open_prefers_original_then_720_then_480() {
             selectable: false,
         },
     ]);
-    let opened2 = h.open("viewer-2", "v1").await.unwrap();
+    let opened2 = h.open("viewer-2", "v2").await.unwrap();
     assert_eq!(opened2.state.variant_id.as_deref(), Some("v-480"));
 }
 
@@ -214,7 +214,7 @@ async fn seek_table() {
     }
 
     h.ports.duration_ms.store(0, Ordering::Release);
-    let unknown = h.open("viewer-2", "v1").await.unwrap();
+    let unknown = h.open("viewer-2", "v2").await.unwrap();
     // M8-R96 A: the second fresh open is also `Loading` until its restart.
     h.send_event(restart_state(
         &unknown.key,

@@ -73,6 +73,31 @@ impl PlaybackService {
         entry_id: EntryId,
         select_window: impl FnOnce(MediaCategory) -> String,
     ) -> Result<OpenedPlayback, DomainError> {
+        let _fg = self.foreground_gate.enter();
+        let account = self
+            .fence(expected_session_id)
+            .ok()
+            .map(|(account, _)| account);
+        let result = self
+            .open_for_kind_inner(expected_session_id, entry_id.clone(), select_window)
+            .await;
+        if result.is_err()
+            && let Some(account) = account
+        {
+            self.descriptor_cache
+                .lock()
+                .unwrap()
+                .evict(&account, &entry_id);
+        }
+        result
+    }
+
+    async fn open_for_kind_inner(
+        &self,
+        expected_session_id: &str,
+        entry_id: EntryId,
+        select_window: impl FnOnce(MediaCategory) -> String,
+    ) -> Result<OpenedPlayback, DomainError> {
         self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
         if entry_id.0.trim().is_empty() {
             return Err(DomainError::InvalidInput);
@@ -87,48 +112,82 @@ impl PlaybackService {
         // paused time in the timeout regression tests.
         let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
         tokio::pin!(deadline);
-        let (metadata, descriptor, initial_grant) = match tokio::select! {
-            // Determinism (M8-R98b): the deadline arm is polled first, so an
-            // open that has spent its 15 s budget reports the timeout even
-            // when a step lands ready in the same instant.
-            biased;
-            _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-            result = self.remote.resolve_open(&account, &entry_id) => result,
-        } {
-            Ok(Some(resolved)) => (resolved.entry, resolved.descriptor, resolved.initial_grant),
-            Ok(None) => {
-                let metadata = tokio::select! {
-                    biased;
-                    _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-                    result = self.film_source.entry(&account, &entry_id) => result,
-                };
-                let metadata = match metadata {
-                    Ok(metadata) => metadata,
-                    Err(error) => {
-                        return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
-                    }
-                };
-                let descriptor = if metadata.category == MediaCategory::Text {
-                    MediaDescriptor {
-                        duration_ms: 0,
-                        variants: Vec::new(),
-                    }
-                } else {
-                    tokio::select! {
+        let cached = self
+            .descriptor_cache
+            .lock()
+            .unwrap()
+            .get(&account, epoch, &entry_id);
+        let cached_was_miss = cached.is_none();
+        let (metadata, descriptor, initial_grant) = if let Some(cached) = cached {
+            (cached.entry, cached.descriptor, cached.initial_grant)
+        } else {
+            match tokio::select! {
+                // Determinism (M8-R98b): the deadline arm is polled first, so an
+                // open that has spent its 15 s budget reports the timeout even
+                // when a step lands ready in the same instant.
+                biased;
+                _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                result = self.remote.resolve_open(&account, &entry_id) => result,
+            } {
+                Ok(Some(resolved)) => (resolved.entry, resolved.descriptor, resolved.initial_grant),
+                Ok(None) => {
+                    let metadata = tokio::select! {
                         biased;
                         _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-                        result = self.remote.resolve(&account, &entry_id) => result,
-                    }
-                    .map_err(|error| {
-                        self.open_remote_failed(expected_session_id, &entry_id, error)
-                    })?
-                };
-                (metadata, descriptor, None)
-            }
-            Err(error) => {
-                return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
+                        result = self.film_source.entry(&account, &entry_id) => result,
+                    };
+                    let metadata = match metadata {
+                        Ok(metadata) => metadata,
+                        Err(error) => {
+                            return Err(self.open_remote_failed(
+                                expected_session_id,
+                                &entry_id,
+                                error,
+                            ));
+                        }
+                    };
+                    let descriptor = if metadata.category == MediaCategory::Text {
+                        MediaDescriptor {
+                            duration_ms: 0,
+                            variants: Vec::new(),
+                        }
+                    } else {
+                        tokio::select! {
+                            biased;
+                            _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
+                            result = self.remote.resolve(&account, &entry_id) => result,
+                        }
+                        .map_err(|error| {
+                            self.open_remote_failed(expected_session_id, &entry_id, error)
+                        })?
+                    };
+                    (metadata, descriptor, None)
+                }
+                Err(error) => {
+                    return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
+                }
             }
         };
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, committed| {
+                if committed != &account {
+                    return Err(DomainError::SessionChanged);
+                }
+                if cached_was_miss && uses_controller(metadata.category) {
+                    self.descriptor_cache.lock().unwrap().insert(
+                        &account,
+                        epoch,
+                        &entry_id,
+                        super::descriptor_cache::CachedOpen {
+                            entry: metadata.clone(),
+                            descriptor: descriptor.clone(),
+                            initial_grant: initial_grant.clone(),
+                            cached_at: tokio::time::Instant::now(),
+                        },
+                    );
+                }
+                Ok(())
+            })?;
         let window = select_window(metadata.category);
         if window.trim().is_empty() {
             return Err(DomainError::InvalidInput);

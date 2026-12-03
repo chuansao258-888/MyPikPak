@@ -293,6 +293,7 @@ pub fn build_playback_services(
     display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
     local_index: Option<Arc<dyn mypikpak_core::search::ports::SearchIndexStore>>,
     thumbnails: Arc<ThumbnailService>,
+    foreground_gate: Arc<mypikpak_core::drive::ForegroundActivityGate>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
@@ -371,6 +372,7 @@ pub fn build_playback_services(
             .unwrap_or_else(|| Arc::new(LocalDefaultAppOpener)),
         host_sink,
     );
+    service = service.with_foreground_gate(foreground_gate);
     if let Some(media_content) = assembly.media_content {
         service = service.with_media_content(media_content);
     }

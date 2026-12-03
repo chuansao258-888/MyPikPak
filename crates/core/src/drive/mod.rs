@@ -8,6 +8,7 @@ mod write;
 
 pub use display::InMemoryFolderDisplayStore;
 
+pub use crate::shared::qos::ForegroundActivityGate;
 pub use pins::{LocalPinService, LocalPinStore};
 pub use ports::{
     COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveFuture, DriveRemote, FACET_OPERATION,

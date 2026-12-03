@@ -33,6 +33,10 @@ impl PlaybackService {
         if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
             return Err(DomainError::InvalidInput);
         }
+        self.descriptor_cache
+            .lock()
+            .unwrap()
+            .evict(&account, &record.current_entry().entry_id);
         self.reconnect_locked(&record, key).await?;
         Ok(Self::snapshot(&record))
     }

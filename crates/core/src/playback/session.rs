@@ -445,6 +445,7 @@ impl PlaybackService {
     /// Composition-root hook for account switch and logout (M8A-14): every
     /// session of the account is closed exactly once, deterministically.
     pub async fn close_account(&self, account: &str) {
+        self.descriptor_cache.lock().unwrap().clear_account(account);
         let victims = {
             let mut windows = self.windows.lock().unwrap();
             let labels: Vec<String> = windows
@@ -467,6 +468,7 @@ impl PlaybackService {
     /// Closes every active viewer session not owned by `active_login_session`
     /// and returns the closed viewer window labels (M8-R40).
     pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String> {
+        self.descriptor_cache.lock().unwrap().clear();
         let victims = {
             let mut windows = self.windows.lock().unwrap();
             let labels: Vec<String> = windows

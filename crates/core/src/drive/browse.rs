@@ -13,6 +13,7 @@ impl DriveService {
         expected_session_id: &str,
         mut query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
+        let _fg = self.foreground_gate.enter();
         let remote = self.remote(LIST_OPERATION)?;
         if expected_session_id.trim().is_empty()
             || query
@@ -73,6 +74,7 @@ impl DriveService {
         expected_session_id: &str,
         mut query: DriveFacetQuery,
     ) -> Result<DrivePage, DomainError> {
+        let _fg = self.foreground_gate.enter();
         let remote = self.remote(FACET_OPERATION)?;
         if expected_session_id.trim().is_empty()
             || query
@@ -126,6 +128,7 @@ impl DriveService {
         expected_session_id: &str,
         id: &EntryId,
     ) -> Result<DriveEntryDetail, DomainError> {
+        let _fg = self.foreground_gate.enter();
         let remote = self.remote(GET_OPERATION)?;
         if expected_session_id.trim().is_empty() || id.0.trim().is_empty() {
             return Err(DomainError::InvalidInput);

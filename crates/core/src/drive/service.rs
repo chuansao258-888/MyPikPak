@@ -15,6 +15,7 @@ use crate::{
 use super::{DriveRemote, ledger, write, write::ReconcileOutcome};
 
 pub struct DriveService {
+    pub(super) foreground_gate: Arc<super::ForegroundActivityGate>,
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Option<Arc<dyn DriveRemote>>,
@@ -41,6 +42,7 @@ impl DriveService {
         remote: Option<Arc<dyn DriveRemote>>,
     ) -> Self {
         Self {
+            foreground_gate: Arc::new(super::ForegroundActivityGate::default()),
             capability,
             session,
             remote,
@@ -49,6 +51,11 @@ impl DriveService {
             ledger: Mutex::default(),
             write_gate: tokio::sync::Mutex::default(),
         }
+    }
+
+    pub fn with_foreground_gate(mut self, gate: Arc<super::ForegroundActivityGate>) -> Self {
+        self.foreground_gate = gate;
+        self
     }
 
     pub(super) fn raw_remote(&self, operation: &str) -> Result<&dyn DriveRemote, DomainError> {

@@ -478,6 +478,7 @@ impl AppState {
             store,
         ));
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
+        let foreground_gate = Arc::new(mypikpak_core::drive::ForegroundActivityGate::default());
         let search_store_for_playback = search.store.clone();
         let search_service = Arc::new(
             SearchService::new(
@@ -488,14 +489,14 @@ impl AppState {
                 search.remote,
                 search.clock,
             )
-            .with_display_store(display_store.clone()),
+            .with_display_store(display_store.clone())
+            .with_foreground_gate(foreground_gate.clone()),
         );
         let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
-        let drive_service = Arc::new(DriveService::new(
-            capability.clone(),
-            session.clone(),
-            drive,
-        ));
+        let drive_service = Arc::new(
+            DriveService::new(capability.clone(), session.clone(), drive)
+                .with_foreground_gate(foreground_gate.clone()),
+        );
         let upload_sources = Arc::new(NativeSources::new(
             uploads.as_ref().is_some_and(|upload| upload.source_change),
         ));
@@ -555,12 +556,15 @@ impl AppState {
                 DEFAULT_THUMBNAIL_DISK_CAP_BYTES,
             )) as Arc<dyn ThumbnailCacheStore>
         });
-        let thumbnails = Arc::new(ThumbnailService::new(
-            capability.clone(),
-            session.clone(),
-            thumbnail_remote,
-            disk_cache,
-        ));
+        let thumbnails = Arc::new(
+            ThumbnailService::new(
+                capability.clone(),
+                session.clone(),
+                thumbnail_remote,
+                disk_cache,
+            )
+            .with_foreground_gate(foreground_gate.clone()),
+        );
         let (playback, play_history, feedback_hub, mpv_controller) =
             super::playback::build_playback_services(
                 capability.clone(),
@@ -571,6 +575,7 @@ impl AppState {
                 Some(display_store.clone()),
                 search_store_for_playback,
                 thumbnails.clone(),
+                foreground_gate,
             );
         let settings = build_settings_service(
             capability.clone(),

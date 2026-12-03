@@ -164,6 +164,9 @@ impl SearchService {
             if seen.contains(&Some(next.clone())) {
                 return Err(ListAllOutcome::Failed("duplicate_cursor"));
             }
+            self.foreground_gate
+                .yield_if_busy(std::time::Duration::from_millis(250))
+                .await;
             page_token = Some(next);
         }
 
@@ -195,6 +198,9 @@ impl SearchService {
             let mut seen: HashSet<Option<String>> = HashSet::new();
             let mut cursor: Option<String> = None;
             loop {
+                self.foreground_gate
+                    .yield_if_busy(std::time::Duration::from_millis(250))
+                    .await;
                 if build.cancel.load(Relaxed) {
                     return Err("cancelled");
                 }

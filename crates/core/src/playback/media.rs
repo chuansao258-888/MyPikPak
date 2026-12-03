@@ -64,6 +64,7 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<MediaBytes, DomainError> {
+        let _fg = self.foreground_gate.enter();
         let (account, epoch, record, entry_id) =
             self.fence_media_read(key, expected_session_id, None)?;
         let content = self

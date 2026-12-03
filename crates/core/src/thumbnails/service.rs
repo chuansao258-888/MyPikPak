@@ -149,6 +149,7 @@ impl MemLruCache {
 type TokenRegistrations = Vec<(u64, ThumbnailCancelToken)>;
 
 pub struct ThumbnailService {
+    foreground_gate: Arc<crate::drive::ForegroundActivityGate>,
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     remote: Option<Arc<dyn ThumbnailContentRemote>>,
@@ -183,6 +184,7 @@ impl ThumbnailService {
         mem_cap_bytes: usize,
     ) -> Self {
         Self {
+            foreground_gate: Arc::new(crate::drive::ForegroundActivityGate::default()),
             capability,
             session,
             remote,
@@ -199,6 +201,11 @@ impl ThumbnailService {
 
     pub fn has_remote(&self) -> bool {
         self.remote.is_some()
+    }
+
+    pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self {
+        self.foreground_gate = gate;
+        self
     }
 
     /// Pre-refreshes missing/expired thumbnail links in batch via DRV-05 for
@@ -293,6 +300,7 @@ impl ThumbnailService {
         modified_at: Option<&str>,
         external_cancel: Option<&ThumbnailCancelToken>,
     ) -> Result<Vec<u8>, DomainError> {
+        let _fg = self.foreground_gate.enter();
         if entry_id.0.trim().is_empty() {
             return Err(DomainError::InvalidInput);
         }
