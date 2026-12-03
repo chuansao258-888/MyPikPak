@@ -73,6 +73,7 @@ export function FloatingBubble({
   }));
   const [insets, setInsets] = useState<Insets>({ right: 36, bottom: 20 });
   const [barTop, setBarTop] = useState<number | null>(null);
+  const [draggedWhileBarOpen, setDraggedWhileBarOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -93,12 +94,16 @@ export function FloatingBubble({
   const hoverTimer = useRef<number | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const effectiveBottom = barTop === null
+  const effectiveBottom = barTop === null || draggedWhileBarOpen
     ? insets.bottom
     : Math.min(
         Math.max(insets.bottom, viewport.height - barTop + MARGIN),
         Math.max(MARGIN, viewport.height - box - MARGIN),
       );
+
+  useEffect(() => {
+    if (barTop === null) setDraggedWhileBarOpen(false);
+  }, [barTop]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -250,7 +255,7 @@ export function FloatingBubble({
       startX: event.clientX,
       startY: event.clientY,
       startRight: insets.right,
-      startBottom: insets.bottom,
+      startBottom: effectiveBottom,
       active: false,
       pointerId: event.pointerId,
     };
@@ -265,6 +270,7 @@ export function FloatingBubble({
     if (!state.active) {
       if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
       state.active = true;
+      if (barTop !== null) setDraggedWhileBarOpen(true);
       setDragging(true);
       setOpen(false);
       setDismissed(true);
