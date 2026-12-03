@@ -36,6 +36,7 @@ export { Icon, type IconName, type IconProps } from "./Icon";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
 export { Input, type InputProps } from "./Input";
 export { ListItem, type ListItemProps } from "./ListItem";
+export { MediaStepButton } from "./MediaStepButton";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { Radio, type RadioProps } from "./Radio";

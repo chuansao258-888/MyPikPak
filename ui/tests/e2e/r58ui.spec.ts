@@ -20,7 +20,7 @@ async function openViewer(page: Page, scenario: string, width = 1440, height = 9
 }
 
 test.describe("B1 — image viewer edge navigation", () => {
-  test("44px round glass prev/next, 16px inset, vertically centred, hidden until stage hover (reduced motion)", async ({ page }) => {
+  test("UI-R65: 42px round glass prev/next, 16px inset, vertically centred, visible without hover; geometry matches the player stage edges", async ({ page }) => {
     await openViewer(page, VIEWER);
     await expect(page.getByText("4032 × 3024")).toBeVisible(); // landscape item loaded
 
@@ -33,20 +33,55 @@ test.describe("B1 — image viewer edge navigation", () => {
 
     const prevBox = (await prev.boundingBox())!;
     const nextBox = (await next.boundingBox())!;
-    expect(Math.round(prevBox.width)).toBe(44);
-    expect(Math.round(prevBox.height)).toBe(44);
+    expect(Math.round(prevBox.width)).toBe(42);
+    expect(Math.round(prevBox.height)).toBe(42);
+    expect(Math.round(nextBox.width)).toBe(42);
+    expect(Math.round(nextBox.height)).toBe(42);
     // 16px inset from the stage edges.
     expect(Math.abs(prevBox.x - (stageBox.x + 16))).toBeLessThanOrEqual(1);
     expect(Math.abs(nextBox.x + nextBox.width - (stageBox.x + stageBox.width - 16))).toBeLessThanOrEqual(1);
     // Vertically centred on the stage.
     expect(Math.abs(prevBox.y + prevBox.height / 2 - (stageBox.y + stageBox.height / 2))).toBeLessThanOrEqual(1);
     expect(Math.abs(nextBox.y + nextBox.height / 2 - (stageBox.y + stageBox.height / 2))).toBeLessThanOrEqual(1);
+    // Chevron glyphs are 20px.
+    const prevChevron = (await prev.locator("svg").boundingBox())!;
+    expect(Math.round(prevChevron.width)).toBe(20);
+    expect(Math.round(prevChevron.height)).toBe(20);
 
-    // Hidden until the stage is hovered; revealed on hover even with reduced motion.
-    await expect(prev).toHaveCSS("opacity", "0");
-    await stage.hover();
+    // UI-R65: visible whenever available, without any pointer hovering.
     await expect(prev).toHaveCSS("opacity", "1");
     await expect(next).toHaveCSS("opacity", "1");
+
+    // Same viewport: the player stage-edge buttons share the image viewer's geometry (the bottom
+    // toolbar also has chevron buttons, so select the stage edges by their side-nav classes).
+    await page.goto("/viewer.html?scenario=player-landscape-playing");
+    await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
+    const playerStage = page.locator(".mp-viewer-stage");
+    // Pointer activity guarantees the chrome (and the stage edges) is shown.
+    await playerStage.hover();
+    const playerStageBox = (await playerStage.boundingBox())!;
+    const playerPrev = page.locator(".mp-viewer-side-nav--prev");
+    const playerNext = page.locator(".mp-viewer-side-nav--next");
+    await expect(playerPrev).toHaveCount(1);
+    await expect(playerNext).toHaveCount(1);
+    await expect(playerPrev).toHaveCSS("opacity", "1");
+
+    const playerPrevBox = (await playerPrev.boundingBox())!;
+    const playerNextBox = (await playerNext.boundingBox())!;
+    // Heights/widths identical to the image viewer.
+    expect(Math.round(playerPrevBox.width)).toBe(Math.round(prevBox.width));
+    expect(Math.round(playerPrevBox.height)).toBe(Math.round(prevBox.height));
+    expect(Math.round(playerNextBox.width)).toBe(Math.round(nextBox.width));
+    expect(Math.round(playerNextBox.height)).toBe(Math.round(nextBox.height));
+    // Offsets from the stage edges identical (16px insets, vertically centred).
+    expect(Math.abs(playerPrevBox.x - (playerStageBox.x + 16))).toBeLessThanOrEqual(1);
+    expect(Math.abs(playerNextBox.x + playerNextBox.width - (playerStageBox.x + playerStageBox.width - 16))).toBeLessThanOrEqual(1);
+    expect(Math.abs(playerPrevBox.y + playerPrevBox.height / 2 - (playerStageBox.y + playerStageBox.height / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(playerNextBox.y + playerNextBox.height / 2 - (playerStageBox.y + playerStageBox.height / 2))).toBeLessThanOrEqual(1);
+    // Chevron geometry identical.
+    const playerPrevChevron = (await playerPrev.locator("svg").boundingBox())!;
+    expect(Math.round(playerPrevChevron.width)).toBe(Math.round(prevChevron.width));
+    expect(Math.round(playerPrevChevron.height)).toBe(Math.round(prevChevron.height));
   });
 
   test("edge buttons step and hide at the boundaries", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Icon } from "../../components";
+import { Icon, MediaStepButton } from "../../components";
 import "../../components/styles/features/player.css";
 import { zhCN } from "../../locales/zh-CN";
 import {
@@ -215,9 +215,9 @@ export function PlayerPage({
           onCoverHidden={() => playerPort?.notifyCoverHidden?.()}
         />
 
-        <button
-          type="button"
-          className={`mp-viewer-side-nav mp-viewer-side-nav--prev mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
+        <MediaStepButton
+          direction="prev"
+          className={`mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
           aria-label={zhCN.player.prevItem}
           tabIndex={hiddenTabIndex}
           inert={controlsHidden || undefined}
@@ -225,13 +225,11 @@ export function PlayerPage({
           onPointerEnter={handleControlsPointerEnter}
           onPointerLeave={handleControlsPointerLeave}
           onClick={stepPrev}
-        >
-          <Icon name="chevron-left" size={20} />
-        </button>
+        />
 
-        <button
-          type="button"
-          className={`mp-viewer-side-nav mp-viewer-side-nav--next mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
+        <MediaStepButton
+          direction="next"
+          className={`mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
           aria-label={zhCN.player.nextItem}
           tabIndex={hiddenTabIndex}
           inert={controlsHidden || undefined}
@@ -239,9 +237,7 @@ export function PlayerPage({
           onPointerEnter={handleControlsPointerEnter}
           onPointerLeave={handleControlsPointerLeave}
           onClick={stepNext}
-        >
-          <Icon name="chevron-right" size={20} />
-        </button>
+        />
 
         <PlayerOverlays
           playerState={playerState}

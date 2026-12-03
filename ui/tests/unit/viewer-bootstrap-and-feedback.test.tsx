@@ -240,11 +240,12 @@ describe("ViewerBootstrapShell", () => {
 
     render(<ViewerBootstrapShell bootstrap={bootstrap} port={port} onCloseWindow={vi.fn()} />);
     await waitFor(() => expect(screen.getByText("800 × 600")).toBeInTheDocument());
+    await waitFor(() => expect(eventErrorCb).toBeTypeOf("function"));
 
     await act(async () => {
       eventErrorCb?.({ code: "ipc_failed" });
     });
-    expect(screen.getByText("播放事件连接中断")).toBeInTheDocument();
+    expect(await screen.findByText("播放事件连接中断")).toBeInTheDocument();
     expect(bootstrap).toHaveBeenCalledTimes(1);
 
     await act(async () => {

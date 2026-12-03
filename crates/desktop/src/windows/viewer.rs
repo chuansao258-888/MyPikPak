@@ -222,6 +222,8 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
             .title(title)
             .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
+            .center()
+            .prevent_overflow()
             .decorations(false)
             .transparent(transparent)
             .background_color(Color(
