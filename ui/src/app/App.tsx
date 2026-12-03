@@ -1,8 +1,8 @@
-import { canOpenMediaEntry, useLocalPins } from "../features/files";
+import { canOpenMediaEntry, PinnedEntriesPage, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
-import { type DriveEntry, type DrivePort } from "../features/files";
+import { type DriveEntry, type DrivePort, type LocalPin } from "../features/files";
 import type { TransferPort } from "../features/transfers";
 import { UploadMenu, type UploadPort } from "../features/uploads";
 import type { TrashPort } from "../features/trash";
@@ -282,6 +282,25 @@ export function App({
     () => (workspacePlayback ? (entry: { id: string; name: string; category: string }) => { void mediaFeedback.openMediaEntry(entry.id, false, entry.category); } : undefined),
     [workspacePlayback, mediaFeedback.openMediaEntry],
   );
+  const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {
+    if (!sessionId || !drivePort.getEntry) return;
+    void drivePort.getEntry({ entryId: pin.entryId, expectedSessionId: sessionId }).then((detail) => {
+      if (activeSessionIdRef.current !== sessionId) return;
+      if (canOpenMediaEntry({ kind: pin.entryKind, category: pin.category, name: detail.name }, workspacePlayback)) {
+        void mediaFeedback.openMediaEntry(pin.entryId, false, pin.category);
+        return;
+      }
+      const path = pin.entryKind === "folder" ? [...detail.locationPath, { id: pin.entryId, name: detail.name }] : detail.locationPath;
+      filesNav.setFilesNavigate({ token: Date.now(), path });
+      setFilesSearchOrigin(null); setActivePage("files");
+    }).catch((error: { code?: string }) => {
+      if (activeSessionIdRef.current !== sessionId) return;
+      if (error.code === "drive_not_found" || error.code === "not_found") {
+        void localPins.unpinEntries([pin.entryId]);
+        feedback.publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
+      } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
+    });
+  }, [sessionId, drivePort, activeSessionIdRef, workspacePlayback, mediaFeedback.openMediaEntry, filesNav.setFilesNavigate, localPins.unpinEntries, feedback.publishFeedback]);
   const backToSearch = useMemo(() => (
     filesSearchOrigin
       ? {
@@ -351,28 +370,6 @@ export function App({
         restoringStatus={isRestoring ? restoringHint : undefined}
         onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined}
       /> : undefined}
-      pinnedItems={localPins.pins.map((pin) => ({
-        id: pin.entryId, name: pin.name, onRemove: () => void localPins.unpinEntries([pin.entryId]),
-        onSelect: () => {
-          if (!sessionId || !drivePort.getEntry) return;
-          void drivePort.getEntry({ entryId: pin.entryId, expectedSessionId: sessionId }).then((detail) => {
-            if (activeSessionIdRef.current !== sessionId) return;
-            if (canOpenMediaEntry({ kind: pin.entryKind, category: pin.category, name: detail.name }, workspacePlayback)) {
-              void mediaFeedback.openMediaEntry(pin.entryId, false, pin.category);
-              return;
-            }
-            const path = pin.entryKind === "folder" ? [...detail.locationPath, { id: pin.entryId, name: detail.name }] : detail.locationPath;
-            filesNav.setFilesNavigate({ token: Date.now(), path });
-            setFilesSearchOrigin(null); setActivePage("files");
-          }).catch((error: { code?: string }) => {
-            if (activeSessionIdRef.current !== sessionId) return;
-            if (error.code === "drive_not_found" || error.code === "not_found") {
-              void localPins.unpinEntries([pin.entryId]);
-              feedback.publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
-            } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
-          });
-        },
-      }))}
       navItems={createSidebarNavItems({
         activePage,
         canListFacet: Boolean(drivePort.listFacet),
@@ -382,6 +379,7 @@ export function App({
         canListShares: Boolean(sharePort?.list),
         hasHistory: Boolean(historyPort),
         hasCollections: Boolean(collectionsPort),
+        hasPins: Boolean(drivePort.listPins) && (localPins.pins.length > 0 || activePage === "pinned"),
         onFiles: () => { setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
         onTransfers: transfers.handleTransfersNav,
         onTrash: handleTrashNav,
@@ -421,7 +419,7 @@ export function App({
           </Button>
         ) : null}
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "search", "external", "history"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
       transitionDirection={transitionDirection}
     >
@@ -520,6 +518,15 @@ export function App({
           onOpenArchive={handleOpenArchive}
           onCloseArchive={handleCloseArchive}
         />
+        {activePage === "pinned" ? (
+          <PinnedEntriesPage
+            key={session.sessionId}
+            pins={localPins.pins}
+            canUnpin={Boolean(drivePort.unpinEntry)}
+            onOpen={handleOpenPinnedEntry}
+            onUnpin={(ids) => { void localPins.unpinEntries(ids); }}
+          />
+        ) : null}
         <WorkspaceDialogs
           activePage={activePage} sessionId={session.sessionId} accountLabel={session.accountLabel} now={now} drivePort={drivePort}
           sharePort={sharePort} shareRequest={shareRequest} onCloseShareRequest={() => setShareRequest(null)}

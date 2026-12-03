@@ -29,6 +29,7 @@ export type IconName =
   | "folder-open"
   | "refresh"
   | "star"
+  | "pin"
   | "pencil"
   | "move"
   | "copy"
@@ -240,6 +241,8 @@ function renderIconPaths(name: IconName) {
       return (
         <path d="M12 4.3l2.44 4.95 5.46.79-3.95 3.85.93 5.44L12 16.66l-4.88 2.57.93-5.44-3.95-3.85 5.46-.79L12 4.3Z" />
       );
+    case "pin":
+      return <path d="M16 3l5 5-2 1-4 4v3l-2 2-7-7 2-2h3l4-4 1-2ZM9.5 14.5 4 20" />;
     case "pencil":
       return (
         <>

@@ -25,7 +25,6 @@ export interface AppShellProps {
   navItems: SidebarNavEntry[];
   footerItems?: SidebarToolEntry[];
   storageQuota?: ReactNode;
-  pinnedItems?: import("./Sidebar").SidebarProps["pinnedItems"];
   wallpaperStyle?: CSSProperties;
   onWallpaperError?: () => void;
   badgeDescription?: (count: number) => string;
@@ -51,7 +50,6 @@ export function AppShell({
   navItems,
   footerItems,
   storageQuota,
-  pinnedItems,
   wallpaperStyle,
   onWallpaperError,
   badgeDescription,
@@ -127,7 +125,6 @@ export function AppShell({
           items={navItems}
           footerItems={footerItems}
           storageQuota={storageQuota}
-          pinnedItems={pinnedItems}
           badgeDescription={badgeDescription}
         />
 

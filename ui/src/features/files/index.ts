@@ -3,6 +3,7 @@ export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPag
 export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { BatchDialogs } from "./dialogs/BatchDialogs";
 export { SelectionBar } from "./components/SelectionBar";
+export { PinnedEntriesPage, type PinnedEntriesPageProps } from "./components/PinnedEntriesPage";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { DriveSort } from "./DriveSort";
 export { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
@@ -71,6 +72,7 @@ export type {
   FilesState,
   FolderCreateOutcome,
   FolderDisplayMode,
+  LocalPin,
   PaginationStatus,
   ReconcileResult,
   RenameOutcome,

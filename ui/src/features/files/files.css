@@ -3,9 +3,3 @@
   opacity: 0.58;
   pointer-events: none;
 }
-
-.mp-pinned-section { padding: 8px 12px; }
-.mp-pinned-section h2 { font-size: 12px; margin: 4px 8px; opacity: .75; }
-.mp-pinned-item { display: flex; align-items: center; }
-.mp-pinned-link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.mp-pinned-remove { min-width: 28px; min-height: 28px; }

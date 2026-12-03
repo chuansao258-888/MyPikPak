@@ -29,7 +29,6 @@ export interface SidebarProps {
   items: SidebarNavEntry[];
   footerItems?: SidebarToolEntry[];
   storageQuota?: ReactNode;
-  pinnedItems?: { id: string; name: string; onSelect: () => void; onRemove: () => void }[];
   badgeDescription?: (count: number) => string;
 }
 
@@ -41,7 +40,6 @@ export function Sidebar({
   items,
   footerItems,
   storageQuota,
-  pinnedItems,
   badgeDescription,
 }: SidebarProps) {
   const activeId = items.find((item) => item.active)?.id ?? null;
@@ -70,13 +68,6 @@ export function Sidebar({
           />
         ))}
       </nav>
-      {pinnedItems?.length ? <section aria-label="已固定" className="mp-pinned-section">
-        <h2>已固定</h2>
-        {pinnedItems.map((pin) => <div key={pin.id} className="mp-pinned-item">
-          <button type="button" className="mp-pinned-link" onClick={pin.onSelect}>{pin.name}</button>
-          <button type="button" className="mp-pinned-remove" aria-label={`取消固定 ${pin.name}`} onClick={pin.onRemove}>×</button>
-        </div>)}
-      </section> : null}
       {storageQuota}
       {footerItems && footerItems.length > 0 ? (
         <div className="mp-sidebar-footer" role="group" aria-label={toolsAriaLabel}>

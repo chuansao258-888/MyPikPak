@@ -3,7 +3,7 @@ import { zhCN } from "../locales/zh-CN";
 
 export type AppRoute =
   | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive"
-  | "recent" | "starred" | "search" | "external" | "history" | "collections";
+  | "recent" | "starred" | "pinned" | "search" | "external" | "history" | "collections";
 
 interface FacetNavItemsOptions {
   activePage: AppRoute;
@@ -18,10 +18,11 @@ interface SidebarNavItemsOptions extends FacetNavItemsOptions {
   canListShares: boolean;
   hasHistory?: boolean;
   hasCollections?: boolean;
+  hasPins?: boolean;
   onFiles: () => void;
   onTransfers: () => void;
   onTrash: () => void;
-  onNavigate: (page: "recent" | "starred" | "shares" | "history" | "collections") => void;
+  onNavigate: (page: "recent" | "starred" | "pinned" | "shares" | "history" | "collections") => void;
 }
 
 export function createSidebarNavItems({
@@ -33,6 +34,7 @@ export function createSidebarNavItems({
   canListShares,
   hasHistory = false,
   hasCollections = false,
+  hasPins = false,
   onFiles,
   onTransfers,
   onTrash,
@@ -47,6 +49,8 @@ export function createSidebarNavItems({
       onSelect: onFiles,
     },
     ...createFacetNavItems({ activePage, canListFacet, onNavigate }),
+    // PIN-1-R1: a single normal nav entry; the pinned names live in the content area.
+    ...(hasPins ? [{ id: "pinned", label: "已固定", icon: "pin" as const, active: activePage === "pinned", onSelect: () => onNavigate("pinned") }] : []),
     ...(hasCollections ? [{ id: "collections", label: "合集", icon: "folder" as const, active: activePage === "collections", onSelect: () => onNavigate("collections") }] : []),
     ...(hasTransfers ? [{
       id: "transfers",
