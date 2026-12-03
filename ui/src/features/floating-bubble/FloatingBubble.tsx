@@ -72,8 +72,6 @@ export function FloatingBubble({
     height: typeof window === "undefined" ? 900 : window.innerHeight,
   }));
   const [insets, setInsets] = useState<Insets>({ right: 36, bottom: 20 });
-  const [barTop, setBarTop] = useState<number | null>(null);
-  const [draggedWhileBarOpen, setDraggedWhileBarOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -94,16 +92,7 @@ export function FloatingBubble({
   const hoverTimer = useRef<number | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const effectiveBottom = barTop === null || draggedWhileBarOpen
-    ? insets.bottom
-    : Math.min(
-        Math.max(insets.bottom, viewport.height - barTop + MARGIN),
-        Math.max(MARGIN, viewport.height - box - MARGIN),
-      );
-
-  useEffect(() => {
-    if (barTop === null) setDraggedWhileBarOpen(false);
-  }, [barTop]);
+  const effectiveBottom = insets.bottom;
 
   useEffect(() => {
     const updateViewport = () => {
@@ -111,7 +100,6 @@ export function FloatingBubble({
       const height = window.innerHeight;
       setViewport({ width, height });
       setInsets((prev) => clampInsets(prev, width, height, box));
-      setBarTop(selectionBarTop());
     };
     updateViewport();
     window.addEventListener("resize", updateViewport);
@@ -124,18 +112,6 @@ export function FloatingBubble({
       resolution?.removeEventListener?.("change", updateViewport);
     };
   }, [box]);
-
-  useEffect(() => {
-    const update = () => setBarTop(selectionBarTop());
-    update();
-    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
-    observer?.observe(document.body, {
-      attributes: true,
-      subtree: true,
-      attributeFilter: ["data-open", "class", "style"],
-    });
-    return () => observer?.disconnect();
-  }, []);
 
   useEffect(() => {
     setInsets((prev) => clampInsets(prev, viewport.width, viewport.height, box));
@@ -270,7 +246,6 @@ export function FloatingBubble({
     if (!state.active) {
       if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
       state.active = true;
-      if (barTop !== null) setDraggedWhileBarOpen(true);
       setDragging(true);
       setOpen(false);
       setDismissed(true);

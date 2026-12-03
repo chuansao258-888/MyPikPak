@@ -16,7 +16,7 @@ async function expectBoxNear(target: Locator, expected: { x: number; y: number; 
   expect(Math.abs(box.height - expected.height)).toBeLessThanOrEqual(2);
 }
 
-test("bubble 334 geometry, keyboard move, drag clamp, 980x700 re-clamp and SelectionBar avoidance", async ({ page }) => {
+test("bubble 334 geometry, keyboard move, drag clamp, 980x700 re-clamp and free position across SelectionBar", async ({ page }) => {
   await signIn(page);
   const bubble = page.getByRole("button", { name: "云下载，2 个活动任务", exact: true });
   await expect(bubble).toBeVisible();
@@ -60,12 +60,22 @@ test("bubble 334 geometry, keyboard move, drag clamp, 980x700 re-clamp and Selec
   await page.getByRole("option").filter({ hasText: "海边日记.mp4" }).click();
   const bar = page.locator('.mp-selection-bar[data-open="true"]');
   await expect(bar).toBeVisible();
+  // Opening the selection bar must not reset or push the bubble away from its current position.
+  await expectBoxNear(bubble, { x: 916, y: 624, width: 56, height: 56 });
+
+  // Drag freely below the selection bar while it is open, then re-select and confirm no reset.
   const barBox = (await bar.boundingBox())!;
-  await expect.poll(async () => {
-    const box = (await bubble.boundingBox())!;
-    return Math.abs(box.y + box.height - (barBox.y - 8));
-  }).toBeLessThanOrEqual(2);
-  const lifted = (await bubble.boundingBox())!;
-  expect(Math.abs(lifted.x - 916)).toBeLessThanOrEqual(2);
-  expect(lifted.y + lifted.height).toBeLessThanOrEqual(barBox.y - 6);
+  const beforeDrag = (await bubble.boundingBox())!;
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2, beforeDrag.y + beforeDrag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(barBox.x + barBox.width / 2, 664, { steps: 5 });
+  await page.mouse.up();
+  const dragged = (await bubble.boundingBox())!;
+  expect(dragged.y).toBeGreaterThan(barBox.y);
+
+  await page.getByRole("option").filter({ hasText: "海边日记.mp4" }).click({ modifiers: ["Control"] });
+  await expect(bar).toHaveCount(0);
+  await page.getByRole("option").filter({ hasText: "海边日记.mp4" }).click();
+  await expect(bar).toBeVisible();
+  await expectBoxNear(bubble, dragged);
 });
