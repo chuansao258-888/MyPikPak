@@ -67,4 +67,55 @@ for (const vp of VIEWPORTS) {
     expect(queryCallsAfterBack).toBe(queryCallsBeforeOpen);
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(savedScroll);
   });
+
+  test(`AC-C07: search context menu and collection membership (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
+
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    await searchField(page).fill("海");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
+
+    const results = page.locator(".mp-search-results");
+    if (vp.width === 980) await page.getByRole("button", { name: "列表视图" }).click();
+    const hit = results.getByRole("option", { name: /海边日记/ }).first();
+    const second = results.getByRole("option", { name: /海岸日出/ }).first();
+    const menu = page.getByRole("menu", { name: "条目操作" });
+
+    // Right-click opens the entry context menu.
+    await hit.click({ button: "right" });
+    await expect(menu).toBeVisible();
+
+    // Escape closes it and restores focus to the hit.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(hit).toBeFocused();
+
+    // Shift+F10 reopens the menu from the keyboard.
+    await second.click({ modifiers: ["Control"] });
+    await hit.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await expect(hit).toHaveAttribute("aria-selected", "true");
+    await expect(second).toHaveAttribute("aria-selected", "true");
+    await menu.getByRole("menuitem", { name: "加入合集…" }).click();
+
+    // Create a new collection and commit membership via the app-owned picker.
+    const dialog = page.getByRole("dialog", { name: "加入合集" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox", { name: "新合集名称" }).fill("归类验证");
+    await dialog.getByRole("button", { name: "新建合集" }).click();
+    await dialog.getByRole("button", { name: "完成" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // The collection and its member are visible on the collections page.
+    await page.getByRole("button", { name: "合集", exact: true }).click();
+    const collection = page.locator(".mp-collections");
+    await collection.getByRole("button", { name: "归类验证", exact: true }).click();
+    await expect(collection.getByRole("option", { name: /海边日记/ })).toBeVisible();
+    await expect(collection.getByRole("option", { name: /海岸日出/ })).toBeVisible();
+  });
 }

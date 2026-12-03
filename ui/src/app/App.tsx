@@ -41,6 +41,7 @@ import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
 import { WorkspacePages } from "./WorkspacePages";
+import { CollectionPickerHost } from "./CollectionPickerHost";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
 import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
@@ -99,6 +100,8 @@ export function App({
   // only while the files view is at that exact origin folder.
   const [filesSearchOrigin, setFilesSearchOrigin] = useState<{ folderId: string | null } | null>(null);
   const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string; returnPage: AppRoute } | null>(null);
+  // COL-R09: one app-owned collection picker request shared by Files and search results.
+  const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
 
   const clearTrashUndoRef = useRef<() => void>(() => undefined);
@@ -288,6 +291,9 @@ export function App({
         }
       : undefined
   ), [filesSearchOrigin]);
+  const openCollectionPicker = useCallback((entryIds: string[]) => {
+    if (sessionId) setCollectionPickerRequest({ sessionId, entryIds });
+  }, [sessionId]);
 
   const hasCloud = Boolean(cloudPort && (canCreateCloud || canListCloud));
   const showBubble = hasCloud || canUpload || Boolean(transferPort && canDownload);
@@ -433,7 +439,7 @@ export function App({
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
-        onShare={(entries, origin) => setShareRequest({ sessionId: session.sessionId, entries, origin })}
+        onShare={sharePort?.create && !isRestoring ? handleShareEntries : undefined}
         moveToTrash={!isRestoring ? quotaAwareTrashPort?.moveToTrash : undefined}
         onTrashSucceeded={trashPort?.restore && !isRestoring ? trash.handleTrashSucceeded : undefined}
         onUndoTrash={trashPort?.restore && !isRestoring ? trash.handleUndoTrash : undefined}
@@ -444,6 +450,7 @@ export function App({
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
+        onAddToCollections={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
         displayModes={displayModes}
@@ -484,6 +491,7 @@ export function App({
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
           collectionsPort={collectionsPort}
+          openCollectionPicker={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
@@ -523,6 +531,14 @@ export function App({
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
         />
+        {collectionsPort && !isRestoring && collectionPickerRequest && collectionPickerRequest.sessionId === session.sessionId ? (
+          <CollectionPickerHost
+            port={collectionsPort}
+            sessionId={session.sessionId}
+            entryIds={collectionPickerRequest.entryIds}
+            onClose={() => setCollectionPickerRequest(null)}
+          />
+        ) : null}
         {trash.trashUndo?.toast ? (
           <Toast key={trash.trashUndo.key} message={zhCN.files.trashedToast(trash.trashUndo.ids.length)}
             action={{ label: zhCN.files.undoAction, onClick: () => { void trash.handleUndoTrash(); } }}

@@ -33,6 +33,8 @@ import {
   type TrashUndoResult,
 } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
+import { SearchContextMenu } from "./SearchContextMenu";
+import { useSearchContextMenu } from "../hooks/useSearchContextMenu";
 import { useSearchSelectionActions } from "../hooks/useSearchSelectionActions";
 import {
   beginLoadMore,
@@ -66,6 +68,8 @@ export interface SearchResultsPageProps {
   onDownload?: (entries: DriveEntry[]) => void;
   /** R59-E: shared Files selection actions on the search hits. */
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
+  /** COL-R09: App-owned collections picker, opened with the menu-scoped entry ids. */
+  onAddToCollections?: (entryIds: string[]) => void;
   moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<import("../../files").BatchItemResult[]>;
   onTrashSucceeded?: (entryIds: string[], options: { toast: boolean }) => void;
   onUndoTrash?: () => Promise<TrashUndoResult>;
@@ -103,6 +107,7 @@ export function SearchResultsPage({
   openingIds,
   onDownload,
   onShare,
+  onAddToCollections,
   moveToTrash,
   onTrashSucceeded,
   onUndoTrash,
@@ -259,6 +264,14 @@ export function SearchResultsPage({
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, moveToTrash,
   });
+  // COL-R09 / SRC-B03: the shared context menu on loaded hits.
+  const contextMenu = useSearchContextMenu({
+    sessionId, epoch: state.epoch, active, drivePort, stateRef, setState,
+    onAddToCollections, onShare, onDownload, moveToTrash, onOpenMedia,
+  });
+  const contextHit = contextMenu.openContext
+    ? state.items.find((item) => item.id === contextMenu.openContext?.entryId) ?? null
+    : null;
   // R59-E N2 (SRC-B05): keep the scroll offset across the hidden folder visit.
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -478,6 +491,7 @@ export function SearchResultsPage({
               ? prev
               : selectSearchHit(prev, entryId, modifiers))}
             onOpen={handleOpen}
+            onContext={contextMenu.handleContext}
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}
             openingIds={openingIds}
@@ -538,6 +552,20 @@ export function SearchResultsPage({
         onCloseBatch={() => selection.batchOps.setBatch(null)}
       />
 
+      {contextMenu.openContext && contextHit ? (
+        <SearchContextMenu
+          target={contextMenu.openContext} hit={contextHit}
+          drivePort={drivePort} selectedIds={state.selectedIds} selectedEntries={selectedEntries}
+          allSelectedStarred={allSelectedStarred}
+          onAddToCollections={onAddToCollections} onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
+          onOpenFolder={onOpenFolder} onOpenMedia={onOpenMedia}
+          onDetails={openDetails} onStar={selection.batchOps.runStar}
+          onRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
+          onPicker={(mode, origin) => selection.batchOps.openPicker(mode, origin)}
+          onTrash={selection.batchOps.openTrashConfirm}
+          onDismiss={contextMenu.dismissContext} onClose={contextMenu.closeContext}
+        />
+      ) : null}
       {details ? (
         <DriveDetails
           result={details.result}

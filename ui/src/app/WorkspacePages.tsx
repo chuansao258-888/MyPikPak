@@ -22,12 +22,13 @@ const loadHistory = () => import("../features/history");
 const loadTrash = () => import("../features/trash");
 
 const CollectionsPage = lazy(() => loadCollections().then((m) => ({ default: m.CollectionsPage })));
-const CollectionPickerDialog = lazy(() => loadCollections().then((m) => ({ default: m.CollectionPickerDialog })));
 const HistoryPage = lazy(() => loadHistory().then((m) => ({ default: m.HistoryPage })));
 const TrashPage = lazy(() => loadTrash().then((m) => ({ default: m.TrashPage })));
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
+  /** COL-R09: the App-owned shared collections picker (single dialog owner). */
+  openCollectionPicker?: (entryIds: string[]) => void;
   localPins?: ReturnType<typeof import("../features/files").useLocalPins>;
   activePage: AppRoute;
   sessionId: string;
@@ -89,6 +90,7 @@ export interface WorkspacePagesProps {
 
 export const WorkspacePages = memo(function WorkspacePages({
   collectionsPort,
+  openCollectionPicker,
   localPins,
   activePage,
   sessionId,
@@ -141,7 +143,6 @@ export const WorkspacePages = memo(function WorkspacePages({
   onCloseArchive,
 }: WorkspacePagesProps) {
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
-  const [collectionPickerIds, setCollectionPickerIds] = useState<string[] | null>(null);
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
   const [historyVisitedSession, setHistoryVisitedSession] = useState<string | null>(null);
@@ -228,7 +229,7 @@ export const WorkspacePages = memo(function WorkspacePages({
       ) : (
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
-            onAddToCollections={collectionsPort ? setCollectionPickerIds : undefined}
+            onAddToCollections={openCollectionPicker}
             localPins={localPins}
             active={inFilesGroup}
             key={sessionId}
@@ -285,14 +286,6 @@ export const WorkspacePages = memo(function WorkspacePages({
       {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} drivePort={drivePort}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} />}
-      {collectionsPort && collectionPickerIds && (
-        <CollectionPickerDialog
-          port={collectionsPort}
-          sessionId={sessionId}
-          entryIds={collectionPickerIds}
-          onClose={() => setCollectionPickerIds(null)}
-        />
-      )}
       {mountTrash && trashPort ? (
         <div
           key={`${sessionId}:trash`}
@@ -414,6 +407,7 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort
+    || prev.openCollectionPicker !== next.openCollectionPicker
     || prev.drivePort !== next.drivePort
     || prev.canListDrive !== next.canListDrive
     || prev.transferPort !== next.transferPort

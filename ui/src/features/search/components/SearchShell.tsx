@@ -22,6 +22,8 @@ interface SearchShellProps {
   openingEntryIds?: ReadonlySet<string>;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
   onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
+  /** COL-R09: App-owned collections picker shared with the Files page. */
+  onAddToCollections?: (entryIds: string[]) => void;
   moveToTrash?: import("../../files").FilesPageProps["moveToTrash"];
   onTrashSucceeded?: import("../../files").FilesPageProps["onTrashSucceeded"];
   onUndoTrash?: import("../../files").FilesPageProps["onUndoTrash"];
@@ -57,6 +59,7 @@ export function SearchShell({
   openingEntryIds,
   onDownload,
   onShare,
+  onAddToCollections,
   moveToTrash,
   onTrashSucceeded,
   onUndoTrash,
@@ -129,6 +132,7 @@ export function SearchShell({
           openingIds={openingEntryIds}
           onDownload={canDownload ? onDownload : undefined}
           onShare={onShare}
+          onAddToCollections={onAddToCollections}
           moveToTrash={moveToTrash}
           onTrashSucceeded={onTrashSucceeded}
           onUndoTrash={onUndoTrash}

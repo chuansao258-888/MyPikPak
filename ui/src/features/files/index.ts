@@ -5,8 +5,12 @@ export { BatchDialogs } from "./dialogs/BatchDialogs";
 export { SelectionBar } from "./components/SelectionBar";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { DriveSort } from "./DriveSort";
+export { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 export { validateEntryName } from "./names";
-export { areAllSelected, canOpenMediaEntry, getSelectedEntries, isSelectionBarOpen } from "./state/selectors";
+export {
+  areAllSelected, canOpenMediaEntry, getContextItemCount, getSelectedEntries,
+  hasWriteCapabilities, isSelectionBarOpen,
+} from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 export { useBatchOperations } from "./hooks/useBatchOperations";
