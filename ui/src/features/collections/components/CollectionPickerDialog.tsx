@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Dialog } from "../../../components";
+import { Button, Dialog, Icon, InlineNotice } from "../../../components";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 
 interface Props {
@@ -63,21 +63,23 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
     const mixed = value === undefined && initial[node.collectionId] === "mixed";
     const checked = value ?? initial[node.collectionId] === "all";
     return <div key={node.collectionId}>
-      {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: depth * 20 }}>
+      {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: 10 + depth * 20 }}>
         <input type="checkbox" checked={checked} ref={(element) => { if (element) element.indeterminate = mixed; }}
           onChange={(event) => setChanges((old) => ({ ...old, [node.collectionId]: event.target.checked }))} />
-        <span>{node.name}</span>
+        <Icon name="folder" size={15} /><span>{node.name}</span><span className="mp-collection-picker-count" aria-hidden="true">{node.itemCount}</span>
       </label>}
       {renderNodes(node.collectionId, depth + 1)}
     </div>;
   });
-  return <Dialog open labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
+  return <Dialog open className="mp-collection-picker-dialog" labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="collection-picker-title">加入合集</h2></header>
-    <input aria-label="搜索合集" value={query} onChange={(event) => setQuery(event.target.value)} />
+    <div className="mp-dialog-body mp-collection-picker-body">
+    <div className="mp-collection-picker-search"><Icon name="search" size={15} /><input aria-label="搜索合集" placeholder="搜索合集…" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
     <div className="mp-collection-picker-tree">{renderNodes(null, 0)}</div>
-    <div><input aria-label="新合集名称" value={name} onChange={(event) => setName(event.target.value)} />
-      <Button variant="secondary" disabled={pending || !name.trim()} onClick={() => void create()}>新建合集</Button></div>
-    {error && <p role="alert">{error}</p>}
+    <div className="mp-collection-picker-create"><input placeholder="输入新合集名称…" aria-label="新合集名称" value={name} onChange={(event) => setName(event.target.value)} />
+      <Button variant="secondary" size="sm" disabled={pending || !name.trim()} onClick={() => void create()}>新建合集</Button></div>
+    {error && <InlineNotice tone="error" message={error} />}
+    </div>
     <footer className="mp-dialog-footer"><Button variant="secondary" onClick={onClose}>取消</Button>
       <Button variant="primary" disabled={pending} onClick={() => void save()}>完成</Button></footer>
   </Dialog>;
