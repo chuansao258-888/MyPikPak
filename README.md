@@ -10,7 +10,7 @@ Local index · Full-text search · Collections & Pins · Built-in player · No t
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-[简体中文](README.zh-CN.md) · [Download](#download-and-install) · [Features](#features) · [vs. official](#compared-with-the-official-client) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [Why MyPikPak](#why-mypikpak) · [Screenshots](#screenshots) · [vs. official](#compared-with-the-official-client) · [Download](#download-and-install) · [Project structure](#project-structure) · [Changelog](CHANGELOG.md)
 
 ![MyPikPak](assets/readme/files-grid.jpg)
 
@@ -18,28 +18,22 @@ Local index · Full-text search · Collections & Pins · Built-in player · No t
 
 > MyPikPak is an independent, open-source client. It is not affiliated with or endorsed by PikPak.
 
-## Highlights
+## Why MyPikPak
 
-**⚡ Local first & large-folder ready**
-Your drive is mirrored in a local database. Folders, Recent and Starred show local results right away (about 14 ms), then reconcile with the server in the background (with a 30 s cooldown and foreground QoS so indexing yields to browsing). Large folders use covering preview indexes, viewport lazy folder covers, local paging, and virtualized lists.
+MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, and media playback), and focuses on what the official Electron client does poorly or lacks:
 
-**🗂️ Local collections & pins**
-Organize files and folders into multi-level local collections or pin favorites to the sidebar and top of each folder — zero cloud writes, with automatic rename/move/trash sync and strict separation between removing from a collection and moving cloud files to trash.
-
-**🧲 Smart clipboard & floating bubble**
-Copy a PikPak share link or magnet link (even inside a block of text) and switch back to preview and act immediately; optional Windows `magnet:` browser protocol handler. The floating transfer bubble shows full scrollable queues, live percentages, multi-select delete and bulk clear.
-
-**🔍 Full-text search**
-A built-in full-text index answers 1–2 character queries in about 175 ms across roughly 1 million files. Longer queries use a trigram index, and you can filter by category. If index building is interrupted, it resumes instead of starting over.
-
-**🎬 Built-in player**
-Based on libmpv, with hardware decoding, resume, quality switching, subtitles, a film strip, 60 s streaming descriptor caching, and background image pre-decoding.
-
-**🪶 Small footprint**
-The installer is 38.9 MB (with 5 built-in WebP wallpapers), and the installed app is about 130 MB (98 MB of that is the player library). The official Electron client is about 427 MB installed.
-
-**🔒 No telemetry**
-No usage analytics and no crash reporting. Your sign-in is kept in the Windows Credential Manager. All of the source is public, so you can check this yourself.
+- **⚡ Local-first & built for huge libraries**
+  Your drive is mirrored in SQLite. Folders, Recent and Starred open locally in ~14 ms, then reconcile in the background with a 30 s cooldown. For libraries with hundreds of thousands of files: covering preview indexes, viewport-lazy folder covers, local paging, virtualized lists, zero-rerender isolation during background transfers, and foreground QoS so index builds automatically yield to browsing.
+- **🔍 True full-text search (SQLite FTS5)**
+  Answers 1–2 character queries in ~175 ms across ~1 million files and uses a trigram index for longer queries, with category filters. Interrupted index builds resume where they stopped instead of starting over.
+- **🗂️ Local multi-level collections & pins**
+  Organize files and folders into a multi-level local collections tree or pin favorites to the sidebar and top of each folder — pure local indexing with zero cloud writes, automatic rename/move/trash sync, and strict separation between removing from a collection (with undo) and deleting cloud files.
+- **🖼️ Persistent thumbnail cache & snappier media**
+  Thumbnails are cached on disk and in a 64 MiB memory LRU keyed by `(file, modified_at)` instead of re-downloading every time PikPak rotates signed URLs. Includes a `libmpv` hardware-decoded player (with 60 s streaming descriptor caching) and an image viewer with background `Image.decode()` pre-decoding.
+- **🧲 Non-intrusive desktop workflow**
+  Copy a PikPak share link or magnet link (even inside a block of text) and switch back for an instant preview dialog; optional Windows `magnet:` browser protocol handler. Starting downloads or uploads keeps you on your current page with toast feedback and a full scrollable floating bubble (live percentages, multi-select delete, bulk clear).
+- **🪶 Lightweight, private & open source**
+  Built with Rust + system WebView2: `38.9 MB` installer (~130 MB installed, 98 MB of which is `libmpv`) vs. ~427 MB for the official Electron client. No telemetry, no Sentry crash reporting, Windows Credential Manager storage, and 100% open source (GPL-2.0-or-later).
 
 ## Screenshots
 
@@ -57,39 +51,53 @@ No usage analytics and no crash reporting. Your sign-in is kept in the Windows C
 
 <sub>Screenshots use demo data, not a real account.</sub>
 
-## Features
-
-| | |
-|---|---|
-| **Files** | Grid and list views, remembered per folder. Create folders; rename, star, pin, move and copy. Shift/Ctrl multi-select and batch actions. |
-| **Collections & Pins** | Multi-level local collections tree with multi-select picker and inline creation; pin folders or files to the sidebar and top of their folder without touching cloud storage. |
-| **Search** | Local full-text index with category filters. Open a result directly or jump to its folder. |
-| **Transfers** | Upload and download queues with pause, resume, retry and virtualized large lists. Enqueueing stays on your current page with toast feedback and floating bubble progress. |
-| **Cloud downloads** | Magnet and URL tasks with live progress percentages, clipboard auto-detect preview dialogs, optional Windows `magnet:` protocol handler, and full scrollable bubble management. |
-| **Sharing** | Create links with an optional expiry and password, then update or revoke them. Open other people's links (or auto-detect from clipboard) and save their files to your drive. |
-| **Archives** | Preview archive contents (virtualized for large archives) and extract them in the cloud, returning to your origin page on close. |
-| **Media** | Video and audio player (libmpv) with resume, quality switching, subtitles, film strip, volume control and 60 s descriptor caching. Image viewer with background pre-decoding and non-intrusive download/star actions, plus a text reader. |
-| **Trash** | Restore, delete permanently, empty. |
-| **Account & Appearance** | Multiple sign-in methods (Google, password, phone code, QR, Apple, Facebook), storage usage in the sidebar, 5 built-in WebP wallpapers (plus custom wallpaper), and settings. |
-
 ## Compared with the official client
 
 The comparison is against the official Windows client 2.16.1. Each official behaviour was read from its installed package or measured live.
 
 | | Official 2.16.1 | MyPikPak |
 |---|---|---|
-| Stack | Electron (bundled Chromium + Node.js) | Rust + the system's WebView2 |
+| Stack | Electron (bundled Chromium + Node.js) | Rust + system WebView2 |
 | Installed size | about 427 MB | about 130 MB (38.9 MB installer) |
-| Search | Scans a local IndexedDB | SQLite FTS5 full-text index, about 175 ms over about 1 M files |
-| Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; a bad record is skipped, the rest of its page still loads |
+| Search | Scans a local IndexedDB | SQLite FTS5 + trigram full-text index (~175 ms over ~1 M files) |
+| Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; yields to foreground browsing (QoS); skips bad records |
+| Local organization | Cloud folders only | Multi-level local collections & sidebar/in-folder pins (zero cloud writes) |
 | Your own changes | Appear after the next sync | Written straight into the local index |
-| Thumbnails | Downloaded again, because their signed URLs change on every listing | Cached on disk by file and modification time |
+| Thumbnails | Re-downloaded whenever signed URLs rotate | Disk + 64 MiB memory LRU cache keyed by file and modification time |
+| Clipboard & `magnet:` | Basic | Auto-detect share/magnet preview modals, `magnet:` protocol, scrollable bubble |
 | Telemetry | Bundles Sentry crash reporting | None |
 | Source | Closed | Open (GPL-2.0-or-later) |
 
 **Where the official client is still ahead**
 - **Downloads.** It uses Xunlei's P2SP/DCDN download SDK, which can be faster when the server throttles. MyPikPak uses segmented HTTP downloads with resume.
 - **Updates.** MyPikPak does not update itself yet.
+
+## Project structure
+
+```text
+MyPikPak/
+├── crates/
+│   ├── domain/             # Shared domain models, errors and settings keys
+│   ├── core/               # Business services & port traits (no I/O: drive, search, transfers, cloud, playback, collections, pins, thumbnails, QoS)
+│   ├── storage-sqlite/     # SQLite migrations (0001–0014), FTS5 search index, covering preview index, local pins & collections
+│   ├── provider-pikpak/    # PikPak HTTP/OSS protocol adapter
+│   ├── provider-fake/      # Offline deterministic provider for tests & debug builds (excluded from release builds)
+│   └── desktop/            # Tauri 2 host, typed IPC commands, window lifecycle, Windows Credential Manager, libmpv integration
+├── ui/
+│   ├── src/
+│   │   ├── app/            # Workspace shell, routing, render-isolated WorkspacePages, hooks & dialogs
+│   │   ├── assets/         # App icon and 5 built-in WebP wallpapers
+│   │   ├── components/     # Reusable Apple-inspired glass UI primitives & virtualization hooks
+│   │   ├── domain/         # Frontend domain types and formatters
+│   │   ├── features/       # Isolated feature modules (files, collections, search, transfers, cloud-downloads, floating-bubble, clipboard, shares, archive, trash, viewer, player, history, settings, account, login, uploads)
+│   │   ├── ipc/            # Generated TypeScript IPC bindings and typed adapters
+│   │   └── locales/        # Localization strings (zh-CN)
+│   └── tests/              # Vitest unit suites (605 tests) and Playwright E2E specs
+├── specs/                  # Provider operation catalog (catalog.json) and capability gates
+├── scripts/                # Release build (build-release.ps1) and libmpv vendoring scripts
+├── tools/                  # Live API probe and release verification scripts
+└── assets/readme/          # Demo screenshots used in README
+```
 
 ## Download and install
 
