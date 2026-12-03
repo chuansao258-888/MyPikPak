@@ -10,8 +10,9 @@
 }
 
 .mp-dialog::backdrop {
-  background: rgb(25 42 65 / 18%);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
 }
 
 .mp-dialog-surface {
@@ -457,7 +458,8 @@
   border-color: #c9d1db;
 }
 
-:root[data-reduced-transparency="true"] .mp-dialog-mask {
+:root[data-reduced-transparency="true"] .mp-dialog-mask,
+:root[data-reduced-transparency="true"] .mp-dialog::backdrop {
   background: rgba(15, 23, 42, 0.24);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
