@@ -154,7 +154,9 @@ impl SearchService {
         query: &DriveFacetQuery,
     ) -> Result<DrivePage, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        self.local_facet(&account, query)
+        let page = self.local_facet(&account, query)?;
+        self.remember_facet_page(&account, query, &page);
+        Ok(page)
     }
 
     pub(crate) fn local_facet(

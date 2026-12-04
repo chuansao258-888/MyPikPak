@@ -240,7 +240,10 @@ impl DriveRemote for ObservedDriveRemote {
             if query.facet == DriveFacet::Recent {
                 self.search.trigger_l3_for_account(account);
                 match self.search.local_facet(account, query) {
-                    Ok(page) => return Ok(page),
+                    Ok(page) => {
+                        self.search.remember_facet_page(account, query, &page);
+                        return Ok(page);
+                    }
                     // BRW-B17: only a local index that genuinely cannot answer
                     // (BRW-B08) falls back to the server; a storage failure is
                     // not a reason to spend a network call or hide the error.
@@ -258,6 +261,7 @@ impl DriveRemote for ObservedDriveRemote {
                     match self.search.local_facet(account, query) {
                         Ok(page) => {
                             self.search.trigger_l3_for_account(account);
+                            self.search.remember_facet_page(account, query, &page);
                             if query.cursor.is_none() {
                                 self.spawn_starred_reconcile(account, query.clone());
                             }
@@ -269,8 +273,11 @@ impl DriveRemote for ObservedDriveRemote {
                 }
             }
             let result = self.inner.list_facet(account, query).await;
-            if result.is_ok() && query.facet == DriveFacet::Recent {
-                self.search.trigger_l3_for_account(account);
+            if let Ok(page) = &result {
+                self.search.remember_facet_page(account, query, page);
+                if query.facet == DriveFacet::Recent {
+                    self.search.trigger_l3_for_account(account);
+                }
             }
             result
         })

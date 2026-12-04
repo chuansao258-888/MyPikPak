@@ -83,6 +83,7 @@
     "allow-archive-start-extract",
     "allow-archive-get-status",
     "allow-drive-list-facet",
+    "allow-drive-facet-snapshot",
     "allow-search-query",
     "allow-search-history-list",
     "allow-search-history-remove",

@@ -15,6 +15,11 @@ export const commands = {
 	driveDisplayList: (input: DriveDisplayListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DriveDisplayListOutputDto_Serialize>("drive_display_list", { input }, options),
 	driveDisplaySet: (input: DriveDisplaySetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FolderDisplayModeDto_Serialize>("drive_display_set", { input }, options),
 	driveListFacet: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list_facet", { input }, options),
+	/**
+	 *  STU-B01: the persisted first page of a facet for this account and query,
+	 *  read from the WAL pool with no network call. `null` when none exists.
+	 */
+	driveFacetSnapshot: (input: DriveListFacetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize | null>("drive_facet_snapshot", { input }, options),
 	driveGet: (input: DriveGetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveEntryDetailDto_Serialize>("drive_get", { input }, options),
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),

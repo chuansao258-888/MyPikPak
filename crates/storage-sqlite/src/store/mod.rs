@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex,
@@ -17,6 +18,7 @@ use rows::{category_from, category_str};
 
 mod collections;
 mod display_modes;
+mod facet_snapshots;
 mod ledger;
 mod local_pins;
 mod play_history;
@@ -35,6 +37,82 @@ const READ_POOL_SIZE: usize = 3;
 const WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
 const IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
+
+/// STU-B05: user-initiated writes are queued ahead of background index batches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WriterPriority {
+    Foreground,
+    Background,
+}
+
+#[derive(Default)]
+struct WriterQueueState {
+    foreground: VecDeque<Job>,
+    background: VecDeque<Job>,
+    closed: bool,
+}
+
+/// Two-lane queue consumed by the single writer thread. Foreground jobs always
+/// drain before queued background jobs; one writer thread is still used.
+struct WriterQueue {
+    state: Mutex<WriterQueueState>,
+    cv: Condvar,
+}
+
+enum WriterWake {
+    Job(Job),
+    Idle,
+    Closed,
+}
+
+impl WriterQueue {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(WriterQueueState::default()),
+            cv: Condvar::new(),
+        }
+    }
+
+    fn push(&self, priority: WriterPriority, job: Job) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if state.closed {
+            return false;
+        }
+        match priority {
+            WriterPriority::Foreground => state.foreground.push_back(job),
+            WriterPriority::Background => state.background.push_back(job),
+        }
+        self.cv.notify_one();
+        true
+    }
+
+    fn close(&self) {
+        self.state.lock().unwrap().closed = true;
+        self.cv.notify_all();
+    }
+
+    /// Blocks until a job is available, the timeout elapses with no job, or
+    /// the queue closes. Foreground is always checked before background.
+    fn next(&self, timeout: Duration) -> WriterWake {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if let Some(job) = state.foreground.pop_front() {
+                return WriterWake::Job(job);
+            }
+            if let Some(job) = state.background.pop_front() {
+                return WriterWake::Job(job);
+            }
+            if state.closed {
+                return WriterWake::Closed;
+            }
+            let (next, waited) = self.cv.wait_timeout(state, timeout).unwrap();
+            state = next;
+            if waited.timed_out() && state.foreground.is_empty() && state.background.is_empty() {
+                return WriterWake::Idle;
+            }
+        }
+    }
+}
 
 /// BRW-B17: SQLite orders facet pages with the same natural, Unicode
 /// case-insensitive comparison the Rust sorter uses, so the two paths agree.
@@ -125,7 +203,7 @@ impl PurgeSignal {
 /// Single-writer SQLite store with a read-only WAL connection pool for UI reads
 /// and a background chunked-purge worker for retired search generations.
 pub struct SqliteTransferStore {
-    sender: Mutex<Option<mpsc::Sender<Job>>>,
+    queue: Arc<WriterQueue>,
     read_pool: ReadPool,
     purge_signal: Arc<PurgeSignal>,
     purge_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -143,7 +221,7 @@ impl Drop for SqliteTransferStore {
             let _ = handle.join();
         }
         self.read_pool.close();
-        self.sender.lock().unwrap().take();
+        self.queue.close();
         if let Some(handle) = self.writer_thread.lock().unwrap().take() {
             let _ = handle.join();
         }
@@ -158,7 +236,8 @@ fn now_ms() -> u64 {
 }
 impl SqliteTransferStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
-        let (job_tx, job_rx) = mpsc::channel::<Job>();
+        let queue = Arc::new(WriterQueue::new());
+        let writer_queue = Arc::clone(&queue);
         let (init_tx, init_rx) = mpsc::channel::<Result<(), StorageError>>();
         let writer_path: PathBuf = path.to_path_buf();
         let idle_checkpoint_ms = Arc::new(AtomicU64::new(IDLE_CHECKPOINT_DELAY_MS));
@@ -192,8 +271,8 @@ impl SqliteTransferStore {
                     } else {
                         idle_delay
                     };
-                    match job_rx.recv_timeout(timeout) {
-                        Ok(job) => {
+                    match writer_queue.next(timeout) {
+                        WriterWake::Job(job) => {
                             let before = conn.total_changes();
                             job(&mut conn);
                             if conn.total_changes() != before {
@@ -201,7 +280,7 @@ impl SqliteTransferStore {
                                 last_write = Instant::now();
                             }
                         }
-                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                        WriterWake::Idle => {
                             if dirty && last_write.elapsed() >= idle_delay {
                                 idle_checkpoint_attempts_bg.fetch_add(1, Ordering::Relaxed);
                                 match Self::wal_checkpoint_truncate(&conn) {
@@ -217,7 +296,7 @@ impl SqliteTransferStore {
                                 }
                             }
                         }
-                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        WriterWake::Closed => {
                             let _ = Self::wal_checkpoint_truncate(&conn);
                             break;
                         }
@@ -229,15 +308,15 @@ impl SqliteTransferStore {
 
         let read_pool = ReadPool::open(path)?;
         let purge_signal = Arc::new(PurgeSignal::new());
-        let purge_sender = job_tx.clone();
+        let purge_queue = Arc::clone(&queue);
         let purge_signal_bg = Arc::clone(&purge_signal);
         let purge_handle = std::thread::Builder::new()
             .name("sqlite-chunk-purge".into())
-            .spawn(move || Self::run_purge_loop(purge_sender, purge_signal_bg))
+            .spawn(move || Self::run_purge_loop(purge_queue, purge_signal_bg))
             .map_err(|_| StorageError::Failed)?;
 
         let store = Self {
-            sender: Mutex::new(Some(job_tx)),
+            queue,
             read_pool,
             purge_signal,
             purge_thread: Mutex::new(Some(purge_handle)),
@@ -251,7 +330,7 @@ impl SqliteTransferStore {
         Ok(store)
     }
 
-    fn run_purge_loop(sender: mpsc::Sender<Job>, signal: Arc<PurgeSignal>) {
+    fn run_purge_loop(queue: Arc<WriterQueue>, signal: Arc<PurgeSignal>) {
         loop {
             {
                 let mut pending = signal.pending.lock().unwrap();
@@ -268,10 +347,10 @@ impl SqliteTransferStore {
                     return;
                 }
                 let (reply_tx, reply_rx) = mpsc::channel();
-                let sent = sender.send(Box::new(move |conn| {
+                let job: Job = Box::new(move |conn| {
                     let _ = reply_tx.send(Self::purge_one_retired_chunk(conn));
-                }));
-                if sent.is_err() {
+                });
+                if !queue.push(WriterPriority::Background, job) {
                     return;
                 }
                 match reply_rx.recv() {
@@ -339,17 +418,36 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
+        self.dispatch(WriterPriority::Foreground, job)
+    }
+
+    /// STU-B05: background index batches yield the writer to every queued
+    /// foreground (user-initiated) job.
+    pub(in crate::store) fn call_background<T>(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+    {
+        self.dispatch(WriterPriority::Background, job)
+    }
+
+    fn dispatch<T>(
+        &self,
+        priority: WriterPriority,
+        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+    {
         let (reply_tx, reply_rx) = mpsc::channel();
-        let guard = self.sender.lock().unwrap();
-        let Some(sender) = guard.as_ref() else {
+        let queued: Job = Box::new(move |conn| {
+            let _ = reply_tx.send(job(conn));
+        });
+        if !self.queue.push(priority, queued) {
             return Err(StorageError::Failed);
-        };
-        sender
-            .send(Box::new(move |conn| {
-                let _ = reply_tx.send(job(conn));
-            }))
-            .map_err(|_| StorageError::Failed)?;
-        drop(guard);
+        }
         reply_rx.recv().map_err(|_| StorageError::Failed)?
     }
 
@@ -413,6 +511,22 @@ impl SqliteTransferStore {
                 .map_err(|_| StorageError::Failed)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
+    }
+
+    #[doc(hidden)]
+    pub fn submit_foreground_for_test(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<(), StorageError> + Send + 'static,
+    ) -> Result<(), StorageError> {
+        self.call(job)
+    }
+
+    #[doc(hidden)]
+    pub fn submit_background_for_test(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<(), StorageError> + Send + 'static,
+    ) -> Result<(), StorageError> {
+        self.call_background(job)
     }
 
     #[doc(hidden)]

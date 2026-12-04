@@ -28,6 +28,19 @@ impl SqliteTransferStore {
             .map_err(|_| rows::storage_error())?
     }
 
+    /// STU-B05: builder batches are background work; a queued foreground write
+    /// is always admitted first.
+    pub(super) fn call_search_background<T>(
+        &self,
+        job: impl FnOnce(&mut rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
+    ) -> Result<T, DomainError>
+    where
+        T: Send + 'static,
+    {
+        self.call_background(move |conn| Ok(job(conn)))
+            .map_err(|_| rows::storage_error())?
+    }
+
     /// Read-only WAL dispatch for UI-facing search/status/directory reads so
     /// they never queue behind the single writer thread (PERF-F02).
     pub(super) fn call_search_read<T>(

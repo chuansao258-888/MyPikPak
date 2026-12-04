@@ -30,6 +30,23 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_insert_batch(account, generation, entries)
     }
 
+    fn save_facet_page_snapshot(
+        &self,
+        account: &str,
+        query: &mypikpak_domain::drive::DriveFacetQuery,
+        entries: &[mypikpak_domain::drive::DriveEntry],
+    ) -> Result<(), DomainError> {
+        self.store_save_facet_page_snapshot(account, query, entries)
+    }
+
+    fn load_facet_page_snapshot(
+        &self,
+        account: &str,
+        query: &mypikpak_domain::drive::DriveFacetQuery,
+    ) -> Result<Option<Vec<mypikpak_domain::drive::DriveEntry>>, DomainError> {
+        self.store_load_facet_page_snapshot(account, query)
+    }
+
     fn commit_build_page(
         &self,
         account: &str,

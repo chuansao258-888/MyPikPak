@@ -72,7 +72,7 @@ impl SqliteTransferStore {
     ) -> Result<(), DomainError> {
         let account = account.to_owned();
         let entries = entries.to_vec();
-        self.call_search(move |conn| {
+        self.call_search_background(move |conn| {
             let tx = conn.transaction().map_err(|_| storage_error())?;
             Self::search_insert_batch(&tx, &account, generation, &entries)?;
             tx.commit().map_err(|_| storage_error())?;
@@ -96,7 +96,7 @@ impl SqliteTransferStore {
         let entries = entries.to_vec();
         let resume_page_token = resume_page_token.map(str::to_owned);
         let sync_time = sync_time.map(str::to_owned);
-        self.call_search(move |conn| {
+        self.call_search_background(move |conn| {
             let tx = conn.transaction().map_err(|_| storage_error())?;
             Self::search_insert_batch(&tx, &account, generation, &entries)?;
             let changed = tx

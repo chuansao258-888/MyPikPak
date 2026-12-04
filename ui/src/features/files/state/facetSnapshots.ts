@@ -22,6 +22,18 @@ export function saveFacetSnapshot(state: FilesState, scrollTop?: number): void {
   while (perSession.size > MAX_PER_SESSION) perSession.delete(perSession.keys().next().value!);
 }
 
+/** STU-B01: seeds a snapshot read from the persisted first page at app start.
+ * An already-visited facet keeps its newer session-local snapshot. */
+export function seedFacetSnapshot(state: FilesState): void {
+  if (!state.facet) return;
+  const perSession = sessions.get(state.sessionId) ?? new Map<string, Snapshot>();
+  sessions.set(state.sessionId, perSession);
+  const id = key(state.facet);
+  if (perSession.has(id)) return;
+  perSession.set(id, { state: { ...state, items: [...state.items], selectedIds: [...state.selectedIds] }, scrollTop: 0 });
+  while (perSession.size > MAX_PER_SESSION) perSession.delete(perSession.keys().next().value!);
+}
+
 function copySnapshot(found: Snapshot): Snapshot {
   return {
     state: { ...found.state, items: [...found.state.items], selectedIds: [...found.state.selectedIds] },

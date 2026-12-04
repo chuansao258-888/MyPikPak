@@ -30,6 +30,8 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       ? (input) => callIpc(() => commands.driveCopy(input)) : undefined,
     listFacet: enabled("drive.list.facet")
       ? (input) => callIpc(() => commands.driveListFacet(input)) : undefined,
+    readFacetSnapshot: enabled("drive.list.facet")
+      ? (input) => callIpc(() => commands.driveFacetSnapshot(input)) : undefined,
     subscribeChanges: (input, onEvent) => {
       let active = true;
       const channel = new Channel<DriveChangeDto>((event) => {

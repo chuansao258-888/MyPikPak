@@ -292,6 +292,53 @@ pub async fn drive_list_facet<R: Runtime>(
     Ok(page)
 }
 
+/// STU-B01: the persisted first page of a facet for this account and query,
+/// read from the WAL pool with no network call. `null` when none exists.
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_facet_snapshot<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: DriveListFacetInputDto,
+) -> Result<Option<DrivePageDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let expected = input.expected_session_id.clone();
+    let query = input.into();
+    let search = state.search.clone();
+    let read_expected = expected.clone();
+    let page = tokio::task::spawn_blocking(move || {
+        search.persisted_facet_page_for_session(&read_expected, &query)
+    })
+    .await
+    .map_err(|_| {
+        IpcError::drive(
+            mypikpak_domain::error::DomainError::StorageFailed,
+            DriveContext::Initial,
+            FACET_OPERATION,
+        )
+    })?
+    .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
+    let Some(page) = page else {
+        return Ok(None);
+    };
+    let mut page = DrivePageDto::try_from(page)
+        .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
+    let search = state.search.clone();
+    page = tokio::task::spawn_blocking(move || {
+        attach_folder_previews(&search, &expected, &mut page);
+        page
+    })
+    .await
+    .map_err(|_| {
+        IpcError::drive(
+            mypikpak_domain::error::DomainError::StorageFailed,
+            DriveContext::Initial,
+            FACET_OPERATION,
+        )
+    })?;
+    Ok(Some(page))
+}
+
 fn attach_folder_previews(
     search: &mypikpak_core::search::SearchService,
     expected_session_id: &str,

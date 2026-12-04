@@ -7,6 +7,7 @@ mod builder_catchup;
 mod builder_pass;
 mod cache_bytes;
 mod drive_changes;
+mod facet_page;
 mod fold;
 mod history;
 mod local_drive;

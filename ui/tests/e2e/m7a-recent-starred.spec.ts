@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const VIEWPORT_WIDTH = Number(process.env.MYPIKPAK_E2E_WIDTH ?? 1440);
+
 async function signIn(page: Page, searchState?: string) {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: VIEWPORT_WIDTH, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const state = searchState ? `&searchState=${searchState}` : "";
   await page.goto(`/?scenario=m7a&chrome=hidden&delayMs=0${state}`);

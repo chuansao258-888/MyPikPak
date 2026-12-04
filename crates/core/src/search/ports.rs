@@ -2,8 +2,8 @@ use std::{future::Future, pin::Pin};
 
 use mypikpak_domain::{
     drive::{
-        DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind, FilterCategory, FolderStats,
-        SortDirection, SortField,
+        DriveEntry, DriveFacet, DriveFacetQuery, EntryCategory, EntryId, EntryKind, FilterCategory,
+        FolderStats, SortDirection, SortField,
     },
     error::DomainError,
     search::{SearchCoverage, SearchFilter, SearchSortKey, SearchSortSpec},
@@ -263,6 +263,27 @@ pub trait SearchIndexStore: Send + Sync {
         generation: i64,
         entries: &[IndexedEntry],
     ) -> Result<(), DomainError>;
+
+    /// STU-B01/B06: persist the last first page of a facet for this account
+    /// scope and query. Implementations may treat this as a cache.
+    fn save_facet_page_snapshot(
+        &self,
+        _account: &str,
+        _query: &DriveFacetQuery,
+        _entries: &[DriveEntry],
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    /// The persisted first page for this account scope and query, when one
+    /// exists. Never crosses account scopes.
+    fn load_facet_page_snapshot(
+        &self,
+        _account: &str,
+        _query: &DriveFacetQuery,
+    ) -> Result<Option<Vec<DriveEntry>>, DomainError> {
+        Ok(None)
+    }
 
     /// Commits one page of entries and persists the resumable DRV-02
     /// `page_token`, optional initial `sync_time`, and progress counters in

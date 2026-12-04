@@ -140,6 +140,11 @@ fn cargo_workspace_members_and_dependency_edges() {
             _ => unreachable!(),
         };
         for dep in package["dependencies"].as_array().unwrap() {
+            // Test-only dependencies (e.g. tokio in storage-sqlite tests) do not
+            // create a runtime dependency edge.
+            if dep.get("kind").and_then(|kind| kind.as_str()) == Some("dev") {
+                continue;
+            }
             let dep_name = dep["name"].as_str().unwrap();
             assert!(allowed.contains(&dep_name), "{name} -> {dep_name}");
             assert_eq!(
