@@ -57,8 +57,8 @@ function buildItems(count: number, portrait: boolean): FilmItem[] {
     name: portrait ? `竖屏照片_${idx + 1}.jpg` : `风景照片_${idx + 1}.jpg`,
     category: "image",
     sizeBytes: 1_200_000 + idx * 1024,
-    width: 960,
-    height: portrait ? 1280 : 720,
+    width: portrait ? 3024 : 4032,
+    height: portrait ? 4032 : 3024,
   }));
 }
 
@@ -175,10 +175,10 @@ export function createSyntheticPlaybackPort(
       if (scenario === "viewer-preview-unsupported" && item.entryId === "raw-1") {
         throw { code: "preview_unsupported", retry: "none" };
       }
-      const width = 960;
-      const height = portrait ? 1280 : 720;
+      const width = portrait ? 3024 : 4032;
+      const height = portrait ? 4032 : 3024;
       return {
-        blobUrl: makeSyntheticSvgUrl(item.name, 960, portrait ? 1280 : 720, (currentIndex * 37) % 360),
+        blobUrl: makeSyntheticSvgUrl(item.name, width, height, (currentIndex * 37) % 360),
         width,
         height,
       };
