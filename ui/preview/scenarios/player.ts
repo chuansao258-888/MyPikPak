@@ -32,7 +32,8 @@ export type PreviewPlayerScenario =
   | "player-external-confirm"
   | "player-controls-hidden"
   | "player-fullscreen"
-  | "player-loading";
+  | "player-loading"
+  | "player-switch";
 
 export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-landscape-playing",
@@ -53,6 +54,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-controls-hidden",
   "player-fullscreen",
   "player-loading",
+  "player-switch",
 ];
 
 export function isPlayerScenario(value: string | null): value is PreviewPlayerScenario {
@@ -85,6 +87,7 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
   const isReconnecting = scenario === "player-reconnecting";
   const isResume = scenario === "player-resume";
   const isLoading = scenario === "player-loading";
+  const isSwitch = scenario === "player-switch";
 
   let state: PlayerState = {
     phase: isExpired ? "failed" : isReconnecting ? "reconnecting" : isLoading ? "loading" : portrait ? "paused" : "playing",
@@ -149,18 +152,36 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
       } else if (action === "step_prev" && currentIndex > 0) {
         currentIndex -= 1;
         generation += 1;
-        state = { ...state, positionMs: 0, phase: "playing" };
+        state = { ...state, positionMs: 0, phase: isSwitch ? "loading" : "playing" };
       } else if (action === "step_next" && currentIndex < items.length - 1) {
         currentIndex += 1;
         generation += 1;
-        state = { ...state, positionMs: 0, phase: "playing" };
+        state = { ...state, positionMs: 0, phase: isSwitch ? "loading" : "playing" };
       } else if (action === "select" && entryId) {
         const idx = items.findIndex((i) => i.entryId === entryId);
         if (idx >= 0) {
           currentIndex = idx;
           generation += 1;
-          state = { ...state, positionMs: 0, phase: "playing" };
+          state = { ...state, positionMs: 0, phase: isSwitch ? "loading" : "playing" };
         }
+      }
+      if (isSwitch && (action === "step_prev" || action === "step_next" || action === "select")) {
+        const switchedGeneration = generation;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        setTimeout(() => {
+          state = { ...state, phase: "playing" };
+          for (const l of playerListeners) {
+            l({
+              kind: "state",
+              playbackId: "pb-player-1",
+              windowId: "viewer",
+              generation: switchedGeneration,
+              phase: "playing",
+              positionMs: 0,
+              durationMs: state.durationMs,
+            });
+          }
+        }, 200);
       }
       return buildOpened();
     },
