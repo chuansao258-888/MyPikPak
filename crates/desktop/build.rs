@@ -83,6 +83,7 @@ fn main() {
             "archive_start_extract",
             "archive_get_status",
             "drive_list_facet",
+            "drive_facet_snapshot",
             "search_query",
             "search_history_list",
             "search_history_remove",

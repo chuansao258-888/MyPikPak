@@ -19,6 +19,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::drive::drive_display_list::<tauri::Wry>,
             crate::commands::drive::drive_display_set::<tauri::Wry>,
             crate::commands::drive::drive_list_facet::<tauri::Wry>,
+            crate::commands::drive::drive_facet_snapshot::<tauri::Wry>,
             crate::commands::drive::drive_get::<tauri::Wry>,
             crate::commands::drive::drive_create_folder::<tauri::Wry>,
             crate::commands::drive::drive_rename::<tauri::Wry>,

@@ -157,6 +157,8 @@ export interface DrivePort {
   getEntry?(input: DriveGetInput): Promise<DriveEntryDetail>;
   listDirectory(input: DriveListInput): Promise<DriveListOutput>;
   listFacet?(input: DriveListFacetInput): Promise<DriveListOutput>;
+  /** STU-B01: persisted first page of a facet for this account, or null. Never calls the network. */
+  readFacetSnapshot?(input: DriveListFacetInput): Promise<DriveListOutput | null>;
   subscribeChanges?(input: { expectedSessionId: string }, onEvent: (event: DriveChangeEvent) => void): () => void;
   folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, import("../../../domain/drive").DrivePreviewChild[]>>;
   requestThumbnailHandles?(input: {

@@ -27,6 +27,9 @@ impl SearchService {
             debounce.as_millis().min(u128::from(u64::MAX)) as u64,
             std::sync::atomic::Ordering::Relaxed,
         );
+        // A sign-in/build-start prefetch may already be sleeping on the old
+        // delay; let it re-evaluate with the new one instead of racing the test.
+        self.cache_bytes_wake.notify_waiters();
     }
 
     pub(super) fn invalidate_cache_bytes(&self, account: &str) {
@@ -78,11 +81,13 @@ impl SearchService {
                 return;
             }
             let version = self.cache_bytes_version(&account);
-            tokio::time::sleep(Duration::from_millis(
-                self.cache_bytes_debounce_ms
-                    .load(std::sync::atomic::Ordering::Relaxed),
-            ))
-            .await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(
+                    self.cache_bytes_debounce_ms
+                        .load(std::sync::atomic::Ordering::Relaxed),
+                )) => {}
+                _ = self.cache_bytes_wake.notified() => {}
+            }
             if !self.cache_bytes_is_scheduled(&account) {
                 return;
             }

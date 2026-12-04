@@ -7,6 +7,7 @@ mod builder_catchup;
 mod builder_pass;
 mod cache_bytes;
 mod drive_changes;
+mod facet_page;
 mod fold;
 mod history;
 mod local_drive;
@@ -19,9 +20,9 @@ pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local_drive::FolderPreviewItem;
 pub use ports::{
-    ActiveGeneration, AllPage, ChildPage, FolderCoverage, GenerationRecord, GenerationState,
-    IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry, IndexedRow,
-    LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome, SearchClock, SearchFuture,
+    ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
+    GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry,
+    IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome, SearchClock, SearchFuture,
     SearchIndexSource, SearchIndexStore, SearchRemote, is_known_epoch_ms,
 };
 pub use service::SearchService;

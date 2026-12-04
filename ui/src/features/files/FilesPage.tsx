@@ -16,6 +16,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
+import { useFacetSnapshotPrefetch } from "./hooks/useFacetSnapshotPrefetch";
 import "./files.css";
 import { useFilesNavigation } from "./hooks/useFilesNavigation";
 import { useThumbnails } from "./hooks/useThumbnails";
@@ -114,6 +115,7 @@ export function FilesPage({
   }, []);
 
   const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback });
+  useFacetSnapshotPrefetch({ sessionId, drivePort, canList, displayModes });
   const listing = useDirectoryListing({
     sessionId, drivePort, canList, facet, rootResetSignal, contentRevision,
     pageRef: page, tailRef: tail, onSessionChanged,

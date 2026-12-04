@@ -22,8 +22,9 @@ use search_common::incremental::{FakeClock, ProgrammableSource};
 use search_common::session::Identity;
 use search_common::store::MemStore;
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    mpsc,
 };
 
 const CATALOG: &str = include_str!("../../../specs/providers/pikpak/catalog.json");
@@ -36,6 +37,8 @@ struct AuditStore {
     sort_applied: AtomicBool,
     facet_reads: AtomicUsize,
     id_reads: AtomicUsize,
+    fail_facet: AtomicBool,
+    begin_gate: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
 }
 
 impl SearchIndexStore for AuditStore {
@@ -47,6 +50,12 @@ impl SearchIndexStore for AuditStore {
     }
 
     fn begin_generation(&self, account: &str, started_at_ms: i64) -> Result<i64, DomainError> {
+        if let Some((entered, release)) = self.begin_gate.lock().unwrap().take() {
+            entered.send(()).unwrap();
+            release
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+        }
         self.inner.begin_generation(account, started_at_ms)
     }
 
@@ -132,6 +141,9 @@ impl SearchIndexStore for AuditStore {
         created_after_ms: Option<i64>,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         self.facet_reads.fetch_add(1, Relaxed);
+        if self.fail_facet.load(Relaxed) {
+            return Err(DomainError::StorageFailed);
+        }
         self.inner.facet_entries(account, facet, created_after_ms)
     }
 
@@ -430,5 +442,79 @@ async fn brw_b08a_recent_snapshot_evicted_falls_back_correctly() {
         resumed_ids.first().expect("page 2 has rows"),
         "r-100",
         "BRW-B08a: the fallback page keeps the same window and order"
+    );
+}
+
+#[tokio::test]
+async fn brw_b17_recent_storage_error_does_not_fall_back_to_remote() {
+    use mypikpak_core::{drive::DriveRemote, search::ObservedDriveRemote};
+    use search_common::incremental::StubDriveRemote;
+    let account = "acc-b17-storage-error".to_owned();
+    let store = Arc::new(AuditStore::default());
+    populate(&store, &account, "row", 1);
+    let (service, _) = build_service(store.clone(), &account).await;
+    store.fail_facet.store(true, Relaxed);
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), service);
+    assert_eq!(
+        observed.list_facet(&account, &recent_query(None)).await,
+        Err(DomainError::StorageFailed)
+    );
+    assert_eq!(inner.facet_calls.load(Relaxed), 0);
+}
+
+#[tokio::test]
+async fn brw_b17_recent_uses_active_generation_during_rebuild() {
+    use mypikpak_core::{drive::DriveRemote, search::ObservedDriveRemote};
+    use search_common::incremental::StubDriveRemote;
+    let account = "acc-b17-building".to_owned();
+    let store = Arc::new(AuditStore::default());
+    populate(&store, &account, "row", 1);
+    let (service, _) = build_service(store.clone(), &account).await;
+    store.begin_generation(&account, 2).unwrap();
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), service);
+    let page = observed
+        .list_facet(&account, &recent_query(None))
+        .await
+        .unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(inner.facet_calls.load(Relaxed), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn brw_b17_facet_read_not_blocked_by_build_start() {
+    use std::time::Duration;
+    let account = "acc-b17-start-gate".to_owned();
+    let store = Arc::new(AuditStore::default());
+    populate(&store, &account, "row", 1);
+    let (service, sid) = build_service(store.clone(), &account).await;
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    *store.begin_gate.lock().unwrap() = Some((entered_tx, release_rx));
+    let worker_service = service.clone();
+    let worker_sid = sid.clone();
+    let runtime = tokio::runtime::Handle::current();
+    let builder = std::thread::spawn(move || {
+        let _guard = runtime.enter();
+        worker_service.rebuild(&worker_sid)
+    });
+    entered_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    let (result_tx, result_rx) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let result = service.local_facet_page_for_session(&sid, &recent_query(None));
+        let _ = result_tx.send(result);
+    });
+    let result = result_rx.recv_timeout(Duration::from_millis(500));
+    release_tx.send(()).unwrap();
+    builder.join().unwrap().unwrap();
+    reader.join().unwrap();
+    assert_eq!(
+        result
+            .expect("facet read waited on build start")
+            .unwrap()
+            .items
+            .len(),
+        1
     );
 }

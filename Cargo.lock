@@ -2423,6 +2423,7 @@ dependencies = [
  "mypikpak-domain",
  "rusqlite",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

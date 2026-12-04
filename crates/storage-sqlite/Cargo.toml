@@ -6,7 +6,8 @@ edition.workspace = true
 [dependencies]
 mypikpak-domain.workspace = true
 mypikpak-core.workspace = true
-rusqlite = { version = "=0.43.0", features = ["bundled"] }
+rusqlite = { version = "=0.43.0", features = ["bundled", "collation"] }
 
 [dev-dependencies]
 tempfile = "=3.27.0"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }

@@ -61,6 +61,9 @@ impl SearchService {
         &self,
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {
+        // Serialize with a build start so a cancel racing start_build still
+        // sees the new `building` entry (the state lock no longer covers I/O).
+        let _start = self.build_start.lock().unwrap();
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         // Idempotent: cancel only fences the in-flight generation; the
         // previous active generation keeps serving (M7-D01).
@@ -102,12 +105,17 @@ impl SearchService {
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     Ok((expected_session_id.to_owned(), account.clone(), epoch))
                 })?;
-        let mut state = self.state.lock().unwrap();
-        if state.building.is_some() {
-            // Single flight: an ongoing build (any account) keeps its status.
-            return Ok(());
-        }
-        let clear_epoch = state.clear_epochs.get(&account).copied().unwrap_or(0);
+        let _start = self.build_start.lock().unwrap();
+        let clear_epoch = {
+            let state = self.state.lock().unwrap();
+            if state.building.is_some() {
+                // Single flight: an ongoing build (any account) keeps its status.
+                return Ok(());
+            }
+            state.clear_epochs.get(&account).copied().unwrap_or(0)
+        };
+        // STU-B03: storage I/O (status/begin_generation) runs without the
+        // service state lock, so a page read never waits for a build to start.
         let existing_building = store.status(&account)?.latest.filter(|latest| {
             latest.state == GenerationState::Building
                 && (latest.resume_page_token.is_some() || latest.indexed_entries > 0)
@@ -130,11 +138,25 @@ impl SearchService {
             )
         } else {
             let gen_id = store.begin_generation(&account, self.now_ms())?;
-            Self::invalidate_cache_bytes_locked(&mut state, &account);
             (gen_id, None, 0, 0, None, true)
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let patch_log = Arc::new(Mutex::new(Vec::new()));
+        let mut state = self.state.lock().unwrap();
+        // Re-check after the unlocked I/O: a clear moved the account on, or a
+        // concurrent start won while this one was reading the store.
+        if state.building.is_some()
+            || state.clear_epochs.get(&account).copied().unwrap_or(0) != clear_epoch
+        {
+            drop(state);
+            if invalidated {
+                let _ = store.fail_generation(&account, generation, "cancelled", self.now_ms());
+            }
+            return Ok(());
+        }
+        if invalidated {
+            Self::invalidate_cache_bytes_locked(&mut state, &account);
+        }
         state.building = Some(Building {
             account: account.clone(),
             generation,

@@ -28,6 +28,9 @@ use super::{
 
 const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
 const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
+const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
+const LOCAL_FACET_FIRST_PAGE: usize = 100;
+const LOCAL_FACET_NEXT_PAGE: usize = 500;
 
 struct FolderChain {
     session: String,
@@ -151,7 +154,9 @@ impl SearchService {
         query: &DriveFacetQuery,
     ) -> Result<DrivePage, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        self.local_facet(&account, query)
+        let page = self.local_facet(&account, query)?;
+        self.remember_facet_page(&account, query, &page);
+        Ok(page)
     }
 
     pub(crate) fn local_facet(
@@ -164,7 +169,9 @@ impl SearchService {
         {
             return Err(DomainError::UnsupportedCapability);
         }
-        const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
+        if self.store_ref()?.supports_facet_paging() {
+            return self.local_facet_sql(account, query);
+        }
         let is_recent = query.facet == DriveFacet::Recent;
         let (cutoff, offset, chain_id) = if is_recent {
             match query.cursor.as_deref() {
@@ -174,7 +181,11 @@ impl SearchService {
         } else {
             (0, 0, None)
         };
-        let limit = if offset == 0 { 100 } else { 500 };
+        let limit = if offset == 0 {
+            LOCAL_FACET_FIRST_PAGE
+        } else {
+            LOCAL_FACET_NEXT_PAGE
+        };
         if let Some(chain_id) = chain_id
             && let Some(page) = self.recent_chain_page(account, chain_id, cutoff, offset, limit)?
         {
@@ -207,6 +218,58 @@ impl SearchService {
             items: items.into_iter().skip(offset).take(limit).collect(),
             next_cursor,
         })
+    }
+
+    /// BRW-B17 / BRW-B17a: both facets page in SQL with one bounded query per
+    /// page, so page 1 never materialises the whole match set. The cursor
+    /// carries the offset and the generation page 1 observed; a generation
+    /// change rejects the continuation instead of silently re-ordering.
+    fn local_facet_sql(
+        &self,
+        account: &AccountScope,
+        query: &DriveFacetQuery,
+    ) -> Result<DrivePage, DomainError> {
+        let is_recent = query.facet == DriveFacet::Recent;
+        let (cutoff, offset, expected_generation) = match query.cursor.as_deref() {
+            None => (
+                if is_recent {
+                    self.now_ms().saturating_sub(RECENT_WINDOW_MS)
+                } else {
+                    0
+                },
+                0usize,
+                None,
+            ),
+            Some(cursor) => {
+                let (cutoff, offset, generation) = decode_local_facet_cursor(cursor, query.facet)?;
+                (cutoff, offset, Some(generation))
+            }
+        };
+        let limit = if offset == 0 {
+            LOCAL_FACET_FIRST_PAGE
+        } else {
+            LOCAL_FACET_NEXT_PAGE
+        };
+        let page = self.store_ref()?.facet_page(
+            account,
+            &super::ports::FacetPageRequest {
+                facet: query.facet,
+                created_after_ms: is_recent.then_some(cutoff),
+                filter_category: query.filter_category,
+                sort_field: query.sort_field,
+                sort_direction: query.sort_direction,
+                offset,
+                limit,
+                expected_generation,
+            },
+        )?;
+        let generation = page.generation.unwrap_or_default();
+        let items: Vec<DriveEntry> = page.rows.into_iter().map(row_to_entry).collect();
+        let end = offset.saturating_add(items.len());
+        let next_cursor = page
+            .has_more
+            .then(|| encode_local_facet_cursor(query.facet, cutoff, end, generation));
+        Ok(DrivePage { items, next_cursor })
     }
 
     pub(crate) fn reconcile_starred(
@@ -545,6 +608,78 @@ fn decode_local_recent_cursor(cursor: &str) -> Result<(i64, usize, Option<u64>),
                 .filter(|&chain| chain != 0),
         )),
         _ => Err(DomainError::InvalidInput),
+    }
+}
+
+/// BRW-B17 SQL facet cursor: next offset plus the generation page 1 observed.
+/// `UnsupportedCapability` means "not one of our local cursors" so the caller
+/// may fall back to the server, rather than a malformed local cursor.
+fn encode_local_facet_cursor(
+    facet: DriveFacet,
+    cutoff_ms: i64,
+    offset: usize,
+    generation: i64,
+) -> String {
+    match facet {
+        DriveFacet::Recent => format!("r1:{cutoff_ms}:local:{offset}:{generation}"),
+        DriveFacet::Starred => format!("s1:{offset}:{generation}"),
+    }
+}
+
+fn decode_local_facet_cursor(
+    cursor: &str,
+    facet: DriveFacet,
+) -> Result<(i64, usize, i64), DomainError> {
+    let generation = |value: &str| {
+        value
+            .parse::<i64>()
+            .ok()
+            .filter(|generation| *generation > 0)
+            .ok_or(DomainError::UnsupportedCapability)
+    };
+    match facet {
+        DriveFacet::Recent => {
+            let mut fields = cursor.split(':');
+            match (
+                fields.next(),
+                fields.next(),
+                fields.next(),
+                fields.next(),
+                fields.next(),
+                fields.next(),
+            ) {
+                (
+                    Some("r1"),
+                    Some(cutoff),
+                    Some("local"),
+                    Some(offset),
+                    Some(generation_value),
+                    None,
+                ) => Ok((
+                    cutoff
+                        .parse()
+                        .map_err(|_| DomainError::UnsupportedCapability)?,
+                    offset
+                        .parse()
+                        .map_err(|_| DomainError::UnsupportedCapability)?,
+                    generation(generation_value)?,
+                )),
+                _ => Err(DomainError::UnsupportedCapability),
+            }
+        }
+        DriveFacet::Starred => {
+            let mut fields = cursor.split(':');
+            match (fields.next(), fields.next(), fields.next(), fields.next()) {
+                (Some("s1"), Some(offset), Some(generation_value), None) => Ok((
+                    0,
+                    offset
+                        .parse()
+                        .map_err(|_| DomainError::UnsupportedCapability)?,
+                    generation(generation_value)?,
+                )),
+                _ => Err(DomainError::UnsupportedCapability),
+            }
+        }
     }
 }
 
