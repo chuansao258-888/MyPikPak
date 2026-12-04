@@ -75,6 +75,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "m7b",
   "quota-normal", "quota-near-full",
   "drive-events",
+  "col-r10",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
 ];

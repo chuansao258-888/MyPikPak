@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Dialog, EmptyState, FileList, Icon, InlineNotice, PageHeader, type CollectionEntry, type CollectionViewMode } from "../../components";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
+import { DriveMenu } from "../../components/DriveMenu";
 import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 import { useCollections } from "./hooks/useCollections";
@@ -10,6 +11,7 @@ import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
 import "./collections.css";
 
 interface CollectionDrivePort {
+  getEntry?: (input: { entryId: string; expectedSessionId: string }) => Promise<DriveEntry>;
   requestThumbnailHandles?: (input: { expectedSessionId: string; entries: { entryId: string; modifiedAt?: string | null }[] }) => Promise<{ entryId: string; url: string }[]>;
 }
 
@@ -34,20 +36,22 @@ function toCollectionEntry(entry: DriveEntry): CollectionEntry {
 
 interface Props {
   port: CollectionsPort; sessionId: string; drivePort: CollectionDrivePort; trashPort?: CollectionTrashPort;
+  accountLabel?: string;
   onOpenMedia?: (entry: DriveEntry) => void;
+  onOpenEntry?: (entry: DriveEntry) => void;
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onPublishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
 }
 
-export function CollectionsPage({ port, sessionId, drivePort, trashPort, onOpenMedia, onDownload, onShare, onPublishFeedback }: Props) {
-  const collections = useCollections(port, sessionId);
+export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onDownload, onShare, onPublishFeedback }: Props) {
+  const collections = useCollections(port, sessionId, accountLabel);
   const [selected, setSelected] = useState<string[]>([]);
   const [view, setView] = useState<CollectionViewMode>("list");
   const [picker, setPicker] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
-  const [context, setContext] = useState<{ x: number; y: number } | null>(null);
+  const [context, setContext] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null);
   const [thumbnailUrls, setThumbnailUrls] = useState<Map<string, string>>(() => new Map());
   const requestedThumbs = useRef<Set<string>>(new Set());
   useEffect(() => { requestedThumbs.current.clear(); setThumbnailUrls(new Map()); }, [sessionId]);
@@ -67,9 +71,36 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, onOpenM
       });
     }).catch(() => undefined);
   }, [drivePort, sessionId]);
-  const entries = collections.items.flatMap((item) => item.entry ? [item.entry] : []);
+  const [resolved, setResolved] = useState<Record<string, DriveEntry | "missing">>({});
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setResolved({});
+    const ids = collections.items.filter((item) => !item.entry).map((item) => item.entryId);
+    const lookup = async () => {
+      if (!drivePort.getEntry) return;
+      for (let i = 0; i < ids.length && !cancelled; i += 8) {
+        await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+          try {
+            const entry = await drivePort.getEntry!({ expectedSessionId: sessionId, entryId: id });
+            if (!cancelled) setResolved((old) => ({ ...old, [id]: entry }));
+          } catch (error) {
+            const code = (error as { code?: string })?.code;
+            if (!cancelled && (code === "drive_not_found" || code === "not_found")) setResolved((old) => ({ ...old, [id]: "missing" }));
+          }
+        }));
+      }
+    };
+    void lookup();
+    return () => { cancelled = true; };
+  }, [collections.items, collections.activeId, sessionId, drivePort, retry]);
+  const entries = collections.items.flatMap((item) => {
+    const entry = item.entry ?? resolved[item.entryId];
+    return entry && entry !== "missing" ? [entry] : [];
+  });
   const chosen = entries.filter((entry) => selected.includes(entry.id));
-  const missing = collections.items.filter((item) => !item.entry);
+  const missing = collections.items.filter((item) => !item.entry && resolved[item.entryId] === "missing");
+  const unknown = collections.items.filter((item) => !item.entry && !resolved[item.entryId]);
   const remove = async () => {
     if (!collections.activeId || !selected.length) return;
     try {
@@ -108,26 +139,28 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, onOpenM
         {trashPort?.moveToTrash && <Button variant="secondary" size="sm" className="mp-btn--danger-tint" onClick={() => setConfirm(true)}><Icon name="trash" size={16} />删除云盘原文件</Button>}
       </div>}
       {error || collections.error ? <InlineNotice tone="error" message={error || "无法加载合集"} /> : null}
-      {missing.length > 0 && <InlineNotice tone="warning" message={`云盘中已不存在：${missing.map((item) => item.entryId).join("、")}`}
+      {missing.length > 0 && <InlineNotice tone="warning" message={`${missing.length} 个项目在云盘中已不存在`}
         action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError("清理失败")); }}>清理失效项</Button>} />}
+      {unknown.map((item) => <div className="mp-collection-unknown" key={item.entryId}>项目名称未知，暂时无法确认是否存在 <Button size="sm" onClick={() => setRetry((n) => n + 1)}>重试</Button></div>)}
       {collections.tree.length === 0 ? <EmptyState icon="folder" title="还没有本地合集" description="在左侧新建合集，或在文件右键菜单中选择「加入合集」开始整理。" />
-        : collections.activeId && entries.length === 0 && missing.length === 0 ? <EmptyState icon="folder-open" title="这个合集还是空的" description="在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。" /> :
+        : collections.activeId && entries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title="这个合集还是空的" description="在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。" /> :
       <FileList items={entries.map((entry) => toCollectionEntry(entry))} selectedIds={selected} viewMode={view}
         labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
         onSelect={(id, modifiers) => setSelected((old) => modifiers.additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id])}
-        onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (found) onOpenMedia?.(found); }}
+        onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (!found) return; if (onOpenEntry) onOpenEntry(found); else onOpenMedia?.(found); }}
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
-        onContext={(entry, _anchor, x, y) => { if (!selected.includes(entry.id)) setSelected([entry.id]); setContext({ x, y }); }} />}
+        onContext={(entry, anchor, x, y) => { if (!selected.includes(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
-    {context && <div className="mp-context-menu mp-glass" role="menu" aria-label="条目操作" style={{ position: "fixed", left: context.x, top: context.y, zIndex: 40 }} onMouseLeave={() => setContext(null)}>
+    {context && <DriveMenu className="mp-context-menu" label="条目操作" anchor={context.anchor} position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 150)) }} onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
       <button type="button" role="menuitem" onClick={() => { setContext(null); void remove(); }}><Icon name="minus-circle" size={16} />移出合集</button>
       <button type="button" role="menuitem" onClick={() => { setContext(null); setPicker(selected); }}><Icon name="folder" size={16} />加入合集…</button>
       {trashPort?.moveToTrash && <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setContext(null); setConfirm(true); }}><Icon name="trash" size={16} />删除云盘原文件</button>}
-    </div>}
+    </DriveMenu>}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={() => { void collections.refreshItems(); void collections.refreshTree(); }} />}
     <Dialog open={confirm} labelledBy="collection-trash-title" onClose={() => setConfirm(false)}>
       <header className="mp-dialog-header"><h2 id="collection-trash-title">将云盘原文件移入回收站并从所有合集移除？</h2></header>
-      <footer className="mp-dialog-footer"><Button variant="secondary" onClick={() => setConfirm(false)}>取消</Button><Button variant="primary" onClick={() => void trash()}>移入回收站</Button></footer>
+      <div className="mp-dialog-body">将 {selected.length} 个项目移入回收站，并从所有合集中移除。</div>
+      <footer className="mp-dialog-footer"><Button variant="secondary" onClick={() => setConfirm(false)}>取消</Button><Button variant="secondary" className="mp-btn--danger-tint" onClick={() => void trash()}>移入回收站</Button></footer>
     </Dialog>
   </div>;
 }

@@ -3,6 +3,7 @@
 .mp-collections-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--color-ink-subtle); font-size: 12px; font-weight: 600; }
 .mp-collections-sidebar-head .mp-btn, .mp-collections-actions .mp-btn { display: inline-flex; align-items: center; gap: 6px; }
 .mp-collections-content { flex: 1; min-width: 0; overflow: auto; }
+.mp-collection-unknown { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 12px; color: var(--color-ink-subtle); border-bottom: 1px solid var(--surface-border, #ddd); }
 .mp-collection-tree-row { display: flex; align-items: center; min-height: 34px; padding: 0 6px; border-radius: var(--radius-control); gap: 4px; transition: background-color 160ms ease; }
 .mp-collection-tree-row:hover { background: rgba(15, 23, 42, 0.055); }
 .mp-collection-tree-row[data-active="true"] { background: rgba(0, 122, 255, 0.12); color: var(--color-primary-bg); font-weight: 600; }

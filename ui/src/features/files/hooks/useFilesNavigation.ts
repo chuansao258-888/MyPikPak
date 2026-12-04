@@ -30,7 +30,7 @@ interface UseFilesNavigationOptions {
   /** UI-R62 B: marks an explicit folder navigation so the incoming list transition plays. */
   markFolderNavigation?: (direction: "forward" | "back") => void;
   updateFiles: (updater: (prev: FilesState) => FilesState) => void;
-  navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
+  navigateRequest?: { token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null;
   onNavigateConsumed?: () => void;
   /** BRW-B16: queue the facet snapshot's scroll for the facet-list restore (owned by useDirectoryListing). */
   restoreFacetScroll?: (top: number, rows: number) => void;
@@ -61,6 +61,9 @@ export function useFilesNavigation({
 }: UseFilesNavigationOptions) {
   const focusAfterNavigation = useRef(false);
   const lastNavigateToken = useRef<number>(0);
+  // COL-R10-02: an entry opened from elsewhere navigates first, then gets
+  // selected once the target folder's list actually carries it.
+  const [pendingSelect, setPendingSelect] = useState<string | null>(null);
   const detailRequest = useRef(0);
   const restoredEpoch = useRef(0);
   const scrollMemory = useRef(new FolderScrollMemory(sessionId));
@@ -160,6 +163,7 @@ export function useFilesNavigation({
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
     lastNavigateToken.current = navigateRequest.token;
+    setPendingSelect(navigateRequest.selectEntryId ?? null);
     const target = navigateRequest.path.at(-1);
     if (target) {
       if (stateRef.current.parentId === target.id
@@ -183,6 +187,16 @@ export function useFilesNavigation({
     }
     onNavigateConsumed?.();
   }, [navTargetDisplay, navigateRequest, onNavigateConsumed, stateRef, transitionFolder, updateFiles]);
+
+  useEffect(() => {
+    if (!pendingSelect) return;
+    if (state.items.some((item) => item.id === pendingSelect)) {
+      setPendingSelect(null);
+      updateFiles((prev) => selectFilesEntry(prev, pendingSelect, false));
+    } else if ((state.loadStatus === "ready" || state.loadStatus === "empty") && state.nextCursor === null) {
+      setPendingSelect(null);
+    }
+  }, [pendingSelect, state.items, state.loadStatus, state.nextCursor, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
     // BRW-B16.1: a folder opened inside a facet stays on the facet tab and lists

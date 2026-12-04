@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CollectionItem, CollectionNode, CollectionsPort } from "../../../domain/collections";
 
-export function useCollections(port: CollectionsPort, sessionId: string) {
+export function useCollections(port: CollectionsPort, sessionId: string, accountLabel?: string) {
   const [tree, setTree] = useState<CollectionNode[]>([]);
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const request = useRef(0);
+  const current = useRef({ sessionId, activeId });
+  current.current = { sessionId, activeId };
   const [error, setError] = useState<unknown>(null);
-  const storageKey = `mypikpak.collections.expanded:${sessionId}`;
+  // COL-R10-08: expansion belongs to the account, not the login session.
+  const legacyKey = `mypikpak.collections.expanded:${sessionId}`;
+  const storageKey = accountLabel ? `mypikpak.collections.expanded:${encodeURIComponent(accountLabel)}` : legacyKey;
   const [expanded, setExpanded] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) ?? "[]") as string[]; } catch { return []; }
+    try {
+      const stored = localStorage.getItem(storageKey) ?? (accountLabel ? localStorage.getItem(legacyKey) : null);
+      return JSON.parse(stored ?? "[]") as string[];
+    } catch { return []; }
   });
 
   useEffect(() => {
@@ -16,14 +24,30 @@ export function useCollections(port: CollectionsPort, sessionId: string) {
   }, [storageKey, expanded]);
 
   const refreshTree = useCallback(async () => {
-    setTree(await port.listTree({ expectedSessionId: sessionId }));
+    const next = await port.listTree({ expectedSessionId: sessionId });
+    if (current.current.sessionId !== sessionId) return;
+    setTree(next);
+    setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
+    setError(null);
   }, [port, sessionId]);
   const refreshItems = useCallback(async () => {
-    if (!activeId) { setItems([]); return; }
-    setItems(await port.listItems({ expectedSessionId: sessionId, collectionId: activeId }));
+    const sequence = ++request.current;
+    if (!activeId) { setItems([]); setError(null); return; }
+    try {
+      const result = await port.listItems({ expectedSessionId: sessionId, collectionId: activeId });
+      if (sequence !== request.current || current.current.sessionId !== sessionId || current.current.activeId !== activeId) return;
+      setItems(result);
+      setError(null);
+    } catch (err) {
+      if (sequence === request.current && current.current.sessionId === sessionId && current.current.activeId === activeId) setError(err);
+    }
   }, [port, sessionId, activeId]);
   useEffect(() => { void refreshTree().catch(setError); }, [refreshTree]);
-  useEffect(() => { void refreshItems().catch(setError); }, [refreshItems]);
+  useEffect(() => {
+    setItems([]); setError(null);
+    void refreshItems();
+    return () => { request.current++; };
+  }, [refreshItems]);
 
   const create = async (name: string, parentId: string | null) => {
     const node = await port.create({ expectedSessionId: sessionId, name, parentId });

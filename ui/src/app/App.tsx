@@ -1,4 +1,5 @@
-import { canOpenMediaEntry, PinnedEntriesPage, useLocalPins } from "../features/files";
+import { PinnedEntriesPage, useLocalPins } from "../features/files";
+import { openDriveEntry, type OpenDriveEntryDeps } from "./openDriveEntry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
@@ -282,25 +283,29 @@ export function App({
     () => (workspacePlayback ? (entry: { id: string; name: string; category: string }) => { void mediaFeedback.openMediaEntry(entry.id, false, entry.category); } : undefined),
     [workspacePlayback, mediaFeedback.openMediaEntry],
   );
+  const entryOpenDeps = useMemo<OpenDriveEntryDeps>(() => ({
+    sessionId: sessionId ?? null,
+    getEntry: drivePort.getEntry,
+    activeSessionIdRef,
+    canPlayMedia: Boolean(workspacePlayback),
+    openMediaEntry: mediaFeedback.openMediaEntry,
+    setFilesNavigate: filesNav.setFilesNavigate,
+    clearFilesSearchOrigin: () => setFilesSearchOrigin(null),
+    openFilesPage: () => setActivePage("files"),
+  }), [sessionId, drivePort, activeSessionIdRef, workspacePlayback, mediaFeedback.openMediaEntry, filesNav.setFilesNavigate]);
   const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {
-    if (!sessionId || !drivePort.getEntry) return;
-    void drivePort.getEntry({ entryId: pin.entryId, expectedSessionId: sessionId }).then((detail) => {
-      if (activeSessionIdRef.current !== sessionId) return;
-      if (canOpenMediaEntry({ kind: pin.entryKind, category: pin.category, name: detail.name }, workspacePlayback)) {
-        void mediaFeedback.openMediaEntry(pin.entryId, false, pin.category);
-        return;
-      }
-      const path = pin.entryKind === "folder" ? [...detail.locationPath, { id: pin.entryId, name: detail.name }] : detail.locationPath;
-      filesNav.setFilesNavigate({ token: Date.now(), path });
-      setFilesSearchOrigin(null); setActivePage("files");
-    }).catch((error: { code?: string }) => {
-      if (activeSessionIdRef.current !== sessionId) return;
-      if (error.code === "drive_not_found" || error.code === "not_found") {
+    openDriveEntry(entryOpenDeps, { id: pin.entryId, kind: pin.entryKind, category: pin.category }, (code) => {
+      if (code === "drive_not_found" || code === "not_found") {
         void localPins.unpinEntries([pin.entryId]);
         feedback.publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
       } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
     });
-  }, [sessionId, drivePort, activeSessionIdRef, workspacePlayback, mediaFeedback.openMediaEntry, filesNav.setFilesNavigate, localPins.unpinEntries, feedback.publishFeedback]);
+  }, [entryOpenDeps, localPins.unpinEntries, feedback.publishFeedback]);
+  const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
+    openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
+      feedback.publishFeedback(code === "drive_not_found" || code === "not_found" ? "该项目在云盘中已不存在。" : "无法打开，请重试。", "alert");
+    });
+  }, [entryOpenDeps, feedback.publishFeedback]);
   const backToSearch = useMemo(() => (
     filesSearchOrigin
       ? {
@@ -500,6 +505,8 @@ export function App({
           historyReloadToken={mediaFeedback.historyReloadToken}
           onPlayHistoryEntry={handlePlayHistoryEntry}
           onOpenMedia={handleOpenMedia}
+          onOpenCollectionEntry={handleOpenCollectionEntry}
+          accountLabel={session.accountLabel}
           openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}
           onHostActionConsumed={mediaFeedback.consumeHostActionRequest}

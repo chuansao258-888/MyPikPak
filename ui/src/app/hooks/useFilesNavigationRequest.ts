@@ -22,7 +22,7 @@ export function useFilesNavigationRequest({
   handleSessionChanged,
 }: UseFilesNavigationRequestOptions) {
   const [rootResetSignal, setRootResetSignal] = useState<number>(0);
-  const [filesNavigate, setFilesNavigate] = useState<{ token: number; path: BreadcrumbItem[] } | null>(null);
+  const [filesNavigate, setFilesNavigate] = useState<{ token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null>(null);
   const filesNavToken = useRef(0);
 
   useEffect(() => {

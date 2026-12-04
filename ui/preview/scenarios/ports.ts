@@ -87,7 +87,8 @@ export type PreviewScenarioId =
   | "history-grid"
   | "history-empty"
   | "history-error"
-  | "drive-events";
+  | "drive-events"
+  | "col-r10";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -416,6 +417,10 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       options.driveTest?.gets.push({ entryId: input.entryId, localOnly: input.localOnly === true });
       await wait(baseDelay);
       const account = accountFor(input.expectedSessionId);
+      // COL-R10 preview: an index-miss entry the provider cannot confirm either way.
+      if (options.scenario === "col-r10" && input.entryId === "col-r10-unknown") {
+        throw { code: "network", messageKey: "drive.network_error", retry: "manual" };
+      }
       const faultDetail = detailFaultAnswer(options, faultState, input.entryId);
       if (faultDetail) return faultDetail;
       const detail = entryDetails(account, input.entryId, records);
@@ -519,6 +524,21 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
+  if (options.scenario === "col-r10") {
+    const listTree = collections.port.listTree.bind(collections.port);
+    let seeded = false;
+    collections.port.listTree = async (input) => {
+      if (!seeded) {
+        seeded = true;
+        const unknownCol = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "未知项目", parentId: null });
+        const missingCol = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "已删除项目", parentId: null });
+        const known = records.some((row) => row.account === accountFor(input.expectedSessionId) && row.entry.id === "fixture-doc-1") ? ["fixture-doc-1"] : [];
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-unknown"], addCollectionIds: [unknownCol.collectionId], removeCollectionIds: [] });
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-missing"], addCollectionIds: [missingCol.collectionId], removeCollectionIds: [] });
+      }
+      return listTree(input);
+    };
+  }
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
   if (trashPort?.moveToTrash) {
     const move = trashPort.moveToTrash;
