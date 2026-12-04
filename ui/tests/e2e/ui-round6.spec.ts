@@ -136,14 +136,15 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   expect(selection).not.toBeNull();
   // Choose a visible row whose right-click position leaves the menu's final item over the bar.
   const options = page.getByRole("option");
-  const targetY = selection!.y - 220;
+  const targetY = selection!.y - 290;
   const targetIndex = await options.evaluateAll((nodes, y) => nodes.reduce((closest, node, index) => {
     const rect = node.getBoundingClientRect();
     return Math.abs(rect.top + rect.height / 2 - y) < closest.distance
       ? { index, distance: Math.abs(rect.top + rect.height / 2 - y) } : closest;
   }, { index: 0, distance: Infinity }).index, targetY);
   const row = options.nth(targetIndex);
-  await row.click({ button: "right", position: { x: 16, y: (await row.boundingBox())!.height / 2 } });
+  const rowBox = (await row.boundingBox())!;
+  await row.click({ button: "right", position: { x: selection!.x + selection!.width / 2 - rowBox.x, y: rowBox.height / 2 } });
   const menu = page.locator(".mp-context-menu");
   await expect(menu).toBeVisible();
   const result = await menu.evaluate((node) => {

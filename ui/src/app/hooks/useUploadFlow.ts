@@ -31,7 +31,8 @@ interface UseUploadFlowOptions {
   activePage: AppRoute;
   transitionKey: string;
   announceApp: (text: string) => void;
-  publishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  publishFeedback?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  setActivePage: Dispatch<SetStateAction<AppRoute>>;
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   setTransferNotice: Dispatch<SetStateAction<string | null>>;
   setQueueKind: Dispatch<SetStateAction<"upload" | "download">>;
@@ -48,6 +49,7 @@ export function useUploadFlow({
   transitionKey,
   announceApp,
   publishFeedback,
+  setActivePage,
   handleSessionChanged,
   setTransferNotice,
   setQueueKind,
@@ -151,7 +153,10 @@ export function useUploadFlow({
       if (result.acceptedCount > 0) {
         const message = zhCN.uploads.acceptedAnnouncement(result.acceptedCount);
         announceApp(message);
-        publishFeedback?.(message, "check");
+        publishFeedback?.(message, "check", {
+          label: "查看",
+          onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
+        });
         setUploadDraft(null);
         setTransferNotice(null);
         setQueueKind("upload");
@@ -169,6 +174,7 @@ export function useUploadFlow({
     draft,
     finishUploadAction,
     publishFeedback,
+    setActivePage,
     reportUploadError,
     setQueueKind,
     setTransferEpoch,

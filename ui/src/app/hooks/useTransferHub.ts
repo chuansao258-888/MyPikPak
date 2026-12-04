@@ -23,7 +23,7 @@ interface UseTransferHubOptions {
   /** ACC-Q01: called once per upload task that turns completed. */
   onUploadCompleted?: () => void;
   /** UX-1: show in-place feedback toast instead of jumping to transfers page. */
-  onEnqueuedNotice?: (message: string, icon?: "check" | "alert") => void;
+  onEnqueuedNotice?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
 }
 
 export function useTransferHub({
@@ -188,12 +188,13 @@ export function useTransferHub({
     setQueueKind("download");
     setTransferFilter(undefined);
     setTransferEpoch((n) => n + 1);
+    const action = { label: "查看", onClick: () => { setQueueKind("download"); setTransferFilter(undefined); setActivePage("transfers"); } };
     if (partialMsg) {
-      onEnqueuedNotice?.(partialMsg, "alert");
+      onEnqueuedNotice?.(partialMsg, "alert", action);
     } else if (result.acceptedTransferIds.length > 0) {
-      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check");
+      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check", action);
     }
-  }, [onEnqueuedNotice]);
+  }, [onEnqueuedNotice, setActivePage]);
 
   const handleDownload = useCallback((entries: DriveEntry[]) => {
     if (!transferPort || !canDownload || entries.length === 0) return;

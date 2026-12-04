@@ -78,7 +78,8 @@ export async function wallpaper(page: Page) {
       position: style.objectPosition,
     };
   });
-  expect(result.dimensions).toEqual([1920, 1200]);
+  // RD-12 replaces the old wallpaper with the current original default.
+  expect(result.dimensions).toEqual([2000, 1116]);
   expect(result.fit).toBe("cover");
   expect(result.position).toBe("50% 50%");
   return result.src;

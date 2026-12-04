@@ -15,12 +15,15 @@ async function open(page: Page, viewport: { width: number; height: number }, sce
 
 async function settle(page: Page) {
   await page.mouse.move(0, 0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(() => Promise.all(
+    Array.from(document.querySelectorAll<HTMLImageElement>(".mp-empty-state img"), (image) => image.decode().catch(() => undefined)),
+  ));
   await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(
-      Array.from(document.images, (image) => image.decode().catch(() => undefined)),
-    );
-    await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+    // Continuous or paused animations do not have a reachable finished state.
+    await Promise.all(document.getAnimations()
+      .filter((animation) => animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime))
+      .map((animation) => animation.finished.catch(() => undefined)));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
 }
