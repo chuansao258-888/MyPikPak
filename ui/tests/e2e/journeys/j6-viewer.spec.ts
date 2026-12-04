@@ -12,14 +12,20 @@ for (const vp of VIEWPORTS) {
     await page.goto("/?scenario=viewer-image-ok&imageDelayMs=350&chrome=hidden&delayMs=0");
 
     // VWR-B04: placeholder renders first in the stage, then original replaces it.
-    const placeholder = page.locator("img.mp-viewer-image--preview");
-    await expect(placeholder).toBeVisible();
-    const stageBox = await page.locator(".mp-viewer-stage").boundingBox();
-    const placeholderBox = await placeholder.boundingBox();
-    expect(stageBox).not.toBeNull();
-    expect(placeholderBox).not.toBeNull();
-    expect(placeholderBox!.x).toBeGreaterThanOrEqual(stageBox!.x - 1);
-    expect(placeholderBox!.y).toBeGreaterThanOrEqual(stageBox!.y - 1);
+    const boxesHandle = await page.waitForFunction(() => {
+      const placeholder = document.querySelector("img.mp-viewer-image--preview");
+      const stage = document.querySelector(".mp-viewer-stage");
+      if (!placeholder || !stage || getComputedStyle(placeholder).visibility !== "visible") return null;
+      const placeholderBox = placeholder.getBoundingClientRect();
+      const stageBox = stage.getBoundingClientRect();
+      if (!placeholderBox.width || !placeholderBox.height) return null;
+      return { placeholder: { x: placeholderBox.x, y: placeholderBox.y }, stage: { x: stageBox.x, y: stageBox.y } };
+    }, null, { timeout: 8_000 });
+    const boxes = await boxesHandle.jsonValue();
+    await boxesHandle.dispose();
+    if (!boxes) throw new Error("Visible placeholder boxes were not captured");
+    expect(boxes.placeholder.x).toBeGreaterThanOrEqual(boxes.stage.x - 1);
+    expect(boxes.placeholder.y).toBeGreaterThanOrEqual(boxes.stage.y - 1);
 
     const original = page.locator("img.mp-viewer-image:not(.mp-viewer-image--preview)");
     await expect(original).toBeVisible({ timeout: 3_000 });
