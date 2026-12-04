@@ -72,23 +72,34 @@ pub struct Harness {
 
 impl Harness {
     pub async fn new() -> Self {
-        Self::with_media(true, false, &[]).await
+        Self::with_media(true, false, &[], None).await
+    }
+
+    pub async fn with_preferences(
+        store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
+    ) -> Self {
+        Self::with_media(true, false, &[], Some(store)).await
     }
 
     pub async fn with_m8b_aux() -> Self {
-        Self::with_media(true, true, &[]).await
+        Self::with_media(true, true, &[], None).await
     }
 
     pub async fn without_media_capability() -> Self {
-        Self::with_media(false, false, &[]).await
+        Self::with_media(false, false, &[], None).await
     }
 
     /// Media capability on, except for the listed operation ids.
     pub async fn omitting(operations: &[&str]) -> Self {
-        Self::with_media(true, true, operations).await
+        Self::with_media(true, true, operations, None).await
     }
 
-    async fn with_media(media_capability: bool, attach_m8b_aux: bool, omitted: &[&str]) -> Self {
+    async fn with_media(
+        media_capability: bool,
+        attach_m8b_aux: bool,
+        omitted: &[&str],
+        preferences: Option<Arc<dyn mypikpak_core::settings::PreferenceStore>>,
+    ) -> Self {
         let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
         if media_capability {
             wiring.push((STREAM_RESOLVE_OPERATION, AdapterKind::Fake));
@@ -129,6 +140,9 @@ impl Harness {
             Arc::clone(&ports) as Arc<dyn DefaultAppOpener>,
             Arc::clone(&ports) as Arc<dyn HostActionSink>,
         );
+        if let Some(store) = preferences {
+            service = service.with_preference_store(store);
+        }
         if attach_m8b_aux {
             let aux = Arc::new(super::M8bAuxPorts(Arc::clone(&ports.m8b)));
             service = service

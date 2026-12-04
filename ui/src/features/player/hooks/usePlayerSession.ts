@@ -38,6 +38,8 @@ function mapOpenedToPlayerState(opened: OpenedPlayback, prev?: PlayerState): Pla
   return {
     ...base,
     phase,
+    volume: opened.volume ?? base.volume,
+    muted: opened.muted ?? base.muted,
     resumeFromMs: opened.resumeFromMs ?? base.resumeFromMs,
     failureKind:
       opened.state === "failed"

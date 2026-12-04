@@ -56,6 +56,8 @@ export interface OpenedPlayback {
   entryId: string;
   name?: string;
   state: PlaybackStatus;
+  volume?: number;
+  muted?: boolean;
   errorCode?: string;
   film: FilmQueue;
   resumeFromMs?: number | null;

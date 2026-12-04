@@ -353,6 +353,11 @@ describe("playerAdapter & viewer player integration", () => {
     expect(opened.playbackId).toBe("pb-1");
   });
 
+  it("maps opened volume and mute state", () => {
+    const dto = makeOpenedDto();
+    expect(mapOpenedPlayback({ ...dto, state: { ...dto.state, volume: 37, muted: true } })).toMatchObject({ volume: 37, muted: true });
+  });
+
   it("production_viewer_passes_player_port", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "../../src/viewerMain.tsx"), "utf8");
     expect(src).toMatch(/const\s*\{\s*port\s*,\s*bootstrap\s*,\s*playerPort\s*\}\s*=\s*createViewerPlaybackAdapter\(\)/);

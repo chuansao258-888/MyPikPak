@@ -576,6 +576,7 @@ impl AppState {
                 search_store_for_playback,
                 thumbnails.clone(),
                 foreground_gate,
+                settings_assembly.store.clone(),
             );
         let settings = build_settings_service(
             capability.clone(),

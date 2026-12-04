@@ -85,6 +85,32 @@ fn preferences_round_trip_all_value_kinds() {
 }
 
 #[test]
+fn player_volume_preference_survives_reopening_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, store) = open(&dir);
+    let expected = StoredPreferenceValue::Text("61:true".to_owned());
+    store
+        .put(
+            &PreferenceScope::Device,
+            PreferenceKey::PlayerVolume,
+            &expected,
+            1,
+            123,
+        )
+        .unwrap();
+    drop(store);
+    let reopened = SqliteTransferStore::open(&path).unwrap();
+    let loaded = reopened.load_all(&PreferenceScope::Device).unwrap();
+    assert_eq!(
+        loaded
+            .entries
+            .get(&PreferenceKey::PlayerVolume)
+            .map(|entry| &entry.value),
+        Some(&expected)
+    );
+}
+
+#[test]
 fn corrupted_rows_are_reported_without_panicking_and_missing_rows_are_empty() {
     let dir = tempfile::tempdir().unwrap();
     let (path, store) = open(&dir);

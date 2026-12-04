@@ -71,7 +71,8 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::NotificationsTaskCompleted
         | PreferenceKey::NotificationsTaskFailed
         | PreferenceKey::HistoryViewMode
-        | PreferenceKey::HistoryFilter => ApplyKind::Immediate,
+        | PreferenceKey::HistoryFilter
+        | PreferenceKey::PlayerVolume => ApplyKind::Immediate,
     }
 }
 
@@ -104,6 +105,7 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::NetworkProxy => Some(StoredPreferenceValue::Proxy(ProxyConfig::system())),
         PreferenceKey::HistoryViewMode => Some(StoredPreferenceValue::Text("list".to_owned())),
         PreferenceKey::HistoryFilter => Some(StoredPreferenceValue::Text("all".to_owned())),
+        PreferenceKey::PlayerVolume => None,
     }
 }
 
@@ -182,6 +184,7 @@ pub fn validate_stored(
     value: &StoredPreferenceValue,
 ) -> Result<(), DomainError> {
     match (key, value) {
+        (PreferenceKey::PlayerVolume, StoredPreferenceValue::Text(_)) => Ok(()),
         (
             PreferenceKey::DesktopLaunchAtLogin
             | PreferenceKey::DesktopMagnetProtocol

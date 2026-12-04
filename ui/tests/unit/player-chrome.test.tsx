@@ -106,6 +106,12 @@ function createChromePorts(overrides?: {
 }
 
 describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
+  it("shows the opened volume in the slider", async () => {
+    const { opened, playbackPort, playerPort } = createChromePorts({ omitInitialState: true });
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={{ ...opened, volume: 37, muted: false }} />);
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    await waitFor(() => expect(screen.getByRole("slider", { name: "音量" })).toHaveValue("37"));
+  });
   it("player opens for video and audio and not for images", async () => {
     for (const cat of ["video", "audio", "image"] as const) {
       const { opened, playbackPort, playerPort } = createChromePorts({ category: cat });
