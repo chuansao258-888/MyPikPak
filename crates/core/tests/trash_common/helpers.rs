@@ -57,6 +57,8 @@ pub fn tail(cursor: &str) -> TrashListQuery {
 pub fn drive_detail(id: &str, name: &str, parent: Option<&str>) -> DriveEntryDetail {
     DriveEntryDetail {
         entry: DriveEntry {
+            width: None,
+            height: None,
             id: eid(id),
             name: name.into(),
             kind: EntryKind::File,

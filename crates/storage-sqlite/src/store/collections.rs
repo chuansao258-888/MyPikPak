@@ -116,7 +116,9 @@ impl CollectionStore for SqliteTransferStore {
             let mut rows=stmt.query(params![account,id]).map_err(fail)?; let mut result=Vec::new();
             while let Some(r)=rows.next().map_err(fail)? { let entry_id:String=r.get(0).map_err(fail)?; let exists:Option<String>=r.get(2).map_err(fail)?;
                 let entry=if let Some(id)=exists { let kind:String=r.get(4).map_err(fail)?; let kind=match kind.as_str() {"file"=>EntryKind::File,"folder"=>EntryKind::Folder,_=>return Err(DomainError::StorageFailed)}; let category:String=r.get(5).map_err(fail)?; let size:Option<i64>=r.get(6).map_err(fail)?; let modified:Option<i64>=r.get(7).map_err(fail)?; let created:Option<i64>=r.get(8).map_err(fail)?;
-                    Some(DriveEntry { id:EntryId(id),name:r.get(3).map_err(fail)?,kind,category:category_from(&category).map_err(fail)?,size_bytes:size.map(|v|v.max(0) as u64),modified_at:modified.map(format_rfc3339_utc_ms),created_at:created.map(format_rfc3339_utc_ms),starred:r.get::<_,i64>(9).map_err(fail)?!=0 })
+                    Some(DriveEntry {
+            width: None,
+            height: None, id:EntryId(id),name:r.get(3).map_err(fail)?,kind,category:category_from(&category).map_err(fail)?,size_bytes:size.map(|v|v.max(0) as u64),modified_at:modified.map(format_rfc3339_utc_ms),created_at:created.map(format_rfc3339_utc_ms),starred:r.get::<_,i64>(9).map_err(fail)?!=0 })
                 } else { None }; result.push(CollectionItem {entry_id,added_at_ms:r.get(1).map_err(fail)?,entry}); }
             Ok(result)
         })

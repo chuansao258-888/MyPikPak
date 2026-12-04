@@ -70,6 +70,8 @@ fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
         _ => return None,
     };
     Some(MediaEntryRef {
+        width: node.entry.width,
+        height: node.entry.height,
         entry_id: EntryId(node.entry.id.0.clone()),
         entry_name: node.entry.name.clone(),
         category,

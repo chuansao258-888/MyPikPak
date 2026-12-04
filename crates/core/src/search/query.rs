@@ -141,6 +141,8 @@ impl SearchService {
                     continue;
                 }
                 let candidate = IndexedRow {
+                    width: entry.width,
+                    height: entry.height,
                     entry_id: entry.entry_id.clone(),
                     parent_id: entry.parent_id.clone(),
                     display_name: entry.display_name.clone(),
@@ -371,6 +373,8 @@ pub(super) fn error_code(error: &DomainError) -> &'static str {
 
 fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(key.entry_id.clone()),
         name: key.name.clone(),
         kind: key.kind,
@@ -384,6 +388,8 @@ fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
 
 fn row_to_drive_entry(row: &IndexedRow) -> DriveEntry {
     DriveEntry {
+        width: row.width,
+        height: row.height,
         id: EntryId(row.entry_id.clone()),
         name: row.display_name.clone(),
         kind: row.entry_kind,

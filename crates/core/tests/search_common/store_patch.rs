@@ -14,6 +14,8 @@ fn upsert_mem_row(list: &mut Vec<StoredRow>, generation: i64, entry: &IndexedEnt
         shared: entry.shared.unwrap_or_else(|| prev.is_some_and(|p| p.0)),
         uploaded: entry.uploaded.unwrap_or_else(|| prev.is_some_and(|p| p.1)),
         row: IndexedRow {
+            width: None,
+            height: None,
             entry_id: entry.entry_id.clone(),
             parent_id: entry.parent_id.clone(),
             display_name: entry.display_name.clone(),

@@ -31,6 +31,8 @@ fn entry(
     modified_at_ms: Option<i64>,
 ) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: parent_id.map(str::to_owned),
         display_name: name.into(),

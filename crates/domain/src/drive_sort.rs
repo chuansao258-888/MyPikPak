@@ -107,6 +107,8 @@ mod tests {
 
     fn entry(id: &str, name: &str, kind: EntryKind, category: EntryCategory) -> DriveEntry {
         DriveEntry {
+            width: None,
+            height: None,
             id: EntryId(id.into()),
             name: name.into(),
             kind,

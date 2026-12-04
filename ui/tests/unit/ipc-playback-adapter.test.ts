@@ -65,8 +65,8 @@ describe("playbackAdapter & bindings contract", () => {
       },
       film: {
         items: [
-          { entryId: "e-1", entryName: "a.jpg", category: "image" as const, parentId: null, sizeBytes: 1234 },
-          { entryId: "e-2", entryName: "b.jpg", category: "image" as const, parentId: null, sizeBytes: null },
+          { entryId: "e-1", entryName: "a.jpg", category: "image" as const, parentId: null, width: 1920, height: 1080, sizeBytes: 1234 },
+          { entryId: "e-2", entryName: "b.jpg", category: "image" as const, parentId: null, width: null, height: null, sizeBytes: null },
         ],
         index: 0,
         total: 2,
@@ -108,6 +108,8 @@ describe("playbackAdapter & bindings contract", () => {
       openDefaultApp: false,
       keepLongEdge: true,
     });
+    expect(boot.opened.film.items[0]).toMatchObject({ width: 1920, height: 1080 });
+    expect(boot.opened.film.items[1]).toMatchObject({ width: null, height: null });
     expect(boot.opened.film.items[0]!.sizeBytes).toBe(1234);
     expect(boot.opened.film.items[1]!.sizeBytes).toBeNull();
 

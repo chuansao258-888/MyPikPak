@@ -116,6 +116,8 @@ impl FakeRemote {
 
 pub fn file_entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind: EntryKind::File,
@@ -129,6 +131,8 @@ pub fn file_entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
 
 pub fn folder_entry(id: &str, name: &str) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind: EntryKind::Folder,

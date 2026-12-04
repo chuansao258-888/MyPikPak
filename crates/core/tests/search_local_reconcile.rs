@@ -437,6 +437,8 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
             "acc-l1",
             &[mypikpak_core::search::IndexPatch::Upsert(
                 mypikpak_core::search::IndexedEntry {
+                    width: None,
+                    height: None,
                     entry_id: "stale-child".into(),
                     parent_id: Some("dir-l2".into()),
                     display_name: "stale-child.txt".into(),

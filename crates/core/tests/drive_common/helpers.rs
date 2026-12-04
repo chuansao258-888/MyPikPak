@@ -1,6 +1,8 @@
 use super::*;
 pub fn entry(name: &str, kind: EntryKind) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(name.into()),
         name: name.into(),
         kind,
@@ -21,6 +23,8 @@ pub fn detail(
 ) -> DriveEntryDetail {
     DriveEntryDetail {
         entry: DriveEntry {
+            width: None,
+            height: None,
             id: EntryId(id.into()),
             name: name.into(),
             kind,

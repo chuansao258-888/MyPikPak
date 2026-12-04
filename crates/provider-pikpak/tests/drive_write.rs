@@ -41,6 +41,8 @@ async fn create_folder_reads_nested_file_object() {
     assert_eq!(
         outcome,
         FolderCreateOutcome::Created(DriveEntry {
+            width: None,
+            height: None,
             id: EntryId("new-folder".into()),
             name: "新建".into(),
             kind: EntryKind::Folder,
@@ -116,6 +118,8 @@ async fn rename_reads_top_level_file_object() {
     assert_eq!(
         outcome,
         RenameOutcome::Renamed(DriveEntry {
+            width: None,
+            height: None,
             id: EntryId("f1".into()),
             name: "新名".into(),
             kind: EntryKind::File,

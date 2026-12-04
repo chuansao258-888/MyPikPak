@@ -242,6 +242,8 @@ fn indexed_differs(row: &IndexedRow, entry: &IndexedEntry) -> bool {
         || row.folded_name != entry.folded_name
         || row.entry_kind != entry.entry_kind
         || row.category != entry.category
+        || row.width != entry.width
+        || row.height != entry.height
         || row.size_bytes != entry.size_bytes
         || row.modified_at_ms != entry.modified_at_ms
         || row.created_at_ms != entry.created_at_ms

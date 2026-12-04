@@ -87,6 +87,8 @@ impl FakeDrive {
             });
         }
         let entry = DriveEntry {
+            width: None,
+            height: None,
             id: self.fresh_id("created"),
             name: name.into(),
             kind: EntryKind::Folder,

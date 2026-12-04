@@ -16,6 +16,8 @@ use search_common::incremental::{Harness, ProgrammableSource, StubDriveRemote, m
 
 fn indexed_doc(id: &str, name: &str) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: None,
         display_name: name.into(),

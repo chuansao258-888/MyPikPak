@@ -138,6 +138,14 @@ impl std::fmt::Debug for FileWire {
     }
 }
 
+fn image_dimension(params: Option<&Value>, name: &str) -> Option<u32> {
+    let value = params?.get(name)?;
+    let n = value
+        .as_u64()
+        .or_else(|| value.as_str()?.parse::<u64>().ok())?;
+    u32::try_from(n).ok().filter(|n| *n > 0)
+}
+
 pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
     // Only an unusable key drops a row: without an id the entry cannot be
     // opened, starred or de-duplicated, so the official client discards it too.
@@ -152,6 +160,8 @@ pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
             .iter()
             .any(|t| t.r#type.as_deref() == Some("STAR") || t.name.as_deref() == Some("STAR"));
     Ok(DriveEntry {
+        width: image_dimension(f.params.as_ref(), "width"),
+        height: image_dimension(f.params.as_ref(), "height"),
         id: EntryId(id.to_owned()),
         name: f.name.clone().unwrap_or_default(),
         kind: if f.kind.as_deref() == Some("drive#folder") {

@@ -13,7 +13,19 @@ import {
   type PlaybackPort,
 } from "../../src/features/viewer";
 
+import { fitPlaceholder } from "../../src/features/viewer/state/transform";
+
 afterEach(cleanup);
+
+describe("VWR-B04a placeholder fit", () => {
+  it("uses original size and never enlarges it", () => {
+    expect(fitPlaceholder(800, 600, { width: 400, height: 200 }, { width: 100, height: 100 })).toEqual({ width: 400, height: 200 });
+    expect(fitPlaceholder(800, 600, { width: 1600, height: 1200 }, null)).toEqual({ width: 800, height: 600 });
+  });
+  it("uses the thumbnail aspect ratio without a scale cap when original size is unknown", () => {
+    expect(fitPlaceholder(800, 600, null, { width: 100, height: 50 })).toEqual({ width: 800, height: 400 });
+  });
+});
 
 function createTestPlaybackPort(overrides: Partial<PlaybackPort> = {}): {
   port: PlaybackPort;

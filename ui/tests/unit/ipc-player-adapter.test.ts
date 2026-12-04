@@ -47,8 +47,8 @@ function makeOpenedDto(overrides: Partial<OpenedPlaybackDto_Serialize> = {}): Op
     },
     film: {
       items: [
-        { entryId: "v-1", entryName: "movie.mp4", category: "video", parentId: null, sizeBytes: null },
-        { entryId: "v-2", entryName: "next.mp4", category: "video", parentId: null, sizeBytes: null },
+        { entryId: "v-1", entryName: "movie.mp4", category: "video", parentId: null, width: null, height: null, sizeBytes: null },
+        { entryId: "v-2", entryName: "next.mp4", category: "video", parentId: null, width: null, height: null, sizeBytes: null },
       ],
       index: 0,
       total: 2,

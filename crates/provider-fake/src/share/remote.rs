@@ -263,6 +263,8 @@ impl ShareRemote for FakeShare {
                     Node {
                         parent: target.map(|id| id.0.clone()),
                         entry: DriveEntry {
+                            width: None,
+                            height: None,
                             id: EntryId(saved),
                             name: item.name.clone(),
                             kind: if folder {

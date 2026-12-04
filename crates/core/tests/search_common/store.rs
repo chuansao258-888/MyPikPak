@@ -359,6 +359,8 @@ impl SearchIndexStore for MemStore {
                 existing.shared = entry.shared.unwrap_or(existing.shared);
                 existing.uploaded = entry.uploaded.unwrap_or(existing.uploaded);
                 existing.row = IndexedRow {
+                    width: None,
+                    height: None,
                     entry_id: entry.entry_id.clone(),
                     parent_id: entry.parent_id.clone(),
                     display_name: entry.display_name.clone(),
@@ -379,6 +381,8 @@ impl SearchIndexStore for MemStore {
                     shared: entry.shared.unwrap_or(false),
                     uploaded: entry.uploaded.unwrap_or(false),
                     row: IndexedRow {
+                        width: None,
+                        height: None,
                         entry_id: entry.entry_id.clone(),
                         parent_id: entry.parent_id.clone(),
                         display_name: entry.display_name.clone(),

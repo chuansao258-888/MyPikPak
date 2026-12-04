@@ -58,6 +58,8 @@ impl SqliteTransferStore {
                     i64::from(entry.starred),
                     entry.shared.map(i64::from),
                     entry.uploaded.map(i64::from),
+                    entry.width,
+                    entry.height,
                 ])
                 .map_err(|_| storage_error())?;
         }

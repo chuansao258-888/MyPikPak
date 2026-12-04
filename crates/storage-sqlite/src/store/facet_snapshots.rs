@@ -231,6 +231,8 @@ impl SqliteTransferStore {
                     starred,
                 ) = row;
                 Ok(DriveEntry {
+                    width: None,
+                    height: None,
                     id: EntryId(entry_id),
                     name: display_name,
                     kind: kind_from(&entry_kind)?,

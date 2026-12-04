@@ -137,6 +137,8 @@ pub fn resolve_folder_sort(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveEntry {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     pub id: EntryId,
     pub name: String,
     pub kind: EntryKind,

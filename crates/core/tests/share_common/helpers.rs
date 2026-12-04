@@ -18,6 +18,8 @@ pub fn record(id: &str, expiration: &ShareExpiration) -> ShareRecord {
 
 pub fn drive_item(id: &str, name: &str) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind: EntryKind::File,

@@ -570,6 +570,8 @@ async fn cached_fixture() -> (CountingFixture, String, u64) {
 
 fn indexed_entry(id: &str, name: &str) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: None,
         display_name: name.into(),

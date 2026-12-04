@@ -81,6 +81,8 @@ fn build_rows(count: usize) -> Vec<IndexedEntry> {
                 ][index % 6],
             };
             IndexedEntry {
+                width: None,
+                height: None,
                 entry_id: format!("id-{index:04}"),
                 parent_id: None,
                 folded_name: name.chars().flat_map(char::to_lowercase).collect(),
@@ -100,6 +102,8 @@ fn build_rows(count: usize) -> Vec<IndexedEntry> {
 
 fn to_entry(row: IndexedRow) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(row.entry_id),
         name: row.display_name,
         kind: row.entry_kind,

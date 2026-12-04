@@ -752,6 +752,8 @@ mod perf_r7_tests {
     fn perf_l03_initial_page_caps_inline_previews_at_48() {
         let items = (0..60)
             .map(|i| DriveEntry {
+                width: None,
+                height: None,
                 id: EntryId(format!("folder-{i}")),
                 name: format!("folder-{i}"),
                 kind: EntryKind::Folder,

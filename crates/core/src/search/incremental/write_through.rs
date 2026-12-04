@@ -30,6 +30,8 @@ const RECONCILE_COOLDOWN_MS: i64 = 30_000;
 
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
+        width: entry.width,
+        height: entry.height,
         entry_id: entry.id.0.clone(),
         parent_id: parent_id.map(|id| id.0.clone()),
         display_name: entry.name.clone(),

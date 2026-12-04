@@ -89,6 +89,8 @@ impl SpySource {
 
 pub fn entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind,

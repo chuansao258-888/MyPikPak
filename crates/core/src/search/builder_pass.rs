@@ -110,6 +110,8 @@ impl SearchService {
                 seen_parent_hashes.insert(hash_parent(parent_id.as_deref()));
                 let entry = &item.entry;
                 batch.push(IndexedEntry {
+                    width: entry.width,
+                    height: entry.height,
                     entry_id: entry.id.0.clone(),
                     parent_id,
                     display_name: entry.name.clone(),
@@ -227,6 +229,8 @@ impl SearchService {
                         queue.push_back(Some(entry.id.clone()));
                     }
                     batch.push(IndexedEntry {
+                        width: entry.width,
+                        height: entry.height,
                         entry_id: entry.id.0.clone(),
                         parent_id: parent.as_ref().map(|id| id.0.clone()),
                         display_name: entry.name.clone(),

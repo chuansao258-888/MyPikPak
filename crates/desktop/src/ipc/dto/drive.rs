@@ -219,6 +219,8 @@ pub struct DriveCancelThumbnailsInputDto {
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveEntryDto {
+    width: Option<u32>,
+    height: Option<u32>,
     pub id: String,
     name: String,
     pub kind: EntryKind,
@@ -236,6 +238,8 @@ impl TryFrom<DriveEntry> for DriveEntryDto {
 
     fn try_from(entry: DriveEntry) -> Result<Self, Self::Error> {
         Ok(Self {
+            width: entry.width,
+            height: entry.height,
             id: entry.id.0,
             name: entry.name,
             kind: entry.kind,

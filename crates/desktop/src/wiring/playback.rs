@@ -451,6 +451,8 @@ impl mypikpak_core::playback::ports::LocalFilmSource for SearchIndexLocalFilmSou
                 }
             })
             .map(|row| MediaEntryRef {
+                width: row.width,
+                height: row.height,
                 entry_id: EntryId(row.entry_id),
                 entry_name: row.display_name,
                 category,

@@ -298,6 +298,8 @@ impl SearchService {
                 });
             } else {
                 patches.push(IndexPatch::Upsert(IndexedEntry {
+                    width: entry.width,
+                    height: entry.height,
                     entry_id: entry.id.0.clone(),
                     parent_id: None,
                     display_name: entry.name.clone(),
@@ -362,6 +364,8 @@ impl SearchService {
         let indexed = entries
             .iter()
             .map(|entry| IndexedEntry {
+                width: entry.width,
+                height: entry.height,
                 entry_id: entry.id.0.clone(),
                 parent_id: parent_id.map(|id| id.0.clone()),
                 display_name: entry.name.clone(),
@@ -685,6 +689,8 @@ fn decode_local_facet_cursor(
 
 pub(crate) fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
     DriveEntry {
+        width: row.width,
+        height: row.height,
         id: EntryId(row.entry_id),
         name: row.display_name,
         kind: row.entry_kind,

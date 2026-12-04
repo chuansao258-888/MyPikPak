@@ -7,7 +7,7 @@ import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
 import { ViewerUnsupportedCard } from "./components/ViewerUnsupportedCard";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { useViewerSession } from "./hooks/useViewerSession";
-import { getEffectiveScale } from "./state/transform";
+import { fitPlaceholder, getEffectiveScale } from "./state/transform";
 import type { OpenedPlayback, PlaybackPort, ViewerHostAction } from "./state/types";
 
 export interface ViewerPageProps {
@@ -60,6 +60,7 @@ export function ViewerPage({
   const [dragging, setDragging] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [thumbnailSize, setThumbnailSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -257,6 +258,11 @@ export function ViewerPage({
   if (sessionClosedCode) {
     return <ViewerClosedCard onClose={() => void closeViewer()} />;
   }
+  const placeholderSize = fitPlaceholder(
+    stageSize.width, stageSize.height,
+    currentItem?.width && currentItem?.height ? { width: currentItem.width, height: currentItem.height } : null,
+    thumbnailSize?.url === thumbPreviewUrl ? thumbnailSize : null,
+  );
   const imageStyle = image
     ? {
         width: `${image.width}px`,
@@ -319,6 +325,8 @@ export function ViewerPage({
               aria-hidden={hasReadyImage || undefined}
               className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
               draggable={false}
+              onLoad={(event) => setThumbnailSize({ url: thumbPreviewUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+              style={placeholderSize ? { width: placeholderSize.width, height: placeholderSize.height } : undefined}
             />
           ) : null}
           {hasReadyImage && image ? (

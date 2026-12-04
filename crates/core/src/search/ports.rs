@@ -92,6 +92,8 @@ pub struct PatchOutcome {
 /// visible metadata is stored: no local paths, URLs or credentials (SEC-01).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexedEntry {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     pub entry_id: String,
     pub parent_id: Option<String>,
     pub display_name: String,
@@ -113,6 +115,8 @@ pub struct IndexedEntry {
 /// A query result row read back from the active generation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexedRow {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     pub entry_id: String,
     pub parent_id: Option<String>,
     pub display_name: String,

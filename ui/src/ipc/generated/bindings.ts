@@ -1028,6 +1028,8 @@ export type DriveEntryDetailDto_Serialize = {
 export type DriveEntryDto = DriveEntryDto_Serialize | DriveEntryDto_Deserialize;
 
 export type DriveEntryDto_Deserialize = {
+	width?: number | null,
+	height?: number | null,
 	id: string,
 	name: string,
 	kind: EntryKind,
@@ -1039,6 +1041,8 @@ export type DriveEntryDto_Deserialize = {
 };
 
 export type DriveEntryDto_Serialize = {
+	width: number | null,
+	height: number | null,
 	id: string,
 	name: string,
 	kind: EntryKind,
@@ -1423,6 +1427,8 @@ export type MediaCategory = "video" | "image" | "audio" | "text";
 export type MediaEntryRef = MediaEntryRef_Serialize | MediaEntryRef_Deserialize;
 
 export type MediaEntryRef_Deserialize = {
+	width?: number | null,
+	height?: number | null,
 	entryId: EntryId,
 	entryName: string,
 	category: MediaCategory,
@@ -1432,6 +1438,8 @@ export type MediaEntryRef_Deserialize = {
 };
 
 export type MediaEntryRef_Serialize = {
+	width: number | null,
+	height: number | null,
 	entryId: EntryId,
 	entryName: string,
 	category: MediaCategory,

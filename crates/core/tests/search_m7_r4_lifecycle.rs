@@ -33,6 +33,8 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
             g1,
             &[
                 IndexedEntry {
+                    width: None,
+                    height: None,
                     entry_id: "b1".into(),
                     parent_id: None,
                     display_name: "海边构建中".into(),
@@ -47,6 +49,8 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     uploaded: Some(false),
                 },
                 IndexedEntry {
+                    width: None,
+                    height: None,
                     entry_id: "dup".into(),
                     parent_id: None,
                     display_name: "海边构建胜出".into(),
@@ -75,6 +79,8 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
             parent_id: None,
             entries: vec![
                 IndexedEntry {
+                    width: None,
+                    height: None,
                     entry_id: "dup".into(),
                     parent_id: None,
                     display_name: "海边L2旧名".into(),
@@ -89,6 +95,8 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
                     uploaded: None,
                 },
                 IndexedEntry {
+                    width: None,
+                    height: None,
                     entry_id: "l2-only".into(),
                     parent_id: None,
                     display_name: "海边浏览发现".into(),
@@ -187,6 +195,8 @@ async fn l1_and_l2_patches_land_in_building_generation_without_active() {
     assert!(h.store.active("acc-patch-building").is_none());
 
     let l1_entry = IndexedEntry {
+        width: None,
+        height: None,
         entry_id: "l1-item".into(),
         parent_id: None,
         display_name: "写入穿透文档".into(),
@@ -201,6 +211,8 @@ async fn l1_and_l2_patches_land_in_building_generation_without_active() {
         uploaded: Some(true),
     };
     let l2_entry = IndexedEntry {
+        width: None,
+        height: None,
         entry_id: "l2-item".into(),
         parent_id: Some("folder-1".into()),
         display_name: "浏览发现视频".into(),

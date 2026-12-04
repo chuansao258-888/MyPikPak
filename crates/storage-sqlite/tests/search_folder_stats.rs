@@ -26,6 +26,8 @@ fn complete_coverage() -> SearchCoverage {
 
 fn folder(id: &str, parent_id: Option<&str>, name: &str) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: parent_id.map(str::to_owned),
         display_name: name.into(),
@@ -43,6 +45,8 @@ fn folder(id: &str, parent_id: Option<&str>, name: &str) -> IndexedEntry {
 
 fn file(id: &str, parent_id: Option<&str>, name: &str, size_bytes: Option<u64>) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: parent_id.map(str::to_owned),
         display_name: name.into(),

@@ -353,6 +353,8 @@ impl SqliteTransferStore {
                         let (entry_id, category, modified_at_ms) =
                             row.map_err(|_| storage_error())?;
                         let indexed = IndexedRow {
+                            width: None,
+                            height: None,
                             entry_id,
                             parent_id: Some(parent_id.clone()),
                             display_name: String::new(),

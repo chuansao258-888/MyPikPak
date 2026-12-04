@@ -95,6 +95,8 @@ impl FilmSource for SmokeFilms {
         };
         Box::pin(async move {
             Ok(MediaEntryRef {
+                width: None,
+                height: None,
                 entry_id: id,
                 entry_name: name.into(),
                 category: MediaCategory::Video,
@@ -112,6 +114,8 @@ impl FilmSource for SmokeFilms {
         _: Option<&'a str>,
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
         let make = |id: &str, name: &str| MediaEntryRef {
+            width: None,
+            height: None,
             entry_id: EntryId(id.into()),
             entry_name: name.into(),
             category: MediaCategory::Video,

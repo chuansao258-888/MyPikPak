@@ -158,6 +158,8 @@ impl FakeTransfer {
         let mut children: Vec<DriveEntry> = tree()
             .filter(|record| record.account == account && record.parent == Some(id.0.as_str()))
             .map(|record| DriveEntry {
+                width: None,
+                height: None,
                 id: EntryId(record.entry.into()),
                 name: record.name.into(),
                 kind: if record.category == EntryCategory::Folder {

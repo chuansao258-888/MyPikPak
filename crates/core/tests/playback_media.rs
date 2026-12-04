@@ -263,6 +263,8 @@ async fn read_thumbnail_hits_thumbnail_cache_without_media_content() {
 async fn read_thumbnail_uses_film_modified_at_as_cache_key() {
     let h = Harness::new().await;
     *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId("p1".into()),
         entry_name: "movie.mp4".into(),
         category: mypikpak_domain::playback::MediaCategory::Video,
@@ -690,6 +692,8 @@ async fn image_format_routing_table_original_vs_large_thumbnail() {
         let entry_id = format!("e-{idx}");
         let window = format!("viewer-{idx}");
         *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+            width: None,
+            height: None,
             entry_id: EntryId(entry_id.clone()),
             entry_name: name.to_owned(),
             category: mypikpak_domain::playback::MediaCategory::Image,
@@ -775,6 +779,8 @@ async fn missing_large_thumbnail_reports_preview_unsupported() {
     .enumerate()
     {
         *h.ports.entries.lock().unwrap() = vec![mypikpak_domain::playback::MediaEntryRef {
+            width: None,
+            height: None,
             entry_id: EntryId("raw-1".into()),
             entry_name: name.to_owned(),
             category: mypikpak_domain::playback::MediaCategory::Image,
@@ -871,6 +877,8 @@ fn make_image_entry(
     modified_at: Option<&str>,
 ) -> mypikpak_domain::playback::MediaEntryRef {
     mypikpak_domain::playback::MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId(id.to_owned()),
         entry_name: name.to_owned(),
         category: mypikpak_domain::playback::MediaCategory::Image,

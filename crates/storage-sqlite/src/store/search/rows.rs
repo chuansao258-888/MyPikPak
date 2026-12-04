@@ -67,4 +67,4 @@ pub(super) fn filter_clause(filter: SearchFilter) -> &'static str {
 }
 
 pub(super) const ROW_COLUMNS: &str = "entry_id, parent_id, display_name, folded_name, entry_kind, category, \
-     size_bytes, modified_at, created_at, starred";
+     size_bytes, modified_at, created_at, starred, width, height";

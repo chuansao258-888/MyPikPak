@@ -90,6 +90,8 @@ impl FilmSource for R3Films {
         let id = id.clone();
         Box::pin(async move {
             Ok(MediaEntryRef {
+                width: None,
+                height: None,
                 entry_id: id,
                 entry_name: "v.mp4".into(),
                 category: MediaCategory::Video,
@@ -107,6 +109,8 @@ impl FilmSource for R3Films {
         _: Option<&'a str>,
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
         let mk = |id: &str| MediaEntryRef {
+            width: None,
+            height: None,
             entry_id: EntryId(id.into()),
             entry_name: format!("{id}.mp4"),
             category: MediaCategory::Video,

@@ -107,6 +107,8 @@ async fn resume_from_persisted_page_token_after_simulated_restart_keeps_counters
             "acc-resume",
             g1,
             &[IndexedEntry {
+                width: None,
+                height: None,
                 entry_id: "p1".into(),
                 parent_id: None,
                 display_name: "第一页文件".into(),
@@ -275,6 +277,8 @@ async fn resume_keeps_initial_sync_time_and_runs_l3_catchup_before_activation() 
             "acc-catchup",
             g1,
             &[IndexedEntry {
+                width: None,
+                height: None,
                 entry_id: "p1".into(),
                 parent_id: None,
                 display_name: "第一页保留".into(),

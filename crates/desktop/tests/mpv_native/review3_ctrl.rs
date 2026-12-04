@@ -164,6 +164,8 @@ fn failed_reconnect_can_be_retried() {
             let id = id.clone();
             Box::pin(async move {
                 Ok(MediaEntryRef {
+                    width: None,
+                    height: None,
                     entry_id: id,
                     entry_name: "v.mp4".into(),
                     category: MediaCategory::Video,

@@ -166,6 +166,8 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
     };
     const MAX: u64 = 9_007_199_254_740_991;
     let entry = |size| DriveEntry {
+        width: None,
+        height: None,
         id: EntryId("synthetic".into()),
         name: "test".into(),
         kind: EntryKind::File,

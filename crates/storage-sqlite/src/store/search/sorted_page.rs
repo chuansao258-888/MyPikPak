@@ -23,6 +23,8 @@ use super::{
 
 pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, DomainError> {
     Ok(DriveEntry {
+        width: raw.width,
+        height: raw.height,
         id: EntryId(raw.entry_id.clone()),
         name: raw.display_name.clone(),
         kind: kind_from(&raw.entry_kind)?,
@@ -36,6 +38,8 @@ pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, Domain
 
 fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(key.entry_id.clone()),
         name: key.name.clone(),
         kind: key.kind,
@@ -49,6 +53,8 @@ fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
 
 fn indexed_to_drive_entry(row: &IndexedRow) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(row.entry_id.clone()),
         name: row.display_name.clone(),
         kind: row.entry_kind,

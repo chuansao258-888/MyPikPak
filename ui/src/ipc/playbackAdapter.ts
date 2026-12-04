@@ -57,6 +57,8 @@ export function mapFilmQueueDto(
       entryId: item.entryId,
       name: item.entryName,
       category: item.category,
+      width: item.width ?? null,
+      height: item.height ?? null,
       sizeBytes: item.sizeBytes ?? null,
       modifiedAt: item.modifiedAt ?? null,
     })),

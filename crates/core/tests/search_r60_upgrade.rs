@@ -81,6 +81,8 @@ impl SearchIndexSource for GatedSource {
 
 fn indexed_entry(id: &str, name: &str, created_at_ms: Option<i64>) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: None,
         display_name: name.into(),
