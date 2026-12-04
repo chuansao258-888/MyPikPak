@@ -46,9 +46,9 @@ describe("createMainPaintAnnouncer", () => {
   it("swallows a rejected ready (bootstrap-failure render path)", async () => {
     const { flush, unstub } = frameQueue();
     try {
-      const invoke = vi.fn(() =>
+      const invoke = vi.fn<() => Promise<unknown>>(() =>
         Promise.reject({ code: "permission_denied" }),
-      ) as unknown as ReturnType<typeof vi.fn>;
+      );
       const announce = createMainPaintAnnouncer(invoke);
       announce();
       flush();
