@@ -1,5 +1,6 @@
 mod control;
 mod descriptor_cache;
+mod diag_port;
 mod events;
 mod film;
 mod gate;
@@ -18,6 +19,7 @@ mod text;
 mod tracks;
 mod variant;
 
+pub use diag_port::{NoopPlaybackDiag, PlaybackDiag};
 pub use events::TICK_THROTTLE_MS;
 pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
 pub use history::HistoryService;

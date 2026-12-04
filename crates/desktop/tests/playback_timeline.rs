@@ -14,6 +14,23 @@
 #[path = "ipc_common/mod.rs"]
 mod ipc_common;
 
+#[allow(unused)]
+#[path = "mpv_native/waiting.rs"]
+mod waiting;
+
+#[allow(unused)]
+#[path = "mpv_native/fake_track_node.rs"]
+mod fake_track_node;
+
+#[allow(unused)]
+#[path = "mpv_native/fake_ffi.rs"]
+mod fake_ffi;
+
+/// VWR-B13 switch-timeline proofs (debug-only channel).
+#[cfg(debug_assertions)]
+#[path = "playback_timeline/switch.rs"]
+mod switch;
+
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use ipc_common::*;

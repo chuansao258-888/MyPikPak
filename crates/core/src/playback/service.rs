@@ -10,8 +10,9 @@ use mypikpak_domain::{
 
 use super::{
     DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings, HistoryService,
-    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback,
+    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback, PlaybackDiag,
     PlaybackRemote, ServerSubtitleFetcher, SiblingSource, SubtitlePicker,
+    diag_port::NoopPlaybackDiag,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
 };
@@ -61,6 +62,8 @@ pub struct PlaybackService {
     pub(super) next_playback_id: AtomicU64,
     pub(super) next_subtitle_grant_id: AtomicU64,
     pub(super) stale_events: AtomicU64,
+    /// VWR-B13 debug switch-timeline port; no-op by default (PERF-V1 Phase 0).
+    pub(super) diag: Arc<dyn PlaybackDiag>,
 }
 
 impl PlaybackService {
@@ -102,11 +105,20 @@ impl PlaybackService {
             next_playback_id: AtomicU64::new(1),
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
+            diag: Arc::new(NoopPlaybackDiag),
         }
     }
 
     pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {
         self.sibling_source = sibling_source;
+        self
+    }
+
+    /// VWR-B13: installs the host-side switch timeline (debug builds only
+    /// report; release hosts attach a no-op implementation). `new` keeps its
+    /// signature so every existing caller is untouched (PV1-P16).
+    pub fn with_diag(mut self, diag: Arc<dyn PlaybackDiag>) -> Self {
+        self.diag = diag;
         self
     }
 

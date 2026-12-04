@@ -17,6 +17,7 @@ use super::ffi::{
     MpvEventProperty, MpvHandle, MpvNode, MpvNodeList, MpvValue, cstr_to_string, node_to_value,
 };
 use super::swap::parse_track_list;
+use crate::platform::diag;
 use mypikpak_domain::playback::{
     MediaTrack, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase, PlaybackState,
     SessionKey,
@@ -89,6 +90,7 @@ pub(crate) struct Shared {
     pub(crate) in_wait_event: AtomicBool,
     /// M8-R98-A reveal hook, fired from the restart/END_FILE arms below.
     pub(crate) reveal: super::reveal::RevealSignal,
+    pub(crate) instance_id: u64,
 }
 
 impl Shared {
@@ -104,6 +106,7 @@ impl Shared {
             stopped: AtomicBool::new(false),
             in_wait_event: AtomicBool::new(false),
             reveal: super::reveal::RevealSignal::default(),
+            instance_id: diag::playback_switch_instance_id(),
         }
     }
 }
@@ -167,9 +170,10 @@ pub(crate) fn event_loop(
                 }
             }
             MPV_EVENT_PLAYBACK_RESTART => {
-                crate::platform::diag::playback_timeline_mark_once(
-                    crate::platform::diag::PlaybackTimelineOnce::FirstRestart,
-                );
+                // VWR-B13: before draining the waiters, so the native line
+                // precedes the core's `switch_started`.
+                diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FirstRestart);
+                diag::playback_switch_native_mark(shared.instance_id, "first_frame");
                 shared.reveal.fire(true);
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
@@ -178,9 +182,8 @@ pub(crate) fn event_loop(
                 forward(MpvDecodedEvent::PlaybackRestart);
             }
             MPV_EVENT_FILE_LOADED => {
-                crate::platform::diag::playback_timeline_mark_once(
-                    crate::platform::diag::PlaybackTimelineOnce::FileLoaded,
-                );
+                diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FileLoaded);
+                diag::playback_switch_native_mark(shared.instance_id, "file_loaded");
                 let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(Ok(()));

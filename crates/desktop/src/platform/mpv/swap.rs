@@ -169,6 +169,9 @@ pub(crate) fn apply_start_properties(
         let _ = player.set_property_string("sid", sid);
     }
     crate::platform::diag::playback_timeline_mark("loadfile_sent");
+    // VWR-B13: instance-attributed mark for the open switch attempt (no-op
+    // when this player is not the one bound to an attempt).
+    crate::platform::diag::playback_switch_native_mark(player.instance_id(), "loadfile_sent");
     player
         .command(&["loadfile", resolved_url.expose()])
         .map_err(map_cmd_err)?;
@@ -302,6 +305,9 @@ pub(crate) fn build_player_sync(
         on_pause,
     );
     let player = Arc::new(Player::new(api, &options, wid, forwarder).map_err(map_cmd_err)?);
+    // VWR-B13: bind this instance to the window's open switch attempt before
+    // `loadfile`; without an open attempt for the window this is a no-op.
+    crate::platform::diag::playback_switch_bind(&key.window_label.0, player.instance_id());
     if let Some(notify) = reveal {
         let label = key.window_label.0.clone();
         player.set_reveal_hook(Arc::new(move |ok| notify(&label, ok)));

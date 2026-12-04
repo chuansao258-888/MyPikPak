@@ -197,6 +197,10 @@ impl PlaybackService {
                 (descriptor, None)
             }
         };
+        // VWR-B13: Phase 0 resolves only over the network; Phase A adds the
+        // cache branch and reports `source=cache` here.
+        self.diag
+            .switch_resolve_done(&key.window_label.0, "network");
         let selected_variant = select_initial_variant(next_entry.category, &descriptor.variants)?;
         self.session
             .with_committed_account(ctx.expected_session_id, Some(ctx.epoch), |_, _| Ok(()))?;
@@ -249,6 +253,7 @@ impl PlaybackService {
         let guard = PendingKeyGuard::new(record, new_key.clone());
         self.start_controller(next_entry.category, &new_key, media_start)
             .await?;
+        self.diag.switch_started(&key.window_label.0);
         if let Err(kind) = self.still_owned(record) {
             self.release_if_used(next_entry.category, &new_key).await;
             return Err(kind.into_error());
@@ -258,6 +263,7 @@ impl PlaybackService {
             .swap(uses_controller(next_entry.category), Ordering::AcqRel);
         if was_live {
             let _ = self.controller.release_once(key).await;
+            self.diag.switch_old_released(&key.window_label.0);
         }
         self.flush_progress(record, key, ProgressReason::Switch);
         self.history.end_session(key);
@@ -283,6 +289,7 @@ impl PlaybackService {
             );
         })
         .await;
+        self.diag.switch_committed(&key.window_label.0);
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(record)
