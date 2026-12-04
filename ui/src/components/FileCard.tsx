@@ -143,6 +143,9 @@ export const FileCard = memo(function FileCard({
         {entry.starred ? (
           <span className="mp-star-mark" role="img" aria-label={starredLabel}><Icon name="star" size={14} /></span>
         ) : null}
+        {entry.pinned ? (
+          <span className="mp-pin-mark" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span>
+        ) : null}
         {opening ? (
           <span
             className="mp-list-opening"
@@ -155,7 +158,7 @@ export const FileCard = memo(function FileCard({
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
-        {renderEntryName(entry)} {entry.pinned ? <span role="img" aria-label="已固定">📌</span> : null}
+        {renderEntryName(entry)}
       </p>
       <p className="mp-file-card-meta">{metaText}</p>
     </div>

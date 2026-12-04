@@ -30,6 +30,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
     name: pin.name,
     kind: pin.entryKind,
     category: pin.category,
+    pinned: true,
     sizeLabel: zhCN.unknownMeta,
     modifiedLabel: zhCN.unknownMeta,
   })), [pins]);

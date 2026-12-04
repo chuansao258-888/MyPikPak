@@ -35,9 +35,24 @@ it("pin_1d_in_folder_pinned_first_and_badge", async () => {
   renderApp({ drive: drivePort({ listPins: async () => [pinnedDoc], pinEntry: async () => {}, unpinEntry: async () => {} }) });
   await screen.findByRole("img", { name: "已固定" });
   expect(screen.getAllByRole("option")[0]).toHaveTextContent(doc.name);
+  expect(screen.getByRole("img", { name: "已固定" }).querySelector("svg")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
   expect(screen.getAllByRole("option")[0]).toHaveTextContent(doc.name);
   expect(screen.getByRole("img", { name: "已固定" })).toBeInTheDocument();
+});
+
+it("pin_badge_visible_with_long_name_grid_and_list", async () => {
+  const longFolder = { ...folder, name: "很长的文件夹名称".repeat(12) };
+  const longPin = { ...pin, name: longFolder.name };
+  renderApp({ drive: drivePort({ listPins: async () => [longPin], pinEntry: async () => {}, unpinEntry: async () => {} }, [longFolder]) });
+  const badge = await screen.findByRole("img", { name: "已固定" });
+  expect(badge.closest(".mp-file-card-name")).toBeNull();
+  expect(badge.closest(".mp-file-card-thumb")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
+  const rowBadge = screen.getByRole("img", { name: "已固定" });
+  expect(rowBadge.closest(".mp-file-row-name")).toBeNull();
+  expect(rowBadge.previousElementSibling).toHaveClass("mp-file-row-name");
+  expect(rowBadge.querySelector("svg")).toBeInTheDocument();
 });
 
 it("pin_1e_context_menu_and_selection_bar_toggle", async () => {
