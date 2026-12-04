@@ -25,7 +25,10 @@ mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_handles;
 
-pub use crate::platform::diag::{playback_timeline_mark, playback_timeline_open_start};
+pub use crate::platform::diag::{
+    playback_switch_return, playback_switch_start, playback_timeline_mark,
+    playback_timeline_open_start,
+};
 
 /// Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so
 /// the QR SVG renderer reaches the login event DTO through `wiring` only.

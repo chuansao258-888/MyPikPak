@@ -7,7 +7,7 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{EntryId, MediaCategory},
 };
-use tokio::{task::JoinHandle, time::Instant};
+use tokio::task::JoinHandle;
 
 use crate::{drive::ForegroundActivityGate, session::SessionService};
 
@@ -162,7 +162,7 @@ impl NeighborPrefetch {
                             entry: resolved.entry,
                             descriptor: resolved.descriptor,
                             initial_grant: resolved.initial_grant,
-                            cached_at: Instant::now(),
+                            cached_at: tokio::time::Instant::now(),
                         },
                     );
                     Ok(())

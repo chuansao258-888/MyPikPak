@@ -4,14 +4,13 @@ use mypikpak_domain::{
     session::AccountScope,
 };
 use std::{collections::HashMap, time::Duration};
-use tokio::time::Instant;
 
 #[derive(Clone)]
 pub(super) struct CachedOpen {
     pub entry: MediaEntryRef,
     pub descriptor: MediaDescriptor,
     pub initial_grant: Option<StreamGrant>,
-    pub cached_at: Instant,
+    pub cached_at: tokio::time::Instant,
 }
 
 #[derive(Default)]

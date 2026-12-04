@@ -214,7 +214,7 @@ pub async fn playback_control<R: Runtime>(
     );
     // VWR-B13: a step/select IPC is one switch attempt, from ingress to return.
     let switch_id = if switching {
-        crate::platform::diag::playback_switch_start(window.label())
+        crate::wiring::playback_switch_start(window.label())
     } else {
         0
     };
@@ -231,7 +231,7 @@ pub async fn playback_control<R: Runtime>(
         .map_err(|error| IpcError::playback(error, "playback_control"));
     state.diag_report("playback_control", started, &result);
     if switching {
-        crate::platform::diag::playback_switch_return(window.label(), switch_id);
+        crate::wiring::playback_switch_return(window.label(), switch_id);
     }
     result
 }
