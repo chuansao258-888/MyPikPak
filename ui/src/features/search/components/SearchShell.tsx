@@ -17,6 +17,7 @@ interface SearchShellProps {
   canDownload: boolean;
   onNavigate: (page: "files" | "search" | "external") => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
+  onOpenLocation?: (hit: import("../state/types").SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingEntryIds?: ReadonlySet<string>;
@@ -55,6 +56,7 @@ export function SearchShell({
   canDownload,
   onNavigate,
   onOpenFolder,
+  onOpenLocation,
   onOpenMedia,
   openingEntryIds,
   onDownload,
@@ -128,6 +130,7 @@ export function SearchShell({
           onCancelRebuild={workspace.runSearchCancelRebuild}
           onFilterChange={workspace.changeSearchFilter}
           onOpenFolder={workspace.openSearchFolder}
+          onOpenLocation={onOpenLocation}
           onOpenMedia={onOpenMedia}
           openingIds={openingEntryIds}
           onDownload={canDownload ? onDownload : undefined}

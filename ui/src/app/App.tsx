@@ -442,6 +442,9 @@ export function App({
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
+        onOpenLocation={drivePort.getEntry ? (hit) => openDriveEntry(entryOpenDeps, hit, () => {
+          feedback.publishFeedback("无法打开所在文件夹，请重试。", "alert");
+        }, (folderId) => setFilesSearchOrigin({ folderId })) : undefined}
         onShare={sharePort?.create && !isRestoring ? handleShareEntries : undefined}
         moveToTrash={!isRestoring ? quotaAwareTrashPort?.moveToTrash : undefined}
         onTrashSucceeded={trashPort?.restore && !isRestoring ? trash.handleTrashSucceeded : undefined}

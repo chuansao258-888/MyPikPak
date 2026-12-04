@@ -23,6 +23,7 @@ export interface SearchContextMenuProps {
   onDownload?: (entries: DriveEntry[]) => void;
   moveToTrash?: unknown;
   onOpenFolder(hit: SearchHit): void;
+  onOpenLocation?: (hit: SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDetails(entryId: string, anchor: HTMLElement): void;
   onStar(): void;
@@ -49,6 +50,7 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
     isFolder: hit.kind === "folder", singleContextEntry,
     selectedCount: selectedIds.length, drivePort, onShare: p.onShare, moveToTrash: p.moveToTrash,
   }) + Number(Boolean(p.onAddToCollections)) + Number(Boolean(p.onDownload))
+    + Number(singleContextEntry && Boolean(p.onOpenLocation))
     + Number(singleContextEntry && hit.kind !== "folder" && canOpenMediaEntry(hit, p.onOpenMedia));
   const run = (action: () => void) => () => { p.onDismiss(); action(); };
   return (
@@ -70,6 +72,11 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
           anchor.focus({ preventScroll: true });
           p.onOpenMedia?.({ id: hit.id, name: hit.name, category: hit.category });
         }}><Icon name="folder-open" size={16} />打开</button>
+      ) : null}
+      {p.onOpenLocation && singleContextEntry ? (
+        <button type="button" role="menuitem" onClick={run(() => p.onOpenLocation?.(hit))}>
+          <Icon name="folder-open" size={16} />打开所在文件夹
+        </button>
       ) : null}
       {drivePort.getEntry && singleContextEntry ? (
         <button type="button" role="menuitem" onClick={run(() => p.onDetails(hit.id, anchor))}>
