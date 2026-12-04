@@ -55,6 +55,7 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
   const run = (action: () => void) => () => { p.onDismiss(); action(); };
   return (
     <DriveMenu className="mp-context-menu" label="条目操作" anchor={anchor}
+      reopenToken={target}
       position={{
         left: Math.min(target.x, window.innerWidth - 223),
         top: Math.max(0, Math.min(target.y, window.innerHeight - (itemCount * 34 + 40))),

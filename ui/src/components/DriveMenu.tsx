@@ -8,6 +8,9 @@ interface DriveMenuProps {
   anchor: HTMLElement;
   position: { left: number; top: number };
   transformOrigin?: string;
+  /** Changes whenever the owner opens a new menu, so a reopen during the exit
+   * animation cancels that exit instead of being torn down by it. */
+  reopenToken?: unknown;
   onClose: (restoreFocus: boolean) => void;
   children: ReactNode;
 }
@@ -26,11 +29,16 @@ function visibleMenuChildren(children: ReactNode) {
   });
 }
 
-export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", onClose, children }: DriveMenuProps) {
+export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", reopenToken, onClose, children }: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
+  const exitMotion = useRef<Animation | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // Updated during render (like the close ref) so a pending exit can tell synchronously
+  // that a newer menu has opened and must not be closed by it.
+  const token = useRef(reopenToken);
+  token.current = reopenToken;
   const closeMenu = () => {
     if (!menu.current?.animate) {
       close.current(true);
@@ -38,17 +46,24 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
     }
     if (menu.current.dataset.closing === "true") return;
     menu.current.dataset.closing = "true";
+    const closingToken = token.current;
     motion.current?.commitStyles?.();
     motion.current?.cancel();
     const exit = menu.current.animate([{ opacity: getComputedStyle(menu.current).opacity }, { opacity: 0 }], {
       duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards",
     });
-    exit.finished.then(() => close.current(true)).catch(() => undefined);
+    exitMotion.current = exit;
+    exit.finished.then(() => {
+      if (token.current !== closingToken) return;
+      close.current(true);
+    }).catch(() => undefined);
   };
   const dismiss = useRef(closeMenu);
   dismiss.current = closeMenu;
 
   useEffect(() => {
+    // A changed token means this node was reopened before its exit finished.
+    if (menu.current) delete menu.current.dataset.closing;
     runInterruptibleAnimation(menu.current, motion,
       [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
       [{ opacity: 0 }, { opacity: 1 }],
@@ -65,8 +80,10 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
     return () => {
       document.removeEventListener("pointerdown", pointerDown);
       window.removeEventListener("resize", resize);
+      exitMotion.current?.cancel();
+      exitMotion.current = null;
     };
-  }, [anchor, className, label]);
+  }, [anchor, className, label, reopenToken]);
 
   return createPortal(<>
     <div ref={menu} role="menu" aria-label={label} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
