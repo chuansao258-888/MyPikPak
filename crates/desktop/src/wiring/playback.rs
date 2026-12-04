@@ -294,6 +294,7 @@ pub fn build_playback_services(
     local_index: Option<Arc<dyn mypikpak_core::search::ports::SearchIndexStore>>,
     thumbnails: Arc<ThumbnailService>,
     foreground_gate: Arc<mypikpak_core::drive::ForegroundActivityGate>,
+    preference_store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
@@ -373,6 +374,7 @@ pub fn build_playback_services(
         host_sink,
     );
     service = service.with_foreground_gate(foreground_gate);
+    service = service.with_preference_store(preference_store);
     // VWR-B13: switch-timeline port; a no-op implementation in release builds.
     service = service.with_diag(Arc::new(crate::platform::diag::PlaybackSwitchDiag));
     if let Some(media_content) = assembly.media_content {

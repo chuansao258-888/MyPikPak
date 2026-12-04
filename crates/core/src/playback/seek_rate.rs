@@ -78,6 +78,7 @@ impl PlaybackService {
         self.still_owned(&record)
             .map_err(DomainErrorKind::into_error)?;
         record.set_volume(volume, muted);
+        self.volume_preference.set(volume, muted);
         Ok(Self::snapshot(&record))
     }
 }

@@ -76,6 +76,8 @@ export function mapOpenedPlayback(
     entryId: current?.entryId ?? "",
     name: current?.entryName,
     state: mapPhase(dto.state.phase),
+    volume: dto.state.volume,
+    muted: dto.state.muted,
     film: mapFilmQueueDto(dto.film),
     resumeFromMs: dto.resumeFromMs ?? null,
   };

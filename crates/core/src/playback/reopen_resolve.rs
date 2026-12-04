@@ -95,6 +95,7 @@ impl PlaybackService {
             };
             self.check_reopen_owner(record, ctx)?;
             let previous = record.current_state();
+            let (volume, muted) = self.volume_preference.get();
             let grant = match grant {
                 Some(grant) => grant,
                 None => {
@@ -109,8 +110,8 @@ impl PlaybackService {
                 variant_id: variant_id.clone(),
                 position_ms: resume_from_ms.unwrap_or(0),
                 rate: previous.rate,
-                volume: previous.volume,
-                muted: previous.muted,
+                volume,
+                muted,
                 paused: false,
                 audio_track: None,
                 subtitle: None,

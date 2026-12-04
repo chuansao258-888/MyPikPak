@@ -64,6 +64,7 @@ pub struct PlaybackService {
     pub(super) stale_events: AtomicU64,
     /// VWR-B13 debug switch-timeline port; no-op by default (PERF-V1 Phase 0).
     pub(super) diag: Arc<dyn PlaybackDiag>,
+    pub(super) volume_preference: Arc<super::volume_preference::VolumePreference>,
 }
 
 impl PlaybackService {
@@ -106,11 +107,21 @@ impl PlaybackService {
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
             diag: Arc::new(NoopPlaybackDiag),
+            volume_preference: Arc::new(super::volume_preference::VolumePreference::new(None)),
         }
     }
 
     pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {
         self.sibling_source = sibling_source;
+        self
+    }
+
+    pub fn with_preference_store(
+        mut self,
+        store: Arc<dyn crate::settings::PreferenceStore>,
+    ) -> Self {
+        self.volume_preference =
+            Arc::new(super::volume_preference::VolumePreference::new(Some(store)));
         self
     }
 

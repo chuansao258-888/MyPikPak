@@ -90,9 +90,12 @@ pub enum PreferenceKey {
     HistoryViewMode,
     #[serde(rename = "history.filter")]
     HistoryFilter,
+    #[serde(rename = "player.volume")]
+    PlayerVolume,
 }
 
 impl PreferenceKey {
+    // PlayerVolume is internal playback state, not an entry in the settings UI.
     pub const ALL: [Self; 21] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
@@ -140,11 +143,15 @@ impl PreferenceKey {
             Self::NetworkProxy => "network.proxy",
             Self::HistoryViewMode => "history.view_mode",
             Self::HistoryFilter => "history.filter",
+            Self::PlayerVolume => "player.volume",
         }
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|key| key.as_str() == raw)
+        Self::ALL
+            .into_iter()
+            .chain([Self::PlayerVolume])
+            .find(|key| key.as_str() == raw)
     }
 }
 

@@ -231,6 +231,10 @@ impl PlaybackService {
 
         let new_key = record.key_with(key.generation + 1);
         let mut guard = PendingKeyGuard::new(record, new_key.clone());
+        let mut start_volume = resolved
+            .start
+            .as_ref()
+            .map(|start| (start.volume, start.muted));
         let started = self
             .start_controller(next_entry.category, &new_key, resolved.start.take())
             .await;
@@ -256,6 +260,10 @@ impl PlaybackService {
                 )
                 .await?;
             self.check_reopen_owner(record, ctx)?;
+            start_volume = resolved
+                .start
+                .as_ref()
+                .map(|start| (start.volume, start.muted));
             guard = PendingKeyGuard::new(record, new_key.clone());
             self.start_controller(next_entry.category, &new_key, resolved.start.take())
                 .await?;
@@ -294,6 +302,10 @@ impl PlaybackService {
                 cached_grant,
                 resume_from_ms,
             );
+            if let Some((volume, muted)) = start_volume {
+                core.state.volume = volume;
+                core.state.muted = muted;
+            }
         })
         .await;
         self.diag.switch_committed(&key.window_label.0);

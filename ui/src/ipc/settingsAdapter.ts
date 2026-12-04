@@ -203,6 +203,7 @@ export function mapUpdateResult(raw: IpcUpdateCheckResult, currentVersion: strin
 const HIDDEN_PREFERENCE_KEYS: readonly IpcPreferenceKey[] = [
   "history.view_mode",
   "history.filter",
+  "player.volume",
 ];
 
 export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {

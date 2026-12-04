@@ -21,6 +21,7 @@ mod session;
 mod text;
 mod tracks;
 mod variant;
+mod volume_preference;
 
 pub use diag_port::{NoopPlaybackDiag, PlaybackDiag};
 pub use events::TICK_THROTTLE_MS;

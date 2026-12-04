@@ -186,14 +186,15 @@ impl PlaybackService {
             &entry_id,
             metadata.category,
         );
+        let (volume, muted) = self.volume_preference.get();
         let make_start = |grant, variant_id| MediaStart {
             account: account.clone(),
             grant,
             variant_id,
             position_ms: resume_from_ms.unwrap_or(0),
             rate: PlaybackRate::R1_0,
-            volume: 100,
-            muted: false,
+            volume,
+            muted,
             paused: false,
             audio_track: None,
             subtitle: None,
@@ -233,6 +234,7 @@ impl PlaybackService {
             selected_variant,
             cached_grant,
             resume_from_ms,
+            (volume, muted),
         );
         // M8-R98b-4: the committed record already replaced the window's old
         // slot, so waiting on its command lock is a step that shares the same
@@ -433,6 +435,7 @@ impl PlaybackService {
         variant_id: Option<String>,
         cached_grant: Option<StreamGrant>,
         resume_from_ms: Option<u64>,
+        volume_preference: (u8, bool),
     ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>) {
         let mut windows = self.windows.lock().unwrap();
         let generation = windows
@@ -464,8 +467,8 @@ impl PlaybackService {
                     duration_ms: descriptor.duration_ms,
                     variant_id,
                     rate: PlaybackRate::R1_0,
-                    volume: 100,
-                    muted: false,
+                    volume: volume_preference.0,
+                    muted: volume_preference.1,
                     audio_track: None,
                     subtitle_track: None,
                     tracks: Vec::new(),
