@@ -42,6 +42,29 @@ describe("search toolbar field and in-place overlay (M7-D03, M7-AC-06)", () => {
     expect(onSubmit).toHaveBeenCalledWith("海边");
   });
 
+  it("SRC-B13 the clear button clears without opening a closed overlay", () => {
+    const onActivate = vi.fn();
+    const onClear = vi.fn();
+    render(
+      <SearchToolbarField value="海边" active={false} onChange={vi.fn()} onActivate={onActivate}
+        onSubmit={vi.fn()} onClear={onClear} onEscape={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索词" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "搜索云盘文件、文件夹" })).not.toHaveFocus();
+  });
+
+  it("SRC-B13 the clear button keeps focus in an already open overlay", () => {
+    const onActivate = vi.fn();
+    render(
+      <SearchToolbarField value="海边" active onChange={vi.fn()} onActivate={onActivate}
+        onSubmit={vi.fn()} onClear={vi.fn()} onEscape={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索词" }));
+    expect(screen.getByRole("textbox", { name: "搜索云盘文件、文件夹" })).toHaveFocus();
+  });
+
   it("Esc closes the overlay without bubbling to the underlying page", () => {
     const onEscape = vi.fn();
     const pageHandler = vi.fn();
