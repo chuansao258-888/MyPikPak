@@ -24,20 +24,22 @@ export function openDriveEntry(
   deps: OpenDriveEntryDeps,
   target: DriveEntryOpenTarget,
   onFailed?: (code: string | undefined) => void,
+  revealFromSearch?: (folderId: string | null) => void,
 ): void {
   const { sessionId, getEntry, activeSessionIdRef } = deps;
   if (!sessionId || !getEntry) return;
   void getEntry({ entryId: target.id, expectedSessionId: sessionId }).then((detail) => {
     if (activeSessionIdRef.current !== sessionId) return;
-    if (canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {
+    if (!revealFromSearch && canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {
       deps.openMediaEntry(target.id, false, target.category);
       return;
     }
-    const path = target.kind === "folder"
+    const path = !revealFromSearch && target.kind === "folder"
       ? [...detail.locationPath, { id: target.id, name: detail.name }]
       : detail.locationPath;
-    deps.setFilesNavigate({ token: Date.now(), path, ...(target.kind === "file" ? { selectEntryId: target.id } : null) });
-    deps.clearFilesSearchOrigin();
+    deps.setFilesNavigate({ token: Date.now(), path, ...(revealFromSearch || target.kind === "file" ? { selectEntryId: target.id } : null) });
+    if (revealFromSearch) revealFromSearch(path.at(-1)?.id ?? null);
+    else deps.clearFilesSearchOrigin();
     deps.openFilesPage();
   }, (error: { code?: string }) => {
     if (activeSessionIdRef.current !== sessionId) return;

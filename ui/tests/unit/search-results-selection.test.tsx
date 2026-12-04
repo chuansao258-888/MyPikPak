@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SearchResultsPage, type SearchPort } from "../../src/features/search";
+import { openDriveEntry, type OpenDriveEntryDeps } from "../../src/app/openDriveEntry";
 import { hitsPort, readyStatus } from "./search-helpers";
 
 const richDrivePort = (getEntry = vi.fn(async (input: { entryId: string }) => ({
@@ -119,4 +120,46 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     page.rerender(<SearchResultsPage {...pageProps} active />);
     expect(document.querySelector("[aria-label=\"已选 1 项\"]")).toBeNull();
   });
+});
+
+
+describe("search open location", () => {
+  it("search_menu_offers_open_location_for_single", async () => {
+    const onOpenLocation = vi.fn();
+    renderResults(hitsPort(), richDrivePort(), { onOpenLocation });
+    const item = await screen.findByRole("option", { name: /海边日记/ });
+    fireEvent.contextMenu(item);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "打开所在文件夹" }));
+    expect(onOpenLocation).toHaveBeenCalledWith(expect.objectContaining({ id: "v1" }));
+  });
+
+  it("search_open_location_hidden_for_multi_select", async () => {
+    renderResults(hitsPort(), richDrivePort(), { onOpenLocation: vi.fn() });
+    const item = await screen.findByRole("option", { name: /海边日记/ });
+    await userEvent.click(item);
+    fireEvent.click(screen.getByRole("option", { name: /海岸日出/ }), { ctrlKey: true });
+    fireEvent.contextMenu(item);
+    expect(await screen.findByRole("menu", { name: "条目操作" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "打开所在文件夹" })).toBeNull();
+  });
+
+  for (const kind of ["file", "folder"] as const) {
+    it(kind === "file" ? "search_open_location_navigates_and_selects_file" : "search_open_location_for_folder_selects_folder_in_parent", async () => {
+      const path = [{ id: null, name: "全部文件" }, { id: "parent", name: "父目录" }];
+      const deps: OpenDriveEntryDeps = {
+        sessionId: "s1", activeSessionIdRef: { current: "s1" },
+        getEntry: vi.fn(async () => ({ id: "item", name: "项目", kind, category: "video", sizeBytes: 1,
+          modifiedAt: "2026-01-01", createdAt: null, starred: false, locationPath: path, folderStats: null })),
+        canPlayMedia: true, openMediaEntry: vi.fn(), setFilesNavigate: vi.fn(),
+        clearFilesSearchOrigin: vi.fn(), openFilesPage: vi.fn(),
+      };
+      const origin = vi.fn();
+      openDriveEntry(deps, { id: "item", kind, category: "video" }, undefined, origin);
+      await waitFor(() => expect(deps.setFilesNavigate).toHaveBeenCalledWith(expect.objectContaining({ path, selectEntryId: "item" })));
+      expect(origin).toHaveBeenCalledWith("parent");
+      expect(deps.openFilesPage).toHaveBeenCalled();
+      expect(deps.openMediaEntry).not.toHaveBeenCalled();
+      expect(deps.clearFilesSearchOrigin).not.toHaveBeenCalled();
+    });
+  }
 });

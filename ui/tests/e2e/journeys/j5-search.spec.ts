@@ -89,18 +89,25 @@ for (const vp of VIEWPORTS) {
     // Right-click opens the entry context menu.
     await hit.click({ button: "right" });
     await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toBeVisible();
 
     // Escape closes it and restores focus to the hit.
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(hit).toBeFocused();
 
-    // Shift+F10 reopens the menu from the keyboard.
+    // Shift+F10 exposes the same single-item action.
+    await hit.press("Shift+F10");
+    await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Multi-selection keeps the batch menu but hides the single-item action.
     await second.click({ modifiers: ["Control"] });
     await hit.press("Shift+F10");
     await expect(menu).toBeVisible();
     await expect(hit).toHaveAttribute("aria-selected", "true");
     await expect(second).toHaveAttribute("aria-selected", "true");
+    await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toHaveCount(0);
     await menu.getByRole("menuitem", { name: "加入合集…" }).click();
 
     // Create a new collection and commit membership via the app-owned picker.
@@ -119,3 +126,23 @@ for (const vp of VIEWPORTS) {
     await expect(collection.getByRole("option", { name: /海岸日出/ })).toBeVisible();
   });
 }
+
+
+test("search reveal opens the parent and selects the result", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await searchField(page).fill("海岸与灯塔");
+  await page.keyboard.press("Enter");
+  const hit = page.locator(".mp-search-results").getByRole("option", { name: /海岸与灯塔/ }).first();
+  await hit.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "条目操作" });
+  await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toBeVisible();
+  await page.screenshot({ path: "C:/Users/guany/AppData/Local/Temp/claude/s/391186380699/scratchpad/search-reveal-menu.png", animations: "disabled" });
+  await menu.getByRole("menuitem", { name: "打开所在文件夹" }).click();
+  await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /海岸与灯塔/ }).first()).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "返回搜索结果" }).click();
+  await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
+});

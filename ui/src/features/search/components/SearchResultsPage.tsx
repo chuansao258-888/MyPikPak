@@ -62,6 +62,7 @@ export interface SearchResultsPageProps {
   onCancelRebuild(): void;
   onFilterChange(filter: SearchFilter | null): void;
   onOpenFolder(hit: SearchHit): void;
+  onOpenLocation?: (hit: SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingIds?: ReadonlySet<string>;
@@ -103,6 +104,7 @@ export function SearchResultsPage({
   onCancelRebuild,
   onFilterChange,
   onOpenFolder,
+  onOpenLocation,
   onOpenMedia,
   openingIds,
   onDownload,
@@ -558,7 +560,7 @@ export function SearchResultsPage({
           drivePort={drivePort} selectedIds={state.selectedIds} selectedEntries={selectedEntries}
           allSelectedStarred={allSelectedStarred}
           onAddToCollections={onAddToCollections} onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
-          onOpenFolder={onOpenFolder} onOpenMedia={onOpenMedia}
+          onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
           onDetails={openDetails} onStar={selection.batchOps.runStar}
           onRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
           onPicker={(mode, origin) => selection.batchOps.openPicker(mode, origin)}
