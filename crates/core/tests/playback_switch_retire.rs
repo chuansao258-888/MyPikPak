@@ -211,9 +211,8 @@ async fn open_during_inflight_switch_commits_new_record_before_switch_settles() 
     entered(&gate).await;
     let service = rig.service.clone();
     let session = rig.auth.session_id.clone();
-    let opening = tokio::spawn(async move {
-        service.open(&session, WINDOW, EntryId("05".into())).await
-    });
+    let opening =
+        tokio::spawn(async move { service.open(&session, WINDOW, EntryId("05".into())).await });
     until("replacement committed", || {
         rig.service.window_entry_id(WINDOW).as_deref() == Some("05")
     })
