@@ -8,6 +8,8 @@ export interface FileRowProps {
   selected: boolean;
   starredLabel: string;
   thumbnailUrl?: string | null;
+  /** THC-B11: the image failed, so the owner can drop and re-request it once. */
+  onThumbnailError?: (entryId: string, url: string) => void;
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
@@ -30,6 +32,7 @@ export const FileRow = memo(function FileRow({
   selected,
   starredLabel,
   thumbnailUrl,
+  onThumbnailError,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -90,7 +93,10 @@ export const FileRow = memo(function FileRow({
               loading="lazy"
               decoding="async"
               onLoad={thumb.onLoad}
-              onError={thumb.onError}
+              onError={() => {
+                thumb.onError();
+                if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
+              }}
             />
           ) : null}
           {selected ? (

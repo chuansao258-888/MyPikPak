@@ -151,12 +151,14 @@ function createDriveTest() {
   const calls: DriveListInput[] = [];
   const gets: { entryId: string; localOnly: boolean }[] = [];
   const facets: { facet: string; cursor: string | null; itemCount: number }[] = [];
+  const thumbnailCalls: { entryId: string; modifiedAt?: string | null }[] = [];
   let resume: (() => void) | undefined;
   let holdNext = false;
   return {
     calls,
     gets,
     facets,
+    thumbnailCalls,
     hold: () => { holdNext = true; },
     release: () => { resume?.(); resume = undefined; },
     async beforeList(input: DriveListInput) {

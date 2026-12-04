@@ -120,7 +120,7 @@ export function FilesPage({
     displayModes,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
-  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
 
   // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and
   // are never delayed by an animation. The incoming list transition is keyed only to an
@@ -314,6 +314,7 @@ export function FilesPage({
           onClearSelection={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
           thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+          onThumbnailError={onThumbnailError}
           openingIds={openingEntryIds}
           suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {

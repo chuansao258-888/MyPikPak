@@ -185,12 +185,13 @@ impl ThumbnailHandleRegistry {
         if !is_valid_media_handle(handle) {
             return None;
         }
-        self.entries
-            .lock()
-            .unwrap()
+        let mut entries = self.entries.lock().unwrap();
+        let pos = entries
             .iter()
-            .find(|entry| entry.handle == handle && entry.window_label == requester_window)
-            .cloned()
+            .position(|entry| entry.handle == handle && entry.window_label == requester_window)?;
+        let entry = entries.remove(pos)?;
+        entries.push_back(entry.clone());
+        Some(entry)
     }
 
     pub fn cancel_entries(&self, window_label: &str, entry_ids: &[EntryId]) {

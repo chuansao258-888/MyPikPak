@@ -365,18 +365,22 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     tauri::async_runtime::spawn(async move {
         let mut prewarm_scheduled = false;
         let mut active_session: Option<String> = None;
+        let mut active_account: Option<String> = None;
         let mut search_signed_in: Option<String> = None;
         while let Some(event) = commits.recv().await {
             share.clear_ended_session();
-            let active = event
-                .projection
-                .session
-                .as_ref()
-                .map(|session| session.session_id.as_str());
-            if active != active_session.as_deref() {
+            let session = event.projection.session.as_ref();
+            let active = session.map(|session| session.session_id.as_str());
+            let account = session.map(|session| session.account_scope.as_str());
+            // THC-B11: thumbnail handles are scoped to one session/account; a
+            // switch must drop them so a stale URL can never answer a lookup
+            // for the next account.
+            if active != active_session.as_deref() || account != active_account.as_deref() {
                 active_session = active.map(str::to_owned);
+                active_account = account.map(str::to_owned);
                 search_signed_in = None;
                 let app_state = handle.state::<AppState>();
+                app_state.thumbnail_handles.clear_all();
                 app_state.sync_playback_login_session(active).await;
             }
             if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated

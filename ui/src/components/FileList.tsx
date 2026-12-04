@@ -47,6 +47,8 @@ export interface FileListProps {
   /** Trailing per-row actions for list view (e.g. trash restore/permanent delete). */
   rowActions?: (entry: CollectionEntry) => ReactNode;
   thumbnailUrls?: ReadonlyMap<string, string>;
+  /** THC-B11: a thumbnail <img> failed; the owner drops and re-requests it. */
+  onThumbnailError?: (entryId: string, url: string) => void;
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
@@ -72,6 +74,7 @@ export function FileList({
   onBlankContext,
   rowActions,
   thumbnailUrls,
+  onThumbnailError,
   openingIds,
   onVisibleEntriesChange,
   suppressArrivalFade = false,
@@ -375,12 +378,12 @@ export function FileList({
       >
         {visibleItems.map((entry, offset) => {
           const primaryMeta = entry.kind === "folder" ? labels.folderKindLabel : entry.sizeLabel;
-          const previewUrls =
+          const previewThumbs =
             entry.kind === "folder" && entry.previewChildren
               ? entry.previewChildren
                   .slice(0, 3)
-                  .map((child) => thumbnailUrls?.get(child.id))
-                  .filter((url): url is string => Boolean(url))
+                  .map((child) => ({ id: child.id, url: thumbnailUrls?.get(child.id) }))
+                  .filter((tile): tile is { id: string; url: string } => Boolean(tile.url))
               : undefined;
           return (
             <FileCard
@@ -392,7 +395,8 @@ export function FileList({
                 .join("  ·  ")}
               starredLabel={labels.starredLabel}
               thumbnailUrl={thumbnailUrls?.get(entry.id)}
-              previewUrls={previewUrls}
+              previewThumbs={previewThumbs}
+              onThumbnailError={onThumbnailError}
               ariaPosInSet={startIndex + offset + 1}
               ariaSetSize={items.length}
               onSelect={stableOnSelect}
@@ -436,6 +440,7 @@ export function FileList({
             selected={selectedSet.has(entry.id)}
             starredLabel={labels.starredLabel}
             thumbnailUrl={thumbnailUrls?.get(entry.id)}
+            onThumbnailError={onThumbnailError}
             ariaPosInSet={startIndex + offset + 1}
             ariaSetSize={items.length}
             onSelect={stableOnSelect}
