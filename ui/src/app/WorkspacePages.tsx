@@ -55,6 +55,9 @@ export interface WorkspacePagesProps {
   historyReloadToken?: number;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
+  onOpenCollectionEntry?: (entry: DriveEntry) => void;
+  accountLabel?: string;
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
@@ -117,6 +120,8 @@ export const WorkspacePages = memo(function WorkspacePages({
   historyReloadToken = 0,
   onPlayHistoryEntry,
   onOpenMedia,
+  onOpenCollectionEntry,
+  accountLabel,
   openingEntryIds,
   hostActionRequest,
   onHostActionConsumed,
@@ -259,7 +264,7 @@ export const WorkspacePages = memo(function WorkspacePages({
             openingEntryIds={openingEntryIds}
             hostActionRequest={hostActionRequest}
             onHostActionConsumed={onHostActionConsumed}
-            navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[] } | null}
+            navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[]; selectEntryId?: string } | null}
             onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
             tarTasks={cloud.visibleTarTasks}
             createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud && !isRestoring ? cloudPort.createTarPack : undefined}
@@ -283,8 +288,8 @@ export const WorkspacePages = memo(function WorkspacePages({
           ) : null}
         </div>
       )}
-      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} drivePort={drivePort}
-        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort}
+        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} />}
       {mountTrash && trashPort ? (
         <div

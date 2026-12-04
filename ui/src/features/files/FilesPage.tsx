@@ -71,7 +71,7 @@ export interface FilesPageProps {
   openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
-  navigateRequest?: { token: number; path: BreadcrumbItem[] } | null;
+  navigateRequest?: { token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null;
   onNavigateConsumed?: () => void;
   tarTasks?: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
