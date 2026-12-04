@@ -37,6 +37,7 @@ import {
 
 export type PreviewScenarioId =
   | "normal"
+  | "long-title"
   | "pagination"
   | "auth-slow"
   | "auth-launch-fail"
@@ -159,6 +160,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   // to the Rust display-mode store; preview must not mutate browser storage.
   const displayModes = new Map<string, FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  if (options.scenario === "long-title") {
+    for (const row of records) {
+      if (row.entry.id === "fixture-folder-travel") row.entry.name = "旅行照片非常长的文件夹名称".repeat(18);
+    }
+  }
   if (options.facetDrill) {
     // BRW-B16 e2e: folders opened from the facet lists sit low in each list (old modifiedAt)
     // so the facet must be scrolled to reach them; each has children.

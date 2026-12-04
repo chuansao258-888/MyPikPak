@@ -98,7 +98,7 @@ export function ArchivePreviewPage({
       <div className="mp-content-header">
         <div className="mp-content-title-row">
           <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1}>{meta.name}</h1>
+            <h1 className="mp-page-title" tabIndex={-1} title={meta.name}>{meta.name}</h1>
             <div className="mp-transfers-actions" role="group" aria-label={labels.toolbarAria}>
               <Button variant="secondary" size="sm" onClick={backToFiles}>
                 <Icon name="chevron-left" size={14} /><span>{labels.backToFiles}</span>

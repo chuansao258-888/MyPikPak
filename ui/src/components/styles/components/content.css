@@ -167,10 +167,14 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-width: calc(100% - 160px);
 }
 
+.mp-content-title-group > :not(.mp-page-title) { flex: none; }
+
 .mp-page-title {
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   margin: 0;

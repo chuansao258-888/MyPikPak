@@ -37,6 +37,7 @@ const HISTORY_SCENARIOS: PreviewHistoryMode[] = [
 
 const VALID_SCENARIOS: PreviewScenarioId[] = [
   "normal",
+  "long-title",
   "pagination",
   "auth-slow",
   "auth-launch-fail",
