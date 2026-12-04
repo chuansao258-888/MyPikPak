@@ -2,8 +2,8 @@
 //! onto the concern modules beside it (a trait may only be implemented once).
 
 use mypikpak_core::search::ports::{
-    FolderCoverage, IndexPatch, IndexStatusRecord, IndexedEntry, IndexedRow, PatchOutcome,
-    SearchIndexStore,
+    FacetPageRequest, FacetPageRows, FolderCoverage, IndexPatch, IndexStatusRecord, IndexedEntry,
+    IndexedRow, PatchOutcome, SearchIndexStore,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -196,6 +196,18 @@ impl SearchIndexStore for SqliteTransferStore {
         created_after_ms: Option<i64>,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         self.store_facet_entries(account, facet, created_after_ms)
+    }
+
+    fn supports_facet_paging(&self) -> bool {
+        true
+    }
+
+    fn facet_page(
+        &self,
+        account: &str,
+        request: &FacetPageRequest,
+    ) -> Result<FacetPageRows, DomainError> {
+        self.store_facet_page(account, request)
     }
 
     fn recent_created_at_complete(&self, account: &str) -> Result<bool, DomainError> {

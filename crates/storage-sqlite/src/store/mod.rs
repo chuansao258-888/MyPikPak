@@ -36,6 +36,18 @@ const WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
 const IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
+/// BRW-B17: SQLite orders facet pages with the same natural, Unicode
+/// case-insensitive comparison the Rust sorter uses, so the two paths agree.
+pub(crate) const FACET_NAME_COLLATION: &str = "mypikpak_natural_ci";
+
+fn register_collations(conn: &Connection) -> Result<(), StorageError> {
+    conn.create_collation(
+        FACET_NAME_COLLATION,
+        mypikpak_domain::drive_sort::natural_case_insensitive_cmp,
+    )
+    .map_err(|_| StorageError::Failed)
+}
+
 struct ReadPool {
     slots: Vec<Mutex<Option<Connection>>>,
     next: AtomicUsize,
@@ -54,6 +66,7 @@ impl ReadPool {
         for _ in 0..READ_POOL_SIZE {
             let conn =
                 Connection::open_with_flags(path, flags).map_err(|_| StorageError::Failed)?;
+            register_collations(&conn)?;
             conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
                 .map_err(|_| StorageError::Failed)?;
             conn.pragma_update(None, "query_only", "ON")
@@ -280,6 +293,7 @@ impl SqliteTransferStore {
 
     fn initialize(path: &Path) -> Result<Connection, StorageError> {
         let mut conn = Connection::open(path).map_err(|_| StorageError::Failed)?;
+        register_collations(&conn)?;
         Self::enable_incremental_auto_vacuum(&conn)?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|_| StorageError::Failed)?;
@@ -379,6 +393,24 @@ impl SqliteTransferStore {
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(|_| StorageError::Failed)?;
             std::thread::sleep(duration);
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn gate_write_tx_for_test(
+        &self,
+        entered: mpsc::Sender<()>,
+        release: mpsc::Receiver<()>,
+    ) -> Result<(), StorageError> {
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            entered.send(()).map_err(|_| StorageError::Failed)?;
+            release
+                .recv_timeout(Duration::from_secs(60))
+                .map_err(|_| StorageError::Failed)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }

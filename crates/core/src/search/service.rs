@@ -84,8 +84,12 @@ pub struct SearchService {
     pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
     pub(super) state: Arc<Mutex<ServiceState>>,
     pub(super) mutation_gate: Mutex<()>,
+    /// Serializes build starts without holding `state` across storage I/O.
+    pub(super) build_start: Mutex<()>,
     pub(super) cache_bytes_service: Mutex<Weak<SearchService>>,
     pub(super) cache_bytes_debounce_ms: std::sync::atomic::AtomicU64,
+    /// Wakes a pending cache-size debounce when a test overrides the delay.
+    pub(super) cache_bytes_wake: tokio::sync::Notify,
 }
 
 impl SearchService {
@@ -108,8 +112,10 @@ impl SearchService {
             display_store: None,
             state: Arc::new(Mutex::new(ServiceState::default())),
             mutation_gate: Mutex::new(()),
+            build_start: Mutex::new(()),
             cache_bytes_service: Mutex::new(Weak::new()),
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
+            cache_bytes_wake: tokio::sync::Notify::new(),
         }
     }
 
@@ -317,6 +323,9 @@ impl SearchService {
     /// deletes only this account's index generations/entries, and suppresses
     /// automatic rebuilds until an explicit `rebuild`.
     pub fn clear_account(&self, expected_session_id: &str) -> Result<u64, DomainError> {
+        // STU-B03: serialize with a build start without holding the state lock
+        // across storage I/O.
+        let _start = self.build_start.lock().unwrap();
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         {
             let mut state = self.state.lock().unwrap();

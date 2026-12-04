@@ -19,9 +19,9 @@ pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local_drive::FolderPreviewItem;
 pub use ports::{
-    ActiveGeneration, AllPage, ChildPage, FolderCoverage, GenerationRecord, GenerationState,
-    IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry, IndexedRow,
-    LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome, SearchClock, SearchFuture,
+    ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
+    GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry,
+    IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome, SearchClock, SearchFuture,
     SearchIndexSource, SearchIndexStore, SearchRemote, is_known_epoch_ms,
 };
 pub use service::SearchService;

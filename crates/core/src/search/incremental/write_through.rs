@@ -239,17 +239,34 @@ impl DriveRemote for ObservedDriveRemote {
         Box::pin(async move {
             if query.facet == DriveFacet::Recent {
                 self.search.trigger_l3_for_account(account);
-                if let Ok(page) = self.search.local_facet(account, query) {
-                    return Ok(page);
+                match self.search.local_facet(account, query) {
+                    Ok(page) => return Ok(page),
+                    // BRW-B17: only a local index that genuinely cannot answer
+                    // (BRW-B08) falls back to the server; a storage failure is
+                    // not a reason to spend a network call or hide the error.
+                    Err(DomainError::UnsupportedCapability | DomainError::InvalidInput) => {}
+                    Err(error) => return Err(error),
                 }
             }
-            if query.facet == DriveFacet::Starred
-                && query.cursor.is_none()
-                && let Ok(page) = self.search.local_facet(account, query)
-            {
-                self.search.trigger_l3_for_account(account);
-                self.spawn_starred_reconcile(account, query.clone());
-                return Ok(page);
+            if query.facet == DriveFacet::Starred {
+                // BRW-B17a: page 1 and its local continuations stay local.
+                let local_cursor = query
+                    .cursor
+                    .as_deref()
+                    .is_none_or(|cursor| cursor.starts_with("s1:"));
+                if local_cursor {
+                    match self.search.local_facet(account, query) {
+                        Ok(page) => {
+                            self.search.trigger_l3_for_account(account);
+                            if query.cursor.is_none() {
+                                self.spawn_starred_reconcile(account, query.clone());
+                            }
+                            return Ok(page);
+                        }
+                        Err(DomainError::UnsupportedCapability) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
             }
             let result = self.inner.list_facet(account, query).await;
             if result.is_ok() && query.facet == DriveFacet::Recent {

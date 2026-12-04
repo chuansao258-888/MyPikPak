@@ -1,7 +1,10 @@
 use std::{future::Future, pin::Pin};
 
 use mypikpak_domain::{
-    drive::{DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind, FolderStats},
+    drive::{
+        DriveEntry, DriveFacet, EntryCategory, EntryId, EntryKind, FilterCategory, FolderStats,
+        SortDirection, SortField,
+    },
     error::DomainError,
     search::{SearchCoverage, SearchFilter, SearchSortKey, SearchSortSpec},
     session::AccountScope,
@@ -121,6 +124,28 @@ pub struct IndexedRow {
     pub created_at_ms: Option<i64>,
     pub starred: bool,
     pub location_label: String,
+}
+
+/// BRW-B17: one local facet page computed entirely in storage. `expected_generation`
+/// fences a continuation to the generation page 1 observed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FacetPageRequest {
+    pub facet: DriveFacet,
+    pub created_after_ms: Option<i64>,
+    pub filter_category: FilterCategory,
+    pub sort_field: SortField,
+    pub sort_direction: SortDirection,
+    pub offset: usize,
+    pub limit: usize,
+    pub expected_generation: Option<i64>,
+}
+
+/// Rows for one requested page plus whether another page exists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FacetPageRows {
+    pub rows: Vec<IndexedRow>,
+    pub has_more: bool,
+    pub generation: Option<i64>,
 }
 
 pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000;
@@ -424,6 +449,22 @@ pub trait SearchIndexStore: Send + Sync {
         _created_after_ms: Option<i64>,
     ) -> Result<Vec<IndexedRow>, DomainError> {
         Ok(Vec::new())
+    }
+
+    /// True when [`Self::facet_page`] computes the facet filter, ordering and
+    /// slice in storage. Stores that return false keep the Rust read/sort path.
+    fn supports_facet_paging(&self) -> bool {
+        false
+    }
+
+    /// BRW-B17: one bounded Recent/Starred page ordered exactly like
+    /// `drive_sort::sort_entries(..., folders_first = true)`.
+    fn facet_page(
+        &self,
+        _account: &str,
+        _request: &FacetPageRequest,
+    ) -> Result<FacetPageRows, DomainError> {
+        Err(DomainError::UnsupportedCapability)
     }
 
     /// True only when the active generation was fully checked and every row

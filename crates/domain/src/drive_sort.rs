@@ -57,7 +57,7 @@ fn category_rank(category: EntryCategory) -> u8 {
     }
 }
 
-fn natural_case_insensitive_cmp(left: &str, right: &str) -> Ordering {
+pub fn natural_case_insensitive_cmp(left: &str, right: &str) -> Ordering {
     let left = left.to_lowercase();
     let right = right.to_lowercase();
     let mut a = left.chars().peekable();

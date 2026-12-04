@@ -1,9 +1,12 @@
 use rusqlite::{params, params_from_iter, types::Value};
 
-use mypikpak_core::search::ports::IndexedRow;
-use mypikpak_domain::error::DomainError;
+use mypikpak_core::search::ports::{FacetPageRequest, FacetPageRows, IndexedRow};
+use mypikpak_domain::{
+    drive::{DriveFacet, FilterCategory, SortDirection, SortField},
+    error::DomainError,
+};
 
-use crate::store::SqliteTransferStore;
+use crate::store::{FACET_NAME_COLLATION, SqliteTransferStore};
 
 use super::{
     query::{RawEntryRow, raw_to_indexed, selected_generation},
@@ -12,6 +15,11 @@ use super::{
 
 /// Host parameters per batched id read; well under SQLite's smallest limit.
 const ENTRIES_BY_IDS_CHUNK: usize = 400;
+
+/// Category order used by `drive_sort::compare_entries`'s tie-breaker.
+const CATEGORY_RANK_SQL: &str = "CASE category \
+    WHEN 'folder' THEN 0 WHEN 'video' THEN 1 WHEN 'image' THEN 2 \
+    WHEN 'audio' THEN 3 WHEN 'doc' THEN 4 WHEN 'archive' THEN 5 ELSE 6 END";
 
 impl SqliteTransferStore {
     pub(super) fn store_recent_created_at_complete(
@@ -101,6 +109,103 @@ impl SqliteTransferStore {
             raw.into_iter()
                 .map(|row| raw_to_indexed(row, String::new()))
                 .collect()
+        })
+    }
+
+    /// BRW-B17: one bounded facet page computed in SQL. The `ORDER BY` is the
+    /// exact `drive_sort::compare_entries(..., folders_first = true)` order:
+    /// folders first, primary key + direction, category rank, natural name,
+    /// entry id. Name comparison rides [`FACET_NAME_COLLATION`].
+    pub(super) fn store_facet_page(
+        &self,
+        account: &str,
+        request: &FacetPageRequest,
+    ) -> Result<FacetPageRows, DomainError> {
+        let account = account.to_owned();
+        let request = request.clone();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(FacetPageRows {
+                    rows: Vec::new(),
+                    has_more: false,
+                    generation: None,
+                });
+            };
+            if request
+                .expected_generation
+                .is_some_and(|expected| expected != generation)
+            {
+                return Err(DomainError::InvalidCursor);
+            }
+            let mut values = vec![Value::Text(account), Value::Integer(generation)];
+            let mut predicates = vec![
+                "account_scope = ?1".to_owned(),
+                "generation = ?2".to_owned(),
+            ];
+            match request.facet {
+                DriveFacet::Recent => {
+                    values.push(Value::Integer(request.created_after_ms.unwrap_or(i64::MIN)));
+                    predicates.push(format!("created_at >= ?{}", values.len()));
+                }
+                DriveFacet::Starred => predicates.push("starred = 1".to_owned()),
+            }
+            match request.filter_category {
+                FilterCategory::All => {}
+                FilterCategory::Folder => predicates.push("entry_kind = 'folder'".to_owned()),
+                FilterCategory::File => predicates.push("entry_kind = 'file'".to_owned()),
+                FilterCategory::Video => predicates.push("category = 'video'".to_owned()),
+            }
+            let direction = match request.sort_direction {
+                SortDirection::Asc => "ASC",
+                SortDirection::Desc => "DESC",
+            };
+            // Rust `Option` orders `None < Some`, so ASC puts nulls first and
+            // DESC (the reversed comparison) puts them last.
+            let nulls = match request.sort_direction {
+                SortDirection::Asc => "FIRST",
+                SortDirection::Desc => "LAST",
+            };
+            let primary = match request.sort_field {
+                SortField::Name => {
+                    format!("display_name COLLATE {FACET_NAME_COLLATION} {direction}")
+                }
+                SortField::ModifiedAt => format!("modified_at {direction} NULLS {nulls}"),
+                SortField::SizeBytes => format!("size_bytes {direction} NULLS {nulls}"),
+            };
+            let limit_placeholder = values.len() + 1;
+            let offset_placeholder = values.len() + 2;
+            let sql = format!(
+                "SELECT {ROW_COLUMNS} FROM search_index_entries
+                 WHERE {predicates}
+                 ORDER BY (entry_kind = 'file') ASC, {primary}, \
+                          {CATEGORY_RANK_SQL} ASC, \
+                          display_name COLLATE {FACET_NAME_COLLATION} ASC, entry_id ASC
+                 LIMIT ?{limit_placeholder} OFFSET ?{offset_placeholder}",
+                predicates = predicates.join(" AND "),
+            );
+            let limit = request.limit;
+            values.push(Value::Integer(
+                i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX),
+            ));
+            values.push(Value::Integer(
+                i64::try_from(request.offset).unwrap_or(i64::MAX),
+            ));
+            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+            let mut rows: Vec<IndexedRow> = statement
+                .query_map(params_from_iter(values), RawEntryRow::from_row)
+                .map_err(|_| storage_error())?
+                .map(|raw| {
+                    raw.map_err(|_| storage_error())
+                        .and_then(|raw| raw_to_indexed(raw, String::new()))
+                })
+                .collect::<Result<_, _>>()?;
+            let has_more = rows.len() > limit;
+            rows.truncate(limit);
+            Ok(FacetPageRows {
+                rows,
+                has_more,
+                generation: Some(generation),
+            })
         })
     }
 
