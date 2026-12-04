@@ -31,7 +31,7 @@
 
 .mp-selection-bar {
   --selection-motion: cubic-bezier(.16, 1.15, .34, 1);
-  clip-path: inset(0 40%);
+  clip-path: inset(0 40% round 28px);
   translate: 0 20px;
   opacity: 0;
   visibility: hidden;
@@ -39,7 +39,7 @@
 }
 
 .mp-selection-bar[data-open="true"] {
-  clip-path: inset(0);
+  clip-path: inset(0 round 28px);
   translate: 0 0;
   opacity: 1;
   visibility: visible;

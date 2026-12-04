@@ -57,6 +57,7 @@ export interface WorkspacePagesProps {
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
   onOpenCollectionEntry?: (entry: DriveEntry) => void;
+  onRevealCollectionEntry?: (entry: DriveEntry) => void;
   accountLabel?: string;
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingEntryIds?: ReadonlySet<string>;
@@ -121,6 +122,7 @@ export const WorkspacePages = memo(function WorkspacePages({
   onPlayHistoryEntry,
   onOpenMedia,
   onOpenCollectionEntry,
+  onRevealCollectionEntry,
   accountLabel,
   openingEntryIds,
   hostActionRequest,
@@ -276,7 +278,9 @@ export const WorkspacePages = memo(function WorkspacePages({
             }}
             onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
           />
-          {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
+        </div>
+      )}
+      {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
             <DownloadConfirmDialog
               entries={downloadRequest.entries}
               sessionId={sessionId}
@@ -286,10 +290,8 @@ export const WorkspacePages = memo(function WorkspacePages({
               onSessionChanged={onSessionChanged}
             />
           ) : null}
-        </div>
-      )}
       {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort}
-        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} />}
       {mountTrash && trashPort ? (
         <div
@@ -412,6 +414,7 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort
+    || prev.onRevealCollectionEntry !== next.onRevealCollectionEntry
     || prev.openCollectionPicker !== next.openCollectionPicker
     || prev.drivePort !== next.drivePort
     || prev.canListDrive !== next.canListDrive

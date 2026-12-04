@@ -1,3 +1,7 @@
+import { useRef, useState } from "react";
+import { useTransferHub } from "../../src/app/hooks/useTransferHub";
+import type { TransferPort } from "../../src/features/transfers";
+import type { AppRoute } from "../../src/app/routes";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
@@ -226,4 +230,99 @@ it("col_r10_08_expansion_survives_relogin_same_account", async () => {
   render(<CollectionsPage port={fake.port} sessionId="s2" accountLabel="acct-r10" drivePort={drivePort()} onPublishFeedback={() => {}} />);
   expect(await screen.findByRole("button", { name: "折叠父合集" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "子合集" })).toBeInTheDocument();
+});
+
+it("col_ux_delete_active_collection_leaves_no_residue", async () => {
+  const { port } = await setup();
+  await port.setMemberships({ expectedSessionId: "s", entryIds: ["unknown"], addCollectionIds: [(await port.listTree({ expectedSessionId: "s" }))[0]!.collectionId], removeCollectionIds: [] });
+  render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
+  fireEvent.click(screen.getByRole("button", { name: "删除合集演员" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^演员$/ })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("option", { name: /说明/ })).not.toBeInTheDocument());
+  expect(screen.queryByText(/项目名称未知/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "移出合集" })).not.toBeInTheDocument());
+  expect(screen.getByText("本地多级合集，不修改云盘目录结构")).toBeInTheDocument();
+});
+
+it("col_ux_delete_parent_of_active_leaves_no_residue", async () => {
+  localStorage.clear();
+  const fake = createSyntheticCollections(() => "account", (_account, id) => id === doc.id ? doc : null);
+  const parent = await fake.port.create({ expectedSessionId: "s", name: "父合集" });
+  const child = await fake.port.create({ expectedSessionId: "s", name: "子合集", parentId: parent.collectionId });
+  await fake.port.setMemberships({ expectedSessionId: "s", entryIds: [doc.id], addCollectionIds: [child.collectionId], removeCollectionIds: [] });
+  render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "展开父合集" }));
+  fireEvent.click(screen.getByRole("button", { name: "子合集" }));
+  fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
+  fireEvent.click(screen.getByRole("button", { name: "删除合集父合集" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "子合集" })).not.toBeInTheDocument());
+  expect(screen.queryByRole("option", { name: /说明/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "移出合集" })).not.toBeInTheDocument());
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("mypikpak.collections.expanded:s") ?? "[]")).toEqual([]));
+});
+
+it("col_ux_delete_non_active_preserves_current_collection", async () => {
+  const { port } = await setup();
+  render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
+  fireEvent.click(screen.getByRole("button", { name: "删除合集系列" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^系列$/ })).not.toBeInTheDocument());
+  expect(screen.getByRole("option", { name: /说明/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "移出合集" })).toBeInTheDocument();
+});
+
+it("col_ux_selection_bar_is_floating_no_layout_shift", async () => {
+  const { port } = await setup();
+  const { container } = render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
+  expect(container.querySelector('.mp-selection-bar[data-open="true"]')).toBeInTheDocument();
+  expect(container.querySelector('.mp-collections-actions')).not.toBeInTheDocument();
+});
+
+it("col_ux_context_menu_offers_download_and_reveal", async () => {
+  const { port } = await setup(); const download = vi.fn(); const reveal = vi.fn();
+  render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onOpenEntry={vi.fn()} onRevealEntry={reveal} onDownload={download} onShare={vi.fn()} trashPort={{ moveToTrash: vi.fn() }} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
+  const menu = await screen.findByRole("menu");
+  for (const name of ["打开", "下载", "分享", "打开所在文件夹", "加入合集…", "移出合集", "删除云盘原文件"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "打开所在文件夹" }));
+  expect(reveal).toHaveBeenCalledWith(doc);
+});
+
+it("col_ux_download_calls_transfer_port", async () => {
+  const { port } = await setup();
+  const enqueue = vi.fn().mockResolvedValue({ acceptedTransferIds: [] });
+  const transfer = {
+    getSnapshot: vi.fn().mockResolvedValue({ sessionId: "s", revision: 1, tasks: [] }),
+    subscribe: vi.fn(() => () => {}),
+    prepareDestination: vi.fn().mockResolvedValue({ destinationGrant: "grant", destinationLabel: "下载" }),
+    enqueueDownload: enqueue,
+  } as unknown as TransferPort;
+  function Harness() {
+    const activeSessionIdRef = useRef<string | null>("s");
+    const [, setActivePage] = useState<AppRoute>("collections");
+    const [, setContentRevision] = useState(0);
+    const hub = useTransferHub({ sessionId: "s", activeSessionIdRef, transferPort: transfer, canDownload: true,
+      canUpload: false, canListCloud: false, cloudSnapshot: null, askBeforeDownload: false, setActivePage, setContentRevision });
+    return <CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onDownload={hub.handleDownload} onPublishFeedback={() => {}} />;
+  }
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
+  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "下载" }));
+  await waitFor(() => expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ entryIds: [doc.id], expectedSessionId: "s", destinationGrant: "grant" })));
+});
+
+it("col_ux_reveal_media_and_folder_selects_in_parent", async () => {
+  for (const detail of [videoDetail, { ...folder, locationPath: [rootCrumb], createdAt: null, folderStats: null }]) {
+    const deps = opener(detail);
+    openDriveEntry(deps, detail, undefined, true);
+    await waitFor(() => expect(deps.setFilesNavigate).toHaveBeenCalledWith(expect.objectContaining({ path: detail.locationPath, selectEntryId: detail.id })));
+    expect(deps.openMediaEntry).not.toHaveBeenCalled();
+  }
 });

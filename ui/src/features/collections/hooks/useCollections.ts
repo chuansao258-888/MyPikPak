@@ -27,6 +27,7 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     const next = await port.listTree({ expectedSessionId: sessionId });
     if (current.current.sessionId !== sessionId) return;
     setTree(next);
+    setExpanded((ids) => ids.filter((id) => next.some((node) => node.collectionId === id)));
     setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
     setError(null);
   }, [port, sessionId]);
