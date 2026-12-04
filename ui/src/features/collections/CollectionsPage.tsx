@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Dialog, EmptyState, FileList, Icon, InlineNotice, PageHeader, type CollectionEntry, type CollectionViewMode } from "../../components";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
@@ -6,6 +6,7 @@ import { DriveMenu } from "../../components/DriveMenu";
 import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 import { useCollections } from "./hooks/useCollections";
+import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
 import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
 import "./collections.css";
@@ -52,25 +53,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [context, setContext] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null);
-  const [thumbnailUrls, setThumbnailUrls] = useState<Map<string, string>>(() => new Map());
-  const requestedThumbs = useRef<Set<string>>(new Set());
-  useEffect(() => { requestedThumbs.current.clear(); setThumbnailUrls(new Map()); }, [sessionId]);
-  const onVisibleEntriesChange = useCallback((visible: readonly CollectionEntry[]) => {
-    if (!drivePort.requestThumbnailHandles) return;
-    const toFetch = visible
-      .filter((item) => item.kind === "file" && (item.category === "image" || item.category === "video") && !requestedThumbs.current.has(item.id))
-      .map((item) => ({ entryId: item.id, modifiedAt: item.modifiedAt ?? null }));
-    if (!toFetch.length) return;
-    for (const req of toFetch) requestedThumbs.current.add(req.entryId);
-    void drivePort.requestThumbnailHandles({ expectedSessionId: sessionId, entries: toFetch }).then((handles) => {
-      if (!handles.length) return;
-      setThumbnailUrls((prev) => {
-        const next = new Map(prev);
-        for (const h of handles) if (h.url) next.set(h.entryId, h.url);
-        return next;
-      });
-    }).catch(() => undefined);
-  }, [drivePort, sessionId]);
+  // THC-B11: collections share the session thumbnail cache with Files/search.
+  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
   const [resolved, setResolved] = useState<Record<string, DriveEntry | "missing">>({});
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -149,6 +133,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         onSelect={(id, modifiers) => setSelected((old) => modifiers.additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id])}
         onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (!found) return; if (onOpenEntry) onOpenEntry(found); else onOpenMedia?.(found); }}
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+        onThumbnailError={onThumbnailError}
         onContext={(entry, anchor, x, y) => { if (!selected.includes(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
     {context && <DriveMenu className="mp-context-menu" label="条目操作" anchor={context.anchor} position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 150)) }} onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>

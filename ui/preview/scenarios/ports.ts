@@ -121,6 +121,7 @@ export interface PreviewPortsOptions {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];
     facets?: { facet: string; cursor: string | null; itemCount: number }[];
+    thumbnailCalls?: { entryId: string; modifiedAt?: string | null }[];
   };
 }
 
@@ -436,6 +437,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     async requestThumbnailHandles(input) {
       // A gradient per entry (stable hue from the id) so screenshots and the pixel
       // gate show a realistic thumbnail instead of a stretched 1x1 pixel.
+      options.driveTest?.thumbnailCalls?.push(...input.entries);
       const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
       return input.entries.map((item) => ({
         entryId: item.entryId,

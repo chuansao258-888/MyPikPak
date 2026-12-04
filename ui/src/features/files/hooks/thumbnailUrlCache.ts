@@ -1,0 +1,1 @@
+export { THUMBNAIL_URL_CACHE_CAPACITY, thumbnailUrlCache } from "../../../components/thumbnailUrlCache";

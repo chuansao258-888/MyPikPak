@@ -143,7 +143,7 @@ export function SearchResultsPage({
     initialEntry: DriveEntry | null;
   } | null>(null);
   const detailRequest = useRef(0);
-  const { thumbnailUrls, onVisibleEntriesChange } = useThumbnails({ sessionId, drivePort });
+  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
 
   useEffect(() => {
     mounted.current = true;
@@ -494,6 +494,7 @@ export function SearchResultsPage({
             onContext={contextMenu.handleContext}
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}
+            onThumbnailError={onThumbnailError}
             openingIds={openingIds}
             onVisibleEntriesChange={onVisibleEntriesChange}
           />

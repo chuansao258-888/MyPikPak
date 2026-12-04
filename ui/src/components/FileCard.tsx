@@ -34,7 +34,9 @@ export interface FileCardProps {
   metaText: string;
   starredLabel: string;
   thumbnailUrl?: string | null;
-  previewUrls?: readonly string[];
+  previewThumbs?: readonly { id: string; url: string }[];
+  /** THC-B11: the image failed, so the owner can drop and re-request it once. */
+  onThumbnailError?: (entryId: string, url: string) => void;
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
@@ -52,7 +54,8 @@ export const FileCard = memo(function FileCard({
   metaText,
   starredLabel,
   thumbnailUrl,
-  previewUrls,
+  previewThumbs,
+  onThumbnailError,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -70,9 +73,9 @@ export const FileCard = memo(function FileCard({
     setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }));
   }, []);
 
-  const activePreviewUrls =
-    entry.kind === "folder" && previewUrls && previewUrls.length > 0
-      ? previewUrls.filter((url) => !failedPreviewUrls[url]).slice(0, 3)
+  const activePreviewThumbs =
+    entry.kind === "folder" && previewThumbs && previewThumbs.length > 0
+      ? previewThumbs.filter((tile) => !failedPreviewUrls[tile.url]).slice(0, 3)
       : [];
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -114,13 +117,19 @@ export const FileCard = memo(function FileCard({
         <span className="mp-file-card-check" aria-hidden="true">
           <Icon name="check" size={14} />
         </span>
-        {activePreviewUrls.length > 0 ? (
+        {activePreviewThumbs.length > 0 ? (
           <div
-            className={`mp-folder-preview mp-folder-preview--${activePreviewUrls.length}`}
+            className={`mp-folder-preview mp-folder-preview--${activePreviewThumbs.length}`}
             data-testid="folder-preview-tiles"
           >
-            {activePreviewUrls.map((url, idx) => (
-              <FolderPreviewTile key={`${url}-${idx}`} url={url} onFail={handlePreviewFail} />
+            {activePreviewThumbs.map((tile, idx) => (
+              <FolderPreviewTile
+                key={`${tile.url}-${idx}`}
+                id={tile.id}
+                url={tile.url}
+                onFail={handlePreviewFail}
+                onThumbnailError={onThumbnailError}
+              />
             ))}
           </div>
         ) : (
@@ -135,7 +144,10 @@ export const FileCard = memo(function FileCard({
                 loading="lazy"
                 decoding="async"
                 onLoad={thumb.onLoad}
-                onError={thumb.onError}
+                onError={() => {
+                  thumb.onError();
+                  if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
+                }}
               />
             ) : null}
           </>
@@ -165,7 +177,17 @@ export const FileCard = memo(function FileCard({
   );
 });
 
-function FolderPreviewTile({ url, onFail }: { url: string; onFail: (url: string) => void }) {
+function FolderPreviewTile({
+  id,
+  url,
+  onFail,
+  onThumbnailError,
+}: {
+  id: string;
+  url: string;
+  onFail: (url: string) => void;
+  onThumbnailError?: (entryId: string, url: string) => void;
+}) {
   const thumb = useThumbImageState(url);
   return (
     <img
@@ -176,7 +198,11 @@ function FolderPreviewTile({ url, onFail }: { url: string; onFail: (url: string)
       loading="lazy"
       decoding="async"
       onLoad={thumb.onLoad}
-      onError={() => onFail(url)}
+      onError={() => {
+        thumb.onError();
+        onFail(url);
+        onThumbnailError?.(id, url);
+      }}
     />
   );
 }

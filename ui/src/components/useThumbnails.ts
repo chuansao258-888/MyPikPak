@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import type { CollectionEntry, CollectionPreviewChild } from "./FileCard";
+import { thumbnailUrlCache } from "./thumbnailUrlCache";
+
+const THUMBNAIL_SCROLL_DEBOUNCE_MS = 80;
+
+/**
+ * THC-B11: shared by Files/Recent/Starred/search/collections. Deliberately
+ * feature-neutral so every consumer reads the same session-scoped LRU.
+ */
+export interface ThumbnailPort {
+  folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, CollectionPreviewChild[]>>;
+  requestThumbnailHandles?(input: {
+    expectedSessionId: string;
+    entries: { entryId: string; modifiedAt?: string | null }[];
+  }): Promise<{ entryId: string; url: string }[]>;
+  cancelThumbnails?(input: { expectedSessionId: string; entryIds: string[] }): Promise<void>;
+}
+
+interface UseThumbnailsOptions {
+  sessionId: string;
+  drivePort: ThumbnailPort;
+  scope?: number;
+}
+
+interface ThumbnailState {
+  key: string;
+  session: string;
+  generation: number;
+  pending: Map<string, number>;
+  targets: Map<string, string | null | undefined>;
+  queried: Set<string>;
+  visible: readonly CollectionEntry[];
+  timer: ReturnType<typeof setTimeout> | undefined;
+  sent: boolean;
+  request: number;
+  retried: Set<string>;
+}
+
+const freshState = (): ThumbnailState => ({
+  key: "",
+  session: "",
+  generation: 0,
+  pending: new Map(),
+  targets: new Map(),
+  queried: new Set(),
+  visible: [],
+  timer: undefined,
+  sent: false,
+  request: 0,
+  retried: new Set(),
+});
+
+const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
+
+export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnailsOptions) {
+  thumbnailUrlCache.useSession(sessionId);
+  const version = useSyncExternalStore(
+    thumbnailUrlCache.subscribe,
+    thumbnailUrlCache.getVersion,
+    thumbnailUrlCache.getVersion,
+  );
+  const thumbnailUrls = useMemo(
+    () => thumbnailUrlCache.urlsSnapshot(sessionId),
+    [sessionId, version],
+  );
+  const folderPreviews = useMemo(
+    () => thumbnailUrlCache.previewsSnapshot(sessionId),
+    [sessionId, version],
+  );
+  const state = useRef<ThumbnailState>(freshState());
+  const portRef = useRef<ThumbnailPort>(drivePort);
+  portRef.current = drivePort;
+  const key = `${sessionId}:${scope}`;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const rerunRef = useRef<(visible: readonly CollectionEntry[]) => void>(() => {});
+  const sessionRef = useRef(sessionId);
+  sessionRef.current = sessionId;
+
+  const dispatch = useCallback(
+    (entries: { entryId: string; modifiedAt: string | null }[]) => {
+      const s = state.current;
+      const port = portRef.current;
+      if (!entries.length || !port.requestThumbnailHandles) return;
+      const session = sessionRef.current;
+      const generation = s.generation;
+      const request = ++s.request;
+      const requested = new Map(entries.map((entry) => [entry.entryId, entry.modifiedAt]));
+      for (const entry of entries) s.pending.set(entry.entryId, request);
+      const settle = () => {
+        for (const entry of entries) {
+          if (s.pending.get(entry.entryId) === request) s.pending.delete(entry.entryId);
+        }
+      };
+      void port
+        .requestThumbnailHandles({ expectedSessionId: session, entries })
+        .then((handles) => {
+          const current = s.generation === generation && s.session === session && sessionRef.current === session;
+          if (current) {
+            for (const handle of handles) {
+              if (s.pending.get(handle.entryId) !== request || !handle.url) continue;
+              if (!s.targets.has(handle.entryId)) continue;
+              const modifiedAt = requested.get(handle.entryId);
+              if (modifiedAt === undefined || normalized(s.targets.get(handle.entryId)) !== modifiedAt) continue;
+              thumbnailUrlCache.setUrl(session, handle.entryId, modifiedAt, handle.url);
+            }
+          }
+          settle();
+        })
+        .catch(settle);
+    },
+    [],
+  );
+
+  const onVisibleEntriesChange = useCallback((visibleItems: readonly CollectionEntry[]) => {
+    const s = state.current;
+    const session = sessionRef.current;
+    const currentKey = keyRef.current;
+    if (s.session !== session) {
+      if (s.timer) clearTimeout(s.timer);
+      s.timer = undefined;
+      if (s.session && s.pending.size) {
+        void portRef.current
+          .cancelThumbnails?.({ expectedSessionId: s.session, entryIds: [...s.pending.keys()] })
+          .catch(() => {});
+      }
+      s.session = session;
+      s.generation++;
+      s.pending.clear();
+      s.targets.clear();
+      s.queried.clear();
+      s.retried.clear();
+      s.sent = false;
+    }
+    if (s.key !== currentKey) {
+      // THC-B11: the URL cache survives a folder change; only the per-folder
+      // bookkeeping resets, and the first batch of a new folder is immediate.
+      if (s.timer) clearTimeout(s.timer);
+      s.timer = undefined;
+      s.key = currentKey;
+      s.sent = false;
+    }
+    s.visible = visibleItems;
+    const port = portRef.current;
+    if (!session) return;
+
+    const missing = visibleItems
+      .filter(
+        (item) =>
+          item.kind === "folder" &&
+          !item.previewChildren &&
+          !thumbnailUrlCache.hasPreview(session, item.id, item.modifiedAt) &&
+          !s.queried.has(item.id),
+      )
+      .map((item) => item.id);
+    if (port.folderPreviews && missing.length) {
+      const generation = s.generation;
+      for (const id of missing) s.queried.add(id);
+      for (let i = 0; i < missing.length; i += 100) {
+        const ids = missing.slice(i, i + 100);
+        void port
+          .folderPreviews({ expectedSessionId: session, folderIds: ids })
+          .then((result) => {
+            if (s.generation !== generation || s.session !== session) return;
+            for (const id of ids) {
+              const folder = visibleItems.find((item) => item.id === id);
+              thumbnailUrlCache.setPreview(session, id, folder?.modifiedAt, result[id] ?? []);
+            }
+            rerunRef.current(s.visible);
+          })
+          .catch(() => {});
+      }
+    }
+
+    const targets = new Map<string, string | null | undefined>();
+    for (const item of visibleItems) {
+      if (item.kind === "file" && (item.category === "image" || item.category === "video")) {
+        targets.set(item.id, item.modifiedAt);
+      }
+      if (item.kind === "folder") {
+        const previews =
+          item.previewChildren ??
+          thumbnailUrlCache.getPreview(session, item.id, item.modifiedAt) ??
+          [];
+        for (const child of previews.slice(0, 3)) targets.set(child.id, child.modifiedAt);
+      }
+    }
+
+    const away: string[] = [];
+    for (const id of s.pending.keys()) {
+      if (!targets.has(id)) {
+        away.push(id);
+        s.pending.delete(id);
+        s.retried.delete(id);
+      }
+    }
+    s.targets = targets;
+    if (away.length) {
+      void port.cancelThumbnails?.({ expectedSessionId: session, entryIds: away }).catch(() => {});
+    }
+
+    const send = () => {
+      s.timer = undefined;
+      const entries = [...s.targets]
+        .filter(
+          ([id, modifiedAt]) =>
+            !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
+        )
+        .map(([entryId, modifiedAt]) => ({ entryId, modifiedAt: normalized(modifiedAt) }));
+      if (!entries.length) return;
+      s.sent = true;
+      dispatch(entries);
+    };
+    if (s.timer) clearTimeout(s.timer);
+    if (!s.sent) send();
+    else s.timer = setTimeout(send, THUMBNAIL_SCROLL_DEBOUNCE_MS);
+  }, [dispatch]);
+
+  rerunRef.current = onVisibleEntriesChange;
+
+  /**
+   * THC-B11 (5): a stale/evicted handle 404s the image. Drop the cached URL so
+   * the card falls back to its icon, then re-request exactly once.
+   */
+  const onThumbnailError = useCallback(
+    (entryId: string, _url: string) => {
+      const s = state.current;
+      const session = sessionRef.current;
+      if (!session) return;
+      thumbnailUrlCache.dropUrl(session, entryId);
+      if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
+      s.retried.add(entryId);
+      s.pending.delete(entryId);
+      dispatch([{ entryId, modifiedAt: normalized(s.targets.get(entryId)) }]);
+    },
+    [dispatch],
+  );
+
+  useEffect(
+    () => () => {
+      if (state.current.timer) clearTimeout(state.current.timer);
+    },
+    [],
+  );
+
+  return { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError };
+}
