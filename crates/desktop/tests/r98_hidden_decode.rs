@@ -1,9 +1,11 @@
 //! M8-R98 hard requirement: prove libmpv (vo=gpu-next, d3d11) still decodes
 //! and reports `PLAYBACK_RESTART` while its window is NOT shown.
 //!
-//! The real player window is created `visible(false)` (M8-R95) and, from
-//! R98-A on, only revealed at the first `PLAYBACK_RESTART`. If a truly hidden
-//! window stalled the first frame, the reveal would never arrive — so this
+//! The real player window is created `visible(false)` (M8-R95) and, since
+//! VWR-B17, revealed when its page paints the loading cover (the first
+//! `PLAYBACK_RESTART` stays a valid earlier-of signal for warm windows). If a
+//! truly hidden window stalled the first frame, decoding must still proceed —
+//! this
 //! test measures the production configuration directly: a real `libmpv-2.dll`,
 //! a local media file, a never-shown top-level window, and the production
 //! `MpvController` + reveal hook.

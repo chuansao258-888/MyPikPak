@@ -1,20 +1,19 @@
-//! M8-R95/R98/R98b reveal gate: which signal is allowed to show a viewer
+//! M8-R95/VWR-B17 reveal gate: which signal is allowed to show a viewer
 //! window, and what the host reports once the window is up.
 //!
-//! Every open arms a one-shot reveal token per window label. Image and text
-//! viewers reveal on the page-paint signal (M8-R95) with the 1.5 s fallback.
-//! Media player windows are restart-gated (M8-R98-A): they reveal on this
-//! open's first `MPV_EVENT_PLAYBACK_RESTART` (or immediately on an open
-//! error, R98-A error clause), never on page paint, so the user never sees an
-//! empty or black window while the first frame is still decoding. Since
-//! M8-R98b-1 the player path waits longer before the fallback reveal — 5 s —
-//! because the 1.5 s fallback showed an empty frame too often. Arming a
-//! reveal for a player window also registers the R98b-2 open outcome: when
-//! the window is revealed (first frame, error or fallback) the host notifies
-//! the workspace so the clicked list row can clear its spinner. A newer open
-//! replaces the prior token, so an old fallback cannot reveal a reset warm
-//! window. Arming never hides anything: a warm window that is already visible
-//! stays visible (warm-reuse clause of the R98 ruling).
+//! Every open attempt arms a fresh one-shot reveal token per window label.
+//! VWR-B17 (supersedes M8-R98-A / R98b-1): media player windows reveal on the
+//! page-paint signal — the player page paints its loading cover from its very
+//! first render — not at the first frame; the first `MPV_EVENT_PLAYBACK_RESTART`
+//! and an open error still reveal (earlier of the signals wins, exactly once
+//! per attempt). Image and text viewers keep the M8-R95 page-paint reveal.
+//! All windows use the 1.5 s page fallback (M8-R95 value). A page-paint signal
+//! only reveals when it carries the window's current arm token (PV2-P02);
+//! a ready for any other token is ignored, and a newer open replacing the
+//! token also cancels the older fallback. Revealing a player window always
+//! announces the R98b-2 open outcome to the workspace — on page paint, first
+//! frame, error or fallback — exactly once per attempt. Arming never hides
+//! anything: a warm window that is already visible stays visible.
 
 use std::{
     collections::HashMap,
@@ -25,20 +24,20 @@ use std::{
 /// The signal asking a pending viewer window to appear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealTrigger {
-    /// The viewer page painted its first frame (image/text path, M8-R95).
+    /// The viewer page painted its first frame (M8-R95; VWR-B17: players too).
     PagePaint,
-    /// This open's first `MPV_EVENT_PLAYBACK_RESTART` (player path, R98-A).
+    /// This open's first `MPV_EVENT_PLAYBACK_RESTART` (player path).
     FirstFrame,
-    /// The open errored before a first frame; reveal so the error UI shows.
+    /// The open errored before the window appeared; reveal so the error UI shows.
     Error,
 }
 
 #[derive(Debug)]
 pub(crate) struct PendingReveal {
     token: u64,
-    /// Player-kind window: page paint must not reveal it (R98-A), and the
-    /// reveal is announced as an open outcome (R98b-2).
-    restart_gated: bool,
+    /// Player-kind window: its reveal is announced as an open outcome (R98b-2)
+    /// on any trigger, and it accepts the `FirstFrame` signal.
+    player: bool,
 }
 
 #[derive(Default)]
@@ -48,21 +47,31 @@ pub struct ViewerRevealGate {
 }
 
 impl ViewerRevealGate {
-    /// Arms a hidden window for one open. Returns `false` when the label is
-    /// already pending for this open (idempotent re-arm from the command
-    /// layer and from window creation).
-    pub fn arm(&mut self, label: &str, restart_gated: bool) -> bool {
-        if self.pending.contains_key(label) {
-            return false;
-        }
+    /// Arms one open attempt of a label with a fresh token (PV2-P02). A
+    /// pending reveal from an older attempt is replaced, so neither its
+    /// page-paint signal nor its fallback can reveal this attempt's window.
+    pub fn arm(&mut self, label: &str, player: bool) -> u64 {
         self.next_token = self.next_token.wrapping_add(1).max(1);
         self.pending.insert(
             label.to_owned(),
             PendingReveal {
                 token: self.next_token,
-                restart_gated,
+                player,
             },
         );
+        self.next_token
+    }
+
+    /// Ensures this attempt's token is pending (the command armed before the
+    /// core session started; a concurrent close may have cancelled it since).
+    /// Returns `true` when the entry was (re-)inserted, so the caller knows
+    /// whether to schedule the fallback.
+    pub(crate) fn ensure(&mut self, label: &str, player: bool, token: u64) -> bool {
+        if self.pending.get(label).is_some_and(|p| p.token == token) {
+            return false;
+        }
+        self.pending
+            .insert(label.to_owned(), PendingReveal { token, player });
         true
     }
 
@@ -70,22 +79,29 @@ impl ViewerRevealGate {
         self.pending.get(label).map(|pending| pending.token)
     }
 
-    /// Reveals on the allowed trigger, consuming and returning the pending
-    /// entry when the reveal happened.
+    /// Reveals on a host-internal trigger. Page paint needs the token, so it
+    /// goes through [`ViewerRevealGate::take_page_paint`] instead.
     pub(crate) fn take_reveal(
         &mut self,
         label: &str,
         trigger: RevealTrigger,
     ) -> Option<PendingReveal> {
-        let allowed = self
-            .pending
-            .get(label)
-            .is_some_and(|pending| match trigger {
-                RevealTrigger::PagePaint => !pending.restart_gated,
-                RevealTrigger::FirstFrame => pending.restart_gated,
-                RevealTrigger::Error => true,
-            });
+        let allowed = match trigger {
+            RevealTrigger::PagePaint => false,
+            RevealTrigger::FirstFrame => self.pending.get(label).is_some_and(|p| p.player),
+            RevealTrigger::Error => self.pending.contains_key(label),
+        };
         if allowed {
+            self.pending.remove(label)
+        } else {
+            None
+        }
+    }
+
+    /// The page's paint signal for one attempt: reveals only when `attempt`
+    /// matches the label's current arm token (VWR-B17 / PV2-P02).
+    pub(crate) fn take_page_paint(&mut self, label: &str, attempt: u64) -> Option<PendingReveal> {
+        if self.pending.get(label).is_some_and(|p| p.token == attempt) {
             self.pending.remove(label)
         } else {
             None
@@ -94,6 +110,10 @@ impl ViewerRevealGate {
 
     pub fn try_reveal(&mut self, label: &str, trigger: RevealTrigger) -> bool {
         self.take_reveal(label, trigger).is_some()
+    }
+
+    pub fn try_page_paint(&mut self, label: &str, attempt: u64) -> bool {
+        self.take_page_paint(label, attempt).is_some()
     }
 
     pub fn fallback(&mut self, label: &str, token: u64) -> bool {
@@ -117,62 +137,60 @@ impl ViewerRevealGate {
 /// record the calls instead.
 pub trait WindowShower: Send + Sync {
     fn show_ready(&self, label: &str);
-    /// M8-R98b-2: this player window's open was revealed (first frame, open
-    /// error or fallback). Only fired for restart-gated (player) windows.
+    /// M8-R98b-2: this player window's open attempt was revealed (page paint,
+    /// first frame, open error or the fallback). Only fired for player windows.
     fn announce_open(&self, _label: &str) {}
 }
 
-/// Gate + shower + the reveal timeouts: the M8-R95 1.5 s fallback for
-/// image/text pages and the M8-R98b-1 5 s fallback for media players.
+/// Gate + shower + the reveal timeout. VWR-B17: every window kind — players
+/// included — reveals on the page paint with the M8-R95 1.5 s fallback.
 pub struct ViewerReveal {
     gate: Mutex<ViewerRevealGate>,
     shower: Arc<dyn WindowShower>,
     page_fallback_after: Duration,
-    restart_fallback_after: Duration,
 }
 
 impl ViewerReveal {
-    pub fn new(
-        shower: Arc<dyn WindowShower>,
-        page_fallback_after: Duration,
-        restart_fallback_after: Duration,
-    ) -> Self {
+    pub fn new(shower: Arc<dyn WindowShower>, page_fallback_after: Duration) -> Self {
         Self {
             gate: Mutex::new(ViewerRevealGate::default()),
             shower,
             page_fallback_after,
-            restart_fallback_after,
         }
     }
 
-    pub fn fallback_after(&self, restart_gated: bool) -> Duration {
-        if restart_gated {
-            self.restart_fallback_after
-        } else {
-            self.page_fallback_after
-        }
+    pub fn fallback_after(&self) -> Duration {
+        self.page_fallback_after
     }
 
-    /// Arms one open. When this newly armed a pending reveal, returns its
-    /// token and the fallback delay that belongs to this window kind (so the
-    /// caller schedules the fallback); `None` when the label was already
-    /// pending (idempotent re-arm) or nothing must be scheduled.
-    pub fn arm(&self, label: &str, restart_gated: bool) -> Option<(u64, Duration)> {
+    /// Arms one open attempt: returns its fresh token and the fallback delay,
+    /// so the caller schedules the fallback (the token also reaches the page
+    /// via the window URL / `viewer:reopen`).
+    pub fn arm(&self, label: &str, player: bool) -> (u64, Duration) {
         let mut gate = self.gate.lock().unwrap();
-        if !gate.arm(label, restart_gated) {
-            return None;
-        }
-        let token = gate.token_of(label)?;
-        Some((token, self.fallback_after(restart_gated)))
+        let token = gate.arm(label, player);
+        (token, self.page_fallback_after)
+    }
+
+    /// Makes sure this attempt's token is pending (idempotent while armed).
+    /// Returns `true` when the fallback must be (re-)scheduled.
+    pub fn ensure_armed(&self, label: &str, player: bool, token: u64) -> bool {
+        self.gate.lock().unwrap().ensure(label, player, token)
     }
 
     pub fn reveal(&self, label: &str, trigger: RevealTrigger) {
         let pending = self.gate.lock().unwrap().take_reveal(label, trigger);
         if let Some(pending) = pending {
-            self.shower.show_ready(label);
-            if pending.restart_gated {
-                self.shower.announce_open(label);
-            }
+            self.deliver(&pending, label);
+        }
+    }
+
+    /// The page's paint signal carrying an attempt token: a stale token
+    /// (older attempt) reveals nothing (PV2-P02).
+    pub fn reveal_from_page(&self, label: &str, attempt: u64) {
+        let pending = self.gate.lock().unwrap().take_page_paint(label, attempt);
+        if let Some(pending) = pending {
+            self.deliver(&pending, label);
         }
     }
 
@@ -181,8 +199,8 @@ impl ViewerReveal {
     }
 
     /// Reveals after the fallback timeout unless this token was already
-    /// consumed. Split out from the spawn so tests can drive it with paused
-    /// tokio time.
+    /// consumed or superseded. Split out from the spawn so tests can drive it
+    /// with paused tokio time.
     pub async fn run_fallback(
         self: Arc<Self>,
         label: String,
@@ -192,10 +210,15 @@ impl ViewerReveal {
         tokio::time::sleep(fallback_after).await;
         let pending = self.gate.lock().unwrap().fallback_pending(&label, token);
         if let Some(pending) = pending {
-            self.shower.show_ready(&label);
-            if pending.restart_gated {
-                self.shower.announce_open(&label);
-            }
+            self.deliver(&pending, &label);
+        }
+    }
+
+    /// Exactly one show + one R98b-2 announce per consumed attempt.
+    fn deliver(&self, pending: &PendingReveal, label: &str) {
+        self.shower.show_ready(label);
+        if pending.player {
+            self.shower.announce_open(label);
         }
     }
 }
@@ -231,130 +254,165 @@ mod tests {
         }
     }
 
+    // VWR-B17: the page-paint fallback (M8-R95 value) applies to every window
+    // kind, players included.
     const PAGE_FALLBACK: Duration = Duration::from_millis(1_500);
-    const RESTART_FALLBACK: Duration = Duration::from_millis(5_000);
 
     fn reveal() -> (Arc<ViewerReveal>, Arc<RecordingShower>) {
         let shower = Arc::new(RecordingShower::default());
         (
-            Arc::new(ViewerReveal::new(
-                shower.clone(),
-                PAGE_FALLBACK,
-                RESTART_FALLBACK,
-            )),
+            Arc::new(ViewerReveal::new(shower.clone(), PAGE_FALLBACK)),
             shower,
         )
     }
 
+    // VWR-B17 supersedes M8-R98-A: the player window appears when its page
+    // painted the loading cover, without waiting for the first frame.
     #[test]
-    fn media_window_reveals_on_first_restart() {
+    fn player_open_reveals_on_page_paint_before_first_frame() {
         let (reveal, shower) = reveal();
-        reveal.arm("viewer-1", true);
+        let (token, _) = reveal.arm("viewer-1", true);
 
-        // M8-R95 page paint must not reveal a restart-gated player window (R98-A).
-        reveal.reveal("viewer-1", RevealTrigger::PagePaint);
-        assert!(shower.shown().is_empty());
-
-        reveal.reveal("viewer-1", RevealTrigger::FirstFrame);
+        reveal.reveal_from_page("viewer-1", token);
         assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
-        // M8-R98b-2: the revealed player window is announced to the workspace.
-        assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
 
-        // Later restarts of the same open never re-reveal.
+        // The first frame of the same open arrives later: the attempt was
+        // already revealed and consumed; nothing re-shows or re-announces.
         reveal.reveal("viewer-1", RevealTrigger::FirstFrame);
         assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
         assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
     }
 
+    // VWR-B17 + M8-R98b-2: a page-paint reveal of a player window announces
+    // the open outcome exactly once for that attempt.
     #[test]
-    fn media_window_reveals_immediately_on_open_error() {
+    fn player_reveal_announces_open_on_page_paint() {
+        let (reveal, shower) = reveal();
+        let (token, fallback_after) = reveal.arm("viewer-1", true);
+
+        reveal.reveal_from_page("viewer-1", token);
+        // A duplicate ready for the same attempt reveals/announces nothing.
+        reveal.reveal_from_page("viewer-1", token);
+        assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
+        assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
+        // The reveal consumed the attempt: its fallback can no longer fire.
+        assert!(!reveal.gate.lock().unwrap().fallback("viewer-1", token));
+        assert_eq!(fallback_after, PAGE_FALLBACK);
+    }
+
+    // VWR-B17 error clause: an open error before any paint still reveals the
+    // window (with its error UI) and announces the outcome.
+    #[test]
+    fn player_open_error_before_paint_still_reveals() {
         let (reveal, shower) = reveal();
         reveal.arm("viewer-1", true);
 
         reveal.reveal("viewer-1", RevealTrigger::Error);
         assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
-        // The error UI became visible: R98b-2 treats this as revealed too.
         assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
 
-        // An error after the reveal (e.g. a later link expiry) shows nothing new.
-        reveal.reveal("viewer-1", RevealTrigger::Error);
+        // A later page paint (the error card also paints) shows nothing new.
+        let stale = reveal.gate.lock().unwrap().token_of("viewer-1");
+        assert!(stale.is_none());
+        reveal.reveal_from_page("viewer-1", 1);
         assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
     }
 
+    // VWR-B17: image and text viewers are unchanged — page paint reveals with
+    // no player-open announcement; media signals they never receive stay inert.
     #[test]
-    fn image_viewer_keeps_page_painted_reveal() {
+    fn image_viewer_reveal_unchanged() {
         let (reveal, shower) = reveal();
-        reveal.arm("viewer-2", false);
+        let (token, _) = reveal.arm("viewer-2", false);
 
-        // M8-R95 path unchanged: the image viewer reveals on page paint and
-        // ignores media signals it never receives.
         reveal.reveal("viewer-2", RevealTrigger::FirstFrame);
         assert!(shower.shown().is_empty());
-        reveal.reveal("viewer-2", RevealTrigger::PagePaint);
+        reveal.reveal_from_page("viewer-2", token);
         assert_eq!(shower.shown(), vec!["viewer-2".to_owned()]);
-        // R98b-2: image windows carry no player-open spinner, no announce.
         assert!(shower.announced().is_empty());
     }
 
+    // PV2-P02: A's ready arriving after B is armed must not reveal B; B's own
+    // ready reveals once.
     #[test]
-    fn warm_reuse_never_hides_a_visible_window() {
-        // Arming an open (warm reopen of a still-visible window) cannot hide:
-        // `ViewerReveal` exposes no hide path, and the warm window's already
-        // delivered page-paint signal just stays unrevealed until this open's
-        // first restart or fallback.
+    fn stale_ready_from_attempt_a_after_b_armed_does_not_reveal_b() {
         let (reveal, shower) = reveal();
-        reveal.arm("viewer-1", true);
-        reveal.reveal("viewer-1", RevealTrigger::FirstFrame);
-        assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
+        let token_a = {
+            let (token, _) = reveal.arm("viewer-1", true);
+            token
+        };
+        // A newer open re-arms the same label with a fresh token.
+        let token_b = {
+            let (token, _) = reveal.arm("viewer-1", true);
+            token
+        };
+        assert_ne!(token_a, token_b);
 
-        let (token, _) = reveal.arm("viewer-1", true).unwrap();
-        // The visible window is still visible here: no shower call hid it.
-        assert_eq!(shower.shown().len(), 1);
-        reveal.reveal("viewer-1", RevealTrigger::PagePaint);
-        assert_eq!(shower.shown().len(), 1);
-        reveal.reveal("viewer-1", RevealTrigger::FirstFrame);
-        assert_eq!(shower.shown().len(), 2);
-        // The reveal consumed this open's token; its fallback can no longer
-        // fire (a stalled frame instead reveals via the fallback, covered by
-        // `media_reveal_fallback_is_five_seconds`).
-        assert!(!reveal.gate.lock().unwrap().fallback("viewer-1", token));
+        reveal.reveal_from_page("viewer-1", token_a);
+        assert!(shower.shown().is_empty(), "A's ready must not reveal B");
+        assert!(shower.announced().is_empty());
+
+        // A's fallback is cancelled by the supersession as well.
+        assert!(!reveal.gate.lock().unwrap().fallback("viewer-1", token_a));
+
+        reveal.reveal_from_page("viewer-1", token_b);
+        assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
+        assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
     }
 
-    // M8-R98b-1: the media player reveal fallback is 5 s, not 1.5 s.
-    #[tokio::test(start_paused = true)]
-    async fn media_reveal_fallback_is_five_seconds() {
+    // VWR-B17 warm-reuse clause: re-arming a still-visible window never hides
+    // it (the gate has no hide path at all), and the new attempt reveals —
+    // and announces — once on its own paint.
+    #[test]
+    fn warm_player_reuse_does_not_rearm_hidden() {
         let (reveal, shower) = reveal();
-        let (token, fallback_after) = reveal.arm("viewer-1", true).unwrap();
-        assert_eq!(fallback_after, Duration::from_millis(5_000));
+        let token_1 = {
+            let (token, _) = reveal.arm("viewer-1", true);
+            token
+        };
+        reveal.reveal_from_page("viewer-1", token_1);
+        let shows_after_first = shower.shown().len();
+        assert_eq!(shows_after_first, 1);
+
+        let (token_2, _) = reveal.arm("viewer-1", true);
+        // Arming alone never touched the visible window.
+        assert_eq!(shower.shown().len(), 1);
+        // Re-ensuring the same live token is idempotent (command + create).
+        assert!(!reveal.ensure_armed("viewer-1", true, token_2));
+        reveal.reveal_from_page("viewer-1", token_2);
+        // The shower only ever received show calls; each attempt announced.
+        assert_eq!(shower.shown(), vec!["viewer-1".to_owned(); 2]);
+        assert_eq!(shower.announced(), vec!["viewer-1".to_owned(); 2]);
+    }
+
+    // VWR-B17: the player reveal fallback is the 1.5 s page fallback again
+    // (M8-R98b-1's 5 s wait is superseded together with R98-A).
+    #[tokio::test(start_paused = true)]
+    async fn player_reveal_fallback_is_the_page_fallback() {
+        let (reveal, shower) = reveal();
+        let (token, fallback_after) = reveal.arm("viewer-1", true);
+        assert_eq!(fallback_after, PAGE_FALLBACK);
         let task = tokio::spawn(Arc::clone(&reveal).run_fallback(
             "viewer-1".to_owned(),
             token,
             fallback_after,
         ));
 
-        tokio::time::advance(Duration::from_millis(1_501)).await;
+        tokio::time::advance(Duration::from_millis(1_499)).await;
         tokio::task::yield_now().await;
-        assert!(
-            shower.shown().is_empty(),
-            "the old 1.5 s reveal must not fire for a player window (M8-R98b-1)"
-        );
+        assert!(shower.shown().is_empty(), "still before the 1.5 s mark");
 
-        tokio::time::advance(Duration::from_millis(3_498)).await;
-        tokio::task::yield_now().await;
-        assert!(shower.shown().is_empty(), "still before the 5 s mark");
-
-        tokio::time::advance(Duration::from_millis(3)).await;
+        tokio::time::advance(Duration::from_millis(2)).await;
         task.await.unwrap();
         assert_eq!(shower.shown(), vec!["viewer-1".to_owned()]);
         // The fallback reveal is the R98b-2 outcome the list spinner waits for.
         assert_eq!(shower.announced(), vec!["viewer-1".to_owned()]);
     }
 
-    // M8-R98b-1: image and text viewers keep the M8-R95 1.5 s fallback.
     #[tokio::test(start_paused = true)]
     async fn image_viewer_fallback_stays_one_and_a_half_seconds() {
         let (reveal, shower) = reveal();
-        let (token, fallback_after) = reveal.arm("viewer-2", false).unwrap();
+        let (token, fallback_after) = reveal.arm("viewer-2", false);
         assert_eq!(fallback_after, Duration::from_millis(1_500));
         let task = tokio::spawn(Arc::clone(&reveal).run_fallback(
             "viewer-2".to_owned(),
@@ -366,7 +424,7 @@ mod tests {
         tokio::task::yield_now().await;
         assert!(
             shower.shown().is_empty(),
-            "the image viewer keeps the M8-R95 1.5 s fallback (M8-R98b-1)"
+            "the image viewer keeps the M8-R95 1.5 s fallback"
         );
 
         tokio::time::advance(Duration::from_millis(2)).await;
@@ -381,12 +439,19 @@ mod tests {
     #[test]
     fn a_stale_fallback_cannot_reveal_a_reused_window() {
         let mut gate = ViewerRevealGate::default();
-        assert!(gate.arm("viewer-1", true));
-        let old_token = gate.token_of("viewer-1").unwrap();
+        let old_token = gate.arm("viewer-1", true);
         gate.cancel("viewer-1");
-        assert!(gate.arm("viewer-1", true));
+        let new_token = gate.arm("viewer-1", true);
 
         assert!(!gate.fallback("viewer-1", old_token));
-        assert!(gate.try_reveal("viewer-1", RevealTrigger::FirstFrame));
+        assert!(gate.try_page_paint("viewer-1", new_token));
+    }
+
+    #[test]
+    fn first_frame_never_reveals_an_image_window() {
+        let mut gate = ViewerRevealGate::default();
+        gate.arm("viewer-2", false);
+        assert!(!gate.try_reveal("viewer-2", RevealTrigger::FirstFrame));
+        assert!(gate.try_page_paint("viewer-2", gate.token_of("viewer-2").unwrap()));
     }
 }

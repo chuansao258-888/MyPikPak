@@ -14,8 +14,8 @@ use crate::{
             OpenedPlaybackDto, PlaybackBootstrapResultDto, PlaybackCloseResultDto,
             PlaybackControlInputDto, PlaybackEventDto, PlaybackFitWindowInputDto,
             PlaybackFitWindowResultDto, PlaybackHostActionInputDto, PlaybackHostActionResultDto,
-            PlaybackOpenInputDto, PlaybackSessionKeyInputDto, WorkspaceFeedbackDto,
-            WorkspaceFeedbackSubscribeInputDto,
+            PlaybackOpenInputDto, PlaybackSessionKeyInputDto, PlaybackViewerReadyInputDto,
+            WorkspaceFeedbackDto, WorkspaceFeedbackSubscribeInputDto,
             playback::{PlaybackControlActionDto, ViewerHostActionNameDto},
         },
         error::IpcError,
@@ -51,6 +51,7 @@ pub async fn playback_open<R: Runtime>(
     let seq = &state.viewer_window_seq;
     let mut armed_label: Option<String> = None;
     let mut armed_player = false;
+    let mut armed_attempt = 0u64;
     let opened = state
         .playback
         .open_for_kind(
@@ -62,9 +63,10 @@ pub async fn playback_open<R: Runtime>(
                 let label = viewer_windows
                     .take_warm(kind)
                     .unwrap_or_else(|| crate::windows::viewer::allocate_viewer_label(seq));
-                // A warm window's `start` builds the player immediately, so the
-                // reveal token must exist before this callback returns (R98-A).
-                viewer_windows.arm_reveal_for_open(
+                // A warm window's `start` builds the player immediately, so
+                // this attempt's reveal token must exist before this callback
+                // returns, and `create` hands it to the page (PV2-P02).
+                armed_attempt = viewer_windows.arm_reveal_for_open(
                     &label,
                     matches!(kind, crate::windows::viewer::ViewerKind::Player),
                 );
@@ -102,11 +104,12 @@ pub async fn playback_open<R: Runtime>(
                 mypikpak_domain::playback::MediaCategory::Video
                     | mypikpak_domain::playback::MediaCategory::Audio
             );
-            if let Err(err) =
-                state
-                    .viewer_windows
-                    .create(&viewer_label, &current.entry_name, transparent)
-            {
+            if let Err(err) = state.viewer_windows.create(
+                &viewer_label,
+                &current.entry_name,
+                transparent,
+                armed_attempt,
+            ) {
                 outcome_failed(&viewer_label, false);
                 state.playback.close_window(&viewer_label).await;
                 state.media_handles.remove_window(&viewer_label);
@@ -185,9 +188,14 @@ pub async fn playback_bootstrap<R: Runtime>(
 pub async fn playback_viewer_ready<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
+    input: PlaybackViewerReadyInputDto,
 ) -> Result<(), IpcError> {
     access::require_viewer_window(window.label())?;
-    state.viewer_windows.show_when_ready(window.label());
+    // PV2-P02: reveal only for the window's current attempt token; any other
+    // token (an older open) is ignored.
+    state
+        .viewer_windows
+        .show_when_ready_attempt(window.label(), input.attempt);
     Ok(())
 }
 

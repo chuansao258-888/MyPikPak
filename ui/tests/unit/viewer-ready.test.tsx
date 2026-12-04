@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
 
 const lifecycle = vi.hoisted(() => ({
-  reopen: undefined as undefined | (() => void),
+  reopen: undefined as undefined | ((attempt: number) => void),
   reset: undefined as undefined | (() => void),
 }));
 
 vi.mock("../../src/ipc/viewerWindowControls", () => ({
   minimizeCurrentViewerWindow: vi.fn(),
   toggleMaximizeCurrentViewerWindow: vi.fn(),
-  subscribeViewerLifecycleEvents: (reopen: () => void, reset: () => void) => {
+  subscribeViewerLifecycleEvents: (reopen: (attempt: number) => void, reset: () => void) => {
     lifecycle.reopen = reopen;
     lifecycle.reset = reset;
     return () => {
@@ -75,6 +75,90 @@ afterEach(() => {
 });
 
 describe("ViewerBootstrapShell ready signal", () => {
+  // VWR-B17: a player-kind window shows the loading cover (black stage +
+  // spinner), never the text placeholder, while bootstrap is still loading.
+  it("VWR-B17 player_bootstrap_loading_renders_cover_not_text", () => {
+    render(<ViewerBootstrapShell bootstrap={() => new Promise(() => undefined)} port={port} onCloseWindow={vi.fn()} kindHint="player" />);
+    expect(screen.getByRole("status", { name: "正在加载" })).toBeInTheDocument();
+    expect(document.querySelector(".mp-player-loading-cover--loading")).toBeInTheDocument();
+    expect(screen.queryByText("正在初始化查看器…")).not.toBeInTheDocument();
+  });
+
+  // VWR-B17: the reveal signal fires while bootstrap is still loading — the
+  // window must not wait for `opened` — exactly once per attempt (PV2-P02).
+  it("VWR-B17 stage_ready_fires_while_bootstrap_loading_for_player", async () => {
+    const onStageReady = vi.fn();
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() => new Promise(() => undefined)}
+        port={port}
+        onCloseWindow={vi.fn()}
+        onStageReady={onStageReady}
+        kindHint="player"
+        initialAttempt={7}
+      />,
+    );
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).toHaveBeenCalledTimes(1);
+    expect(onStageReady).toHaveBeenCalledWith(7);
+
+    // Extra frames never re-signal the same attempt.
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).toHaveBeenCalledTimes(1);
+
+    // A warm reopen is a new attempt: the cover repaints and signals once.
+    await act(async () => lifecycle.reopen?.(9));
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).toHaveBeenCalledTimes(2);
+    expect(onStageReady).toHaveBeenLastCalledWith(9);
+  });
+
+  // VWR-B17 "image/text viewers unchanged": the media shell keeps the text
+  // placeholder while loading and only signals after the content is ready.
+  it("VWR-B17 image_bootstrap_loading_unchanged", async () => {
+    const onStageReady = vi.fn();
+    let resolve: ((value: { expectedSessionId: string; opened: OpenedPlayback }) => void) | undefined;
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() =>
+          new Promise((res) => {
+            resolve = res;
+          })
+        }
+        port={port}
+        onCloseWindow={vi.fn()}
+        onStageReady={onStageReady}
+        initialAttempt={4}
+      />,
+    );
+    expect(screen.getByText("正在初始化查看器…")).toBeInTheDocument();
+    expect(document.querySelector(".mp-player-loading-cover")).toBeNull();
+
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).not.toHaveBeenCalled();
+
+    await act(async () => resolve?.({ expectedSessionId: "session-1", opened: { ...opened(1), entryId: "img-1", film: { items: [{ entryId: "img-1", name: "pic.jpg", category: "image" }], currentIndex: 0 } } }));
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).toHaveBeenCalledTimes(1);
+    expect(onStageReady).toHaveBeenCalledWith(4);
+  });
+
+  // PV2-P02: readiness de-dup keys on the open attempt handed by the host.
   it("signals once after double rAF without waiting for media cover work and resets before a reopen", async () => {
     let resolveSecond: ((value: { expectedSessionId: string; opened: OpenedPlayback }) => void) | undefined;
     const bootstrap = vi
@@ -87,8 +171,9 @@ describe("ViewerBootstrapShell ready signal", () => {
           }),
       );
     const stageWasPresent: boolean[] = [];
-    const onStageReady = vi.fn(() => {
+    const onStageReady = vi.fn((attempt: number) => {
       stageWasPresent.push(document.querySelector(".mp-player-stage") !== null);
+      void attempt;
     });
 
     render(
@@ -97,6 +182,7 @@ describe("ViewerBootstrapShell ready signal", () => {
         port={port}
         onCloseWindow={vi.fn()}
         onStageReady={onStageReady}
+        initialAttempt={1}
       />,
     );
 
@@ -107,9 +193,10 @@ describe("ViewerBootstrapShell ready signal", () => {
       flushAnimationFrames();
     });
     expect(onStageReady).toHaveBeenCalledTimes(1);
+    expect(onStageReady).toHaveBeenLastCalledWith(1);
     expect(stageWasPresent).toEqual([true]);
 
-    await act(async () => lifecycle.reopen?.());
+    await act(async () => lifecycle.reopen?.(2));
     expect(screen.queryByTestId("player-native-surface")).not.toBeInTheDocument();
 
     await act(async () => resolveSecond?.({ expectedSessionId: "session-1", opened: opened(2) }));
@@ -121,6 +208,7 @@ describe("ViewerBootstrapShell ready signal", () => {
     });
 
     expect(onStageReady).toHaveBeenCalledTimes(2);
+    expect(onStageReady).toHaveBeenLastCalledWith(2);
     expect(stageWasPresent).toEqual([true, true]);
   });
 });

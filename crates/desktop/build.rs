@@ -97,6 +97,7 @@ fn main() {
             "settings_clear_cache",
             "account_get_security_summary",
             "desktop_check_update",
+            "window_main_ready",
             "window_ack_close_request",
             "window_confirm_close",
             "window_cancel_close",

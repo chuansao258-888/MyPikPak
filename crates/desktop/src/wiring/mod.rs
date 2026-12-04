@@ -19,6 +19,7 @@ mod restore_gate;
 mod search;
 pub mod settings;
 mod setup;
+pub mod startup;
 mod state;
 mod streams;
 mod subtitle_link;
@@ -53,6 +54,7 @@ pub use setup::{
     bootstrap_database_path, data_dir, production_host_services, production_state,
     prune_wallpapers, read_boot_render_flags, setup,
 };
+pub use startup::{MAIN_PRESENT_FALLBACK, SelectOutcome, StartupPresentation, present_main_window};
 pub use state::{AppState, ClipboardMagnetHit, MAX_PENDING_EXTERNAL_MAGNETS};
 pub use streams::{StreamKind, WindowStreams};
 pub use thumbnail_handles::{

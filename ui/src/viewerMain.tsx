@@ -10,6 +10,8 @@ import "./components/styles/features/viewer.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
+import { PlayerLoadingCover } from "./features/player/components/PlayerLoadingCover";
+import "./components/styles/features/player.css";
 import {
   TextReaderPage,
   ViewerPage,
@@ -34,7 +36,11 @@ export interface ViewerBootstrapShellProps {
   port: PlaybackPort;
   playerPort?: PlayerPort;
   onCloseWindow: () => void;
-  onStageReady?: () => Promise<void> | void;
+  onStageReady?: (attempt: number) => Promise<void> | void;
+  kindHint?: "player" | "media";
+  /** VWR-B17 / PV2-P02: this open attempt's reveal token (URL `attempt`,
+   * updated by every `viewer:reopen`). */
+  initialAttempt?: number;
 }
 
 export function ViewerBootstrapShell({
@@ -43,6 +49,8 @@ export function ViewerBootstrapShell({
   playerPort,
   onCloseWindow,
   onStageReady,
+  kindHint = "media",
+  initialAttempt = 0,
 }: ViewerBootstrapShellProps) {
   const [state, setState] = useState<
     | { status: "loading" }
@@ -54,7 +62,8 @@ export function ViewerBootstrapShell({
       }
     | { status: "closed"; code: string }
   >({ status: "loading" });
-  const readyOpenRef = useRef<string | null>(null);
+  const [attempt, setAttempt] = useState(initialAttempt);
+  const announcedAttemptRef = useRef<number | null>(null);
 
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
@@ -84,7 +93,11 @@ export function ViewerBootstrapShell({
     let cancelled = false;
     runBootstrap(() => cancelled);
     const unsubscribe = subscribeViewerLifecycleEvents(
-      () => runBootstrap(() => cancelled),
+      (reopenAttempt) => {
+        // PV2-P02: a reopen is a new attempt; readiness de-dup keys on it.
+        setAttempt(reopenAttempt);
+        runBootstrap(() => cancelled);
+      },
       () => setState({ status: "loading" }),
     );
     return () => {
@@ -109,29 +122,44 @@ export function ViewerBootstrapShell({
     };
   }, [isMediaPlayer]);
 
+  // VWR-B17 / PV2-P02 readiness: exactly one `playback_viewer_ready` per open
+  // attempt, announced after the double rAF of the painted shell. A player
+  // window already painted the loading cover while bootstrap is still
+  // loading; image/text keep waiting for the ready content (M8-R95).
   useEffect(() => {
-    if (state.status !== "ready") return;
-    const openId = `${state.opened.playbackId}:${state.opened.generation}`;
-    if (readyOpenRef.current === openId) return;
+    const paintedForSignal =
+      kindHint === "player" ? state.status !== "closed" : state.status === "ready";
+    if (!paintedForSignal) return;
+    const openAttempt = attempt;
+    if (announcedAttemptRef.current === openAttempt) return;
 
     let cancelled = false;
     let secondFrame: number | undefined;
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
-        if (cancelled || readyOpenRef.current === openId) return;
-        readyOpenRef.current = openId;
-        void onStageReady?.();
+        if (cancelled || announcedAttemptRef.current === openAttempt) return;
+        announcedAttemptRef.current = openAttempt;
+        void onStageReady?.(openAttempt);
       });
-      if (cancelled) cancelAnimationFrame(secondFrame);
+      if (cancelled && secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     });
     return () => {
       cancelled = true;
       cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [onStageReady, state]);
+  }, [kindHint, onStageReady, state, attempt]);
 
   if (state.status === "loading") {
+    if (kindHint === "player") {
+      return (
+        <main className="mp-viewer-root mp-player-root" aria-label={zhCN.viewer.regionLabel}>
+          <div className="mp-viewer-stage mp-player-stage">
+            <PlayerLoadingCover phase="loading" />
+          </div>
+        </main>
+      );
+    }
     return (
       <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
         <div className="mp-viewer-stage">
@@ -222,6 +250,7 @@ if (typeof document !== "undefined") {
       minimizeWindow: minimizeCurrentViewerWindow,
       toggleMaximizeWindow: toggleMaximizeCurrentViewerWindow,
     };
+    const params = new URLSearchParams(window.location.search);
     createRoot(element).render(
       <ViewerBootstrapShell
         bootstrap={bootstrap}
@@ -229,6 +258,8 @@ if (typeof document !== "undefined") {
         playerPort={playerPort}
         onCloseWindow={closeCurrentViewerWindow}
         onStageReady={notifyViewerStageReady}
+        kindHint={params.get("kind") === "player" ? "player" : "media"}
+        initialAttempt={Number(params.get("attempt")) || 0}
       />,
     );
   }

@@ -22,13 +22,10 @@ use crate::{
 pub const LANDSCAPE_SIZE: (f64, f64) = (1320.0, 860.0);
 pub const MIN_VIEWER_DIM: f64 = 480.0;
 pub const VIEWER_MAX_WINDOWS: usize = 16;
-/// M8-R95: image and text viewers reveal at the latest this long after the
-/// page was armed (M8-R98b-1 keeps this value for the page-paint path).
+/// M8-R95: a viewer reveals at the latest this long after the page was armed.
+/// VWR-B17 supersedes M8-R98b-1's separate 5 s player wait: the page-paint
+/// fallback (this value) applies to every window kind, players included.
 pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);
-/// M8-R98b-1: the media player reveal fallback. The 1.5 s fallback showed an
-/// empty frame on cold opens and, on a slow-network open, 7.1 s early; the
-/// player window now waits 5 s for the first frame before revealing anyway.
-pub const MEDIA_READY_FALLBACK: Duration = Duration::from_millis(5_000);
 const VIEWER_STAGE_BACKGROUND_RGBA: (u8, u8, u8, u8) = (20, 24, 32, 255);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,8 +89,25 @@ impl WarmSlots {
     }
 }
 
+/// Payload of the `viewer:reopen` event (VWR-B17 / PV2-P02): the window page
+/// echoes this attempt token in `playback_viewer_ready`; the host ignores any
+/// ready carrying a different token.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ViewerReopenEvent {
+    pub attempt: u64,
+}
+
 pub trait ViewerWindows: Send + Sync {
-    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError>;
+    /// Builds or warm-reuses the window for one open attempt. `attempt` is the
+    /// token returned by [`ViewerWindows::arm_reveal_for_open`] for this open;
+    /// it reaches the page via the URL (cold build) or `viewer:reopen` (warm).
+    fn create(
+        &self,
+        label: &str,
+        title: &str,
+        transparent: bool,
+        attempt: u64,
+    ) -> Result<(), IpcError>;
     fn exists(&self, label: &str) -> bool;
     fn hwnd(&self, _label: &str) -> Option<u64> {
         None
@@ -101,19 +115,25 @@ pub trait ViewerWindows: Send + Sync {
     fn take_warm(&self, _kind: ViewerKind) -> Option<String> {
         None
     }
-    /// Arms one open's reveal BEFORE the core session starts, so a warm
-    /// window's first frame cannot arrive before its token (M8-R98-A).
-    fn arm_reveal_for_open(&self, _label: &str, _restart_gated: bool) {}
-    /// This open's first frame arrived; reveal a still-hidden player window.
+    /// Arms one open attempt's reveal BEFORE the core session starts and
+    /// returns its fresh token (PV2-P02): a warm window's signals cannot
+    /// arrive before it, and the command hands the token to `create`.
+    fn arm_reveal_for_open(&self, _label: &str, _player: bool) -> u64 {
+        0
+    }
+    /// This open's first frame arrived; reveal a still-hidden player window
+    /// (VWR-B17: normally the page paint already revealed it by now).
     fn reveal_on_first_frame(&self, _label: &str) {}
-    /// The open errored before a first frame; reveal so the error UI is visible.
+    /// The open errored before the window appeared; reveal so the error UI is visible.
     fn reveal_on_open_error(&self, _label: &str) {}
     /// The open failed before a window was built; drop its pending reveal.
     fn cancel_reveal(&self, _label: &str) {}
     fn hide_or_close(&self, label: &str) {
         self.close(label);
     }
-    fn show_when_ready(&self, _label: &str) {}
+    /// The page painted carrying this attempt token; a stale token reveals
+    /// nothing (VWR-B17 / PV2-P02).
+    fn show_when_ready_attempt(&self, _label: &str, _attempt: u64) {}
     fn close(&self, label: &str);
     fn destroy_all(&self) {}
     fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)>;
@@ -137,9 +157,9 @@ impl<R: Runtime> WindowShower for AppShower<R> {
     }
 
     fn announce_open(&self, label: &str) {
-        // M8-R98b-2: this player window's open was revealed (first frame,
-        // open error or the R98b-1 fallback). Tell the workspace so the
-        // clicked list row can clear its spinner.
+        // M8-R98b-2: this player window's open attempt was revealed (page
+        // paint per VWR-B17, first frame, open error or the fallback). Tell
+        // the workspace so the clicked list row can clear its spinner.
         let Some(state) = self.app.try_state::<AppState>() else {
             return;
         };
@@ -162,20 +182,31 @@ impl<R: Runtime> TauriViewerWindows<R> {
             reveal: Arc::new(ViewerReveal::new(
                 Arc::new(AppShower { app: reveal_app }),
                 VIEWER_READY_FALLBACK,
-                MEDIA_READY_FALLBACK,
             )),
         }
     }
 
-    fn arm_reveal(&self, label: &str, restart_gated: bool) {
-        let Some((token, fallback_after)) = self.reveal.arm(label, restart_gated) else {
-            return;
-        };
+    fn schedule_fallback(&self, token: u64, label: &str) {
         let reveal = self.reveal.clone();
         let label = label.to_owned();
+        let fallback_after = self.reveal.fallback_after();
         tauri::async_runtime::spawn(async move {
             reveal.run_fallback(label, token, fallback_after).await;
         });
+    }
+
+    /// Makes the attempt's token pending again if a concurrent close cancelled
+    /// it; `attempt == 0` means the impl does not pre-arm, so arm fresh here.
+    fn ensure_attempt(&self, label: &str, player: bool, attempt: u64) -> u64 {
+        if attempt == 0 {
+            let (token, _) = self.reveal.arm(label, player);
+            self.schedule_fallback(token, label);
+            return token;
+        }
+        if self.reveal.ensure_armed(label, player, attempt) {
+            self.schedule_fallback(attempt, label);
+        }
+        attempt
     }
 
     fn is_alive(&self, label: &str) -> bool {
@@ -197,7 +228,13 @@ impl<R: Runtime> TauriViewerWindows<R> {
 }
 
 impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
-    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError> {
+    fn create(
+        &self,
+        label: &str,
+        title: &str,
+        transparent: bool,
+        attempt: u64,
+    ) -> Result<(), IpcError> {
         access::require_viewer_window(label)?;
         let kind = if transparent {
             ViewerKind::Player
@@ -209,17 +246,28 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             warm.remove_warm(label);
             warm.active_kinds.insert(label.to_owned(), kind);
         }
+        // VWR-B17 / PV2-P02: this attempt's token must be pending from here on
+        // (the command armed before the core session started; a concurrent
+        // close may have cancelled it, so re-insert and reschedule if needed).
+        let attempt = self.ensure_attempt(label, transparent, attempt);
         if let Some(existing) = self.app.get_webview_window(label) {
-            // Warm reuse: never hides; waits for this open's first frame.
-            self.arm_reveal(label, transparent);
+            // Warm reuse: never hides; the reopened page paints the cover and
+            // answers with this attempt's token.
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
-            let _ = existing.emit("viewer:reopen", ());
+            let _ = existing.emit("viewer:reopen", ViewerReopenEvent { attempt });
             return Ok(());
         }
-        self.arm_reveal(label, transparent);
         let options = viewer_window_build_options();
-        WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App("viewer.html".into()))
+        // VWR-B17: player windows get the `kind=player` hint so the page can
+        // paint the loading cover before bootstrap; both kinds get the
+        // attempt token echoed back in `playback_viewer_ready`.
+        let url = if transparent {
+            format!("viewer.html?kind=player&attempt={attempt}")
+        } else {
+            format!("viewer.html?attempt={attempt}")
+        };
+        WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App(url.into()))
             .title(title)
             .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
             .center()
@@ -242,8 +290,10 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             })
     }
 
-    fn arm_reveal_for_open(&self, label: &str, restart_gated: bool) {
-        self.arm_reveal(label, restart_gated);
+    fn arm_reveal_for_open(&self, label: &str, player: bool) -> u64 {
+        let (token, _) = self.reveal.arm(label, player);
+        self.schedule_fallback(token, label);
+        token
     }
 
     fn reveal_on_first_frame(&self, label: &str) {
@@ -334,10 +384,10 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         }
     }
 
-    fn show_when_ready(&self, label: &str) {
-        // M8-R95 page paint only reveals image/text viewers; a player window
-        // stays hidden until its first frame (M8-R98-A) or the fallback.
-        self.reveal.reveal(label, RevealTrigger::PagePaint);
+    fn show_when_ready_attempt(&self, label: &str, attempt: u64) {
+        // VWR-B17: the page paint reveals every viewer kind — players show
+        // their loading cover — but only with this attempt's token (PV2-P02).
+        self.reveal.reveal_from_page(label, attempt);
     }
 
     fn destroy_all(&self) {
@@ -433,7 +483,13 @@ fn show_and_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
 pub struct DisabledViewerWindows;
 
 impl ViewerWindows for DisabledViewerWindows {
-    fn create(&self, _label: &str, _title: &str, _transparent: bool) -> Result<(), IpcError> {
+    fn create(
+        &self,
+        _label: &str,
+        _title: &str,
+        _transparent: bool,
+        _attempt: u64,
+    ) -> Result<(), IpcError> {
         Err(IpcError::window_failed())
     }
 
@@ -506,64 +562,7 @@ pub async fn on_window_destroyed_async<R: Runtime>(app: &AppHandle<R>, label: &s
     }
 }
 
+// PERF-V2 P06 (L-01): the gate tests live in a sibling file.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::windows::viewer_reveal::ViewerRevealGate;
-
-    #[test]
-    fn r95_new_window_waits_for_ready_before_show() {
-        let mut gate = ViewerRevealGate::default();
-        assert!(gate.arm("viewer-1", false));
-        let token = gate.token_of("viewer-1").unwrap();
-
-        assert!(!gate.fallback("viewer-1", token.wrapping_add(1)));
-        assert!(gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
-        assert!(!gate.fallback("viewer-1", token));
-    }
-
-    #[test]
-    fn r95_fallback_reveals_after_the_ready_timeout() {
-        let mut gate = ViewerRevealGate::default();
-        assert!(gate.arm("viewer-1", true));
-        let token = gate.token_of("viewer-1").unwrap();
-
-        // M8-R98b-1: the image/text page fallback stays 1.5 s; the media
-        // player window now waits 5 s for its first frame.
-        assert_eq!(VIEWER_READY_FALLBACK, Duration::from_millis(1_500));
-        assert_eq!(MEDIA_READY_FALLBACK, Duration::from_millis(5_000));
-        assert!(gate.fallback("viewer-1", token));
-        assert!(!gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
-    }
-
-    #[test]
-    fn r95_warm_reuse_waits_for_its_new_ready_signal() {
-        let mut gate = ViewerRevealGate::default();
-        let old_token = {
-            assert!(gate.arm("viewer-1", true));
-            gate.token_of("viewer-1").unwrap()
-        };
-        // Closing the warm window cancels; the reopen arms a fresh token.
-        gate.cancel("viewer-1");
-        assert!(gate.arm("viewer-1", true));
-        let new_token = gate.token_of("viewer-1").unwrap();
-
-        assert_ne!(old_token, new_token);
-        assert!(!gate.fallback("viewer-1", old_token));
-        // The reopened player window ignores page paint until its first frame.
-        assert!(!gate.try_reveal("viewer-1", RevealTrigger::PagePaint));
-        assert!(gate.try_reveal("viewer-1", RevealTrigger::FirstFrame));
-        assert!(!gate.fallback("viewer-1", new_token));
-    }
-
-    #[test]
-    fn r95_builder_contract_is_hidden_with_the_stage_background() {
-        assert_eq!(
-            viewer_window_build_options(),
-            ViewerWindowBuildOptions {
-                visible: false,
-                background_rgba: (20, 24, 32, 255),
-            }
-        );
-    }
-}
+#[path = "viewer_tests.rs"]
+mod tests;

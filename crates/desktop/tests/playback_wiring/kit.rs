@@ -53,7 +53,13 @@ impl RecordingViewerWindows {
 }
 
 impl ViewerWindows for RecordingViewerWindows {
-    fn create(&self, label: &str, title: &str, transparent: bool) -> Result<(), IpcError> {
+    fn create(
+        &self,
+        label: &str,
+        title: &str,
+        transparent: bool,
+        _attempt: u64,
+    ) -> Result<(), IpcError> {
         if self.fail_next.swap(false, Ordering::AcqRel) {
             return Err(IpcError::window_failed());
         }

@@ -63,8 +63,8 @@ pub use playback::{
     PlaybackFitWindowInputDto, PlaybackFitWindowResultDto, PlaybackHostActionInputDto,
     PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackReadThumbnailInputDto,
     PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto, PlaybackSessionKeyInputDto,
-    PlaybackStateDto, TextReadDto, WorkspaceFeedbackDto, WorkspaceFeedbackKindDto,
-    WorkspaceFeedbackSubscribeInputDto,
+    PlaybackStateDto, PlaybackViewerReadyInputDto, TextReadDto, WorkspaceFeedbackDto,
+    WorkspaceFeedbackKindDto, WorkspaceFeedbackSubscribeInputDto,
 };
 pub use player::{
     ExternalPlayerDto, PickedSubtitleDto, PlaybackExternalPlayersResultDto,

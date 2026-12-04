@@ -45,7 +45,13 @@ impl HwndPort {
 }
 
 impl ViewerWindows for HwndPort {
-    fn create(&self, label: &str, _title: &str, _transparent: bool) -> Result<(), IpcError> {
+    fn create(
+        &self,
+        label: &str,
+        _title: &str,
+        _transparent: bool,
+        _attempt: u64,
+    ) -> Result<(), IpcError> {
         self.open_viewer_window(label);
         Ok(())
     }
@@ -196,7 +202,7 @@ fn player_is_created_only_after_the_port_reports_a_window_and_with_that_hwnd() {
         assert_eq!(ctrl.session_count(), 1);
 
         // The window lands, the command hands the port's HWND to the controller.
-        ViewerWindows::create(&*port, VIEWER_LABEL, "海边日记.mp4", true).unwrap();
+        ViewerWindows::create(&*port, VIEWER_LABEL, "海边日记.mp4", true, 1).unwrap();
         let wid = port.hwnd(VIEWER_LABEL).expect("viewer window handle");
         ctrl.attach_window(VIEWER_LABEL, wid).await.unwrap();
 

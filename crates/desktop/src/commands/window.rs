@@ -1,9 +1,30 @@
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{Manager, Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{access, dto::WindowCloseRequestInput, error::IpcError},
-    wiring::AppState,
+    wiring::{self, AppState},
 };
+
+/// DSK-START-01 (PV2-P06): the login/workspace page reports its first paint.
+/// The commit loop never shows a main window before this signal (or the
+/// 1.5 s fallback), so the app start shows no blank/white window.
+#[tauri::command]
+#[specta::specta]
+pub fn window_main_ready<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    access::require_window(window.label(), &["login", "workspace"])?;
+    let label = if window.label() == "workspace" {
+        "workspace"
+    } else {
+        "login"
+    };
+    if state.startup_main_painted(label) {
+        wiring::startup::present_main_window(window.app_handle(), label);
+    }
+    Ok(())
+}
 
 #[tauri::command]
 #[specta::specta]

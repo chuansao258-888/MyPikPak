@@ -93,7 +93,9 @@ test("PERF-V1 B: switch click shows the cover immediately and coalesces a second
   expect(errors).toEqual([]);
 });
 
-test("loading cover shows black stage and circular indicator at 1440 and 980", async ({ page }) => {
+// VWR-B17 supersedes M8-R96c here: once the opened entry is known, the
+// loading cover also shows that entry's (dimmed) poster.
+test("VWR-B17 loading cover shows black stage, circular indicator and the entry poster at 1440 and 980", async ({ page }) => {
   const shotsDir = "C:/Users/guany/Desktop/MyPikPak/.local/executor-logs/r96c-shots";
   fs.mkdirSync(shotsDir, { recursive: true });
   for (const width of [1440, 980]) {
@@ -102,9 +104,35 @@ test("loading cover shows black stage and circular indicator at 1440 and 980", a
     await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
     await expect(page.locator(".mp-player-loading-cover")).toHaveClass(/mp-player-loading-cover--loading/);
     await expect(page.locator(".mp-player-loading-ring")).toBeVisible();
-    await expect(page.locator(".mp-player-loading-cover img")).toHaveCount(0);
+    await expect(page.locator(".mp-player-loading-cover img")).toBeVisible();
     await page.screenshot({ path: path.join(shotsDir, `loading-cover-${width}.png`) });
   }
+});
+
+// VWR-B17: a player window's first paint is the black loading cover (with the
+// spinner), the entry poster appears best effort, and the cover fades out
+// when the session starts — the window no longer waits for the first frame.
+test("VWR-B17 player open paints the cover, shows the poster, and fades after start", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/viewer.html?kind=player&scenario=player-open-fade");
+
+  await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
+  await expect(page.locator(".mp-player-loading-cover")).toHaveClass(/mp-player-loading-cover--loading/);
+  await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+  await expect(page.locator(".mp-player-loading-cover img")).toBeVisible();
+
+  // The session starts ~300 ms in; the cover fades and unmounts.
+  await expect(page.locator(".mp-player-loading-cover")).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByTestId("player-native-surface")).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-open-fade-started.png") });
+  expect(errors).toEqual([]);
 });
 
 test("landscape playing, viewport matrix (1320x860, 1100x700, 480x480), no video element, no console errors", async ({ page }) => {

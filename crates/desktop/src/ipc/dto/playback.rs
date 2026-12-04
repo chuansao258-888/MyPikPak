@@ -15,6 +15,15 @@ pub struct PlaybackOpenInputDto {
     pub expected_session_id: String,
 }
 
+/// VWR-B17 / PV2-P02: the page echoes this open attempt's reveal token; the
+/// host ignores a ready carrying any other token.
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaybackViewerReadyInputDto {
+    #[specta(type = Number)]
+    pub attempt: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ViewerHostActionNameDto {

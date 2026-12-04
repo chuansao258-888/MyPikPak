@@ -121,12 +121,18 @@ export const commands = {
 	settingsClearCache: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClearCacheResultDto>("settings_clear_cache", { input }, options),
 	desktopCheckUpdate: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheckResult_Serialize>("desktop_check_update", { input }, options),
 	accountGetSecuritySummary: (input: AccountSummaryInputDto, options?: InvokeOptions) => __TAURI_INVOKE<AccountSecuritySummaryDto_Serialize>("account_get_security_summary", { input }, options),
+	/**
+	 *  DSK-START-01 (PV2-P06): the login/workspace page reports its first paint.
+	 *  The commit loop never shows a main window before this signal (or the
+	 *  1.5 s fallback), so the app start shows no blank/white window.
+	 */
+	windowMainReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("window_main_ready", undefined, options),
 	windowAckCloseRequest: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_ack_close_request", { input }, options),
 	windowConfirmClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_confirm_close", { input }, options),
 	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
 	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
-	playbackViewerReady: (options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_viewer_ready", undefined, options),
+	playbackViewerReady: (input: PlaybackViewerReadyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_viewer_ready", { input }, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
 	playbackReadImage: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("playback_read_image", { input }, options),
 	playbackReadText: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TextReadDto>("playback_read_text", { input }, options),
@@ -1855,6 +1861,14 @@ export type PlaybackSwitchVariantResultDto_Deserialize = {
 export type PlaybackSwitchVariantResultDto_Serialize = {
 	opened: OpenedPlaybackDto_Serialize,
 	fellBack: SwitchVariantFellBackDto,
+};
+
+/**
+ *  VWR-B17 / PV2-P02: the page echoes this open attempt's reveal token; the
+ *  host ignores a ready carrying any other token.
+ */
+export type PlaybackViewerReadyInputDto = {
+	attempt: number,
 };
 
 export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter";

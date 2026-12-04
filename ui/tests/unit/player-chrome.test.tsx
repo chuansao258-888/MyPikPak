@@ -12,6 +12,7 @@ import {
 } from "../../src/features/player";
 import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
 import { zhCN } from "../../src/locales/zh-CN";
+import { useSwitchPoster } from "../../src/features/player/hooks/useSwitchPoster";
 import { ViewerBootstrapShell } from "../../src/viewerMain";
 
 afterEach(() => {
@@ -346,7 +347,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     expect(screen.getByTestId("player-current-time")).toHaveTextContent("2:02");
   });
 
-  it("M8-R96c: starts filmstrip thumbnail requests immediately without a cover poster", async () => {
+  it("VWR-B17 initial_open_shows_entry_poster_while_loading", async () => {
     const thumbnail = vi.fn<PlaybackPort["readThumbnail"]>(async () => ({ blobUrl: "blob:thumb" }));
     const { opened, playbackPort, playerPort } = createChromePorts({ stateOverrides: { phase: "loading" } });
     playbackPort.readThumbnail = thumbnail;
@@ -354,7 +355,53 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
 
     await act(async () => await Promise.resolve());
     expect(thumbnail).toHaveBeenCalled();
-    expect(document.querySelector(".mp-player-loading-cover img")).toBeNull();
+    expect(document.querySelector(".mp-player-loading-cover img")).toHaveAttribute("src", "blob:thumb");
+  });
+
+  // VWR-B16 ownership rules apply to the initial-open poster too. PlayerPage
+  // feeds `useSwitchPoster` the current entry only while phase is "loading"
+  // (posterTarget), so the owned blob must be released when the session
+  // starts (target → null) and on unmount while still loading.
+  it("VWR-B17 initial_poster_released_on_unmount_and_after_start", async () => {
+    const { opened, playbackPort } = createChromePorts({ stateOverrides: { phase: "loading" } });
+    playbackPort.readThumbnail = vi.fn<PlaybackPort["readThumbnail"]>(
+      async () => ({ blobUrl: "blob:initial-poster" }),
+    );
+    let loading = true;
+    function InitialPosterProbe() {
+      const url = useSwitchPoster({
+        target: loading ? { targetEntryId: "e-1", seq: 0 } : null,
+        port: playbackPort,
+        sessionId: "s1",
+        opened,
+      });
+      return <div data-testid="poster-url">{url ?? ""}</div>;
+    }
+
+    const view = render(<InitialPosterProbe />);
+    await act(async () => await Promise.resolve());
+    expect(screen.getByTestId("poster-url")).toHaveTextContent("blob:initial-poster");
+
+    // Start (loading→started): PlayerPage drops the poster target, and the
+    // owned URL is released exactly once.
+    loading = false;
+    await act(async () => {
+      view.rerender(<InitialPosterProbe />);
+    });
+    expect(playbackPort.release).toHaveBeenCalledTimes(1);
+    expect(playbackPort.release).toHaveBeenCalledWith("blob:initial-poster");
+    (playbackPort.release as ReturnType<typeof vi.fn>).mockClear();
+
+    // Unmount while still loading: the owned URL is released at teardown.
+    loading = true;
+    await act(async () => {
+      view.rerender(<InitialPosterProbe />);
+    });
+    await act(async () => await Promise.resolve());
+    expect(screen.getByTestId("poster-url")).toHaveTextContent("blob:initial-poster");
+    act(() => view.unmount());
+    expect(playbackPort.release).toHaveBeenCalledTimes(1);
+    expect(playbackPort.release).toHaveBeenCalledWith("blob:initial-poster");
   });
 
   it("M8-R96c: loading cover does not read a thumbnail when there is no filmstrip item", async () => {

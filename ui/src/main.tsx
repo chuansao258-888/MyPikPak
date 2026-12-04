@@ -14,6 +14,7 @@ import { createSettingsAdapter } from "./ipc/settingsAdapter";
 import { createClipboardAdapter } from "./ipc/clipboardAdapter";
 import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
+import { createMainPaintAnnouncer } from "./ipc/mainPaint";
 import { createHistoryAdapter } from "./ipc/historyAdapter";
 import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
 import { createCollectionsAdapter } from "./ipc/collectionsAdapter";
@@ -23,6 +24,10 @@ import "./components/styles/index.css";
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");
 const root = createRoot(element);
+
+// DSK-START-01: the host shows this window only after the first paint (this
+// signal) or the 1.5 s fallback; the error render counts as painted too.
+const announceMainPaint = createMainPaintAnnouncer();
 
 void getCapabilities().then((capabilities) => {
   console.info("capability_get returned", capabilities.operations.length);
@@ -48,7 +53,9 @@ void getCapabilities().then((capabilities) => {
       workspacePlayback={createWorkspacePlaybackAdapter(capabilities).workspacePlayback}
     />,
   );
+  announceMainPaint();
 }).catch((error: unknown) => {
   console.error("app bootstrap failed", error);
   root.render(<p role="alert">无法加载应用能力。</p>);
+  announceMainPaint();
 });
