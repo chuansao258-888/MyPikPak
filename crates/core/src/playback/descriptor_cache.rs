@@ -48,6 +48,10 @@ impl DescriptorCache {
         self.entries
             .retain(|(scope, _, id), _| !(scope == account && id == entry));
     }
+    pub fn evict_epoch(&mut self, account: &str, epoch: u64, entry: &EntryId) {
+        self.entries
+            .remove(&(account.to_owned(), epoch, entry.clone()));
+    }
     pub fn clear_account(&mut self, account: &str) {
         self.entries.retain(|(scope, _, _), _| scope != account);
     }

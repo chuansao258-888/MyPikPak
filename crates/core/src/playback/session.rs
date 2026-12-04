@@ -17,7 +17,9 @@ use tokio::{
 
 use super::{
     PlaybackService,
+    neighbor_prefetch::DriverState,
     ports::{SUBTITLE_GRANT_LIMIT, SubtitleSource, SubtitleStart},
+    retire::RetireSlot,
 };
 
 pub(super) struct SessionCore {
@@ -57,6 +59,8 @@ pub(super) struct SessionRecord {
     pub(super) command_lock: AsyncMutex<()>,
     /// Synchronous field guard; never held across an await.
     pub(super) core: Mutex<SessionCore>,
+    pub(super) prefetch: Mutex<DriverState>,
+    pub(super) retire: Mutex<Option<RetireSlot>>,
 }
 
 impl SessionRecord {
@@ -225,10 +229,6 @@ impl SessionRecord {
         self.core.lock().unwrap().cached_grant = None;
     }
 
-    pub(super) fn set_film(&self, film: FilmQueue) {
-        self.core.lock().unwrap().film = film;
-    }
-
     pub(super) fn mark_siblings_loaded(&self) {
         self.core.lock().unwrap().siblings_loaded = true;
         self.siblings_notify.notify_waiters();
@@ -301,7 +301,6 @@ pub(super) struct SessionOwner {
 
 pub(super) struct WindowSlot {
     pub(super) record: Arc<SessionRecord>,
-    pub(super) generation: u64,
 }
 
 impl PlaybackService {
@@ -400,15 +399,19 @@ impl PlaybackService {
     /// release against the starter's critical section. The side holding
     /// `controller_live` at that point releases exactly once.
     pub(super) async fn claim_and_release(&self, record: &Arc<SessionRecord>) {
-        if record.released.swap(true, Ordering::AcqRel) {
-            return;
+        if record.claim_release() {
+            self.finish_claimed_release(record).await;
         }
+    }
+
+    async fn finish_claimed_release(&self, record: &Arc<SessionRecord>) {
         let _command = record.command_lock.lock().await;
         self.release_controller_locked(record).await;
     }
 
     /// Caller holds `record.command_lock` and has set `released`.
     pub(super) async fn release_controller_locked(&self, record: &Arc<SessionRecord>) {
+        record.wait_for_retirement().await;
         let key = record.key();
         let entry = record.current_entry();
         let (position_ms, duration_ms) = record.position_and_duration();
@@ -445,7 +448,6 @@ impl PlaybackService {
     /// Composition-root hook for account switch and logout (M8A-14): every
     /// session of the account is closed exactly once, deterministically.
     pub async fn close_account(&self, account: &str) {
-        self.descriptor_cache.lock().unwrap().clear_account(account);
         let victims = {
             let mut windows = self.windows.lock().unwrap();
             let labels: Vec<String> = windows
@@ -459,8 +461,13 @@ impl PlaybackService {
                 .map(|slot| slot.record)
                 .collect::<Vec<_>>()
         };
-        for record in victims {
-            self.claim_and_release(&record).await;
+        let claimed: Vec<_> = victims
+            .into_iter()
+            .filter(|record| record.claim_release())
+            .collect();
+        self.descriptor_cache.lock().unwrap().clear_account(account);
+        for record in claimed {
+            self.finish_claimed_release(&record).await;
         }
         self.prune_open_gates();
     }
@@ -468,7 +475,6 @@ impl PlaybackService {
     /// Closes every active viewer session not owned by `active_login_session`
     /// and returns the closed viewer window labels (M8-R40).
     pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String> {
-        self.descriptor_cache.lock().unwrap().clear();
         let victims = {
             let mut windows = self.windows.lock().unwrap();
             let labels: Vec<String> = windows
@@ -483,10 +489,15 @@ impl PlaybackService {
                 .filter_map(|label| windows.remove(&label).map(|slot| (label, slot.record)))
                 .collect::<Vec<_>>()
         };
-        let mut closed_labels = Vec::with_capacity(victims.len());
-        for (label, record) in victims {
+        let claimed: Vec<_> = victims
+            .into_iter()
+            .filter(|(_, record)| record.claim_release())
+            .collect();
+        self.descriptor_cache.lock().unwrap().clear();
+        let mut closed_labels = Vec::with_capacity(claimed.len());
+        for (label, record) in claimed {
             closed_labels.push(label);
-            self.claim_and_release(&record).await;
+            self.finish_claimed_release(&record).await;
         }
         self.prune_open_gates();
         closed_labels

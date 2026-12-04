@@ -31,6 +31,10 @@ mod fake_ffi;
 #[path = "playback_timeline/switch.rs"]
 mod switch;
 
+#[cfg(debug_assertions)]
+#[path = "playback_timeline/retirement.rs"]
+mod retirement;
+
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use ipc_common::*;

@@ -1,4 +1,9 @@
-use std::sync::{Arc, atomic::Ordering};
+use std::{
+    pin::Pin,
+    sync::{Arc, atomic::Ordering},
+};
+
+use tokio::time::Sleep;
 
 use mypikpak_domain::{
     error::DomainError,
@@ -9,20 +14,14 @@ use mypikpak_domain::{
 };
 
 use super::{
-    MediaStart, OpenedPlayback, PlaybackService,
+    OpenedPlayback, PLAYBACK_OPEN_TIMEOUT, PlaybackService,
     events::PendingKeyGuard,
     film,
-    open::select_initial_variant,
+    neighbor_prefetch::SwitchPrefetch,
+    reopen_resolve::{ReopenContext, before_deadline, provisional_start_error},
     service::{is_blocked_phase, uses_controller},
     session::{DomainErrorKind, SessionRecord},
 };
-
-struct ReopenContext<'a> {
-    key: &'a SessionKey,
-    expected_session_id: &'a str,
-    account: &'a str,
-    epoch: u64,
-}
 
 impl PlaybackService {
     pub async fn control(
@@ -36,7 +35,12 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         };
         let _command = record.command_lock.lock().await;
-        if !record.holds(key) || !Self::owns(&record, &account) {
+        if !record.holds(key)
+            || !Self::owns(&record, &account)
+            || self
+                .slot(&key.window_label.0)
+                .is_none_or(|current| !Arc::ptr_eq(&current, &record))
+        {
             return Err(DomainError::StaleSession);
         }
         match action {
@@ -151,15 +155,13 @@ impl PlaybackService {
         target: &EntryId,
     ) -> Result<OpenedPlayback, DomainError> {
         let film = record.current_film();
-        let Some(index) = film.items.iter().position(|item| item.entry_id == *target) else {
+        let Some(stepped) = film::select_entry(&film, target) else {
             return Err(DomainError::InvalidInput);
         };
-        if index as u32 == film.index {
+        if stepped.index == film.index {
             return Ok(Self::snapshot(record));
         }
-        let mut stepped = film.clone();
-        stepped.index = index as u32;
-        let next_entry = stepped.items[index].clone();
+        let next_entry = stepped.items[stepped.index as usize].clone();
         let ctx = ReopenContext {
             key,
             expected_session_id,
@@ -176,83 +178,91 @@ impl PlaybackService {
         stepped: FilmQueue,
         next_entry: MediaEntryRef,
     ) -> Result<OpenedPlayback, DomainError> {
+        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
+        tokio::pin!(deadline);
+        let mut prefetch = SwitchPrefetch::new(self, record, &next_entry.entry_id);
+        if let Some(handle) = record.stop_prefetch_for_switch() {
+            before_deadline(deadline.as_mut(), async {
+                let _ = handle.await;
+            })
+            .await?;
+        }
+        let opened = self
+            .reopen_inner(record, ctx, stepped, &next_entry, deadline.as_mut())
+            .await?;
+        prefetch.committed();
+        Ok(opened)
+    }
+
+    async fn reopen_inner(
+        &self,
+        record: &Arc<SessionRecord>,
+        ctx: &ReopenContext<'_>,
+        stepped: FilmQueue,
+        next_entry: &MediaEntryRef,
+        mut deadline: Pin<&mut Sleep>,
+    ) -> Result<OpenedPlayback, DomainError> {
         let key = ctx.key;
         let account = ctx.account;
-        let (descriptor, initial_grant) = match self
-            .remote
-            .resolve_open(account, &next_entry.entry_id)
-            .await?
-        {
-            Some(resolved) => (resolved.descriptor, resolved.initial_grant),
-            None => {
-                let descriptor =
-                    if next_entry.category == mypikpak_domain::playback::MediaCategory::Text {
-                        super::ports::MediaDescriptor {
-                            duration_ms: 0,
-                            variants: Vec::new(),
-                        }
-                    } else {
-                        self.remote.resolve(account, &next_entry.entry_id).await?
-                    };
-                (descriptor, None)
-            }
-        };
-        // VWR-B13: Phase 0 resolves only over the network; Phase A adds the
-        // cache branch and reports `source=cache` here.
-        self.diag
-            .switch_resolve_done(&key.window_label.0, "network");
-        let selected_variant = select_initial_variant(next_entry.category, &descriptor.variants)?;
-        self.session
-            .with_committed_account(ctx.expected_session_id, Some(ctx.epoch), |_, _| Ok(()))?;
-        if !record.holds(key) || record.account != account {
-            return Err(DomainError::StaleSession);
-        }
+        let cached =
+            self.descriptor_cache
+                .lock()
+                .unwrap()
+                .get(account, ctx.epoch, &next_entry.entry_id);
+        let from_cache = cached.is_some();
         let resume_from_ms = Self::resume_from_history(
             &self.history,
             ctx.expected_session_id,
             &next_entry.entry_id,
             next_entry.category,
         );
-        let prev_state = record.current_state();
-        let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
-            let grant = match initial_grant {
-                Some(grant) => grant,
-                None => {
-                    self.remote
-                        .refresh(account, &next_entry.entry_id, variant_id)
-                        .await?
-                }
-            };
-            self.session.with_committed_account(
-                ctx.expected_session_id,
-                Some(ctx.epoch),
-                |_, _| Ok(()),
-            )?;
-            if !record.holds(key) || record.account != account {
-                return Err(DomainError::StaleSession);
-            }
-            (
-                Some(MediaStart {
-                    account: account.to_owned(),
-                    grant,
-                    variant_id: variant_id.clone(),
-                    position_ms: resume_from_ms.unwrap_or(0),
-                    rate: prev_state.rate,
-                    volume: prev_state.volume,
-                    muted: prev_state.muted,
-                    paused: false,
-                    audio_track: None,
-                    subtitle: None,
-                }),
-                None,
+        let mut resolved = self
+            .resolve_reopen(
+                ctx,
+                record,
+                next_entry,
+                cached,
+                resume_from_ms,
+                deadline.as_mut(),
             )
-        } else {
-            (None, initial_grant)
-        };
-        let new_key = record.key_with(key.generation + 1);
-        let guard = PendingKeyGuard::new(record, new_key.clone());
-        self.start_controller(next_entry.category, &new_key, media_start)
             .await?;
+        before_deadline(deadline.as_mut(), record.wait_for_retirement()).await?;
+        self.check_reopen_owner(record, ctx)?;
+
+        let new_key = record.key_with(key.generation + 1);
+        let mut guard = PendingKeyGuard::new(record, new_key.clone());
+        let started = self
+            .start_controller(next_entry.category, &new_key, resolved.start.take())
+            .await;
+        if let Err(error) = started {
+            if !from_cache || !provisional_start_error(&error) {
+                return Err(error);
+            }
+            drop(guard);
+            self.check_reopen_owner(record, ctx)?;
+            self.descriptor_cache.lock().unwrap().evict_epoch(
+                account,
+                ctx.epoch,
+                &next_entry.entry_id,
+            );
+            resolved = self
+                .resolve_reopen(
+                    ctx,
+                    record,
+                    next_entry,
+                    None,
+                    resume_from_ms,
+                    deadline.as_mut(),
+                )
+                .await?;
+            self.check_reopen_owner(record, ctx)?;
+            guard = PendingKeyGuard::new(record, new_key.clone());
+            self.start_controller(next_entry.category, &new_key, resolved.start.take())
+                .await?;
+        }
+        let descriptor = resolved.descriptor;
+        let selected_variant = resolved.variant;
+        let cached_grant = resolved.cached_grant;
         self.diag.switch_started(&key.window_label.0);
         if let Err(kind) = self.still_owned(record) {
             self.release_if_used(next_entry.category, &new_key).await;
@@ -261,10 +271,6 @@ impl PlaybackService {
         let was_live = record
             .controller_live
             .swap(uses_controller(next_entry.category), Ordering::AcqRel);
-        if was_live {
-            let _ = self.controller.release_once(key).await;
-            self.diag.switch_old_released(&key.window_label.0);
-        }
         self.flush_progress(record, key, ProgressReason::Switch);
         self.history.end_session(key);
         let _ = self
@@ -272,16 +278,17 @@ impl PlaybackService {
             .begin_session(new_key.clone(), account, &next_entry.entry_id.0);
         let _ = self.history.record_open(
             &new_key,
-            &next_entry,
+            next_entry,
             resume_from_ms.unwrap_or(0),
             descriptor.duration_ms,
         );
         guard.disarm();
         self.commit_and_drain_pending(record, &new_key, true, |core| {
+            let film = film::select_entry(&core.film, &next_entry.entry_id).unwrap_or(stepped);
             SessionRecord::apply_step_locked(
                 core,
                 &new_key,
-                stepped,
+                film,
                 &descriptor,
                 selected_variant,
                 cached_grant,
@@ -290,6 +297,9 @@ impl PlaybackService {
         })
         .await;
         self.diag.switch_committed(&key.window_label.0);
+        if was_live {
+            self.retire_controller(record, key);
+        }
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(record)
@@ -309,7 +319,9 @@ impl PlaybackService {
         if !record.holds(key) || !Self::owns(&record, &account) {
             return Err(DomainError::StaleSession);
         }
-        record.released.store(true, Ordering::Release);
+        if !record.claim_release() {
+            return Err(DomainError::StaleSession);
+        }
         {
             let mut windows = self.windows.lock().unwrap();
             if windows

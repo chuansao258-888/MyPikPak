@@ -71,8 +71,28 @@ fn mark_of(line: &str) -> String {
         .to_owned()
 }
 
-fn mark_seq(request: u64) -> Vec<String> {
+pub(super) fn mark_seq(request: u64) -> Vec<String> {
     switch_lines(request).iter().map(|l| mark_of(l)).collect()
+}
+
+async fn marks_with_retirement_checked(request: u64) -> Vec<String> {
+    wait_until_async("retirement mark", || {
+        has_mark(request, "switch_old_released")
+    })
+    .await;
+    let mut marks = mark_seq(request);
+    let committed = marks
+        .iter()
+        .position(|mark| mark == "switch_committed")
+        .unwrap();
+    let released = marks
+        .iter()
+        .position(|mark| mark == "switch_old_released")
+        .unwrap();
+    assert!(committed < released, "{marks:?}");
+    assert_eq!(count_mark(request, "switch_old_released"), 1);
+    marks.remove(released);
+    marks
 }
 
 fn t_ms_of(line: &str) -> i64 {
@@ -316,14 +336,13 @@ fn switch_marks_in_causal_order() {
         wait_until_async("first_frame attributed", || has_mark(req, "first_frame")).await;
         playback_switch_return("viewer-1", req);
         assert_eq!(
-            mark_seq(req),
+            marks_with_retirement_checked(req).await,
             [
                 "switch_ipc_start",
                 "switch_resolve_done",
                 "loadfile_sent",
                 "file_loaded",
                 "switch_started",
-                "switch_old_released",
                 "switch_committed",
                 "first_frame",
                 "switch_ipc_return",
@@ -399,12 +418,11 @@ fn two_windows_do_not_mix() {
             "loadfile_sent",
             "file_loaded",
             "switch_started",
-            "switch_old_released",
             "switch_committed",
             "switch_ipc_return",
         ];
-        assert_eq!(mark_seq(req_a), expected);
-        assert_eq!(mark_seq(req_b), expected);
+        assert_eq!(marks_with_retirement_checked(req_a).await, expected);
+        assert_eq!(marks_with_retirement_checked(req_b).await, expected);
     });
 }
 

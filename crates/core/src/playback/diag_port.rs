@@ -9,7 +9,7 @@
 /// Milestones of one step/select switch as seen from core.
 pub trait PlaybackDiag: Send + Sync {
     /// The descriptor (and initial grant) for the target entry is resolved.
-    /// `source` is `"network"` in Phase 0; Phase A adds `"cache"`.
+    /// `source` is `"network"` or `"cache"`.
     fn switch_resolve_done(&self, window: &str, source: &'static str);
     /// The candidate controller accepted the new session key.
     fn switch_started(&self, window: &str);
@@ -17,6 +17,8 @@ pub trait PlaybackDiag: Send + Sync {
     fn switch_committed(&self, window: &str);
     /// The previous generation's controller release returned.
     fn switch_old_released(&self, window: &str);
+    /// Stable outcome code from the controller adapter, without error details.
+    fn controller_release_outcome(&self, _outcome: &'static str) {}
 }
 
 /// Default port: prints nothing in every build profile.

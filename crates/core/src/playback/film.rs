@@ -16,6 +16,7 @@ use mypikpak_domain::{
 use crate::{drive::FolderDisplayStore, session::SessionService};
 
 use super::{
+    neighbor_prefetch::NeighborPrefetch,
     ports::{LocalFilmSource, SiblingSource, SiblingsPage},
     session::SessionRecord,
 };
@@ -134,7 +135,7 @@ pub(super) async fn stream_into_record(
     sibling_source: Arc<dyn SiblingSource>,
     session: Arc<SessionService>,
     record: Arc<SessionRecord>,
-    account: String,
+    prefetch: NeighborPrefetch,
     initial_entry: MediaEntryRef,
     sort_config: (SortField, SortDirection, bool),
     local_seed: Vec<MediaEntryRef>,
@@ -158,7 +159,7 @@ pub(super) async fn stream_into_record(
             let sorted = sort_media_entries(collected, sort_config);
             if sorted.iter().any(|i| i.entry_id == current.entry_id) {
                 let queue = center_window(sorted, &current.entry_id, true);
-                apply_and_emit_film(&record, queue);
+                apply_and_emit_film(&record, &prefetch, queue);
             }
             break;
         }
@@ -168,7 +169,7 @@ pub(super) async fn stream_into_record(
             next_cursor,
         }) = sibling_source
             .siblings_page(
-                &account,
+                &record.account,
                 initial_entry.parent_id.as_ref(),
                 initial_entry.category,
                 cursor.as_deref(),
@@ -186,14 +187,14 @@ pub(super) async fn stream_into_record(
             let sorted = sort_media_entries(remote_items, sort_config);
             if sorted.iter().any(|i| i.entry_id == current.entry_id) {
                 let queue = center_window(sorted, &current.entry_id, false);
-                apply_and_emit_film(&record, queue);
+                apply_and_emit_film(&record, &prefetch, queue);
             }
             break;
         };
         // A replayed cursor means a broken chain; stop and fall back (§6.7.3.5).
         if !seen_cursors.insert(next.clone()) {
             let current = record.current_entry();
-            apply_and_emit_film(&record, single_item_queue(&current));
+            apply_and_emit_film(&record, &prefetch, single_item_queue(&current));
             break;
         }
         let current = record.current_entry();
@@ -205,7 +206,7 @@ pub(super) async fn stream_into_record(
         let sorted = sort_media_entries(collected, sort_config);
         if sorted.iter().any(|i| i.entry_id == current.entry_id) {
             let queue = center_window(sorted, &current.entry_id, true);
-            apply_and_emit_film(&record, queue);
+            apply_and_emit_film(&record, &prefetch, queue);
         }
         cursor = Some(next);
     }
@@ -223,16 +224,36 @@ fn owner_still_active(session: &SessionService, record: &SessionRecord) -> bool 
         .is_ok()
 }
 
-fn apply_and_emit_film(record: &SessionRecord, queue: FilmQueue) {
-    record.set_film(queue.clone());
-    record.send_event(PlaybackEvent {
-        session: record.key(),
-        kind: PlaybackEventKind::FilmChanged,
-        state: Some(record.current_state()),
-        position_ms: Some(record.position_and_duration().0),
-        tracks: None,
-        film: Some(queue),
-    });
+fn apply_and_emit_film(
+    record: &Arc<SessionRecord>,
+    prefetch: &NeighborPrefetch,
+    mut queue: FilmQueue,
+) {
+    {
+        let mut core = record.core.lock().unwrap();
+        if record.is_released() {
+            return;
+        }
+        // A switch can commit while the page is being sorted. Keep its entry
+        // selected when applying the page to the new generation.
+        let current = &core.film.items[core.film.index as usize].entry_id;
+        let Some(index) = entry_index(&queue, current) else {
+            return;
+        };
+        queue.index = index;
+        core.film = queue.clone();
+        if let Some(sender) = &core.subscriber {
+            let _ = sender.send(PlaybackEvent {
+                session: record.key_with(core.generation),
+                kind: PlaybackEventKind::FilmChanged,
+                state: Some(core.state.clone()),
+                position_ms: Some(core.state.position_ms),
+                tracks: None,
+                film: Some(queue),
+            });
+        }
+    }
+    prefetch.install(record);
 }
 
 fn center_window(
@@ -270,8 +291,24 @@ fn center_window(
     }
 }
 
-/// Advances the film index to the sibling at `target_index`, returning the new
-/// queue and its entry, or None at the boundaries (no wrapping, M8-R12).
+fn entry_index(film: &FilmQueue, target: &mypikpak_domain::playback::EntryId) -> Option<u32> {
+    film.items
+        .iter()
+        .position(|item| item.entry_id == *target)
+        .map(|index| index as u32)
+}
+
+pub(super) fn select_entry(
+    film: &FilmQueue,
+    target: &mypikpak_domain::playback::EntryId,
+) -> Option<FilmQueue> {
+    let index = entry_index(film, target)?;
+    let mut selected = film.clone();
+    selected.index = index;
+    Some(selected)
+}
+
+/// Advances to the sibling at the given offset, without wrapping (M8-R12).
 pub(super) fn step_queue(film: &FilmQueue, delta: i64) -> Option<(FilmQueue, MediaEntryRef)> {
     let current = film.index as i64;
     let target = current + delta;

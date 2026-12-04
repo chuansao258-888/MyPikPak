@@ -173,7 +173,7 @@ fn core_mark(window: &str, mark: &str, source: Option<&str>) {
     let Some(attempt) = guard.attempts.get(&request) else {
         return;
     };
-    if attempt.closed {
+    if attempt.closed && mark != "switch_old_released" {
         return;
     }
     emit([attempt.line(mark, now, source)]);
@@ -208,5 +208,10 @@ impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
     }
     fn switch_old_released(&self, window: &str) {
         core_mark(window, "switch_old_released", None);
+    }
+    fn controller_release_outcome(&self, outcome: &'static str) {
+        emit([format!(
+            "mypikpak-diag op=playback_controller_release outcome={outcome}"
+        )]);
     }
 }
