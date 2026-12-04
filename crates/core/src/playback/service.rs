@@ -10,8 +10,9 @@ use mypikpak_domain::{
 
 use super::{
     DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings, HistoryService,
-    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback,
+    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback, PlaybackDiag,
     PlaybackRemote, ServerSubtitleFetcher, SiblingSource, SubtitlePicker,
+    diag_port::NoopPlaybackDiag,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
 };
@@ -56,11 +57,13 @@ pub struct PlaybackService {
     pub(super) local_film_source: Option<Arc<dyn super::ports::LocalFilmSource>>,
     pub(super) windows: Mutex<HashMap<String, WindowSlot>>,
     pub(super) open_gates: Mutex<HashMap<String, OpenGate>>,
-    pub(super) descriptor_cache: Mutex<super::descriptor_cache::DescriptorCache>,
+    pub(super) descriptor_cache: Arc<Mutex<super::descriptor_cache::DescriptorCache>>,
     pub(super) image_cache: Mutex<super::image_cache::ImageByteCache>,
     pub(super) next_playback_id: AtomicU64,
     pub(super) next_subtitle_grant_id: AtomicU64,
     pub(super) stale_events: AtomicU64,
+    /// VWR-B13 debug switch-timeline port; no-op by default (PERF-V1 Phase 0).
+    pub(super) diag: Arc<dyn PlaybackDiag>,
 }
 
 impl PlaybackService {
@@ -97,16 +100,25 @@ impl PlaybackService {
             local_film_source: None,
             windows: Mutex::new(HashMap::new()),
             open_gates: Mutex::new(HashMap::new()),
-            descriptor_cache: Mutex::new(super::descriptor_cache::DescriptorCache::default()),
+            descriptor_cache: Default::default(),
             image_cache: Mutex::new(super::image_cache::ImageByteCache::default()),
             next_playback_id: AtomicU64::new(1),
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
+            diag: Arc::new(NoopPlaybackDiag),
         }
     }
 
     pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {
         self.sibling_source = sibling_source;
+        self
+    }
+
+    /// VWR-B13: installs the host-side switch timeline (debug builds only
+    /// report; release hosts attach a no-op implementation). `new` keeps its
+    /// signature so every existing caller is untouched (PV1-P16).
+    pub fn with_diag(mut self, diag: Arc<dyn PlaybackDiag>) -> Self {
+        self.diag = diag;
         self
     }
 

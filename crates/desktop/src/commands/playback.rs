@@ -15,7 +15,8 @@ use crate::{
             PlaybackControlInputDto, PlaybackEventDto, PlaybackFitWindowInputDto,
             PlaybackFitWindowResultDto, PlaybackHostActionInputDto, PlaybackHostActionResultDto,
             PlaybackOpenInputDto, PlaybackSessionKeyInputDto, WorkspaceFeedbackDto,
-            WorkspaceFeedbackSubscribeInputDto, playback::ViewerHostActionNameDto,
+            WorkspaceFeedbackSubscribeInputDto,
+            playback::{PlaybackControlActionDto, ViewerHostActionNameDto},
         },
         error::IpcError,
     },
@@ -205,6 +206,18 @@ pub async fn playback_control<R: Runtime>(
         state.diag_report("playback_control", started, &res);
         return res;
     }
+    let switching = matches!(
+        input.action,
+        PlaybackControlActionDto::StepPrev
+            | PlaybackControlActionDto::StepNext
+            | PlaybackControlActionDto::Select { .. }
+    );
+    // VWR-B13: a step/select IPC is one switch attempt, from ingress to return.
+    let switch_id = if switching {
+        crate::wiring::playback_switch_start(window.label())
+    } else {
+        0
+    };
     let key = SessionKey {
         playback_id: PlaybackId(input.playback_id),
         window_label: WindowLabel(input.window_id),
@@ -217,6 +230,9 @@ pub async fn playback_control<R: Runtime>(
         .map(OpenedPlaybackDto::from)
         .map_err(|error| IpcError::playback(error, "playback_control"));
     state.diag_report("playback_control", started, &result);
+    if switching {
+        crate::wiring::playback_switch_return(window.label(), switch_id);
+    }
     result
 }
 

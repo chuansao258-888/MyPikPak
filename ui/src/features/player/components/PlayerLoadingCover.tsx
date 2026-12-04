@@ -4,11 +4,15 @@ import type { PlayerPhase } from "../state/types";
 
 interface PlayerLoadingCoverProps {
   phase: PlayerPhase;
+  // VWR-B16: a switch click forces the cover in the same render, before the
+  // control IPC has settled.
+  forcedVisible?: boolean;
+  posterUrl?: string | null;
   onCoverHidden?: () => void;
 }
 
-export function PlayerLoadingCover({ phase, onCoverHidden }: PlayerLoadingCoverProps) {
-  const [visible, setVisible] = useState(phase === "loading" || phase === "buffering");
+export function PlayerLoadingCover({ phase, forcedVisible = false, posterUrl = null, onCoverHidden }: PlayerLoadingCoverProps) {
+  const [visible, setVisible] = useState(phase === "loading" || phase === "buffering" || forcedVisible);
   const leaveTimerRef = useRef<number | null>(null);
   const loadingRef = useRef(phase === "loading");
   const coverHiddenRef = useRef(onCoverHidden);
@@ -28,16 +32,28 @@ export function PlayerLoadingCover({ phase, onCoverHidden }: PlayerLoadingCoverP
       setVisible(true);
       return;
     }
+    if (forcedVisible) return;
     leaveTimerRef.current = window.setTimeout(() => setVisible(false), 160);
     return () => {
       if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
     };
-  }, [phase]);
+  }, [phase, forcedVisible]);
 
-  if (!visible) return null;
-  const loading = phase === "loading";
+  // Visibility itself is derived from forcedVisible in the render below (no
+  // effect-driven first show); this latch only lets a forced cover leave
+  // through the same 160 ms fade as a phase-driven one.
+  useEffect(() => {
+    if (forcedVisible && !visible) setVisible(true);
+  }, [forcedVisible, visible]);
+
+  if (!visible && !forcedVisible) return null;
+  const loading = phase === "loading" || (forcedVisible && phase !== "buffering");
+  const leaving = !loading && !forcedVisible && (phase === "playing" || phase === "paused");
   return (
-    <div className={`mp-player-loading-cover${loading ? " mp-player-loading-cover--loading" : " mp-player-loading-cover--buffering"}${phase === "playing" || phase === "paused" ? " mp-player-loading-cover--leaving" : ""}`}>
+    <div className={`mp-player-loading-cover${loading ? " mp-player-loading-cover--loading" : " mp-player-loading-cover--buffering"}${leaving ? " mp-player-loading-cover--leaving" : ""}`}>
+      {loading && posterUrl ? (
+        <img className="mp-player-loading-cover-poster" src={posterUrl} alt="" aria-hidden="true" />
+      ) : null}
       <div className="mp-player-loading-status" role="status" aria-label={zhCN.player.loading}>
         <span className="mp-player-loading-ring" aria-hidden="true" />
         <span>{zhCN.player.loading}</span>

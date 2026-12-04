@@ -4,14 +4,13 @@ use mypikpak_domain::{
     session::AccountScope,
 };
 use std::{collections::HashMap, time::Duration};
-use tokio::time::Instant;
 
 #[derive(Clone)]
 pub(super) struct CachedOpen {
     pub entry: MediaEntryRef,
     pub descriptor: MediaDescriptor,
     pub initial_grant: Option<StreamGrant>,
-    pub cached_at: Instant,
+    pub cached_at: tokio::time::Instant,
 }
 
 #[derive(Default)]
@@ -47,6 +46,10 @@ impl DescriptorCache {
     pub fn evict(&mut self, account: &str, entry: &EntryId) {
         self.entries
             .retain(|(scope, _, id), _| !(scope == account && id == entry));
+    }
+    pub fn evict_epoch(&mut self, account: &str, epoch: u64, entry: &EntryId) {
+        self.entries
+            .remove(&(account.to_owned(), epoch, entry.clone()));
     }
     pub fn clear_account(&mut self, account: &str) {
         self.entries.retain(|(scope, _, _), _| scope != account);

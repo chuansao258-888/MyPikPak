@@ -273,7 +273,7 @@ async fn concurrent_controls_on_one_session_are_serialized() {
 async fn no_lock_is_held_across_remote_calls() {
     let harness = Harness::new().await;
     let a = harness.open("viewer-a", "v1").await.expect("open a");
-    let b = harness.open("viewer-b", "v2").await.expect("open b");
+    let b = harness.open("viewer-b", "v1").await.expect("open b");
     // M8-R96 A: B's first restart makes window B free to control.
     harness
         .send_event(restart_state(

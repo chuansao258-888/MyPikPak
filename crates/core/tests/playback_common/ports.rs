@@ -82,6 +82,9 @@ pub struct TestPorts {
     pub resolve_gate: Mutex<Option<Arc<Latch>>>,
     pub refresh_gate: Mutex<Option<Arc<Latch>>>,
     pub play_gate: Mutex<Option<Arc<Latch>>>,
+    pub start_error: Mutex<Option<DomainError>>,
+    pub release_gate: Mutex<Option<Arc<Latch>>>,
+    pub panic_next_release: AtomicBool,
     pub start_gate: Mutex<Option<Arc<Latch>>>,
     pub entry_gate: Mutex<Option<Arc<Latch>>>,
     pub resolve: AtomicUsize,
@@ -349,6 +352,7 @@ impl MediaSessionController for TestPorts {
             .unwrap()
             .push((key.clone(), start));
         let gate = self.take_start_gate();
+        let error = self.start_error.lock().unwrap().take();
         let scripted = {
             let mut scripted = self.fail_start_for.lock().unwrap();
             if scripted.as_deref() == Some(key.playback_id.0.as_str()) {
@@ -362,6 +366,9 @@ impl MediaSessionController for TestPorts {
         Box::pin(async move {
             if let Some(gate) = gate {
                 gate.park().await;
+            }
+            if let Some(error) = error {
+                return Err(error);
             }
             if self.fail_next_start.swap(false, Ordering::AcqRel) || scripted || sticky {
                 return Err(DomainError::NetworkFailed);
@@ -506,8 +513,16 @@ impl MediaSessionController for TestPorts {
         // Recording the released key makes "the right session, exactly once"
         // assertable under races (M8A-31/M8A-32).
         self.released_keys.lock().unwrap().push(key.clone());
+        let panic = self.panic_next_release.swap(false, Ordering::AcqRel);
         let fail = self.fail_next_release.swap(false, Ordering::AcqRel);
+        let gate = self.release_gate.lock().unwrap().take();
         Box::pin(async move {
+            assert!(!panic, "scripted release panic");
+            if let Some(gate) = gate {
+                tokio::time::timeout(std::time::Duration::from_secs(60), gate.park())
+                    .await
+                    .expect("release gate timed out");
+            }
             if fail {
                 return Err(DomainError::NetworkFailed);
             }

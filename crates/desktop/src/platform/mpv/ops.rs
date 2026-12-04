@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use mypikpak_core::playback::{MediaSessionController, MediaStart, PinFuture, SubtitleSource};
+use mypikpak_core::playback::{
+    MediaSessionController, MediaStart, PinFuture, PlaybackDiag, SubtitleSource,
+};
 use mypikpak_domain::{
     error::DomainError,
     playback::{PlaybackRate, SessionKey, TrackKind},
@@ -419,11 +421,18 @@ impl MediaSessionController for MpvController {
                     key.generation,
                 ));
             }
-            if let Some(player) = player {
-                let _ = tokio::task::spawn_blocking(move || player.close()).await;
-            }
+            let (outcome, result) = if let Some(player) = player {
+                match tokio::task::spawn_blocking(move || player.close()).await {
+                    Ok(Ok(())) => ("ok", Ok(())),
+                    Ok(Err(error)) => ("close_failed", Err(map_cmd_err(error))),
+                    Err(_) => ("join_failed", Err(DomainError::NetworkFailed)),
+                }
+            } else {
+                ("ok", Ok(()))
+            };
             cleanup_temp_files(&mut subs);
-            Ok(())
+            crate::platform::diag::PlaybackSwitchDiag.controller_release_outcome(outcome);
+            result
         })
     }
 }

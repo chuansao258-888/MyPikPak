@@ -13,7 +13,7 @@ export {
   prettyPrintJson,
   TEXT_LIKE_EXTENSIONS,
 } from "./state/text";
-export { Filmstrip, type FilmstripProps } from "./components/Filmstrip";
+export { Filmstrip, peekThumbnail, type FilmstripProps } from "./components/Filmstrip";
 export { ViewerClosedCard, type ViewerClosedCardProps } from "./components/ViewerClosedCard";
 export { ViewerMoreMenu, type ViewerMoreMenuProps } from "./components/ViewerMoreMenu";
 export { useViewerBootstrapSync } from "./hooks/useViewerBootstrapSync";

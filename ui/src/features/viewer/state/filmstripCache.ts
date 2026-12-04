@@ -32,6 +32,12 @@ export class FilmstripThumbnailCache {
     return this.entries.has(entryId);
   }
 
+  // VWR-B16: read-only lookup; unlike get() it does not touch LRU recency and
+  // never transfers ownership of the blob URL to the caller.
+  peek(entryId: string): CachedThumbEntry | undefined {
+    return this.entries.get(entryId);
+  }
+
   get(entryId: string): CachedThumbEntry | undefined {
     const found = this.entries.get(entryId);
     if (!found) return undefined;

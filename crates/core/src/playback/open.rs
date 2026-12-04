@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::{
     collections::VecDeque,
     sync::{
@@ -17,10 +18,12 @@ use tokio::sync::Notify;
 use tokio::time::Duration;
 
 use super::{
-    HistoryService, MediaStart, OpenedPlayback, PlaybackService, STREAM_RESOLVE_OPERATION, film,
+    HistoryService, MediaStart, OpenedPlayback, PlaybackService, ResolvedOpen,
+    STREAM_RESOLVE_OPERATION, film,
     ports::MediaDescriptor,
+    reopen_resolve::{before_deadline, provisional_start_error},
     service::uses_controller,
-    session::{SessionCore, SessionOwner, SessionRecord, WindowSlot},
+    session::{DomainErrorKind, SessionCore, SessionOwner, SessionRecord, WindowSlot},
 };
 
 /// VWR-B01: every await while an open gate is held shares this deadline.
@@ -118,55 +121,19 @@ impl PlaybackService {
             .unwrap()
             .get(&account, epoch, &entry_id);
         let cached_was_miss = cached.is_none();
-        let (metadata, descriptor, initial_grant) = if let Some(cached) = cached {
-            (cached.entry, cached.descriptor, cached.initial_grant)
-        } else {
-            match tokio::select! {
-                // Determinism (M8-R98b): the deadline arm is polled first, so an
-                // open that has spent its 15 s budget reports the timeout even
-                // when a step lands ready in the same instant.
-                biased;
-                _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-                result = self.remote.resolve_open(&account, &entry_id) => result,
-            } {
-                Ok(Some(resolved)) => (resolved.entry, resolved.descriptor, resolved.initial_grant),
-                Ok(None) => {
-                    let metadata = tokio::select! {
-                        biased;
-                        _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-                        result = self.film_source.entry(&account, &entry_id) => result,
-                    };
-                    let metadata = match metadata {
-                        Ok(metadata) => metadata,
-                        Err(error) => {
-                            return Err(self.open_remote_failed(
-                                expected_session_id,
-                                &entry_id,
-                                error,
-                            ));
-                        }
-                    };
-                    let descriptor = if metadata.category == MediaCategory::Text {
-                        MediaDescriptor {
-                            duration_ms: 0,
-                            variants: Vec::new(),
-                        }
-                    } else {
-                        tokio::select! {
-                            biased;
-                            _ = &mut deadline => return Err(DomainError::PlaybackOpenTimeout),
-                            result = self.remote.resolve(&account, &entry_id) => result,
-                        }
-                        .map_err(|error| {
-                            self.open_remote_failed(expected_session_id, &entry_id, error)
-                        })?
-                    };
-                    (metadata, descriptor, None)
-                }
-                Err(error) => {
-                    return Err(self.open_remote_failed(expected_session_id, &entry_id, error));
-                }
+        let ResolvedOpen {
+            entry: metadata,
+            mut descriptor,
+            initial_grant,
+        } = if let Some(cached) = cached {
+            ResolvedOpen {
+                entry: cached.entry,
+                descriptor: cached.descriptor,
+                initial_grant: cached.initial_grant,
             }
+        } else {
+            self.resolve_open_network(expected_session_id, &account, &entry_id, deadline.as_mut())
+                .await?
         };
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, committed| {
@@ -219,6 +186,18 @@ impl PlaybackService {
             &entry_id,
             metadata.category,
         );
+        let make_start = |grant, variant_id| MediaStart {
+            account: account.clone(),
+            grant,
+            variant_id,
+            position_ms: resume_from_ms.unwrap_or(0),
+            rate: PlaybackRate::R1_0,
+            volume: 100,
+            muted: false,
+            paused: false,
+            audio_track: None,
+            subtitle: None,
+        };
         let (media_start, cached_grant) = if let Some(ref variant_id) = selected_variant {
             let grant = match initial_grant {
                 Some(grant) => grant,
@@ -228,21 +207,7 @@ impl PlaybackService {
                     result = self.remote.refresh(&account, &entry_id, variant_id) => result?,
                 },
             };
-            (
-                Some(MediaStart {
-                    account: account.clone(),
-                    grant,
-                    variant_id: variant_id.clone(),
-                    position_ms: resume_from_ms.unwrap_or(0),
-                    rate: PlaybackRate::R1_0,
-                    volume: 100,
-                    muted: false,
-                    paused: false,
-                    audio_track: None,
-                    subtitle: None,
-                }),
-                None,
-            )
+            (Some(make_start(grant, variant_id.clone())), None)
         } else {
             (None, initial_grant)
         };
@@ -253,6 +218,13 @@ impl PlaybackService {
             login_session: expected_session_id.to_owned(),
             login_epoch: epoch,
         };
+        // A replacement waits for pending retirement without blocking an
+        // in-flight switch on the previous record's command lock.
+        if let Some(previous) = self.slot(&window) {
+            before_deadline(deadline.as_mut(), previous.wait_for_retirement()).await?;
+        }
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let (key, record, replaced) = self.commit_window(
             &window,
             &owner,
@@ -281,11 +253,67 @@ impl PlaybackService {
             self.rollback_open(&window, &record, replaced, true).await;
             return Err(error);
         }
-        let started = tokio::select! {
-            biased;
-            _ = &mut deadline => Err(DomainError::PlaybackOpenTimeout),
-            result = self.start_controller(metadata.category, &key, media_start) => result,
-        };
+        let mut started = before_deadline(
+            deadline.as_mut(),
+            self.start_controller(metadata.category, &key, media_start),
+        )
+        .await
+        .and_then(|result| result);
+        if !cached_was_miss && started.as_ref().is_err_and(provisional_start_error) {
+            started = async {
+                self.still_owned(&record)
+                    .map_err(DomainErrorKind::into_error)?;
+                self.descriptor_cache
+                    .lock()
+                    .unwrap()
+                    .evict_epoch(&account, epoch, &entry_id);
+                let retry = self
+                    .resolve_open_network(
+                        expected_session_id,
+                        &account,
+                        &entry_id,
+                        deadline.as_mut(),
+                    )
+                    .await?;
+                if retry.entry.category != metadata.category {
+                    return Err(DomainError::SourceUnreadable);
+                }
+                let variant =
+                    select_initial_variant(metadata.category, &retry.descriptor.variants)?
+                        .ok_or(DomainError::InvalidInput)?;
+                self.still_owned(&record)
+                    .map_err(DomainErrorKind::into_error)?;
+                let grant = match retry.initial_grant {
+                    Some(grant) => grant,
+                    None => {
+                        before_deadline(
+                            deadline.as_mut(),
+                            self.remote.refresh(&account, &entry_id, &variant),
+                        )
+                        .await??
+                    }
+                };
+                self.still_owned(&record)
+                    .map_err(DomainErrorKind::into_error)?;
+                descriptor = retry.descriptor;
+                {
+                    let mut core = record.core.lock().unwrap();
+                    core.variants.clone_from(&descriptor.variants);
+                    core.state.duration_ms = descriptor.duration_ms;
+                    core.state.variant_id = Some(variant.clone());
+                }
+                before_deadline(
+                    deadline.as_mut(),
+                    self.start_controller(
+                        metadata.category,
+                        &key,
+                        Some(make_start(grant, variant)),
+                    ),
+                )
+                .await?
+            }
+            .await;
+        }
         if let Err(error) = started {
             self.history.end_session(&key);
             let plain = self.still_owned(&record).is_ok();
@@ -320,17 +348,18 @@ impl PlaybackService {
         if let Some(previous) = replaced {
             self.claim_and_release(&previous.record).await;
         }
+        let prefetch = self.neighbor_prefetch();
+        prefetch.install(&record);
         let sibling_source = Arc::clone(&self.sibling_source);
         let session = Arc::clone(&self.session);
         let bg_record = Arc::clone(&record);
-        let bg_account = account;
         let bg_entry = metadata;
         tokio::spawn(async move {
             film::stream_into_record(
                 sibling_source,
                 session,
                 bg_record,
-                bg_account,
+                prefetch,
                 bg_entry,
                 sort_config,
                 local_seed,
@@ -340,6 +369,43 @@ impl PlaybackService {
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(&record)
+        })
+    }
+
+    async fn resolve_open_network(
+        &self,
+        expected_session_id: &str,
+        account: &str,
+        entry_id: &EntryId,
+        mut deadline: Pin<&mut tokio::time::Sleep>,
+    ) -> Result<ResolvedOpen, DomainError> {
+        let result = before_deadline(
+            deadline.as_mut(),
+            self.remote.resolve_open(account, entry_id),
+        )
+        .await?;
+        if let Some(resolved) =
+            result.map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?
+        {
+            return Ok(resolved);
+        }
+        let entry = before_deadline(deadline.as_mut(), self.film_source.entry(account, entry_id))
+            .await?
+            .map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?;
+        let descriptor = if entry.category == MediaCategory::Text {
+            MediaDescriptor {
+                duration_ms: 0,
+                variants: Vec::new(),
+            }
+        } else {
+            before_deadline(deadline.as_mut(), self.remote.resolve(account, entry_id))
+                .await?
+                .map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?
+        };
+        Ok(ResolvedOpen {
+            entry,
+            descriptor,
+            initial_grant: None,
         })
     }
 
@@ -369,7 +435,10 @@ impl PlaybackService {
         resume_from_ms: Option<u64>,
     ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>) {
         let mut windows = self.windows.lock().unwrap();
-        let generation = windows.get(window).map_or(0, |slot| slot.generation) + 1;
+        let generation = windows
+            .get(window)
+            .map_or(0, |slot| slot.record.key().generation)
+            + 1;
         let record = Arc::new(SessionRecord {
             playback_id: PlaybackId(format!(
                 "p-{}",
@@ -384,6 +453,8 @@ impl PlaybackService {
             picker_active: AtomicBool::new(false),
             siblings_notify: Arc::new(Notify::new()),
             command_lock: Default::default(),
+            prefetch: Default::default(),
+            retire: Default::default(),
             core: Mutex::new(SessionCore {
                 generation,
                 film,
@@ -416,7 +487,6 @@ impl PlaybackService {
             window.to_owned(),
             WindowSlot {
                 record: Arc::clone(&record),
-                generation,
             },
         );
         (key, record, replaced)

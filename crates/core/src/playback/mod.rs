@@ -1,5 +1,6 @@
 mod control;
 mod descriptor_cache;
+mod diag_port;
 mod events;
 mod film;
 mod gate;
@@ -7,9 +8,12 @@ mod history;
 mod host_actions;
 mod image_cache;
 mod media;
+mod neighbor_prefetch;
 mod open;
 pub mod ports;
 mod refresh;
+mod reopen_resolve;
+mod retire;
 mod seek_rate;
 mod server_subtitle;
 mod service;
@@ -18,6 +22,7 @@ mod text;
 mod tracks;
 mod variant;
 
+pub use diag_port::{NoopPlaybackDiag, PlaybackDiag};
 pub use events::TICK_THROTTLE_MS;
 pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
 pub use history::HistoryService;

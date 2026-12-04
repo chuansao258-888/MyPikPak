@@ -339,7 +339,8 @@ async fn step_changes_entry_and_increments_generation() {
         stepped.film.items[stepped.film.index as usize].entry_id.0,
         "v2"
     );
-    // M8-R19: old generation is released before the new one starts.
+    // VWR-B15: the previous generation retires after the new one commits.
+    harness.wait_for_releases(1).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 2);
     // The old key is now dead.

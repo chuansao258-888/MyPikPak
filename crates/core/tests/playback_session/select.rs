@@ -28,6 +28,7 @@ async fn select_jumps_inside_the_queue_and_increments_generation() {
     assert_eq!(selected.film.items[2].entry_id.0, "v3");
     // M8-R28: same semantics as a step — new generation, old key dead.
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 2);
+    harness.wait_for_releases(1).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
     assert_eq!(
         harness.control(&opened.key, PlaybackAction::Play).await,
@@ -133,6 +134,7 @@ async fn step_old_release_error_still_commits_the_new_generation() {
         .expect("commit continues despite the old release error");
     assert_eq!(stepped.key.generation, opened.key.generation + 1);
     assert_eq!(stepped.film.index, 1);
+    harness.wait_for_releases(1).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 2);
     let alive = harness

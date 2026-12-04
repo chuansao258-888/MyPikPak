@@ -141,6 +141,12 @@ impl Player {
         self.shared.reveal.set_hook(hook);
     }
 
+    /// VWR-B13: stable id of this player instance for switch-timeline
+    /// attribution (0 for every instance in release builds).
+    pub(crate) fn instance_id(&self) -> u64 {
+        self.shared.instance_id
+    }
+
     fn start_event_thread(&self, handle: *mut MpvHandle, forward: EventForwarder) {
         let api = self.api.clone();
         let shared = self.shared.clone();

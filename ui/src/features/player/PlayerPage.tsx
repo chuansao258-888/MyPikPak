@@ -18,6 +18,7 @@ import { PlayerPopovers } from "./components/PlayerPopovers";
 import { useControlsAutoHide } from "./hooks/useControlsAutoHide";
 import { usePlayerKeyboard } from "./hooks/usePlayerKeyboard";
 import { usePlayerSession } from "./hooks/usePlayerSession";
+import { useSwitchPoster } from "./hooks/useSwitchPoster";
 import type { PlayerMenuKind, PlayerPort, PlayerSettingsTab, PlayerState } from "./state/types";
 
 export interface PlayerPageProps {
@@ -60,6 +61,7 @@ export function PlayerPage({
     opened,
     currentKey,
     playerState,
+    pendingNav,
     boundary,
     setBoundary,
     keepLongEdge,
@@ -105,6 +107,8 @@ export function PlayerPage({
     onCloseActiveMenu: closeActiveMenu,
     subtitleTabVisible: activeMenu === "settings" && settingsTab === "subtitle",
   });
+
+  const switchPosterUrl = useSwitchPoster({ target: pendingNav, port, sessionId, opened });
 
   const rootRef = useRef<HTMLElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -212,6 +216,8 @@ export function PlayerPage({
         <div className="mp-player-surface" data-testid="player-native-surface" />
         <PlayerLoadingCover
           phase={playerState.phase}
+          forcedVisible={pendingNav !== null}
+          posterUrl={switchPosterUrl}
           onCoverHidden={() => playerPort?.notifyCoverHidden?.()}
         />
 

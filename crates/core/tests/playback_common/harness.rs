@@ -204,6 +204,20 @@ impl Harness {
         .await
     }
 
+    pub async fn wait_for_releases(&self, count: usize) {
+        with_timeout("controller release", async {
+            while self
+                .ports
+                .release
+                .load(std::sync::atomic::Ordering::Relaxed)
+                < count
+            {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+    }
+
     pub async fn close(&self, key: &SessionKey) -> Result<(), DomainError> {
         with_timeout("close", self.service.close(key, &self.session_id)).await
     }

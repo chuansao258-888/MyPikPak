@@ -220,18 +220,14 @@ fn violations(
         .into_iter()
         .filter(|path| {
             let has = |name: &str| path.iter().any(|part| part == name);
+            // PERF-V1 ruling: tokio's clock follows paused test time, so only the
+            // wall clock (std/SystemTime) counts as a core clock read.
+            let tokio_time = path.first().is_some_and(|part| part == "tokio") && has("time");
             let io = || {
-                [
-                    "fs",
-                    "net",
-                    "env",
-                    "process",
-                    "SystemTime",
-                    "Instant",
-                    "rusqlite",
-                ]
-                .into_iter()
-                .any(has)
+                ["fs", "net", "env", "process", "rusqlite"]
+                    .into_iter()
+                    .any(has)
+                    || (!tokio_time && ["SystemTime", "Instant"].into_iter().any(has))
             };
             match layer {
                 "desktop" if own != "wiring" => {
@@ -392,6 +388,11 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "core",
             "share/state.rs",
             "use crate::transfers::ports::TransferPort;",
+        ),
+        (
+            "core",
+            "playback/descriptor_cache.rs",
+            "use std::time::Instant;",
         ),
         (
             "provider-fake",

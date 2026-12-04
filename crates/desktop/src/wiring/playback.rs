@@ -373,6 +373,8 @@ pub fn build_playback_services(
         host_sink,
     );
     service = service.with_foreground_gate(foreground_gate);
+    // VWR-B13: switch-timeline port; a no-op implementation in release builds.
+    service = service.with_diag(Arc::new(crate::platform::diag::PlaybackSwitchDiag));
     if let Some(media_content) = assembly.media_content {
         service = service.with_media_content(media_content);
     }

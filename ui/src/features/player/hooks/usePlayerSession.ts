@@ -16,6 +16,7 @@ import type {
 } from "../state/types";
 import { usePlayerActions } from "./usePlayerActions";
 import { usePlayerSubscriptions } from "./usePlayerSubscriptions";
+import { useFilmControlQueue } from "./useFilmControlQueue";
 import { useServerSubtitles } from "./useServerSubtitles";
 
 export interface UsePlayerSessionOptions {
@@ -101,12 +102,13 @@ export function usePlayerSession({
   const initialPlayerStateRef = useRef(initialPlayerState);
   initialPlayerStateRef.current = initialPlayerState;
   const openSeqRef = useRef(0);
-  const stepInFlightRef = useRef(false);
   const staleResyncAttemptedRef = useRef(false);
   const closedKeysRef = useRef<Set<string>>(new Set());
   const isDraggingRef = useRef(false);
   const playerStateRef = useRef(playerState);
   playerStateRef.current = playerState;
+  const openedRef = useRef<OpenedPlayback | null>(opened);
+  openedRef.current = opened;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -169,6 +171,23 @@ export function usePlayerSession({
     return false;
   }, []);
 
+  const { pendingNav, requestFilmControl, resetControlQueue } = useFilmControlQueue({
+    portRef,
+    playerPortRef,
+    mountedRef,
+    activeSessionIdRef,
+    activeKeyRef,
+    openedRef,
+    playerStateRef,
+    staleResyncAttemptedRef,
+    mapOpened: mapOpenedToPlayerState,
+    dispatch,
+    setOpened,
+    setBoundary,
+    handleSessionError,
+    phase: playerState.phase,
+  });
+
   useEffect(() => {
     const reqSessionId = sessionId;
     const seq = ++openSeqRef.current;
@@ -181,6 +200,7 @@ export function usePlayerSession({
         generation: nextOpened.generation,
       };
       activeKeyRef.current = nextKey;
+      openedRef.current = nextOpened;
       setOpened(nextOpened);
       const portState = playerPortRef.current?.getInitialState?.(nextKey);
       if (portState) {
@@ -230,11 +250,12 @@ export function usePlayerSession({
 
     return () => {
       openSeqRef.current += 1;
+      resetControlQueue();
       const prev = activeKeyRef.current;
       activeKeyRef.current = null;
       if (prev) closeKeyOnce(prev, reqSessionId);
     };
-  }, [entryId, sessionId, closeKeyOnce, handleSessionError]);
+  }, [entryId, sessionId, closeKeyOnce, handleSessionError, resetControlQueue]);
 
   const currentKey: PlaybackSessionKey | null = opened
     ? { playbackId: opened.playbackId, windowId: opened.windowId, generation: opened.generation }
@@ -302,61 +323,12 @@ export function usePlayerSession({
     await pPort.setSubtitleStyle({ key, style: next, expectedSessionId: activeSessionIdRef.current }).catch(() => undefined);
   }, []);
 
-  const runFilmControl = useCallback(
-    async (action: "step_prev" | "step_next" | "select", targetEntryId?: string) => {
-      const current = opened;
-      const key = activeKeyRef.current;
-      if (!current || !key || stepInFlightRef.current) return;
-      const { currentIndex, items } = current.film;
-      if (action === "step_prev" && currentIndex <= 0) {
-        setBoundary("first");
-        return;
-      }
-      if (action === "step_next" && currentIndex >= items.length - 1) {
-        setBoundary("last");
-        return;
-      }
-      if (action === "select" && targetEntryId === current.entryId) {
-        setBoundary(null);
-        return;
-      }
-
-      stepInFlightRef.current = true;
-      setBoundary(null);
-      try {
-        const nextOpened = await portRef.current.control({
-          playbackId: key.playbackId,
-          windowId: key.windowId,
-          generation: key.generation,
-          action,
-          ...(targetEntryId !== undefined ? { entryId: targetEntryId } : {}),
-          expectedSessionId: activeSessionIdRef.current,
-        });
-        if (!mountedRef.current) return;
-        staleResyncAttemptedRef.current = false;
-        const nextKey: PlaybackSessionKey = {
-          playbackId: nextOpened.playbackId,
-          windowId: nextOpened.windowId,
-          generation: nextOpened.generation,
-        };
-        activeKeyRef.current = nextKey;
-        setOpened(nextOpened);
-        const portState = playerPortRef.current?.getInitialState?.(nextKey);
-        dispatch({ type: "hydrate", state: portState ?? mapOpenedToPlayerState(nextOpened, playerStateRef.current) });
-      } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
-      } finally {
-        stepInFlightRef.current = false;
-      }
-    },
-    [opened, handleSessionError],
-  );
-
-  const stepPrev = useCallback(() => void runFilmControl("step_prev"), [runFilmControl]);
-  const stepNext = useCallback(() => void runFilmControl("step_next"), [runFilmControl]);
-  const selectEntry = useCallback((id: string) => void runFilmControl("select", id), [runFilmControl]);
+  const stepPrev = useCallback(() => requestFilmControl("step_prev"), [requestFilmControl]);
+  const stepNext = useCallback(() => requestFilmControl("step_next"), [requestFilmControl]);
+  const selectEntry = useCallback((id: string) => requestFilmControl("select", id), [requestFilmControl]);
 
   const closeViewer = useCallback(async () => {
+    resetControlQueue();
     const key = activeKeyRef.current;
     if (key) {
       activeKeyRef.current = null;
@@ -366,7 +338,7 @@ export function usePlayerSession({
       await portRef.current.closeWindow().catch(() => undefined);
     }
     onCloseRef.current?.();
-  }, [closeKeyOnce]);
+  }, [closeKeyOnce, resetControlQueue]);
 
   const triggerHostAction = useCallback(
     async (action: ViewerHostAction) => {
@@ -393,7 +365,7 @@ export function usePlayerSession({
   const dismissResumeNotice = useCallback(() => dispatch({ type: "dismiss_resume" }), []);
 
   return {
-    opened, currentKey, playerState, boundary, setBoundary, keepLongEdge,
+    opened, currentKey, playerState, pendingNav, boundary, setBoundary, keepLongEdge,
     actionNotice, setActionNotice, recoveredNotice, qualityFallbackOpen, setQualityFallbackOpen,
     subtitleFailedOpen, setSubtitleFailedOpen, externalPlayers, sessionClosedCode,
     subtitleStyle, updateSubtitleStyle, isDraggingRef, ...actions,

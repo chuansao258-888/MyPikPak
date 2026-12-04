@@ -65,6 +65,34 @@ test.beforeAll(() => {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
 });
 
+test("PERF-V1 B: switch click shows the cover immediately and coalesces a second click", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/viewer.html?scenario=player-switch");
+  await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
+
+  const next = page.locator(".mp-viewer-side-nav--next");
+  await next.click();
+  // VWR-B16: the cover is in the click render, not after the IPC returns.
+  await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+  await expect(page.locator(".mp-player-loading-cover")).toHaveClass(/mp-player-loading-cover--loading/);
+  // A second click while the switch is in flight is coalesced, not dropped.
+  await next.click();
+  await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+
+  // Net landing is two items ahead, then the cover fades with the new session.
+  await expect(page.getByRole("listitem", { name: "展览记录_3.mp4" })).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".mp-player-loading-cover")).toHaveCount(0);
+  await page.screenshot({ path: path.join(SHOTS_DIR, "player-switch-landed-1440.png") });
+  expect(errors).toEqual([]);
+});
+
 test("loading cover shows black stage and circular indicator at 1440 and 980", async ({ page }) => {
   const shotsDir = "C:/Users/guany/Desktop/MyPikPak/.local/executor-logs/r96c-shots";
   fs.mkdirSync(shotsDir, { recursive: true });

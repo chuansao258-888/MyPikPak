@@ -1,57 +1,3 @@
-use std::{
-    sync::atomic::{AtomicU64, Ordering},
-    time::Instant,
-};
-
-use crate::ipc::error::IpcError;
-
-const OPERATIONS: [&str; 10] = [
-    "transfer.pick_directory",
-    "transfer.enqueue_download",
-    "transfer.get_snapshot",
-    "transfer.subscribe",
-    "transfer.pause",
-    "transfer.resume",
-    "transfer.retry",
-    "transfer.cancel",
-    "transfer.remove",
-    "transfer.reveal",
-];
-
-static COUNTS: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
-
-/// Stable event codes, counts and durations only; never paths or URLs.
-pub fn record(operation: &str, code: &str, elapsed_ms: u64) {
-    if let Some(index) = OPERATIONS.iter().position(|op| *op == operation) {
-        COUNTS[index].fetch_add(1, Ordering::Relaxed);
-    }
-    if cfg!(debug_assertions) {
-        eprintln!("mypikpak-diag op={operation} code={code} elapsed_ms={elapsed_ms}");
-    }
-}
-
-pub fn record_detail(operation: &str, code: &str, detail: &str) {
-    if cfg!(debug_assertions) {
-        eprintln!("mypikpak-diag op={operation} code={code} detail={detail}");
-    }
-}
-
-pub fn count(operation: &str) -> u64 {
-    OPERATIONS
-        .iter()
-        .position(|op| *op == operation)
-        .map(|index| COUNTS[index].load(Ordering::Relaxed))
-        .unwrap_or(0)
-}
-
-pub fn report<T>(operation: &'static str, started: Instant, result: &Result<T, IpcError>) {
-    let code = match result {
-        Ok(_) => "ok",
-        Err(error) => error.code,
-    };
-    record(operation, code, started.elapsed().as_millis() as u64);
-}
-
 /// M8-R98 step 1: timeline marks that may appear at most once per open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaybackTimelineOnce {
@@ -83,7 +29,7 @@ mod playback_timeline {
 
     /// Signed distance from `origin`, so a UI mark that predates the open is
     /// printed as a negative offset instead of being clamped to zero.
-    fn offset_ms(at: Instant, origin: Instant) -> i64 {
+    pub(super) fn offset_ms(at: Instant, origin: Instant) -> i64 {
         match at.checked_duration_since(origin) {
             Some(after) => after.as_millis() as i64,
             None => -(origin.duration_since(at).as_millis() as i64),
@@ -193,7 +139,7 @@ mod playback_timeline {
     static LINES: Mutex<std::collections::VecDeque<String>> =
         Mutex::new(std::collections::VecDeque::new());
 
-    fn emit(lines: impl IntoIterator<Item = String>) {
+    pub(super) fn emit(lines: impl IntoIterator<Item = String>) {
         for line in lines {
             eprintln!("{line}");
             let mut ring = LINES
@@ -223,6 +169,7 @@ mod playback_timeline {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
+        super::switch::reset();
     }
 
     fn timeline() -> std::sync::MutexGuard<'static, OpenTimeline> {
@@ -485,11 +432,21 @@ mod playback_timeline {
     }
 }
 
+/// VWR-B13 (PERF-V1 Phase 0): the switch-timeline engine, debug-only.
+#[cfg(debug_assertions)]
+mod switch;
+
 #[cfg(debug_assertions)]
 pub use playback_timeline::{
     attach as playback_timeline_attach, mark as playback_timeline_mark,
     mark_once as playback_timeline_mark_once, open_start as playback_timeline_open_start,
     reset_timeline as playback_timeline_reset, timeline_lines as playback_timeline_lines,
+};
+
+#[cfg(debug_assertions)]
+pub use switch::{
+    PlaybackSwitchDiag, next_instance_id as playback_switch_instance_id, playback_switch_bind,
+    playback_switch_native_mark, playback_switch_return, playback_switch_start,
 };
 
 #[cfg(not(debug_assertions))]
@@ -500,3 +457,58 @@ pub fn playback_timeline_mark(_name: &str) {}
 
 #[cfg(not(debug_assertions))]
 pub fn playback_timeline_mark_once(_mark: PlaybackTimelineOnce) {}
+
+#[cfg(not(debug_assertions))]
+pub struct PlaybackSwitchDiag;
+
+// Release builds compile the switch diagnostics to no-ops (VWR-B13); the
+// facade functions below keep every call site free of cfg attributes.
+#[cfg(not(debug_assertions))]
+impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
+    fn switch_resolve_done(&self, _window: &str, _source: &'static str) {}
+    fn switch_started(&self, _window: &str) {}
+    fn switch_committed(&self, _window: &str) {}
+    fn switch_old_released(&self, _window: &str) {}
+}
+
+#[cfg(not(debug_assertions))]
+pub fn playback_switch_start(_window: &str) -> u64 {
+    0
+}
+
+#[cfg(not(debug_assertions))]
+pub fn playback_switch_return(_window: &str, _request: u64) {}
+
+#[cfg(not(debug_assertions))]
+pub fn playback_switch_bind(_window: &str, _instance: u64) {}
+
+#[cfg(not(debug_assertions))]
+pub fn playback_switch_native_mark(_instance: u64, _mark: &str) {}
+
+#[cfg(not(debug_assertions))]
+pub fn playback_switch_instance_id() -> u64 {
+    0
+}
+
+#[cfg(all(test, not(debug_assertions)))]
+mod release_noop_tests {
+    use super::*;
+    use mypikpak_core::playback::PlaybackDiag;
+
+    /// Proof for VWR-B13 that a release build carries no switch timeline: the
+    /// facades accept every call, return the inert attempt id and record
+    /// nothing (no state, no output, no panic).
+    #[test]
+    fn release_switch_timeline_facades_are_noops() {
+        let request = playback_switch_start("viewer-1");
+        playback_switch_bind("viewer-1", request + 7);
+        playback_switch_native_mark(request + 7, "loadfile_sent");
+        let diag = PlaybackSwitchDiag;
+        diag.switch_resolve_done("viewer-1", "network");
+        diag.switch_started("viewer-1");
+        diag.switch_old_released("viewer-1");
+        diag.switch_committed("viewer-1");
+        playback_switch_return("viewer-1", request);
+        assert_eq!(request, 0);
+    }
+}
