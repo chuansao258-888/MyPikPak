@@ -57,6 +57,7 @@ pub struct HostServices {
     pub picker: Arc<dyn DirectoryPicker>,
     pub upload_picker: Option<UploadPicker>,
     pub search_store: Option<Arc<dyn SearchIndexStore>>,
+    pub page_snapshots: Option<Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>>,
     pub display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
     pub pin_store: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
     pub collection_store: Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
@@ -77,6 +78,7 @@ pub(super) type PersistedStores = (
     Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
     Arc<dyn mypikpak_core::drive::LocalPinStore>,
     Arc<dyn mypikpak_core::collections::CollectionStore>,
+    Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -134,20 +136,23 @@ pub fn production_host_services<R: Runtime>(
         ));
         let pref_store = stored
             .as_ref()
-            .map(|(_, _, _, prefs, _, _, _, _)| prefs.clone())
+            .map(|(_, _, _, prefs, _, _, _, _, _)| prefs.clone())
             .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
         let history_store = stored
             .as_ref()
-            .map(|(_, _, _, _, history, _, _, _)| history.clone());
+            .map(|(_, _, _, _, history, _, _, _, _)| history.clone());
         let display_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, display, _, _)| display.clone());
+            .map(|(_, _, _, _, _, display, _, _, _)| display.clone());
         let pin_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, pins, _)| pins.clone());
+            .map(|(_, _, _, _, _, _, pins, _, _)| pins.clone());
         let collection_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, collections)| collections.clone());
+            .map(|(_, _, _, _, _, _, _, collections, _)| collections.clone());
+        let page_snapshots = stored
+            .as_ref()
+            .map(|(_, _, _, _, _, _, _, _, snapshots)| snapshots.clone());
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -165,17 +170,18 @@ pub fn production_host_services<R: Runtime>(
             clock,
             transfer_store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _)| ledger.clone()),
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
             )),
             picker: Arc::new(WindowsDirectoryPicker::new(handle.clone())),
             upload_picker: Some(upload_picker),
-            search_store: stored.map(|(_, _, search, _, _, _, _, _)| search),
+            search_store: stored.map(|(_, _, search, _, _, _, _, _, _)| search),
+            page_snapshots,
             display_store,
             pin_store,
             collection_store,
@@ -216,6 +222,7 @@ pub fn production_host_services<R: Runtime>(
             picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
             upload_picker: None,
             search_store: None,
+            page_snapshots: None,
             display_store: None,
             pin_store: None,
             collection_store: None,
@@ -282,6 +289,7 @@ pub fn production_state<R: Runtime>(
                     remote: None,
                     clock: Arc::new(SearchClockAdapter(host.clock)),
                 },
+                page_snapshots: host.page_snapshots,
                 settings: host.settings,
                 wallpaper_store: host.wallpaper_store,
                 account_remote: None,
@@ -464,7 +472,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn PlayHistoryStore>,
                 store.clone() as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
                 store.clone() as Arc<dyn mypikpak_core::drive::LocalPinStore>,
-                store as Arc<dyn mypikpak_core::collections::CollectionStore>,
+                store.clone() as Arc<dyn mypikpak_core::collections::CollectionStore>,
+                store as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
             ))
         }
         Err(error) => {

@@ -13,7 +13,10 @@ const externalItems: SharedFile[] = [
   { id: "item-2", name: "旅行照片", kind: "folder", sizeBytes: null },
 ];
 
-export function createSyntheticShare(mode: string) {
+export function createSyntheticShare(
+  mode: string,
+  snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
+) {
   const sample = (id: number): ShareRecord => ({
     id: `share-${id}`, name: ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档"][id - 1]!,
     status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
@@ -123,5 +126,25 @@ export function createSyntheticShare(mode: string) {
         targetPathLabel: targetFolderId ? "我的云盘 / 旅行照片" : "我的云盘" };
     },
   };
+  if (snapshotOptions.netSnapshots) {
+    const baseList = port.list!;
+    port.loadSnapshot = async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 10));
+      return {
+        items: [{ ...sample(1), id: "snapshot-share", name: "快照分享.mp4" }],
+        nextCursor: null,
+        counts: { all: 1, active: 1, expired: 0 },
+      };
+    };
+    port.list = async (input) => {
+      if (snapshotOptions.netSnapshotDelayMs) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, snapshotOptions.netSnapshotDelayMs));
+      }
+      if (snapshotOptions.netSnapshotFail) {
+        throw { code: "network_failed", messageKey: "errors.network_failed", retry: "manual" };
+      }
+      return baseList(input);
+    };
+  }
   return { port, calls };
 }

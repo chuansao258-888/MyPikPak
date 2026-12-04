@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { beginTrashRefresh, createInitialTrashState, settleTrashRequest } from "../state/reducer";
+import { beginTrashRefresh, beginTrashRetryInitial, createInitialTrashState, hydrateTrashSnapshot, settleTrashRequest } from "../state/reducer";
 import type {
   BatchPanelState,
   ConfirmState,
@@ -105,6 +105,36 @@ export function useTrashViewState({
       onSessionChangedRef.current(notice.error, state.sessionId);
     }
   }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
+
+  // STU-B04: paint the persisted first page before any server request. A
+  // missing or failed snapshot falls back to the ordinary loading read.
+  useEffect(() => {
+    if (!canList) {
+      return;
+    }
+    let cancelled = false;
+    const boot = async () => {
+      const loadSnapshot = trashPortRef.current.loadSnapshot;
+      if (loadSnapshot) {
+        try {
+          const snapshot = await loadSnapshot({ expectedSessionId: sessionId });
+          if (!cancelled && snapshot) {
+            updateTrash((prev) => hydrateTrashSnapshot(prev, snapshot));
+            return;
+          }
+        } catch {
+          // Snapshot is a best-effort paint; fall through to the server read.
+        }
+      }
+      if (!cancelled) {
+        updateTrash(beginTrashRetryInitial);
+      }
+    };
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, canList, updateTrash]);
 
   // TRH-B01: the mounted shell keeps rows while hidden; becoming active again
   // (or a re-click while active) re-requests page 1 in place. The first active

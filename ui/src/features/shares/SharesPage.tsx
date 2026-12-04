@@ -49,7 +49,15 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [revision, setRevision] = useState(0);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const busy = useRef(false);
-  const { load, page, tail, fetch } = useSharePages(port.list, sessionId, filter, onSessionChanged, contentRevision + revision, active);
+  const { load, page, tail, fetch } = useSharePages(
+    port.list,
+    sessionId,
+    filter,
+    onSessionChanged,
+    contentRevision + revision,
+    active,
+    port.loadSnapshot,
+  );
   const activeRef = useRef(active);
   activeRef.current = active;
   const savedScrollTop = useRef(0);

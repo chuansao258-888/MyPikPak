@@ -255,7 +255,7 @@ export function CloudTasksPage({
         ))}
       </FilterChips>
 
-      {status === "loading" ? (
+      {status === "hydrating" ? null : status === "loading" ? (
         <EmptyState icon="clock" title={labels.loadingTitle} description={labels.loadingDesc} />
       ) : status === "error" ? (
         <EmptyState icon="alert" title={labels.loadErrorTitle}

@@ -180,7 +180,7 @@ export function TrashPage({
             />
           ) : null}
 
-          {state.loadStatus === "loading" ? (
+          {state.loadStatus === "hydrating" ? null : state.loadStatus === "loading" ? (
             <EmptyState
               icon="clock"
               title={zhCN.files.loadingTitle}

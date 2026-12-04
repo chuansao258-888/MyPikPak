@@ -15,6 +15,7 @@ use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::Opera
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
+    commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
         access,
         dto::{
@@ -23,13 +24,15 @@ use crate::{
             CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
             CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
             CloudReconcileResultDto, CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto,
-            CloudSubscribeInput, LineCheckDto, TarCreateInputDto, TarCreateResultDto,
-            TarStatusInputDto, TarTaskSnapshotDto, TorrentPickDto,
+            CloudSubscribeInput, CloudTasksSnapshotInput, LineCheckDto, TarCreateInputDto,
+            TarCreateResultDto, TarStatusInputDto, TarTaskSnapshotDto, TorrentPickDto,
         },
         error::IpcError,
     },
     wiring::{AppState, StreamKind, thumb_handle_url},
 };
+
+const PAGE_SNAPSHOT_KEY: &str = "cloud:first";
 
 const PICK_TORRENT_OPERATION: &str = "cloud.pick_torrent";
 const PRECHECK_OPERATION: &str = "cloud.precheck_links";
@@ -466,6 +469,8 @@ pub async fn cloud_list_tasks<R: Runtime>(
 ) -> Result<CloudListingDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
     let started = Instant::now();
+    let first_page = input.cursor.is_none();
+    let expected = input.expected_session_id.clone();
     let result = async {
         require_session(&state, &input.expected_session_id).await?;
         let listing = state
@@ -476,8 +481,27 @@ pub async fn cloud_list_tasks<R: Runtime>(
     }
     .await
     .map_err(|error| IpcError::cloud(error, LIST_OPERATION));
+    if first_page
+        && let Ok(page) = &result
+        && let Ok(payload) = serde_json::to_string(&page.clone().into_snapshot())
+    {
+        save_page_snapshot(state.inner(), &expected, PAGE_SNAPSHOT_KEY, payload).await;
+    }
     state.diag_report(LIST_OPERATION, started, &result);
     result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_tasks_snapshot<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudTasksSnapshotInput,
+) -> Result<Option<CloudListingDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let payload =
+        load_page_snapshot(state.inner(), &input.expected_session_id, PAGE_SNAPSHOT_KEY).await;
+    Ok(payload.and_then(|json| serde_json::from_str::<CloudListingDto>(&json).ok()))
 }
 
 #[tauri::command]

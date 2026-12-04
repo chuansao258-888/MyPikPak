@@ -35,9 +35,9 @@ pub use cloud::{
     CloudListingDto, CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
     CloudReconcileInput, CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
     CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, CloudTaskDto, CloudTaskKindDto,
-    CloudTaskStateDto, CloudTorrentInput, LineCheckDto, LineStatusDto, PendingSubmissionDto,
-    TarCreateInputDto, TarCreateResultDto, TarStatusInputDto, TarTaskSnapshotDto, TarTaskStateDto,
-    TorrentPickDto,
+    CloudTaskStateDto, CloudTasksSnapshotInput, CloudTorrentInput, LineCheckDto, LineStatusDto,
+    PendingSubmissionDto, TarCreateInputDto, TarCreateResultDto, TarStatusInputDto,
+    TarTaskSnapshotDto, TarTaskStateDto, TorrentPickDto,
 };
 pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,
@@ -95,7 +95,8 @@ pub use share::{
     ExternalShareSnapshotDto, ShareCopiedDto, ShareCopyInputDto, ShareCreateInputDto,
     ShareCreatedDto, ShareDetailDto, ShareGetInputDto, ShareIssueInputDto, ShareListInputDto,
     ShareListPageDto, ShareRecordDto, ShareResolveDto, ShareResolveInputDto, ShareRevokeInputDto,
-    ShareSaveInputDto, ShareSavedDto, ShareTicketDto, ShareUpdateInputDto, ShareUpdatedDto,
+    ShareSaveInputDto, ShareSavedDto, ShareSnapshotInputDto, ShareTicketDto, ShareUpdateInputDto,
+    ShareUpdatedDto,
 };
 pub use transfers::{
     ControlResultDto, DestinationDescriptorDto, EnqueueResultDto, FailedFileDeleteDto,
@@ -108,7 +109,7 @@ pub use trash::{
     ConfirmationScopeDto, ConfirmationScopeInputDto, ConfirmationTicketDto, TrashDeleteResultDto,
     TrashEmptyResultDto, TrashEntryDto, TrashIssueConfirmationInputDto, TrashListInputDto,
     TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto, TrashRestoreResultDto,
-    TrashTokenInputDto,
+    TrashSnapshotInputDto, TrashTokenInputDto,
 };
 pub use uploads::{
     UploadAdmissionDto, UploadAdmissionItemDto, UploadCandidateDto, UploadCandidateKindDto,

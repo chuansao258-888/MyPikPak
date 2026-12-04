@@ -161,7 +161,7 @@ describe("SharesPage keep-alive and silent refresh", () => {
     });
   });
 
-  it("keeps cached rows and shows an inline notice when silent refresh fails", async () => {
+  it("keeps cached rows and shows no error when silent refresh fails", async () => {
     const list = vi
       .fn()
       .mockResolvedValueOnce({
@@ -204,8 +204,10 @@ describe("SharesPage keep-alive and silent refresh", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "重新读取" })).toBeVisible();
+      expect(list).toHaveBeenCalledTimes(2);
     });
+    // STU-B04: a failed silent revalidation keeps the rows and is silent.
+    expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
     expect(screen.getByText("保留的分享.mp4")).toBeVisible();
     expect(screen.queryByText("暂无分享")).not.toBeInTheDocument();
   });

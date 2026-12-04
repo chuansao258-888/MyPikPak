@@ -139,6 +139,7 @@ pub fn build_pikpak_state_with_catalog(
             remote: None,
             clock: Arc::new(SearchClockAdapter(host.clock)),
         },
+        page_snapshots: host.page_snapshots,
         settings: host.settings,
         wallpaper_store: host.wallpaper_store,
         account_remote: Some(account),

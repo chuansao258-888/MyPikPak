@@ -5,11 +5,12 @@ use mypikpak_core::share::{
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome, MutationReceiptId},
     error::DomainError,
-    share::{ShareId, ShareListQuery},
+    share::{ShareId, ShareListQuery, ShareSort, ShareStatusFilter},
 };
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
+    commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
         access,
         dto::{
@@ -17,8 +18,8 @@ use crate::{
             ShareCopyInputDto, ShareCreateInputDto, ShareCreatedDto, ShareDetailDto,
             ShareGetInputDto, ShareIssueInputDto, ShareListInputDto, ShareListPageDto,
             ShareRecordDto, ShareResolveDto, ShareResolveInputDto, ShareRevokeInputDto,
-            ShareSaveInputDto, ShareSavedDto, ShareTicketDto, ShareUpdateInputDto, ShareUpdatedDto,
-            batch_results,
+            ShareSaveInputDto, ShareSavedDto, ShareSnapshotInputDto, ShareTicketDto,
+            ShareUpdateInputDto, ShareUpdatedDto, batch_results,
         },
         error::IpcError,
     },
@@ -39,6 +40,19 @@ fn write_error(
         };
     }
     IpcError::share(error, operation, "share.mutation_failed")
+}
+
+fn snapshot_key(filter: ShareStatusFilter, sort: ShareSort) -> String {
+    let filter = match filter {
+        ShareStatusFilter::All => "all",
+        ShareStatusFilter::Active => "active",
+        ShareStatusFilter::Expired => "expired",
+    };
+    let sort = match sort {
+        ShareSort::Created => "created",
+        ShareSort::Modified => "modified",
+    };
+    format!("shares:first:{filter}:{sort}")
 }
 
 fn clipboard_payload(url: &str, passcode: Option<&str>) -> Result<String, DomainError> {
@@ -145,19 +159,48 @@ pub async fn share_list<R: Runtime>(
     } else {
         "share.load_failed"
     };
-    state
+    let expected = input.expected_session_id.clone();
+    let first_page = input.cursor.is_none();
+    let filter = input.status_filter;
+    let sort = input.sort_key.unwrap_or_default();
+    let result = state
         .share
         .list(
-            &input.expected_session_id,
+            &expected,
             ShareListQuery {
                 filter: input.status_filter,
-                sort: input.sort_key.unwrap_or_default(),
+                sort,
                 cursor: input.cursor,
             },
         )
         .await
-        .and_then(ShareListPageDto::try_from)
-        .map_err(|error| IpcError::share(error, SHARE_LIST_OPERATION, message))
+        .and_then(ShareListPageDto::try_from);
+    if first_page
+        && let Ok(page) = &result
+        && let Ok(payload) = serde_json::to_string(&page.clone().into_snapshot())
+    {
+        save_page_snapshot(
+            state.inner(),
+            &expected,
+            &snapshot_key(filter, sort),
+            payload,
+        )
+        .await;
+    }
+    result.map_err(|error| IpcError::share(error, SHARE_LIST_OPERATION, message))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn share_snapshot<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareSnapshotInputDto,
+) -> Result<Option<ShareListPageDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let key = snapshot_key(input.status_filter, input.sort_key.unwrap_or_default());
+    let payload = load_page_snapshot(state.inner(), &input.expected_session_id, &key).await;
+    Ok(payload.and_then(|json| serde_json::from_str::<ShareListPageDto>(&json).ok()))
 }
 
 #[tauri::command]

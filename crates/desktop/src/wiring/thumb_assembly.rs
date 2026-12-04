@@ -43,6 +43,7 @@ impl AppState {
                 cloud: None,
                 archive: None,
                 search: SearchAssembly::disabled(),
+                page_snapshots: None,
                 settings: SettingsAssembly {
                     store: Arc::new(InMemoryPreferenceStore::default()),
                     secrets: None,

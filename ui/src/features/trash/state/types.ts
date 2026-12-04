@@ -81,6 +81,8 @@ export interface TrashEmptyResult {
 
 export interface TrashPort {
   list(input: TrashListInput): Promise<TrashListOutput>;
+  /** STU-B04: persisted first page painted before the silent server refresh. */
+  loadSnapshot?(input: TrashListInput): Promise<TrashListOutput | null>;
   moveToTrash?(input: TrashMoveInput): Promise<BatchItemResult[]>;
   restore?(input: TrashRestoreInput): Promise<TrashRestoreResult>;
   issueConfirmation?(input: { scope: ConfirmationScopeInput; expectedSessionId: string }): Promise<ConfirmationTicket>;
@@ -89,7 +91,7 @@ export interface TrashPort {
   reconcileMutation?(input: { mutationReceiptId: string; expectedSessionId: string }): Promise<ReconcileResult>;
 }
 
-export type TrashLoadStatus = "loading" | "ready" | "empty" | "error";
+export type TrashLoadStatus = "hydrating" | "loading" | "ready" | "empty" | "error";
 
 export type TrashPaginationStatus =
   | "idle"
@@ -106,6 +108,8 @@ export interface TrashRequestScope {
   cursor: string | undefined;
   kind: "initial" | "append";
   rediscover?: boolean;
+  /** STU-B04: automatic snapshot revalidation; failures stay silent. */
+  silent?: boolean;
 }
 
 export interface TrashState {

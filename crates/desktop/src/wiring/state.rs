@@ -75,6 +75,9 @@ pub struct AppState {
     pub trash: TrashService,
     pub share: Arc<ShareService>,
     pub search: Arc<SearchService>,
+    /// STU-B04/STU-B06: persisted first-page snapshots for network-only pages,
+    /// keyed by account scope inside the store.
+    pub page_snapshots: Option<Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>>,
     pub settings: Arc<SettingsService>,
     pub notifications: Arc<NotificationBridge>,
     pub(super) wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
@@ -119,6 +122,15 @@ pub struct AppState {
 impl AppState {
     pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
         self.post_logout = Some(hook);
+    }
+
+    /// STU-B04: installs the persisted first-page snapshot store (the same
+    /// SQLite file the local index uses).
+    pub fn set_page_snapshots(
+        &mut self,
+        store: Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
+    ) {
+        self.page_snapshots = Some(store);
     }
 
     /// CLIP-3b: installs the content-plane preview source on the real path.

@@ -2,19 +2,20 @@ use mypikpak_core::trash::{
     TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
     TRASH_RESTORE_OPERATION, TrashListOutcome,
 };
-use mypikpak_domain::drive::{EntryId, MutationReceiptId};
+use mypikpak_domain::drive::{EntryId, FilterCategory, MutationReceiptId, SortDirection};
 use mypikpak_domain::error::DomainError;
-use mypikpak_domain::trash::{ConfirmationScope, RestoreOutcome};
+use mypikpak_domain::trash::{ConfirmationScope, RestoreOutcome, TrashListQuery};
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
+    commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
         access,
         dto::{
             BatchResultsDto, ConfirmationTicketDto, ReconcileInputDto, ReconcileResultDto,
             TrashDeleteResultDto, TrashEmptyResultDto, TrashIssueConfirmationInputDto,
             TrashListInputDto, TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto,
-            TrashRestoreResultDto, TrashTokenInputDto, batch_results,
+            TrashRestoreResultDto, TrashSnapshotInputDto, TrashTokenInputDto, batch_results,
         },
         error::{DriveContext, IpcError},
     },
@@ -25,6 +26,20 @@ const ROOT_LABEL: &str = "全部文件";
 
 fn ids(input: Vec<String>) -> Vec<EntryId> {
     input.into_iter().map(EntryId).collect()
+}
+
+fn snapshot_key(filter: FilterCategory, sort: SortDirection) -> String {
+    let filter = match filter {
+        FilterCategory::All => "all",
+        FilterCategory::Folder => "folder",
+        FilterCategory::Video => "video",
+        FilterCategory::File => "file",
+    };
+    let sort = match sort {
+        SortDirection::Asc => "asc",
+        SortDirection::Desc => "desc",
+    };
+    format!("trash:first:{filter}:{sort}")
 }
 
 async fn trash_unknown(
@@ -132,13 +147,44 @@ pub async fn trash_list<R: Runtime>(
         DriveContext::Initial
     };
     let expected = input.expected_session_id.clone();
-    let query = input.into();
-    state
+    let first_page = input.cursor.is_none();
+    let filter = input.filter_category.unwrap_or_default();
+    let sort = input.sort_direction.unwrap_or_default();
+    let query: TrashListQuery = input.into();
+    let result: Result<TrashPageDto, DomainError> = state
         .trash
         .list_trash(&expected, query)
         .await
-        .and_then(|outcome: TrashListOutcome| outcome.try_into())
-        .map_err(|error| IpcError::trash(error, context, TRASH_LIST_OPERATION))
+        .and_then(|outcome: TrashListOutcome| outcome.try_into());
+    if first_page
+        && let Ok(page) = &result
+        && let Ok(payload) = serde_json::to_string(&page.clone().into_snapshot())
+    {
+        save_page_snapshot(
+            state.inner(),
+            &expected,
+            &snapshot_key(filter, sort),
+            payload,
+        )
+        .await;
+    }
+    result.map_err(|error| IpcError::trash(error, context, TRASH_LIST_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_snapshot<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashSnapshotInputDto,
+) -> Result<Option<TrashPageDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let key = snapshot_key(
+        input.filter_category.unwrap_or_default(),
+        input.sort_direction.unwrap_or_default(),
+    );
+    let payload = load_page_snapshot(state.inner(), &input.expected_session_id, &key).await;
+    Ok(payload.and_then(|json| serde_json::from_str::<TrashPageDto>(&json).ok()))
 }
 
 #[tauri::command]

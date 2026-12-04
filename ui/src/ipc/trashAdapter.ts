@@ -9,6 +9,13 @@ export function createTrashAdapter(capabilities: CapabilitySnapshotDto) {
   const canEmpty = enabled("trash.empty");
   const trashPort: TrashPort = {
     list: (input) => callIpc(() => commands.trashList(input)),
+    loadSnapshot: enabled("trash.list")
+      ? (input) => callIpc(() => commands.trashSnapshot({
+          expectedSessionId: input.expectedSessionId,
+          filterCategory: input.filterCategory ?? null,
+          sortDirection: input.sortDirection ?? null,
+        }))
+      : undefined,
     moveToTrash: enabled("trash.entry.remove")
       ? (input) => callIpc(() => commands.trashMove(input)).then((out) => out.results) : undefined,
     restore: enabled("trash.entry.restore")

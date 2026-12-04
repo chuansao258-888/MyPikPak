@@ -55,6 +55,8 @@ export interface SharePort {
   create?(input: WriteInput & { entryIds: string[]; expiration: ShareExpiration; requirePassword: boolean }): Promise<ShareDetail & { clipboardCopied: boolean }>;
   copyLink(input: SessionInput & { shareUrl: string; passcode?: string | null }): Promise<{ copied: boolean }>;
   list?(input: SessionInput & { statusFilter: ShareFilter; sortKey?: "created" | "modified"; cursor?: string | null }): Promise<SharePage>;
+  /** STU-B04: persisted first page painted before the silent server refresh. */
+  loadSnapshot?(input: SessionInput & { statusFilter: ShareFilter; sortKey?: "created" | "modified" }): Promise<SharePage | null>;
   get?(input: SessionInput & { shareId: string }): Promise<ShareDetail>;
   update?(input: WriteInput & { shareId: string; expiration: ShareExpiration }): Promise<{ record: ShareRecord }>;
   issueConfirmation?(input: SessionInput & { shareIds: string[] }): Promise<{ confirmationToken: string; shareIds: string[] }>;

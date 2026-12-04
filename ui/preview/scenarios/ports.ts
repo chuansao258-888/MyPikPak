@@ -122,6 +122,10 @@ export interface PreviewPortsOptions {
     gets: { entryId: string; localOnly: boolean }[];
     facets?: { facet: string; cursor: string | null; itemCount: number }[];
   };
+  /** STU-B04 preview harness: serve a persisted first page, then delay/fail the refresh. */
+  netSnapshots?: boolean;
+  netSnapshotFail?: boolean;
+  netSnapshotDelayMs?: number;
 }
 
 function wait(ms: number): Promise<void> {
@@ -550,8 +554,30 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     const move = trashPort.moveToTrash;
     trashPort.moveToTrash = async (input) => { const result = await move(input); collections.purge(input.expectedSessionId, result.filter((item) => item.outcome === "succeeded").map((item) => item.entryId)); return result; };
   }
+  if (trashPort && options.netSnapshots) {
+    const baseList = trashPort.list;
+    trashPort.loadSnapshot = async () => ({
+      items: [{
+        id: "preview-trash-snapshot", name: "快照文件.pdf", kind: "file", category: "doc",
+        sizeBytes: 1024, deletedAt: null, originalParentId: null,
+        originalPathLabel: "全部文件", retentionLabel: null,
+      }],
+      nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
+    });
+    trashPort.list = async (input) => {
+      if (options.netSnapshotDelayMs) await wait(options.netSnapshotDelayMs);
+      if (options.netSnapshotFail) {
+        throw { code: "network", messageKey: "drive.network_error", retry: "manual" };
+      }
+      return baseList(input);
+    };
+  }
   const cloudPort = m5bPreview || m7bPreview
-    ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0) : undefined;
+    ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0, {
+        netSnapshots: options.netSnapshots,
+        netSnapshotFail: options.netSnapshotFail,
+        netSnapshotDelayMs: options.netSnapshotDelayMs,
+      }) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "pending"
     ? createSyntheticClipboardPort({

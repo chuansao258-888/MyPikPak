@@ -120,6 +120,8 @@ function parseInitialParams() {
     : undefined;
   const mediaFailParam = params.get("mediaFail");
   const mediaFail: boolean | "timeout" = mediaFailParam === "timeout" ? "timeout" : mediaFailParam === "1";
+  const netSnapshotDelayRaw = Number(params.get("netSnapshotDelayMs") ?? "0");
+  const netSnapshotDelayMs = Number.isFinite(netSnapshotDelayRaw) && netSnapshotDelayRaw > 0 ? netSnapshotDelayRaw : 0;
   return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
     uploadMenu: params.get("uploadMenu") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
@@ -144,6 +146,9 @@ function parseInitialParams() {
     writeFailure,
     clipboardShare: params.get("clipboardShare") ?? "",
     clipboardMagnet: params.get("clipboardMagnet") ?? "",
+    netSnapshots: params.get("netSnapshots") === "1",
+    netSnapshotFail: params.get("netSnapshotFail") === "1",
+    netSnapshotDelayMs,
   };
 }
 
@@ -192,7 +197,11 @@ export function PreviewHost() {
   const [externalClosed, setExternalClosed] = useState(false);
   const [externalRevision, setExternalRevision] = useState(0);
   const [externalFeedback, setExternalFeedback] = useState<{ key: number; message: string; action: { label: string; onClick: () => void } } | null>(null);
-  const share = useMemo(() => createSyntheticShare(initial.shareMode), [initial.shareMode]);
+  const share = useMemo(() => createSyntheticShare(initial.shareMode, {
+    netSnapshots: initial.netSnapshots,
+    netSnapshotFail: initial.netSnapshotFail,
+    netSnapshotDelayMs: initial.netSnapshotDelayMs,
+  }), [initial.shareMode, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs]);
   const shareLifecycle = initial.shareScenario === "share-lifecycle";
   const external = initial.shareScenario === "share-external";
   const m7a = initial.scenario === "m7a";
@@ -249,8 +258,11 @@ export function PreviewHost() {
       writeFailure: initial.writeFailure,
       clipboardShare: initial.clipboardShare,
       clipboardMagnet: initial.clipboardMagnet,
+      netSnapshots: initial.netSnapshots,
+      netSnapshotFail: initial.netSnapshotFail,
+      netSnapshotDelayMs: initial.netSnapshotDelayMs,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet],
+    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;
