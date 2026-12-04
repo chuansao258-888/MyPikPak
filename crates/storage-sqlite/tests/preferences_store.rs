@@ -162,6 +162,8 @@ fn clear_account_and_cache_bytes_isolate_accounts() {
     let (_, store) = open(&dir);
 
     let entry = |id: &str, name: &str| IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: None,
         display_name: name.into(),

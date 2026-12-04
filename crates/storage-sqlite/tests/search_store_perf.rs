@@ -230,6 +230,8 @@ fn folder_preview_query_is_batched_and_bounded_to_three_media_rows_per_parent() 
     for parent in ["folder-a", "folder-b"] {
         for index in 0..1_000 {
             entries.push(IndexedEntry {
+                width: None,
+                height: None,
                 entry_id: format!("{parent}-media-{index:04}"),
                 parent_id: Some(parent.into()),
                 display_name: format!("media-{index}.jpg"),

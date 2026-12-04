@@ -19,6 +19,8 @@ fn query(facet: DriveFacet) -> DriveFacetQuery {
 
 fn entry(id: &str, name: &str) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind: EntryKind::File,

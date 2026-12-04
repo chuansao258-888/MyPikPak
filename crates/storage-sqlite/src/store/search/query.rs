@@ -39,6 +39,8 @@ pub(super) struct RawEntryRow {
     pub(super) modified_at_ms: Option<i64>,
     pub(super) created_at_ms: Option<i64>,
     pub(super) starred: i64,
+    pub(super) width: Option<u32>,
+    pub(super) height: Option<u32>,
 }
 
 impl RawEntryRow {
@@ -54,6 +56,8 @@ impl RawEntryRow {
             modified_at_ms: row.get(7)?,
             created_at_ms: row.get(8)?,
             starred: row.get(9)?,
+            width: row.get(10)?,
+            height: row.get(11)?,
         })
     }
 }
@@ -63,6 +67,8 @@ pub(super) fn raw_to_indexed(
     location_label: String,
 ) -> Result<IndexedRow, DomainError> {
     Ok(IndexedRow {
+        width: raw.width,
+        height: raw.height,
         entry_id: raw.entry_id,
         parent_id: raw.parent_id,
         display_name: raw.display_name,

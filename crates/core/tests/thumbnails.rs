@@ -344,6 +344,8 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
 
     let patches = vec![
         IndexPatch::Upsert(IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "doc-1".into(),
             parent_id: Some("folder-a".into()),
             display_name: "notes.txt".into(),
@@ -358,6 +360,8 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
             uploaded: None,
         }),
         IndexPatch::Upsert(IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "img-1".into(),
             parent_id: Some("folder-a".into()),
             display_name: "1.jpg".into(),
@@ -372,6 +376,8 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
             uploaded: None,
         }),
         IndexPatch::Upsert(IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "vid-1".into(),
             parent_id: Some("folder-a".into()),
             display_name: "2.mp4".into(),
@@ -386,6 +392,8 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
             uploaded: None,
         }),
         IndexPatch::Upsert(IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "img-2".into(),
             parent_id: Some("folder-a".into()),
             display_name: "3.png".into(),
@@ -400,6 +408,8 @@ async fn folder_previews_reads_up_to_3_media_children_from_local_index_only() {
             uploaded: None,
         }),
         IndexPatch::Upsert(IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "img-3".into(),
             parent_id: Some("folder-a".into()),
             display_name: "4.png".into(),

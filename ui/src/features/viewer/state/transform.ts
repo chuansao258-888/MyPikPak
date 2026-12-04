@@ -219,3 +219,11 @@ export function imageTransformReducer(
     }
   }
 }
+
+/** Fit a placeholder using original dimensions when available, otherwise its own aspect ratio. */
+export function fitPlaceholder(stageWidth: number, stageHeight: number, original: { width: number; height: number } | null, thumbnail: { width: number; height: number } | null): { width: number; height: number } | null {
+  const size = original && original.width > 0 && original.height > 0 ? original : thumbnail;
+  if (!size || size.width <= 0 || size.height <= 0 || stageWidth <= 0 || stageHeight <= 0) return null;
+  const scale = Math.min(stageWidth / size.width, stageHeight / size.height, ...(size === original ? [1] : []));
+  return { width: size.width * scale, height: size.height * scale };
+}

@@ -81,6 +81,8 @@ impl FakeUpload {
                 Node {
                     parent,
                     entry: DriveEntry {
+                        width: None,
+                        height: None,
                         id: EntryId(id.clone()),
                         name,
                         kind: EntryKind::Folder,
@@ -104,6 +106,8 @@ impl FakeUpload {
             Node {
                 parent,
                 entry: DriveEntry {
+                    width: None,
+                    height: None,
                     id: id.clone(),
                     name: name.clone(),
                     kind: EntryKind::File,

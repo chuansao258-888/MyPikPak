@@ -167,6 +167,8 @@ async fn restore_timeout_reconciles_through_drive_observations() {
     f.spy.queue_page(Ok(page(vec![], None)));
     f.drive_spy.queue_page(Ok(DrivePage {
         items: vec![DriveEntry {
+            width: None,
+            height: None,
             id: eid("a"),
             name: "a(1).pdf".into(),
             kind: EntryKind::File,

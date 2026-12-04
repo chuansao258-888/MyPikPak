@@ -478,3 +478,25 @@ async fn uncovered_directory_uses_100_then_500_and_harvests_thumbnail_links() {
         Some(Some("1700000200".into()))
     );
 }
+
+#[test]
+fn image_dimensions_decode_leniently() {
+    use mypikpak_provider_pikpak::wire::{decode_entry, decode_file};
+    for (params, expected) in [
+        (
+            json!({"width": 1920, "height": 1080}),
+            (Some(1920), Some(1080)),
+        ),
+        (
+            json!({"width": "640", "height": "480"}),
+            (Some(640), Some(480)),
+        ),
+        (json!({}), (None, None)),
+        (json!({"width": "garbage", "height": -1}), (None, None)),
+    ] {
+        let mut input = file("image", "image.jpg", json!(10));
+        input["params"] = params;
+        let entry = decode_entry(&decode_file(&input).unwrap()).unwrap();
+        assert_eq!((entry.width, entry.height), expected);
+    }
+}

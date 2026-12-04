@@ -54,6 +54,8 @@ impl SearchService {
                     patches.push(IndexPatch::Delete(item.entry.id.0));
                 } else {
                     patches.push(IndexPatch::Upsert(IndexedEntry {
+                        width: item.entry.width,
+                        height: item.entry.height,
                         entry_id: item.entry.id.0,
                         parent_id: item.parent_id.map(|id| id.0),
                         display_name: item.entry.name.clone(),

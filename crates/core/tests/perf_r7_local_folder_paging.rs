@@ -17,6 +17,8 @@ async fn perf_l05_paged_local_folder_matches_full_sort_without_dups_or_gaps() {
     let generation = h.store.begin_generation("paging-account", 1).unwrap();
     let entries: Vec<_> = (0..1001)
         .map(|i| IndexedEntry {
+            width: None,
+            height: None,
             entry_id: format!("id-{i:04}"),
             parent_id: None,
             display_name: format!("file-{i:04}"),

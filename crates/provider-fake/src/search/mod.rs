@@ -58,6 +58,8 @@ pub(crate) fn load_tree() -> SearchTree {
             .or_default()
             .push(Child {
                 entry: DriveEntry {
+                    width: (category == EntryCategory::Image).then_some(1920),
+                    height: (category == EntryCategory::Image).then_some(1080),
                     id: EntryId(id.into()),
                     name: name.into(),
                     kind: if category == EntryCategory::Folder {

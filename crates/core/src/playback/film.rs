@@ -66,6 +66,8 @@ pub(super) fn sort_media_entries(
     let mut drive_entries: Vec<DriveEntry> = Vec::with_capacity(items.len());
     for item in items {
         drive_entries.push(DriveEntry {
+            width: None,
+            height: None,
             id: item.entry_id.clone(),
             name: item.entry_name.clone(),
             kind: EntryKind::File,
@@ -105,7 +107,14 @@ pub(super) fn initial_film_from_local(
     else {
         return (Vec::new(), single_item_queue(current));
     };
-    let sorted = sort_media_entries(local.items, sort_config);
+    let mut sorted = sort_media_entries(local.items, sort_config);
+    if let Some(item) = sorted
+        .iter_mut()
+        .find(|item| item.entry_id == current.entry_id)
+    {
+        item.width = current.width.or(item.width);
+        item.height = current.height.or(item.height);
+    }
     if sorted.iter().any(|item| item.entry_id == current.entry_id) {
         let queue = center_window(sorted.clone(), &current.entry_id, !local.complete);
         (sorted, queue)

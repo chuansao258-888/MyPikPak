@@ -284,6 +284,8 @@ async fn film_sorts_out_of_order_pages_by_folder_saved_sort_and_tracks_current_i
 
     fn img(id: &str, name: &str, modified_at: &str) -> MediaEntryRef {
         MediaEntryRef {
+            width: None,
+            height: None,
             entry_id: EntryId(id.into()),
             entry_name: name.into(),
             category: MediaCategory::Image,
@@ -419,6 +421,8 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
 
     let mut harness = Harness::new().await;
     let local_a = MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId("i-a".into()),
         entry_name: "a.jpg".into(),
         category: MediaCategory::Image,
@@ -427,6 +431,8 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
         modified_at: Some("1970-01-01T00:00:02Z".into()),
     };
     let local_b = MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId("i-b".into()),
         entry_name: "b.jpg".into(),
         category: MediaCategory::Image,
@@ -452,6 +458,8 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
 
     let (tx, rx) = watch::channel(false);
     let remote_c = MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId("i-c".into()),
         entry_name: "c.jpg".into(),
         category: MediaCategory::Image,
@@ -459,11 +467,14 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
         size_bytes: Some(10),
         modified_at: Some("1970-01-01T00:00:03Z".into()),
     };
+    let mut remote_b = local_b.clone();
+    remote_b.width = Some(1920);
+    remote_b.height = Some(1080);
     *harness.ports.entries.lock().unwrap() =
-        vec![remote_c.clone(), local_b.clone(), local_a.clone()];
+        vec![remote_c.clone(), remote_b.clone(), local_a.clone()];
     let siblings = Arc::new(GatedSiblings {
         release: rx,
-        items: vec![remote_c, local_b, local_a],
+        items: vec![remote_c, remote_b, local_a],
     });
     harness.service = Arc::new(
         Arc::try_unwrap(harness.service)
@@ -490,6 +501,10 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
         .collect();
     assert_eq!(local_names, vec!["a.jpg", "b.jpg"]);
     assert_eq!(opened.film.index, 1);
+    assert_eq!(
+        (opened.film.items[1].width, opened.film.items[1].height),
+        (Some(1920), Some(1080))
+    );
 
     let _ = tx.send(true);
     with_timeout(

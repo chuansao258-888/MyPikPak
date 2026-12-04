@@ -88,6 +88,8 @@ pub(super) fn query_page(
 
 fn row_to_drive_entry(row: &IndexedRow) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(row.entry_id.clone()),
         name: row.display_name.clone(),
         kind: row.entry_kind,
@@ -154,6 +156,8 @@ pub(super) fn query_generations_sorted(
     });
     if let Some(after_key) = after {
         let after_entry = DriveEntry {
+            width: None,
+            height: None,
             id: EntryId(after_key.entry_id.clone()),
             name: after_key.name.clone(),
             kind: after_key.kind,

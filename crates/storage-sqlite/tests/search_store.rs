@@ -378,6 +378,8 @@ fn gap_src_1_bounded_name_asc_across_3_pages_matches_full_sort() {
     let mut expected: Vec<DriveEntry> = entries
         .iter()
         .map(|e| DriveEntry {
+            width: None,
+            height: None,
             id: EntryId(e.entry_id.clone()),
             name: e.display_name.clone(),
             kind: e.entry_kind,

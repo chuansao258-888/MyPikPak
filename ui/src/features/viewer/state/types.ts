@@ -39,6 +39,8 @@ export interface FilmItem {
   entryId: string;
   name: string;
   category: "image" | "video" | "audio" | "text";
+  width?: number | null;
+  height?: number | null;
   sizeBytes?: number | null;
   modifiedAt?: string | null;
 }

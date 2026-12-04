@@ -32,6 +32,8 @@ fn file_entry(
     uploaded: Option<bool>,
 ) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: parent_id.map(str::to_owned),
         display_name: name.into(),
@@ -403,4 +405,29 @@ fn m7a_ir_16_re_browsing_unchanged_folder_writes_zero_rows() {
     );
     tx.commit().unwrap();
     let _ = before;
+}
+
+#[test]
+fn image_dimensions_round_trip_through_build_and_patch() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = open(&dir);
+    let generation = store.begin_generation(ACCOUNT, 1).unwrap();
+    let mut entry = file_entry("image", None, "image.jpg", None, None);
+    entry.width = Some(1920);
+    entry.height = Some(1080);
+    store
+        .insert_batch(ACCOUNT, generation, &[entry.clone()])
+        .unwrap();
+    store
+        .activate_generation(ACCOUNT, generation, complete_coverage(), 1, 1, 2)
+        .unwrap();
+    let row = store.children(ACCOUNT, None).unwrap().pop().unwrap();
+    assert_eq!((row.width, row.height), (Some(1920), Some(1080)));
+    entry.width = Some(640);
+    entry.height = Some(480);
+    store
+        .apply_active_patches(ACCOUNT, &[IndexPatch::Upsert(entry)], None)
+        .unwrap();
+    let row = store.children(ACCOUNT, None).unwrap().pop().unwrap();
+    assert_eq!((row.width, row.height), (Some(640), Some(480)));
 }

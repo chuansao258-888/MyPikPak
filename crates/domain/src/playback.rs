@@ -21,6 +21,10 @@ pub struct SessionKey {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MediaEntryRef {
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
     pub entry_id: EntryId,
     pub entry_name: String,
     pub category: MediaCategory,
@@ -454,5 +458,28 @@ mod tests {
         assert!(
             serde_json::from_str::<HistoryEntry>(&json.replace("}", ",\"unknown\":1}")).is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod image_dimension_tests {
+    use super::*;
+
+    #[test]
+    fn film_item_dimensions_serialize_and_round_trip() {
+        let item = MediaEntryRef {
+            entry_id: EntryId("image".into()),
+            entry_name: "image.jpg".into(),
+            category: MediaCategory::Image,
+            parent_id: None,
+            size_bytes: None,
+            modified_at: None,
+            width: Some(1920),
+            height: Some(1080),
+        };
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(json["width"], 1920);
+        assert_eq!(json["height"], 1080);
+        assert_eq!(serde_json::from_value::<MediaEntryRef>(json).unwrap(), item);
     }
 }

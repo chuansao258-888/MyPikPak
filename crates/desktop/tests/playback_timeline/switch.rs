@@ -161,6 +161,8 @@ impl PlaybackRemote for StubRemote {
 
 fn video_ref(id: &str) -> MediaEntryRef {
     MediaEntryRef {
+        width: None,
+        height: None,
         entry_id: EntryId(id.into()),
         entry_name: format!("{id}.mp4"),
         category: MediaCategory::Video,

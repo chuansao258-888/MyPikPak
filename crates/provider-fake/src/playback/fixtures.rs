@@ -35,6 +35,8 @@ impl PlaybackFixture {
                 let category = category_of(columns.next()?)?;
                 let parent = columns.next()?;
                 Some(MediaEntryRef {
+                    width: (category == MediaCategory::Image).then_some(1920),
+                    height: (category == MediaCategory::Image).then_some(1080),
                     entry_id: EntryId(entry_id.to_owned()),
                     entry_name: name.to_owned(),
                     category,

@@ -110,6 +110,8 @@ fn col_1b_ipc_window_session_and_live_metadata_join() {
             .unwrap();
         let generation = db.begin_generation(&account, 1).unwrap();
         let mut entry = IndexedEntry {
+            width: None,
+            height: None,
             entry_id: "e1".into(),
             parent_id: None,
             display_name: "old".into(),

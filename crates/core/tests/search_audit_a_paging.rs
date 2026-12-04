@@ -235,6 +235,8 @@ fn complete_coverage() -> SearchCoverage {
 
 fn indexed(id: &str, name: &str, at: i64) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.to_owned(),
         parent_id: None,
         display_name: name.to_owned(),

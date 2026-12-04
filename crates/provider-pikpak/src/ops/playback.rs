@@ -166,6 +166,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         let category = to_media_category(drive.category, &drive.name)
             .ok_or(DomainError::UnsupportedCapability)?;
         let item = MediaEntryRef {
+            width: drive.width,
+            height: drive.height,
             entry_id: drive.id.clone(),
             entry_name: drive.name.clone(),
             category,
@@ -405,6 +407,8 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                     let entry = decode_entry(file).ok()?;
                     (Some(wanted) == to_media_category(entry.category, &entry.name)).then(|| {
                         MediaEntryRef {
+                            width: entry.width,
+                            height: entry.height,
                             entry_id: entry.id,
                             entry_name: entry.name,
                             category: wanted,

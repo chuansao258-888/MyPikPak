@@ -137,6 +137,8 @@ impl FakeSearchSource {
     fn bulk_child(index: usize) -> Child {
         Child {
             entry: DriveEntry {
+                width: None,
+                height: None,
                 id: EntryId(format!("bulk-entry-{index:06}")),
                 name: format!("批量文件-{index:06}.bin"),
                 kind: EntryKind::File,

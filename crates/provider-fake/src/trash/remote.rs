@@ -231,6 +231,8 @@ impl FakeTrash {
                 let saved = removed.remove(&(account.into(), entry_id.clone()));
                 let mut saved = saved.unwrap_or_default().into_iter();
                 let mut entry = saved.next().map(|node| node.entry).unwrap_or(DriveEntry {
+                    width: None,
+                    height: None,
                     id: item.id,
                     name: name.clone(),
                     kind: item.kind,

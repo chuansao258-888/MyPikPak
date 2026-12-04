@@ -11,6 +11,8 @@ fn entry(
     kind: EntryKind,
 ) -> DriveEntry {
     DriveEntry {
+        width: None,
+        height: None,
         id: EntryId(id.into()),
         name: name.into(),
         kind,

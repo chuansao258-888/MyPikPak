@@ -62,6 +62,8 @@ async fn create_and_rename_timeout_reconcile_paths() {
     let receipt = f.drive.pending_receipt(&id, "cr").await.unwrap();
     f.spy.queue_page(Ok(DrivePage {
         items: vec![DriveEntry {
+            width: None,
+            height: None,
             id: eid("new-1"),
             ..entry("新文件夹", EntryKind::Folder)
         }],

@@ -29,6 +29,8 @@ pub fn coverage(complete: bool) -> SearchCoverage {
 pub fn row(id: &str, name: &str, time: Option<i64>) -> IndexedEntry {
     let folded: String = name.chars().flat_map(char::to_lowercase).collect();
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: None,
         display_name: name.into(),

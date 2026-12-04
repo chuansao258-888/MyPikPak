@@ -11,6 +11,8 @@ use search_common::incremental::{Harness, ProgrammableSource};
 
 fn entry(id: &str, parent: Option<&str>, created_at_ms: i64) -> IndexedEntry {
     IndexedEntry {
+        width: None,
+        height: None,
         entry_id: id.into(),
         parent_id: parent.map(str::to_owned),
         display_name: id.into(),

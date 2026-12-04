@@ -55,6 +55,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (15, migrations::checksum(migrations::MIGRATIONS[14].sql)),
             (16, migrations::checksum(migrations::MIGRATIONS[15].sql)),
             (17, migrations::checksum(migrations::MIGRATIONS[16].sql)),
+            (18, migrations::checksum(migrations::MIGRATIONS[17].sql)),
         ]
     );
 }
@@ -312,4 +313,21 @@ fn segment_checkpoints_persist_across_reopen_and_clear_on_completion() {
         )
         .unwrap();
     assert!(reopened.load_segments(&tid).unwrap().is_empty());
+}
+
+#[test]
+fn migration_0018_preserves_existing_rows_with_unknown_dimensions() {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    migrations::apply(&mut conn, &migrations::MIGRATIONS[..17]).unwrap();
+    conn.execute("INSERT INTO search_index_generations (account_scope,generation,state,started_at) VALUES ('a',1,'active',0)", []).unwrap();
+    conn.execute("INSERT INTO search_index_entries (account_scope,generation,entry_id,display_name,folded_name,entry_kind,category,starred,shared,uploaded) VALUES ('a',1,'e','image','image','file','image',0,0,0)", []).unwrap();
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    let dimensions: (Option<u32>, Option<u32>) = conn
+        .query_row(
+            "SELECT width,height FROM search_index_entries WHERE entry_id='e'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(dimensions, (None, None));
 }

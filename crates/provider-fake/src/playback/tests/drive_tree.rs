@@ -79,6 +79,8 @@ async fn siblings_stay_in_folder_and_category() {
         "demo-video".to_owned(),
         Node {
             entry: DriveEntry {
+                width: None,
+                height: None,
                 id: DriveEntryId("demo-video".to_owned()),
                 name: "Duplicate Demo Video".to_owned(),
                 kind: EntryKind::File,
@@ -148,6 +150,8 @@ async fn other_account_entries_are_not_found() {
             "b-video-1".to_owned(),
             Node {
                 entry: DriveEntry {
+                    width: None,
+                    height: None,
                     id: DriveEntryId("b-video-1".to_owned()),
                     name: "Account B Video.mp4".to_owned(),
                     kind: EntryKind::File,

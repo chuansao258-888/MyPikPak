@@ -90,6 +90,8 @@ async fn thumb_protocol_refuses_unknown_invalid_and_foreign_window_handles() {
 #[test]
 fn drive_entry_dto_contains_no_url_fields() {
     let dto = mypikpak_desktop::ipc::dto::DriveEntryDto::try_from(DriveEntry {
+        width: None,
+        height: None,
         id: EntryId("f-1".into()),
         name: "photo.jpg".into(),
         kind: EntryKind::File,
