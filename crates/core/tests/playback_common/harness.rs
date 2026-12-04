@@ -140,6 +140,9 @@ impl Harness {
             Arc::clone(&ports) as Arc<dyn DefaultAppOpener>,
             Arc::clone(&ports) as Arc<dyn HostActionSink>,
         );
+        service = service.with_settings_clock(
+            Arc::clone(&clock) as Arc<dyn mypikpak_core::settings::SettingsClock>
+        );
         if let Some(store) = preferences {
             service = service.with_preference_store(store);
         }

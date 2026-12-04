@@ -1,4 +1,4 @@
-use mypikpak_core::playback::PlaybackClock;
+use mypikpak_core::{playback::PlaybackClock, settings::SettingsClock};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -15,6 +15,12 @@ impl FakeClock {
 }
 
 impl PlaybackClock for FakeClock {
+    fn now_ms(&self) -> i64 {
+        *self.0.lock().unwrap()
+    }
+}
+
+impl SettingsClock for FakeClock {
     fn now_ms(&self) -> i64 {
         *self.0.lock().unwrap()
     }

@@ -285,6 +285,7 @@ pub fn build_settings_service(
     clipboard_share_enabled: Arc<AtomicBool>,
     notification_bridge: Arc<NotificationBridge>,
     assembly: SettingsAssembly,
+    clock: Arc<dyn SettingsClock>,
 ) -> Arc<SettingsService> {
     let consumers = Arc::new(DesktopRuntimeConsumers::new(
         transfer,
@@ -312,7 +313,7 @@ pub fn build_settings_service(
         proxy_consumer: assembly.proxy_consumer,
         update_feed: assembly.update_feed,
         search_cache: Some(search_cache),
-        clock: Arc::new(DesktopSettingsClock),
+        clock,
         build_info: build_info(),
     }))
 }
