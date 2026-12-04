@@ -63,7 +63,11 @@ fn viewer_commands_reject_workspace_and_lookalike_labels() {
 
         let viewer_cmds: Vec<(&str, Value)> = vec![
             ("playback_bootstrap", json!({})),
-            ("playback_viewer_ready", json!({})),
+            // VWR-B17 / PV2-P02: the ready carries this attempt's token.
+            (
+                "playback_viewer_ready",
+                json!({ "input": { "attempt": 1 } }),
+            ),
             (
                 "playback_control",
                 json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "action": { "kind": "play" }, "expectedSessionId": session_id } }),

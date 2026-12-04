@@ -369,8 +369,10 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
   };
 }
 
-export async function notifyViewerStageReady(): Promise<void> {
-  await callIpc(() => commands.playbackViewerReady());
+export async function notifyViewerStageReady(attempt: number): Promise<void> {
+  // PV2-P02: echo the open attempt's reveal token; the host ignores a ready
+  // carrying any other token.
+  await callIpc(() => commands.playbackViewerReady({ attempt }));
 }
 
 export async function closeCurrentViewerWindow(): Promise<void> {

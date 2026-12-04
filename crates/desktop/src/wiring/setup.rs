@@ -363,7 +363,6 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     diag::playback_timeline_attach(app.handle());
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        let mut shown = None;
         let mut prewarm_scheduled = false;
         let mut active_session: Option<String> = None;
         let mut search_signed_in: Option<String> = None;
@@ -388,44 +387,46 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
                 handle.state::<AppState>().search.on_sign_in(session_id);
             }
             upload_sources.select_session(active);
+            // DSK-START-01 (PV2-P04): the commit loop records the latest
+            // selected main label and never awaits paint. The window shows
+            // when its page reports first paint (`window_main_ready`) or when
+            // the fallback for exactly this selection fires; a newer
+            // selection supersedes the older timer.
             let label = if event.projection.session.is_some() {
                 "workspace"
             } else {
                 "login"
             };
-            if shown == Some(label) {
-                continue;
+            // M8-R98b-3: once, about 3 s after the workspace was selected,
+            // at idle, silently pre-warm the player (no visible window).
+            if label == "workspace" && !prewarm_scheduled {
+                prewarm_scheduled = true;
+                if let Some(mpv) = handle
+                    .try_state::<AppState>()
+                    .and_then(|state| state.mpv_controller.clone())
+                {
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                        mpv.prewarm();
+                    });
+                }
             }
-            let other = if label == "login" {
-                "workspace"
-            } else {
-                "login"
-            };
-            if let Some(window) = handle.get_webview_window(label) {
-                // DESK-R4: the incoming main window takes the outgoing one's
-                // place, size and maximized state, so switching never jumps.
-                if let Some(old) = handle.get_webview_window(other) {
-                    crate::windows::workspace::take_place_of(&window, &old);
+            match handle.state::<AppState>().startup_select(label) {
+                super::startup::SelectOutcome::Unchanged => {}
+                super::startup::SelectOutcome::ShowNow => {
+                    super::startup::present_main_window(&handle, label);
                 }
-                let _ = window.show();
-                let _ = window.set_focus();
-                if let Some(old) = handle.get_webview_window(other) {
-                    let _ = old.hide();
-                }
-                shown = Some(label);
-                // M8-R98b-3: once, about 3 s after the workspace appeared,
-                // at idle, silently pre-warm the player (no visible window).
-                if label == "workspace" && !prewarm_scheduled {
-                    prewarm_scheduled = true;
-                    if let Some(mpv) = handle
-                        .try_state::<AppState>()
-                        .and_then(|state| state.mpv_controller.clone())
-                    {
-                        tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                            mpv.prewarm();
-                        });
-                    }
+                super::startup::SelectOutcome::Wait { selection } => {
+                    let timer_handle = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
+                        if let Some(label) = timer_handle
+                            .state::<AppState>()
+                            .startup_fallback_due(selection)
+                        {
+                            super::startup::present_main_window(&timer_handle, label);
+                        }
+                    });
                 }
             }
         }

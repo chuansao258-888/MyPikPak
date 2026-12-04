@@ -3,6 +3,7 @@
   "windows": ["login"],
   "permissions": [
     "allow-capability-get",
+    "allow-window-main-ready",
     "allow-session-get",
     "allow-session-start-login",
     "allow-session-submit-login-code",

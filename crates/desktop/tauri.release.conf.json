@@ -11,7 +11,9 @@
         "width": 1440,
         "height": 900,
         "minWidth": 800,
-        "minHeight": 700
+        "minHeight": 700,
+        "visible": false,
+        "backgroundColor": "#e7ecf1"
       },
       {
         "label": "workspace",
@@ -22,7 +24,8 @@
         "height": 900,
         "minWidth": 800,
         "minHeight": 700,
-        "visible": false
+        "visible": false,
+        "backgroundColor": "#e7ecf1"
       }
     ]
   },

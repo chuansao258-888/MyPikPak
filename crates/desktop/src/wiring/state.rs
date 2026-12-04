@@ -30,6 +30,7 @@ use super::{
     media_handles::MediaHandleRegistry,
     notifications::NotificationBridge,
     playback::WorkspaceFeedbackHub,
+    startup,
     streams::WindowStreams,
     thumbnail_handles::{PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry},
 };
@@ -111,6 +112,8 @@ pub struct AppState {
     /// Server-side session revoke, wired only on the real-PikPak path
     /// (core's logout owns the local clear; AUTH-05 belongs to the provider).
     pub(super) post_logout: Option<PostLogoutHook>,
+    /// DSK-START-01 (PV2-P04): startup main-window presentation gate.
+    pub startup: Mutex<startup::StartupPresentation>,
 }
 
 impl AppState {

@@ -10,7 +10,7 @@ export async function toggleMaximizeCurrentViewerWindow(): Promise<void> {
 }
 
 export function subscribeViewerLifecycleEvents(
-  onReopen: () => void,
+  onReopen: (attempt: number) => void,
   onReset: () => void,
 ): () => void {
   let cancelled = false;
@@ -19,8 +19,10 @@ export function subscribeViewerLifecycleEvents(
   try {
     const win = getCurrentWebviewWindow();
     void win
-      .listen("viewer:reopen", () => {
-        if (!cancelled) onReopen();
+      .listen("viewer:reopen", (event) => {
+        // PV2-P02: the host hands this open's reveal token with the reopen.
+        const attempt = Number((event.payload as { attempt?: unknown } | null)?.attempt);
+        if (!cancelled) onReopen(Number.isFinite(attempt) ? attempt : 0);
       })
       .then((unlisten) => {
         if (cancelled) unlisten();

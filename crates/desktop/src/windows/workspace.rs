@@ -40,7 +40,20 @@ pub fn take_place_of<R: Runtime>(
     }
 }
 
+/// DSK-START-01 (PV2-P04): activation must not show a main window before the
+/// initial presentation; after it, behaviour is unchanged. (Before AppState is
+/// managed there are no windows to show, so stay permissive.)
+pub fn activation_allowed<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    match app.try_state::<AppState>() {
+        Some(state) => state.main_window_presented(),
+        None => true,
+    }
+}
+
 pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
+    if !activation_allowed(app) {
+        return;
+    }
     let labels = app.webview_windows();
     if let Some(label) = activation_target(labels.keys().map(String::as_str))
         && let Some(window) = app.get_webview_window(label)

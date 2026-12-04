@@ -33,6 +33,7 @@ export type PreviewPlayerScenario =
   | "player-controls-hidden"
   | "player-fullscreen"
   | "player-loading"
+  | "player-open-fade"
   | "player-switch";
 
 export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
@@ -54,6 +55,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-controls-hidden",
   "player-fullscreen",
   "player-loading",
+  "player-open-fade",
   "player-switch",
 ];
 
@@ -86,7 +88,10 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
   const isExpired = scenario === "player-link-expired";
   const isReconnecting = scenario === "player-reconnecting";
   const isResume = scenario === "player-resume";
-  const isLoading = scenario === "player-loading";
+  // VWR-B17: player-open-fade keeps the R96c loading phase and starts after
+  // a delay, proving the first paint is the cover and the cover fades on
+  // loading→started.
+  const isLoading = scenario === "player-loading" || scenario === "player-open-fade";
   const isSwitch = scenario === "player-switch";
 
   let state: PlayerState = {
@@ -281,6 +286,25 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
       return { fullscreen };
     },
   };
+
+  if (scenario === "player-open-fade") {
+    // VWR-B17: the first frame arrives a moment after the open; the cover
+    // must fade out on that loading→started transition.
+    setTimeout(() => {
+      state = { ...state, phase: "playing" };
+      for (const l of playerListeners) {
+        l({
+          kind: "state",
+          playbackId: "pb-player-1",
+          windowId: "viewer",
+          generation,
+          phase: "playing",
+          positionMs: 0,
+          durationMs: state.durationMs,
+        });
+      }
+    }, 300);
+  }
 
   if (scenario.startsWith("player-server-subtitles")) {
     playerPort.listServerSubtitles = async () => {

@@ -107,6 +107,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::settings::settings_clear_cache::<tauri::Wry>,
             crate::commands::settings::desktop_check_update::<tauri::Wry>,
             crate::commands::account::account_get_security_summary::<tauri::Wry>,
+            crate::commands::window::window_main_ready::<tauri::Wry>,
             crate::commands::window::window_ack_close_request::<tauri::Wry>,
             crate::commands::window::window_confirm_close::<tauri::Wry>,
             crate::commands::window::window_cancel_close::<tauri::Wry>,

@@ -108,7 +108,11 @@ export function PlayerPage({
     subtitleTabVisible: activeMenu === "settings" && settingsTab === "subtitle",
   });
 
-  const switchPosterUrl = useSwitchPoster({ target: pendingNav, port, sessionId, opened });
+  const initialEntry = opened?.film.items[opened.film.currentIndex];
+  const posterTarget = pendingNav ?? (playerState.phase === "loading" && initialEntry
+    ? { targetEntryId: initialEntry.entryId, seq: 0 }
+    : null);
+  const switchPosterUrl = useSwitchPoster({ target: posterTarget, port, sessionId, opened });
 
   const rootRef = useRef<HTMLElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
