@@ -87,7 +87,7 @@ export function filterCategories(
     "download",
     "notifications",
     ...(proxyAllowed ? (["proxy"] as const) : []),
-    "labs",
+    // M7b-R9: labs (WebDAV) has no consumer yet (M7b-R1) — hidden until WebDAV-1.
     "about",
   ];
   return allowed.filter((cat) => raw.includes(cat));
