@@ -359,6 +359,10 @@ it("UX-1 announces an accepted upload politely, shows an in-place toast, and sta
   expect(document.querySelector(".mp-toast")).not.toBeNull();
   expect(document.querySelector(".mp-batch-result")).toBeNull();
   expect(document.querySelector(".mp-upload-admission")).toBeNull();
+  const toast = document.querySelector<HTMLElement>(".mp-toast")!;
+  await user.click(within(toast).getByRole("button", { name: "查看" }));
+  expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("§5 shows the login notice for exactly 4s without hover/focus pausing or focusability", async () => {

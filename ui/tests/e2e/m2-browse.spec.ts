@@ -154,7 +154,10 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   const contextMenuBox = await contextMenu.boundingBox();
   expect(contextMenuBox).not.toBeNull();
   expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
-  await expect(page.getByRole("menuitem")).toHaveCount(3);
+  // COL-1d and PIN-1e add collection and pin actions to the file menu.
+  await expect(page.getByRole("menuitem")).toHaveCount(5);
+  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await page.keyboard.press("Escape");
   await folder.click();
   await selectionBox(page);
@@ -170,7 +173,11 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "下载到 PC" })).toBeVisible();
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "详细信息" })).toHaveCount(0);
   await folder.click({ button: "right" });
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("menuitem")).toHaveCount(3);
+  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "下载到 PC" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "详细信息" })).toHaveCount(0);
 });
 
 test("Compact exposes only sorting under More and uses the shared detail and selection sizes", async ({ page }) => {
@@ -190,10 +197,13 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await expect(more).toBeFocused();
   const file = page.getByRole("option").first();
   await file.click({ button: "right", position: { x: 16, y: 18 } });
-  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  // COL-1d and PIN-1e add two actions to the compact file menu.
+  await expect(page.getByRole("menuitem")).toHaveCount(4);
+  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   const menu = await page.locator(".mp-context-menu").boundingBox();
   // The two visible action groups are separated (download vs. destructive trash).
-  expect(Math.abs(menu!.height - 91.4)).toBeLessThanOrEqual(2);
+  expect(Math.abs(menu!.height - 157.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await file.click();
   await selectionBox(page);

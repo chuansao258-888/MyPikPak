@@ -161,6 +161,7 @@ describe("Settings transfer, download and notifications sections", () => {
 
   it("M7B-I-01: askBeforeDownload=false opens dialog when fellBack=true and enqueues directly when fellBack=false", async () => {
     let fellBack = true;
+    const onEnqueuedNotice = vi.fn<(message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void>();
     const enqueueSpy = vi.fn<TransferPort["enqueueDownload"]>(async ({ expectedSessionId }) => ({
       acceptedTransferIds: ["t1"],
       snapshot: { sessionId: expectedSessionId, revision: 2, tasks: [] },
@@ -188,6 +189,7 @@ describe("Settings transfer, download and notifications sections", () => {
         askBeforeDownload: false,
         setActivePage: setPage,
         setContentRevision: setRev,
+        onEnqueuedNotice,
       });
       return (
         <div>
@@ -211,5 +213,10 @@ describe("Settings transfer, download and notifications sections", () => {
     });
     await waitFor(() => expect(enqueueSpy).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("page")).toHaveTextContent("files");
+    await waitFor(() => expect(onEnqueuedNotice).toHaveBeenCalled());
+    const action = onEnqueuedNotice.mock.lastCall?.[2];
+    expect(action?.label).toBe("查看");
+    act(() => action!.onClick());
+    expect(screen.getByTestId("page")).toHaveTextContent("transfers");
   });
 });

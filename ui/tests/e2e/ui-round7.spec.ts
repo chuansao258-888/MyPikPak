@@ -46,7 +46,9 @@ test("UI-R54 destructive confirmation treats a mask click as cancel", async ({ p
   await openM4(page);
   await trashNav(page).click();
   const items = page.getByRole("option");
+  await expect(items.first()).toBeVisible();
   const count = await items.count();
+  expect(count).toBeGreaterThan(0);
   await page.getByRole("button", { name: "清空回收站", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "清空回收站" });
   await expect(dialog).toBeVisible();

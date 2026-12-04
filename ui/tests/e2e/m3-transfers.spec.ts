@@ -7,6 +7,17 @@ async function signIn(page: Page, scenario = "normal") {
   await expect(page.getByRole("option").first()).toBeVisible();
 }
 
+// E2E-BASE K04/K05 ruling: enqueue stays on the current page until 查看.
+async function openEnqueuedDownload(page: Page) {
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  const notice = page.locator(".mp-toast");
+  await expect(notice).toContainText("已加入下载队列");
+  const view = notice.getByRole("button", { name: "查看", exact: true });
+  await expect(view).toBeVisible();
+  await view.click();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+}
+
 test("select, choose a destination, pause, resume, and remove the completed record", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page);
@@ -22,6 +33,7 @@ test("select, choose a destination, pause, resume, and remove the completed reco
   await dialog.getByRole("button", { name: "更改" }).click();
   await expect(dialog.getByRole("status")).toHaveText("桌面");
   await dialog.getByRole("button", { name: "确认下载" }).click();
+  await openEnqueuedDownload(page);
   const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
   await row.getByRole("button", { name: /暂停/ }).click();
   await expect(row).toHaveAttribute("data-state", "paused");
@@ -44,6 +56,7 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "下载到 PC" }).click();
   await page.getByRole("button", { name: "确认下载" }).click();
+  await openEnqueuedDownload(page);
   const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
   await row.getByRole("button", { name: /删除/ }).click();
   await page.getByRole("button", { name: "取消这项下载" }).click();
@@ -52,6 +65,7 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await page.getByRole("option", { name: /海边日记.mp4/ }).click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
   await page.getByRole("button", { name: "确认下载" }).click();
+  await openEnqueuedDownload(page);
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await row.getByRole("button", { name: /在资源管理器中显示/ }).click();
   await expect(page.getByText(/已被移走或替换/)).toBeVisible();

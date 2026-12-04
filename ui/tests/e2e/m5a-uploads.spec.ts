@@ -14,6 +14,16 @@ async function chooseFiles(page: Page) {
   return page.getByRole("dialog", { name: "确认上传" });
 }
 
+// E2E-BASE K06/K07 ruling: enqueue stays on the current page until 查看.
+async function openEnqueuedUpload(page: Page) {
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  const notice = page.locator(".mp-toast");
+  await expect(notice).toContainText("已加入上传队列 3 项");
+  const view = notice.getByRole("button", { name: "查看", exact: true });
+  await expect(view).toBeVisible();
+  await view.click();
+}
+
 test("keyboard, 620px confirmation, draft retention, changed target and cancellation", async ({ page }) => {
   await signIn(page);
   const upload = page.getByRole("button", { name: "上传", exact: true });
@@ -50,6 +60,7 @@ test("source reselect, unknown reconciliation and local-only removal", async ({ 
   await signIn(page, "m5a-upload-recovery");
   const initial = await chooseFiles(page);
   await initial.getByRole("button", { name: "开始上传 3 个文件" }).click();
+  await openEnqueuedUpload(page);
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
   const changed = page.getByRole("option").filter({ hasText: "本地源已变更" });
@@ -82,10 +93,11 @@ test("compact toolbar exposes upload through the existing more menu", async ({ p
   await expect(page.getByRole("dialog", { name: "确认上传" })).toBeVisible();
 });
 
-test("§9 upload accepted: transfers page shows, no success capsule or batch result", async ({ page }) => {
+test("upload accepted: stay on page and 查看 opens transfers, no remaining success capsule or batch result", async ({ page }) => {
   await signIn(page);
   const dialog = await chooseFiles(page);
   await dialog.getByRole("button", { name: "开始上传 3 个文件" }).click();
+  await openEnqueuedUpload(page);
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".mp-toast")).toHaveCount(0);

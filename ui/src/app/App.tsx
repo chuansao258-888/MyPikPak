@@ -218,7 +218,7 @@ export function App({
 
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, drivePort, activePage, transitionKey,
-    announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback,
+    announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
