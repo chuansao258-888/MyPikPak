@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import userEvent from "@testing-library/user-event";
@@ -77,6 +77,36 @@ it("UI-R51 DriveMenu exits before unmounting and Select exposes expanded chevron
   expect(trigger).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute("aria-expanded", "true");
+});
+
+it("UI-R51b DriveMenu stays mounted when reopened before its exit animation finishes", async () => {
+  let finishExit!: () => void;
+  const enter = { playState: "finished", pending: false, cancel: vi.fn(), finished: Promise.resolve() } as unknown as Animation;
+  let exit!: Animation;
+  exit = { playState: "running", pending: false, cancel: vi.fn(), finished: new Promise<Animation>((resolve) => { finishExit = () => resolve(exit); }) } as unknown as Animation;
+  const parked = { playState: "running", pending: false, cancel: vi.fn(), finished: new Promise<Animation>(() => undefined) } as unknown as Animation;
+  const animate = vi.fn<HTMLElement["animate"]>().mockReturnValueOnce(enter).mockReturnValueOnce(exit).mockReturnValue(parked);
+  (HTMLElement.prototype as unknown as { animate: typeof animate }).animate = animate;
+  const anchor = document.createElement("button");
+  document.body.append(anchor);
+  const closed = vi.fn();
+  const menu = (token: number) => (
+    <DriveMenu className="mp-context-menu" label="条目操作" anchor={anchor}
+      position={{ left: 1, top: 1 }} reopenToken={token} onClose={closed}>
+      <button type="button">打开</button>
+    </DriveMenu>
+  );
+  const { rerender } = render(menu(1));
+  const node = screen.getByRole("menu");
+  fireEvent.keyDown(node, { key: "Escape" });
+  expect(node.dataset.closing).toBe("true");
+  rerender(menu(2));
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  expect(node.dataset.closing).toBeUndefined();
+  await act(async () => { finishExit(); await Promise.resolve(); });
+  expect(closed).not.toHaveBeenCalled();
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  anchor.remove();
 });
 
 it("UI-R56-12 routes every page state through the shared centering container", () => {
