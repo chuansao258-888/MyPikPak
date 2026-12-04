@@ -132,12 +132,6 @@ export function parseTrashListOutput(raw: unknown): TrashListOutput | null {
 }
 
 export function createInitialTrashState(sessionId: string): TrashState {
-  const scope: TrashRequestScope = {
-    sessionId,
-    epoch: 1,
-    cursor: undefined,
-    kind: "initial",
-  };
   return {
     sessionId,
     viewMode: "list",
@@ -145,10 +139,12 @@ export function createInitialTrashState(sessionId: string): TrashState {
     selectedIds: [],
     selectionAnchorId: null,
     requestEpoch: 1,
-    inFlight: scope,
+    inFlight: null,
     seenCursors: [],
     nextCursor: null,
-    loadStatus: "loading",
+    // STU-B04: wait for the persisted snapshot before deciding between
+    // snapshot paint and the regular loading state.
+    loadStatus: "hydrating",
     paginationStatus: "idle",
     error: null,
     discoveredTotalCount: 0,
@@ -190,7 +186,7 @@ export function beginTrashRetryInitial(state: TrashState): TrashState {
 }
 
 /** TRH-B01: re-entry/refresh keeps the visible rows and settles page 1 in place. */
-export function beginTrashRefresh(state: TrashState): TrashState {
+export function beginTrashRefresh(state: TrashState, silent = false): TrashState {
   const nextEpoch = state.requestEpoch + 1;
   const scope: TrashRequestScope = {
     sessionId: state.sessionId,
@@ -198,11 +194,10 @@ export function beginTrashRefresh(state: TrashState): TrashState {
     cursor: undefined,
     kind: "initial",
     rediscover: true,
+    silent,
   };
   return {
     ...state,
-    selectedIds: [],
-    selectionAnchorId: null,
     requestEpoch: nextEpoch,
     inFlight: scope,
     seenCursors: [],
@@ -210,6 +205,23 @@ export function beginTrashRefresh(state: TrashState): TrashState {
     paginationStatus: "idle",
     error: null,
   };
+}
+
+/** STU-B04: paints the persisted first page, then revalidates silently. */
+export function hydrateTrashSnapshot(state: TrashState, snapshot: TrashListOutput): TrashState {
+  const items = dedupeTrashEntries([], snapshot.items);
+  return beginTrashRefresh(
+    {
+      ...state,
+      items,
+      selectedIds: [],
+      selectionAnchorId: null,
+      discoveredTotalCount: snapshot.discoveredTotalCount,
+      scopeEpoch: snapshot.scopeEpoch,
+      loadStatus: items.length === 0 ? "empty" : "ready",
+    },
+    true,
+  );
 }
 
 export function beginTrashLoadMore(state: TrashState, retry = false): TrashState {
@@ -283,6 +295,19 @@ export function settleTrashRequest(
       : parseTrashPortError(outcome.error);
     const reload = ["session_changed", "invalid_input", "drive_pagination_limit", "trash_scope_limit"].includes(parsedError.code);
     if (scope.kind === "initial") {
+      // STU-B04: a failed revalidation keeps the snapshot/visible rows and
+      // shows no error. Only an initial read with nothing to paint fails loudly.
+      if (state.loadStatus === "ready" || state.loadStatus === "empty") {
+        return {
+          state: {
+            ...state,
+            inFlight: null,
+            paginationStatus: "idle",
+            error: scope.silent ? null : parsedError,
+          },
+          notifySessionChanged: parsedError.code === "session_changed",
+        };
+      }
       return {
         state: {
           ...state,
@@ -319,13 +344,18 @@ export function settleTrashRequest(
 
   if (scope.kind === "initial") {
     const deduped = dedupeTrashEntries([], parsed.items);
+    const surviving = new Set(deduped.map((item) => item.id));
+    const silent = scope.silent === true;
     return {
       state: {
         ...state,
         inFlight: null,
         items: deduped,
-        selectedIds: [],
-        selectionAnchorId: null,
+        selectedIds: silent ? state.selectedIds.filter((id) => surviving.has(id)) : [],
+        selectionAnchorId:
+          silent && state.selectionAnchorId !== null && surviving.has(state.selectionAnchorId)
+            ? state.selectionAnchorId
+            : null,
         seenCursors: [],
         nextCursor: parsed.nextCursor,
         loadStatus: deduped.length === 0 && parsed.nextCursor === null ? "empty" : "ready",

@@ -56,6 +56,8 @@ export interface CloudPort {
     expectedSessionId: string;
     cursor?: string | null;
   }): Promise<CloudPage>;
+  /** STU-B04: persisted first page painted before the silent server refresh. */
+  loadSnapshot?(input: { expectedSessionId: string }): Promise<CloudPage | null>;
   subscribe(input: {
     expectedSessionId: string;
     onEvent: (snapshot: CloudSnapshot) => void;

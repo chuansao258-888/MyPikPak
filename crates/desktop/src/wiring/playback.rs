@@ -510,6 +510,7 @@ impl super::state::AppState {
                 cloud: None,
                 archive: None,
                 search: super::assemblies::SearchAssembly::disabled(),
+                page_snapshots: None,
                 settings: super::settings::SettingsAssembly {
                     store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
                     secrets: None,
@@ -558,6 +559,7 @@ impl super::state::AppState {
                 cloud: None,
                 archive: None,
                 search: super::assemblies::SearchAssembly::disabled(),
+                page_snapshots: None,
                 settings: super::settings::SettingsAssembly {
                     store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
                     secrets: None,

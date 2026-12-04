@@ -41,6 +41,7 @@ export const commands = {
 	driveReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("drive_reconcile_mutation", { input }, options),
 	trashMove: (input: TrashMoveInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("trash_move", { input }, options),
 	trashList: (input: TrashListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashPageDto_Serialize>("trash_list", { input }, options),
+	trashSnapshot: (input: TrashSnapshotInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashPageDto_Serialize | null>("trash_snapshot", { input }, options),
 	trashRestore: (input: TrashRestoreInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashRestoreResultDto_Serialize>("trash_restore", { input }, options),
 	trashIssueConfirmation: (input: TrashIssueConfirmationInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ConfirmationTicketDto>("trash_issue_confirmation", { input }, options),
 	trashDeletePermanently: (input: TrashTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TrashDeleteResultDto_Serialize>("trash_delete_permanently", { input }, options),
@@ -50,6 +51,7 @@ export const commands = {
 	shareCreate: (input: ShareCreateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareCreatedDto_Serialize>("share_create", { input }, options),
 	shareCopyLink: (input: ShareCopyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareCopiedDto>("share_copy_link", { input }, options),
 	shareList: (input: ShareListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareListPageDto_Serialize>("share_list", { input }, options),
+	shareSnapshot: (input: ShareSnapshotInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareListPageDto_Serialize | null>("share_snapshot", { input }, options),
 	shareGet: (input: ShareGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareDetailDto_Serialize>("share_get", { input }, options),
 	shareUpdate: (input: ShareUpdateInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareUpdatedDto_Serialize>("share_update", { input }, options),
 	shareIssueRevokeConfirmation: (input: ShareIssueInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ShareTicketDto>("share_issue_revoke_confirmation", { input }, options),
@@ -103,6 +105,7 @@ export const commands = {
 	cloudGetTarStatus: (input: TarStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TarTaskSnapshotDto_Serialize>("cloud_get_tar_status", { input }, options),
 	cloudReconcileSubmission: (input: CloudReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudReconcileResultDto_Serialize>("cloud_reconcile_submission", { input }, options),
 	cloudListTasks: (input: CloudListInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize>("cloud_list_tasks", { input }, options),
+	cloudTasksSnapshot: (input: CloudTasksSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize | null>("cloud_tasks_snapshot", { input }, options),
 	cloudSubscribe: (input: CloudSubscribeInput, onEvent: Channel<CloudSnapshotDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("cloud_subscribe", { input, onEvent }, options),
 	cloudSetPolling: (input: CloudPollingInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudPollingDto>("cloud_set_polling", { input }, options),
 	cloudRemoveTask: (input: CloudRemoveInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudRemoveResultDto>("cloud_remove_task", { input }, options),
@@ -737,6 +740,10 @@ export type CloudTaskDto_Serialize = {
 export type CloudTaskKindDto = "url" | "magnet" | "torrent";
 
 export type CloudTaskStateDto = "queued" | "running" | "paused" | "completed" | "failed" | "removed" | "outcome_unknown";
+
+export type CloudTasksSnapshotInput = {
+	expectedSessionId: string,
+};
 
 export type CloudTorrentInput = {
 	index: number,
@@ -2463,6 +2470,20 @@ export type ShareSavedDto_Serialize = {
 	targetPathLabel: string,
 };
 
+export type ShareSnapshotInputDto = ShareSnapshotInputDto_Serialize | ShareSnapshotInputDto_Deserialize;
+
+export type ShareSnapshotInputDto_Deserialize = {
+	statusFilter?: ShareStatusFilter,
+	sortKey?: ShareSort | null,
+	expectedSessionId: string,
+};
+
+export type ShareSnapshotInputDto_Serialize = {
+	statusFilter: ShareStatusFilter,
+	sortKey: ShareSort | null,
+	expectedSessionId: string,
+};
+
 export type ShareSort = "created" | "modified";
 
 export type ShareStatus = "active" | "expired" | "revoked";
@@ -2829,6 +2850,20 @@ export type TrashRestoreResultDto = TrashRestoreResultDto_Serialize | TrashResto
 export type TrashRestoreResultDto_Deserialize = { status: "restored"; results: BatchItemResultDto_Deserialize[]; targetLabel: string } | { status: "original_parent_missing"; missingEntryIds: string[]; originalPathLabel: string };
 
 export type TrashRestoreResultDto_Serialize = { status: "restored"; results: BatchItemResultDto_Serialize[]; targetLabel: string } | { status: "original_parent_missing"; missingEntryIds: string[]; originalPathLabel: string };
+
+export type TrashSnapshotInputDto = TrashSnapshotInputDto_Serialize | TrashSnapshotInputDto_Deserialize;
+
+export type TrashSnapshotInputDto_Deserialize = {
+	filterCategory?: FilterCategory | null,
+	sortDirection?: SortDirection | null,
+	expectedSessionId: string,
+};
+
+export type TrashSnapshotInputDto_Serialize = {
+	filterCategory: FilterCategory | null,
+	sortDirection: SortDirection | null,
+	expectedSessionId: string,
+};
 
 export type TrashTokenInputDto = {
 	confirmationToken: string,

@@ -19,13 +19,23 @@ pub struct TrashMoveInputDto {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TrashListInputDto {
     #[serde(default)]
-    filter_category: Option<FilterCategory>,
+    pub(crate) filter_category: Option<FilterCategory>,
     #[serde(default)]
-    sort_direction: Option<SortDirection>,
+    pub(crate) sort_direction: Option<SortDirection>,
     #[serde(default)]
     pub cursor: Option<String>,
     #[serde(default)]
     rediscover: Option<bool>,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashSnapshotInputDto {
+    #[serde(default)]
+    pub(crate) filter_category: Option<FilterCategory>,
+    #[serde(default)]
+    pub(crate) sort_direction: Option<SortDirection>,
     pub expected_session_id: String,
 }
 
@@ -76,7 +86,7 @@ pub struct TrashTokenInputDto {
     pub expected_session_id: String,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashEntryDto {
     id: String,
@@ -109,7 +119,7 @@ impl TryFrom<TrashEntry> for TrashEntryDto {
     }
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashPageDto {
     items: Vec<TrashEntryDto>,
@@ -118,6 +128,15 @@ pub struct TrashPageDto {
     discovered_total_count: u64,
     #[specta(type = Number)]
     scope_epoch: u64,
+}
+
+impl TrashPageDto {
+    /// STU-B04: continuation cursors are session-local, so a persisted
+    /// snapshot paints page 1 only; the silent refresh supplies a live cursor.
+    pub(crate) fn into_snapshot(mut self) -> Self {
+        self.next_cursor = None;
+        self
+    }
 }
 
 impl TryFrom<TrashListOutcome> for TrashPageDto {

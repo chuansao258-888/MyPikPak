@@ -464,6 +464,7 @@ impl super::state::AppState {
                 cloud: None,
                 archive: None,
                 search,
+                page_snapshots: None,
                 settings,
                 wallpaper_store,
                 account_remote,

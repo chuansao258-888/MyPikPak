@@ -43,7 +43,7 @@ pub struct CloudPrecheckInput {
     pub torrents: Vec<CloudTorrentInput>,
 }
 
-#[derive(Deserialize, Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum CloudTaskKindDto {
     Url,
@@ -224,7 +224,13 @@ pub struct CloudListInput {
     pub cursor: Option<String>,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudTasksSnapshotInput {
+    pub expected_session_id: String,
+}
+
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum CloudTaskStateDto {
     Queued,
@@ -236,7 +242,7 @@ pub enum CloudTaskStateDto {
     OutcomeUnknown,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudTaskDto {
     pub task_id: String,
@@ -274,19 +280,28 @@ impl TryFrom<mypikpak_core::cloud::CloudTaskView> for CloudTaskDto {
     }
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingSubmissionDto {
     pub operation_id: String,
     pub line_index: u32,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudListingDto {
     pub tasks: Vec<CloudTaskDto>,
     pub next_cursor: Option<String>,
     pub pending: Vec<PendingSubmissionDto>,
+}
+
+impl CloudListingDto {
+    /// STU-B04: snapshot cursors are session-local; the silent refresh sets
+    /// the live continuation.
+    pub(crate) fn into_snapshot(mut self) -> Self {
+        self.next_cursor = None;
+        self
+    }
 }
 
 impl TryFrom<mypikpak_core::cloud::CloudListing> for CloudListingDto {

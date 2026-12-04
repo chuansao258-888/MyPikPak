@@ -12,6 +12,7 @@ pub mod session;
 pub mod settings;
 pub mod share;
 pub(crate) mod shared;
+pub use shared::page_snapshot;
 pub mod thumbnails;
 pub mod transfers;
 pub mod trash;

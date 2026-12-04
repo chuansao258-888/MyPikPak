@@ -51,6 +51,7 @@ function lineCheck(index: number, status: LineStatus, hint = ""): LineCheck {
 export function createSyntheticCloud(
   accountFor: (sessionId: string) => string,
   extraActiveRows = 0,
+  snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
 ): CloudPort {
   let session: string | null = null;
   let revision = 0;
@@ -135,7 +136,7 @@ export function createSyntheticCloud(
     }, 1200);
   };
 
-  return {
+  const port: CloudPort = {
     async createTarPack({ expectedSessionId, fileName }) {
       activate(expectedSessionId);
       const operationId = `preview-tar-${++sequence}`;
@@ -285,4 +286,28 @@ export function createSyntheticCloud(
         : null;
     },
   };
+  if (snapshotOptions.netSnapshots) {
+    const baseList = port.listTasks;
+    port.loadSnapshot = async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 10));
+      return {
+        tasks: [{
+          taskId: "snapshot-cloud", kind: "url", state: "running", fileName: "快照任务.mkv",
+          sizeBytes: 1024, progressPermille: 400, errorCode: null,
+        }],
+        nextCursor: null,
+        pending: [],
+      };
+    };
+    port.listTasks = async (input) => {
+      if (snapshotOptions.netSnapshotDelayMs) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, snapshotOptions.netSnapshotDelayMs));
+      }
+      if (snapshotOptions.netSnapshotFail) {
+        throw { code: "network_failed", messageKey: "cloud.network_failed", retry: "manual" };
+      }
+      return baseList(input);
+    };
+  }
+  return port;
 }

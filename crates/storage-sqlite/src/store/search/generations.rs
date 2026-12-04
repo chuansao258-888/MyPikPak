@@ -268,9 +268,15 @@ impl SqliteTransferStore {
                 params![account, finished_at],
             )
             .map_err(|_| storage_error())?;
-            // STU-B06: persisted facet pages are this account's local data.
+            // STU-B06: persisted facet pages and network page snapshots are
+            // this account's local data.
             tx.execute(
                 "DELETE FROM drive_facet_page_snapshots WHERE account_scope = ?1",
+                params![account],
+            )
+            .map_err(|_| storage_error())?;
+            tx.execute(
+                "DELETE FROM page_snapshots WHERE account_scope = ?1",
                 params![account],
             )
             .map_err(|_| storage_error())?;

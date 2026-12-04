@@ -232,20 +232,20 @@ pub(super) fn development_state<R: Runtime>(
     }
     let pref_store = stored
         .as_ref()
-        .map(|(_, _, _, prefs, _, _, _, _)| prefs.clone())
+        .map(|(_, _, _, prefs, _, _, _, _, _)| prefs.clone())
         .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
     let history_store = stored
         .as_ref()
-        .map(|(_, _, _, _, history, _, _, _)| history.clone());
+        .map(|(_, _, _, _, history, _, _, _, _)| history.clone());
     let display_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, display, _, _)| display.clone());
+        .map(|(_, _, _, _, _, display, _, _, _)| display.clone());
     let pin_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, pins, _)| pins.clone());
+        .map(|(_, _, _, _, _, _, pins, _, _)| pins.clone());
     let collection_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, _, collections)| collections.clone());
+        .map(|(_, _, _, _, _, _, _, collections, _)| collections.clone());
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
@@ -330,6 +330,9 @@ pub(super) fn development_state<R: Runtime>(
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))
     };
     let fake_drive = Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario));
+    let page_snapshots = stored
+        .as_ref()
+        .map(|(_, _, _, _, _, _, _, _, snapshots)| snapshots.clone());
     let state = AppState::with_all_services(
         instance,
         Some(auth),
@@ -340,10 +343,10 @@ pub(super) fn development_state<R: Runtime>(
             remote: Some(fake),
             store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -362,12 +365,13 @@ pub(super) fn development_state<R: Runtime>(
                     search_scenario,
                     Some(search_clock.clone()),
                 ))),
-                store: stored.map(|(_, _, search, _, _, _, _, _)| search),
+                store: stored.map(|(_, _, search, _, _, _, _, _, _)| search),
                 // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
                 // 装配也不注入 remote，普通搜索始终走本地已激活代。
                 remote: None,
                 clock: search_clock,
             },
+            page_snapshots,
             settings: SettingsAssembly {
                 store: pref_store,
                 secrets: Some(Arc::new(InMemorySecretStore::default())),

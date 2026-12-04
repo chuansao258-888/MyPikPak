@@ -41,6 +41,16 @@ pub struct ShareListInputDto {
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareSnapshotInputDto {
+    #[serde(default)]
+    pub status_filter: ShareStatusFilter,
+    #[serde(default)]
+    pub sort_key: Option<ShareSort>,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareGetInputDto {
     pub share_id: String,
     pub expected_session_id: String,
@@ -92,7 +102,7 @@ pub struct ShareSaveInputDto {
     pub expected_session_id: String,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareRecordDto {
     id: String,
@@ -168,14 +178,22 @@ pub struct ShareCopiedDto {
     pub copied: bool,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareListPageDto {
     items: Vec<ShareRecordDto>,
     next_cursor: Option<String>,
     counts: Option<ShareListCountsDto>,
 }
-#[derive(Serialize, Type)]
+impl ShareListPageDto {
+    /// STU-B04: snapshot cursors are session-local; the silent refresh sets
+    /// the live continuation.
+    pub(crate) fn into_snapshot(mut self) -> Self {
+        self.next_cursor = None;
+        self
+    }
+}
+#[derive(Clone, Deserialize, Serialize, Type)]
 struct ShareListCountsDto {
     #[specta(type = Number)]
     all: u64,

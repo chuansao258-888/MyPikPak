@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  CloudPage,
   CloudPort,
   CloudPortError,
   CloudSnapshot,
@@ -7,7 +8,7 @@ import type {
   PendingSubmission,
 } from "../state/types";
 
-export type LoadStatus = "loading" | "ready" | "error";
+export type LoadStatus = "hydrating" | "loading" | "ready" | "error";
 export type AppendStatus = "idle" | "loading" | "error" | "exhausted" | "stopped";
 
 export interface UseCloudTasksArgs {
@@ -28,12 +29,13 @@ export function useCloudTasks({
   const [tasks, setTasks] = useState<CloudTask[]>([]);
   const [pending, setPending] = useState<PendingSubmission[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [status, setStatus] = useState<LoadStatus>("hydrating");
   const [append, setAppend] = useState<AppendStatus>("idle");
   const [error, setError] = useState<CloudPortError | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "warning" | "error"; message: string } | null>(null);
   const epoch = useRef(0);
   const inFlight = useRef(false);
+  const hydratedSession = useRef<string | null>(null);
   const seenCursors = useRef(new Set<string>());
   const tasksRef = useRef<CloudTask[]>([]);
   tasksRef.current = tasks;
@@ -73,12 +75,40 @@ export function useCloudTasks({
   }, [port, sessionId, handleFailure]);
 
   useEffect(() => {
-    void loadFirst();
+    let cancelled = false;
+    const boot = async () => {
+      if (hydratedSession.current !== sessionId && port.loadSnapshot) {
+        let snapshot: CloudPage | null = null;
+        try {
+          snapshot = await port.loadSnapshot({ expectedSessionId: sessionId });
+        } catch {
+          snapshot = null;
+        }
+        if (cancelled) return;
+        hydratedSession.current = sessionId;
+        if (snapshot) {
+          // STU-B04: paint the persisted first page, then revalidate silently.
+          setTasks(snapshot.tasks);
+          setPending(snapshot.pending);
+          setNextCursor(snapshot.nextCursor);
+          seenCursors.current = new Set();
+          setAppend(snapshot.nextCursor === null ? "exhausted" : "idle");
+          setStatus("ready");
+          await loadFirst(true);
+          return;
+        }
+      } else {
+        hydratedSession.current = sessionId;
+      }
+      await loadFirst(hydratedSession.current === sessionId && tasksRef.current.length > 0);
+    };
+    void boot();
     return () => {
+      cancelled = true;
       epoch.current += 1;
       inFlight.current = false;
     };
-  }, [loadFirst, refreshToken]);
+  }, [loadFirst, refreshToken, sessionId, port]);
 
   const loadMore = useCallback(async () => {
     if (inFlight.current || nextCursor === null) return;

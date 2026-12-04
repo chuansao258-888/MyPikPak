@@ -139,6 +139,11 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
     ),
 
     listTasks: (input) => callIpc(() => commands.cloudListTasks(input)).then(toPage),
+    loadSnapshot: canListCloud
+      ? (input) => callIpc(() => commands.cloudTasksSnapshot({ expectedSessionId: input.expectedSessionId })).then(
+          (dto) => (dto ? toPage(dto) : null),
+        )
+      : undefined,
 
     subscribe({ expectedSessionId, onEvent, onError }) {
       let active = true;
