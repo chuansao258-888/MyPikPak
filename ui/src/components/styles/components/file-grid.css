@@ -186,6 +186,37 @@
   vertical-align: -1px;
 }
 
+.mp-pin-mark {
+  display: inline-grid;
+  place-items: center;
+  color: #174c87;
+}
+
+.mp-file-card-thumb .mp-pin-mark {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  z-index: 2;
+}
+
+.mp-pin-mark--inline {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+}
+
+.mp-star-mark--inline { flex: 0 0 auto; }
+
+.mp-file-card-thumb:has(.mp-pin-mark) .mp-folder-preview {
+  bottom: 38px;
+}
+
 .mp-file-card-check,
 .mp-file-card-thumb .mp-star-mark {
   z-index: 2;

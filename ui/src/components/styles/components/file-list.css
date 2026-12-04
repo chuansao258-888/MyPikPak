@@ -59,6 +59,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding-right: 8px;
 }
 
 .mp-type-tile {
