@@ -148,7 +148,7 @@ describe("search open location", () => {
       const path = [{ id: null, name: "全部文件" }, { id: "parent", name: "父目录" }];
       const deps: OpenDriveEntryDeps = {
         sessionId: "s1", activeSessionIdRef: { current: "s1" },
-        getEntry: vi.fn(async () => ({ id: "item", name: "项目", kind, category: "video", sizeBytes: 1,
+        getEntry: vi.fn(async () => ({ id: "item", name: "项目", kind, category: "video" as const, sizeBytes: 1,
           modifiedAt: "2026-01-01", createdAt: null, starred: false, locationPath: path, folderStats: null })),
         canPlayMedia: true, openMediaEntry: vi.fn(), setFilesNavigate: vi.fn(),
         clearFilesSearchOrigin: vi.fn(), openFilesPage: vi.fn(),

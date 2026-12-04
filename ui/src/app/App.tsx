@@ -301,6 +301,9 @@ export function App({
       } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
     });
   }, [entryOpenDeps, localPins.unpinEntries, feedback.publishFeedback]);
+  const handleRevealCollectionEntry = useCallback((entry: DriveEntry) => {
+    openDriveEntry(entryOpenDeps, entry, () => feedback.publishFeedback("无法打开所在文件夹，请重试。", "alert"), true);
+  }, [entryOpenDeps, feedback.publishFeedback]);
   const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
     openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
       feedback.publishFeedback(code === "drive_not_found" || code === "not_found" ? "该项目在云盘中已不存在。" : "无法打开，请重试。", "alert");
@@ -509,6 +512,7 @@ export function App({
           onPlayHistoryEntry={handlePlayHistoryEntry}
           onOpenMedia={handleOpenMedia}
           onOpenCollectionEntry={handleOpenCollectionEntry}
+          onRevealCollectionEntry={handleRevealCollectionEntry}
           accountLabel={session.accountLabel}
           openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}

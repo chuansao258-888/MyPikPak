@@ -24,21 +24,24 @@ export function openDriveEntry(
   deps: OpenDriveEntryDeps,
   target: DriveEntryOpenTarget,
   onFailed?: (code: string | undefined) => void,
-  revealFromSearch?: (folderId: string | null) => void,
+  /** Reveal mode: navigate to the entry's location and select it instead of opening it.
+   * A callback also keeps the search origin (search results reveal). */
+  reveal: boolean | ((folderId: string | null) => void) = false,
 ): void {
   const { sessionId, getEntry, activeSessionIdRef } = deps;
   if (!sessionId || !getEntry) return;
   void getEntry({ entryId: target.id, expectedSessionId: sessionId }).then((detail) => {
     if (activeSessionIdRef.current !== sessionId) return;
-    if (!revealFromSearch && canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {
+    const revealing = reveal !== false;
+    if (!revealing && canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {
       deps.openMediaEntry(target.id, false, target.category);
       return;
     }
-    const path = !revealFromSearch && target.kind === "folder"
+    const path = !revealing && target.kind === "folder"
       ? [...detail.locationPath, { id: target.id, name: detail.name }]
       : detail.locationPath;
-    deps.setFilesNavigate({ token: Date.now(), path, ...(revealFromSearch || target.kind === "file" ? { selectEntryId: target.id } : null) });
-    if (revealFromSearch) revealFromSearch(path.at(-1)?.id ?? null);
+    deps.setFilesNavigate({ token: Date.now(), path, ...(revealing || target.kind === "file" ? { selectEntryId: target.id } : null) });
+    if (typeof reveal === "function") reveal(path.at(-1)?.id ?? null);
     else deps.clearFilesSearchOrigin();
     deps.openFilesPage();
   }, (error: { code?: string }) => {
