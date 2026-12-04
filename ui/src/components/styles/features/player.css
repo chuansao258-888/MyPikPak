@@ -42,6 +42,9 @@ html.mp-player-transparent #root {
 .mp-player-loading-cover--loading { background: #000; }
 /* M8-R96c: mid-play buffering keeps the video visible; only the indicator shows. */
 .mp-player-loading-cover--buffering { background: transparent; }
+/* VWR-B16: the switch target's thumbnail sits behind the spinner, dimmed with
+   opacity only (no new colours); static, so reduced motion needs no variant. */
+.mp-player-loading-cover-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.5; }
 .mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; font-size: 14px; }
 .mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: #fff; border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }
 @keyframes mp-player-loading-spin { to { transform: rotate(360deg); } }

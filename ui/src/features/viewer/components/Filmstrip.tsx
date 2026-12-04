@@ -34,6 +34,18 @@ export function computeGroupSize(trackWidth: number, portrait: boolean): number 
   return Math.min(maxGroup, fitting);
 }
 
+const mountedThumbnailCaches = new Set<FilmstripThumbnailCache>();
+
+// VWR-B16: narrow read-only accessor to the live filmstrip thumbnail caches.
+// The caches keep ownership of the blob URLs; callers must not release them.
+export function peekThumbnail(entryId: string): string | null {
+  for (const cache of mountedThumbnailCaches) {
+    const hit = cache.peek(entryId);
+    if (hit) return hit.blobUrl;
+  }
+  return null;
+}
+
 export const Filmstrip = memo(function Filmstrip({
   items,
   currentIndex,
@@ -108,6 +120,14 @@ export const Filmstrip = memo(function Filmstrip({
   }
   const inFlightRef = useRef<Map<string, number>>(new Map());
   const nextReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const cache = cacheRef.current!;
+    mountedThumbnailCaches.add(cache);
+    return () => {
+      mountedThumbnailCaches.delete(cache);
+    };
+  }, []);
 
   useEffect(() => {
     const nextGroup = Math.floor(Math.max(0, currentIndex) / groupSize);
