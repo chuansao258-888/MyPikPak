@@ -8,6 +8,7 @@ use mypikpak_core::{
         PlaybackRemote, PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
     },
     session::SessionService,
+    settings::SettingsClock,
     thumbnails::ThumbnailService,
     trash::TokenSource,
 };
@@ -295,6 +296,7 @@ pub fn build_playback_services(
     thumbnails: Arc<ThumbnailService>,
     foreground_gate: Arc<mypikpak_core::drive::ForegroundActivityGate>,
     preference_store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
+    settings_clock: Arc<dyn SettingsClock>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
@@ -375,6 +377,7 @@ pub fn build_playback_services(
     );
     service = service.with_foreground_gate(foreground_gate);
     service = service.with_preference_store(preference_store);
+    service = service.with_settings_clock(settings_clock);
     // VWR-B13: switch-timeline port; a no-op implementation in release builds.
     service = service.with_diag(Arc::new(crate::platform::diag::PlaybackSwitchDiag));
     if let Some(media_content) = assembly.media_content {

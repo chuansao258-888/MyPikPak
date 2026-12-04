@@ -1,11 +1,11 @@
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use mypikpak_domain::settings::{PreferenceKey, PreferenceScope};
 
-use crate::settings::{PreferenceStore, StoredPreferenceValue};
+use crate::settings::{PreferenceStore, SettingsClock, StoredPreferenceValue};
 
 const WRITE_DELAY: Duration = Duration::from_millis(300);
 
@@ -18,10 +18,14 @@ struct State {
 pub(super) struct VolumePreference {
     state: Mutex<State>,
     store: Option<Arc<dyn PreferenceStore>>,
+    clock: Option<Arc<dyn SettingsClock>>,
 }
 
 impl VolumePreference {
-    pub(super) fn new(store: Option<Arc<dyn PreferenceStore>>) -> Self {
+    pub(super) fn new(
+        store: Option<Arc<dyn PreferenceStore>>,
+        clock: Option<Arc<dyn SettingsClock>>,
+    ) -> Self {
         let value = store
             .as_ref()
             .and_then(|store| store.load_all(&PreferenceScope::Device).ok())
@@ -38,6 +42,7 @@ impl VolumePreference {
                 writer_running: false,
             }),
             store,
+            clock,
         }
     }
 
@@ -70,12 +75,9 @@ impl VolumePreference {
                 state.value
             };
             let store = Arc::clone(self.store.as_ref().expect("writer requires store"));
+            let clock = self.clock.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                let timestamp = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |duration| {
-                        i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
-                    });
+                let timestamp = clock.as_ref().map_or(0, |clock| clock.now_ms());
                 store.put(
                     &PreferenceScope::Device,
                     PreferenceKey::PlayerVolume,

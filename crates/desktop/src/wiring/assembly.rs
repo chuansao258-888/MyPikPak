@@ -21,7 +21,7 @@ use mypikpak_core::{
     playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION},
     search::SearchService,
     session::{AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService},
-    settings::UPDATE_OPERATION,
+    settings::{SettingsClock, UPDATE_OPERATION},
     share::{SHARE_OPERATIONS, ShareRemote, ShareService},
     thumbnails::{DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailService},
     transfers::{ENQUEUE_OPERATION, TransferService, UploadAssembly},
@@ -39,7 +39,9 @@ use super::{
     },
     notifications::NotificationBridge,
     search as search_wiring,
-    settings::{InMemoryPreferenceStore, SettingsAssembly, build_settings_service},
+    settings::{
+        DesktopSettingsClock, InMemoryPreferenceStore, SettingsAssembly, build_settings_service,
+    },
     state::AppState,
     streams::WindowStreams,
 };
@@ -565,6 +567,7 @@ impl AppState {
             )
             .with_foreground_gate(foreground_gate.clone()),
         );
+        let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
         let (playback, play_history, feedback_hub, mpv_controller) =
             super::playback::build_playback_services(
                 capability.clone(),
@@ -577,6 +580,7 @@ impl AppState {
                 thumbnails.clone(),
                 foreground_gate,
                 settings_assembly.store.clone(),
+                settings_clock.clone(),
             );
         let settings = build_settings_service(
             capability.clone(),
@@ -590,6 +594,7 @@ impl AppState {
             clipboard_share_enabled.clone(),
             notifications.clone(),
             settings_assembly,
+            settings_clock,
         );
         Ok(Self {
             collections: collection_store.map(|store| {

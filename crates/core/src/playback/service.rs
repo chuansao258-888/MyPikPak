@@ -65,6 +65,8 @@ pub struct PlaybackService {
     /// VWR-B13 debug switch-timeline port; no-op by default (PERF-V1 Phase 0).
     pub(super) diag: Arc<dyn PlaybackDiag>,
     pub(super) volume_preference: Arc<super::volume_preference::VolumePreference>,
+    pub(super) preference_store: Option<Arc<dyn crate::settings::PreferenceStore>>,
+    pub(super) settings_clock: Option<Arc<dyn crate::settings::SettingsClock>>,
 }
 
 impl PlaybackService {
@@ -107,7 +109,11 @@ impl PlaybackService {
             next_subtitle_grant_id: AtomicU64::new(1),
             stale_events: AtomicU64::new(0),
             diag: Arc::new(NoopPlaybackDiag),
-            volume_preference: Arc::new(super::volume_preference::VolumePreference::new(None)),
+            volume_preference: Arc::new(super::volume_preference::VolumePreference::new(
+                None, None,
+            )),
+            preference_store: None,
+            settings_clock: None,
         }
     }
 
@@ -120,9 +126,24 @@ impl PlaybackService {
         mut self,
         store: Arc<dyn crate::settings::PreferenceStore>,
     ) -> Self {
-        self.volume_preference =
-            Arc::new(super::volume_preference::VolumePreference::new(Some(store)));
+        self.preference_store = Some(store);
+        self.rebuild_volume_preference();
         self
+    }
+
+    /// Supplies the wall-clock port used to timestamp preference writes. Core
+    /// never reads the wall clock directly; hosts inject their clock.
+    pub fn with_settings_clock(mut self, clock: Arc<dyn crate::settings::SettingsClock>) -> Self {
+        self.settings_clock = Some(clock);
+        self.rebuild_volume_preference();
+        self
+    }
+
+    fn rebuild_volume_preference(&mut self) {
+        self.volume_preference = Arc::new(super::volume_preference::VolumePreference::new(
+            self.preference_store.clone(),
+            self.settings_clock.clone(),
+        ));
     }
 
     /// VWR-B13: installs the host-side switch timeline (debug builds only
