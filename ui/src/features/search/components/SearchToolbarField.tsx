@@ -75,7 +75,8 @@ export function SearchToolbarField({
       />
       {value ? (
         <button type="button" className="mp-search-field-clear" aria-label={zhCN.search.clearLabel} title={zhCN.search.clearLabel}
-          onClick={(event) => { event.stopPropagation(); onClear(); fieldRef.current?.focus(); }}>
+          // SRC-B13: clearing never opens the overlay; focus returns only when it was already open.
+          onClick={(event) => { event.stopPropagation(); onClear(); if (active) fieldRef.current?.focus(); }}>
           <Icon name="x" size={14} />
         </button>
       ) : null}
