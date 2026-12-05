@@ -20,7 +20,7 @@ Local index · Full-text search · Collections & Pins · Built-in player · No t
 
 ## Why MyPikPak
 
-MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, media playback, batch rename, and system/HTTP/SOCKS5 proxy), and focuses on what the official Electron client does poorly or lacks:
+MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, media playback, batch rename, duplicate finder, and system/HTTP/SOCKS5 proxy), and focuses on what the official Electron client does poorly or lacks:
 
 - **⚡ Local-first & built for huge libraries**
   Your drive is mirrored in SQLite. Folders, Recent and Starred open locally in ~14 ms, then reconcile in the background with a 30 s cooldown. For libraries with hundreds of thousands of files: covering preview indexes, viewport-lazy folder covers, local paging, virtualized lists, zero-rerender isolation during background transfers, and foreground QoS so index builds automatically yield to browsing.
@@ -79,7 +79,7 @@ MyPikPak/
 ├── crates/
 │   ├── domain/             # Shared domain models, errors and settings keys
 │   ├── core/               # Business services & port traits (no I/O: drive, search, transfers, cloud, playback, collections, pins, thumbnails, QoS)
-│   ├── storage-sqlite/     # SQLite migrations (0001–0019), FTS5 search index, covering preview index, local pins & collections
+│   ├── storage-sqlite/     # SQLite migrations (0001–0020), FTS5 search index, covering preview index, local pins & collections
 │   ├── provider-pikpak/    # PikPak HTTP/OSS protocol adapter
 │   ├── provider-fake/      # Offline deterministic provider for tests & debug builds (excluded from release builds)
 │   └── desktop/            # Tauri 2 host, typed IPC commands, window lifecycle, Windows Credential Manager, libmpv integration
