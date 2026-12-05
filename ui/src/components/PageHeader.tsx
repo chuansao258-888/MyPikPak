@@ -5,6 +5,9 @@ export interface PageHeaderProps {
   title: ReactNode;
   leading?: ReactNode;
   meta?: ReactNode;
+  metaState?: "ready" | "loading" | "failed";
+  tools?: ReactNode;
+  filters?: ReactNode;
   controls?: ReactNode;
   rightSlot?: ReactNode;
   className?: string;
@@ -14,21 +17,22 @@ export interface PageHeaderProps {
 }
 
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
-export function PageHeader({ title, leading, meta, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
+export function PageHeader({ title, leading, meta, metaState = "ready", tools, filters, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
   const titleText = typeof title === "string" ? title : "合集路径";
   const titleGroup = (
     <>
       <div className="mp-content-title-group">
         {leading}
         <h1 className="mp-page-title" tabIndex={-1} title={titleText}>{title}</h1>
-        {controls}
+        {controls}{tools}
       </div>
       {rightSlot}
     </>
   );
   const rest = (
     <>
-      {meta ? <div className="mp-page-meta">{meta}</div> : null}
+      {meta && metaState === "ready" ? <div className="mp-page-meta">{meta}</div> : null}
+      {filters ? <div className="mp-page-filters">{filters}</div> : null}
       {children}
     </>
   );

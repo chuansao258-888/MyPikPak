@@ -73,9 +73,11 @@ describe("HistoryPage keep-alive and silent refresh", () => {
     const view = render(
       <div className="mp-content-scroll"><HistoryPage sessionId="sess-1" historyPort={port} /></div>,
     );
-    expect(await screen.findByText("第一页.mp4")).toBeVisible();
     const scroll = view.container.querySelector(".mp-content-scroll")!;
     Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1000 });
+    expect(await screen.findByText("第一页.mp4")).toBeVisible();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 500 });
     fireEvent.scroll(scroll);
     expect(await screen.findByText("下一页.mp4")).toBeVisible();
@@ -84,6 +86,22 @@ describe("HistoryPage keep-alive and silent refresh", () => {
       after: { updatedAt: 2, entryId: "first" },
       expectedSessionId: "sess-1",
     });
+  });
+
+  it("keeps the current page when the continuation result is undefined", async () => {
+    const list = vi.fn<HistoryPort["list"]>()
+      .mockResolvedValueOnce({ entries: [makeEntry("first", "第一页.mp4")], nextCursor: { updatedAt: 2, entryId: "first" } })
+      .mockResolvedValueOnce(undefined as unknown as HistoryListResult);
+    const port = createPort(list);
+    const view = render(<div className="mp-content-scroll"><HistoryPage sessionId="sess-1" historyPort={port} /></div>);
+    const scroll = view.container.querySelector(".mp-content-scroll")!;
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1000 });
+    expect(await screen.findByText("第一页.mp4")).toBeVisible();
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 500 });
+    fireEvent.scroll(scroll);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("第一页.mp4")).toBeVisible();
   });
 
   it("shows cached rows synchronously on re-activation and calls list once more", async () => {

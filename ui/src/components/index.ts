@@ -1,10 +1,11 @@
 export { AppShell, type AppShellProps } from "./AppShell";
 export { BatchConfirmDialog, type BatchConfirmDialogProps, type BatchConfirmItem } from "./BatchConfirmDialog";
 export { BatchResultNotice, type BatchNoticeItem, type BatchResultNoticeProps } from "./BatchResultNotice";
-export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
+export { Button, type ButtonProps, type ButtonSize, type ButtonTone, type ButtonVariant } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export {
   ContentHeader,
+  ContentHeaderTools,
   SelectionCount,
   type BreadcrumbItem,
   type CollectionViewMode,
@@ -12,6 +13,9 @@ export {
   type ContentHeaderProps,
 } from "./ContentHeader";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { IconButton, type IconButtonProps } from "./IconButton";
+export { Spinner, type SpinnerProps } from "./Spinner";
+export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export {
   PinnedHeader,
   PinnedHeaderSlotProvider,
@@ -40,7 +44,6 @@ export { Input, type InputProps } from "./Input";
 export { ListItem, type ListItemProps } from "./ListItem";
 export { MediaStepButton } from "./MediaStepButton";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";
-export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { Radio, type RadioProps } from "./Radio";
 export { Select } from "./Select";
 export { Sidebar, type SidebarNavEntry, type SidebarProps, type SidebarToolEntry } from "./Sidebar";

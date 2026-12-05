@@ -1,16 +1,20 @@
+import { LOADING_COPY } from "../domain/format";
+
 export interface ProgressBarProps {
   /** 0..1 fraction; null renders the indeterminate sweep (M-09). */
-  value: number | null;
+  value?: number | null;
+  indeterminate?: boolean;
   label?: string;
   className?: string;
+  appearance?: "default" | "overlay";
 }
 
-export function ProgressBar({ value, label, className = "" }: ProgressBarProps) {
-  const indeterminate = value === null;
+export function ProgressBar({ value = null, indeterminate: forceIndeterminate = false, label = LOADING_COPY, className = "", appearance = "default" }: ProgressBarProps) {
+  const indeterminate = forceIndeterminate || value === null;
   const clamped = value === null ? 0 : Math.min(1, Math.max(0, value));
   return (
     <div
-      className={`mp-progress${indeterminate ? " mp-progress--indeterminate" : ""}${className ? ` ${className}` : ""}`}
+      className={`mp-progress${indeterminate ? " mp-progress--indeterminate" : ""} mp-progress--${appearance}${className ? ` ${className}` : ""}`}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}

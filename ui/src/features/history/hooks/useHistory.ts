@@ -216,6 +216,7 @@ export function useHistory({
         expectedSessionId: reqSessionId,
       });
       if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
+      if (!result || !Array.isArray(result.entries)) return;
       setEntries((prev) => {
         const byId = new Map(prev.map((entry) => [entry.entryId, entry]));
         for (const entry of result.entries) byId.set(entry.entryId, entry);

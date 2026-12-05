@@ -19,6 +19,7 @@
 @import "./features/trash.css";
 @import "./features/transfers.css";
 @import "./components/progress.css";
+@import "./components/shared-controls.css";
 @import "./components/select.css";
 @import "./components/toggle.css";
 @import "./components/slider.css";

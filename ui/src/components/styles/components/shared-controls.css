@@ -1,0 +1,16 @@
+.mp-icon-button { display: inline-grid; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); color: var(--color-ink-secondary); background: transparent; cursor: pointer; transition: color var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-icon-button--sm { width: 28px; height: 28px; }
+.mp-icon-button--md { width: 32px; height: 32px; }
+.mp-icon-button:hover:not(:disabled) { color: var(--color-ink-primary); background: rgb(20 32 48 / 8%); }
+.mp-icon-button:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; }
+.mp-icon-button:disabled { opacity: .5; cursor: default; }
+.mp-icon-button--overlay { color: #fff; background: rgb(0 0 0 / 28%); border-color: rgb(255 255 255 / 18%); }
+.mp-icon-button--overlay:hover:not(:disabled) { color: #fff; background: rgb(0 0 0 / 55%); }
+.mp-page-filters { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mp-btn--danger-tone { color: var(--color-danger); }
+.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger-hover, var(--color-danger)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-icon-button { transition: none; }
+}
+:root[data-reduced-motion="true"] .mp-icon-button { transition: none; }

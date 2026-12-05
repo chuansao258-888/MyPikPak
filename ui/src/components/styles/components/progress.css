@@ -19,15 +19,35 @@
 }
 .mp-progress--indeterminate .mp-progress-fill {
   width: 35%;
-  animation: mp-transfer-sweep 1.6s linear infinite alternate;
+  animation: mp-transfer-sweep 1.2s linear infinite;
 }
-.mp-progress--exit { animation: mp-transfer-exit var(--motion-duration-exit) var(--motion-ease-exit) forwards; }
+.mp-progress--exit { animation: mp-row-exit var(--motion-duration-exit) var(--motion-ease-exit) forwards; }
 @keyframes mp-transfer-sweep { to { transform: translateX(185%); } }
-@keyframes mp-transfer-exit { to { opacity: 0; } }
+@keyframes mp-row-exit { to { opacity: 0; height: 0; margin-block: 0; padding-block: 0; } }
+.mp-spinner { display: inline-block; width: 24px; height: 24px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mp-spinner-cycle 1.2s linear infinite; }
+.mp-spinner--sm { width: 16px; height: 16px; }
+.mp-spinner--lg { width: 36px; height: 36px; }
+.mp-spinner--overlay { color: #fff; }
+@keyframes mp-spinner-cycle { to { transform: rotate(360deg); } }
+.mp-progress--overlay { background: rgb(255 255 255 / 28%); }
+.mp-progress--overlay .mp-progress-fill { background: #fff; }
+.mp-row-exit { overflow: hidden; animation: mp-row-exit var(--motion-duration-exit) var(--motion-ease-exit) forwards; }
+.mp-thumb-fade-in { animation: mp-thumb-fade-in var(--motion-duration-fast) var(--motion-ease-standard) both; }
+@keyframes mp-thumb-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.mp-change-highlight { animation: mp-change-highlight var(--motion-duration-normal) var(--motion-ease-standard) both; }
+@keyframes mp-change-highlight { 50% { background-color: var(--color-accent-tint-row); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mp-progress-fill, .mp-progress--indeterminate .mp-progress-fill, .mp-progress--exit, .mp-task-check {
+  .mp-progress-fill, .mp-progress--indeterminate .mp-progress-fill, .mp-progress--exit, .mp-task-check,
+  .mp-spinner, .mp-row-exit, .mp-thumb-fade-in, .mp-change-highlight {
     animation: none;
     transition: none;
   }
 }
+
+:root[data-reduced-motion="true"] .mp-spinner,
+:root[data-reduced-motion="true"] .mp-progress-fill,
+:root[data-reduced-motion="true"] .mp-progress--exit,
+:root[data-reduced-motion="true"] .mp-row-exit,
+:root[data-reduced-motion="true"] .mp-thumb-fade-in,
+:root[data-reduced-motion="true"] .mp-change-highlight { animation: none; }

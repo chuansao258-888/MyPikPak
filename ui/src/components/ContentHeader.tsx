@@ -1,6 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
+import { usePointerSpecular } from "./usePointerSpecular";
+
+/** Sort and view controls retained as a PageHeader tools slot during page migration. */
+export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: Pick<ContentHeaderProps, "sortControl" | "viewMode" | "labels" | "onChangeViewMode">) {
+  const specular = usePointerSpecular<HTMLDivElement>();
+  return <>
+    {sortControl}
+    <div className="mp-view-toggle mp-lit" role="group" aria-label={`${labels.gridViewLabel} / ${labels.listViewLabel}`}
+      onPointerEnter={specular.onPointerEnter} onPointerMove={specular.onPointerMove}>
+      <button type="button" className="mp-view-toggle-btn" aria-label={labels.gridViewLabel} aria-pressed={viewMode === "grid"} onClick={() => onChangeViewMode("grid")}><Icon name="grid" size={20} /></button>
+      <button type="button" className="mp-view-toggle-btn" aria-label={labels.listViewLabel} aria-pressed={viewMode === "list"} onClick={() => onChangeViewMode("list")}><Icon name="list" size={20} /></button>
+    </div>
+  </>;
+}
 
 export interface BreadcrumbItem {
   id: string | null;
@@ -53,6 +67,7 @@ export interface ContentHeaderProps {
   pinned?: boolean;
 }
 
+/** @deprecated Migrate page shells to PageHeader; retained for the next page lane. */
 export function ContentHeader({
   breadcrumbs,
   rootSummary,
@@ -146,12 +161,6 @@ export function ContentHeader({
     };
   }, [menuOpen]);
 
-  const handleViewSwitchPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
-  };
-
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = menuItemsRef.current.filter((item): item is HTMLButtonElement => item !== null);
     if (items.length === 0) {
@@ -185,34 +194,7 @@ export function ContentHeader({
       title={labels.title}
       leading={titleLeading}
       meta={meta}
-      controls={<>
-          {sortControl}
-          <div
-            className="mp-view-toggle mp-lit"
-            role="group"
-            aria-label={`${labels.gridViewLabel} / ${labels.listViewLabel}`}
-            onPointerMove={handleViewSwitchPointerMove}
-          >
-            <button
-              type="button"
-              className="mp-view-toggle-btn"
-              aria-label={labels.gridViewLabel}
-              aria-pressed={viewMode === "grid"}
-              onClick={() => onChangeViewMode("grid")}
-            >
-              <Icon name="grid" size={20} />
-            </button>
-            <button
-              type="button"
-              className="mp-view-toggle-btn"
-              aria-label={labels.listViewLabel}
-              aria-pressed={viewMode === "list"}
-              onClick={() => onChangeViewMode("list")}
-            >
-              <Icon name="list" size={20} />
-            </button>
-          </div>
-      </>}
+      controls={<ContentHeaderTools sortControl={sortControl} viewMode={viewMode} labels={labels} onChangeViewMode={onChangeViewMode} />}
       rightSlot={selectedCount > 0 && totalLoadedCount > 0 ? (
           <div className="mp-selection-header">
             <SelectionCount count={selectedCount} text={labels.selectionCountText(selectedCount)} />
