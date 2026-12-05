@@ -28,6 +28,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::collections::collection_create::<tauri::Wry>,
             crate::commands::collections::collection_rename::<tauri::Wry>,
             crate::commands::collections::collection_delete::<tauri::Wry>,
+            crate::commands::collections::collection_restore::<tauri::Wry>,
+            crate::commands::collections::collection_delete_preview::<tauri::Wry>,
             crate::commands::collections::collection_list_items::<tauri::Wry>,
             crate::commands::collections::collection_set_memberships::<tauri::Wry>,
             crate::commands::collections::collection_remove_items::<tauri::Wry>,

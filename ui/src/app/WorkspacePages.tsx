@@ -309,7 +309,7 @@ export const WorkspacePages = memo(function WorkspacePages({
               onSessionChanged={onSessionChanged}
             />
           ) : null}
-      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} />}
       {mountTrash && trashPort ? (

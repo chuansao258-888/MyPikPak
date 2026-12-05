@@ -434,6 +434,7 @@ it("brn_08_files_search_collections_update", async () => {
       { entryId: "c-b", addedAtMs: 1, entry: file("c-b", "合集乙.txt") },
     ]),
     setMemberships: vi.fn(), removeItems: vi.fn(), entryMemberships: vi.fn(),
+    restore: vi.fn(), deletePreview: vi.fn(),
   };
   const collectionsOnBatch = vi.fn();
   const collections = render(<CollectionsPage port={portImpl} sessionId="s"

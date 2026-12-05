@@ -19,6 +19,8 @@
     "allow-collection-create",
     "allow-collection-rename",
     "allow-collection-delete",
+    "allow-collection-restore",
+    "allow-collection-delete-preview",
     "allow-collection-list-items",
     "allow-collection-set-memberships",
     "allow-collection-remove-items",
