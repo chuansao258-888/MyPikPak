@@ -109,7 +109,9 @@ export function isSelectionBarOpen(options: {
       drivePort.setStarred ||
       moveToTrash ||
       (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) ||
-      (selectedCount === 1 && (drivePort.getEntry || drivePort.renameEntry))),
+      (selectedCount === 1 && (drivePort.getEntry || drivePort.renameEntry)) ||
+      // BRN-01: batch rename is a selection action for ≥2 entries.
+      (selectedCount >= 2 && Boolean(drivePort.renameEntry))),
   );
 }
 

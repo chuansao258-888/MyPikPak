@@ -130,6 +130,15 @@ pub struct IndexedRow {
     pub location_label: String,
 }
 
+/// BRN-05: the indexed parent and the names of the other children of that
+/// parent for one entry. `sibling_names` never includes the entry itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiblingNames {
+    pub entry_id: String,
+    pub parent_id: Option<String>,
+    pub sibling_names: Vec<String>,
+}
+
 /// BRW-B17: one local facet page computed entirely in storage. `expected_generation`
 /// fences a continuation to the generation page 1 observed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -437,6 +446,17 @@ pub trait SearchIndexStore: Send + Sync {
 
     fn entry(&self, _account: &str, _entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
         Ok(None)
+    }
+
+    /// BRN-05: for each requested entry, its indexed parent and the names of
+    /// the parent's other children (the entry itself excluded). Entries absent
+    /// from the index are omitted from the result.
+    fn sibling_names(
+        &self,
+        _account: &str,
+        _entry_ids: &[String],
+    ) -> Result<Vec<SiblingNames>, DomainError> {
+        Ok(Vec::new())
     }
 
     /// Batched read of the given ids in the selected generation (BRW-B08a). Ids

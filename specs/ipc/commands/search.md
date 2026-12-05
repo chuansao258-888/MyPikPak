@@ -15,6 +15,7 @@ fake assembly is dev-only, M7-D01/D07).
 | `search_index_status` | workspace | `expectedSessionId` | none |
 | `search_rebuild` | workspace | `expectedSessionId` | requires `drive.list.children` |
 | `search_cancel_rebuild` | workspace | `expectedSessionId` | none |
+| `search_sibling_names` | workspace (local index) | `entryIds` (1–500 non-empty ids), `expectedSessionId` | none |
 
 `drive_list_facet` returns `{items, nextCursor}` in the drive page shape.
 Facet cursor chains bind `sessionId + facet + filter + sort` independently of
@@ -44,6 +45,16 @@ keywords, newest first, deduplicated case-insensitively per account, capped at
 20 entries. Remove and clear are idempotent; clearing never deletes the index,
 files, preferences or credentials. Accepted queries record history
 asynchronously; a late write can never resurrect a cleared history.
+
+`search_sibling_names` is a read-only local-index lookup used by batch rename
+conflict checks (BRN-05). It returns `[{entryId, parentId, siblingNames}]` in
+the requested order; `siblingNames` lists the other children of `entryId`'s
+parent in the same generation (the entry itself is excluded). Entries absent
+from the index are omitted. It reads through the WAL read pool using
+`idx_search_entries_parent`, never calls the provider, and reports
+`storage_failed` when no generation exists (the UI then shows the "cannot
+check conflicts" warning instead of blocking the batch). An empty list, more
+than 500 ids or a blank id is `invalid_input`.
 
 `search_index_status`, `search_rebuild` and `search_cancel_rebuild` return
 `SearchIndexStatusDto`: `{phase: "not_built" | "building" | "active" |

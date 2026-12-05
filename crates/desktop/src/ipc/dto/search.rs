@@ -33,6 +33,31 @@ pub struct SearchSessionInputDto {
     pub expected_session_id: String,
 }
 
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchSiblingNamesInputDto {
+    pub expected_session_id: String,
+    pub entry_ids: Vec<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchSiblingNamesDto {
+    pub entry_id: String,
+    pub parent_id: Option<String>,
+    pub sibling_names: Vec<String>,
+}
+
+impl From<mypikpak_core::search::SiblingNames> for SearchSiblingNamesDto {
+    fn from(value: mypikpak_core::search::SiblingNames) -> Self {
+        Self {
+            entry_id: value.entry_id,
+            parent_id: value.parent_id,
+            sibling_names: value.sibling_names,
+        }
+    }
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchCoverageDto {

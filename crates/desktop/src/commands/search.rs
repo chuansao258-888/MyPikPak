@@ -5,7 +5,7 @@ use crate::{
         access,
         dto::{
             SearchIndexStatusDto, SearchKeywordsDto, SearchPageDto, SearchQueryInputDto,
-            SearchSessionInputDto,
+            SearchSessionInputDto, SearchSiblingNamesDto, SearchSiblingNamesInputDto,
         },
         error::{IpcError, SearchContext},
     },
@@ -19,6 +19,7 @@ const HISTORY_CLEAR_OPERATION: &str = "search_history_clear";
 const STATUS_OPERATION: &str = "search_index_status";
 const REBUILD_OPERATION: &str = "search_rebuild";
 const CANCEL_OPERATION: &str = "search_cancel_rebuild";
+const SIBLING_NAMES_OPERATION: &str = "search_sibling_names";
 
 #[tauri::command]
 #[specta::specta]
@@ -144,4 +145,21 @@ pub async fn search_cancel_rebuild<R: Runtime>(
         .cancel_rebuild(&expected)
         .map(SearchIndexStatusDto::from)
         .map_err(|error| IpcError::search(error, SearchContext::Index, CANCEL_OPERATION))
+}
+
+/// BRN-05: read-only sibling names from the local index for batch rename
+/// conflict checks. Fenced on `expectedSessionId`; never calls the provider.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_sibling_names<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: SearchSiblingNamesInputDto,
+) -> Result<Vec<SearchSiblingNamesDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    state
+        .search
+        .sibling_names(&input.expected_session_id, &input.entry_ids)
+        .map(|rows| rows.into_iter().map(SearchSiblingNamesDto::from).collect())
+        .map_err(|error| IpcError::search(error, SearchContext::Index, SIBLING_NAMES_OPERATION))
 }

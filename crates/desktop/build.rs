@@ -94,6 +94,7 @@ fn main() {
             "search_index_status",
             "search_rebuild",
             "search_cancel_rebuild",
+            "search_sibling_names",
             "settings_get",
             "settings_update",
             "settings_pick_wallpaper",

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, EmptyState, FileList, Icon, InlineNotice, PageHeader, SelectionActionBar, type SelectionAction, type CollectionEntry, type CollectionViewMode } from "../../components";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
+import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import { DriveMenu } from "../../components/DriveMenu";
 import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
@@ -44,9 +45,11 @@ interface Props {
   onDownload?: (entries: DriveEntry[]) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onPublishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  /** BRN-01/BRN-08: App-owned batch rename entry; the collection refreshes once after the batch. */
+  onBatchRename?: (request: BatchRenameOpenRequest) => void;
 }
 
-export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback }: Props) {
+export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onBatchRename }: Props) {
   const collections = useCollections(port, sessionId, accountLabel);
   const [selected, setSelected] = useState<string[]>([]);
   const [view, setView] = useState<CollectionViewMode>("list");
@@ -54,7 +57,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [context, setContext] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null);
-  useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); }, [collections.activeId, sessionId]);
+  const [batchNames, setBatchNames] = useState<Record<string, string>>({});
+  useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); setBatchNames({}); }, [collections.activeId, sessionId]);
   // THC-B11: collections share the session thumbnail cache with Files/search.
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
   const [resolved, setResolved] = useState<Record<string, DriveEntry | "missing">>({});
@@ -82,7 +86,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   }, [collections.items, collections.activeId, sessionId, drivePort, retry]);
   const entries = collections.items.flatMap((item) => {
     const entry = item.entry ?? resolved[item.entryId];
-    return entry && entry !== "missing" ? [entry] : [];
+    if (!entry || entry === "missing") return [];
+    return [batchNames[entry.id] ? { ...entry, name: batchNames[entry.id]! } : entry];
   });
   const chosen = entries.filter((entry) => selected.includes(entry.id));
   const missing = collections.items.filter((item) => !item.entry && resolved[item.entryId] === "missing");
@@ -110,6 +115,14 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   if (onDownload) actions.push({ id: "download", icon: <Icon name="download" />, label: "下载", onSelect: () => onDownload(chosen) });
   if (onShare) actions.push({ id: "share", icon: <Icon name="share" />, label: "分享", onSelect: () => onShare(chosen, document.activeElement as HTMLElement) });
   if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: "删除云盘原文件", tone: "danger", onSelect: () => setConfirm(true) });
+  const openBatchRename = onBatchRename && drivePort.getEntry && chosen.length >= 2
+    ? () => onBatchRename({
+        entries: chosen.map((entry) => ({ id: entry.id, name: entry.name, kind: entry.kind })),
+        onRenamed: (entryId, newName) => setBatchNames((prev) => ({ ...prev, [entryId]: newName })),
+        onFinished: () => { void collections.refreshItems().finally(() => setBatchNames({})); },
+      })
+    : undefined;
+  if (openBatchRename) actions.push({ id: "batch-rename", icon: <Icon name="pencil" />, label: zhCN.files.batchRename, onSelect: openBatchRename });
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
     if (event.key === "Delete" && selected.length && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement).tagName)) { event.preventDefault(); void remove(); }
   }}>
@@ -143,6 +156,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       {onDownload && <button type="button" role="menuitem" onClick={() => { context.anchor.focus({ preventScroll: true }); setContext(null); onDownload(chosen); }}><Icon name="download" size={16} />下载</button>}
       {onShare && <button type="button" role="menuitem" onClick={() => { setContext(null); onShare(chosen, context.anchor); }}><Icon name="share" size={16} />分享</button>}
       {chosen.length === 1 && onRevealEntry && <button type="button" role="menuitem" onClick={() => { setContext(null); onRevealEntry(chosen[0]!); }}><Icon name="folder" size={16} />打开所在文件夹</button>}
+      {openBatchRename && <button type="button" role="menuitem" onClick={() => { setContext(null); openBatchRename(); }}><Icon name="pencil" size={16} />{zhCN.files.batchRename}</button>}
       <button type="button" role="menuitem" onClick={() => { setContext(null); void remove(); }}><Icon name="minus-circle" size={16} />移出合集</button>
       <button type="button" role="menuitem" onClick={() => { setContext(null); setPicker(selected); }}><Icon name="folder" size={16} />加入合集…</button>
       {trashPort?.moveToTrash && <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setContext(null); setConfirm(true); }}><Icon name="trash" size={16} />删除云盘原文件</button>}

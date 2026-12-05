@@ -48,6 +48,7 @@ export const files = {
   useSuggestedName: "改用建议名称",
   removeItemLabel: "移除",
   rename: "重命名",
+  batchRename: "批量重命名…",
   renameDialogTitle: "重命名",
   newNameLabel: "新名称",
   renamedToast: "已重命名",

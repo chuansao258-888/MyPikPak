@@ -21,6 +21,7 @@ interface SelectionBarProps {
   onOpenTarDialog: (origin: HTMLElement | null) => void;
   onOpenPicker: (mode: "move" | "copy", origin: HTMLElement | null) => void;
   onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => void;
+  onBatchRename?: () => void;
   onOpenTrashConfirm: () => void;
 }
 
@@ -43,6 +44,7 @@ export function SelectionBar({
   onOpenTarDialog,
   onOpenPicker,
   onOpenRename,
+  onBatchRename,
   onOpenTrashConfirm,
 }: SelectionBarProps) {
   const group1: SelectionAction[] = [];
@@ -57,6 +59,7 @@ export function SelectionBar({
   if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", document.activeElement as HTMLElement) });
   if (drivePort.listFolders && drivePort.copyEntries) group2.push({ id: "copy", icon: <Icon name="copy" />, label: zhCN.files.copyTo, onSelect: () => onOpenPicker("copy", document.activeElement as HTMLElement) });
   if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], document.activeElement as HTMLElement) });
+  if (onBatchRename && selectedIds.length >= 2) group2.push({ id: "batch-rename", icon: <Icon name="pencil" />, label: zhCN.files.batchRename, onSelect: onBatchRename });
   const group3: SelectionAction[] = hasMoveToTrash ? [{ id: "trash", icon: <Icon name="trash" />, label: zhCN.files.moveToTrash, tone: "danger", onSelect: onOpenTrashConfirm }] : [];
   return <SelectionActionBar open={open} groups={[group1, group2, group3]} />;
 }

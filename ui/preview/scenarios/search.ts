@@ -143,6 +143,22 @@ export function createSyntheticSearch(
       if (phase === "building") phase = "failed";
       return status();
     },
+    async siblingNames(input) {
+      const account = accountFor(input.expectedSessionId);
+      await wait(10);
+      const rows = driveFixtures.filter((row) => row.account === account);
+      return input.entryIds.flatMap((entryId) => {
+        const row = rows.find((candidate) => candidate.entry.id === entryId);
+        if (!row) return [];
+        return [{
+          entryId,
+          parentId: row.parent,
+          siblingNames: rows
+            .filter((candidate) => candidate.parent === row.parent && candidate.entry.id !== entryId)
+            .map((candidate) => candidate.entry.name),
+        }];
+      });
+    },
   };
   return { searchPort, calls, historyOf: () => [...history] };
 }

@@ -47,6 +47,7 @@ import {
   settleSearch,
 } from "../state/reducer";
 import type { SearchFilter, SearchHit, SearchIndexStatus, SearchPort, SearchRequest } from "../state/types";
+import type { BatchRenameOpenRequest } from "../../../domain/batchRename";
 import "../search.css";
 
 const CHIP_ORDER: SearchFilter[] = ["starred", "audio", "image", "video", "folder", "shared", "uploaded"];
@@ -91,6 +92,8 @@ export interface SearchResultsPageProps {
   onChannelViewMode?(mode: CollectionViewMode): void;
   now?: () => Date;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  /** BRN-01/BRN-08: App-owned batch rename entry over the selected hits. */
+  onBatchRename?: (request: BatchRenameOpenRequest) => void;
 }
 
 /** 80 · 搜索结果 / 104 · 搜索结果 · 列表 (M7-D03/M7-AC-06). */
@@ -125,6 +128,7 @@ export function SearchResultsPage({
   onChannelViewMode,
   now = systemNow,
   onSessionChanged,
+  onBatchRename,
 }: SearchResultsPageProps) {
   const [state, setState] = useState(() => createSearchState(sessionId));
   const stateRef = useRef(state);
@@ -253,6 +257,20 @@ export function SearchResultsPage({
     [state.items, state.selectedIds],
   );
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((entry) => entry.starred);
+  // BRN-08: mirror each success into the loaded hits; search results keep their scroll.
+  const openBatchRename = useMemo(() => {
+    if (!onBatchRename || !drivePort.renameEntry) return undefined;
+    return () => onBatchRename({
+      entries: selectedEntries.map((entry) => {
+        const hit = state.items.find((item) => item.id === entry.id);
+        return { id: entry.id, name: entry.name, kind: entry.kind, parentId: hit?.parentId };
+      }),
+      onRenamed: (entryId, newName) => setState((prev) => ({
+        ...prev,
+        items: prev.items.map((hit) => (hit.id === entryId ? { ...hit, name: newName, matchedRanges: [] } : hit)),
+      })),
+    });
+  }, [onBatchRename, drivePort.renameEntry, selectedEntries, state.items]);
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
   const mountedRef = useRef(true);
@@ -532,6 +550,7 @@ export function SearchResultsPage({
         onDownload={onDownload} onOpenTarDialog={() => undefined}
         onOpenPicker={selection.batchOps.openPicker}
         onOpenRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
+        onBatchRename={openBatchRename}
         onOpenTrashConfirm={selection.batchOps.openTrashConfirm}
       />
       <div className="mp-sr-only" aria-live="polite">
@@ -564,6 +583,7 @@ export function SearchResultsPage({
           onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
           onDetails={openDetails} onStar={selection.batchOps.runStar}
           onRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
+          onBatchRename={openBatchRename}
           onPicker={(mode, origin) => selection.batchOps.openPicker(mode, origin)}
           onTrash={selection.batchOps.openTrashConfirm}
           onDismiss={contextMenu.dismissContext} onClose={contextMenu.closeContext}

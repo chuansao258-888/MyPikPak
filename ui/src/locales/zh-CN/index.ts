@@ -1,5 +1,6 @@
 import { account } from "./account";
 import { archive } from "./archive";
+import { batchRename } from "./batchRename";
 import { bubble } from "./bubble";
 import { clipboard } from "./clipboard";
 import { cloud } from "./cloud";
@@ -28,6 +29,7 @@ export const zhCN = {
   uploads,
   cloud,
   archive,
+  batchRename,
   bubble,
   clipboard,
   brandName,

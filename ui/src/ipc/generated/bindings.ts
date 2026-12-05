@@ -122,6 +122,11 @@ export const commands = {
 	searchIndexStatus: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_index_status", { input }, options),
 	searchRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_rebuild", { input }, options),
 	searchCancelRebuild: (input: SearchSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchIndexStatusDto_Serialize>("search_cancel_rebuild", { input }, options),
+	/**
+	 *  BRN-05: read-only sibling names from the local index for batch rename
+	 *  conflict checks. Fenced on `expectedSessionId`; never calls the provider.
+	 */
+	searchSiblingNames: (input: SearchSiblingNamesInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchSiblingNamesDto_Serialize[]>("search_sibling_names", { input }, options),
 	settingsGet: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SettingsSnapshotDto_Serialize>("settings_get", { input }, options),
 	settingsUpdate: (input: SettingsUpdateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsApplyStatus>("settings_update", { input }, options),
 	settingsPickWallpaper: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickWallpaperResultDto_Serialize>("settings_pick_wallpaper", { input }, options),
@@ -2116,6 +2121,25 @@ export type SearchQueryInputDto_Serialize = {
 
 export type SearchSessionInputDto = {
 	expectedSessionId: string,
+};
+
+export type SearchSiblingNamesDto = SearchSiblingNamesDto_Serialize | SearchSiblingNamesDto_Deserialize;
+
+export type SearchSiblingNamesDto_Deserialize = {
+	entryId: string,
+	parentId?: string | null,
+	siblingNames: string[],
+};
+
+export type SearchSiblingNamesDto_Serialize = {
+	entryId: string,
+	parentId: string | null,
+	siblingNames: string[],
+};
+
+export type SearchSiblingNamesInputDto = {
+	expectedSessionId: string,
+	entryIds: string[],
 };
 
 /**  A server match as the viewer sees it: no link, GCID or language list. */

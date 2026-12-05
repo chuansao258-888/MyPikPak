@@ -41,6 +41,7 @@ import { useTransferHub } from "./hooks/useTransferHub";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
+import { useBatchRename } from "./hooks/useBatchRename";
 import { WorkspacePages } from "./WorkspacePages";
 import { CollectionPickerHost } from "./CollectionPickerHost";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
@@ -271,6 +272,7 @@ export function App({
     });
   }, []);
   const handleContentRevision = useCallback(() => setContentRevision((n) => n + 1), []);
+  const batchRename = useBatchRename({ sessionId: sessionId ?? null, drivePort, siblingNames: searchPort?.siblingNames, onContentRevision: handleContentRevision });
   const handleShareEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null) => {
     const currentSessionId = activeSessionIdRef.current;
     if (currentSessionId) setShareRequest({ sessionId: currentSessionId, entries, origin });
@@ -460,6 +462,7 @@ export function App({
         openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
         onAddToCollections={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
+        onBatchRename={batchRename.open}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
         displayModes={displayModes}
@@ -529,8 +532,8 @@ export function App({
           onPublishFeedback={feedback.publishFeedback}
           onShare={handleShareEntries}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
-          onOpenArchive={handleOpenArchive}
-          onCloseArchive={handleCloseArchive}
+          onOpenArchive={handleOpenArchive} onCloseArchive={handleCloseArchive}
+          batchRename={batchRename} onBatchRename={batchRename.open}
         />
         {activePage === "pinned" ? (
           <PinnedEntriesPage
