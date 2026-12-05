@@ -52,13 +52,38 @@ describe("COL-2.2 collection hierarchy", () => {
   it("col_2h_child_card_mosaic_max_3", () => {
     const thumbnails = new Map([["child", ["a", "b", "c", "d"] as const]]);
     render(<ChildCollectionStrip children={[child]} previews={thumbnails} onOpen={() => {}} />);
-    expect(screen.getByRole("region", { name: "子合集" }).querySelectorAll(".mp-collection-card-mosaic img")).toHaveLength(3);
+    const card = screen.getByRole("button", { name: /子合集/ });
+    expect(card.querySelectorAll(".mp-collection-card-mosaic img")).toHaveLength(3);
+    expect(card.children[0]).toHaveAttribute("data-icon", "collection");
+    expect(card.children[1]).toHaveClass("mp-collection-card-copy");
+    expect(card.children[1]).toHaveTextContent("子合集");
+    expect(card.children[1]).toHaveTextContent("0 个子合集 · 1 个项目");
+    expect(card.children[2]).toHaveClass("mp-collection-card-mosaic");
+  });
+
+  it("col_2h_overview_card_keeps_copy_between_icon_and_mosaic", () => {
+    render(<CollectionOverview roots={[root]} allNodes={[root, child]} previews={new Map([["root", ["thumb"]]])} onOpen={() => {}} />);
+    const card = screen.getByRole("button", { name: /合集根/ });
+    expect(card.children[0]).toHaveAttribute("data-icon", "collection");
+    expect(card.children[1]).toHaveClass("mp-collection-card-copy");
+    expect(card.children[1]).toHaveTextContent("合集根");
+    expect(card.children[1]).toHaveTextContent("1 个子合集 · 2 个项目");
+    expect(card.children[2]).toHaveClass("mp-collection-card-mosaic");
   });
 
   it("col_2h_collection_icon_used_everywhere", async () => {
     const port = pagePort();
     render(<><CollectionTree tree={[root, child]} activeId="root" expanded={["root"]} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} /><CollectionBreadcrumb tree={[root, child]} activeId="child" onSelect={() => {}} /><CollectionOverview roots={[root]} allNodes={[root, child]} onOpen={() => {}} /><ChildCollectionStrip children={[child]} onOpen={() => {}} /><CollectionPickerDialog port={port} sessionId="icon" entryIds={[]} onClose={() => {}} /></>);
     expect(document.querySelectorAll('[data-icon="collection"]').length).toBeGreaterThanOrEqual(5);
+    const icon = document.querySelector<SVGElement>('[data-icon="collection"]')!;
+    expect(icon).toHaveAttribute("viewBox", "0 0 20 20");
+    const cards = icon.querySelectorAll("rect");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveAttribute("opacity", "0.45");
+    expect(cards[1]).toHaveAttribute("opacity", "0.7");
+    expect(cards[2]).toHaveAttribute("fill", "currentColor");
+    expect(cards[2]).toHaveAttribute("fill-opacity", "0.12");
+    expect(icon).toHaveAttribute("stroke-width", "1.8");
     const navigation = createSidebarNavItems({ activePage: "collections", canListFacet: false, hasTransfers: false, transferBadge: 0, showTrash: false, canListShares: false, hasCollections: true, onFiles: vi.fn(), onTransfers: vi.fn(), onTrash: vi.fn(), onNavigate: vi.fn() });
     expect(navigation.find((item) => item.id === "collections")?.icon).toBe("collection");
   });

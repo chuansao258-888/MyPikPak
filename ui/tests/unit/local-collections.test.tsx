@@ -112,9 +112,13 @@ it("col_2h_breadcrumb_usable_when_collapsed", async () => {
 it("col_2h_toggle_is_button_not_hover", async () => {
   const { port } = await setup(); render(<CollectionsPage port={port} sessionId="hover" drivePort={drivePort()} onPublishFeedback={() => {}} />);
   const tree = await screen.findByRole("tree", { name: "合集树" });
+  const collapse = screen.getByRole("button", { name: "收起合集树" });
+  expect(collapse).toHaveAttribute("title", "收起合集树（Ctrl+Shift+B）");
+  expect(collapse.querySelector('[data-icon="sidebar"]')).toBeInTheDocument();
+  expect(collapse).toHaveTextContent("");
   fireEvent.mouseEnter(screen.getByText("我的合集").parentElement!);
   expect(tree).toBeVisible();
-  expect(screen.getByRole("button", { name: "收起合集树" })).toBeVisible();
+  expect(collapse).toBeVisible();
 });
 
 it("col_2h_shortcut_scoped_to_page", async () => {

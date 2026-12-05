@@ -109,6 +109,11 @@ for (const width of [1440, 980]) {
       await page.keyboard.press("Escape"); await expect(page.getByRole("tree", { name: "合集树" })).toHaveCount(0);
       await show.click();
     } else {
+      await page.mouse.move(0, 0);
+      const collapse = page.getByRole("button", { name: "收起合集树" });
+      await expect(collapse).toHaveAttribute("title", "收起合集树（Ctrl+Shift+B）");
+      await expect(collapse.locator('[data-icon="sidebar"]')).toHaveCount(1);
+      await expect(collapse).toHaveCSS("opacity", "0.55");
       await page.getByRole("button", { name: "收起合集树" }).click();
       await expect(page.getByRole("tree", { name: "合集树" })).toHaveCount(0);
       await page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" }).click();
@@ -234,6 +239,12 @@ for (const width of [1440, 980]) {
     }
     await tree.getByRole("treeitem", { name: "移动目标" }).getByRole("button", { name: "移动目标", exact: true }).click();
     await expect(page.getByRole("region", { name: "子合集" })).toBeVisible();
+    const childCard = page.locator(".mp-child-collection-card");
+    const layout = await childCard.evaluate((element) => {
+      const [icon, copy, mosaic] = Array.from(element.children) as HTMLElement[];
+      return { icon: icon?.getAttribute("data-icon") === "collection", copyClass: copy?.className, copyFlex: copy ? getComputedStyle(copy).flexGrow : "", mosaicClass: mosaic?.className, mosaicMarginLeft: mosaic ? getComputedStyle(mosaic).marginLeft : "" };
+    });
+    expect(layout).toEqual({ icon: true, copyClass: "mp-collection-card-copy", copyFlex: "1", mosaicClass: "mp-collection-card-mosaic", mosaicMarginLeft: "auto" });
     await page.getByLabel("包含子合集内容").check();
     await expect(page.getByLabel("包含子合集内容")).toBeChecked();
   });
