@@ -6,10 +6,8 @@ import {
   FileList,
   FilterChips,
   Icon,
-  IconButton,
   InlineNotice,
   PageHeader,
-  SelectionCount,
   type CollectionEntry,
   type CollectionViewMode,
 } from "../../../components";
@@ -22,7 +20,6 @@ import {
   DriveSort,
   NameDialog,
   SelectionBar,
-  areAllSelected,
   getSelectedEntries,
   isSelectionBarOpen,
   parseDrivePortError,
@@ -430,7 +427,6 @@ export function SearchResultsPage({
             title: zhCN.search.resultsTitle(state.keyword), breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
             collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
             gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
-            selectionCountText: zhCN.files.selectionCountText, toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
           }}
           onChangeViewMode={(mode) => onChannelViewMode?.(mode)} />}
         filters={<FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
@@ -445,15 +441,6 @@ export function SearchResultsPage({
             </button>
           ))}
         </FilterChips>}
-        rightSlot={state.selectedIds.length > 0 && items.length > 0 ? <div className="mp-selection-header">
-          <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
-          <IconButton size="sm" label={zhCN.files.toggleAllSelectionLabel(areAllSelected(state.items, state.selectedIds))}
-            className="mp-selection-toggle mp-press"
-            onClick={() => setState((prev) => {
-          const all = prev.items.length > 0 && prev.selectedIds.length === prev.items.length;
-          return { ...prev, selectedIds: all ? [] : prev.items.map((hit) => hit.id) };
-        })}><Icon name="minus-circle" size={20} /></IconButton>
-        </div> : undefined}
       />
       {coverageLabel || building || failed || showSortFallbackNotice ? (
         <div className="mp-search-results-meta">
@@ -553,7 +540,8 @@ export function SearchResultsPage({
 
       {/* R59-E SRC-B03: the SAME bottom-centre capsule as the Files page. */}
       <SelectionBar
-        open={selectionBarOpen} drivePort={drivePort} selectedIds={state.selectedIds}
+        open={selectionBarOpen} onAddToCollections={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined}
+        drivePort={drivePort} selectedIds={state.selectedIds}
         selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
         hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={false}
         onShare={onShare} onRunStar={selection.batchOps.runStar}
@@ -563,6 +551,7 @@ export function SearchResultsPage({
         onOpenRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
         onBatchRename={openBatchRename}
         onOpenTrashConfirm={selection.batchOps.openTrashConfirm}
+        onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
       />
       <div className="mp-sr-only" aria-live="polite">
         {selection.announcement ? <span key={selection.announcement.key}>{selection.announcement.text}</span> : null}

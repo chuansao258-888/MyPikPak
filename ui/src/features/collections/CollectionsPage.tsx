@@ -159,9 +159,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   };
   const actions: SelectionAction[] = [
     { id: "remove", icon: <Icon name="minus-circle" />, label: "移出合集", onSelect: () => void remove() },
-    { id: "collections", icon: <Icon name="collection" />, label: "加入合集…", onSelect: () => setPicker(selected) },
   ];
-  if (onDownload) actions.push({ id: "download", icon: <Icon name="download" />, label: "下载", onSelect: () => onDownload(chosen) });
+  const frequentActions: SelectionAction[] = [];
+  if (onDownload) frequentActions.push({ id: "download", icon: <Icon name="download" />, label: "下载", presentation: "text", onSelect: () => onDownload(chosen) });
+  frequentActions.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集…", presentation: "text", onSelect: () => setPicker(selected) });
   if (onShare) actions.push({ id: "share", icon: <Icon name="share" />, label: "分享", onSelect: () => onShare(chosen, document.activeElement as HTMLElement) });
   if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: "删除云盘原文件", tone: "danger", onSelect: () => setConfirm(true) });
   const openBatchRename = onBatchRename && drivePort.getEntry && chosen.length >= 2
@@ -201,7 +202,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
         onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews} />
-      <SelectionActionBar open={selected.length > 0} groups={[actions]} />
+      <SelectionActionBar open={selected.length > 0} groups={[actions, frequentActions]} selectedCount={selected.length}
+        selectedCountText={zhCN.files.selectionCountText} clearSelectionLabel={zhCN.bubble.clearSelection}
+        onClearSelection={() => setSelected([])} />
       {error || collections.error ? <InlineNotice tone="error" message={error || "无法加载合集"} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={`${missing.length} 个项目在云盘中已不存在`}
         action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError("清理失败")); }}>清理失效项</Button>} />}

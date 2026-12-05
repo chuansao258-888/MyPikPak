@@ -18,16 +18,36 @@ const richDrivePort = (getEntry = vi.fn(async (input: { entryId: string }) => ({
 });
 
 function renderResults(searchPort: SearchPort, drivePort: unknown, props: Record<string, unknown> = {}) {
-  return render(
+  return render(<div className="mp-shell">
     <SearchResultsPage sessionId="s1" active port={searchPort}
       drivePort={drivePort as never} query={{ keyword: "海", filter: null, token: 1 }}
       indexStatus={readyStatus()}
       onRebuild={vi.fn()} onCancelRebuild={vi.fn()} onFilterChange={vi.fn()} onOpenFolder={vi.fn()}
-      onSessionChanged={vi.fn()} {...props} />,
-  );
+      onSessionChanged={vi.fn()} {...props} />
+  </div>);
 }
 
 describe("search results selection bar (R59-E SRC-B03/B05)", () => {
+  it("ux_04_selection_bar_count_and_labels keeps one accessible selection summary inside the bar", async () => {
+    const user = userEvent.setup();
+    renderResults(hitsPort(), richDrivePort(), { onShare: vi.fn(), onDownload: vi.fn(), onAddToCollections: vi.fn() });
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    const bar = await waitFor(() => document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!);
+    expect(within(bar).getByLabelText("已选 1 项")).toBeVisible();
+    expect(within(bar).getByRole("button", { name: "取消选择" })).toHaveAttribute("title", "取消选择 (Esc)");
+    expect(document.querySelector(".mp-content-header .mp-selection-header")).toBeNull();
+    expect(within(bar).getByRole("group", { name: "常用操作" }).querySelectorAll("button")).toHaveLength(2);
+    for (const button of bar.querySelectorAll<HTMLButtonElement>("button.mp-icon-button")) {
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+      expect(button.title).not.toBe("");
+    }
+    await user.click(within(bar).getByRole("button", { name: "取消选择" }));
+    expect(document.querySelector(".mp-selection-bar")?.getAttribute("data-open")).toBe("false");
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".mp-selection-bar")?.getAttribute("data-open")).toBe("false");
+  });
+
   it("one selected hit opens the shared capsule with the Files actions; two drop the single-only ones", async () => {
     const user = userEvent.setup();
     renderResults(hitsPort(), richDrivePort(), {

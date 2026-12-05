@@ -70,23 +70,6 @@
   background: rgb(64 84 98 / 18%);
 }
 
-.mp-trash-empty-btn {
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-danger-tint);
-  color: var(--color-danger-text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.mp-trash-empty-btn:hover:not(:disabled) { background: rgba(255, 59, 48, 0.16); }
-.mp-trash-empty-btn:disabled { cursor: default; opacity: .45; }
-
 @media (width < 900px) {
   .mp-trash-inline-btn {
     padding: 2px 8px;

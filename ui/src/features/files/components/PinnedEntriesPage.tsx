@@ -4,10 +4,8 @@ import {
   EmptyState,
   FileList,
   Icon,
-  IconButton,
   PageHeader,
   SelectionActionBar,
-  SelectionCount,
   type CollectionEntry,
 } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
@@ -59,16 +57,6 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
     <section className="mp-page" aria-label="已固定">
       <PageHeader
         title="已固定"
-        rightSlot={selection.length > 0 && items.length > 0 ? (
-          <div className="mp-selection-header">
-            <SelectionCount count={selection.length} text={zhCN.files.selectionCountText(selection.length)} />
-            <IconButton size="sm" label={zhCN.files.toggleAllSelectionLabel(selection.length === items.length)}
-              className="mp-selection-toggle mp-press"
-              onClick={() => setSelectedIds(selection.length === items.length ? [] : entryIds)}>
-              <Icon name="minus-circle" size={20} />
-            </IconButton>
-          </div>
-        ) : undefined}
       />
       {items.length === 0 ? (
         <EmptyState icon="folder" title="尚无固定的项目" description="在文件或文件夹上选择「固定」，它就会出现在这里。" />
@@ -101,7 +89,8 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
       <SelectionActionBar open={selection.length > 0 && canUnpin} groups={[
         canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: "取消固定",
           onSelect: () => onUnpin(selection) }] : [],
-      ]} />
+      ]} selectedCount={selection.length} selectedCountText={zhCN.files.selectionCountText}
+        clearSelectionLabel={zhCN.bubble.clearSelection} onClearSelection={() => setSelectedIds([])} />
     </section>
   );
 }

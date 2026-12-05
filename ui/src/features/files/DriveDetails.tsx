@@ -87,6 +87,12 @@ export function DriveDetails({
   }, []);
 
   useEffect(() => {
+    if (!closing.current || result !== null) return;
+    closing.current = false;
+    openNativeDialogAnimated(dialog.current, dialog.current?.querySelector(".mp-detail-close") ?? null);
+  }, [result]);
+
+  useEffect(() => {
     setThumbFailed(false);
     setThumbLoaded(false);
   }, [thumbnailUrl, previewUrl]);

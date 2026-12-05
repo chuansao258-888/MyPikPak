@@ -30,8 +30,6 @@ export interface ContentHeaderLabels {
   collapsedMenuLabel: string;
   gridViewLabel: string;
   listViewLabel: string;
-  selectionCountText: (count: number) => string;
-  toggleAllSelectionLabel: (allSelected: boolean) => string;
 }
 
 export function SelectionCount({ count, text }: { count: number; text: string }) {
@@ -54,14 +52,10 @@ export interface ContentHeaderProps {
   titleLeading?: ReactNode;
   sortControl?: ReactNode;
   viewMode: CollectionViewMode;
-  selectedCount: number;
-  allSelected: boolean;
-  totalLoadedCount: number;
   compactBreadcrumbs?: boolean;
   labels: ContentHeaderLabels;
   onNavigateCrumb: (segment: BreadcrumbItem) => void;
   onChangeViewMode: (mode: CollectionViewMode) => void;
-  onToggleSelectAll: () => void;
   className?: string;
   /** UI-R62 A: pins the title row under the toolbar for the whole scrolled page. */
   pinned?: boolean;
@@ -75,14 +69,10 @@ export function ContentHeader({
   titleLeading,
   sortControl,
   viewMode,
-  selectedCount,
-  allSelected,
-  totalLoadedCount,
   compactBreadcrumbs = false,
   labels,
   onNavigateCrumb,
   onChangeViewMode,
-  onToggleSelectAll,
   className,
   pinned,
 }: ContentHeaderProps) {
@@ -195,20 +185,6 @@ export function ContentHeader({
       leading={titleLeading}
       meta={meta}
       controls={<ContentHeaderTools sortControl={sortControl} viewMode={viewMode} labels={labels} onChangeViewMode={onChangeViewMode} />}
-      rightSlot={selectedCount > 0 && totalLoadedCount > 0 ? (
-          <div className="mp-selection-header">
-            <SelectionCount count={selectedCount} text={labels.selectionCountText(selectedCount)} />
-            <button
-              type="button"
-              className="mp-selection-toggle mp-press"
-              aria-label={labels.toggleAllSelectionLabel(allSelected)}
-              title={labels.toggleAllSelectionLabel(allSelected)}
-              onClick={onToggleSelectAll}
-            >
-              <Icon name="minus-circle" size={20} />
-            </button>
-          </div>
-        ) : undefined}
     >
 
       {meta ? null : rootSummary !== undefined ? (

@@ -1,10 +1,28 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-async function signIn(page: Page, scenario = "normal") {
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function signIn(page: Page, scenario = "normal", width = 1440) {
+  await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+for (const width of [1440, 980]) {
+  test(`ux_04 transfers selection summary stays in the bar at ${width}px`, async ({ page }) => {
+    await signIn(page, "transfer-missing-file", width);
+    await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "下载到 PC" }).click();
+    await page.getByRole("button", { name: "确认下载" }).click();
+    await openEnqueuedDownload(page);
+    const task = page.getByRole("option", { name: /海边日记.mp4/ });
+    await expect(task).toBeVisible();
+    await task.click();
+    const bar = page.locator(".mp-selection-bar[data-open='true']");
+    await expect(bar.getByLabel("已选 1 项")).toBeVisible();
+    await expect(bar.getByRole("button", { name: "取消选择" })).toBeVisible();
+    await expect(page.locator(".mp-content-header .mp-selection-header")).toHaveCount(0);
+    await bar.getByRole("button", { name: "取消选择" }).click();
+  });
 }
 
 // E2E-BASE K04/K05 ruling: enqueue stays on the current page until 查看.

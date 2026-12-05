@@ -133,7 +133,7 @@ it("col_2h_shortcut_scoped_to_page", async () => {
 it("col_2f_recent_submenu", () => {
   const recent = Array.from({ length: 7 }, (_, index) => ({ id: String(index), name: `合集 ${index}` })); const choose = vi.fn(); const picker = vi.fn();
   render(<CollectionRecentSubmenu recent={recent} onChoose={choose} onChoosePicker={picker} />);
-  fireEvent.click(screen.getByRole("menuitem", { name: "加入合集" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "加入合集…" }));
   expect(screen.getByRole("menu", { name: "最近使用的合集" }).querySelectorAll('[role="menuitem"]')).toHaveLength(6);
   fireEvent.click(screen.getByRole("menuitem", { name: "合集 0" })); expect(choose).toHaveBeenCalledWith("0");
 });

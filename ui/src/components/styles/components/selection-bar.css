@@ -15,19 +15,21 @@
   bottom: 40px;
   width: auto;
   min-width: 60px;
-  max-width: min(92vw, 640px);
+  max-width: min(92vw, 900px);
   height: 56px;
   padding: 0 10px;
   gap: 2px;
+  flex-wrap: nowrap;
   border-radius: 28px;
 }
 
-.mp-selection-bar .mp-detail-action { width: 40px; height: 40px; padding: 0; }
-.mp-selection-action-group { display: inline-flex; align-items: center; gap: 2px; }
-.mp-selection-bar:has(> .mp-detail-action + .mp-download-action:last-child) {
-  width: 106.4px;
-  gap: 4px;
-}
+.mp-selection-bar .mp-detail-action { width: 40px; height: 40px; padding: 0; flex: none; }
+.mp-selection-action-group { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.mp-selection-summary { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.mp-selection-text-group { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.mp-selection-text-group .mp-btn { white-space: nowrap; }
+.mp-selection-text-icon { display: inline-flex; align-items: center; }
+.mp-selection-text-icon svg { width: 16px; height: 16px; }
 
 .mp-selection-bar {
   clip-path: inset(0 40% round 28px);
@@ -45,8 +47,7 @@
   transition: clip-path var(--motion-duration-normal) var(--motion-ease-standard), translate var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
-.mp-selection-bar > button { opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
-.mp-selection-bar[data-open="true"] > button { opacity: 1; transition-delay: 40ms; }
+.mp-selection-bar button { transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 
 @media (prefers-reduced-motion: reduce) {
   .mp-selection-bar,
@@ -84,12 +85,6 @@
 
 :root[data-reduced-motion="true"] .mp-selection-count { animation: none; }
 
-/* TD-UI-01: bar box metrics merged into the base .mp-selection-bar rule; the :has()/detail-action restyles below stay overrides (equal-specificity order carries meaning). */
-.mp-selection-bar:has(> .mp-detail-action + .mp-download-action:last-child) {
-  width: auto;
-  gap: 2px;
-}
-
 .mp-selection-bar .mp-detail-action {
   width: 40px;
   height: 40px;
@@ -117,15 +112,8 @@
   background: rgba(15, 23, 42, 0.12);
 }
 
-/* Selection bars whose actions carry text labels (trash: 恢复 / 永久删除) — fixes overlapping labels */
-.mp-selection-bar .mp-detail-action:has(> span) {
-  width: auto;
-  padding: 0 14px;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.mp-selection-bar .mp-detail-action:has(> span):last-child:not(:first-child) {
-  color: var(--color-danger);
+@media (width <= 980px) {
+  .mp-selection-text-label { display: none; }
+  .mp-selection-text-group .mp-btn { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+  .mp-selection-bar { max-width: 96vw; overflow: hidden; }
 }

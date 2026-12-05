@@ -7,7 +7,6 @@ import {
   Icon,
   InlineNotice,
   SelectionActionBar,
-  SelectionCount,
   PageHeader,
   TrashHeaderTools,
 } from "../../components";
@@ -87,7 +86,7 @@ export function TrashPage({
   });
 
   const {
-    handleRetryInitial, handleRefresh, handleLoadMore, handleSelectEntry, handleToggleSelectAll,
+    handleRetryInitial, handleRefresh, handleLoadMore, handleSelectEntry,
     handleChangeViewMode, handleViewSwitchPointerMove,
   } = useTrashListControls({ updateTrash });
 
@@ -169,16 +168,7 @@ export function TrashPage({
               </IconButton>
             </div>
           </>}
-        rightSlot={state.selectedIds.length > 0 && state.items.length > 0 ? (
-            <div className="mp-selection-header">
-              <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
-              <IconButton size="sm" className="mp-selection-toggle mp-press"
-                label={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
-                onClick={handleToggleSelectAll}>
-                <Icon name="minus-circle" size={20} />
-              </IconButton>
-            </div>
-          ) : canList ? <TrashHeaderTools
+        rightSlot={canList ? <TrashHeaderTools
             countText="" refreshLabel={zhCN.trash.refreshLabel}
             emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
@@ -293,7 +283,9 @@ export function TrashPage({
           onSelect: () => runRestore(state.selectedIds, null) }] : [],
         canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
           tone: "danger", onSelect: () => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement) }] : [],
-      ]} />
+      ]} selectedCount={state.selectedIds.length} selectedCountText={zhCN.files.selectionCountText}
+        clearSelectionLabel={zhCN.bubble.clearSelection}
+        onClearSelection={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />
 
       {repick && listFolders ? (
         <TrashRepickDialog

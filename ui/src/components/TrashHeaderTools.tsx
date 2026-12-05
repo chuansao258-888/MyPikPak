@@ -1,5 +1,6 @@
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { Button } from "./Button";
 
 export interface TrashHeaderToolsProps {
   countText: string;
@@ -11,7 +12,7 @@ export interface TrashHeaderToolsProps {
 }
 
 /**
- * Trash header tools (Figma 348:8086): item count, refresh and red secondary 清空回收站.
+ * Trash header tools: item count, refresh and the deliberate Empty Trash action.
  */
 export function TrashHeaderTools({
   countText,
@@ -32,8 +33,8 @@ export function TrashHeaderTools({
       </div>
       {onEmpty ? <>
         <span className="mp-trash-tools-separator" aria-hidden="true" />
-        <button type="button" className="mp-trash-empty-btn mp-press" disabled={emptyDisabled}
-          onClick={(event) => onEmpty(event.currentTarget)}>{emptyLabel}</button>
+        <Button variant="secondary" size="sm" className="mp-trash-empty-btn" disabled={emptyDisabled}
+          onClick={(event) => onEmpty(event.currentTarget)}>{emptyLabel}</Button>
       </> : null}
     </div>
   );

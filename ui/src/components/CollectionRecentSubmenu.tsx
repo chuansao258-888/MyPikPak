@@ -11,7 +11,7 @@ export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: {
   const [open, setOpen] = useState(false);
   return <div className="mp-collection-recent-menu" onMouseLeave={() => setOpen(false)}>
     <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === "ArrowRight") setOpen(true); }}>
-      <Icon name="collection" size={16} />加入合集<Icon className="mp-collection-recent-chevron" name="chevron-right" size={14} />
+      <Icon name="collection" size={16} />加入合集…<Icon className="mp-collection-recent-chevron" name="chevron-right" size={14} />
     </button>
     {open && <div role="menu" aria-label="最近使用的合集" className="mp-collection-recent-submenu">
       {recent.slice(0, 5).map((collection) => <button key={collection.id} type="button" role="menuitem" title={collection.name} onClick={() => onChoose(collection.id)}><Icon name="collection" size={16} /><span>{collection.name}</span></button>)}
