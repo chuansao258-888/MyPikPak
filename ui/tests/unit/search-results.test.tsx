@@ -109,13 +109,15 @@ describe("search results page (M7-AC-06)", () => {
       onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} /></div>;
     const view = render(page(true));
     await screen.findByText("item0");
+    await waitFor(() => expect(requestThumbnailHandles).toHaveBeenCalled(), { timeout: 5_000 });
+    requestThumbnailHandles.mockClear();
     const scroll = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
     Object.defineProperty(scroll, "clientHeight", { value: 400, configurable: true });
     Object.defineProperty(scroll, "scrollHeight", { value: 20000, configurable: true });
     scroll.scrollTop = 2400;
     fireEvent.scroll(scroll);
     expect(view.container.querySelector('[data-entry-id="id0"]')).toBeNull();
-    expect(requestThumbnailHandles).toHaveBeenCalled();
+    await waitFor(() => expect(requestThumbnailHandles).toHaveBeenCalled(), { timeout: 5_000 });
     const before = Array.from(view.container.querySelectorAll("[data-entry-id]"), (node) => node.getAttribute("data-entry-id"));
     expect(before.some((id) => Number(id?.slice(2)) >= 50)).toBe(true);
     view.rerender(page(false));
