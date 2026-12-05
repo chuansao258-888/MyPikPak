@@ -411,7 +411,7 @@ export type CalendarDate = {
 export type CapabilityDescriptorDto = {
 	operationId: OperationId,
 	capabilityFamily: CapabilityFamily,
-	surface: string,
+	surface: Surface,
 	evidenceLevel: EvidenceLevel,
 	status: Status,
 	implementedInModule: Module,
@@ -2683,6 +2683,8 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa";
+
+export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
 
 export type SwitchVariantFellBackDto = {
 	occurred: boolean,
