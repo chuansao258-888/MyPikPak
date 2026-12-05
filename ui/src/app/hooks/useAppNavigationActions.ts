@@ -1,0 +1,104 @@
+import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { DriveEntry } from "../../features/files";
+import type { TransferPort } from "../../features/transfers";
+import type { CloudPort } from "../../features/cloud-downloads";
+import type { ArchivePort } from "../../features/archive";
+import { isZipFileName } from "../../features/archive";
+import type { AppRoute } from "../routes";
+import type { useCloudFeed } from "./useCloudFeed";
+import type { useTransferHub } from "./useTransferHub";
+
+type CloudFlow = ReturnType<typeof useCloudFeed>;
+type TransferFlow = ReturnType<typeof useTransferHub>;
+
+export function useAppNavigationActions({
+  activePage,
+  setActivePage,
+  setTrashRevision,
+  clearTrashRestoreNotice,
+  archivePort,
+  setArchiveRequest,
+  setContentRevision,
+  activeSessionIdRef,
+  setShareRequest,
+  sessionId,
+  setCollectionPickerRequest,
+  cloud,
+  transfers,
+  canUpload,
+  canCreateCloud,
+  transferPort,
+  cloudPort,
+}: {
+  activePage: AppRoute;
+  setActivePage: Dispatch<SetStateAction<AppRoute>>;
+  setTrashRevision: Dispatch<SetStateAction<number>>;
+  clearTrashRestoreNotice: () => void;
+  archivePort?: ArchivePort;
+  setArchiveRequest: Dispatch<SetStateAction<{ fileId: string; name: string; returnPage: AppRoute } | null>>;
+  setContentRevision: Dispatch<SetStateAction<number>>;
+  activeSessionIdRef: { current: string | null };
+  setShareRequest: Dispatch<SetStateAction<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>>;
+  sessionId: string | undefined;
+  setCollectionPickerRequest: Dispatch<SetStateAction<{ sessionId: string; entryIds: string[] } | null>>;
+  cloud: CloudFlow;
+  transfers: TransferFlow;
+  canUpload: boolean;
+  canCreateCloud: boolean;
+  transferPort?: TransferPort;
+  cloudPort?: CloudPort;
+}) {
+  const handleTrashNav = useCallback(() => {
+    clearTrashRestoreNotice();
+    setActivePage("trash");
+    setTrashRevision((n) => n + 1);
+  }, [clearTrashRestoreNotice, setActivePage, setTrashRevision]);
+  const handleBubbleOpenCreate = useCallback((origin: HTMLElement | null) => {
+    if (cloudPort && canCreateCloud) { cloud.openCloudCreate(origin); return; }
+    if (!cloud.openCloudTasks()) setActivePage("transfers");
+  }, [cloudPort, canCreateCloud, cloud, setActivePage]);
+  const handleBubbleOpenFull = useCallback((tab: "cloud" | "upload" | "completed") => {
+    if (tab === "cloud") { if (!cloud.openCloudTasks()) setActivePage("transfers"); return; }
+    if (tab === "upload") {
+      if (canUpload && transferPort) transfers.setQueueKind("upload");
+      transfers.setTransferFilter("active"); transfers.setTransferEpoch((n) => n + 1); setActivePage("transfers"); return;
+    }
+    if (transferPort || cloudPort) transfers.openTransfersQueue("download", "active");
+  }, [cloud, setActivePage, canUpload, transferPort, transfers, cloudPort]);
+  const handleBubbleOpenFailed = useCallback((kind: "cloud" | "upload" | "download") => {
+    if (kind === "cloud") { if (!cloud.openCloudTasks("failed")) setActivePage("transfers"); return; }
+    if ((kind === "upload" && (!canUpload || !transferPort)) || (kind === "download" && !transferPort)) return;
+    transfers.openTransfersQueue(kind, "failed");
+  }, [cloud, setActivePage, canUpload, transferPort, transfers]);
+  const handleOpenArchive = useCallback((entry: { id: string; name: string }) => {
+    if (!archivePort || !isZipFileName(entry.name)) return;
+    setArchiveRequest({ fileId: entry.id, name: entry.name, returnPage: activePage === "archive" ? "files" : activePage });
+    setActivePage("archive");
+  }, [archivePort, activePage, setActivePage, setArchiveRequest]);
+  const handleCloseArchive = useCallback(() => {
+    setArchiveRequest((current) => {
+      setActivePage(current?.returnPage ?? "files");
+      return null;
+    });
+  }, [setActivePage, setArchiveRequest]);
+  const handleContentRevision = useCallback(() => setContentRevision((n) => n + 1), [setContentRevision]);
+  const handleShareEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null) => {
+    const currentSessionId = activeSessionIdRef.current;
+    if (currentSessionId) setShareRequest({ sessionId: currentSessionId, entries, origin });
+  }, [activeSessionIdRef, setShareRequest]);
+  const openCollectionPicker = useCallback((entryIds: string[]) => {
+    if (sessionId) setCollectionPickerRequest({ sessionId, entryIds });
+  }, [sessionId, setCollectionPickerRequest]);
+
+  return {
+    handleTrashNav,
+    handleBubbleOpenCreate,
+    handleBubbleOpenFull,
+    handleBubbleOpenFailed,
+    handleOpenArchive,
+    handleCloseArchive,
+    handleContentRevision,
+    handleShareEntries,
+    openCollectionPicker,
+  };
+}
