@@ -50,16 +50,18 @@ fn text(value: &Value, key: &str) -> Option<String> {
 }
 
 /// The GCID of a file object: `params.gcid`, else the top-level `hash`.
-pub(crate) fn content_id(value: &Value) -> Option<String> {
+pub fn content_id(value: &Value) -> Option<String> {
     value
         .get("params")
         .and_then(|params| params.get("gcid"))
         .and_then(Value::as_str)
+        .map(str::trim)
         .filter(|gcid| !gcid.is_empty())
         .or_else(|| {
             value
                 .get("hash")
                 .and_then(Value::as_str)
+                .map(str::trim)
                 .filter(|hash| !hash.is_empty())
         })
         .map(str::to_owned)

@@ -17,6 +17,7 @@ pub enum DriveScenario {
     WriteParentVanished,
     FacetEmpty,
     FacetDuplicateCursor,
+    DuplicateGroups,
 }
 
 pub struct WriteGate {

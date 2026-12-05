@@ -33,6 +33,7 @@ function createTestPlaybackPort(overrides: Partial<PlaybackPort> = {}): {
   closeCalls: { playbackId: string; windowId: string; generation: number }[];
   controlCalls: { playbackId: string; windowId: string; generation: number; action: string; entryId?: string }[];
   emitEvent: (evt: PlaybackEventDto) => void;
+  listenerCount: () => number;
 } {
   const releasedUrls: string[] = [];
   const closeCalls: { playbackId: string; windowId: string; generation: number }[] = [];
@@ -124,6 +125,7 @@ function createTestPlaybackPort(overrides: Partial<PlaybackPort> = {}): {
     releasedUrls,
     closeCalls,
     controlCalls,
+    listenerCount: () => listeners.size,
     emitEvent: (evt) => {
       for (const l of listeners) l(evt);
     },
@@ -487,7 +489,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
 
   it("MU-23 & MU-25: shows — and disables zoom/fit/rotate on failed state, then refetches once on reconnect event", async () => {
     let failFirst = true;
-    const { port, emitEvent } = createTestPlaybackPort({
+    const { port, emitEvent, listenerCount } = createTestPlaybackPort({
       readImage: vi.fn<PlaybackPort["readImage"]>(async ({ key }) => {
         if (failFirst) {
           failFirst = false;
@@ -502,11 +504,13 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(screen.getByRole("button", { name: "—" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "适应窗口" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "向右旋转" })).toBeDisabled();
+    await waitFor(() => expect(listenerCount()).toBeGreaterThan(0));
 
     // Reconnect event with higher generation and state="playing" refetches once.
     emitEvent({ playbackId: "pb-1", windowId: "viewer", generation: 2, kind: "state", state: "playing" });
     await waitFor(() => expect(screen.getByText("1200 × 900")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "适应窗口" })).toBeEnabled();
+    expect(port.readImage).toHaveBeenCalledTimes(2);
   });
 
   it("PERF-F08 / I1-a: shows large thumbnail in fitted box while full image loads, then 120ms cross-fade", async () => {

@@ -69,6 +69,7 @@ pub(crate) fn load_tree() -> Tree {
                     category,
                     size_bytes: (!size.is_empty())
                         .then(|| size.parse().expect("synthetic drive size")),
+                    content_hash: None,
                     modified_at: (!time.is_empty()).then(|| time.into()),
                     created_at: (!time.is_empty()).then(|| time.into()),
                     starred: starred == "1",

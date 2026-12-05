@@ -18,6 +18,7 @@ import { createMainPaintAnnouncer } from "./ipc/mainPaint";
 import { createHistoryAdapter } from "./ipc/historyAdapter";
 import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
 import { createCollectionsAdapter } from "./ipc/collectionsAdapter";
+import { createDuplicatesAdapter } from "./ipc/duplicatesAdapter";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
 
@@ -39,6 +40,7 @@ void getCapabilities().then((capabilities) => {
       {...createWindowCloseAdapter()}
       {...createDriveAdapter(capabilities)}
       {...createCollectionsAdapter()}
+      {...createDuplicatesAdapter()}
       {...createTransferAdapter(capabilities)}
       {...createTrashAdapter(capabilities)}
       {...createShareAdapter(capabilities)}

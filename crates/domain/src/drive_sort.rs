@@ -114,6 +114,7 @@ mod tests {
             kind,
             category,
             size_bytes: Some(id.len() as u64),
+            content_hash: None,
             modified_at: Some(format!("2026-01-{:02}T00:00:00Z", id.len())),
             created_at: None,
             starred: false,

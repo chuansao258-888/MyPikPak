@@ -140,6 +140,7 @@ mod perf_r7_tests {
                 kind: EntryKind::Folder,
                 category: EntryCategory::Folder,
                 size_bytes: None,
+                content_hash: None,
                 modified_at: None,
                 created_at: None,
                 starred: false,

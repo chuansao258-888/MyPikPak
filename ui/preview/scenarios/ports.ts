@@ -4,7 +4,7 @@ import type { TransferEvent, TransferPort, TransferTask } from "../../src/featur
 import type { UploadAdmission, UploadCandidate, UploadPort } from "../../src/features/uploads";
 import type { CloudPort } from "../../src/features/cloud-downloads";
 import type { ArchivePort } from "../../src/features/archive";
-import { directoryEntries, driveFixtures, entryDetails } from "../fixtures/drive";
+import { directoryEntries, driveFixtures, duplicatePreviewDriveFixtures, entryDetails } from "../fixtures/drive";
 import { createSyntheticTransferPort } from "./transfers";
 import { makeSyntheticSvgUrl } from "./viewer";
 import type { TrashPort } from "../../src/features/trash";
@@ -26,6 +26,8 @@ import { createSyntheticAccountPort, type PreviewAccountMode, type PreviewAccoun
 import type { AccountPort } from "../../src/features/account";
 import type { CollectionsPort } from "../../src/domain/collections";
 import { createSyntheticCollections } from "./collections";
+import type { DuplicatesPort } from "../../src/domain/duplicates";
+import { createSyntheticDuplicatesPort } from "./duplicates";
 import {
   createDriveFaultState,
   detailFaultAnswer,
@@ -90,7 +92,8 @@ export type PreviewScenarioId =
   | "history-empty"
   | "history-error"
   | "drive-events"
-  | "col-r10";
+  | "col-r10"
+  | "duplicates";
 
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
@@ -138,6 +141,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
   drivePort: DrivePort;
   collectionsPort: CollectionsPort;
+  duplicatesPort?: DuplicatesPort;
   transferPort: TransferPort;
   canDownload: boolean;
   uploadPort?: UploadPort;
@@ -167,6 +171,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   // to the Rust display-mode store; preview must not mutate browser storage.
   const displayModes = new Map<string, FolderDisplayMode[]>();
   const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  if (options.scenario === "duplicates") records.push(...duplicatePreviewDriveFixtures);
   if (options.scenario === "long-title") {
     for (const row of records) {
       if (row.entry.id === "fixture-folder-travel") row.entry.name = "旅行照片非常长的文件夹名称".repeat(18);
@@ -526,7 +531,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
-  const account = m7bPreview
+  const duplicatesPreview = options.scenario === "duplicates";
+  const account = m7bPreview || duplicatesPreview
     ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
     : undefined;
   const brnPreview = options.scenario === "brn";
@@ -598,8 +604,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
   const accountPort = account?.port;
+  const duplicatesPort = duplicatesPreview ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
   return {
-    sessionPort, drivePort, collectionsPort: collections.port, transferPort, canDownload, trashPort,
+    sessionPort, drivePort, collectionsPort: collections.port, duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),

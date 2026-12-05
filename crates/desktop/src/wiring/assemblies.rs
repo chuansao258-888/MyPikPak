@@ -100,6 +100,7 @@ use crate::platform::{
 pub struct SearchAssembly {
     pub source: Option<Arc<dyn SearchIndexSource>>,
     pub store: Option<Arc<dyn SearchIndexStore>>,
+    pub duplicates_store: Option<Arc<dyn mypikpak_core::duplicates::DuplicatesStore>>,
     pub remote: Option<Arc<dyn SearchRemote>>,
     pub clock: Arc<dyn SearchClock>,
 }
@@ -115,15 +116,25 @@ impl SearchAssembly {
         Self {
             source,
             store,
+            duplicates_store: None,
             remote,
             clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
         }
+    }
+
+    pub fn with_duplicates_store(
+        mut self,
+        store: Option<Arc<dyn mypikpak_core::duplicates::DuplicatesStore>>,
+    ) -> Self {
+        self.duplicates_store = store;
+        self
     }
 
     pub(super) fn disabled() -> Self {
         Self {
             source: None,
             store: None,
+            duplicates_store: None,
             remote: None,
             clock: Arc::new(SearchClockAdapter(Arc::new(MonotonicClock::new()))),
         }

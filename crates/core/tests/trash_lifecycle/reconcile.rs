@@ -174,6 +174,7 @@ async fn restore_timeout_reconciles_through_drive_observations() {
             kind: EntryKind::File,
             category: EntryCategory::Doc,
             size_bytes: Some(1),
+            content_hash: None,
             modified_at: None,
             created_at: None,
             starred: false,

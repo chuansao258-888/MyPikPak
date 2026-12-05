@@ -11,6 +11,31 @@ export const driveFixtures = fixture.trimEnd().split(/\r?\n/).map((line) => {
   return { account, parent: parent === "__root__" ? null : parent!, entry };
 });
 
+/** Developer-only duplicate-finder scenario records; never added to shared fixtures. */
+export const duplicatePreviewDriveFixtures: { account: string; parent: string | null; entry: DriveEntry & { contentHash: string } }[] = ["duplicate-a", "duplicate-b"].map((id, index) => ({
+  account: "synthetic-a",
+  parent: null,
+  entry: {
+    id,
+    name: `重复视频 ${index === 0 ? "A" : "B"}.mp4`,
+    kind: "file" as const,
+    category: "video" as DriveCategory,
+    sizeBytes: 8_388_608,
+    modifiedAt: "2026-12-01T00:00:00Z",
+    starred: index === 0,
+    contentHash: "preview-gcid-duplicate",
+  } as DriveEntry & { contentHash: string },
+}));
+duplicatePreviewDriveFixtures.push(
+  ...["duplicate-folder-a", "duplicate-folder-b"].map((id) => ({
+    account: "synthetic-a", parent: "fixture-folder-travel", entry: {
+      id, name: `${id.endsWith("a") ? "旅行原片" : "旅行副本"}.jpg`, kind: "file" as const,
+      category: "image" as DriveCategory, sizeBytes: 4_194_304, modifiedAt: "2026-11-30T00:00:00Z", starred: false,
+      contentHash: "preview-folder-gcid-duplicate",
+    } as DriveEntry & { contentHash: string },
+  })),
+);
+
 const compare = <T extends string | number>(left: T | null, right: T | null, descending = false) => {
   if (left === right) return 0;
   if (left === null) return 1;

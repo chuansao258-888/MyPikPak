@@ -244,6 +244,7 @@ fn indexed(id: &str, name: &str, at: i64) -> IndexedEntry {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(10),
+        content_hash: None,
         modified_at_ms: Some(at),
         created_at_ms: Some(at),
         starred: false,

@@ -92,6 +92,7 @@ export interface FilesPageProps {
   displayModes?: DriveDisplayModesController;
   /** BRN-01/BRN-08: App-owned batch rename entry; the page keeps its own list in sync. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  onFindDuplicates?: (scope: { kind: "folder"; id: string; recursive: true } | { kind: "entries"; ids: string[] }) => void;
 }
 
 export function FilesPage({
@@ -106,7 +107,7 @@ export function FilesPage({
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
-  facet = null, backToSearch, displayModes, onBatchRename,
+  facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -361,7 +362,7 @@ export function FilesPage({
       </div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar
-        open={selectionBarOpen || Boolean((localPins || onAddToCollections) && selectedEntries.length)} onAddToCollections={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
+        open={selectionBarOpen || Boolean((localPins || onAddToCollections || onFindDuplicates) && selectedEntries.length)} onAddToCollections={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined} onFindDuplicates={onFindDuplicates ? (ids) => onFindDuplicates({ kind: "entries", ids }) : undefined} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
         selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
         hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={Boolean(createTarPack)}
         onShare={onShare} onRunStar={batchOps.runStar} onRequestDetails={nav.requestDetails}
@@ -379,7 +380,7 @@ export function FilesPage({
         <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor}
           position={{
             left: Math.min(openContext.x, window.innerWidth - 223),
-            top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0)) * 34 + 20)),
+            top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0) + (onFindDuplicates && openContext.entry.kind === "folder" ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
           {onAddToCollections && <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} />}
@@ -390,6 +391,7 @@ export function FilesPage({
               nav.handleOpenEntry(entry);
             }}><Icon name="folder-open" size={16} />打开</button>
           ) : null}
+          {openContext.entry.kind === "folder" && onFindDuplicates ? <button type="button" role="menuitem" onClick={() => { const id = openContext.entry.id; nav.setContext(null); onFindDuplicates({ kind: "folder", id, recursive: true }); }}><Icon name="search" size={16} />在此文件夹中查重</button> : null}
           {drivePort.getEntry && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               nav.setContext(null); nav.requestDetails(openContext.entry.id, openContext.anchor);

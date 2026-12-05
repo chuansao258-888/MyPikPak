@@ -25,6 +25,7 @@ fn indexed_doc(id: &str, name: &str) -> IndexedEntry {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(10),
+        content_hash: None,
         modified_at_ms: Some(1_000),
         created_at_ms: Some(900),
         starred: false,

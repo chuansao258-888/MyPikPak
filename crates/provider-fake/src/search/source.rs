@@ -38,6 +38,8 @@ pub enum SearchScenario {
     DuplicateCursor,
     /// One directory crosses the entry bound; the generation completes as partial.
     PartialLimit,
+    /// Deterministic exact duplicate group for the developer preview scenario.
+    DuplicateGroups,
 }
 
 impl SearchScenario {
@@ -47,6 +49,7 @@ impl SearchScenario {
             "search-build-fail" => Self::BuildFail,
             "search-duplicate-cursor" => Self::DuplicateCursor,
             "search-partial-limit" => Self::PartialLimit,
+            "duplicates" | "search-duplicates" => Self::DuplicateGroups,
             _ => Self::Normal,
         }
     }
@@ -81,9 +84,39 @@ impl Default for FakeSearchSource {
 
 impl FakeSearchSource {
     pub fn new(scenario: SearchScenario, clock: Option<Arc<dyn SearchClock>>) -> Self {
+        let mut tree = load_tree();
+        if scenario == SearchScenario::DuplicateGroups {
+            for (id, name) in [
+                ("duplicate-a", "重复视频 A.mp4"),
+                ("duplicate-b", "重复视频 B.mp4"),
+            ] {
+                tree.entry("synthetic-a".into())
+                    .or_default()
+                    .entry(ROOT_KEY.into())
+                    .or_default()
+                    .push(Child {
+                        entry: DriveEntry {
+                            width: None,
+                            height: None,
+                            id: EntryId(id.into()),
+                            name: name.into(),
+                            kind: EntryKind::File,
+                            category: EntryCategory::Video,
+                            size_bytes: Some(8_388_608),
+                            content_hash: Some("preview-gcid-duplicate".into()),
+                            modified_at: Some("2026-12-01T00:00:00Z".into()),
+                            created_at: Some("2026-11-30T00:00:00Z".into()),
+                            starred: false,
+                        },
+                        parent: ROOT_KEY.into(),
+                        shared: false,
+                        uploaded: false,
+                    });
+            }
+        }
         Self {
             scenario,
-            tree: load_tree(),
+            tree,
             calls: AtomicUsize::new(0),
             list_all_calls: AtomicUsize::new(0),
             changes_calls: AtomicUsize::new(0),
@@ -144,6 +177,7 @@ impl FakeSearchSource {
                 kind: EntryKind::File,
                 category: EntryCategory::Other,
                 size_bytes: Some(1),
+                content_hash: None,
                 modified_at: Some(format!("2026-01-01T00:00:{:02}Z", index % 60)),
                 created_at: Some(format!("2026-01-01T00:00:{:02}Z", index % 60)),
                 starred: false,
@@ -408,5 +442,25 @@ mod tests {
             Err(DomainError::NetworkFailed)
         );
         assert!(fail.list_children(&account, None, None).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn duplicate_groups_scenario_supplies_exact_hash_pair() {
+        let source = FakeSearchSource::new(SearchScenario::DuplicateGroups, None);
+        let page = source.list_all(&"synthetic-a".into(), None).await.unwrap();
+        let pair: Vec<_> = page
+            .items
+            .iter()
+            .filter(|item| item.entry.id.0.starts_with("duplicate-"))
+            .collect();
+        assert_eq!(pair.len(), 2);
+        assert!(
+            pair.iter()
+                .all(|item| item.entry.content_hash.as_deref() == Some("preview-gcid-duplicate"))
+        );
+        assert!(
+            pair.iter()
+                .all(|item| item.entry.size_bytes == Some(8_388_608))
+        );
     }
 }

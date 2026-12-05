@@ -57,8 +57,40 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (17, migrations::checksum(migrations::MIGRATIONS[16].sql)),
             (18, migrations::checksum(migrations::MIGRATIONS[17].sql)),
             (19, migrations::checksum(migrations::MIGRATIONS[18].sql)),
+            (20, migrations::checksum(migrations::MIGRATIONS[19].sql)),
         ]
     );
+}
+
+#[test]
+fn dup_01_migration_adds_column_and_index() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    migrations::apply(&mut conn, &migrations::MIGRATIONS[..19]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO search_index_generations(account_scope, generation, state, started_at)
+         VALUES ('a', 1, 'active', 0);
+         INSERT INTO search_index_entries(account_scope, generation, entry_id, display_name,
+             folded_name, entry_kind, category, size_bytes)
+         VALUES ('a', 1, 'old', 'old', 'old', 'file', 'doc', 10);",
+    )
+    .unwrap();
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    let hash: Option<String> = conn
+        .query_row(
+            "SELECT content_hash FROM search_index_entries WHERE entry_id = 'old'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(hash, None);
+    let indexed = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_search_entries_content_hash'",
+            [],
+            |_| Ok(()),
+        )
+        .is_ok();
+    assert!(indexed);
 }
 
 #[test]

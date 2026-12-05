@@ -67,6 +67,7 @@ ORDER BY i.depth > 0, i.added_at, i.entry_id
                             .get::<_, Option<i64>>(6)
                             .map_err(fail)?
                             .map(|v| v.max(0) as u64),
+                        content_hash: None,
                         modified_at: r
                             .get::<_, Option<i64>>(7)
                             .map_err(fail)?

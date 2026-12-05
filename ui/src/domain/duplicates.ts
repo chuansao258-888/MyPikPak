@@ -1,0 +1,52 @@
+export type DuplicateScope =
+  | { kind: "all" }
+  | { kind: "folder"; id: string; recursive: boolean }
+  | { kind: "entries"; ids: string[] };
+export type DuplicateCategory = "video" | "image" | "audio" | "doc" | "archive" | "other";
+
+export interface DuplicateEntry {
+  id: string;
+  parentId: string | null;
+  name: string;
+  parentPath: string;
+  modifiedAt: string | null;
+  createdAt: string | null;
+  starred: boolean;
+  inCollections: number;
+}
+
+export interface DuplicateGroup {
+  contentHash: string;
+  sizeBytes: number;
+  entries: DuplicateEntry[];
+}
+
+export interface DuplicatesResult {
+  generation: number | null;
+  coverage: { files: number; filesWithHash: number; building: boolean };
+  groups: DuplicateGroup[];
+}
+
+export interface DuplicateVerification {
+  entryId: string;
+  exists: boolean;
+  trashed: boolean;
+  contentHash: string | null;
+  sizeBytes: number | null;
+}
+
+export interface DuplicatesPort {
+  find(input: { expectedSessionId: string; scope: DuplicateScope; categories?: DuplicateCategory[]; minSizeBytes: number }): Promise<DuplicatesResult>;
+  verify(input: { expectedSessionId: string; entryIds: string[] }): Promise<DuplicateVerification[]>;
+  entryMemberships(input: { expectedSessionId: string; entryIds: string[] }): Promise<{ entryId: string; collectionIds: string[] }[]>;
+  listCollectionIds(input: { expectedSessionId: string }): Promise<string[]>;
+  setMemberships(input: { expectedSessionId: string; entryIds: string[]; addCollectionIds: string[]; removeCollectionIds: string[] }): Promise<null>;
+  moveToTrash(input: { expectedSessionId: string; entryIds: string[]; requestId: string }): Promise<{ entryId: string; name: string; outcome: "succeeded" | "failed" | "unknown"; operationId?: string | null }[]>;
+  restore(input: { expectedSessionId: string; entryIds: string[]; requestId: string }): Promise<
+    | { status: "restored"; results: { entryId: string; outcome: "succeeded" | "failed" | "unknown"; operationId?: string | null }[] }
+    | { status: "original_parent_missing"; missingEntryIds: string[] }
+  >;
+  reconcileMutation(input: { expectedSessionId: string; mutationReceiptId: string }): Promise<unknown>;
+}
+
+export type KeepStrategy = "oldest" | "newest" | "shortest-path" | "preferred-folder" | "clean-name";

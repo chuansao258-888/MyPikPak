@@ -307,6 +307,7 @@ impl SearchService {
                     entry_kind: entry.kind,
                     category: entry.category,
                     size_bytes: entry.size_bytes,
+                    content_hash: entry.content_hash.clone(),
                     modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
                         entry.modified_at.as_deref(),
                     ),
@@ -373,6 +374,7 @@ impl SearchService {
                 entry_kind: entry.kind,
                 category: entry.category,
                 size_bytes: entry.size_bytes,
+                content_hash: entry.content_hash.clone(),
                 modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
                     entry.modified_at.as_deref(),
                 ),
@@ -696,6 +698,7 @@ pub(crate) fn row_to_entry(row: super::ports::IndexedRow) -> DriveEntry {
         kind: row.entry_kind,
         category: row.category,
         size_bytes: row.size_bytes,
+        content_hash: row.content_hash,
         modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
         created_at: row.created_at_ms.map(format_rfc3339_utc_ms),
         starred: row.starred,

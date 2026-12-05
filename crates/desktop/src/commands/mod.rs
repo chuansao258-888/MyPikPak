@@ -4,6 +4,7 @@ pub mod capability;
 pub mod cloud;
 pub mod collections;
 pub mod drive;
+pub mod duplicates;
 pub mod page_snapshot;
 pub mod pins;
 pub mod play_history;

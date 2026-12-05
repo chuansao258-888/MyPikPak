@@ -26,6 +26,7 @@ fn entry(id: &str, name: &str) -> DriveEntry {
         kind: EntryKind::File,
         category: EntryCategory::Video,
         size_bytes: Some(1024),
+        content_hash: None,
         modified_at: Some("2026-12-01T10:00:00.000Z".into()),
         created_at: Some("2026-11-01T09:00:00.000Z".into()),
         starred: false,

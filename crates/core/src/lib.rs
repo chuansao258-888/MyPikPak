@@ -5,6 +5,7 @@ pub mod cloud;
 pub mod collections;
 pub mod desktop_policy;
 pub mod drive;
+pub mod duplicates;
 pub mod ledger;
 pub mod playback;
 pub mod search;

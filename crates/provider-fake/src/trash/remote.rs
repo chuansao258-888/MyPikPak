@@ -238,6 +238,7 @@ impl FakeTrash {
                     kind: item.kind,
                     category: item.category,
                     size_bytes: item.size_bytes,
+                    content_hash: None,
                     modified_at: Some(CREATED_TIME.into()),
                     created_at: Some(CREATED_TIME.into()),
                     starred: false,

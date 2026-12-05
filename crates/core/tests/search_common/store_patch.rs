@@ -23,6 +23,7 @@ fn upsert_mem_row(list: &mut Vec<StoredRow>, generation: i64, entry: &IndexedEnt
             entry_kind: entry.entry_kind,
             category: entry.category,
             size_bytes: entry.size_bytes,
+            content_hash: entry.content_hash.clone(),
             modified_at_ms: entry.modified_at_ms,
             created_at_ms: entry.created_at_ms,
             starred: entry.starred,

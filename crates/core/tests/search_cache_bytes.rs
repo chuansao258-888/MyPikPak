@@ -579,6 +579,7 @@ fn indexed_entry(id: &str, name: &str) -> IndexedEntry {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(128),
+        content_hash: None,
         modified_at_ms: Some(1_700_000_000_000),
         created_at_ms: Some(1_700_000_000_000),
         starred: false,

@@ -36,6 +36,7 @@ pub(super) struct RawEntryRow {
     pub(super) entry_kind: String,
     pub(super) category: String,
     pub(super) size_bytes: Option<i64>,
+    pub(super) content_hash: Option<String>,
     pub(super) modified_at_ms: Option<i64>,
     pub(super) created_at_ms: Option<i64>,
     pub(super) starred: i64,
@@ -53,11 +54,12 @@ impl RawEntryRow {
             entry_kind: row.get(4)?,
             category: row.get(5)?,
             size_bytes: row.get(6)?,
-            modified_at_ms: row.get(7)?,
-            created_at_ms: row.get(8)?,
-            starred: row.get(9)?,
-            width: row.get(10)?,
-            height: row.get(11)?,
+            content_hash: row.get(7)?,
+            modified_at_ms: row.get(8)?,
+            created_at_ms: row.get(9)?,
+            starred: row.get(10)?,
+            width: row.get(11)?,
+            height: row.get(12)?,
         })
     }
 }
@@ -76,6 +78,7 @@ pub(super) fn raw_to_indexed(
         entry_kind: kind_from(&raw.entry_kind)?,
         category: category_from(&raw.category).map_err(|_| storage_error())?,
         size_bytes: raw.size_bytes.map(|value| value.max(0) as u64),
+        content_hash: raw.content_hash,
         modified_at_ms: raw.modified_at_ms,
         created_at_ms: raw.created_at_ms,
         starred: raw.starred != 0,

@@ -217,6 +217,7 @@ pub fn make_entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>)
             EntryCategory::Doc
         },
         size_bytes: (kind == EntryKind::File).then_some(100),
+        content_hash: None,
         modified_at: modified.map(str::to_owned),
         created_at: modified.map(str::to_owned),
         starred: false,

@@ -1,11 +1,46 @@
 mod common;
 
 use common::search::{A, B, build, coverage, open, row};
+use mypikpak_core::search::IndexPatch;
 use mypikpak_core::search::ports::{GenerationState, IndexedEntry, SearchIndexStore};
 use mypikpak_domain::{
     drive::{EntryCategory, EntryKind},
     search::SearchFilter,
 };
+
+#[test]
+fn dup_01_rename_star_browse_do_not_clear_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let mut item = row("hash-me", "hash-me.bin", Some(100));
+    item.content_hash = Some("gcid-a".into());
+    let generation = build(&store, A, &[item]);
+
+    let rows = store.query_page(A, generation, "", None, None, 10).unwrap();
+    assert_eq!(rows[0].content_hash.as_deref(), Some("gcid-a"));
+
+    store
+        .apply_active_patches(
+            A,
+            &[
+                IndexPatch::Rename {
+                    entry_id: "hash-me".into(),
+                    display_name: "renamed.bin".into(),
+                    folded_name: "renamed.bin".into(),
+                    modified_at_ms: None,
+                },
+                IndexPatch::SetStarred {
+                    entry_id: "hash-me".into(),
+                    starred: true,
+                },
+            ],
+            None,
+        )
+        .unwrap();
+    let rows = store.query_page(A, generation, "", None, None, 10).unwrap();
+    assert_eq!(rows[0].content_hash.as_deref(), Some("gcid-a"));
+    assert!(rows[0].starred);
+}
 
 #[test]
 fn generations_activate_atomically_and_failures_keep_the_previous_active() {
@@ -385,6 +420,7 @@ fn gap_src_1_bounded_name_asc_across_3_pages_matches_full_sort() {
             kind: e.entry_kind,
             category: e.category,
             size_bytes: e.size_bytes,
+            content_hash: e.content_hash.clone(),
             modified_at: e.modified_at_ms.map(format_rfc3339_utc_ms),
             created_at: e.created_at_ms.map(format_rfc3339_utc_ms),
             starred: e.starred,

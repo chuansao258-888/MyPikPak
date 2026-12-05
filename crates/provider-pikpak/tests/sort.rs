@@ -22,6 +22,7 @@ fn entry(
             EntryCategory::Other
         },
         size_bytes: size,
+        content_hash: None,
         modified_at: modified.map(str::to_owned),
         created_at: None,
         starred: false,

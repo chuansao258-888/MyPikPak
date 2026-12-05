@@ -38,6 +38,7 @@ pub fn row(id: &str, name: &str, time: Option<i64>) -> IndexedEntry {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(10),
+        content_hash: None,
         modified_at_ms: time,
         created_at_ms: time,
         starred: false,

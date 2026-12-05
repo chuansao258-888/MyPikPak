@@ -44,6 +44,7 @@ async fn list_requests_medium_thumbnails_and_harvests_links_privately() {
         folder_type: None,
         phase: None,
         size: None,
+        hash: None,
         modified_time: None,
         created_time: None,
         thumbnail_link: Some("https://secret.invalid".into()),

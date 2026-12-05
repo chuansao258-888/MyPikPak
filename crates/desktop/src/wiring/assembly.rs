@@ -485,6 +485,7 @@ impl AppState {
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
         let foreground_gate = Arc::new(mypikpak_core::drive::ForegroundActivityGate::default());
         let search_store_for_playback = search.store.clone();
+        let duplicates_store = search.duplicates_store.clone();
         let search_service = Arc::new(
             SearchService::new(
                 capability.clone(),
@@ -498,6 +499,12 @@ impl AppState {
             .with_foreground_gate(foreground_gate.clone()),
         );
         let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
+        let duplicate_service = match (duplicates_store, drive.clone()) {
+            (Some(store), Some(remote)) => Some(Arc::new(
+                mypikpak_core::duplicates::DuplicatesService::new(session.clone(), store, remote),
+            )),
+            _ => None,
+        };
         let drive_service = Arc::new(
             DriveService::new(capability.clone(), session.clone(), drive)
                 .with_foreground_gate(foreground_gate.clone()),
@@ -615,6 +622,7 @@ impl AppState {
             drive: drive_service,
             display_store,
             search: search_service,
+            duplicates: duplicate_service,
             page_snapshots,
             trash: trash_service,
             share: share_service,

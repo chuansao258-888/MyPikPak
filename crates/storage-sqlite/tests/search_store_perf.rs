@@ -243,6 +243,7 @@ fn folder_preview_query_is_batched_and_bounded_to_three_media_rows_per_parent() 
                     EntryCategory::Video
                 },
                 size_bytes: Some(1),
+                content_hash: None,
                 modified_at_ms: Some(index),
                 created_at_ms: Some(index),
                 starred: false,

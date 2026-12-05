@@ -36,6 +36,7 @@ fn entry(
         entry_kind: kind,
         category,
         size_bytes: Some(128),
+        content_hash: None,
         modified_at_ms: Some(1),
         created_at_ms: Some(1),
         starred: false,

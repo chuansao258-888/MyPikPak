@@ -1,4 +1,4 @@
-import { useCallback, type MouseEvent } from "react";
+import { useCallback, useState, type MouseEvent } from "react";
 import { Icon } from "./Icon";
 import { Avatar } from "./Avatar";
 
@@ -15,9 +15,11 @@ export interface AccountCardProps {
   restoringStatus?: string;
   onOpenAccount: (origin: HTMLElement | null) => void;
   onOpenSettings?: (origin: HTMLElement | null) => void;
+  onFindDuplicates?: () => void;
 }
 
-export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, accountLabel, displayName, restoringStatus, onOpenAccount, onOpenSettings }: AccountCardProps) {
+export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, accountLabel, displayName, restoringStatus, onOpenAccount, onOpenSettings, onFindDuplicates }: AccountCardProps) {
+  const [cleanupMenu, setCleanupMenu] = useState(false);
   const value = storage ? Math.min(1, Math.max(0, storage.totalBytes > 0 ? storage.usedBytes / storage.totalBytes : 0)) : 0;
   const openAccount = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     onOpenAccount(event.currentTarget);
@@ -41,6 +43,10 @@ export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, used
       </button>
       {onOpenSettings ? <button type="button" className="mp-sidebar-account-settings" aria-label={settingsLabel} title={settingsLabel}
         onClick={(event) => { event.stopPropagation(); onOpenSettings(event.currentTarget); }}><Icon name="settings" size={16} /></button> : null}
+      {onFindDuplicates ? <div className="mp-sidebar-cleanup">
+        <button type="button" aria-haspopup="menu" aria-expanded={cleanupMenu} onClick={() => setCleanupMenu((open) => !open)}>清理空间</button>
+        {cleanupMenu ? <div role="menu" aria-label="清理空间" className="mp-sidebar-cleanup-menu"><button type="button" role="menuitem" onClick={() => { setCleanupMenu(false); onFindDuplicates(); }}>查找重复文件</button></div> : null}
+      </div> : null}
     </section>
   );
 }

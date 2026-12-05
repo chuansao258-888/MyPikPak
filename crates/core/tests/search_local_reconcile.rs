@@ -446,6 +446,7 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
                     entry_kind: EntryKind::File,
                     category: EntryCategory::Doc,
                     size_bytes: None,
+                    content_hash: None,
                     modified_at_ms: None,
                     created_at_ms: None,
                     starred: false,

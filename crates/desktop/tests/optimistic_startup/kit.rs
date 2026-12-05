@@ -298,6 +298,7 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
         upload_picker: None,
         search_store: Some(db.clone()),
+        duplicates_store: Some(db.clone()),
         page_snapshots: Some(db.clone() as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>),
         display_store: Some(db.clone()),
         pin_store: Some(db.clone()),

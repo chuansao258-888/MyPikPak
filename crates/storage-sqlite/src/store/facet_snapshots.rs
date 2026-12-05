@@ -238,6 +238,7 @@ impl SqliteTransferStore {
                     kind: kind_from(&entry_kind)?,
                     category: category_from(&category).map_err(|_| storage_error())?,
                     size_bytes: size_bytes.map(|value| u64::try_from(value).unwrap_or_default()),
+                    content_hash: None,
                     modified_at: modified_at.map(format_rfc3339_utc_ms),
                     created_at: created_at.map(format_rfc3339_utc_ms),
                     starred: starred != 0,

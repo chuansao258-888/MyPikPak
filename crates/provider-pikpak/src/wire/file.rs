@@ -25,6 +25,8 @@ pub struct FileWire {
     #[serde(default, deserialize_with = "u64_lenient")]
     pub size: Option<u64>,
     #[serde(default, deserialize_with = "text_opt")]
+    pub hash: Option<String>,
+    #[serde(default, deserialize_with = "text_opt")]
     pub modified_time: Option<String>,
     #[serde(default, deserialize_with = "text_opt")]
     pub created_time: Option<String>,
@@ -171,6 +173,12 @@ pub fn decode_entry(f: &FileWire) -> Result<DriveEntry, WireDecodeError> {
         },
         category: category(f),
         size_bytes: f.size,
+        content_hash: if f.kind.as_deref() == Some("drive#folder") {
+            None
+        } else {
+            let value = serde_json::json!({"params": f.params, "hash": f.hash});
+            super::links::content_id(&value)
+        },
         modified_at: f.modified_time.clone(),
         created_at: f.created_time.clone(),
         starred,

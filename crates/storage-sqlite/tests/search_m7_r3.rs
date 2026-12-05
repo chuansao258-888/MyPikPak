@@ -40,6 +40,7 @@ fn entry(
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(128),
+        content_hash: None,
         modified_at_ms,
         created_at_ms: modified_at_ms,
         starred: false,

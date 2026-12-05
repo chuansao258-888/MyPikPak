@@ -119,6 +119,7 @@ fn col_1b_ipc_window_session_and_live_metadata_join() {
             entry_kind: EntryKind::File,
             category: EntryCategory::Video,
             size_bytes: None,
+            content_hash: None,
             modified_at_ms: None,
             created_at_ms: None,
             starred: false,

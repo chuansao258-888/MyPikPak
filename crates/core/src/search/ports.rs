@@ -101,6 +101,7 @@ pub struct IndexedEntry {
     pub entry_kind: EntryKind,
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
+    pub content_hash: Option<String>,
     /// Epoch milliseconds; `None` sorts as oldest.
     pub modified_at_ms: Option<i64>,
     /// Epoch milliseconds from DRV-01/02/03 `created_time`.
@@ -124,6 +125,7 @@ pub struct IndexedRow {
     pub entry_kind: EntryKind,
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
+    pub content_hash: Option<String>,
     pub modified_at_ms: Option<i64>,
     pub created_at_ms: Option<i64>,
     pub starred: bool,

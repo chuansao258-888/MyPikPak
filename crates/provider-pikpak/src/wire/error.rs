@@ -57,6 +57,14 @@ pub fn map_error(error: &WireError) -> DomainError {
     if error.status == 403 {
         return DomainError::PermissionDenied;
     }
+    if error.status == 400
+        && error
+            .description
+            .as_deref()
+            .is_some_and(|text| text.to_ascii_lowercase().contains("already in recycler"))
+    {
+        return DomainError::DriveNotFound;
+    }
     if error.status == 404
         || error.code.as_deref() == Some("file_not_found")
         || error.code.as_deref() == Some("phrase_not_exists_in_share")

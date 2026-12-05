@@ -75,6 +75,7 @@ pub struct AppState {
     pub trash: TrashService,
     pub share: Arc<ShareService>,
     pub search: Arc<SearchService>,
+    pub duplicates: Option<Arc<mypikpak_core::duplicates::DuplicatesService>>,
     /// STU-B04/STU-B06: persisted first-page snapshots for network-only pages,
     /// keyed by account scope inside the store.
     pub page_snapshots: Option<Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>>,

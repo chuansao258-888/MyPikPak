@@ -171,6 +171,7 @@ fn clear_account_and_cache_bytes_isolate_accounts() {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(128),
+        content_hash: None,
         modified_at_ms: Some(100),
         created_at_ms: Some(90),
         starred: false,
