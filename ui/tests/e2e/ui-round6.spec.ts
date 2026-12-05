@@ -134,9 +134,12 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   await list.evaluate((node) => node.scrollTop = node.scrollHeight);
   const selection = await bar.boundingBox();
   expect(selection).not.toBeNull();
-  // Choose a visible row whose right-click position leaves the menu's final item over the bar.
+  // Choose a visible row near the bar; the submenu overlap is staged below after it opens.
   const options = page.getByRole("option");
-  const targetY = selection!.y - 290;
+  // The compact context menu is positioned from the pointer and viewport-clamped.
+  // Aim near the selection bar so the rendered menu (including its current submenu)
+  // actually straddles the bar instead of relying on the old fixed menu-height offset.
+  const targetY = selection!.y - 100;
   const targetIndex = await options.evaluateAll((nodes, y) => nodes.reduce((closest, node, index) => {
     const rect = node.getBoundingClientRect();
     return Math.abs(rect.top + rect.height / 2 - y) < closest.distance
@@ -144,17 +147,27 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   }, { index: 0, distance: Infinity }).index, targetY);
   const row = options.nth(targetIndex);
   const rowBox = (await row.boundingBox())!;
-  await row.click({ button: "right", position: { x: selection!.x + selection!.width / 2 - rowBox.x, y: rowBox.height / 2 } });
+  await row.click({ button: "right", position: { x: selection!.x + selection!.width / 2 - 40 - rowBox.x, y: rowBox.height / 2 } });
   const menu = page.locator(".mp-context-menu");
   await expect(menu).toBeVisible();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
+  const submenu = page.getByRole("menu", { name: "最近使用的合集" });
+  await expect(submenu.getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
   const result = await menu.evaluate((node) => {
-    const item = node.querySelector<HTMLElement>("button:last-child")!;
-    const rect = item.getBoundingClientRect();
-    const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const submenu = node.querySelector<HTMLElement>(".mp-collection-recent-submenu")!;
+    const wrapper = node.querySelector<HTMLElement>(".mp-collection-recent-menu")!;
     const bar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!.getBoundingClientRect();
+    // Stage the submenu over the fixed selection bar to verify stacked-surface hit testing
+    // independently of the changing menu-height and pointer-position geometry.
+    submenu.style.top = `${bar.top - wrapper.getBoundingClientRect().top + (bar.height - submenu.offsetHeight) / 2}px`;
+    const item = submenu.querySelector<HTMLElement>("button:last-child")!;
+    const rect = item.getBoundingClientRect();
+    const x = (Math.max(rect.left, bar.left) + Math.min(rect.right, bar.right)) / 2;
+    const y = rect.top + rect.height / 2;
+    const top = document.elementFromPoint(x, y);
     return {
-      overlapsBar: rect.bottom > bar.top && rect.top < bar.bottom,
-      isTopmost: top !== null && node.contains(top),
+      overlapsBar: rect.bottom > bar.top && rect.top < bar.bottom && rect.right > bar.left && rect.left < bar.right,
+      isTopmost: top !== null && submenu.contains(top),
     };
   });
   expect(result.overlapsBar).toBe(true);
