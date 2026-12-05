@@ -59,13 +59,24 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
   let lastView: HistoryViewPreference | null = null;
 
   const historyPort: HistoryPort = {
-    async list({ filter, expectedSessionId }) {
+    async list({ filter, after, expectedSessionId }) {
       const res = await callIpc(() =>
-        commands.playHistoryList({ filter, expectedSessionId }),
+        commands.playHistoryList({
+          filter,
+          ...(after ? { after } : {}),
+          expectedSessionId,
+        }),
       );
       return {
         entries: res.entries.map(mapHistoryEntry),
+        nextCursor: res.nextCursor,
       };
+    },
+    async snapshot({ filter, expectedSessionId }) {
+      const res = await callIpc(() =>
+        commands.playHistorySnapshot({ filter, expectedSessionId }),
+      );
+      return res ? { entries: res.entries.map(mapHistoryEntry), nextCursor: res.nextCursor } : null;
     },
     async issueClearToken({ scope, expectedSessionId }) {
       const res = await callIpc(() =>

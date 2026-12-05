@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HistoryPage, type HistoryEntry, type HistoryListResult, type HistoryPort } from "../../src/features/history";
 
@@ -38,6 +38,54 @@ function createPort(list: HistoryPort["list"]): HistoryPort {
 }
 
 describe("HistoryPage keep-alive and silent refresh", () => {
+  it("opt_u01_history_paints_snapshot_then_revalidates", async () => {
+    const refresh = deferred<HistoryListResult>();
+    const port = createPort(vi.fn(() => refresh.promise));
+    port.snapshot = vi.fn(async () => ({ entries: [makeEntry("cached", "快照历史.mp4")] }));
+    render(<HistoryPage sessionId="sess-1" historyPort={port} />);
+
+    expect(await screen.findByText("快照历史.mp4")).toBeVisible();
+    expect(port.snapshot).toHaveBeenCalledWith({ filter: "all", expectedSessionId: "sess-1" });
+    expect(port.list).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    await act(async () => refresh.resolve({ entries: [makeEntry("cached", "快照历史.mp4")] }));
+  });
+
+  it("opt_u01_history_loading_without_snapshot", async () => {
+    const refresh = deferred<HistoryListResult>();
+    const port = createPort(vi.fn(() => refresh.promise));
+    port.snapshot = vi.fn(async () => null);
+    render(<HistoryPage sessionId="sess-1" historyPort={port} />);
+
+    expect(await screen.findByText("正在读取目录")).toBeVisible();
+    expect(screen.queryByText("暂无播放历史")).not.toBeInTheDocument();
+    await act(async () => refresh.resolve({ entries: [] }));
+  });
+
+  it("opt_p03_history_loads_next_page", async () => {
+    const list = vi.fn<HistoryPort["list"]>()
+      .mockResolvedValueOnce({
+        entries: [makeEntry("first", "第一页.mp4")],
+        nextCursor: { updatedAt: 2, entryId: "first" },
+      })
+      .mockResolvedValueOnce({ entries: [makeEntry("second", "下一页.mp4")] });
+    const port = createPort(list);
+    const view = render(
+      <div className="mp-content-scroll"><HistoryPage sessionId="sess-1" historyPort={port} /></div>,
+    );
+    expect(await screen.findByText("第一页.mp4")).toBeVisible();
+    const scroll = view.container.querySelector(".mp-content-scroll")!;
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 500 });
+    fireEvent.scroll(scroll);
+    expect(await screen.findByText("下一页.mp4")).toBeVisible();
+    expect(list).toHaveBeenNthCalledWith(2, {
+      filter: "all",
+      after: { updatedAt: 2, entryId: "first" },
+      expectedSessionId: "sess-1",
+    });
+  });
+
   it("shows cached rows synchronously on re-activation and calls list once more", async () => {
     const secondRefresh = deferred<HistoryListResult>();
     const list = vi

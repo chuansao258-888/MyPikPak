@@ -1,6 +1,6 @@
 use mypikpak_domain::{
     error::DomainError,
-    playback::{HistoryClearScope, HistoryClearToken, HistoryFilter},
+    playback::{HistoryClearScope, HistoryClearToken},
 };
 
 use super::record::HistoryService;
@@ -23,11 +23,8 @@ impl HistoryService {
         let (account, epoch) = self.fence(expected_session_id)?;
         let affected_count = self
             .store
-            .list(&account, HistoryFilter::All)
-            .map_err(|_| DomainError::StorageFailed)?
-            .into_iter()
-            .filter(|entry| scope_matches(&entry.entry_id.0, &scope))
-            .count() as u64;
+            .count(&account, &scope)
+            .map_err(|_| DomainError::StorageFailed)?;
         let raw = (self.token_source)().ok_or(DomainError::StorageFailed)?;
         self.refence(expected_session_id, epoch)?;
         let token = HistoryClearToken::new(raw);
@@ -85,12 +82,5 @@ impl HistoryService {
         }
         self.refence(expected_session_id, epoch)?;
         Ok(result)
-    }
-}
-
-fn scope_matches(entry_id: &str, scope: &HistoryClearScope) -> bool {
-    match scope {
-        HistoryClearScope::All => true,
-        HistoryClearScope::Entry(id) => id.0 == entry_id,
     }
 }

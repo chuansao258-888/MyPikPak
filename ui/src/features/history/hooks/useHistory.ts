@@ -4,6 +4,7 @@ import type {
   HistoryClearScope,
   HistoryEntry,
   HistoryFilter,
+  HistoryListResult,
   HistoryPort,
   HistoryPortError,
   HistoryViewMode,
@@ -27,11 +28,6 @@ export interface UseHistoryOptions {
   reloadToken?: number;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
-}
-
-function applyFilter(entries: readonly HistoryEntry[], filter: HistoryFilter): HistoryEntry[] {
-  if (filter === "all") return [...entries];
-  return entries.filter((entry) => entry.status === filter);
 }
 
 function entriesEqual(a: HistoryEntry, b: HistoryEntry): boolean {
@@ -77,6 +73,9 @@ export function useHistory({
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<HistoryPortError | null>(null);
   const [confirm, setConfirm] = useState<ClearConfirmState | null>(null);
+  const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [ownerSessionId, setOwnerSessionId] = useState(sessionId);
 
   const activeSessionIdRef = useRef(sessionId);
   activeSessionIdRef.current = sessionId;
@@ -88,6 +87,7 @@ export function useHistory({
   const listSeqRef = useRef(0);
   const tokenSeqRef = useRef(0);
   const clearSeqRef = useRef(0);
+  const loadingMoreRef = useRef(false);
   const filterRef = useRef<HistoryFilter>("all");
   filterRef.current = filter;
   const portRef = useRef(port);
@@ -108,6 +108,7 @@ export function useHistory({
         setLoadStatus("loading");
         setError(null);
       }
+      let snapshotPainted = false;
 
       try {
         let resolvedFilter: HistoryFilter = reqFilter;
@@ -131,6 +132,22 @@ export function useHistory({
           ) {
             resolvedFilter = pref.filter;
             setFilter(resolvedFilter);
+          }
+        }
+
+        if (readViewPrefFirst && portRef.current.snapshot) {
+          const snapshot = await portRef.current
+            .snapshot({ filter: resolvedFilter, expectedSessionId: reqSessionId })
+            .catch(() => null);
+          if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
+          if (snapshot) {
+            snapshotPainted = true;
+            setOwnerSessionId(reqSessionId);
+            setEntries(snapshot.entries);
+            setNextCursor(snapshot.nextCursor ?? null);
+            hasLoadedRef.current = true;
+            setError(null);
+            setLoadStatus("ready");
           }
         }
 
@@ -159,7 +176,9 @@ export function useHistory({
         }
 
         hasLoadedRef.current = true;
+        setOwnerSessionId(reqSessionId);
         setEntries((prev) => reconcileHistoryEntries(prev, result.entries));
+        setNextCursor(result.nextCursor ?? null);
         setError(null);
         setLoadStatus("ready");
       } catch (err) {
@@ -174,8 +193,8 @@ export function useHistory({
           onSessionChangedRef.current?.(parsed, reqSessionId);
           return;
         }
-        setError(parsed);
-        if (!silent) {
+        if (!snapshotPainted) setError(parsed);
+        if (!silent && !snapshotPainted) {
           setLoadStatus("error");
         }
       }
@@ -183,12 +202,47 @@ export function useHistory({
     [],
   );
 
+  const loadMore = useCallback(async () => {
+    const cursor = nextCursor;
+    const reqSessionId = activeSessionIdRef.current;
+    if (!cursor || loadingMoreRef.current || !activeRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const seq = listSeqRef.current;
+    try {
+      const result = await portRef.current.list({
+        filter: filterRef.current,
+        after: cursor,
+        expectedSessionId: reqSessionId,
+      });
+      if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
+      setEntries((prev) => {
+        const byId = new Map(prev.map((entry) => [entry.entryId, entry]));
+        for (const entry of result.entries) byId.set(entry.entryId, entry);
+        return [...byId.values()];
+      });
+      setNextCursor(result.nextCursor ?? null);
+    } catch (err) {
+      const parsed = normalizeHistoryError(err);
+      if (parsed.code === "session_changed" || parsed.code === "stale_session") {
+        onSessionChangedRef.current?.(parsed, reqSessionId);
+      }
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [nextCursor]);
+
   useEffect(() => {
     listSeqRef.current += 1;
     tokenSeqRef.current += 1;
     clearSeqRef.current += 1;
     hasLoadedRef.current = false;
     setEntries([]);
+    setOwnerSessionId(sessionId);
+    setNextCursor(null);
+    setLoadingMore(false);
+    loadingMoreRef.current = false;
     setFilter("all");
     setViewMode("list");
     setError(null);
@@ -362,7 +416,7 @@ export function useHistory({
     setConfirm((prev) => (prev ? { ...prev, submitting: true, notice: null } : null));
 
     try {
-      const res = await portRef.current.clear({
+      await portRef.current.clear({
         scope,
         token,
         expectedSessionId: reqSessionId,
@@ -373,7 +427,12 @@ export function useHistory({
       ) {
         return;
       }
-      setEntries(applyFilter(res.entries, filterRef.current));
+      if (scope.kind === "all") {
+        setEntries([]);
+        setNextCursor(null);
+      } else {
+        setEntries((prev) => prev.filter((entry) => entry.entryId !== scope.entryId));
+      }
       setConfirm(null);
       onPublishFeedback?.(
         scope.kind === "all" ? zhCN.history.clearSuccessAll : zhCN.history.clearSuccessItem,
@@ -420,15 +479,18 @@ export function useHistory({
   }, [confirm, onPublishFeedback, onSessionChanged, requestClearToken]);
 
   return {
-    entries,
+    entries: ownerSessionId === sessionId ? entries : [],
     filter,
     viewMode,
-    loadStatus,
+    loadStatus: ownerSessionId === sessionId ? loadStatus : "loading",
     error,
     confirm,
     changeFilter,
     changeViewMode,
     retryLoad,
+    loadMore,
+    hasMore: Boolean(nextCursor),
+    loadingMore,
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,

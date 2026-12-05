@@ -56,6 +56,9 @@ export function HistoryPage({
     changeFilter,
     changeViewMode,
     retryLoad,
+    loadMore,
+    hasMore,
+    loadingMore,
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,
@@ -71,12 +74,17 @@ export function HistoryPage({
   const pageRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
   const savedScrollTop = useRef(0);
   useEffect(() => {
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
     const record = () => {
       if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
+      if (activeRef.current && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 100) {
+        void loadMoreRef.current();
+      }
     };
     scroll.addEventListener("scroll", record, { passive: true });
     return () => scroll.removeEventListener("scroll", record);
@@ -203,6 +211,10 @@ export function HistoryPage({
           title={filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle}
           description={filter === "all" ? zhCN.history.emptyDesc : zhCN.history.filteredEmptyDesc}
         />
+      ) : null}
+
+      {loadStatus === "loading" && entries.length === 0 ? (
+        <EmptyState icon="clock" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (
@@ -338,6 +350,12 @@ export function HistoryPage({
             </section>
           ))}
         </div>
+      ) : null}
+
+      {hasMore && entries.length > 0 ? (
+        <p className="mp-loading-tail" role="status">
+          {loadingMore ? zhCN.files.loadingMore : ""}
+        </p>
       ) : null}
 
       <HistoryClearDialog

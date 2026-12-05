@@ -146,6 +146,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::player::playback_set_fullscreen::<tauri::Wry>,
             crate::commands::playback::workspace_feedback::<tauri::Wry>,
             crate::commands::play_history::play_history_list::<tauri::Wry>,
+            crate::commands::play_history::play_history_snapshot::<tauri::Wry>,
             crate::commands::play_history::play_history_issue_clear_token::<tauri::Wry>,
             crate::commands::play_history::play_history_clear::<tauri::Wry>,
         ])

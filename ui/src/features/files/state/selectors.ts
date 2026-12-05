@@ -65,15 +65,21 @@ export function getContextItemCount(options: {
 }
 
 export function getSelectedEntries(items: DriveEntry[], selectedIds: string[]): DriveEntry[] {
-  return items.filter((item) => selectedIds.includes(item.id));
+  const selected = new Set(selectedIds);
+  const entries: DriveEntry[] = [];
+  for (const item of items) {
+    if (selected.has(item.id)) entries.push(item);
+  }
+  return entries;
 }
 
 export function areAllSelected(items: DriveEntry[], selectedIds: string[]): boolean {
-  return (
-    items.length > 0 &&
-    selectedIds.length === items.length &&
-    items.every((item) => selectedIds.includes(item.id))
-  );
+  if (items.length === 0 || selectedIds.length !== items.length) return false;
+  const selected = new Set(selectedIds);
+  for (const item of items) {
+    if (!selected.has(item.id)) return false;
+  }
+  return true;
 }
 
 export function hasWriteCapabilities(

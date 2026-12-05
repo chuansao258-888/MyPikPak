@@ -5,6 +5,11 @@ use mypikpak_domain::playback::{
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::Connection;
+use std::{
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
 
 const ACCOUNT_A: &str = "account-a";
 const ACCOUNT_B: &str = "account-b";
@@ -336,4 +341,83 @@ fn list_resumable_excludes_images_and_zero_positions() {
         "images and zero-position rows stay out of the resumable filter"
     );
     assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 3);
+}
+
+#[test]
+fn opt_p03_history_pages_stable() {
+    let (_dir, store) = open();
+    for index in 0..451 {
+        store
+            .upsert(
+                ACCOUNT_A,
+                &entry(
+                    &format!("entry-{index:04}"),
+                    "history",
+                    HistoryStatus::Resumable,
+                    1,
+                    2,
+                    (index / 3) as i64,
+                ),
+                0,
+            )
+            .unwrap();
+    }
+    let mut cursor = None;
+    let mut collected = Vec::new();
+    loop {
+        let page = store
+            .list_page(ACCOUNT_A, HistoryFilter::All, cursor)
+            .unwrap();
+        assert!(page.entries.len() <= 200);
+        collected.extend(page.entries.iter().map(|entry| entry.entry_id.0.clone()));
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    let all = store.list(ACCOUNT_A, HistoryFilter::All).unwrap();
+    assert_eq!(collected.len(), 451);
+    assert_eq!(
+        collected
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        451
+    );
+    assert_eq!(
+        collected,
+        all.iter()
+            .map(|entry| entry.entry_id.0.clone())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn opt_p02_history_list_not_blocked_by_writer() {
+    let (dir, store) = open();
+    let path = dir.path().join("history.sqlite");
+    let store = Arc::new(store);
+    let external = Connection::open(path).unwrap();
+    external.busy_timeout(Duration::from_secs(2)).unwrap();
+    external.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+    let writer_store = Arc::clone(&store);
+    let writer = thread::spawn(move || {
+        writer_store.upsert(
+            ACCOUNT_A,
+            &entry("blocked", "blocked", HistoryStatus::Resumable, 1, 2, 1),
+            0,
+        )
+    });
+    thread::sleep(Duration::from_millis(40));
+
+    let started = Instant::now();
+    let page = store
+        .list_page(ACCOUNT_A, HistoryFilter::All, None)
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_millis(300));
+    assert!(page.entries.is_empty());
+
+    external.execute_batch("ROLLBACK").unwrap();
+    writer.join().unwrap().unwrap();
 }

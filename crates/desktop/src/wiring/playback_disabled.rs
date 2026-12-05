@@ -165,6 +165,23 @@ impl PlayHistoryStore for UnavailablePlayHistoryStore {
         Err(PlayHistoryStoreError::Failed)
     }
 
+    fn list_page(
+        &self,
+        _account: &str,
+        _filter: HistoryFilter,
+        _after: Option<mypikpak_domain::playback::HistoryCursor>,
+    ) -> Result<mypikpak_domain::playback::HistoryPage, PlayHistoryStoreError> {
+        Err(PlayHistoryStoreError::Failed)
+    }
+
+    fn count(
+        &self,
+        _account: &str,
+        _scope: &HistoryClearScope,
+    ) -> Result<u64, PlayHistoryStoreError> {
+        Err(PlayHistoryStoreError::Failed)
+    }
+
     fn mark_unavailable(
         &self,
         _account: &str,
