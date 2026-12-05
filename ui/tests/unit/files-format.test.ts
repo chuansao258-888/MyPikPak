@@ -18,8 +18,8 @@ describe("local modification time", () => {
     [new Date(2026, 10, 22, 18, 12).toISOString(), "今天 18:12"],
     [new Date(2026, 10, 21, 23, 59).toISOString(), "昨天"],
     [new Date(2026, 0, 3, 18).toISOString(), "2026/01/03"],
-    [null, "未知"],
-    ["invalid", "未知"],
+    [null, "—"],
+    ["invalid", "—"],
   ])("formats %s as %s", (modifiedAt, expected) => {
     expect(formatEntryModified({ ...entry, modifiedAt }, now)).toBe(expected);
   });

@@ -111,7 +111,7 @@ for (const width of [1440, 980]) {
     } else {
       await page.mouse.move(0, 0);
       const collapse = page.getByRole("button", { name: "收起合集树" });
-      await expect(collapse).toHaveAttribute("title", "收起合集树（Ctrl+Shift+B）");
+      await expect(collapse).toHaveAttribute("title", "收起合集树 (Ctrl+Shift+B)");
       await expect(collapse.locator('[data-icon="sidebar"]')).toHaveCount(1);
       await expect(collapse).toHaveCSS("opacity", "0.55");
       await page.getByRole("button", { name: "收起合集树" }).click();

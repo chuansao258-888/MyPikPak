@@ -4,13 +4,16 @@ import {
   EmptyState,
   FilterChips,
   Icon,
+  IconButton,
   InlineNotice,
+  PageHeader,
   type CollectionEntry,
 } from "../../components";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { useThumbnails } from "../../components/useThumbnails";
 import { zhCN } from "../../locales/zh-CN";
 import { entryVisual } from "../../domain/entryVisual";
+import { formatListTime, LOADING_COPY } from "../../domain/format";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
 import { useHistory } from "./hooks/useHistory";
 import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
@@ -42,13 +45,6 @@ const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
   { value: "resumable", label: zhCN.history.filterResumable },
   { value: "unavailable", label: zhCN.history.filterUnavailable },
 ];
-
-function formatViewedAt(updatedAt: string): string {
-  const date = new Date(updatedAt);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
-}
 
 function entryAsCollectionEntry(entry: HistoryEntry): CollectionEntry {
   return {
@@ -146,7 +142,7 @@ export function HistoryPage({
   );
 
   const renderProgressMeta = (entry: HistoryEntry) => {
-    const viewedAt = formatViewedAt(entry.updatedAt);
+    const viewedAt = formatListTime(Date.parse(entry.updatedAt), now().getTime());
     if (entry.status === "unavailable") return zhCN.history.unavailableLine(viewedAt);
     if (entry.category === "image" || entry.durationMs <= 0) {
       return zhCN.history.viewedLine(viewedAt);
@@ -168,11 +164,8 @@ export function HistoryPage({
 
   return (
     <div className="mp-page mp-history-page" ref={pageRef}>
-      <div className="mp-content-header mp-history-header">
-        <div className="mp-content-title-row">
-          <div className="mp-history-title-row">
-            <h1 className="mp-page-title" tabIndex={-1}>{zhCN.history.title}</h1>
-            <FilterChips ariaLabel={zhCN.history.filterAriaLabel} className="mp-history-chips">
+      <PageHeader className="mp-history-header" title={zhCN.history.title}
+        filters={<FilterChips ariaLabel={zhCN.history.filterAriaLabel} className="mp-history-chips">
               {FILTER_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -184,8 +177,8 @@ export function HistoryPage({
                   {option.label}
                 </button>
               ))}
-            </FilterChips>
-          </div>
+            </FilterChips>}
+        tools={
           <Button
             variant="ghost"
             className="mp-history-clear-all-btn"
@@ -196,8 +189,8 @@ export function HistoryPage({
           >
             {zhCN.history.clearAll}…
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {error ? (
         <div className="mp-history-error">
@@ -218,7 +211,7 @@ export function HistoryPage({
       ) : null}
 
       {loadStatus === "loading" && entries.length === 0 ? (
-        <EmptyState icon="clock" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />
+        <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.files.loadingDesc} />
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (
@@ -245,7 +238,7 @@ export function HistoryPage({
                     <div className={`mp-history-thumb${unavailable ? " mp-history-thumb--unavailable" : ""}`}>
                       {imageUrl && !unavailable ? (
                         <img
-                          className="mp-history-thumb-img"
+                          className="mp-history-thumb-img mp-thumb-fade-in"
                           src={imageUrl}
                           alt=""
                           loading="lazy"
@@ -283,25 +276,25 @@ export function HistoryPage({
                         </Button>
                       ) : null}
                       {!unavailable && onOpenContainingFolder ? (
-                        <button
+                        <IconButton
+                          size="sm"
+                          label={`${zhCN.history.openContainingFolder} ${entry.name}`}
                           type="button"
                           className="mp-history-row-action-btn mp-history-open-folder-btn"
-                          aria-label={`${zhCN.history.openContainingFolder} ${entry.name}`}
-                          title={zhCN.history.openContainingFolder}
                           onClick={() => onOpenContainingFolder(entry)}
                         >
                           <Icon name="folder" size={16} />
-                        </button>
+                        </IconButton>
                       ) : null}
-                      <button
+                      <IconButton
+                        size="sm"
+                        label={`${zhCN.history.removeFromHistory} ${entry.name}`}
                         type="button"
                         className="mp-history-row-action-btn mp-history-item-clear-btn"
-                        aria-label={`${zhCN.history.removeFromHistory} ${entry.name}`}
-                        title={zhCN.history.removeFromHistory}
                         onClick={(event) => openClearItem(entry, event.currentTarget)}
                       >
                         <Icon name="x" size={14} />
-                      </button>
+                      </IconButton>
                     </div>
                   </div>
                 );

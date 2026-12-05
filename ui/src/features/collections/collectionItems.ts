@@ -1,6 +1,6 @@
 import type { DriveEntry } from "../../domain/drive";
 import type { CollectionEntry } from "../../components/FileCard";
-import { formatByteSize } from "../../domain/format";
+import { formatByteSize, formatListTime } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 
 export type CollectionSortField = "addedAt" | "name" | "size" | "modifiedAt";
@@ -24,7 +24,7 @@ export function sortCollectionEntries(entries: DriveEntry[], field: CollectionSo
   });
 }
 
-export function addedAtLabel(value: number | undefined): string { return value === undefined ? "—" : new Date(value).toLocaleDateString("zh-CN"); }
+export function addedAtLabel(value: number | undefined): string { return formatListTime(value ?? null, Date.now()); }
 
 export function toCollectionEntry(entry: DriveEntry): CollectionEntry {
   const unknown = "未知";

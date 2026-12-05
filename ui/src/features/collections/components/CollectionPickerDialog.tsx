@@ -9,7 +9,7 @@ interface Props {
   accountKey?: string;
   entryIds: string[];
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (changedEntryIds: string[]) => void;
 }
 
 type Choice = "all" | "none" | "mixed";
@@ -54,7 +54,7 @@ export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId
         removeCollectionIds: entries.filter(([, value]) => !value).map(([id]) => id) });
       rememberRecentCollections(accountKey, tree, entries.filter(([, value]) => value).map(([id]) => id));
       window.dispatchEvent(new Event("mypikpak:collection-membership-changed"));
-      onSaved?.(); onClose();
+      onSaved?.(entries.some(([, value]) => value) ? entryIds : []); onClose();
     } catch { setError("保存失败，请重试"); setPending(false); }
   };
   const create = async () => {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { INDICATOR_DURATION_MS, isReducedMotionActive, SPRING_INDICATOR_EASING } from "./motion";
 
-export function FilterChips({ ariaLabel, className, children }: { ariaLabel: string; className?: string; children: ReactNode }) {
+export function FilterChips({ ariaLabel, className, size = "md", children }: { ariaLabel: string; className?: string; size?: "md" | "sm"; children: ReactNode }) {
   const group = useRef<HTMLDivElement>(null);
   const plate = useRef<HTMLSpanElement>(null);
   const previous = useRef<{ left: number; width: number } | null>(null);
@@ -57,7 +57,7 @@ export function FilterChips({ ariaLabel, className, children }: { ariaLabel: str
     };
   });
 
-  return <div ref={group} className={`mp-filter-chips${className ? ` ${className}` : ""}`} role="group" aria-label={ariaLabel}>
+  return <div ref={group} className={`mp-filter-chips${size === "sm" ? " mp-filter-chips--sm" : ""}${className ? ` ${className}` : ""}`} role="group" aria-label={ariaLabel}>
     <span ref={plate} className="mp-filter-chip-indicator" aria-hidden="true" />
     {children}
   </div>;

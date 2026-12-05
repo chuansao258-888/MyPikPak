@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon } from "../../../components";
+import { Icon, IconButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface ViewerWindowTopBarProps {
@@ -38,18 +38,17 @@ export function ViewerWindowTopBar({
       <h1 className="mp-viewer-title" title={title} data-tauri-drag-region>{title}</h1>
       <div className="mp-viewer-topbar-actions">
         {extraActions}
-        <button type="button" className="mp-viewer-window-btn" aria-label={zhCN.viewer.minimizeWindow}
+        <IconButton appearance="overlay" label={zhCN.viewer.minimizeWindow} className="mp-viewer-window-btn"
           onClick={onMinimize}>
           <span aria-hidden="true">—</span>
-        </button>
-        <button type="button" className="mp-viewer-window-btn" aria-label={zhCN.viewer.maximizeWindow}
+        </IconButton>
+        <IconButton appearance="overlay" label={zhCN.viewer.maximizeWindow} className="mp-viewer-window-btn"
           onClick={onToggleMaximize}>
           <Icon name="maximize" size={16} />
-        </button>
-        <button type="button" className="mp-viewer-window-btn mp-viewer-window-btn--close"
-          aria-label={zhCN.viewer.closeWindow} onClick={onClose}>
+        </IconButton>
+        <IconButton appearance="overlay" label={zhCN.viewer.closeWindow} className="mp-viewer-window-btn mp-viewer-window-btn--close" onClick={onClose}>
           <Icon name="x" size={16} />
-        </button>
+        </IconButton>
       </div>
     </header>
   );

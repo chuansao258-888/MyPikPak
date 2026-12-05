@@ -39,14 +39,14 @@ html.mp-player-transparent #root {
 .mp-player-surface { position: absolute; inset: 0; background: transparent; pointer-events: none; }
 .mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-player-loading-cover--leaving { opacity: 0; }
-.mp-player-loading-cover--loading { background: #000; }
+.mp-player-loading-cover--loading { background: var(--color-ink-primary); }
 /* M8-R96c: mid-play buffering keeps the video visible; only the indicator shows. */
 .mp-player-loading-cover--buffering { background: transparent; }
 /* VWR-B16: the switch target's thumbnail sits behind the spinner, dimmed with
    opacity only (no new colours); static, so reduced motion needs no variant. */
 .mp-player-loading-cover-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.5; }
-.mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; font-size: 14px; }
-.mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: #fff; border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }
+.mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }
+.mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: var(--color-primary-fg); border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }
 @keyframes mp-player-loading-spin { to { transform: rotate(360deg); } }
 @keyframes mp-player-loading-pulse { 50% { opacity: 0.45; } }
 /* M-11: 200 ms fade out, 120 ms opacity-only in reduced motion */
@@ -124,7 +124,7 @@ html.mp-player-transparent #root {
   height: 14px;
   margin-top: -4px;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--color-primary-fg)fff;
   border: 1px solid rgba(15, 23, 42, 0.2);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
@@ -315,7 +315,7 @@ html.mp-player-transparent #root {
 }
 .mp-player-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(15, 23, 42, 0.06); }
 .mp-player-tab { flex: 1 1 0; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; }
-.mp-player-tab--active { background: #ffffff; color: var(--color-ink-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }
+.mp-player-tab--active { background: var(--color-primary-fg)fff; color: var(--color-ink-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }
 .mp-player-tabpanel { display: flex; flex-direction: column; gap: 10px; }
 .mp-player-section-label, .mp-player-field-label { font-size: 12px; font-weight: 600; color: var(--color-ink-secondary); }
 .mp-player-field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -364,7 +364,7 @@ html.mp-player-transparent #root {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  color: var(--color-primary-fg)fff;
   text-align: center;
 }
 .mp-player-failure-card--compact {
@@ -376,7 +376,7 @@ html.mp-player-transparent #root {
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
-  color: #ffffff;
+  color: var(--color-primary-fg)fff;
 }
 .mp-player-failure-desc {
   margin: 0;
@@ -412,14 +412,14 @@ html.mp-player-transparent #root {
 @media (prefers-reduced-transparency: reduce) {
   .mp-player-popover,
   .mp-player-resume-pill {
-    background: #f4f6f9;
+    background: var(--surface-elevated-bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 :root[data-reduced-transparency="true"] .mp-player-popover,
 :root[data-reduced-transparency="true"] .mp-player-resume-pill {
-  background: #f4f6f9;
+  background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

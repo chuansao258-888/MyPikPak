@@ -4,9 +4,10 @@
 .mp-list-panel {
   --list-columns: minmax(0, 1fr) 159px 276px 32px;
   --list-row-height: 56px;
-  border-radius: var(--radius-shell);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-panel, 14px);
   overflow: hidden;
-  box-shadow: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%);
+  box-shadow: none;
 }
 .mp-list-panel--with-added-at { --list-columns: minmax(0, 1fr) 130px 200px 170px 32px; }
 
@@ -229,7 +230,7 @@
   height: 20px;
   box-sizing: border-box;
   border: 2px solid rgb(255 255 255 / 28%);
-  border-top-color: #fff;
+  border-top-color: var(--color-primary-fg);
   border-radius: 50%;
   animation: mp-list-opening-spin 900ms linear infinite;
 }

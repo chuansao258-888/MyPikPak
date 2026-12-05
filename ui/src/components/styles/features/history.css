@@ -4,13 +4,6 @@
   min-height: 48px;
 }
 
-.mp-history-title-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
 .mp-history-chips {
   height: 30px;
   margin: 0 0 0 4px;
@@ -108,8 +101,8 @@
   padding: 0 4px;
   border-radius: 4px;
   background: rgb(0 0 0 / 62%);
-  color: #fff;
-  font-size: 10px;
+  color: var(--color-primary-fg);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   line-height: 15px;
 }
@@ -171,7 +164,7 @@
 }
 
 .mp-history-thumb--unavailable {
-  background: repeating-linear-gradient(135deg, #ddd 0 6px, #e9e9e9 6px 12px);
+  background: repeating-linear-gradient(135deg, var(--surface-border-color) 0 6px, var(--surface-solid) 6px 12px);
   color: transparent;
 }
 

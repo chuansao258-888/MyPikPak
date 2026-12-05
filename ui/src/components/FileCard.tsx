@@ -30,6 +30,7 @@ export interface CollectionEntry {
   thumbnailUrl?: string | null;
   previewChildren?: readonly CollectionPreviewChild[];
   collectionMembership?: CollectionMembershipBadge;
+  changeHighlighted?: boolean;
 }
 
 export interface FileCardProps {
@@ -113,7 +114,7 @@ export const FileCard = memo(function FileCard({
       aria-posinset={ariaPosInSet}
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
-      className="mp-file-card"
+      className={`mp-file-card${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
       draggable={onDragStart ? true : undefined}
       onDragStart={onDragStart}
       onClick={handleClick}
@@ -142,11 +143,11 @@ export const FileCard = memo(function FileCard({
           </div>
         ) : (
           <>
-            <Icon name={iconName} size={24} />
+            <Icon name={iconName} size={32} />
             {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
               <img
                 ref={thumb.imgRef}
-                className={`mp-file-card-thumb-img${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
+                className={`mp-file-card-thumb-img${thumb.loaded ? " is-loaded mp-thumb-fade-in" : ""}${thumb.cached ? " is-cached" : ""}`}
                 src={resolvedThumbUrl}
                 alt=""
                 loading="lazy"
@@ -200,7 +201,7 @@ function FolderPreviewTile({
   return (
     <img
       ref={thumb.imgRef}
-      className={`mp-folder-preview-tile${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
+      className={`mp-folder-preview-tile${thumb.loaded ? " is-loaded mp-thumb-fade-in" : ""}${thumb.cached ? " is-cached" : ""}`}
       src={url}
       alt=""
       loading="lazy"

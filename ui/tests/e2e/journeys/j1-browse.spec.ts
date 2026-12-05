@@ -47,7 +47,7 @@ const animateLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { __animateLog: string[] }).__animateLog);
 
 const loadingHeading = (page: Page) =>
-  page.getByRole("heading", { name: "正在读取目录" }).first();
+  page.getByRole("heading", { name: "正在加载…" }).first();
 
 for (const vp of VIEWPORTS) {
   test(`BRW-B02, BRW-B11: fast open (<200ms) has no loading flash or fade, back button restores scroll (${vp.width}x${vp.height})`, async ({ page }) => {

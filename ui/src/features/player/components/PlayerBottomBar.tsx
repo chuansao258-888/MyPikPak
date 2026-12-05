@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Icon } from "../../../components";
+import { Icon, IconButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { PlayerVolumeControl } from "./PlayerVolumeControl";
 import { formatPlayerTime, getRateLabel, getVariantLabel } from "../state/format";
@@ -131,33 +131,27 @@ export function PlayerBottomBar({
       <div className="mp-player-controls-row">
         <div className="mp-player-left-group">
           <div className="mp-player-transport-group">
-            <button
-              type="button"
+            <IconButton appearance="overlay" label={zhCN.player.prevItem}
               className="mp-player-icon-btn mp-player-transport-btn"
-              aria-label={zhCN.player.prevItem}
               tabIndex={hiddenTabIndex}
               onClick={onPrev}
             >
               <Icon name="skip-back" size={18} />
-            </button>
-            <button
-              type="button"
+            </IconButton>
+            <IconButton appearance="overlay" label={isPlaying ? zhCN.player.pause : zhCN.player.play}
               className="mp-player-icon-btn mp-player-transport-btn mp-player-play-btn"
-              aria-label={isPlaying ? zhCN.player.pause : zhCN.player.play}
               tabIndex={hiddenTabIndex}
               onClick={onTogglePlayPause}
             >
               <Icon name={isPlaying ? "pause" : "play"} size={20} />
-            </button>
-            <button
-              type="button"
+            </IconButton>
+            <IconButton appearance="overlay" label={zhCN.player.nextItem}
               className="mp-player-icon-btn mp-player-transport-btn"
-              aria-label={zhCN.player.nextItem}
               tabIndex={hiddenTabIndex}
               onClick={onNext}
             >
               <Icon name="skip-forward" size={18} />
-            </button>
+            </IconButton>
           </div>
           <PlayerVolumeControl
             volume={playerState.volume}
@@ -195,65 +189,55 @@ export function PlayerBottomBar({
           >
             {rateText}
           </button>
-          <button
-            ref={subtitleBtnRef}
-            type="button"
+          <IconButton appearance="overlay" label={zhCN.player.subtitleButtonLabel}
             className="mp-player-icon-btn mp-player-subtitle-btn"
-            aria-label={zhCN.player.subtitleButtonLabel}
             aria-haspopup="dialog"
             aria-expanded={activeMenu === "settings" && settingsTab === "subtitle"}
             tabIndex={hiddenTabIndex}
-            onClick={() =>
+            onClick={(event) => {
+              subtitleBtnRef.current = event.currentTarget;
               onToggleMenu(
                 activeMenu === "settings" && settingsTab === "subtitle" ? null : "settings",
                 "subtitle",
-              )
-            }
+              );
+            }}
           >
             <Icon name="captions" size={18} />
-          </button>
-          <button
-            ref={settingsBtnRef}
-            type="button"
+          </IconButton>
+          <IconButton appearance="overlay" label={zhCN.player.settingsButtonLabel}
             className="mp-player-icon-btn mp-player-settings-btn"
-            aria-label={zhCN.player.settingsButtonLabel}
             aria-haspopup="dialog"
             aria-expanded={activeMenu === "settings" && settingsTab === "sound"}
             tabIndex={hiddenTabIndex}
-            onClick={() =>
+            onClick={(event) => {
+              settingsBtnRef.current = event.currentTarget;
               onToggleMenu(
                 activeMenu === "settings" && settingsTab === "sound" ? null : "settings",
                 "sound",
-              )
-            }
+              );
+            }}
           >
             <Icon name="settings" size={18} />
-          </button>
+          </IconButton>
           {externalPlayers.length > 0 ? (
-            <button
-              ref={externalBtnRef}
-              type="button"
+            <IconButton appearance="overlay" label={zhCN.player.externalPlayerButton}
               className="mp-player-icon-btn mp-player-external-btn"
-              aria-label={zhCN.player.externalPlayerButton}
               aria-haspopup="dialog"
               tabIndex={hiddenTabIndex}
-              onClick={onOpenExternalDialog}
+              onClick={(event) => { externalBtnRef.current = event.currentTarget; onOpenExternalDialog(); }}
             >
               <Icon name="external-link" size={18} />
-            </button>
+            </IconButton>
           ) : null}
           {hasFullscreen ? (
-            <button
-              ref={fullscreenBtnRef}
-              type="button"
+            <IconButton appearance="overlay" label={playerState.fullscreen ? zhCN.player.exitFullscreen : zhCN.player.enterFullscreen}
               className="mp-player-icon-btn mp-player-fullscreen-btn"
-              aria-label={playerState.fullscreen ? zhCN.player.exitFullscreen : zhCN.player.enterFullscreen}
               aria-pressed={Boolean(playerState.fullscreen)}
               tabIndex={hiddenTabIndex}
-              onClick={onToggleFullscreen}
+              onClick={(event) => { fullscreenBtnRef.current = event.currentTarget; onToggleFullscreen(); }}
             >
               <Icon name={playerState.fullscreen ? "minimize" : "maximize"} size={18} />
-            </button>
+            </IconButton>
           ) : null}
         </div>
       </div>

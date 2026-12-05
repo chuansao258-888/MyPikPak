@@ -22,12 +22,12 @@ for (const vp of VIEWPORTS) {
     await expect(dialog.locator(".mp-detail-name")).toHaveText("旅行照片");
     await expect(dialog.locator(".mp-detail-subtitle")).toHaveText("统计中…");
 
-    // Once stats arrive, subtitle shows "<size> • N 个文件".
-    await expect(dialog.locator(".mp-detail-subtitle")).toContainText("•", { timeout: 5_000 });
-    await expect(dialog.locator(".mp-detail-subtitle")).toContainText("个文件");
+    // UX-09 folders show an item count without a byte-size summary.
+    await expect(dialog.locator(".mp-detail-subtitle")).toHaveText("6 个项目", { timeout: 5_000 });
 
-    // Empty rows (创建时间, 添加来源, 资源链接) are omitted.
-    await expect(dialog.getByText("创建时间")).toHaveCount(0);
+    // UX-09 keeps type and creation time visible; empty source/link rows are omitted.
+    await expect(dialog.getByText("创建时间")).toBeVisible();
+    await expect(dialog.getByText("类型")).toBeVisible();
     await expect(dialog.getByText("添加来源")).toHaveCount(0);
     await expect(dialog.getByText("资源链接")).toHaveCount(0);
 

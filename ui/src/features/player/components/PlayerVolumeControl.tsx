@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, Slider, type IconName } from "../../../components";
+import { Icon, IconButton, Slider, type IconName } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface PlayerVolumeControlProps {
@@ -86,17 +86,15 @@ export function PlayerVolumeControl({ volume, muted, tabIndex, onSetVolume, onDr
         onSetVolume(clampVolume((volume ?? 0) + (event.deltaY < 0 ? 5 : -5)), false);
       }}
     >
-      <button
-        type="button"
+      <IconButton appearance="overlay" label={muted ? zhCN.player.unmute : zhCN.player.mute}
         className="mp-player-icon-btn mp-player-volume-btn"
-        aria-label={muted ? zhCN.player.unmute : zhCN.player.mute}
         aria-pressed={muted}
         disabled={disabled}
         tabIndex={tabIndex}
         onClick={() => onSetVolume(volume ?? 0, !muted)}
       >
         <Icon name={getVolumeIcon(displayVolume, muted)} size={18} />
-      </button>
+      </IconButton>
       <div className="mp-player-volume-slider-wrap" aria-hidden={!expanded || undefined}>
         <Slider
           className="mp-player-bottom-volume-slider"

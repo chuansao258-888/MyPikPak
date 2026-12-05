@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
-  ContentHeader,
+  ContentHeaderTools,
   EmptyState,
   FileList,
   FilterChips,
   Icon,
+  IconButton,
   InlineNotice,
+  PageHeader,
+  SelectionCount,
   type CollectionEntry,
   type CollectionViewMode,
 } from "../../../components";
 import { runInterruptibleAnimation } from "../../../components/motion";
+import { LOADING_COPY } from "../../../domain/format";
 import {
   canOpenMediaEntry,
   BatchDialogs,
@@ -410,37 +414,46 @@ export function SearchResultsPage({
 
   return (
     <div className="mp-search-results mp-page">
-      <ContentHeader
+      <PageHeader
         pinned
-        breadcrumbs={[{ id: null, name: zhCN.search.resultsCrumb }]}
-        sortControl={onChangeSort ? (
+        title={zhCN.search.resultsTitle(state.keyword)}
+        meta={state.loadStatus === "ready" || state.loadStatus === "empty" ? `本地索引 · ${items.length} 个结果` : undefined}
+        metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
+        tools={<ContentHeaderTools sortControl={onChangeSort ? (
           <DriveSort
             compact={false}
             query={{ ...resolvedSort, filterCategory: "all" }}
             onChange={onChangeSort}
           />
-        ) : undefined}
-        viewMode={viewMode}
-        selectedCount={state.selectedIds.length}
-        allSelected={areAllSelected(state.items, state.selectedIds)}
-        totalLoadedCount={items.length}
-        meta={state.loadStatus === "loading" ? zhCN.search.coverageLocal : `本地索引 · ${items.length} 个结果`}
-        labels={{
-          title: zhCN.search.resultsTitle(state.keyword),
-          breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
-          collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel,
-          collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
-          gridViewLabel: zhCN.files.gridViewLabel,
-          listViewLabel: zhCN.files.listViewLabel,
-          selectionCountText: zhCN.files.selectionCountText,
-          toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
-        }}
-        onNavigateCrumb={() => undefined}
-        onChangeViewMode={(mode) => onChannelViewMode?.(mode)}
-        onToggleSelectAll={() => setState((prev) => {
+        ) : undefined} viewMode={viewMode}
+          labels={{
+            title: zhCN.search.resultsTitle(state.keyword), breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
+            collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
+            gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
+            selectionCountText: zhCN.files.selectionCountText, toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
+          }}
+          onChangeViewMode={(mode) => onChannelViewMode?.(mode)} />}
+        filters={<FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
+          <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
+            onClick={() => onFilterChange(null)}>
+            {zhCN.search.filterAll}
+          </button>
+          {chips.map((chip) => (
+            <button type="button" key={chip} className="mp-filter-chip mp-press" aria-pressed={state.filter === chip}
+              onClick={() => onFilterChange(state.filter === chip ? null : chip)}>
+              {zhCN.search.filters[chip]}
+            </button>
+          ))}
+        </FilterChips>}
+        rightSlot={state.selectedIds.length > 0 && items.length > 0 ? <div className="mp-selection-header">
+          <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
+          <IconButton size="sm" label={zhCN.files.toggleAllSelectionLabel(areAllSelected(state.items, state.selectedIds))}
+            className="mp-selection-toggle mp-press"
+            onClick={() => setState((prev) => {
           const all = prev.items.length > 0 && prev.selectedIds.length === prev.items.length;
           return { ...prev, selectedIds: all ? [] : prev.items.map((hit) => hit.id) };
-        })}
+        })}><Icon name="minus-circle" size={20} /></IconButton>
+        </div> : undefined}
       />
       {coverageLabel || building || failed || showSortFallbackNotice ? (
         <div className="mp-search-results-meta">
@@ -462,19 +475,6 @@ export function SearchResultsPage({
         </div>
       ) : null}
       <div ref={page} className="mp-page-canvas">
-      <FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
-        <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
-          onClick={() => onFilterChange(null)}>
-          {zhCN.search.filterAll}
-        </button>
-        {chips.map((chip) => (
-          <button type="button" key={chip} className="mp-filter-chip mp-press" aria-pressed={state.filter === chip}
-            onClick={() => onFilterChange(state.filter === chip ? null : chip)}>
-            {zhCN.search.filters[chip]}
-          </button>
-        ))}
-      </FilterChips>
-
       {nothingQueryableAndIdle ? (
         <EmptyState
           icon="clock"
@@ -483,7 +483,7 @@ export function SearchResultsPage({
           action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.buildIndex}</span></Button>}
         />
       ) : state.loadStatus === "loading" ? (
-        <EmptyState icon="clock" title={zhCN.search.loadingTitle} description={zhCN.search.loadingDesc} />
+        <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.search.loadingDesc} />
       ) : state.loadStatus === "error" ? (
         <EmptyState
           icon="alert"

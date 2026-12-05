@@ -11,7 +11,8 @@ import { SelectionBar } from "./components/SelectionBar";
 import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
-import { Button, CollectionRecentSubmenu, ContentHeader, Icon, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectionCount, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
@@ -115,6 +116,9 @@ export function FilesPage({
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
   );
+  const [highlightedEntryIds, setHighlightedEntryIds] = useState<string[]>([]);
+  const batchHighlightTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (batchHighlightTimer.current !== null) window.clearTimeout(batchHighlightTimer.current); }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -175,7 +179,12 @@ export function FilesPage({
     if (!onBatchRename || !drivePort.renameEntry) return undefined;
     return () => onBatchRename({
       entries: selectedEntries.map((entry) => ({ id: entry.id, name: entry.name, kind: entry.kind })),
-      onRenamed: (entryId, newName) => updateFiles((prev) => patchFilesEntry(prev, entryId, { name: newName })),
+      onRenamed: (entryId, newName) => {
+        updateFiles((prev) => patchFilesEntry(prev, entryId, { name: newName }));
+        setHighlightedEntryIds((ids) => ids.includes(entryId) ? ids : [...ids, entryId]);
+        if (batchHighlightTimer.current !== null) window.clearTimeout(batchHighlightTimer.current);
+        batchHighlightTimer.current = window.setTimeout(() => setHighlightedEntryIds([]), 600);
+      },
     });
   }, [onBatchRename, drivePort.renameEntry, selectedEntries, updateFiles]);
 
@@ -221,14 +230,14 @@ export function FilesPage({
     const cache = entryCache.current;
     return [...state.items].sort((a, b) => Number(localPins?.pinnedIds.has(b.id) ?? false) - Number(localPins?.pinnedIds.has(a.id) ?? false)).map((item) => {
       const cached = cache.entries.get(item);
-      if (cached && !folderPreviews.has(item.id)) return { ...cached, pinned: localPins?.pinnedIds.has(item.id) };
+      if (cached && !folderPreviews.has(item.id)) return { ...cached, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
       const entry = toCollectionEntry(item, cache.time);
       const previews = folderPreviews.get(item.id);
-      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews, pinned: localPins?.pinnedIds.has(item.id) };
+      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
       cache.entries.set(item, entry);
-      return { ...entry, pinned: localPins?.pinnedIds.has(item.id) };
+      return { ...entry, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
     });
-  }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds]);
+  }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds, highlightedEntryIds]);
   const allSelectedPinned = selectedEntries.length > 0 && selectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
   const togglePin = () => { if (!localPins) return; if (allSelectedPinned) void localPins.unpinEntries(selectedEntries.map((entry) => entry.id)); else void localPins.pinEntries(selectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId); };
   const allSelected = areAllSelected(state.items, state.selectedIds);
@@ -289,37 +298,45 @@ export function FilesPage({
         </Button>,
         toolbarActionsHost,
       ) : null}
-      <ContentHeader
+      <PageHeader
         pinned
-        titleLeading={atSearchOrigin && backToSearch
+        leading={atSearchOrigin && backToSearch
           ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch.onBack} />
           : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
-        sortControl={!compact && canList ? (
-          <DriveSort
-            compact={false}
-            query={state.query}
-            onChange={listing.changeQuery}
-          />
-        ) : undefined}
-        breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
-        meta={facetList && hasDirectoryResult ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
-        selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
-        compactBreadcrumbs={isCompactViewport}
-        labels={{
-          title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
-          collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
-          gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
-          selectionCountText: zhCN.files.selectionCountText, toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
-        }}
-        onNavigateCrumb={nav.handleNavigateCrumb} onChangeViewMode={nav.handleChangeViewMode} onToggleSelectAll={nav.handleToggleSelectAll}
-      />
-      <div className="mp-page-canvas">
-        {canList ? <FilterChips ariaLabel="筛选类别">
+        title={title}
+        meta={facetList && hasDirectoryResult ? zhCN.files.itemCountText(state.items.length) : undefined}
+        metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
+        tools={<ContentHeaderTools
+          sortControl={!compact && canList ? <DriveSort compact={false} query={state.query} onChange={listing.changeQuery} /> : undefined}
+          viewMode={state.viewMode}
+          labels={{
+            title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
+            collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
+            gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
+            selectionCountText: zhCN.files.selectionCountText, toggleAllSelectionLabel: zhCN.files.toggleAllSelectionLabel,
+          }}
+          onChangeViewMode={nav.handleChangeViewMode}
+        />}
+        filters={canList ? <FilterChips ariaLabel="筛选类别">
           {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
             aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
             {zhCN.files.filter[filter]}
           </button>)}
         </FilterChips> : null}
+        rightSlot={state.selectedIds.length > 0 && state.items.length > 0 ? (
+          <div className="mp-selection-header">
+            <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
+            <IconButton size="sm" label={zhCN.files.toggleAllSelectionLabel(allSelected)} className="mp-selection-toggle mp-press"
+              onClick={nav.handleToggleSelectAll}><Icon name="minus-circle" size={20} /></IconButton>
+          </div>
+        ) : undefined}
+      >
+        {rootSummary !== undefined ? <div className="mp-breadcrumb-row">{rootSummary}</div> : (
+          <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
+            onNavigate={nav.handleNavigateCrumb} />
+        )}
+      </PageHeader>
+      <div className="mp-page-canvas">
         <div className="mp-file-region">
         <FilesBody
           active={active}

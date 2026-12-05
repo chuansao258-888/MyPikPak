@@ -110,7 +110,9 @@ async function box(locator: Locator, expected: [number, number, number, number],
   const observed = await locator.boundingBox();
   expect(observed).not.toBeNull();
   const actual = [observed!.x, observed!.y, observed!.width, observed!.height];
-  for (const [index, target] of expected.entries()) expect(Math.abs(actual[index]! - target)).toBeLessThanOrEqual(tolerance);
+  for (const [index, target] of expected.entries()) {
+    expect(Math.abs(actual[index]! - target), `expected ${expected.join(", ")}, received ${actual.join(", ")}`).toBeLessThanOrEqual(tolerance);
+  }
 }
 
 async function selectionBox(page: Page) {
@@ -143,8 +145,8 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("height", "24px");
   // U5: menus are local surfaces and must not dim or blur the workspace.
   await expect(page.locator(".mp-backdrop-cutout")).toHaveCount(0);
-  await box(page.locator(".mp-filter-chip").first(), [278, 153, 52, 30]);
-  await box(page.getByRole("option").first(), [278, 195, 264, 192]);
+  await box(page.locator(".mp-filter-chip").first(), [278, 133, 52, 30]);
+  await box(page.getByRole("option").first(), [278, 203, 264, 192]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
   const folder = page.getByRole("option", { name: /旅行照片/ });
@@ -156,7 +158,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
   // COL-1d and PIN-1e add collection and pin actions to the file menu.
   await expect(page.getByRole("menuitem")).toHaveCount(5);
-  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "加入合集" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await page.keyboard.press("Escape");
   await folder.click();
@@ -165,8 +167,8 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   // R58-C details dialog: width min(460px, 100vw-32px) (was the adopted 520) and content height
   // (was the fixed 343.6). The modal centers, so x = (1440-460)/2 = 490 (was 460, +30 from the
   // narrower width) and y = (900-377.28)/2 = 261.4 (was 278, +16.84 up from the taller content);
-  // 377.3 is the measured fit-content height of this folder's hero + 文件位置/修改时间 rows.
-  await box(page.getByRole("dialog"), [490, 261.4, 460, 377.3]);
+  // The UX-09 type and creation rows increase the measured fit-content height to 441.8.
+  await box(page.getByRole("dialog"), [490, 229.1, 460, 441.8]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
@@ -174,7 +176,7 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "详细信息" })).toHaveCount(0);
   await folder.click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(3);
-  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "加入合集" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "下载到 PC" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "详细信息" })).toHaveCount(0);
@@ -187,19 +189,19 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await box(loginToast, [476, 608.4, 104, 44]);
   const more = page.getByRole("button", { name: "更多操作" });
   await more.click();
-  await box(page.locator(".mp-more-popover"), [656, 59, 160, 48.4], 3);
+  await box(page.locator(".mp-more-popover"), [657, 55, 160, 46], 3);
   await expect(page.getByRole("menuitem")).toHaveCount(1);
   await page.getByRole("menuitem", { name: "排序" }).click();
   // R59-D folders-first toggle row: 266 -> 304 px.
-  await box(page.locator(".mp-sort-popover"), [568, 59, 248, 266]); // DSP-B05: 304 -> 266 px
-  await box(page.locator(".mp-filter-chip").first(), [76, 160, 52, 30]);
+  await box(page.locator(".mp-sort-popover"), [569, 55, 248, 266]); // DSP-B05: 304 -> 266 px
+  await box(page.locator(".mp-filter-chip").first(), [76, 140, 52, 30]);
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   const file = page.getByRole("option").first();
   await file.click({ button: "right", position: { x: 16, y: 18 } });
   // COL-1d and PIN-1e add two actions to the compact file menu.
   await expect(page.getByRole("menuitem")).toHaveCount(4);
-  await expect(page.getByRole("menuitem", { name: "加入合集…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "加入合集" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   const menu = await page.locator(".mp-context-menu").boundingBox();
   // The two visible action groups are separated (download vs. destructive trash).
@@ -209,8 +211,8 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
   // Same R58-C dialog at 980x700: x = (980-460)/2 = 260 (was 230 with 520 width),
-  // y = (700-377.28)/2 = 161.4 (was 178.2 with 343.6 fixed height), width 460, content height 377.3.
-  await box(page.getByRole("dialog"), [260, 161.4, 460, 377.3]);
+  // UX-09 rows make the 451.8px fit-content dialog center at y = 124.1 in this viewport.
+  await box(page.getByRole("dialog"), [260, 124.1, 460, 451.8]);
 });
 
 test("BRW-B11: title-row 32x32 back button appears left of title and vertically centred only inside subfolders", async ({ page }) => {
