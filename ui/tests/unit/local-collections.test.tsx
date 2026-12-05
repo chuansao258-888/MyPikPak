@@ -57,7 +57,7 @@ it("col_2a_nonempty_delete_confirm_then_undo_restores_tree", async () => {
   const undo = feedback.mock.calls.at(-1)![2] as { onClick: () => void }; await act(async () => undo.onClick());
   const restored = await port.listTree({ expectedSessionId: "s" });
   expect(restored.map((node) => [node.collectionId,node.parentId,node.name])).toEqual(expect.arrayContaining([[a.collectionId,null,"演员"],[b.collectionId,null,"系列"],[expect.any(String),a.collectionId,"子"]]));
-  expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId })).map((item) => item.entryId)).toContain(doc.id);
+  expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId, includeDescendants: false })).map((item) => item.entryId)).toContain(doc.id);
 });
 
 it("col_2a_undo_after_parent_deleted_shows_failure", async () => {
@@ -114,7 +114,7 @@ it("col_2d_inline_edit_in_place", async () => {
 
 it("col_2d_focus_after_delete", async () => {
   const fake = createSyntheticCollections(() => "account", () => null); await fake.port.create({ expectedSessionId: "s", name: "A" }); await fake.port.create({ expectedSessionId: "s", name: "B" }); render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  await screen.findByRole("button", { name: "A 操作" }); fireEvent.click(screen.getByRole("button", { name: "A 操作" })); fireEvent.click(await screen.findByRole("menuitem", { name: "删除合集" })); await waitFor(() => expect(screen.getByRole("button", { name: "B" })).toHaveFocus());
+  await screen.findByRole("button", { name: "A 操作" }); fireEvent.click(screen.getByRole("button", { name: "A 操作" })); fireEvent.click(await screen.findByRole("menuitem", { name: "删除合集" })); await waitFor(() => expect(screen.getByRole("treeitem", { name: "B" })).toHaveFocus());
 });
 
 it("col_2e_overview_and_single_empty_state", async () => {
@@ -147,8 +147,8 @@ it("col_1e_remove_from_collection_vs_trash_original", async () => {
   fireEvent.click(screen.getByRole("button", { name: "移出合集" }));
   await waitFor(() => expect(feedback).toHaveBeenCalled());
   expect(trash).not.toHaveBeenCalled();
-  expect(await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId })).toHaveLength(0);
-  expect(await port.listItems({ expectedSessionId: "s", collectionId: b.collectionId })).toHaveLength(1);
+  expect(await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId, includeDescendants: false })).toHaveLength(0);
+  expect(await port.listItems({ expectedSessionId: "s", collectionId: b.collectionId, includeDescendants: false })).toHaveLength(1);
 });
 
 it("col_1f_missing_item_cleanup", async () => {
@@ -182,8 +182,8 @@ it("col_r10_01_cleanup_removes_only_confirmed_missing", async () => {
   expect(await screen.findByText(/1 个项目在云盘中已不存在/)).toBeInTheDocument();
   expect(screen.queryByText(/missing-id|unknown-id/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清理失效项" }));
-  await waitFor(async () => expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId })).map((item) => item.entryId)).toEqual(expect.arrayContaining(["unknown-id", doc.id])));
-  expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId })).map((item) => item.entryId)).not.toContain("missing-id");
+  await waitFor(async () => expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId, includeDescendants: false })).map((item) => item.entryId)).toEqual(expect.arrayContaining(["unknown-id", doc.id])));
+  expect((await port.listItems({ expectedSessionId: "s", collectionId: a.collectionId, includeDescendants: false })).map((item) => item.entryId)).not.toContain("missing-id");
 });
 
 it("col_r10_01_notice_has_no_raw_ids", async () => {

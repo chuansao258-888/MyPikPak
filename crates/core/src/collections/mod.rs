@@ -24,6 +24,13 @@ pub trait CollectionTreeStore: Send + Sync {
         name: &str,
         now_ms: i64,
     ) -> Result<CollectionNode, DomainError>;
+    fn move_collection(
+        &self,
+        account: &str,
+        collection_id: &str,
+        new_parent_id: Option<&str>,
+        before_id: Option<&str>,
+    ) -> Result<(), DomainError>;
 }
 pub trait CollectionSnapshotStore: Send + Sync {
     fn delete(
@@ -47,6 +54,7 @@ pub trait CollectionItemsStore: Send + Sync {
         &self,
         account: &str,
         collection_id: &str,
+        include_descendants: bool,
     ) -> Result<Vec<CollectionItem>, DomainError>;
     fn set_memberships(
         &self,
@@ -116,6 +124,19 @@ impl CollectionService {
                 self.store.rename(account, collection_id, name, now_ms)
             })
     }
+    pub fn move_collection(
+        &self,
+        expected_session_id: &str,
+        collection_id: &str,
+        new_parent_id: Option<&str>,
+        before_id: Option<&str>,
+    ) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.store
+                    .move_collection(account, collection_id, new_parent_id, before_id)
+            })
+    }
     pub fn delete(
         &self,
         expected_session_id: &str,
@@ -150,10 +171,12 @@ impl CollectionService {
         &self,
         expected_session_id: &str,
         collection_id: &str,
+        include_descendants: bool,
     ) -> Result<Vec<CollectionItem>, DomainError> {
         self.session
             .with_committed_account(expected_session_id, None, |_, account| {
-                self.store.list_items(account, collection_id)
+                self.store
+                    .list_items(account, collection_id, include_descendants)
             })
     }
     pub fn set_memberships(

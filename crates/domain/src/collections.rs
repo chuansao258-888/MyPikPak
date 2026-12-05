@@ -6,6 +6,7 @@ pub struct CollectionNode {
     pub parent_id: Option<String>,
     pub name: String,
     pub item_count: u64,
+    pub direct_item_count: u64,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -30,6 +31,7 @@ pub struct DeletedCollectionNode {
     pub name: String,
     pub created_at: i64,
     pub updated_at: i64,
+    pub sort_key: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

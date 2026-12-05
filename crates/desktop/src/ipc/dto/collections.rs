@@ -37,6 +37,21 @@ pub struct CollectionIdInput {
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionListItemsInput {
+    pub expected_session_id: String,
+    pub collection_id: String,
+    pub include_descendants: bool,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionMoveInput {
+    pub expected_session_id: String,
+    pub collection_id: String,
+    pub new_parent_id: Option<String>,
+    pub before_id: Option<String>,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CollectionRestoreInput {
     pub expected_session_id: String,
     pub snapshot: DeletedCollectionSnapshotDto,
@@ -51,6 +66,8 @@ pub struct DeletedCollectionNodeDto {
     pub created_at: i64,
     #[specta(type = Number)]
     pub updated_at: i64,
+    #[specta(type = Number)]
+    pub sort_key: i64,
 }
 #[derive(Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -75,6 +92,7 @@ impl From<DeletedCollectionNode> for DeletedCollectionNodeDto {
             name: v.name,
             created_at: v.created_at,
             updated_at: v.updated_at,
+            sort_key: v.sort_key,
         }
     }
 }
@@ -86,6 +104,7 @@ impl From<DeletedCollectionNodeDto> for DeletedCollectionNode {
             name: v.name,
             created_at: v.created_at,
             updated_at: v.updated_at,
+            sort_key: v.sort_key,
         }
     }
 }
@@ -171,6 +190,8 @@ pub struct CollectionNodeDto {
     #[specta(type = Number)]
     pub item_count: u64,
     #[specta(type = Number)]
+    pub direct_item_count: u64,
+    #[specta(type = Number)]
     pub created_at_ms: i64,
     #[specta(type = Number)]
     pub updated_at_ms: i64,
@@ -179,6 +200,7 @@ impl TryFrom<CollectionNode> for CollectionNodeDto {
     type Error = DomainError;
     fn try_from(v: CollectionNode) -> Result<Self, DomainError> {
         if v.item_count > 9_007_199_254_740_991
+            || v.direct_item_count > 9_007_199_254_740_991
             || v.created_at_ms.unsigned_abs() > 9_007_199_254_740_991
             || v.updated_at_ms.unsigned_abs() > 9_007_199_254_740_991
         {
@@ -189,6 +211,7 @@ impl TryFrom<CollectionNode> for CollectionNodeDto {
             parent_id: v.parent_id,
             name: v.name,
             item_count: v.item_count,
+            direct_item_count: v.direct_item_count,
             created_at_ms: v.created_at_ms,
             updated_at_ms: v.updated_at_ms,
         })

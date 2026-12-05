@@ -99,6 +99,27 @@ pub async fn collection_rename<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn collection_move<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CollectionMoveInput,
+) -> Result<(), IpcError> {
+    let svc = service(&window, &state, &input.expected_session_id)?;
+    tokio::task::spawn_blocking(move || {
+        svc.move_collection(
+            &input.expected_session_id,
+            &input.collection_id,
+            input.new_parent_id.as_deref(),
+            input.before_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|_| error(DomainError::StorageFailed))?
+    .map_err(error)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn collection_delete<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
@@ -153,14 +174,18 @@ pub async fn collection_delete_preview<R: Runtime>(
 pub async fn collection_list_items<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
-    input: CollectionIdInput,
+    input: CollectionListItemsInput,
 ) -> Result<Vec<CollectionItemDto>, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     tokio::task::spawn_blocking(move || -> Result<Vec<CollectionItemDto>, DomainError> {
-        svc.list_items(&input.expected_session_id, &input.collection_id)?
-            .into_iter()
-            .map(TryInto::try_into)
-            .collect()
+        svc.list_items(
+            &input.expected_session_id,
+            &input.collection_id,
+            input.include_descendants,
+        )?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
     })
     .await
     .map_err(|_| error(DomainError::StorageFailed))?

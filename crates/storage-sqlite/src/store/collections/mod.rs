@@ -17,13 +17,26 @@ fn node(row: &rusqlite::Row<'_>) -> rusqlite::Result<CollectionNode> {
         created_at_ms: row.get(3)?,
         updated_at_ms: row.get(4)?,
         item_count: row.get::<_, i64>(5)? as u64,
+        direct_item_count: row.get::<_, i64>(6)? as u64,
     })
 }
 const NODE_SQL: &str = r#"
+WITH RECURSIVE descendants(root_id, child_id) AS (
+    SELECT collection_id, collection_id FROM local_collections WHERE account_scope = ?1
+    UNION
+    SELECT d.root_id, c.collection_id FROM descendants d
+    JOIN local_collections c ON c.account_scope = ?1 AND c.parent_id = d.child_id
+), totals AS (
+    SELECT d.root_id, count(DISTINCT i.entry_id) AS item_count
+    FROM descendants d LEFT JOIN local_collection_items i
+      ON i.account_scope = ?1 AND i.collection_id = d.child_id
+    GROUP BY d.root_id
+)
 SELECT c.collection_id, c.parent_id, c.name, c.created_at, c.updated_at,
+       coalesce(t.item_count, 0),
        (SELECT count(*) FROM local_collection_items i
         WHERE i.account_scope = c.account_scope AND i.collection_id = c.collection_id)
-FROM local_collections c
+FROM local_collections c JOIN totals t ON t.root_id = c.collection_id
 WHERE c.account_scope = ?1
 "#;
 fn get_node(conn: &Connection, account: &str, id: &str) -> Result<CollectionNode, DomainError> {

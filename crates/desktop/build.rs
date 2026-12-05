@@ -15,6 +15,7 @@ fn main() {
             "collection_list_tree",
             "collection_create",
             "collection_rename",
+            "collection_move",
             "collection_delete",
             "collection_restore",
             "collection_delete_preview",

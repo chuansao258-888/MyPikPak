@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PinnedHeader } from "./PinnedHeaderSlot";
 
 export interface PageHeaderProps {
-  title: string;
+  title: ReactNode;
   leading?: ReactNode;
   meta?: ReactNode;
   controls?: ReactNode;
@@ -15,11 +15,12 @@ export interface PageHeaderProps {
 
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
 export function PageHeader({ title, leading, meta, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
+  const titleText = typeof title === "string" ? title : "合集路径";
   const titleGroup = (
     <>
       <div className="mp-content-title-group">
         {leading}
-        <h1 className="mp-page-title" tabIndex={-1} title={title}>{title}</h1>
+        <h1 className="mp-page-title" tabIndex={-1} title={titleText}>{title}</h1>
         {controls}
       </div>
       {rightSlot}

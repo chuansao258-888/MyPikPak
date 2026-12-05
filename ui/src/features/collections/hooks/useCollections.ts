@@ -31,11 +31,16 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
     setError(null);
   }, [port, sessionId]);
-  const refreshItems = useCallback(async () => {
+  const refreshItems = useCallback(async (includeDescendants = false) => {
     const sequence = ++request.current;
     if (!activeId) { setItems([]); setError(null); return; }
     try {
-      const result = await port.listItems({ expectedSessionId: sessionId, collectionId: activeId });
+      const direct = await port.listItems({ expectedSessionId: sessionId, collectionId: activeId, includeDescendants: false });
+      if (sequence !== request.current || current.current.sessionId !== sessionId || current.current.activeId !== activeId) return;
+      setItems(direct);
+      const result = includeDescendants
+        ? await port.listItems({ expectedSessionId: sessionId, collectionId: activeId, includeDescendants: true })
+        : direct;
       if (sequence !== request.current || current.current.sessionId !== sessionId || current.current.activeId !== activeId) return;
       setItems(result);
       setError(null);
@@ -59,6 +64,10 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     await port.rename({ expectedSessionId: sessionId, collectionId, name });
     await refreshTree();
   };
+  const move = async (collectionId: string, newParentId: string | null, beforeId: string | null) => {
+    await port.move({ expectedSessionId: sessionId, collectionId, newParentId, beforeId });
+    await refreshTree();
+  };
   const deleteCollection = async (collectionId: string) => {
     await port.delete({ expectedSessionId: sessionId, collectionId });
     if (activeId === collectionId) setActiveId(null);
@@ -76,5 +85,5 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
       await Promise.all([refreshTree(), refreshItems()]);
     };
   };
-  return { tree, items, activeId, setActiveId, expanded, setExpanded, error, refreshTree, refreshItems, create, rename, deleteCollection, setMemberships, removeItems };
+  return { tree, items, activeId, setActiveId, expanded, setExpanded, error, refreshTree, refreshItems, create, rename, move, deleteCollection, setMemberships, removeItems };
 }

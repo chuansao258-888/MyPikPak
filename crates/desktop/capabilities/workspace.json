@@ -18,6 +18,7 @@
     "allow-collection-list-tree",
     "allow-collection-create",
     "allow-collection-rename",
+    "allow-collection-move",
     "allow-collection-delete",
     "allow-collection-restore",
     "allow-collection-delete-preview",

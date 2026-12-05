@@ -119,6 +119,36 @@ for (const width of [1440, 980]) {
 }
 
 for (const width of [1440, 980]) {
+  test(`COL-2.2 hierarchy move, keyboard, descendants and breadcrumb at ${width}`, async ({ page }) => {
+    await open(page, width, 900, "m7b"); await signIn(page, 16);
+    await page.getByRole("button", { name: "合集", exact: true }).click();
+    const tree = page.getByRole("tree", { name: "合集树" });
+    for (const name of ["层级父项", "移动目标"]) {
+      await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
+      const input = page.getByRole("textbox", { name: "合集名称" }); await input.fill(name); await input.press("Enter");
+    }
+    await page.getByRole("button", { name: "层级父项", exact: true }).hover();
+    await page.getByRole("button", { name: "层级父项 操作" }).click();
+    await page.getByRole("menuitem", { name: "新建子合集" }).click();
+    const childInput = page.getByRole("textbox", { name: "合集名称" }); await childInput.fill("待移动子项"); await childInput.press("Enter");
+    await page.getByRole("button", { name: "待移动子项", exact: true }).hover();
+    await page.getByRole("button", { name: "待移动子项 操作" }).click();
+    await page.getByRole("menuitem", { name: "移动到…" }).click();
+    const dialog = page.getByRole("dialog"); await dialog.getByLabel("目标合集").selectOption({ label: "移动目标" });
+    await dialog.getByRole("button", { name: "移动", exact: true }).click();
+    const target = tree.getByRole("treeitem", { name: "移动目标" }); await target.focus(); await target.press("ArrowRight");
+    await expect(tree.getByRole("treeitem", { name: "待移动子项" })).toBeFocused();
+    await tree.getByRole("treeitem", { name: "待移动子项" }).press("Enter");
+    await expect(page.getByRole("navigation", { name: "合集路径" })).toContainText("移动目标");
+    await expect(page.getByRole("navigation", { name: "合集路径" })).toContainText("待移动子项");
+    await tree.getByRole("treeitem", { name: "移动目标" }).getByRole("button", { name: "移动目标", exact: true }).click();
+    await expect(page.getByRole("region", { name: "子合集" })).toBeVisible();
+    await page.getByLabel("包含子合集内容").check();
+    await expect(page.getByLabel("包含子合集内容")).toBeChecked();
+  });
+}
+
+for (const width of [1440, 980]) {
   test(`COL-2a delete non-empty collection then undo restores it${width === 980 ? " at 980" : ""}`, async ({ page }) => {
     await open(page, width, 900, "m7b");
     await signIn(page, 16);

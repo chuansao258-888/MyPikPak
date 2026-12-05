@@ -84,7 +84,7 @@ fn col_1a_migration_0014_tree_crud_cycle_guard_and_isolation() {
             .iter()
             .find(|n| n.collection_id == root.collection_id)
             .unwrap()
-            .item_count,
+            .direct_item_count,
         1
     );
     assert_eq!(
@@ -105,14 +105,17 @@ fn col_1a_migration_0014_tree_crud_cycle_guard_and_isolation() {
             .is_err()
     );
     assert_eq!(
-        store.list_items("a", &other.collection_id).unwrap().len(),
+        store
+            .list_items("a", &other.collection_id, false)
+            .unwrap()
+            .len(),
         1
     );
     let conn = Connection::open(&path).unwrap();
     conn.execute("INSERT INTO search_index_generations(account_scope,generation,state,coverage,started_at) VALUES ('a',1,'active','complete',1)", []).unwrap();
     conn.execute("INSERT INTO search_index_entries(account_scope,generation,entry_id,display_name,folded_name,entry_kind,category) VALUES ('a',1,'e1','old','old','file','video')", []).unwrap();
     assert_eq!(
-        store.list_items("a", &child.collection_id).unwrap()[0]
+        store.list_items("a", &child.collection_id, false).unwrap()[0]
             .entry
             .as_ref()
             .unwrap()
@@ -124,33 +127,39 @@ fn col_1a_migration_0014_tree_crud_cycle_guard_and_isolation() {
         params!["new"],
     )
     .unwrap();
-    let items = store.list_items("a", &child.collection_id).unwrap();
+    let items = store.list_items("a", &child.collection_id, false).unwrap();
     assert_eq!(items[0].entry.as_ref().unwrap().name, "new");
     assert!(items[1].entry.is_none());
     store
         .remove_items("a", &child.collection_id, &ids(&["e1"]))
         .unwrap();
     assert_eq!(
-        store.list_items("a", &child.collection_id).unwrap().len(),
+        store
+            .list_items("a", &child.collection_id, false)
+            .unwrap()
+            .len(),
         1
     );
     store.delete("a", &root.collection_id).unwrap();
     assert_eq!(store.list_tree("a").unwrap().len(), 1);
     assert!(
         store
-            .list_items("a", &grandchild.collection_id)
+            .list_items("a", &grandchild.collection_id, false)
             .unwrap()
             .is_empty()
     );
     store.purge_entries("a", &ids(&["e1"])).unwrap();
     assert!(
         store
-            .list_items("a", &other.collection_id)
+            .list_items("a", &other.collection_id, false)
             .unwrap()
             .is_empty()
     );
     assert_eq!(
-        store.list_items("b", &foreign.collection_id).unwrap().len(),
+        store
+            .list_items("b", &foreign.collection_id, false)
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -364,6 +373,7 @@ fn col_2a_restore_rejects_malformed_snapshot() {
             name: "root".into(),
             created_at: 10,
             updated_at: 11,
+            sort_key: 0,
         },
         descendants: vec![DeletedCollectionNode {
             id: "restore-child".into(),
@@ -371,6 +381,7 @@ fn col_2a_restore_rejects_malformed_snapshot() {
             name: "child".into(),
             created_at: 12,
             updated_at: 13,
+            sort_key: 0,
         }],
         items: vec![DeletedCollectionItem {
             collection_id: "restore-child".into(),
@@ -394,6 +405,7 @@ fn col_2a_restore_rejects_malformed_snapshot() {
         name: "cycle".into(),
         created_at: 15,
         updated_at: 16,
+        sort_key: 3072,
     });
     let mut root_parent_in_snapshot = base.clone();
     root_parent_in_snapshot.root.parent_id = Some("restore-child".into());
@@ -454,7 +466,10 @@ fn col_2a_delete_is_one_transaction() {
     );
     assert_eq!(store.list_tree("a").unwrap().len(), 2);
     assert_eq!(
-        store.list_items("a", &child.collection_id).unwrap().len(),
+        store
+            .list_items("a", &child.collection_id, false)
+            .unwrap()
+            .len(),
         1
     );
 }

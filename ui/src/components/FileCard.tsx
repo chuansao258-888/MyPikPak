@@ -17,6 +17,7 @@ export interface CollectionEntry {
   category: EntryCategory;
   sizeLabel: string;
   modifiedLabel: string;
+  addedAtLabel?: string;
   modifiedAt?: string | null;
   secondaryLabel?: string;
   /** §9 T0: shows the in-place ★ marker when true (optional so trash/other lists are unaffected). */
@@ -46,6 +47,7 @@ export interface FileCardProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
+  onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
 }
 
 export const FileCard = memo(function FileCard({
@@ -64,6 +66,7 @@ export const FileCard = memo(function FileCard({
   itemRef,
   opening,
   openingLabel,
+  onDragStart,
 }: FileCardProps) {
   const iconName: IconName = entry.category;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
@@ -108,6 +111,8 @@ export const FileCard = memo(function FileCard({
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className="mp-file-card"
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
       onClick={handleClick}
       onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}

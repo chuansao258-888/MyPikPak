@@ -11,6 +11,7 @@ fn deleted_node(row: &rusqlite::Row<'_>) -> rusqlite::Result<DeletedCollectionNo
         name: row.get(2)?,
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
+        sort_key: row.get(5)?,
     })
 }
 
@@ -32,7 +33,7 @@ WITH RECURSIVE subtree(id) AS (
     JOIN subtree s ON c.parent_id = s.id
     WHERE c.account_scope = ?1
 )
-SELECT c.collection_id, c.parent_id, c.name, c.created_at, c.updated_at
+SELECT c.collection_id, c.parent_id, c.name, c.created_at, c.updated_at, c.sort_key
 FROM local_collections c JOIN subtree s ON s.id = c.collection_id
 WHERE c.account_scope = ?1
 ORDER BY c.created_at, c.collection_id
@@ -192,8 +193,8 @@ WHERE account_scope = ?1 AND collection_id IN (SELECT id FROM subtree)
             }
             for item in &all {
                 tx.execute(
-                    "INSERT INTO local_collections(account_scope, collection_id, parent_id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![account, item.id, item.parent_id, item.name, item.created_at, item.updated_at],
+                    "INSERT INTO local_collections(account_scope, collection_id, parent_id, name, created_at, updated_at, sort_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![account, item.id, item.parent_id, item.name, item.created_at, item.updated_at, item.sort_key],
                 ).map_err(fail)?;
             }
             for item in &snapshot.items {

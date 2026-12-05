@@ -10,29 +10,40 @@ impl mypikpak_core::collections::CollectionItemsStore for SqliteTransferStore {
         &self,
         account: &str,
         collection_id: &str,
+        include_descendants: bool,
     ) -> Result<Vec<CollectionItem>, DomainError> {
         let account = account.to_owned();
         let id = collection_id.to_owned();
         self.call_search_read(move |conn| {
             let sql = r#"
+WITH RECURSIVE subtree(collection_id, depth) AS (
+    SELECT collection_id, 0 FROM local_collections WHERE account_scope=?1 AND collection_id=?2
+    UNION ALL
+    SELECT c.collection_id, s.depth + 1 FROM local_collections c JOIN subtree s ON c.parent_id=s.collection_id
+    WHERE c.account_scope=?1 AND ?3=1 AND s.depth < 64
+), memberships AS (
+    SELECT i.entry_id, min(i.added_at) AS added_at, min(s.depth) AS depth
+    FROM subtree s JOIN local_collection_items i
+      ON i.account_scope=?1 AND i.collection_id=s.collection_id
+    GROUP BY i.entry_id
+)
 SELECT i.entry_id, i.added_at, e.entry_id, e.display_name, e.entry_kind,
        e.category, e.size_bytes, e.modified_at, e.created_at, e.starred
-FROM local_collection_items i
+FROM memberships i
 LEFT JOIN search_index_entries e
-  ON e.account_scope = i.account_scope
+  ON e.account_scope = ?1
  AND e.entry_id = i.entry_id
  AND e.generation = (
      SELECT generation
      FROM search_index_generations
-     WHERE account_scope = i.account_scope AND state IN ('active', 'building')
+     WHERE account_scope = ?1 AND state IN ('active', 'building')
      ORDER BY CASE state WHEN 'active' THEN 0 ELSE 1 END, generation DESC
      LIMIT 1
  )
-WHERE i.account_scope = ?1 AND i.collection_id = ?2
-ORDER BY i.added_at, i.entry_id
+ORDER BY i.depth > 0, i.added_at, i.entry_id
 "#;
             let mut stmt = conn.prepare(sql).map_err(fail)?;
-            let mut rows = stmt.query(params![account, id]).map_err(fail)?;
+            let mut rows = stmt.query(params![account, id, include_descendants]).map_err(fail)?;
             let mut result = Vec::new();
             while let Some(r) = rows.next().map_err(fail)? {
                 let entry_id: String = r.get(0).map_err(fail)?;

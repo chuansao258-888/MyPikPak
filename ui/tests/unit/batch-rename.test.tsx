@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { useBatchRename } from "../../src/app/hooks/useBatchRename";
 import type { BatchRenameController, BatchRenameOpenRequest, BatchRenamePort, BatchRunItem, SiblingNamesEntry } from "../../src/domain/batchRename";
@@ -427,8 +427,8 @@ it("brn_08_files_search_collections_update", async () => {
   // Collections: the renamed override reaches the visible collection row.
   const collectionEntry: DriveEntry = file("c-a", "合集甲.txt");
   const portImpl = {
-    listTree: vi.fn(async () => [{ collectionId: "col", parentId: null, name: "合集", itemCount: 2, createdAtMs: 1, updatedAtMs: 1 }]),
-    create: vi.fn(), rename: vi.fn(), delete: vi.fn(),
+    listTree: vi.fn(async () => [{ collectionId: "col", parentId: null, name: "合集", itemCount: 2, directItemCount: 2, createdAtMs: 1, updatedAtMs: 1 }]),
+    create: vi.fn(), rename: vi.fn(), move: vi.fn(), delete: vi.fn(),
     listItems: vi.fn(async () => [
       { entryId: "c-a", addedAtMs: 1, entry: collectionEntry },
       { entryId: "c-b", addedAtMs: 1, entry: file("c-b", "合集乙.txt") },
@@ -441,7 +441,7 @@ it("brn_08_files_search_collections_update", async () => {
     drivePort={{ getEntry: async ({ entryId }) => file(entryId, `${entryId}.txt`) }}
     onPublishFeedback={vi.fn()} onBatchRename={collectionsOnBatch} />);
   fireEvent.click(await screen.findByRole("button", { name: "合集" }));
-  const collectionOptions = await screen.findAllByRole("option");
+  const collectionOptions = await within(await screen.findByRole("listbox", { name: "文件与文件夹列表" })).findAllByRole("option");
   fireEvent.click(collectionOptions[0]!);
   fireEvent.click(collectionOptions[1]!, { ctrlKey: true });
   fireEvent.click(screen.getByRole("button", { name: "批量重命名…" }));

@@ -8,6 +8,7 @@
   overflow: hidden;
   box-shadow: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%);
 }
+.mp-list-panel--with-added-at { --list-columns: minmax(0, 1fr) 130px 200px 170px 32px; }
 
 .mp-list-header,
 .mp-file-row {

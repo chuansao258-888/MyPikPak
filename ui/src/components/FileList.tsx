@@ -25,6 +25,7 @@ export interface FileListLabels {
   colName: string;
   colSize: string;
   colModified: string;
+  colAddedAt?: string;
   folderKindLabel: string;
   starredLabel: string;
   /** M8-R98b-2: accessible label for the opening ring (files/search lists). */
@@ -52,6 +53,7 @@ export interface FileListProps {
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
+  onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
   /**
    * R59-F C6: the content arrived from the local answer within 200 ms, so the
    * mount/append fade-in is skipped (the DRV-R1.5 fade stays for later content).
@@ -77,6 +79,7 @@ export function FileList({
   onThumbnailError,
   openingIds,
   onVisibleEntriesChange,
+  onItemDragStart,
   suppressArrivalFade = false,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -405,6 +408,7 @@ export function FileList({
               itemRef={getItemRef(entry.id)}
               opening={openingIds?.has(entry.id)}
               openingLabel={labels.openingLabel}
+              onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
             />
           );
         })}
@@ -413,7 +417,7 @@ export function FileList({
   }
 
   return (
-    <div ref={containerRef} className="mp-list-panel mp-glass-panel mp-file-content-motion">
+    <div ref={containerRef} className={`mp-list-panel mp-glass-panel mp-file-content-motion${labels.colAddedAt ? " mp-list-panel--with-added-at" : ""}`}>
       <div
         className={rowActions ? "mp-list-header mp-list-header--with-actions" : "mp-list-header"}
         aria-hidden="true"
@@ -421,6 +425,7 @@ export function FileList({
         <span>{labels.colName}</span>
         <span className="mp-list-size">{labels.colSize}</span>
         <span>{labels.colModified}</span>
+        {labels.colAddedAt ? <span>{labels.colAddedAt}</span> : null}
         {rowActions ? <span className="mp-list-header-actions" /> : null}
       </div>
       <div
@@ -450,6 +455,7 @@ export function FileList({
             actions={rowActions?.(entry)}
             opening={openingIds?.has(entry.id)}
             openingLabel={labels.openingLabel}
+            onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
           />
         ))}
       </div>

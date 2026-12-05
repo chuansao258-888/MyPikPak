@@ -164,6 +164,10 @@ fn workspace_commands_reject_viewer() {
                 "collection_restore",
                 json!({"input":{"expectedSessionId":session_id,"snapshot":{"root":{"id":"c","parentId":null,"name":"x","createdAt":1,"updatedAt":1},"descendants":[],"items":[]}}}),
             ),
+            (
+                "collection_move",
+                json!({"input":{"expectedSessionId":session_id,"collectionId":"c","newParentId":null,"beforeId":null}}),
+            ),
         ];
 
         for (cmd, body) in workspace_cmds {

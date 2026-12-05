@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, EmptyState, FileList, Icon, InlineNotice, PageHeader, SelectionActionBar, type SelectionAction, type CollectionEntry, type CollectionViewMode } from "../../components";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, type SelectionAction } from "../../components";
 import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
-import { DriveMenu } from "../../components/DriveMenu";
-import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 import { useCollections } from "./hooks/useCollections";
 import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
 import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
 import { CollectionDeleteDialog } from "./components/CollectionDeleteDialog";
+import { CollectionEntryMenu, type CollectionContextMenu } from "./components/CollectionEntryMenu";
+import { CollectionTrashDialog } from "./components/CollectionTrashDialog";
 import { CollectionOverview } from "./components/CollectionOverview";
+import { CollectionPageHeader } from "./components/CollectionPageHeader";
+import { useTreeDrag } from "./hooks/useTreeDrag";
+import { useCollectionPreferences } from "./hooks/useCollectionPreferences";
+import { addedAtLabel, filterCollectionEntries, sortCollectionEntries, toCollectionEntry } from "./collectionItems";
+import { collectionPreferenceKey } from "./collectionPreferences";
 import "./collections.css";
 
 interface CollectionDrivePort {
@@ -22,20 +27,6 @@ interface CollectionDrivePort {
 interface CollectionTrashPort {
   moveToTrash?: (input: { expectedSessionId: string; entryIds: string[]; requestId: string }) => Promise<{ outcome: string }[]>;
   list?: (...args: never[]) => unknown;
-}
-
-function toCollectionEntry(entry: DriveEntry): CollectionEntry {
-  const unknown = "未知";
-  return {
-    id: entry.id,
-    name: entry.name,
-    kind: entry.kind,
-    category: entry.category,
-    sizeLabel: entry.kind === "folder" ? zhCN.folderKindLabel : formatByteSize(entry.sizeBytes, entry.kind, unknown),
-    modifiedLabel: entry.modifiedAt ? entry.modifiedAt.slice(0, 10) : unknown,
-    modifiedAt: entry.modifiedAt,
-    starred: entry.starred,
-  };
 }
 
 interface Props {
@@ -55,17 +46,21 @@ interface Props {
 export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename }: Props) {
   const collections = useCollections(port, sessionId, accountLabel);
   const [selected, setSelected] = useState<string[]>([]);
-  const [view, setView] = useState<CollectionViewMode>("list");
-  const [picker, setPicker] = useState<string[] | null>(null);
-  const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState("");
-  const [context, setContext] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null);
-  const [batchNames, setBatchNames] = useState<Record<string, string>>({});
-  const [createRootRequest, setCreateRootRequest] = useState(0);
-  const [deletePrompt, setDeletePrompt] = useState<{ node: { collectionId: string; name: string }; preview: CollectionDeletePreview; resolve: () => void; reject: (error: Error) => void } | null>(null);
-  const undoSnapshot = useRef<DeletedCollectionSnapshot | null>(null);
-  useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); setDeletePrompt(null); setBatchNames({}); }, [collections.activeId, sessionId, accountLabel]);
+  const preferenceKey = collectionPreferenceKey(accountLabel, sessionId);
+  const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
+  const view = preferences.view; const [filter, setFilter] = useState(""); const [includeDescendants, setIncludeDescendants] = useState(false);
+  const treeDrag = useTreeDrag();
+  const [picker, setPicker] = useState<string[] | null>(null); const [confirm, setConfirm] = useState(false); const [error, setError] = useState("");
+  const [context, setContext] = useState<CollectionContextMenu | null>(null); const [batchNames, setBatchNames] = useState<Record<string, string>>({}); const [createRootRequest, setCreateRootRequest] = useState(0);
+  const [deletePrompt, setDeletePrompt] = useState<{ node: { collectionId: string; name: string }; preview: CollectionDeletePreview; resolve: () => void; reject: (error: Error) => void } | null>(null); const undoSnapshot = useRef<DeletedCollectionSnapshot | null>(null);
   useEffect(() => { undoSnapshot.current = null; }, [sessionId, accountLabel]);
+  useEffect(() => {
+    setFilter("");
+    const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId ?? ""}`;
+    try { setIncludeDescendants(localStorage.getItem(key) === "true"); } catch { setIncludeDescendants(false); }
+  }, [accountLabel, sessionId, collections.activeId]);
+  useEffect(() => { if (collections.activeId) void collections.refreshItems(includeDescendants); }, [includeDescendants, collections.activeId, collections.refreshItems]);
+  useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); setDeletePrompt(null); setBatchNames({}); }, [collections.activeId, sessionId, accountLabel]);
   const publishDeleteUndo = (snapshot: DeletedCollectionSnapshot) => {
     undoSnapshot.current = snapshot;
     onPublishFeedback("已删除合集", "check", { label: "撤销", onClick: () => {
@@ -123,12 +118,14 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     void lookup();
     return () => { cancelled = true; };
   }, [collections.items, collections.activeId, sessionId, drivePort, retry]);
+  const addedAt = new Map(collections.items.map((item) => [item.entryId, item.addedAtMs]));
   const entries = collections.items.flatMap((item) => {
     const entry = item.entry ?? resolved[item.entryId];
     if (!entry || entry === "missing") return [];
     return [batchNames[entry.id] ? { ...entry, name: batchNames[entry.id]! } : entry];
   });
-  const chosen = entries.filter((entry) => selected.includes(entry.id));
+  const visibleEntries = useMemo(() => sortCollectionEntries(filterCollectionEntries(entries, filter), preferences.sortField, preferences.sortDirection, addedAt), [entries, filter, preferences.sortField, preferences.sortDirection, collections.items]);
+  const chosen = visibleEntries.filter((entry) => selected.includes(entry.id));
   const missing = collections.items.filter((item) => !item.entry && resolved[item.entryId] === "missing");
   const unknown = collections.items.filter((item) => !item.entry && !resolved[item.entryId]);
   const remove = async () => {
@@ -167,14 +164,15 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   }}>
     <CollectionTree tree={collections.tree} activeId={collections.activeId} expanded={collections.expanded} createRootRequest={createRootRequest}
       onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} onExpanded={collections.setExpanded}
-      onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection} />
+      onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection} onMove={async (id, parentId, beforeId) => { await collections.move(id, parentId, beforeId); collections.setActiveId(id); }}
+      onMembershipDrop={async (entryIds, targetId, move) => { await port.setMemberships({ expectedSessionId: sessionId, entryIds, addCollectionIds: [targetId], removeCollectionIds: move && collections.activeId ? [collections.activeId] : [] }); await Promise.all([collections.refreshTree(), collections.refreshItems()]); }} />
     <section className="mp-collections-content">
-      <PageHeader title={collections.tree.find((node) => node.collectionId === collections.activeId)?.name ?? "合集"}
-        meta={collections.activeId ? `${entries.length} 个项目 · 本地合集` : "本地多级合集，不修改云盘目录结构"}
-        controls={<div className="mp-view-toggle mp-lit">
-          <button type="button" className="mp-view-toggle-btn" aria-label="网格视图" aria-pressed={view === "grid"} onClick={() => setView("grid")}><Icon name="grid" size={16} /></button>
-          <button type="button" className="mp-view-toggle-btn" aria-label="列表视图" aria-pressed={view === "list"} onClick={() => setView("list")}><Icon name="list" size={16} /></button>
-        </div>} />
+      <CollectionPageHeader tree={collections.tree} activeId={collections.activeId} view={view} visibleCount={visibleEntries.length}
+        filter={filter} sortField={preferences.sortField} sortDirection={preferences.sortDirection} includeDescendants={includeDescendants}
+        onView={(next) => updatePreferences((old) => ({ ...old, view: next }))} onFilter={setFilter}
+        onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
+        onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
+        onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} />
       <SelectionActionBar open={selected.length > 0} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || "无法加载合集"} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={`${missing.length} 个项目在云盘中已不存在`}
@@ -182,31 +180,21 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       {unknown.map((item) => <div className="mp-collection-unknown" key={item.entryId}>项目名称未知，暂时无法确认是否存在 <Button size="sm" onClick={() => setRetry((n) => n + 1)}>重试</Button></div>)}
       {collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="folder" size={32} /><h2>还没有本地合集</h2><p>创建合集，开始整理你的项目。</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>新建合集</Button><Button variant="secondary" onClick={onNavigateFiles}>去全部文件挑选</Button></div>
         : !collections.activeId ? <CollectionOverview roots={collections.tree.filter((node) => node.parentId === null)} onOpen={collections.setActiveId} />
-        : entries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title="这个合集还是空的" description="在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。" /> :
-      <FileList items={entries.map((entry) => toCollectionEntry(entry))} selectedIds={selected} viewMode={view}
-        labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
+        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? "没有匹配的项目" : "这个合集还是空的"} description={filter ? "试试其他名称。" : "在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。"} /> :
+      <FileList items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)) }))} selectedIds={selected} viewMode={view}
+        labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: "加入时间", folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
         onSelect={(id, modifiers) => setSelected((old) => modifiers.additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id])}
         onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (!found) return; if (onOpenEntry) onOpenEntry(found); else onOpenMedia?.(found); }}
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+        onItemDragStart={(event, entryId) => treeDrag.start(event, { kind: "entries", entryIds: selected.includes(entryId) ? selected : [entryId] })}
         onThumbnailError={onThumbnailError}
         onContext={(entry, anchor, x, y) => { if (!selected.includes(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
-    {context && <DriveMenu className="mp-context-menu" label="条目操作" anchor={context.anchor} position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 258)) }} onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
-      {chosen.length === 1 && (onOpenEntry || onOpenMedia) && <button type="button" role="menuitem" onClick={() => { setContext(null); if (onOpenEntry) onOpenEntry(chosen[0]!); else onOpenMedia?.(chosen[0]!); }}><Icon name="folder-open" size={16} />打开</button>}
-      {onDownload && <button type="button" role="menuitem" onClick={() => { context.anchor.focus({ preventScroll: true }); setContext(null); onDownload(chosen); }}><Icon name="download" size={16} />下载</button>}
-      {onShare && <button type="button" role="menuitem" onClick={() => { setContext(null); onShare(chosen, context.anchor); }}><Icon name="share" size={16} />分享</button>}
-      {chosen.length === 1 && onRevealEntry && <button type="button" role="menuitem" onClick={() => { setContext(null); onRevealEntry(chosen[0]!); }}><Icon name="folder" size={16} />打开所在文件夹</button>}
-      {openBatchRename && <button type="button" role="menuitem" onClick={() => { setContext(null); openBatchRename(); }}><Icon name="pencil" size={16} />{zhCN.files.batchRename}</button>}
-      <button type="button" role="menuitem" onClick={() => { setContext(null); void remove(); }}><Icon name="minus-circle" size={16} />移出合集</button>
-      <button type="button" role="menuitem" onClick={() => { setContext(null); setPicker(selected); }}><Icon name="folder" size={16} />加入合集…</button>
-      {trashPort?.moveToTrash && <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setContext(null); setConfirm(true); }}><Icon name="trash" size={16} />删除云盘原文件</button>}
-    </DriveMenu>}
+    {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={onOpenEntry ?? onOpenMedia} onDownload={onDownload} onShare={onShare} onReveal={onRevealEntry} onBatchRename={openBatchRename}
+      onRemove={() => void remove()} onAdd={() => setPicker(selected)} onTrash={trashPort?.moveToTrash ? () => setConfirm(true) : undefined}
+      onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={() => { void collections.refreshItems(); void collections.refreshTree(); }} />}
     {deletePrompt && <CollectionDeleteDialog name={deletePrompt.node.name} preview={deletePrompt.preview} onCancel={() => { deletePrompt.reject(new Error("cancelled")); setDeletePrompt(null); }} onConfirm={() => void confirmCollectionDelete()} />}
-    <Dialog open={confirm} labelledBy="collection-trash-title" onClose={() => setConfirm(false)}>
-      <header className="mp-dialog-header"><h2 id="collection-trash-title">将云盘原文件移入回收站并从所有合集移除？</h2></header>
-      <div className="mp-dialog-body">将 {selected.length} 个项目移入回收站，并从所有合集中移除。</div>
-      <footer className="mp-dialog-footer"><Button variant="secondary" onClick={() => setConfirm(false)}>取消</Button><Button variant="secondary" className="mp-btn--danger-tint" onClick={() => void trash()}>移入回收站</Button></footer>
-    </Dialog>
+    <CollectionTrashDialog open={confirm} count={selected.length} onClose={() => setConfirm(false)} onConfirm={() => void trash()} />
   </div>;
 }

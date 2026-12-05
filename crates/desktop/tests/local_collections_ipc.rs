@@ -127,7 +127,8 @@ fn col_1b_ipc_window_session_and_live_metadata_join() {
         };
         db.insert_batch(&account, generation, &[entry.clone()])
             .unwrap();
-        let input = json!({"input":{"expectedSessionId":sid,"collectionId":id}});
+        let input =
+            json!({"input":{"expectedSessionId":sid,"collectionId":id,"includeDescendants":false}});
         let items = invoke(&workspace, "collection_list_items", input.clone())
             .await
             .unwrap();
@@ -208,6 +209,21 @@ fn col_2_commands_registered() {
         .await
         .unwrap();
         let id = root["collectionId"].as_str().unwrap();
+        let second = invoke(
+            &workspace,
+            "collection_create",
+            json!({"input":{"expectedSessionId":sid,"parentId":null,"name":"second"}}),
+        )
+        .await
+        .unwrap();
+        invoke(&workspace, "collection_move", json!({"input":{"expectedSessionId":sid,"collectionId":id,"newParentId":null,"beforeId":second["collectionId"]}})).await.unwrap();
+        let list_input =
+            json!({"input":{"expectedSessionId":sid,"collectionId":id,"includeDescendants":true}});
+        assert!(
+            invoke(&workspace, "collection_list_items", list_input)
+                .await
+                .is_ok()
+        );
         assert_eq!(
             invoke(
                 &workspace,
@@ -234,6 +250,7 @@ fn col_2_commands_registered() {
         .await
         .unwrap();
         let preview = json!({"input":{"expectedSessionId":sid,"collectionId":id}});
+        let move_input = json!({"input":{"expectedSessionId":sid,"collectionId":id,"newParentId":null,"beforeId":null}});
         let restore = json!({"input":{"expectedSessionId":sid,"snapshot":{"root":{"id":"x","parentId":null,"name":"x","createdAt":1,"updatedAt":1},"descendants":[],"items":[]}}});
         for denied in [&login, &viewer] {
             assert!(
@@ -243,6 +260,11 @@ fn col_2_commands_registered() {
             );
             assert!(
                 invoke(denied, "collection_restore", restore.clone())
+                    .await
+                    .is_err()
+            );
+            assert!(
+                invoke(denied, "collection_move", move_input.clone())
                     .await
                     .is_err()
             );
@@ -268,7 +290,8 @@ fn col_1f_trash_purges_memberships() {
         invoke(&workspace,"collection_set_memberships",json!({"input":{"expectedSessionId":sid,"entryIds":["fixture-image-1","fixture-doc-1"],"addCollectionIds":[id],"removeCollectionIds":[]}})).await.unwrap();
         let result=invoke(&workspace,"trash_move",json!({"input":{"expectedSessionId":sid,"entryIds":["fixture-image-1"],"requestId":"trash-ok"}})).await.unwrap();
         assert_eq!(result["results"][0]["outcome"], "succeeded");
-        let input = json!({"input":{"expectedSessionId":sid,"collectionId":id}});
+        let input =
+            json!({"input":{"expectedSessionId":sid,"collectionId":id,"includeDescendants":false}});
         assert_eq!(
             invoke(&workspace, "collection_list_items", input.clone())
                 .await

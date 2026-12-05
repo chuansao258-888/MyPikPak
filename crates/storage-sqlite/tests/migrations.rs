@@ -56,6 +56,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (16, migrations::checksum(migrations::MIGRATIONS[15].sql)),
             (17, migrations::checksum(migrations::MIGRATIONS[16].sql)),
             (18, migrations::checksum(migrations::MIGRATIONS[17].sql)),
+            (19, migrations::checksum(migrations::MIGRATIONS[18].sql)),
         ]
     );
 }
@@ -330,4 +331,39 @@ fn migration_0018_preserves_existing_rows_with_unknown_dimensions() {
         )
         .unwrap();
     assert_eq!(dimensions, (None, None));
+}
+
+#[test]
+fn col_2b_migration_18_to_19_backfills() {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    migrations::apply(&mut conn, &migrations::MIGRATIONS[..18]).unwrap();
+    conn.execute("INSERT INTO local_collections(account_scope,collection_id,parent_id,name,created_at,updated_at) VALUES ('a','b',NULL,'b',2,0),('a','a',NULL,'a',1,0),('a','c','a','c',1,0),('a','other',NULL,'other',1,0)", []).unwrap();
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    let values: Vec<(String, Option<String>, i64)> = conn
+        .prepare(
+            "SELECT collection_id,parent_id,sort_key FROM local_collections ORDER BY collection_id",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        values,
+        vec![
+            ("a".into(), None, 1024),
+            ("b".into(), None, 3072),
+            ("c".into(), Some("a".into()), 1024),
+            ("other".into(), None, 2048)
+        ]
+    );
+    let indexes: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type='index'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(indexes.contains(&"idx_local_collections_parent_sort".into()));
+    assert!(indexes.contains(&"idx_local_collection_items_entry".into()));
 }

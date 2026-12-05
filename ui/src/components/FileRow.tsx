@@ -21,6 +21,7 @@ export interface FileRowProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
+  onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -42,6 +43,7 @@ export const FileRow = memo(function FileRow({
   actions,
   opening,
   openingLabel,
+  onDragStart,
 }: FileRowProps) {
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const thumb = useThumbImageState(resolvedThumbUrl);
@@ -76,6 +78,8 @@ export const FileRow = memo(function FileRow({
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className={actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
       onClick={handleClick}
       onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}
@@ -125,6 +129,7 @@ export const FileRow = memo(function FileRow({
       </div>
       <span className="mp-file-row-cell mp-list-size">{entry.sizeLabel}</span>
       <span className="mp-file-row-cell">{entry.modifiedLabel}</span>
+      {entry.addedAtLabel !== undefined ? <span className="mp-file-row-cell">{entry.addedAtLabel}</span> : null}
       {actions !== undefined ? (
         <span
           className="mp-file-row-actions"
