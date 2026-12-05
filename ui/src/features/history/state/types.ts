@@ -28,7 +28,13 @@ export interface HistoryViewPreference {
 
 export interface HistoryListResult {
   entries: HistoryEntry[];
+  nextCursor?: HistoryCursor | null;
   view?: Partial<HistoryViewPreference>;
+}
+
+export interface HistoryCursor {
+  updatedAt: number;
+  entryId: string;
 }
 
 export interface HistoryClearTokenResult {
@@ -45,8 +51,13 @@ export interface HistoryClearResult {
 export interface HistoryPort {
   list(input: {
     filter: HistoryFilter;
+    after?: HistoryCursor | null;
     expectedSessionId: string;
   }): Promise<HistoryListResult>;
+  snapshot?(input: {
+    filter: HistoryFilter;
+    expectedSessionId: string;
+  }): Promise<HistoryListResult | null>;
   issueClearToken(input: {
     scope: HistoryClearScope;
     expectedSessionId: string;

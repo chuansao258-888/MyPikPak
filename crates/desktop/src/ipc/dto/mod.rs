@@ -53,8 +53,9 @@ pub use drive::{
     FolderDisplayModeDto, RenameResultDto,
 };
 pub use play_history::{
-    HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto, PlayHistoryClearTokenDto,
-    PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto, PlayHistoryListResultDto,
+    HistoryCursorDto, HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,
+    PlayHistoryClearTokenDto, PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto,
+    PlayHistoryListResultDto, PlayHistorySnapshotInputDto,
 };
 pub use playback::{
     HostActionRouteDto, MediaHandleUrlDto, MediaOpenDefaultAppInputDto,

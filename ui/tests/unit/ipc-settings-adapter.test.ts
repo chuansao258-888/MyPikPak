@@ -169,9 +169,10 @@ describe("settingsAdapter", () => {
     expect(mapApplyStatus({ status: "os_denied" })).toEqual({ status: "os_denied" });
     expect(mapApplyStatus({ status: "storage_failed" })).toEqual({ status: "storage_failed" });
     expect(mapApplyStatus({ status: "runtime_apply_failed" })).toEqual({ status: "runtime_apply_failed" });
-    expect(mapApplyStatus({ status: "proxy_test_failed", activeLabel: "系统代理" })).toEqual({
+    expect(mapApplyStatus({ status: "proxy_test_failed", activeLabel: "系统代理", code: "proxy_timeout" })).toEqual({
       status: "proxy_test_failed",
       activeLabel: "系统代理",
+      code: "proxy_timeout",
     });
     expect(mapApplyStatus({ status: "future_unknown" } as never)).toEqual({ status: "storage_failed" });
 

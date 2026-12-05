@@ -57,16 +57,4 @@ mod tests {
             "the pooled client must reuse connections per host"
         );
     }
-
-    #[test]
-    fn apply_produces_a_buildable_client_for_every_plane() {
-        // The clients are lazy: no socket is opened here.
-        let json_plane = apply(reqwest::Client::builder().timeout(Duration::from_secs(20)));
-        let content_plane =
-            apply(reqwest::Client::builder().connect_timeout(Duration::from_secs(20)));
-        let oss_plane = apply(reqwest::Client::builder().connect_timeout(Duration::from_secs(15)));
-        assert!(json_plane.build().is_ok());
-        assert!(content_plane.build().is_ok());
-        assert!(oss_plane.build().is_ok());
-    }
 }

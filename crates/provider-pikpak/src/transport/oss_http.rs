@@ -8,15 +8,13 @@
 // headers (the part `ETag`) plus the raw body (initiate/complete XML), neither
 // of which `HttpPort` surfaces.
 
-use std::time::Duration;
-
 use crate::transport::{
     TransportError,
     oss::{OssHttpFuture, OssHttpPort, OssHttpRequest, OssHttpResponse},
 };
 
 pub struct ReqwestOssHttpPort {
-    client: reqwest::Client,
+    planes: std::sync::Arc<crate::transport::planes::Planes>,
 }
 
 impl ReqwestOssHttpPort {
@@ -24,12 +22,12 @@ impl ReqwestOssHttpPort {
         // A part or whole-file body can be several MiB, so the total request
         // budget is far wider than the 20 s JSON plane uses; a connect timeout
         // still bounds a dead host without killing a slow-but-progressing send.
-        let client = crate::transport::tuning::apply(reqwest::Client::builder())
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(600))
-            .build()
-            .map_err(|_| TransportError)?;
-        Ok(Self { client })
+        Ok(Self {
+            planes: crate::transport::planes::Planes::system(),
+        })
+    }
+    pub fn with_planes(planes: std::sync::Arc<crate::transport::planes::Planes>) -> Self {
+        Self { planes }
     }
 }
 
@@ -38,7 +36,8 @@ impl OssHttpPort for ReqwestOssHttpPort {
         Box::pin(async move {
             let method = reqwest::Method::from_bytes(request.method.as_bytes())
                 .map_err(|_| TransportError)?;
-            let mut builder = self.client.request(method, &request.url);
+            let client = self.planes.client(crate::transport::planes::Plane::Oss);
+            let mut builder = client.request(method, &request.url);
             for (name, value) in &request.headers {
                 let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
                     .map_err(|_| TransportError)?;

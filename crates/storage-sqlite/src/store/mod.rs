@@ -31,7 +31,9 @@ mod transfers;
 mod uploads;
 mod vacuum;
 
-pub use preferences::read_boot_render_flags;
+pub use preferences::{
+    BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
+};
 
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 const READ_POOL_SIZE: usize = 3;

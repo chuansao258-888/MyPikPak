@@ -296,6 +296,7 @@ pub fn validate_proxy_config(config: &ProxyConfig) -> Result<(), DomainError> {
             let host = ep.host.trim();
             if host.is_empty()
                 || ep.port == 0
+                || matches!(ep.protocol, mypikpak_domain::settings::ProxyProtocol::Https)
                 || host.chars().any(|c| c.is_whitespace() || c.is_control())
             {
                 return Err(DomainError::InvalidInput);

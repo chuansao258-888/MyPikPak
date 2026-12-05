@@ -1,12 +1,12 @@
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 use mypikpak_core::{
-    playback::ports::{PlayHistoryStore, PlayHistoryStoreError},
+    playback::ports::{PLAY_HISTORY_PAGE_SIZE, PlayHistoryStore, PlayHistoryStoreError},
     transfers::ports::StorageError,
 };
 use mypikpak_domain::playback::{
-    EntryId, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryStatus, HistoryWriteVerdict,
-    MediaCategory,
+    EntryId, HistoryClearScope, HistoryCursor, HistoryEntry, HistoryFilter, HistoryPage,
+    HistoryStatus, HistoryWriteVerdict, MediaCategory,
 };
 
 use super::SqliteTransferStore;
@@ -20,6 +20,18 @@ where
 {
     store
         .call(move |conn| job(conn).map_err(|_| StorageError::Failed))
+        .map_err(|_| PlayHistoryStoreError::Failed)
+}
+
+fn call_history_read<T>(
+    store: &SqliteTransferStore,
+    job: impl FnOnce(&rusqlite::Connection) -> Result<T, PlayHistoryStoreError> + Send + 'static,
+) -> Result<T, PlayHistoryStoreError>
+where
+    T: Send + 'static,
+{
+    store
+        .call_read(move |conn| job(conn).map_err(|_| StorageError::Failed))
         .map_err(|_| PlayHistoryStoreError::Failed)
 }
 
@@ -78,7 +90,7 @@ fn read_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryEntry> {
 impl PlayHistoryStore for SqliteTransferStore {
     fn epoch(&self, account: &str) -> Result<u64, PlayHistoryStoreError> {
         let account = account.to_owned();
-        call_history(self, move |conn| {
+        call_history_read(self, move |conn| {
             conn.query_row(
                 "SELECT history_clear_epoch FROM play_history_meta WHERE account_scope = ?1",
                 params![account],
@@ -146,7 +158,7 @@ impl PlayHistoryStore for SqliteTransferStore {
         filter: HistoryFilter,
     ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError> {
         let account = account.to_owned();
-        call_history(self, move |conn| {
+        call_history_read(self, move |conn| {
             // M8-R27: the resumable filter shows video/audio rows that actually
             // have a position; images and watched-to-the-end rows stay out.
             let mut sql = String::from(
@@ -170,6 +182,88 @@ impl PlayHistoryStore for SqliteTransferStore {
                 .map_err(|_| PlayHistoryStoreError::Failed)?;
             rows.collect::<Result<Vec<_>, _>>()
                 .map_err(|_| PlayHistoryStoreError::Failed)
+        })
+    }
+
+    fn list_page(
+        &self,
+        account: &str,
+        filter: HistoryFilter,
+        after: Option<HistoryCursor>,
+    ) -> Result<HistoryPage, PlayHistoryStoreError> {
+        let account = account.to_owned();
+        call_history_read(self, move |conn| {
+            let mut sql = String::from(
+                "SELECT entry_id, entry_name, category, position_ms, duration_ms, status, updated_at FROM play_history WHERE account_scope = ?1",
+            );
+            match filter {
+                HistoryFilter::All => {}
+                HistoryFilter::Resumable => sql.push_str(
+                    " AND status = 'resumable' AND category <> 'image' AND position_ms > 0",
+                ),
+                HistoryFilter::Unavailable => sql.push_str(" AND status = 'unavailable'"),
+            }
+            if after.is_some() {
+                sql.push_str(" AND (updated_at < ?2 OR (updated_at = ?2 AND entry_id > ?3))");
+            }
+            sql.push_str(" ORDER BY updated_at DESC, entry_id ASC LIMIT ?4");
+            let mut statement = conn
+                .prepare(&sql)
+                .map_err(|_| PlayHistoryStoreError::Failed)?;
+            let mut entries = statement
+                .query_map(
+                    params![
+                        account,
+                        after.as_ref().map(|cursor| cursor.updated_at),
+                        after.as_ref().map(|cursor| cursor.entry_id.0.as_str()),
+                        (PLAY_HISTORY_PAGE_SIZE + 1) as i64,
+                    ],
+                    read_entry,
+                )
+                .map_err(|_| PlayHistoryStoreError::Failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| PlayHistoryStoreError::Failed)?;
+            let has_more = entries.len() > PLAY_HISTORY_PAGE_SIZE;
+            entries.truncate(PLAY_HISTORY_PAGE_SIZE);
+            let next_cursor = has_more.then(|| {
+                let last = entries.last().expect("page size is nonzero");
+                HistoryCursor {
+                    updated_at: last.updated_at,
+                    entry_id: last.entry_id.clone(),
+                }
+            });
+            Ok(HistoryPage {
+                entries,
+                next_cursor,
+            })
+        })
+    }
+
+    fn count(
+        &self,
+        account: &str,
+        scope: &HistoryClearScope,
+    ) -> Result<u64, PlayHistoryStoreError> {
+        let account = account.to_owned();
+        let entry_id = match scope {
+            HistoryClearScope::All => None,
+            HistoryClearScope::Entry(id) => Some(id.0.clone()),
+        };
+        call_history_read(self, move |conn| {
+            let count = match entry_id {
+                Some(entry_id) => conn.query_row(
+                    "SELECT COUNT(*) FROM play_history WHERE account_scope = ?1 AND entry_id = ?2",
+                    params![account, entry_id],
+                    |row| row.get::<_, i64>(0),
+                ),
+                None => conn.query_row(
+                    "SELECT COUNT(*) FROM play_history WHERE account_scope = ?1",
+                    params![account],
+                    |row| row.get::<_, i64>(0),
+                ),
+            }
+            .map_err(|_| PlayHistoryStoreError::Failed)?;
+            u64::try_from(count).map_err(|_| PlayHistoryStoreError::Failed)
         })
     }
 

@@ -145,6 +145,10 @@ fn workspace_commands_reject_viewer() {
                 json!({ "input": { "filter": "all", "expectedSessionId": session_id } }),
             ),
             (
+                "play_history_snapshot",
+                json!({ "input": { "filter": "all", "expectedSessionId": session_id } }),
+            ),
+            (
                 "play_history_issue_clear_token",
                 json!({ "input": { "scope": "all", "expectedSessionId": session_id } }),
             ),

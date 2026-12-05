@@ -173,7 +173,8 @@ export const commands = {
 	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
 	playbackSetFullscreen: (input: PlaybackSetFullscreenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackSetFullscreenResultDto>("playback_set_fullscreen", { input }, options),
 	workspaceFeedback: (input: WorkspaceFeedbackSubscribeInputDto, onEvent: Channel<WorkspaceFeedbackDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_feedback", { input, onEvent }, options),
-	playHistoryList: (input: PlayHistoryListInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto>("play_history_list", { input }, options),
+	playHistoryList: (input: PlayHistoryListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto_Serialize>("play_history_list", { input }, options),
+	playHistorySnapshot: (input: PlayHistorySnapshotInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto_Serialize | null>("play_history_snapshot", { input }, options),
 	playHistoryIssueClearToken: (input: PlayHistoryIssueClearTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearTokenDto>("play_history_issue_clear_token", { input }, options),
 	playHistoryClear: (input: PlayHistoryClearInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto>("play_history_clear", { input }, options),
 };
@@ -1415,6 +1416,11 @@ export type FolderStatsDto = {
 
 export type HistoryClearScope = { entry: EntryId } | "all";
 
+export type HistoryCursorDto = {
+	updatedAt: number,
+	entryId: string,
+};
+
 export type HistoryEntryDto = {
 	entryId: string,
 	entryName: string,
@@ -1687,13 +1693,35 @@ export type PlayHistoryIssueClearTokenInputDto = {
 	expectedSessionId: string,
 };
 
-export type PlayHistoryListInputDto = {
+export type PlayHistoryListInputDto = PlayHistoryListInputDto_Serialize | PlayHistoryListInputDto_Deserialize;
+
+export type PlayHistoryListInputDto_Deserialize = {
 	filter: HistoryFilter,
+	after?: HistoryCursorDto | null,
 	expectedSessionId: string,
 };
 
-export type PlayHistoryListResultDto = {
+export type PlayHistoryListInputDto_Serialize = {
+	filter: HistoryFilter,
+	after: HistoryCursorDto | null,
+	expectedSessionId: string,
+};
+
+export type PlayHistoryListResultDto = PlayHistoryListResultDto_Serialize | PlayHistoryListResultDto_Deserialize;
+
+export type PlayHistoryListResultDto_Deserialize = {
 	entries: HistoryEntryDto[],
+	nextCursor?: HistoryCursorDto | null,
+};
+
+export type PlayHistoryListResultDto_Serialize = {
+	entries: HistoryEntryDto[],
+	nextCursor: HistoryCursorDto | null,
+};
+
+export type PlayHistorySnapshotInputDto = {
+	filter: HistoryFilter,
+	expectedSessionId: string,
 };
 
 export type PlaybackBootstrapResultDto = PlaybackBootstrapResultDto_Serialize | PlaybackBootstrapResultDto_Deserialize;
@@ -2303,7 +2331,7 @@ export type SessionSubmitLoginCodeInput = {
 	code: string,
 };
 
-export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string };
+export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string; code: string };
 
 export type SettingsCategory = "basic" | "appearance" | "transfer" | "download" | "notifications" | "proxy" | "labs" | "playback" | "about";
 

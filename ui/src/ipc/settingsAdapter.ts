@@ -176,7 +176,7 @@ export function mapApplyStatus(raw: IpcSettingsApplyStatus): SettingsApplyStatus
     case "runtime_apply_failed":
       return { status: "runtime_apply_failed" };
     case "proxy_test_failed":
-      return { status: "proxy_test_failed", activeLabel: raw.activeLabel };
+      return { status: "proxy_test_failed", activeLabel: raw.activeLabel, code: raw.code };
     default:
       return { status: "storage_failed" };
   }

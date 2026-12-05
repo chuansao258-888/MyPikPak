@@ -32,6 +32,7 @@ describe("historyAdapter", () => {
 
   it("wires list, issueClearToken, clear, and getView/setView via settingsGet/settingsUpdate", async () => {
     vi.spyOn(commands, "playHistoryList").mockResolvedValue({
+      nextCursor: null,
       entries: [
         {
           entryId: "e-1",
@@ -44,6 +45,7 @@ describe("historyAdapter", () => {
         },
       ],
     });
+    vi.spyOn(commands, "playHistorySnapshot").mockResolvedValue({ entries: [], nextCursor: null });
     vi.spyOn(commands, "playHistoryIssueClearToken").mockResolvedValue({
       token: "tok-1",
       scope: "all",
@@ -86,6 +88,10 @@ describe("historyAdapter", () => {
     const listRes = await historyPort!.list({ filter: "all", expectedSessionId: "s-1" });
     expect(listRes.entries).toHaveLength(1);
     expect(listRes.entries[0]!.name).toBe("样片.mp4");
+    expect(await historyPort!.snapshot!({ filter: "all", expectedSessionId: "s-1" })).toEqual({
+      entries: [],
+      nextCursor: null,
+    });
 
     const tok = await historyPort!.issueClearToken({ scope: { kind: "all" }, expectedSessionId: "s-1" });
     expect(tok).toEqual({ token: "tok-1", affectedCount: 1, scope: { kind: "all" } });

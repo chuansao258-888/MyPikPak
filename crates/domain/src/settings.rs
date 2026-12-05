@@ -316,6 +316,7 @@ pub enum SettingsApplyStatus {
     ProxyTestFailed {
         #[serde(rename = "activeLabel")]
         active_label: String,
+        code: String,
     },
 }
 

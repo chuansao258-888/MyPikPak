@@ -1,10 +1,10 @@
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryEntry, HistoryFilter,
-        HistoryWriteVerdict, MediaCategory, MediaEntryRef, MediaVariant, PlaybackRate,
-        PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant, SubtitleFormat, TrackKind,
-        ViewerHostAction,
+        EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryCursor, HistoryEntry,
+        HistoryFilter, HistoryPage, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
+        MediaVariant, PlaybackRate, PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant,
+        SubtitleFormat, TrackKind, ViewerHostAction,
     },
 };
 use std::{fmt, future::Future, pin::Pin};
@@ -12,6 +12,7 @@ use std::{fmt, future::Future, pin::Pin};
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
 pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const PLAY_HISTORY_PAGE_SIZE: usize = 200;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaBytes {
@@ -104,6 +105,14 @@ pub trait PlayHistoryStore: Send + Sync {
         account: &str,
         filter: HistoryFilter,
     ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError>;
+    fn list_page(
+        &self,
+        account: &str,
+        filter: HistoryFilter,
+        after: Option<HistoryCursor>,
+    ) -> Result<HistoryPage, PlayHistoryStoreError>;
+    fn count(&self, account: &str, scope: &HistoryClearScope)
+    -> Result<u64, PlayHistoryStoreError>;
     fn mark_unavailable(&self, account: &str, entry_id: &str) -> Result<(), PlayHistoryStoreError>;
     fn mark_available(&self, account: &str, entry_id: &str) -> Result<(), PlayHistoryStoreError>;
     fn clear(

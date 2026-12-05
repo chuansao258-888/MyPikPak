@@ -249,6 +249,7 @@ async fn build_playback_app_with_remote_on(
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             controller_events: Some(restart_rx),
+            proxy_option: None,
             media_content: Some(media_override.unwrap_or_else(|| fake_pb.clone())),
             history_store: Some(sqlite),
             opener: Some(fake_pb.clone()),

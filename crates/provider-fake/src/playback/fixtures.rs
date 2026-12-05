@@ -1,6 +1,6 @@
 use mypikpak_domain::playback::{
-    EntryId, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryStatus, HistoryWriteVerdict,
-    MediaCategory, MediaEntryRef,
+    EntryId, HistoryClearScope, HistoryCursor, HistoryEntry, HistoryFilter, HistoryPage,
+    HistoryStatus, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
 };
 
 /// Synthetic media manifest from `specs/fixtures/playback/media.tsv`
@@ -155,6 +155,55 @@ impl mypikpak_core::playback::PlayHistoryStore for FixtureHistory {
             })
             .map(|(_, entry)| entry.clone())
             .collect())
+    }
+
+    fn list_page(
+        &self,
+        account: &str,
+        filter: HistoryFilter,
+        after: Option<HistoryCursor>,
+    ) -> Result<HistoryPage, mypikpak_core::playback::PlayHistoryStoreError> {
+        let mut entries = self.list(account, filter)?;
+        entries.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.entry_id.0.cmp(&b.entry_id.0))
+        });
+        if let Some(cursor) = after {
+            entries.retain(|entry| {
+                entry.updated_at < cursor.updated_at
+                    || (entry.updated_at == cursor.updated_at
+                        && entry.entry_id.0 > cursor.entry_id.0)
+            });
+        }
+        let has_more = entries.len() > mypikpak_core::playback::ports::PLAY_HISTORY_PAGE_SIZE;
+        entries.truncate(mypikpak_core::playback::ports::PLAY_HISTORY_PAGE_SIZE);
+        let next_cursor = has_more.then(|| {
+            let last = entries.last().expect("page size is nonzero");
+            HistoryCursor {
+                updated_at: last.updated_at,
+                entry_id: last.entry_id.clone(),
+            }
+        });
+        Ok(HistoryPage {
+            entries,
+            next_cursor,
+        })
+    }
+
+    fn count(
+        &self,
+        account: &str,
+        scope: &HistoryClearScope,
+    ) -> Result<u64, mypikpak_core::playback::PlayHistoryStoreError> {
+        Ok(self
+            .rows_for(account)
+            .iter()
+            .filter(|entry| match scope {
+                HistoryClearScope::All => true,
+                HistoryClearScope::Entry(id) => id == &entry.entry_id,
+            })
+            .count() as u64)
     }
 
     fn mark_unavailable(

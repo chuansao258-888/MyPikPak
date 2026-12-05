@@ -2,7 +2,7 @@ pub mod migrations;
 mod store;
 
 pub use store::SqliteTransferStore;
-pub use store::read_boot_render_flags;
+pub use store::{BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags};
 
 pub(crate) fn transfers_storage_failed() -> mypikpak_core::transfers::ports::StorageError {
     mypikpak_core::transfers::ports::StorageError::Failed

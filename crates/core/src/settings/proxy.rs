@@ -32,6 +32,11 @@ impl SettingsService {
         self.fence(expected_session_id)?;
         let config = proxy.config();
         validate_proxy_config(&config)?;
+        if !matches!(config.mode, mypikpak_domain::settings::ProxyMode::Custom) {
+            return Ok(ProxyTestOutcome::Ok {
+                label: config.label(),
+            });
+        }
         let tester = self
             .proxy_tester
             .as_ref()
@@ -62,10 +67,6 @@ impl SettingsService {
     ) -> Result<SettingsApplyStatus, DomainError> {
         let new_config = proxy.config();
         validate_proxy_config(&new_config)?;
-        let tester = self
-            .proxy_tester
-            .as_ref()
-            .ok_or(DomainError::UnsupportedCapability)?;
         let consumer = self
             .proxy_consumer
             .as_ref()
@@ -83,10 +84,25 @@ impl SettingsService {
             old_password.clone()
         };
 
-        match tester.test(&new_config, effective_password.as_ref()).await {
-            Ok(Ok(())) => {}
-            Ok(Err(_)) | Err(_) => {
-                return Ok(SettingsApplyStatus::ProxyTestFailed { active_label });
+        if matches!(
+            new_config.mode,
+            mypikpak_domain::settings::ProxyMode::Custom
+        ) {
+            let tester = self
+                .proxy_tester
+                .as_ref()
+                .ok_or(DomainError::UnsupportedCapability)?;
+            match tester.test(&new_config, effective_password.as_ref()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(code)) => {
+                    return Ok(SettingsApplyStatus::ProxyTestFailed { active_label, code });
+                }
+                Err(_) => {
+                    return Ok(SettingsApplyStatus::ProxyTestFailed {
+                        active_label,
+                        code: "proxy_test_failed".to_owned(),
+                    });
+                }
             }
         }
 

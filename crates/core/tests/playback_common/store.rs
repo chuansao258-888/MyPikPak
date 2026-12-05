@@ -1,7 +1,10 @@
-use mypikpak_core::playback::{PlayHistoryStore, PlayHistoryStoreError, ports::MediaDescriptor};
+use mypikpak_core::playback::{
+    PlayHistoryStore, PlayHistoryStoreError,
+    ports::{MediaDescriptor, PLAY_HISTORY_PAGE_SIZE},
+};
 use mypikpak_domain::playback::{
-    EntryId, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryStatus, HistoryWriteVerdict,
-    MediaCategory, MediaEntryRef,
+    EntryId, HistoryClearScope, HistoryCursor, HistoryEntry, HistoryFilter, HistoryPage,
+    HistoryStatus, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
 };
 use std::{
     collections::HashMap,
@@ -110,6 +113,55 @@ impl PlayHistoryStore for MemoryStore {
             })
             .map(|(_, row, _)| row.clone())
             .collect())
+    }
+
+    fn list_page(
+        &self,
+        account: &str,
+        filter: HistoryFilter,
+        after: Option<HistoryCursor>,
+    ) -> Result<HistoryPage, PlayHistoryStoreError> {
+        let mut entries = self.list(account, filter)?;
+        entries.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.entry_id.0.cmp(&b.entry_id.0))
+        });
+        if let Some(cursor) = after {
+            entries.retain(|entry| {
+                entry.updated_at < cursor.updated_at
+                    || (entry.updated_at == cursor.updated_at
+                        && entry.entry_id.0 > cursor.entry_id.0)
+            });
+        }
+        let has_more = entries.len() > PLAY_HISTORY_PAGE_SIZE;
+        entries.truncate(PLAY_HISTORY_PAGE_SIZE);
+        let next_cursor = has_more.then(|| {
+            let last = entries.last().expect("page size is nonzero");
+            HistoryCursor {
+                updated_at: last.updated_at,
+                entry_id: last.entry_id.clone(),
+            }
+        });
+        Ok(HistoryPage {
+            entries,
+            next_cursor,
+        })
+    }
+
+    fn count(
+        &self,
+        account: &str,
+        scope: &HistoryClearScope,
+    ) -> Result<u64, PlayHistoryStoreError> {
+        Ok(self
+            .list(account, HistoryFilter::All)?
+            .iter()
+            .filter(|entry| match scope {
+                HistoryClearScope::All => true,
+                HistoryClearScope::Entry(id) => id == &entry.entry_id,
+            })
+            .count() as u64)
     }
 
     fn mark_unavailable(&self, account: &str, entry_id: &str) -> Result<(), PlayHistoryStoreError> {

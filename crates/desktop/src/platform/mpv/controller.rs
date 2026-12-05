@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use mypikpak_core::playback::PinFuture;
 use mypikpak_domain::{
@@ -14,11 +14,12 @@ use tokio::sync::mpsc;
 
 use super::ffi::MpvApi;
 use super::player::Player;
+use super::proxy_option::MpvProxyOption;
 use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
 pub use super::swap::{GrantResolver, SecretText, WidLookup};
 use super::swap::{
     LabelRevealNotify, LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
-    SystemPauseClock, build_player_sync, map_cmd_err, set_audio_silence,
+    SystemPauseClock, map_cmd_err, set_audio_silence,
 };
 
 pub(crate) struct TimerHandle {
@@ -71,6 +72,7 @@ pub struct MpvController {
     pub(super) active_timers: Arc<AtomicUsize>,
     pub(super) reveal_hook: Mutex<Option<LabelRevealNotify>>,
     prewarm_ran: AtomicBool,
+    pub(super) proxy_option: Arc<RwLock<MpvProxyOption>>,
 }
 
 impl MpvController {
@@ -89,6 +91,27 @@ impl MpvController {
             false,
             Arc::new(SystemPauseClock),
             event_sink,
+            Arc::new(RwLock::new(MpvProxyOption::default())),
+        )
+    }
+
+    pub fn new_with_proxy(
+        api: Arc<dyn MpvApi>,
+        resolver: Arc<dyn GrantResolver>,
+        wid_lookup: WidLookup,
+        allow_file_in_debug: bool,
+        event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+        proxy_option: Arc<RwLock<MpvProxyOption>>,
+    ) -> Self {
+        Self::build(
+            api,
+            resolver,
+            wid_lookup,
+            allow_file_in_debug,
+            false,
+            Arc::new(SystemPauseClock),
+            event_sink,
+            proxy_option,
         )
     }
 
@@ -109,6 +132,7 @@ impl MpvController {
             false,
             clock,
             event_sink,
+            Arc::new(RwLock::new(MpvProxyOption::default())),
         )
     }
 
@@ -129,9 +153,11 @@ impl MpvController {
             ao_null,
             Arc::new(SystemPauseClock),
             event_sink,
+            Arc::new(RwLock::new(MpvProxyOption::default())),
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build(
         api: Arc<dyn MpvApi>,
         resolver: Arc<dyn GrantResolver>,
@@ -140,6 +166,7 @@ impl MpvController {
         ao_null: bool,
         clock: Arc<dyn PauseClock>,
         event_sink: mpsc::UnboundedSender<PlaybackEvent>,
+        proxy_option: Arc<RwLock<MpvProxyOption>>,
     ) -> Self {
         cleanup_stale_subtitle_temp_files();
         Self {
@@ -155,6 +182,7 @@ impl MpvController {
             active_timers: Arc::new(AtomicUsize::new(0)),
             reveal_hook: Mutex::new(None),
             prewarm_ran: AtomicBool::new(false),
+            proxy_option,
         }
     }
 
@@ -173,9 +201,10 @@ impl MpvController {
             return;
         }
         let api = self.api.clone();
+        let proxy_option = self.proxy_option.read().unwrap().0.clone();
         tokio::spawn(async move {
             let ran = tokio::task::spawn_blocking(move || {
-                super::prewarm::run_dummy_player(api);
+                super::prewarm::run_dummy_player(api, &proxy_option);
             })
             .await;
             // Failures are silent by ruling; a cancelled blocking task only
@@ -320,8 +349,9 @@ impl MpvController {
             self.reveal_hook.lock().unwrap().clone(),
         );
         let start_paused = start.paused;
+        let proxy_option = self.proxy_option.read().unwrap().0.clone();
         let built = tokio::task::spawn_blocking(move || {
-            build_player_sync(
+            super::swap::build_player_sync(
                 api,
                 allow_file,
                 ao_null,
@@ -335,6 +365,7 @@ impl MpvController {
                 PlaybackPhase::Loading,
                 obs,
                 reveal,
+                &proxy_option,
             )
         })
         .await;

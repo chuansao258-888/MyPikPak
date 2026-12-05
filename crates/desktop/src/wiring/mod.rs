@@ -14,6 +14,7 @@ mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
 pub mod power;
+mod proxy;
 mod resolve_timeline;
 mod restore_gate;
 mod search;
@@ -25,6 +26,8 @@ mod streams;
 mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_handles;
+
+pub(crate) use proxy::read_boot_preferences;
 
 pub use crate::platform::diag::{
     playback_switch_return, playback_switch_start, playback_timeline_mark,
@@ -52,7 +55,7 @@ pub use settings::{
 pub use setup::{
     APP_IDENTIFIER, DATABASE_FILE, DEV_APP_IDENTIFIER, HostServices, RELEASE_APP_IDENTIFIER,
     bootstrap_database_path, data_dir, production_host_services, production_state,
-    prune_wallpapers, read_boot_render_flags, setup,
+    prune_wallpapers, setup,
 };
 pub use startup::{MAIN_PRESENT_FALLBACK, SelectOutcome, StartupPresentation, present_main_window};
 pub use state::{AppState, ClipboardMagnetHit, MAX_PENDING_EXTERNAL_MAGNETS};
