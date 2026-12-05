@@ -1,4 +1,5 @@
-import { useCallback, type PointerEvent } from "react";
+import { useCallback } from "react";
+import { usePointerSpecular } from "../../../components/usePointerSpecular";
 import {
   beginTrashLoadMore,
   beginTrashRefresh,
@@ -39,11 +40,8 @@ export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
     updateTrash((prev) => setTrashViewMode(prev, viewMode));
   }, [updateTrash]);
 
-  const handleViewSwitchPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
-  };
+  const specular = usePointerSpecular<HTMLDivElement>();
+  const handleViewSwitchPointerMove = specular.onPointerMove;
 
   return {
     handleRetryInitial,

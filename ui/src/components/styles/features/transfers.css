@@ -57,7 +57,7 @@
 .mp-task-meta, .mp-download-meta { opacity: .75; }
 .mp-task-status { display: grid; gap: 8px; }
 .mp-task-status--error, .mp-task-status-text--error { color: #b52d29; }
-.mp-task-check { color: #278448; animation: mp-transfer-check 260ms ease-out both; }
+.mp-task-check { color: #278448; animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
 @keyframes mp-transfer-check {
   from { opacity: 0; transform: scale(.8); }
   to { opacity: 1; transform: scale(1); }
@@ -87,15 +87,15 @@
   color: #b52d29;
 }
 
-.mp-download-dialog, .mp-delete-dialog {
+.mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
   height: auto;
   max-height: calc(100vh - 32px);
   padding: 0;
   border-radius: 20px;
   max-width: calc(100vw - 32px);
 }
-.mp-download-dialog { width: 520px; }
-.mp-delete-dialog { width: 620px; }
+.mp-dialog-panel.mp-download-dialog { width: 520px; }
+.mp-dialog-panel.mp-delete-dialog { width: 620px; }
 .mp-download-summary {
   display: flex;
   padding: 0;
@@ -200,27 +200,6 @@
 .mp-upload-source-name {
   justify-self: start;
   text-align: left;
-}
-
-/* Native transfer-delete <dialog>: centred, content-height (fixes full-height top-stuck panel) */
-.mp-dialog.mp-delete-dialog[open],
-.mp-dialog.mp-download-dialog[open] {
-  margin: auto;
-  inset: 0;
-  height: fit-content;
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 24px;
-  box-shadow: var(--surface-elevated-shadow);
-}
-
-.mp-dialog.mp-delete-dialog::backdrop,
-.mp-dialog.mp-download-dialog::backdrop {
-  background: rgba(255, 255, 255, 0.03);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
 }
 
 .mp-task-actions .mp-btn {

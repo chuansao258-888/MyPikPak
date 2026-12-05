@@ -13,17 +13,19 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
     <Dialog
       open
       labelledBy="trash-confirm-title"
+      title={<h2 id="trash-confirm-title">
+        {confirm.mode === "delete_selected" ? zhCN.trash.permanentDeleteConfirmTitle : zhCN.trash.emptyConfirmTitle}
+      </h2>}
+      footer={<>
+        <Button variant="secondary" data-dialog-cancel>{zhCN.files.cancelLabel}</Button>
+        <Button variant="secondary" onClick={onSubmit}>
+          {confirm.mode === "delete_selected" ? zhCN.trash.confirmPermanentDeleteLabel : zhCN.trash.confirmEmptyLabel}
+        </Button>
+      </>}
       className={`mp-confirm-dialog mp-confirm-dialog--${confirm.mode}`}
       originElement={confirm.origin}
       onClose={onClose}
     >
-      <header className="mp-dialog-header">
-        <h2 id="trash-confirm-title">
-          {confirm.mode === "delete_selected"
-            ? zhCN.trash.permanentDeleteConfirmTitle
-            : zhCN.trash.emptyConfirmTitle}
-        </h2>
-      </header>
       <div className="mp-dialog-body">
         <p className="mp-dialog-desc">
           {confirm.mode === "delete_selected"
@@ -31,16 +33,6 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
             : zhCN.trash.emptyConfirmBody(confirm.count)}
         </p>
       </div>
-      <footer className="mp-dialog-footer">
-        <Button variant="secondary" data-dialog-cancel>
-          {zhCN.files.cancelLabel}
-        </Button>
-        <Button variant="primary" className="mp-btn-danger-solid" onClick={onSubmit}>
-          {confirm.mode === "delete_selected"
-            ? zhCN.trash.confirmPermanentDeleteLabel
-            : zhCN.trash.confirmEmptyLabel}
-        </Button>
-      </footer>
     </Dialog>
   );
 }

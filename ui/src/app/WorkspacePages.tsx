@@ -20,6 +20,9 @@ import type { DuplicateScope, DuplicatesPort } from "../domain/duplicates";
 import { DuplicatesView } from "../features/duplicates";
 import { BatchRenameDialog, ProgressView } from "../features/batch-rename";
 import { zhCN } from "../locales/zh-CN";
+import { useCollectionMemberships } from "./hooks/useCollectionMemberships";
+import { useCollectionQuickAdd } from "./hooks/useCollectionQuickAdd";
+import { useCollectionSidebarDrop } from "./hooks/useCollectionSidebarDrop";
 
 // PERF-R9-02: keep FilesPage eager for instant first paint; lazy-load secondary routes.
 const loadCollections = () => import("../features/collections");
@@ -167,6 +170,9 @@ export const WorkspacePages = memo(function WorkspacePages({
   batchRename,
   onBatchRename,
 }: WorkspacePagesProps) {
+  const collectionMemberships = useCollectionMemberships(collectionsPort, sessionId);
+  const collectionQuickAdd = useCollectionQuickAdd(collectionsPort, sessionId, accountLabel ?? sessionId, onPublishFeedback);
+  useCollectionSidebarDrop(openCollectionPicker);
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
@@ -265,6 +271,10 @@ export const WorkspacePages = memo(function WorkspacePages({
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
             onAddToCollections={openCollectionPicker}
+            recentCollections={collectionQuickAdd.recent}
+            onQuickAddToCollection={(entryIds, collectionId) => { void collectionQuickAdd.quickAdd(entryIds, collectionId); }}
+            collectionMemberships={collectionMemberships.badges}
+            onVisibleCollectionEntriesChange={collectionMemberships.onVisibleEntriesChange}
             localPins={localPins}
             active={inFilesGroup}
             key={sessionId}
@@ -425,10 +435,27 @@ export const WorkspacePages = memo(function WorkspacePages({
           <HistoryPage
             sessionId={sessionId}
             historyPort={historyPort}
+            thumbnailPort={drivePort}
             active={isHistoryActive}
             reloadToken={historyReloadToken}
             now={now}
             onPlayEntry={onPlayHistoryEntry}
+            onOpenContainingFolder={(entry) => {
+              if (!drivePort.getEntry) return; const input = { entryId: entry.entryId, expectedSessionId: sessionId };
+              void drivePort.getEntry({ ...input, localOnly: true }).catch(() => drivePort.getEntry!(input)).then((detail) => {
+                const parent = detail.locationPath.at(-1);
+                if (!parent?.id) {
+                  filesNav.setRootResetSignal((value) => value + 1);
+                  onActivePageChange("files");
+                  return;
+                }
+                filesNav.handleOpenExtractFolder(parent.id, parent.name);
+              }).catch((raw: unknown) => {
+                const error = raw as DrivePortError;
+                if (error.code === "session_changed") onSessionChanged(error, sessionId);
+                else onPublishFeedback(zhCN.history.openFolderFailed, "alert");
+              });
+            }}
             onSessionChanged={onSessionChanged}
             onPublishFeedback={onPublishFeedback}
           />
@@ -475,6 +502,7 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
   if (
     prev.activePage !== next.activePage
     || prev.sessionId !== next.sessionId
+    || prev.accountLabel !== next.accountLabel
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort

@@ -19,7 +19,7 @@ export function CollectionEntryMenu({ menu, chosen, onOpen, onDownload, onShare,
     {chosen.length === 1 && onReveal && <button type="button" role="menuitem" onClick={() => { close(); onReveal(chosen[0]!); }}><Icon name="folder" size={16} />打开所在文件夹</button>}
     {onBatchRename && <button type="button" role="menuitem" onClick={() => { close(); onBatchRename(); }}><Icon name="pencil" size={16} />批量重命名…</button>}
     <button type="button" role="menuitem" onClick={() => { close(); onRemove(); }}><Icon name="minus-circle" size={16} />移出合集</button>
-    <button type="button" role="menuitem" onClick={() => { close(); onAdd(); }}><Icon name="folder" size={16} />加入合集…</button>
+    <button type="button" role="menuitem" onClick={() => { close(); onAdd(); }}><Icon name="collection" size={16} />加入合集…</button>
     {onTrash && <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { close(); onTrash(); }}><Icon name="trash" size={16} />删除云盘原文件</button>}
   </DriveMenu>;
 }

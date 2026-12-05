@@ -69,17 +69,25 @@ export function AccountDialog({
       <Dialog
         open={open}
         labelledBy="mp-account-title"
+        title={<h2 id="mp-account-title">{t.title}</h2>}
+        headerClassName="mp-account-header"
+        footer={<>
+          <Button variant="secondary" onClick={(event) => {
+            quotaBtnRef.current = event.currentTarget;
+            setQuotaOpen(true);
+          }}>{t.viewQuotaDetail}</Button>
+          {port.openWebManagement ? <Button variant="secondary"
+            onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}>
+            {t.webManagementAction}
+          </Button> : null}
+          <Button variant="secondary" className="mp-account-logout-btn" disabled={logoutPending}
+            onClick={(event) => onRequestLogout(event.currentTarget)}>{t.logoutAction}</Button>
+        </>}
+        footerClassName="mp-account-footer"
         className="mp-account-dialog"
         originElement={originElement}
         onClose={onClose}
       >
-        <header className="mp-dialog-header mp-account-header">
-          <h2 id="mp-account-title">{t.title}</h2>
-          <button type="button" className="mp-detail-close" aria-label={t.closeLabel} onClick={onClose}>
-            <Icon name="x" size={18} />
-          </button>
-        </header>
-
         <div className="mp-account-body">
           <section className="mp-account-col" aria-label={t.loginMethodsHeading}>
             <div className="mp-account-profile-row">
@@ -130,33 +138,6 @@ export function AccountDialog({
           </section>
         </div>
 
-        <footer className="mp-account-footer">
-          <Button
-            variant="secondary"
-            onClick={(event) => {
-              quotaBtnRef.current = event.currentTarget;
-              setQuotaOpen(true);
-            }}
-          >
-            {t.viewQuotaDetail}
-          </Button>
-          {port.openWebManagement ? (
-            <Button
-              variant="secondary"
-              onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}
-            >
-              {t.webManagementAction}
-            </Button>
-          ) : null}
-          <Button
-            variant="secondary"
-            className="mp-account-logout-btn"
-            disabled={logoutPending}
-            onClick={(event) => onRequestLogout(event.currentTarget)}
-          >
-            {t.logoutAction}
-          </Button>
-        </footer>
       </Dialog>
 
       {quotaOpen ? (

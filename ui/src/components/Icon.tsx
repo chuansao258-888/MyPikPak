@@ -2,6 +2,8 @@ export type IconName =
   | "grid"
   | "list"
   | "folder"
+  | "collection"
+  | "sidebar"
   | "video"
   | "image"
   | "audio"
@@ -72,7 +74,7 @@ export function Icon({ name, size = 20, className }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox={name === "minus-circle" ? "0 0 20 20" : "0 0 24 24"}
+      viewBox={name === "minus-circle" || name === "collection" || name === "sidebar" ? "0 0 20 20" : "0 0 24 24"}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}
@@ -113,6 +115,10 @@ function renderIconPaths(name: IconName) {
       return (
         <path d="M3 7C3 6.46957 3.21071 5.96086 3.58579 5.58579C3.96086 5.21071 4.46957 5 5 5H9L11 7H19C19.5304 7 20.0391 7.21071 20.4142 7.58579C20.7893 7.96086 21 8.46957 21 9V17C21 17.5304 20.7893 18.0391 20.4142 18.4142C20.0391 18.7893 19.5304 19 19 19H5C4.46957 19 3.96086 18.7893 3.58579 18.4142C3.21071 18.0391 3 17.5304 3 17V7Z"/>
       );
+    case "collection":
+      return <><rect x="5" y="2.5" width="11" height="8" rx="2" fill="none" opacity={0.45} /><rect x="3.5" y="5" width="13" height="9" rx="2.2" fill="none" opacity={0.7} /><rect x="2" y="8" width="16" height="9.5" rx="2.4" fill="currentColor" fillOpacity={0.12} /></>;
+    case "sidebar":
+      return <><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" /><path d="M8 3.8v12.4" /></>;
     case "video": // Figma 497:22781
       return (
         <>

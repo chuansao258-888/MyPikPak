@@ -3,6 +3,7 @@ import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
 import { formatByteSize } from "../../domain/format";
+import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
@@ -158,7 +159,9 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       <button type="button" className="mp-share-row-name" title={record.name}
         aria-pressed={selected === record.id}
         onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
-        <span className="mp-type-tile mp-tile-doc" aria-hidden="true"><Icon name="doc" size={18} /></span>
+        <span className={`mp-type-tile mp-tile-${shareEntryVisual(record.name, record.fileCount).tileClass}`} aria-hidden="true">
+          <Icon name={shareEntryVisual(record.name, record.fileCount).icon} size={18} />
+        </span>
         <span className="mp-file-row-name-text">
           <span className="mp-file-row-name" title={record.name}>{record.name}</span>
           {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}

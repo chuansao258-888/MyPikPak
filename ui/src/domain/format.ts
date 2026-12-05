@@ -35,3 +35,37 @@ export function formatByteSize(
   const gb = mb / 1024;
   return `${gb.toFixed(2)} GB`;
 }
+
+export const LOADING_COPY = "正在加载…";
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function absoluteDate(date: Date): string {
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
+}
+
+/** Format list timestamps relative to the supplied clock, falling back to an absolute date. */
+export function formatListTime(ms: number | null, now: number): string {
+  if (ms === null || !Number.isFinite(ms)) return "—";
+  const date = new Date(ms);
+  if (!Number.isFinite(date.getTime())) return "—";
+  if (!Number.isFinite(now)) return absoluteDate(date);
+  const current = new Date(now);
+  const dayDelta = Math.floor(Date.UTC(current.getFullYear(), current.getMonth(), current.getDate()) / 86_400_000)
+    - Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+  if (ms > now || dayDelta < 0) return absoluteDate(date);
+  if (dayDelta === 0) return `今天 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (dayDelta === 1) return "昨天";
+  if (dayDelta < 7) return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][date.getDay()] ?? absoluteDate(date);
+  return absoluteDate(date);
+}
+
+/** Format a detail timestamp as a local absolute date and time. */
+export function formatDetailTime(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms)) return "—";
+  const date = new Date(ms);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return `${absoluteDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

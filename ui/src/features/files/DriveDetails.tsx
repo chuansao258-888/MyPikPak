@@ -170,7 +170,7 @@ export function DriveDetails({
       <div ref={content} className="mp-dialog-surface mp-detail-content">
         <header className="mp-dialog-header">
           <h2 id="drive-detail-title">{zhCN.files.details}</h2>
-          <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={requestClose}>×</button>
+          <button ref={closeButton} type="button" aria-label="关闭" className="mp-detail-close" onClick={requestClose}>×</button>
         </header>
         <div className="mp-dialog-body">
           {!displayEntry && loading ? <p role="status">正在读取详细信息…</p> : null}

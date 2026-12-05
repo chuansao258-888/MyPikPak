@@ -39,3 +39,23 @@ test("append errors use explicit retry and retain first-page rows", async ({ pag
   await page.getByRole("button", { name: "重试加载更多" }).click();
   await expect(page.getByRole("row")).toHaveCount(6);
 });
+
+test("UX-01: navigation indicator stays over the active item after resizing from 1440 to 980", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openM6(page);
+  const shares = sharesNav(page);
+  await shares.click();
+  const nav = page.locator("nav.mp-nav-list");
+  await page.setViewportSize({ width: 980, height: 700 });
+  const active = nav.locator('[aria-current="page"]');
+  const plate = nav.locator(".mp-nav-indicator");
+  await expect.poll(async () => active.evaluate((item) => {
+    const indicator = item.closest("nav.mp-nav-list")?.querySelector<HTMLElement>(".mp-nav-indicator");
+    if (!indicator) return false;
+    const itemBox = item.getBoundingClientRect();
+    const plateBox = indicator.getBoundingClientRect();
+    return plateBox.top < itemBox.bottom && plateBox.bottom > itemBox.top
+      && plateBox.left < itemBox.right && plateBox.right > itemBox.left;
+  })).toBe(true);
+  await expect(plate).toBeVisible();
+});

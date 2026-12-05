@@ -1,11 +1,14 @@
-import type { ButtonHTMLAttributes, PointerEvent, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { usePointerSpecular } from "./usePointerSpecular";
 
 export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost";
 export type ButtonSize = "regular" | "md" | "sm";
+export type ButtonTone = "default" | "danger";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  tone?: ButtonTone;
   children: ReactNode;
 }
 
@@ -17,6 +20,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({
   variant = "secondary",
   size = "regular",
+  tone = "default",
   className = "",
   type = "button",
   onPointerMove,
@@ -25,20 +29,13 @@ export function Button({
 }: ButtonProps) {
   const usesSpecular = variant === "glass" || variant === "secondary";
   const usesPressScale = variant !== "primary";
-
-  const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (usesSpecular) {
-      const rect = event.currentTarget.getBoundingClientRect();
-      event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-      event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
-    }
-    onPointerMove?.(event);
-  };
+  const specularHandlers = usePointerSpecular<HTMLButtonElement>();
 
   const sizeClass = size === "regular" ? "" : `mp-btn--${size}`;
   const classes = [
     "mp-btn",
     `mp-btn--${variant}`,
+    tone === "danger" ? "mp-btn--danger-tone" : "",
     sizeClass,
     usesSpecular ? "mp-lit" : "",
     usesPressScale ? "mp-press" : "",
@@ -51,7 +48,10 @@ export function Button({
     <button
       type={type}
       className={classes}
-      onPointerMove={handlePointerMove}
+      onPointerEnter={usesSpecular ? specularHandlers.onPointerEnter : undefined}
+      onPointerMove={usesSpecular && specularHandlers.onPointerMove
+        ? (event) => { specularHandlers.onPointerMove?.(event); onPointerMove?.(event); }
+        : onPointerMove}
       {...rest}
     >
       {children}

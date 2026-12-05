@@ -8,16 +8,17 @@ const CollectionPickerDialog = lazy(() =>
 interface CollectionPickerHostProps {
   port: CollectionsPort;
   sessionId: string;
+  accountKey?: string;
   entryIds: string[];
   onClose(): void;
 }
 
 /** COL-R09: the single collections picker dialog instance, owned at the app
  * composition layer so Files and the search results share one picker. */
-export function CollectionPickerHost({ port, sessionId, entryIds, onClose }: CollectionPickerHostProps) {
+export function CollectionPickerHost({ port, sessionId, accountKey, entryIds, onClose }: CollectionPickerHostProps) {
   return (
     <Suspense fallback={null}>
-      <CollectionPickerDialog port={port} sessionId={sessionId} entryIds={entryIds} onClose={onClose} />
+      <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountKey} entryIds={entryIds} onClose={onClose} />
     </Suspense>
   );
 }

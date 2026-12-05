@@ -11,7 +11,7 @@ import { SelectionBar } from "./components/SelectionBar";
 import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
-import { Button, ContentHeader, Icon, type BreadcrumbItem, type CollectionEntry } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeader, Icon, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
@@ -40,6 +40,10 @@ export type { TrashUndoResult };
 
 export interface FilesPageProps {
   onAddToCollections?: (entryIds: string[]) => void;
+  recentCollections?: RecentCollection[];
+  onQuickAddToCollection?: (entryIds: string[], collectionId: string) => void;
+  collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
+  onVisibleCollectionEntriesChange?: (entries: readonly CollectionEntry[]) => void;
   active?: boolean;
   localPins?: ReturnType<typeof import("./hooks/useLocalPins").useLocalPins>;
   sessionId: string;
@@ -93,6 +97,10 @@ export interface FilesPageProps {
 
 export function FilesPage({
   onAddToCollections,
+  recentCollections = [],
+  onQuickAddToCollection,
+  collectionMemberships,
+  onVisibleCollectionEntriesChange,
   active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
@@ -127,6 +135,7 @@ export function FilesPage({
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
   const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
+  const onVisibleFileEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and
   // are never delayed by an animation. The incoming list transition is keyed only to an
@@ -239,10 +248,10 @@ export function FilesPage({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
-  // UI-R63-2 (extended 2026-11-30): no item count while the first page is still loading.
-  const listLoading = state.loadStatus === "loading";
+  // UX-12: counts require a completed directory result; errors and pending loads have none.
+  const hasDirectoryResult = state.loadStatus === "ready" || state.loadStatus === "empty";
   const rootSummary = facetList ? undefined
-    : isRoot ? (listLoading ? zhCN.files.rootLocation : `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`) : undefined;
+    : isRoot ? (hasDirectoryResult ? `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}` : zhCN.files.rootLocation) : undefined;
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
@@ -294,7 +303,7 @@ export function FilesPage({
           />
         ) : undefined}
         breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
-        meta={facetList && !listLoading ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
+        meta={facetList && hasDirectoryResult ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
         selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
         compactBreadcrumbs={isCompactViewport}
         labels={{
@@ -327,7 +336,8 @@ export function FilesPage({
           }}
           onClearSelection={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
           onOpenEntry={nav.handleOpenEntry} onLoadMore={listing.handleLoadMore}
-          thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
+          thumbnailUrls={thumbnailUrls} collectionMemberships={collectionMemberships} onVisibleEntriesChange={onVisibleFileEntriesChange}
+          onItemDragStart={onAddToCollections ? (event, entryId) => { event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({ kind: "entries", entryIds: state.selectedIds.includes(entryId) ? state.selectedIds : [entryId] })); event.dataTransfer.effectAllowed = "copy"; } : undefined}
           onThumbnailError={onThumbnailError}
           openingIds={openingEntryIds}
           suppressArrivalFade={listing.suppressArrivalFade}
@@ -373,7 +383,7 @@ export function FilesPage({
             top: Math.min(openContext.y, window.innerHeight - ((contextItemCount + (onDownload ? 1 : 0) + (onFindDuplicates && openContext.entry.kind === "folder" ? 1 : 0)) * 34 + 20)),
           }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
-          {onAddToCollections && <button type="button" role="menuitem" onClick={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }}><Icon name="folder" size={16} />加入合集…</button>}
+          {onAddToCollections && <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} />}
           {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);

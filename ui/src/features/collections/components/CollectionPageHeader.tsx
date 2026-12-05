@@ -11,13 +11,16 @@ interface Props {
   onView: (view: CollectionViewMode) => void; onFilter: (value: string) => void;
   onSort: (field: CollectionSortField, direction: CollectionSortDirection) => void;
   onIncludeDescendants: (value: boolean) => void; onSelect: (id: string) => void; children?: ReactNode;
+  treeCollapsed?: boolean; onShowTree?: () => void;
+  childPreviews?: ReadonlyMap<string, readonly string[]>;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, visibleCount, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, children }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, visibleCount, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, children, treeCollapsed, onShowTree, childPreviews }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   return <>
-    <PageHeader title={activeId ? <CollectionBreadcrumb tree={tree} activeId={activeId} onSelect={onSelect} /> : "合集"}
-      meta={activeId ? `${visibleCount} 个项目 · 本地合集` : "本地多级合集，不修改云盘目录结构"}
+    <PageHeader leading={treeCollapsed ? <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" title="显示合集树（Ctrl+Shift+B）" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button> : undefined}
+      title={activeId ? <CollectionBreadcrumb tree={tree} activeId={activeId} onSelect={onSelect} /> : "全部合集"}
+      meta={activeId ? `${visibleCount} 个项目` : "本地多级合集，不修改云盘目录结构"}
       controls={<div className="mp-view-toggle mp-lit">
         <button type="button" className="mp-view-toggle-btn" aria-label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}><Icon name="grid" size={16} /></button>
         <button type="button" className="mp-view-toggle-btn" aria-label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}><Icon name="list" size={16} /></button>
@@ -29,7 +32,7 @@ export function CollectionPageHeader({ tree, activeId, view, visibleCount, filte
       </select></label>
       <label><input type="checkbox" checked={includeDescendants} onChange={(event) => onIncludeDescendants(event.target.checked)} />包含子合集内容</label>
     </div>}
-    {activeId && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} onOpen={onSelect} />}
+    {activeId && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
     {children}
   </>;
 }

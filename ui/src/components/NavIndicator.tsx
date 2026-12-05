@@ -21,7 +21,9 @@ export function useNavIndicator({
   const listRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const lastTop = useRef<number | null>(null);
+  const lastActiveKey = useRef<string | null>(null);
   const animationRef = useRef<Animation | null>(null);
+  const repositionRef = useRef<() => void>(() => {});
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -34,16 +36,20 @@ export function useNavIndicator({
       animationRef.current = null;
       plate.style.opacity = "0";
       lastTop.current = null;
+      lastActiveKey.current = null;
       return;
     }
 
+    const previousActiveKey = lastActiveKey.current;
+    lastActiveKey.current = activeKey;
     const top = active.offsetTop;
     const from = lastTop.current;
     lastTop.current = top;
     plate.style.opacity = "1";
     plate.style.height = `${active.offsetHeight}px`;
 
-    if (from === null || from === top || isReducedMotionActive()) {
+    const shouldAnimate = previousActiveKey !== null && previousActiveKey !== activeKey;
+    if (!shouldAnimate || from === null || from === top || isReducedMotionActive()) {
       animationRef.current?.cancel();
       animationRef.current = null;
       plate.style.transform = `translateY(${top}px)`;
@@ -87,6 +93,44 @@ export function useNavIndicator({
       if (animationRef.current === animation) animationRef.current = null;
     };
   }, [activeKey, activeSelector, itemCount]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const active = list.querySelector<HTMLElement>(activeSelector);
+    let disposed = false;
+    const reposition = () => {
+      if (disposed) return;
+      const plate = indicatorRef.current;
+      const currentList = listRef.current;
+      const currentActive = currentList?.querySelector<HTMLElement>(activeSelector);
+      if (!plate || !currentActive) return;
+      const top = currentActive.offsetTop;
+      lastTop.current = top;
+      plate.style.opacity = "1";
+      plate.style.height = `${currentActive.offsetHeight}px`;
+      animationRef.current?.cancel();
+      animationRef.current = null;
+      plate.style.transform = `translateY(${top}px)`;
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reposition);
+    repositionRef.current = reposition;
+    observer?.observe(list);
+    if (active) observer?.observe(active);
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      if (repositionRef.current === reposition) repositionRef.current = () => {};
+    };
+  }, [activeKey, activeSelector, itemCount]);
+
+  useLayoutEffect(() => {
+    let disposed = false;
+    void document.fonts?.ready.then(() => {
+      if (!disposed) repositionRef.current();
+    });
+    return () => { disposed = true; };
+  }, []);
 
   useLayoutEffect(() => () => {
     animationRef.current?.cancel();

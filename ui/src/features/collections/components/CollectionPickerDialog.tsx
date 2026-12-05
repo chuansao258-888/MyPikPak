@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Icon, InlineNotice } from "../../../components";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
+import { rememberRecentCollections } from "../../../components";
 
 interface Props {
   port: CollectionsPort;
   sessionId: string;
+  accountKey?: string;
   entryIds: string[];
   onClose: () => void;
   onSaved?: () => void;
@@ -12,7 +14,7 @@ interface Props {
 
 type Choice = "all" | "none" | "mixed";
 
-export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onSaved }: Props) {
+export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId, entryIds, onClose, onSaved }: Props) {
   const [tree, setTree] = useState<CollectionNode[]>([]);
   const [initial, setInitial] = useState<Record<string, Choice>>({});
   const [changes, setChanges] = useState<Record<string, boolean>>({});
@@ -50,6 +52,8 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
       await port.setMemberships({ expectedSessionId: sessionId, entryIds,
         addCollectionIds: entries.filter(([, value]) => value).map(([id]) => id),
         removeCollectionIds: entries.filter(([, value]) => !value).map(([id]) => id) });
+      rememberRecentCollections(accountKey, tree, entries.filter(([, value]) => value).map(([id]) => id));
+      window.dispatchEvent(new Event("mypikpak:collection-membership-changed"));
       onSaved?.(); onClose();
     } catch { setError("保存失败，请重试"); setPending(false); }
   };
@@ -72,7 +76,7 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
       {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: 10 + depth * 20 }} onFocus={() => setHighlightedId(node.collectionId)} onClick={() => setHighlightedId(node.collectionId)}>
         <input type="checkbox" checked={checked} ref={(element) => { if (element) element.indeterminate = mixed; }}
           onChange={(event) => setChanges((old) => ({ ...old, [node.collectionId]: event.target.checked }))} />
-        <Icon name="folder" size={15} /><span>{node.name}</span>{included > 0 && <span className="mp-collection-picker-count" aria-label={`已含 ${included}/${entryIds.length}`}>已含 {included}/{entryIds.length}</span>}
+        <Icon name="collection" size={15} /><span>{node.name}</span>{included > 0 && <span className="mp-collection-picker-count" aria-label={`已含 ${included}/${entryIds.length}`}>已含 {included}/{entryIds.length}</span>}
       </label>}
       {renderNodes(node.collectionId, depth + 1)}
     </div>;

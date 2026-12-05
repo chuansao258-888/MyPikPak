@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vitest";
 import {
   applyRules,
+  defaultRule,
   evaluateRuleInputIssues,
+  ruleSummary,
   splitExtension,
   type RenameRule,
 } from "../../src/features/batch-rename/domain/rules";
@@ -14,6 +16,17 @@ const prefix = (text: string): RenameRule => ({ id: "prefix", kind: "add", posit
 const suffix = (text: string): RenameRule => ({ id: "suffix", kind: "add", position: "suffix", text });
 const number = (template: string, start = 1, step = 1): RenameRule =>
   ({ id: "number", kind: "number", template, start, step });
+
+it("brn_ux_01_numbering_default_keeps_name", () => {
+  const rule = defaultRule("n", "number");
+  expect(rule).toMatchObject({ kind: "number", template: "{name} {n}", start: 1, step: 1 });
+  expect(applyRules("旅行.mp4", "file", [rule], 0, true, new Set()).newName).toBe("旅行 1.mp4");
+  expect(applyRules("旅行.mp4", "file", [number("{name}")], 0, true, new Set()).newName).toBe("旅行1.mp4");
+});
+
+it("brn_ux_02_rule_summary_copy", () => {
+  expect(ruleSummary(defaultRule("n", "number"))).toBe("编号 {name} {n}，从 1 起，步长 1");
+});
 
 it("brn_03_rules_apply_in_order", () => {
   const forward = applyRules("x.pdf", "file", [prefix("A"), replace("A", "B")], 0, true, new Set());

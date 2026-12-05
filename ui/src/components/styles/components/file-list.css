@@ -192,7 +192,7 @@
   border-radius: var(--radius-control);
   object-fit: cover;
   opacity: 0;
-  transition: opacity 140ms var(--motion-ease-standard);
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
   pointer-events: none;
 }
 
@@ -240,12 +240,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mp-list-opening-ring {
-    animation: mp-list-opening-pulse 1.4s ease-in-out infinite;
+    animation: mp-list-opening-pulse 1.4s linear infinite;
   }
 }
 
 :root[data-reduced-motion="true"] .mp-list-opening-ring {
-  animation: mp-list-opening-pulse 1.4s ease-in-out infinite;
+  animation: mp-list-opening-pulse 1.4s linear infinite;
 }
 
 @keyframes mp-list-opening-pulse {

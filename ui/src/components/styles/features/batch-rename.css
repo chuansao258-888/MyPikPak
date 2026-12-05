@@ -223,6 +223,14 @@
   vertical-align: middle;
 }
 
+.mp-batch-row {
+  background: rgb(255 255 255 / 32%);
+}
+
+.mp-batch-row > td {
+  background: transparent;
+}
+
 .mp-batch-grid th:nth-child(1) { width: 74px; }
 .mp-batch-grid th:nth-child(4) { width: 34%; }
 

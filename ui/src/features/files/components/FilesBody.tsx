@@ -32,6 +32,8 @@ interface FilesBodyProps {
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
+  collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
+  onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
   suppressArrivalFade?: boolean;
 }
 
@@ -54,6 +56,8 @@ export function FilesBody({
   onThumbnailError,
   openingIds,
   onVisibleEntriesChange,
+  collectionMemberships,
+  onItemDragStart,
   suppressArrivalFade = false,
 }: FilesBodyProps) {
   const isPendingFolder = (entry: CollectionEntry) => entry.id.startsWith("pending:");
@@ -160,6 +164,8 @@ export function FilesBody({
         onThumbnailError={onThumbnailError}
         openingIds={openingIds}
         onVisibleEntriesChange={onVisibleEntriesChange}
+        collectionMemberships={collectionMemberships}
+        onItemDragStart={onItemDragStart}
         suppressArrivalFade={suppressArrivalFade}
       />
 

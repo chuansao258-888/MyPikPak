@@ -20,7 +20,7 @@ export const batchRename = {
   prefixLabel: "前缀",
   suffixLabel: "后缀",
   textLabel: "文本",
-  templateLabel: "模板（{n} 或 {n:2}）",
+  templateLabel: "模板（{name}、{n} 或 {n:2}）",
   startLabel: "起始值",
   stepLabel: "步长",
   deleteModeLabel: "删除方式",

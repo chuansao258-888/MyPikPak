@@ -40,7 +40,7 @@ test("ACC-Q01 sidebar storage refreshes after trash and empty, with no idle poll
   await trashNav(page).click();
   await page.getByRole("button", { name: "清空回收站", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "清空回收站" });
-  await dialog.getByRole("button", { name: "清空", exact: true }).click();
+  await dialog.getByRole("button", { name: "清空回收站", exact: true }).click();
   await expect(page.getByText("回收站为空", { exact: true })).toBeVisible();
   await expect(usedText(page)).toHaveText("126 GB", { timeout: 2500 });
   await expect(quotaBar(page)).toHaveAttribute("aria-valuenow", String(BASE_USED - MOVED_BYTES - EMPTIED_BYTES));

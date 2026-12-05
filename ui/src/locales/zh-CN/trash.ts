@@ -29,8 +29,8 @@ export const trash = {
   confirmPermanentDeleteLabel: "永久删除",
   emptyConfirmTitle: "清空回收站",
   emptyConfirmBody: (count: number) =>
-    `将永久删除回收站中的全部 ${count} 项（含未加载分页），此操作不可撤销。`,
-  confirmEmptyLabel: "清空",
+    `将永久删除回收站中的全部 ${count} 项（包括尚未显示的项目），此操作无法撤销。`,
+  confirmEmptyLabel: "清空回收站",
   restoredToast: (count: number) => `已恢复 ${count} 项`,
   deletedToast: (count: number) => `已永久删除 ${count} 项`,
   emptiedToast: (count: number) => `已清空回收站，共 ${count} 项`,

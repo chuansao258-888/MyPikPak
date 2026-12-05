@@ -42,7 +42,7 @@ import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
 import { useBatchRename } from "./hooks/useBatchRename";
-import { WorkspacePages } from "./WorkspacePages";
+import { WorkspacePages } from "./WorkspacePages"; import { useCollectionMemberships } from "./hooks/useCollectionMemberships"; import { useCollectionQuickAdd } from "./hooks/useCollectionQuickAdd";
 import { CollectionPickerHost } from "./CollectionPickerHost";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
@@ -127,7 +127,7 @@ export function App({
     },
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
-  const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
+  const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife; const searchCollectionMemberships = useCollectionMemberships(collectionsPort && sessionId ? collectionsPort : undefined, sessionId ?? ""); const searchCollectionQuickAdd = useCollectionQuickAdd(collectionsPort && !isRestoring ? collectionsPort : undefined, sessionId ?? "", session?.accountLabel ?? sessionId ?? "", feedback.publishFeedback);
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
   const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
   // ACC-Q02: one summary per session — the account dialog reads this same app-level state.
@@ -455,7 +455,7 @@ export function App({
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
-        onAddToCollections={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
+        onAddToCollections={collectionsPort && !isRestoring ? openCollectionPicker : undefined} collectionMemberships={searchCollectionMemberships.badges} onVisibleCollectionEntriesChange={searchCollectionMemberships.onVisibleEntriesChange} recentCollections={searchCollectionQuickAdd.recent} onQuickAddToCollection={(ids, collectionId) => { void searchCollectionQuickAdd.quickAdd(ids, collectionId); }}
         onBatchRename={batchRename.open}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
@@ -556,7 +556,7 @@ export function App({
         {collectionsPort && !isRestoring && collectionPickerRequest && collectionPickerRequest.sessionId === session.sessionId ? (
           <CollectionPickerHost
             port={collectionsPort}
-            sessionId={session.sessionId}
+            sessionId={session.sessionId} accountKey={session.accountLabel ?? session.sessionId}
             entryIds={collectionPickerRequest.entryIds}
             onClose={() => setCollectionPickerRequest(null)}
           />

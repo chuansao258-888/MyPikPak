@@ -20,14 +20,14 @@
 
 ## 为什么选择 MyPikPak
 
-日常云盘基础能力（文件浏览、传输、离线下载、分享、压缩包、回收站、多方式登录与影音播放）均已覆盖；MyPikPak 更聚焦解决官方 Electron 客户端做不好或缺失的体验：
+日常云盘基础能力（文件浏览、传输、离线下载、分享、压缩包、回收站、多方式登录、影音播放、批量重命名，以及系统 / HTTP / SOCKS5 代理）均已覆盖；MyPikPak 更聚焦解决官方 Electron 客户端做不好或缺失的体验：
 
 - **⚡ 本地优先，专为超大目录优化**
   全盘目录镜像到本地 SQLite：打开文件夹、「最近添加」和「已加星标」约 14 ms 直接出本地结果，后台 30 秒冷却增量核对。面向几十万级文件库，采用覆盖索引、视口懒加载封面、本地分页、大列表虚拟化、后台下载零重渲染隔离，以及前台优先调度（QoS）让后台建索引自动给前台浏览让路。
 - **🔍 真正的本地全文搜索（SQLite FTS5）**
   约 100 万个文件里搜 1–2 个字约 175 ms 出结果，3 字以上走三元组索引，支持按类别筛选；建索引中断后断点续建，单条异常记录跳过不阻断整页。
 - **🗂️ 本地多级合集与固定（官方客户端没有）**
-  支持将任意文件/文件夹归入本地多级合集树，或固定到侧边栏与目录顶部——纯本地索引零云盘写入，自动同步重命名/移动/删除，并严格区分「移出合集（支持撤销）」与「删除云盘原文件」。
+  支持将任意文件/文件夹归入本地多级合集树（拖动调整顺序与层级、键盘可操作的合集树、面包屑、可选「包含子合集内容」），或固定到侧边栏与目录顶部——纯本地索引零云盘写入，自动同步重命名/移动/删除；删除合集可撤销，「移出合集」与「删除云盘原文件」始终严格区分。
 - **🖼️ 持久化缩略图缓存与顺滑看图/看片**
   缩略图按 `(文件, 修改时间)` 缓存在磁盘与 64 MiB 内存 LRU 中，不会因为 PikPak 签名链接刷新而反复重下。内置 `libmpv` 硬解播放器（带 60 秒流媒体短缓存）与支持后台 `Image.decode()` 预解码的图片查看器。
 - **🧲 不打断当前浏览的桌面工作流**
@@ -79,7 +79,7 @@ MyPikPak/
 ├── crates/
 │   ├── domain/             # 共享领域模型、错误类型与设置键定义
 │   ├── core/               # 业务服务与端口抽象（无直接 I/O：网盘、搜索、传输、云下载、播放、合集、固定、缩略图、前台 QoS）
-│   ├── storage-sqlite/     # SQLite 迁移（0001–0014）、FTS5 全文索引、覆盖预览索引、本地固定与多级合集存储
+│   ├── storage-sqlite/     # SQLite 迁移（0001–0019）、FTS5 全文索引、覆盖预览索引、本地固定与多级合集存储
 │   ├── provider-pikpak/    # PikPak HTTP / OSS 协议实现
 │   ├── provider-fake/      # 离线模拟服务，仅用于测试与调试构建（正式版编译期排除）
 │   └── desktop/            # Tauri 2 宿主、类型化 IPC 命令、窗口生命周期、Windows 凭据管理与 libmpv 集成
@@ -89,7 +89,7 @@ MyPikPak/
 │   │   ├── assets/         # 应用图标与 5 张内置 WebP 壁纸
 │   │   ├── components/     # 可复用毛玻璃基础组件与虚拟化 Hooks
 │   │   ├── domain/         # 前端领域类型与格式化工具
-│   │   ├── features/       # 相互隔离的功能模块（files、collections、search、transfers、cloud-downloads、floating-bubble、clipboard、shares、archive、trash、viewer、player、history、settings、account、login、uploads）
+│   │   ├── features/       # 相互隔离的功能模块（files、collections、batch-rename、search、transfers、cloud-downloads、floating-bubble、clipboard、shares、archive、trash、viewer、player、history、settings、account、login、uploads）
 │   │   ├── ipc/            # 由 Rust DTO 自动生成的 TypeScript 绑定与适配器
 │   │   └── locales/        # 中文文案资源（zh-CN）
 │   └── tests/              # Vitest 单元测试（605 用例）与 Playwright 端到端测试

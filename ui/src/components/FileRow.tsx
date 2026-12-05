@@ -2,6 +2,7 @@ import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react
 import { Icon } from "./Icon";
 import { renderEntryName, type CollectionEntry } from "./FileCard";
 import { useThumbImageState } from "./useThumbImageState";
+import { entryVisual } from "../domain/entryVisual";
 
 export interface FileRowProps {
   entry: CollectionEntry;
@@ -46,6 +47,7 @@ export const FileRow = memo(function FileRow({
   onDragStart,
 }: FileRowProps) {
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
+  const visual = entryVisual(entry.kind, entry.category);
   const thumb = useThumbImageState(resolvedThumbUrl);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
@@ -86,8 +88,8 @@ export const FileRow = memo(function FileRow({
       onKeyDown={handleKeyDown}
     >
       <div className="mp-file-row-name-cell">
-        <span className={`mp-type-tile mp-tile-${entry.category}`} aria-hidden="true">
-          <Icon name={entry.category} size={18} />
+        <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
+          <Icon name={visual.icon} size={18} />
           {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
             <img
               ref={thumb.imgRef}
@@ -123,6 +125,7 @@ export const FileRow = memo(function FileRow({
           <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
             {entry.pinned ? <span className="mp-pin-mark mp-pin-mark--inline" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span> : null}
             {entry.starred ? <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span> : null}
+            {entry.collectionMembership ? <span className="mp-collection-membership" title={entry.collectionMembership.tooltip} aria-label={entry.collectionMembership.tooltip}><Icon name="collection" size={12} />{entry.collectionMembership.count}</span> : null}
           </span>
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>

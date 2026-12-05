@@ -50,7 +50,7 @@ export function SelectionBar({
   onFindDuplicates,
 }: SelectionBarProps) {
   const group1: SelectionAction[] = [];
-  if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="folder" />, label: "加入合集…", onSelect: onAddToCollections });
+  if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集…", onSelect: onAddToCollections });
   if (onTogglePin) group1.push({ id: "pin", icon: <span aria-hidden="true">📌</span>, label: allSelectedPinned ? "取消固定" : "固定", onSelect: onTogglePin });
   if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, document.activeElement as HTMLElement) });
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });

@@ -10,6 +10,8 @@ export interface CollectionPreviewChild {
   modifiedAt?: string | null;
 }
 
+export interface CollectionMembershipBadge { count: number; tooltip: string }
+
 export interface CollectionEntry {
   id: string;
   name: string;
@@ -27,6 +29,7 @@ export interface CollectionEntry {
   highlight?: { text: string; matched: boolean }[];
   thumbnailUrl?: string | null;
   previewChildren?: readonly CollectionPreviewChild[];
+  collectionMembership?: CollectionMembershipBadge;
 }
 
 export interface FileCardProps {
@@ -175,7 +178,7 @@ export const FileCard = memo(function FileCard({
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
-        {renderEntryName(entry)}
+        {renderEntryName(entry)}{entry.collectionMembership && <span className="mp-collection-membership" title={entry.collectionMembership.tooltip} aria-label={entry.collectionMembership.tooltip}><Icon name="collection" size={12} />{entry.collectionMembership.count}</span>}
       </p>
       <p className="mp-file-card-meta">{metaText}</p>
     </div>

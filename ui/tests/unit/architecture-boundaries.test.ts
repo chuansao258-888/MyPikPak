@@ -135,8 +135,8 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           expect(relTarget.startsWith("src/domain/"), `${relFrom} -> ${relTarget}`).toBe(true);
         }
         if (relFrom.startsWith("src/components/")) {
-          // CA-4: components may consume the side-effect-free byte formatter only.
-          const allowedDomainImport = relTarget === "src/domain/format.ts";
+          // CA-4 plus RU-07 allow pure formatting and the approved shared entry visual mapping.
+          const allowedDomainImport = relTarget === "src/domain/format.ts" || relTarget === "src/domain/entryVisual.ts";
           expect(relTarget.startsWith("src/domain/") && !allowedDomainImport, `${relFrom} -> ${relTarget}`).toBe(false);
         }
 
@@ -151,7 +151,7 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           expect(relTarget.startsWith("src/features/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/ipc/"), `${relFrom} -> ${relTarget}`).toBe(false);
           expect(relTarget.startsWith("src/locales/"), `${relFrom} -> ${relTarget}`).toBe(false);
-          const allowedDomainImport = relTarget === "src/domain/format.ts";
+          const allowedDomainImport = relTarget === "src/domain/format.ts" || relTarget === "src/domain/entryVisual.ts";
           expect(relTarget.startsWith("src/domain/") && !allowedDomainImport, `${relFrom} -> ${relTarget}`).toBe(false);
         }
 

@@ -1,4 +1,4 @@
-import { Icon } from "../../../components";
+import { CollectionRecentSubmenu, Icon, type RecentCollection } from "../../../components";
 import {
   DriveMenu,
   DriveMenuSeparator,
@@ -19,6 +19,8 @@ export interface SearchContextMenuProps {
   selectedEntries: DriveEntry[];
   allSelectedStarred: boolean;
   onAddToCollections?: (entryIds: string[]) => void;
+  recentCollections?: RecentCollection[];
+  onQuickAddToCollection?: (entryIds: string[], collectionId: string) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onDownload?: (entries: DriveEntry[]) => void;
   moveToTrash?: unknown;
@@ -64,9 +66,7 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
       }}
       onClose={p.onClose}>
       {onAddToCollections ? (
-        <button type="button" role="menuitem" onClick={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })}>
-          <Icon name="folder" size={16} />加入合集…
-        </button>
+        <CollectionRecentSubmenu recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />
       ) : null}
       {(hit.kind === "folder" || canOpenMediaEntry(hit, p.onOpenMedia)) && singleContextEntry ? (
         <button type="button" role="menuitem" onClick={() => {

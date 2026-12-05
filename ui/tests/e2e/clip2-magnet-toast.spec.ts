@@ -58,7 +58,7 @@ test("CLIP-3c 高级添加 prefills CloudCreateDialog", async ({ page }) => {
   await expect(create).toBeVisible();
   await expect(create.getByText("演示磁力链接")).toBeVisible();
   // Prefilled, not submitted: one row waits for the user's 提交.
-  await expect(create.getByRole("button", { name: "提交 1 行" })).toBeEnabled();
+  await expect(create.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
 });
 
 test("CLIP-3c 忽略 suppresses the same link", async ({ page }) => {

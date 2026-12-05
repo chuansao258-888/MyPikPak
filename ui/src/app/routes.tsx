@@ -51,7 +51,7 @@ export function createSidebarNavItems({
     ...createFacetNavItems({ activePage, canListFacet, onNavigate }),
     // PIN-1-R1: a single normal nav entry; the pinned names live in the content area.
     ...(hasPins ? [{ id: "pinned", label: "已固定", icon: "pin" as const, active: activePage === "pinned", onSelect: () => onNavigate("pinned") }] : []),
-    ...(hasCollections ? [{ id: "collections", label: "合集", icon: "folder" as const, active: activePage === "collections", onSelect: () => onNavigate("collections") }] : []),
+    ...(hasCollections ? [{ id: "collections", label: "合集", icon: "collection" as const, active: activePage === "collections", onSelect: () => onNavigate("collections") }] : []),
     ...(hasTransfers ? [{
       id: "transfers",
       label: zhCN.shell.navTransfers,
