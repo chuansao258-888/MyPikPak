@@ -100,6 +100,7 @@ pub fn entry(id: &str, name: &str, kind: EntryKind, modified: Option<&str>) -> D
             EntryCategory::Doc
         },
         size_bytes: None,
+        content_hash: None,
         modified_at: modified.map(str::to_owned),
         created_at: modified.map(str::to_owned),
         starred: false,

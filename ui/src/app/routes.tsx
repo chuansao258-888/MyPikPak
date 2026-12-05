@@ -2,7 +2,7 @@ import type { SidebarNavEntry } from "../components";
 import { zhCN } from "../locales/zh-CN";
 
 export type AppRoute =
-  | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive"
+  | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive" | "duplicates"
   | "recent" | "starred" | "pinned" | "search" | "external" | "history" | "collections";
 
 interface FacetNavItemsOptions {

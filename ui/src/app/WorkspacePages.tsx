@@ -16,6 +16,8 @@ import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 import type { CollectionsPort } from "../domain/collections";
 import type { BatchRenameController, BatchRenameOpenRequest } from "../domain/batchRename";
+import type { DuplicateScope, DuplicatesPort } from "../domain/duplicates";
+import { DuplicatesView } from "../features/duplicates";
 import { BatchRenameDialog, ProgressView } from "../features/batch-rename";
 import { zhCN } from "../locales/zh-CN";
 
@@ -30,6 +32,10 @@ const TrashPage = lazy(() => loadTrash().then((m) => ({ default: m.TrashPage }))
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
+  duplicatesPort?: DuplicatesPort;
+  duplicatesScope: DuplicateScope | null;
+  onOpenDuplicates: (scope: DuplicateScope) => void;
+  onBackDuplicates: () => void;
   /** COL-R09: the App-owned shared collections picker (single dialog owner). */
   openCollectionPicker?: (entryIds: string[]) => void;
   localPins?: ReturnType<typeof import("../features/files").useLocalPins>;
@@ -100,6 +106,10 @@ export interface WorkspacePagesProps {
 
 export const WorkspacePages = memo(function WorkspacePages({
   collectionsPort,
+  duplicatesPort,
+  duplicatesScope,
+  onOpenDuplicates,
+  onBackDuplicates,
   openCollectionPicker,
   localPins,
   activePage,
@@ -296,9 +306,13 @@ export const WorkspacePages = memo(function WorkspacePages({
             }}
             onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
             onBatchRename={onBatchRename}
+            onFindDuplicates={duplicatesPort && !isRestoring ? onOpenDuplicates : undefined}
           />
         </div>
       )}
+      {duplicatesPort && duplicatesScope ? <div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
+        <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => { if (entry.parentId) filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1)); }} />
+      </div> : null}
       {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
             <DownloadConfirmDialog
               entries={downloadRequest.entries}
@@ -464,6 +478,10 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort
+    || prev.duplicatesPort !== next.duplicatesPort
+    || prev.duplicatesScope !== next.duplicatesScope
+    || prev.onOpenDuplicates !== next.onOpenDuplicates
+    || prev.onBackDuplicates !== next.onBackDuplicates
     || prev.onRevealCollectionEntry !== next.onRevealCollectionEntry
     || prev.openCollectionPicker !== next.openCollectionPicker
     || prev.drivePort !== next.drivePort

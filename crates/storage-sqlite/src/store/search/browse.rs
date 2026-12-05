@@ -363,6 +363,7 @@ impl SqliteTransferStore {
                             category: crate::store::category_from(&category)
                                 .map_err(|_| storage_error())?,
                             size_bytes: None,
+                            content_hash: None,
                             modified_at_ms,
                             created_at_ms: None,
                             starred: false,

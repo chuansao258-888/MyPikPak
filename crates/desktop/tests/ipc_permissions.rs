@@ -13,6 +13,8 @@ mod cloud;
 mod drive;
 #[path = "ipc_permissions/drive_write.rs"]
 mod drive_write;
+#[path = "ipc_permissions/duplicates.rs"]
+mod duplicates;
 #[path = "ipc_permissions/m7a.rs"]
 mod m7a;
 #[path = "ipc_permissions/net_page_snapshots.rs"]

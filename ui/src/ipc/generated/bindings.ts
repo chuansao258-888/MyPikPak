@@ -7,6 +7,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
+	duplicatesFind: (input: DuplicatesFindInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DuplicatesFindDto_Serialize>("duplicates_find", { input }, options),
+	duplicatesVerify: (input: DuplicatesVerifyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DuplicateVerificationDto_Serialize[]>("duplicates_verify", { input }, options),
 	driveFolderPreviews: (input: DriveFolderPreviewsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: DrivePreviewChildDto_Serialize[] }>("drive_folder_previews", { input }, options),
 	driveSubscribeChanges: (input: DriveSubscribeChangesInputDto, onEvent: Channel<DriveChangeDto>, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_subscribe_changes", { input, onEvent }, options),
 	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
@@ -411,7 +413,7 @@ export type CalendarDate = {
 export type CapabilityDescriptorDto = {
 	operationId: OperationId,
 	capabilityFamily: CapabilityFamily,
-	surface: string,
+	surface: Surface,
 	evidenceLevel: EvidenceLevel,
 	status: Status,
 	implementedInModule: Module,
@@ -1314,6 +1316,105 @@ export type DriveThumbnailRequestItemDto_Deserialize = {
 export type DriveThumbnailRequestItemDto_Serialize = {
 	entryId: string,
 	modifiedAt: string | null,
+};
+
+export type DuplicateCoverageDto = {
+	files: number,
+	filesWithHash: number,
+	building: boolean,
+};
+
+export type DuplicateEntryDto = DuplicateEntryDto_Serialize | DuplicateEntryDto_Deserialize;
+
+export type DuplicateEntryDto_Deserialize = {
+	id: string,
+	parentId?: string | null,
+	name: string,
+	parentPath: string,
+	modifiedAt?: string | null,
+	createdAt?: string | null,
+	starred: boolean,
+	inCollections: number,
+};
+
+export type DuplicateEntryDto_Serialize = {
+	id: string,
+	parentId: string | null,
+	name: string,
+	parentPath: string,
+	modifiedAt: string | null,
+	createdAt: string | null,
+	starred: boolean,
+	inCollections: number,
+};
+
+export type DuplicateGroupDto = DuplicateGroupDto_Serialize | DuplicateGroupDto_Deserialize;
+
+export type DuplicateGroupDto_Deserialize = {
+	contentHash: string,
+	sizeBytes: number,
+	entries: DuplicateEntryDto_Deserialize[],
+};
+
+export type DuplicateGroupDto_Serialize = {
+	contentHash: string,
+	sizeBytes: number,
+	entries: DuplicateEntryDto_Serialize[],
+};
+
+export type DuplicateScopeDto = { kind: "all" } | { kind: "folder"; id: string; recursive: boolean } | { kind: "entries"; ids: string[] };
+
+export type DuplicateVerificationDto = DuplicateVerificationDto_Serialize | DuplicateVerificationDto_Deserialize;
+
+export type DuplicateVerificationDto_Deserialize = {
+	entryId: string,
+	exists: boolean,
+	trashed: boolean,
+	contentHash?: string | null,
+	sizeBytes?: number | null,
+};
+
+export type DuplicateVerificationDto_Serialize = {
+	entryId: string,
+	exists: boolean,
+	trashed: boolean,
+	contentHash: string | null,
+	sizeBytes: number | null,
+};
+
+export type DuplicatesFindDto = DuplicatesFindDto_Serialize | DuplicatesFindDto_Deserialize;
+
+export type DuplicatesFindDto_Deserialize = {
+	generation?: number,
+	coverage: DuplicateCoverageDto,
+	groups: DuplicateGroupDto_Deserialize[],
+};
+
+export type DuplicatesFindDto_Serialize = {
+	generation: number,
+	coverage: DuplicateCoverageDto,
+	groups: DuplicateGroupDto_Serialize[],
+};
+
+export type DuplicatesFindInputDto = DuplicatesFindInputDto_Serialize | DuplicatesFindInputDto_Deserialize;
+
+export type DuplicatesFindInputDto_Deserialize = {
+	expectedSessionId: string,
+	scope: DuplicateScopeDto,
+	categories?: EntryCategory[],
+	minSizeBytes?: number,
+};
+
+export type DuplicatesFindInputDto_Serialize = {
+	expectedSessionId: string,
+	scope: DuplicateScopeDto,
+	categories: EntryCategory[],
+	minSizeBytes: number,
+};
+
+export type DuplicatesVerifyInputDto = {
+	expectedSessionId: string,
+	entryIds: string[],
 };
 
 export type EnqueueResultDto = EnqueueResultDto_Serialize | EnqueueResultDto_Deserialize;
@@ -2683,6 +2784,8 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa";
+
+export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
 
 export type SwitchVariantFellBackDto = {
 	occurred: boolean,

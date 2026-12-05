@@ -5,6 +5,7 @@ pub mod cloud;
 pub mod collections;
 pub mod drive;
 pub mod drive_sort;
+pub mod duplicates;
 pub mod error;
 pub mod playback;
 pub mod search;

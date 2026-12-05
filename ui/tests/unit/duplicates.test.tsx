@@ -1,0 +1,127 @@
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import { DuplicatesView } from "../../src/features/duplicates/DuplicatesView";
+import { useDuplicatesFlow } from "../../src/app/hooks/useDuplicatesFlow";
+import { useDuplicateCleanup } from "../../src/features/duplicates/hooks/useDuplicateCleanup";
+import type { DuplicateEntry, DuplicateGroup, DuplicatesPort } from "../../src/domain/duplicates";
+
+const entry = (id: string, patch: Partial<DuplicateEntry> = {}): DuplicateEntry => ({ id, name: id, parentId: null, parentPath: "", modifiedAt: null, createdAt: "2024-01-01T00:00:00Z", starred: false, inCollections: 0, ...patch });
+const group = (items: DuplicateEntry[] = [entry("keep", { starred: true }), entry("remove")]): DuplicateGroup => ({ contentHash: "hash", sizeBytes: 2_000_000, entries: items });
+const result = (groups: DuplicateGroup[] = [group()], patch: Partial<Awaited<ReturnType<DuplicatesPort["find"]>>> = {}) => ({ generation: 1, coverage: { files: 10, filesWithHash: 10, building: false }, groups, ...patch });
+
+function port(overrides: Partial<DuplicatesPort> = {}): DuplicatesPort {
+  return {
+    find: vi.fn(async () => result()),
+    verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: true, trashed: false, contentHash: "hash", sizeBytes: 2_000_000,
+    }))),
+    entryMemberships: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, collectionIds: [] }))),
+    listCollectionIds: vi.fn(async () => ["collection"]),
+    setMemberships: vi.fn(async () => null),
+    moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, name: entryId, outcome: "succeeded" as const,
+    }))),
+    restore: vi.fn(async ({ entryIds }: { entryIds: string[] }) => ({ status: "restored" as const, results: entryIds.map((entryId) => ({ entryId, outcome: "succeeded" as const })) })),
+    reconcileMutation: vi.fn(async () => ({ results: [] })),
+    ...overrides,
+  };
+}
+
+const renderView = (p: DuplicatesPort, props: Partial<React.ComponentProps<typeof DuplicatesView>> = {}) => render(
+  <DuplicatesView port={p} drivePort={{} as React.ComponentProps<typeof DuplicatesView>["drivePort"]} sessionId="session" scope={{ kind: "all" }} onBack={vi.fn()} onContentRevision={vi.fn()} {...props} />,
+);
+
+describe("duplicate finder UI", () => {
+  beforeEach(() => { vi.restoreAllMocks(); });
+  it("dup_02_partial_coverage_notice", async () => {
+    const p = port({ find: vi.fn(async () => result([], { coverage: { files: 10, filesWithHash: 7, building: false } })) });
+    renderView(p); expect(await screen.findByText(/3 个文件尚无指纹/)).toBeVisible();
+  });
+  it("dup_04_entries_open_view_with_scope", async () => {
+    const p = port(); renderView(p, { scope: { kind: "entries", ids: ["a", "b"] } });
+    expect(await screen.findByText("所选文件")).toBeVisible();
+    expect(p.find).toHaveBeenCalledWith(expect.objectContaining({ scope: { kind: "entries", ids: ["a", "b"] } }));
+  });
+  it("dup_05_view_renders_groups_and_summary", async () => {
+    renderView(port()); expect(await screen.findByRole("heading", { name: "重复文件" })).toBeVisible();
+    expect(screen.getByText("共 1 组 · 可释放 1.9 MB")).toBeVisible(); expect(screen.getByText("remove")).toBeVisible();
+  });
+  it("dup_05_empty_state", async () => { renderView(port({ find: vi.fn(async () => result([])) })); expect(await screen.findByText("没有找到重复文件")).toBeVisible(); });
+  it("dup_06_manual_choice_survives_strategy_change", async () => {
+    renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) })); const rows = await screen.findAllByRole("button", { name: "保留这一份" });
+    fireEvent.click(rows[1]!); fireEvent.change(screen.getByLabelText("保留策略"), { target: { value: "newest" } });
+    expect(rows[1]).toHaveAttribute("aria-pressed", "true"); expect(screen.getByText(/已标记 1 个/)).toBeVisible();
+  });
+  it("dup_07_reverify_drops_changed_items", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, contentHash: entryId === "remove" ? "changed" : "hash", sizeBytes: 2_000_000 }))) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(p.moveToTrash).not.toHaveBeenCalled(); expect(hook.current.notice?.failed).toBe(1);
+  });
+  it("dup_07_memberships_merged_before_trash", async () => {
+    const order: string[] = [];
+    const p = port({ entryMemberships: vi.fn(async () => { order.push("memberships"); return [{ entryId: "remove", collectionIds: ["collection"] }]; }),
+      setMemberships: vi.fn(async () => { order.push("merge"); return null; }), moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { order.push("trash"); return entryIds.map((entryId) => ({ entryId, name: entryId, outcome: "succeeded" as const })); }) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(order).toEqual(["memberships", "merge", "trash"]);
+  });
+  it("dup_07_uses_trash_never_delete", async () => {
+    const p = port(); const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(p.moveToTrash).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["remove"], requestId: expect.any(String) }));
+    expect("deletePermanently" in p).toBe(false);
+  });
+  it("dup_07_undo_restores_from_trash", async () => {
+    const p = port(); const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    await act(async () => { await hook.current.undo(); });
+    expect(p.restore).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["remove"], requestId: expect.any(String) }));
+  });
+  it("dup_07_partial_undo_keeps_unrestored_items_retryable", async () => {
+    const p = port({ restore: vi.fn(async () => ({ status: "restored" as const, results: [{ entryId: "remove", outcome: "failed" as const }] })) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    await act(async () => { await hook.current.undo(); });
+    expect(hook.current.notice?.succeeded).toEqual(["remove"]);
+  });
+  it("dup_07_view_refresh_after_cleanup", async () => {
+    const p = port(); renderView(p); fireEvent.click(await screen.findByRole("button", { name: "移入回收站" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移入回收站" }));
+    await waitFor(() => expect(p.find).toHaveBeenCalledTimes(2), { timeout: 1_000 });
+  });
+  it("dup_07_chunks_over_128", async () => {
+    const entries = Array.from({ length: 131 }, (_, index) => entry(`row-${index}`, { starred: index === 0 }));
+    const p = port(); const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    const ids = entries.slice(1).map(({ id }) => id);
+    await act(async () => { await hook.current.cleanup([group(entries)], new Set(["row-0"]), ids); });
+    expect(p.moveToTrash).toHaveBeenCalledTimes(2);
+    const calls = vi.mocked(p.moveToTrash).mock.calls;
+    expect(calls.map(([input]) => input.entryIds.length)).toEqual([128, 2]);
+    expect(calls[0]![0].requestId).not.toBe(calls[1]![0].requestId);
+  });
+  it("dup_08_keepalive_and_return", () => {
+    const setActivePage = vi.fn(); const { result: hook } = renderHook(({ page }) => useDuplicatesFlow({ sessionId: "session", port: port(), activePage: page, setActivePage }), { initialProps: { page: "files" as const } });
+    act(() => hook.current.open({ kind: "folder", id: "folder", recursive: true }));
+    expect(hook.current.scope).toEqual({ kind: "folder", id: "folder", recursive: true });
+    act(() => hook.current.back()); expect(setActivePage).toHaveBeenLastCalledWith("files");
+  });
+  it("dup_08_error_keeps_results", async () => {
+    const p = port({ find: vi.fn().mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error("offline")) });
+    const view = renderView(p); expect(await screen.findByText("remove")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("类型"), { target: { value: "image" } });
+    expect(await screen.findByText("查找重复文件失败")).toBeVisible(); expect(screen.getByText("remove")).toBeVisible();
+    view.unmount();
+  });
+  it("dup_09_no_permanent_delete_symbol_used", async () => {
+    const source = await readFile("src/features/duplicates/hooks/useDuplicateCleanup.ts", "utf8");
+    expect(source).not.toMatch(/deletePermanently|trashDeletePermanently/);
+  });
+  it("dup_09_trash_only_after_reverify", async () => {
+    const events: string[] = []; const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { events.push("verify"); return entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, contentHash: "hash", sizeBytes: 2_000_000 })); }),
+      moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { events.push("trash"); return entryIds.map((entryId) => ({ entryId, name: entryId, outcome: "succeeded" as const })); }) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); }); expect(events).toEqual(["verify", "trash"]);
+  });
+});

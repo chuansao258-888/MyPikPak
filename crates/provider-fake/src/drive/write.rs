@@ -94,6 +94,7 @@ impl FakeDrive {
             kind: EntryKind::Folder,
             category: EntryCategory::Folder,
             size_bytes: None,
+            content_hash: None,
             modified_at: Some(CREATED_TIME.into()),
             created_at: Some(CREATED_TIME.into()),
             starred: false,

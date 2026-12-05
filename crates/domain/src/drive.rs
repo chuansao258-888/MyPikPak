@@ -144,6 +144,8 @@ pub struct DriveEntry {
     pub kind: EntryKind,
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
+    /// Provider content identity (GCID); absent on folders or incomplete rows.
+    pub content_hash: Option<String>,
     pub modified_at: Option<String>,
     /// Provider `created_time`; retained internally so browse reconciliation
     /// can backfill the local index without an extra per-row request.

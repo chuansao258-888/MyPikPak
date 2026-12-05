@@ -5,6 +5,7 @@ pub mod cloud;
 pub mod collections;
 pub mod common;
 pub mod drive;
+pub mod duplicates;
 pub mod play_history;
 pub mod playback;
 pub mod player;
@@ -51,6 +52,10 @@ pub use drive::{
     DriveRenameInputDto, DriveSetStarredInputDto, DriveSubscribeChangesInputDto,
     DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto, DriveThumbnailRequestItemDto,
     FolderDisplayModeDto, RenameResultDto,
+};
+pub use duplicates::{
+    DuplicateCoverageDto, DuplicateEntryDto, DuplicateGroupDto, DuplicateScopeDto,
+    DuplicateVerificationDto, DuplicatesFindDto, DuplicatesFindInputDto, DuplicatesVerifyInputDto,
 };
 pub use play_history::{
     HistoryCursorDto, HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,

@@ -73,6 +73,7 @@ pub(super) fn sort_media_entries(
             kind: EntryKind::File,
             category: to_drive_category(item.category),
             size_bytes: item.size_bytes,
+            content_hash: None,
             modified_at: item.modified_at.clone(),
             created_at: None,
             starred: false,

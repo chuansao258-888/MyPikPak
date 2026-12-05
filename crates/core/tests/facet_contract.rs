@@ -114,6 +114,7 @@ fn entry(id: &str, name: &str, starred: bool, modified: &str) -> DriveEntry {
         kind: EntryKind::File,
         category: EntryCategory::Video,
         size_bytes: Some(10),
+        content_hash: None,
         modified_at: Some(modified.into()),
         created_at: Some(modified.into()),
         starred,

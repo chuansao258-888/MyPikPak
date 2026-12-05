@@ -11,6 +11,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .commands(collect_commands![
             crate::commands::capability::capability_get::<tauri::Wry>,
             crate::commands::drive::drive_list::<tauri::Wry>,
+            crate::commands::duplicates::duplicates_find::<tauri::Wry>,
+            crate::commands::duplicates::duplicates_verify::<tauri::Wry>,
             crate::commands::drive::drive_folder_previews::<tauri::Wry>,
             crate::commands::drive::drive_subscribe_changes::<tauri::Wry>,
             crate::commands::drive::drive_thumbnail_handles::<tauri::Wry>,

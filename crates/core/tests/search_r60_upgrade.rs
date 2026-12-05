@@ -90,6 +90,7 @@ fn indexed_entry(id: &str, name: &str, created_at_ms: Option<i64>) -> IndexedEnt
         entry_kind: EntryKind::File,
         category: EntryCategory::Other,
         size_bytes: Some(10),
+        content_hash: None,
         modified_at_ms: Some(100),
         created_at_ms,
         starred: false,

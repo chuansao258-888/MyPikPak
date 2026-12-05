@@ -18,6 +18,7 @@ use rows::{category_from, category_str};
 
 mod collections;
 mod display_modes;
+mod duplicates;
 mod facet_snapshots;
 mod ledger;
 mod local_pins;

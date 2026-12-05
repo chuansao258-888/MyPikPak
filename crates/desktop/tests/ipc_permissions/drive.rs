@@ -173,6 +173,7 @@ fn drive_dto_safe_integer_limits_apply_to_size_and_each_statistic() {
         kind: EntryKind::File,
         category: EntryCategory::Other,
         size_bytes: Some(size),
+        content_hash: None,
         modified_at: None,
         created_at: None,
         starred: false,

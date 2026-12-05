@@ -78,6 +78,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "quota-normal", "quota-near-full",
   "drive-events",
   "col-r10",
+  "duplicates",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
 ];
@@ -400,6 +401,7 @@ export function PreviewHost() {
         sessionPort={ports.sessionPort}
         drivePort={ports.drivePort}
         collectionsPort={ports.collectionsPort}
+        duplicatesPort={ports.duplicatesPort}
         transferPort={ports.transferPort}
         uploadPort={ports.uploadPort}
         canDownload={ports.canDownload}

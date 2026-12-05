@@ -64,6 +64,7 @@ pub fn drive_detail(id: &str, name: &str, parent: Option<&str>) -> DriveEntryDet
             kind: EntryKind::File,
             category: EntryCategory::Doc,
             size_bytes: Some(1),
+            content_hash: None,
             modified_at: None,
             created_at: None,
             starred: false,

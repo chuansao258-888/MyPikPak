@@ -20,6 +20,7 @@ fn entry(id: &str, parent: Option<&str>, created_at_ms: i64) -> IndexedEntry {
         entry_kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: Some(1),
+        content_hash: None,
         modified_at_ms: Some(1),
         created_at_ms: Some(created_at_ms),
         starred: false,

@@ -11,9 +11,9 @@ use super::rows::{kind_str, storage_error};
 
 pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        account_scope, generation, entry_id, parent_id, display_name, folded_name,
-       entry_kind, category, size_bytes, modified_at, created_at, starred, shared, uploaded, width, height
+       entry_kind, category, size_bytes, content_hash, modified_at, created_at, starred, shared, uploaded, width, height
      )
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, COALESCE(?13, 0), COALESCE(?14, 0), ?15, ?16)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, COALESCE(?14, 0), COALESCE(?15, 0), ?16, ?17)
      ON CONFLICT(account_scope, generation, entry_id) DO UPDATE SET
        parent_id = excluded.parent_id,
        display_name = excluded.display_name,
@@ -21,13 +21,14 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        entry_kind = excluded.entry_kind,
        category = excluded.category,
        size_bytes = excluded.size_bytes,
+       content_hash = COALESCE(excluded.content_hash, search_index_entries.content_hash),
        modified_at = excluded.modified_at,
        created_at = COALESCE(excluded.created_at, search_index_entries.created_at),
        starred = excluded.starred,
        width = COALESCE(excluded.width, search_index_entries.width),
        height = COALESCE(excluded.height, search_index_entries.height),
-       shared = CASE WHEN ?13 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
-       uploaded = CASE WHEN ?14 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
+       shared = CASE WHEN ?14 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       uploaded = CASE WHEN ?15 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END
      WHERE (
        search_index_entries.parent_id,
        search_index_entries.display_name,
@@ -35,6 +36,7 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        search_index_entries.entry_kind,
        search_index_entries.category,
        search_index_entries.size_bytes,
+       search_index_entries.content_hash,
        search_index_entries.modified_at,
        search_index_entries.created_at,
        search_index_entries.starred,
@@ -49,11 +51,12 @@ pub(super) const UPSERT_ENTRY_SQL: &str = "INSERT INTO search_index_entries(
        excluded.entry_kind,
        excluded.category,
        excluded.size_bytes,
+       COALESCE(excluded.content_hash, search_index_entries.content_hash),
        excluded.modified_at,
        COALESCE(excluded.created_at, search_index_entries.created_at),
        excluded.starred,
-       CASE WHEN ?13 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
-       CASE WHEN ?14 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END,
+       CASE WHEN ?14 IS NULL THEN search_index_entries.shared ELSE excluded.shared END,
+       CASE WHEN ?15 IS NULL THEN search_index_entries.uploaded ELSE excluded.uploaded END,
        COALESCE(excluded.width, search_index_entries.width),
        COALESCE(excluded.height, search_index_entries.height)
      )";
@@ -82,6 +85,7 @@ pub(super) fn upsert_entry_in_tx(
                 .map(i64::try_from)
                 .transpose()
                 .map_err(|_| storage_error())?,
+            entry.content_hash,
             entry.modified_at_ms,
             entry.created_at_ms,
             i64::from(entry.starred),

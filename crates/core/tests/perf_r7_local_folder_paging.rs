@@ -26,6 +26,7 @@ async fn perf_l05_paged_local_folder_matches_full_sort_without_dups_or_gaps() {
             entry_kind: EntryKind::File,
             category: EntryCategory::Image,
             size_bytes: Some(i),
+            content_hash: None,
             modified_at_ms: Some(i as i64),
             created_at_ms: None,
             starred: false,

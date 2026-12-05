@@ -53,6 +53,7 @@ impl SqliteTransferStore {
                         .map(i64::try_from)
                         .transpose()
                         .map_err(|_| storage_error())?,
+                    entry.content_hash,
                     entry.modified_at_ms,
                     entry.created_at_ms,
                     i64::from(entry.starred),

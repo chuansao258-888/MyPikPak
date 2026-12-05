@@ -97,6 +97,7 @@ fn drive_entry_dto_contains_no_url_fields() {
         kind: EntryKind::File,
         category: EntryCategory::Image,
         size_bytes: Some(128),
+        content_hash: None,
         modified_at: Some("2026-11-27T00:00:00Z".into()),
         created_at: None,
         starred: false,

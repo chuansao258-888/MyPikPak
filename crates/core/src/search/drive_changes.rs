@@ -245,6 +245,7 @@ fn indexed_differs(row: &IndexedRow, entry: &IndexedEntry) -> bool {
         || row.width != entry.width
         || row.height != entry.height
         || row.size_bytes != entry.size_bytes
+        || row.content_hash != entry.content_hash
         || row.modified_at_ms != entry.modified_at_ms
         || row.created_at_ms != entry.created_at_ms
         || row.starred != entry.starred

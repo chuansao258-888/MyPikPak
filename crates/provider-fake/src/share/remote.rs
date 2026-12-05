@@ -278,6 +278,7 @@ impl ShareRemote for FakeShare {
                                 EntryCategory::Other
                             },
                             size_bytes: item.size_bytes,
+                            content_hash: None,
                             modified_at: Some(NOW.into()),
                             created_at: Some(NOW.into()),
                             starred: false,

@@ -136,6 +136,7 @@ pub fn build_pikpak_state_with_catalog(
         search: SearchAssembly {
             source: Some(drive.clone()),
             store: host.search_store,
+            duplicates_store: host.duplicates_store,
             remote: None,
             clock: Arc::new(SearchClockAdapter(host.clock)),
         },

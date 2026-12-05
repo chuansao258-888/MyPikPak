@@ -1,7 +1,7 @@
 import { PinnedEntriesPage, useLocalPins } from "../features/files";
 import { openDriveEntry, type OpenDriveEntryDeps } from "./openDriveEntry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, AccountCard, Toast } from "../components";
+import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, Toast } from "../components";
 import { LoginPage, type SessionPort } from "../features/login";
 import { type DriveEntry, type DrivePort, type LocalPin } from "../features/files";
 import type { TransferPort } from "../features/transfers";
@@ -22,7 +22,7 @@ import {
   type ClipboardPort,
 } from "../features/clipboard";
 import { shareCodeFromMatchedUrl, type ClipboardMagnetHit, type ClipboardShareHit } from "../domain/clipboard";
-import { formatBytesCompact, useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
+import { useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
 import type { HistoryEntry, HistoryPort } from "../features/history";
 import { createSidebarNavItems, type AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
@@ -48,11 +48,15 @@ import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
 import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
 import type { CollectionsPort } from "../domain/collections";
+import type { DuplicatesPort } from "../domain/duplicates";
+import { useDuplicatesFlow } from "./hooks/useDuplicatesFlow";
+import { StorageQuotaCard } from "./StorageQuotaCard";
 
 export interface AppProps {
   sessionPort: SessionPort;
   drivePort: DrivePort;
   collectionsPort?: CollectionsPort;
+  duplicatesPort?: DuplicatesPort;
   transferPort?: TransferPort;
   canDownload?: boolean;
   uploadPort?: UploadPort;
@@ -88,7 +92,7 @@ export function App({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
-  clipboardPort, collectionsPort,
+  clipboardPort, collectionsPort, duplicatesPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -228,6 +232,7 @@ export function App({
     sessionId, activeSessionIdRef, activePage, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
+  const duplicatesFlow = useDuplicatesFlow({ sessionId: sessionId ?? "", port: duplicatesPort, activePage, setActivePage });
   const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort);
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
@@ -368,18 +373,7 @@ export function App({
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
       badgeDescription={zhCN.shell.activeCount}
       footerItems={accountPort ? undefined : prefs.sidebarFooterItems}
-      storageQuota={accountPort ? <AccountCard
-        storage={sidebarAccount.summary?.quota?.storage ?? null}
-        storageLabel={zhCN.account.storageQuotaLabel}
-        usedLabel={sidebarAccount.summary?.quota?.storage ? formatBytesCompact(sidebarAccount.summary.quota.storage.usedBytes) : ""}
-        totalLabel={sidebarAccount.summary?.quota?.storage ? formatBytesCompact(sidebarAccount.summary.quota.storage.totalBytes) : ""}
-        usedSuffix={zhCN.account.usedSuffix}
-        settingsLabel={zhCN.account.settingsLabel}
-        placeholderLabel={zhCN.account.quotaPlaceholder} accountLabel={zhCN.account.accountCardLabel}
-        displayName={sidebarAccount.summary?.accountLabel ?? session.accountLabel}
-        restoringStatus={isRestoring ? restoringHint : undefined}
-        onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined}
-      /> : undefined}
+      storageQuota={accountPort ? <StorageQuotaCard summary={sidebarAccount.summary} accountLabel={session.accountLabel} restoringStatus={isRestoring ? restoringHint : undefined} onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined} onFindDuplicates={duplicatesPort ? () => duplicatesFlow.open({ kind: "all" }) : undefined} /> : undefined}
       navItems={createSidebarNavItems({
         activePage,
         canListFacet: Boolean(drivePort.listFacet),
@@ -503,6 +497,10 @@ export function App({
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
           collectionsPort={collectionsPort}
+          duplicatesPort={duplicatesPort}
+          duplicatesScope={duplicatesFlow.scope}
+          onOpenDuplicates={duplicatesFlow.open}
+          onBackDuplicates={duplicatesFlow.back}
           openCollectionPicker={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}

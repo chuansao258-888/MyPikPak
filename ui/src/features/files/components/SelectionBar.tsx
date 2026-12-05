@@ -23,6 +23,7 @@ interface SelectionBarProps {
   onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => void;
   onBatchRename?: () => void;
   onOpenTrashConfirm: () => void;
+  onFindDuplicates?: (entryIds: string[]) => void;
 }
 
 export function SelectionBar({
@@ -46,6 +47,7 @@ export function SelectionBar({
   onOpenRename,
   onBatchRename,
   onOpenTrashConfirm,
+  onFindDuplicates,
 }: SelectionBarProps) {
   const group1: SelectionAction[] = [];
   if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="folder" />, label: "加入合集…", onSelect: onAddToCollections });
@@ -54,6 +56,7 @@ export function SelectionBar({
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
   if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });
   const group2: SelectionAction[] = [];
+  if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: "查找重复", onSelect: () => onFindDuplicates(selectedIds) });
   if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(items.filter((item) => selectedIds.includes(item.id))) });
   if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(document.activeElement as HTMLElement) });
   if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", document.activeElement as HTMLElement) });

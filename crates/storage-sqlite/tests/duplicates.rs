@@ -1,0 +1,603 @@
+use mypikpak_core::{
+    duplicates::DuplicatesStore,
+    search::ports::{IndexedEntry, SearchIndexStore},
+};
+use mypikpak_domain::{
+    drive::{EntryCategory, EntryId, EntryKind},
+    duplicates::{DuplicateQuery, DuplicateScope},
+    search::{CoverageCompleteness, CoverageSource, SearchCoverage},
+};
+use mypikpak_storage_sqlite::SqliteTransferStore;
+use rusqlite::{Connection, params};
+
+const ACCOUNT: &str = "duplicates-account";
+
+fn setup() -> (tempfile::TempDir, SqliteTransferStore, i64) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("duplicates.sqlite3")).unwrap();
+    let generation = store.begin_generation(ACCOUNT, 1).unwrap();
+    (dir, store, generation)
+}
+
+fn item(
+    id: &str,
+    parent: Option<&str>,
+    hash: Option<&str>,
+    size: Option<u64>,
+    kind: EntryKind,
+    category: EntryCategory,
+    created: Option<i64>,
+) -> IndexedEntry {
+    IndexedEntry {
+        width: None,
+        height: None,
+        entry_id: id.into(),
+        parent_id: parent.map(str::to_owned),
+        display_name: format!("{id}.bin"),
+        folded_name: id.into(),
+        entry_kind: kind,
+        category,
+        size_bytes: size,
+        content_hash: hash.map(str::to_owned),
+        modified_at_ms: None,
+        created_at_ms: created,
+        starred: false,
+        shared: Some(false),
+        uploaded: Some(false),
+    }
+}
+
+fn activate(store: &SqliteTransferStore, generation: i64, rows: &[IndexedEntry]) {
+    store.insert_batch(ACCOUNT, generation, rows).unwrap();
+    store
+        .activate_generation(
+            ACCOUNT,
+            generation,
+            SearchCoverage {
+                source: CoverageSource::Local,
+                completeness: CoverageCompleteness::Complete,
+                reason: None,
+            },
+            1,
+            rows.len() as u64,
+            2,
+        )
+        .unwrap();
+}
+
+fn query(scope: DuplicateScope) -> DuplicateQuery {
+    DuplicateQuery {
+        scope,
+        categories: Vec::new(),
+        min_size_bytes: 1,
+    }
+}
+
+#[test]
+fn dup_02_coverage_reported() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "a",
+                None,
+                Some("h"),
+                Some(5),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "b",
+                None,
+                None,
+                Some(5),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.generation, Some(generation));
+    assert_eq!(result.coverage.files, 2);
+    assert_eq!(result.coverage.files_with_hash, 1);
+}
+
+#[test]
+fn dup_03_groups_exact_only() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "same-a",
+                None,
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(10),
+            ),
+            item(
+                "same-b",
+                None,
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(20),
+            ),
+            item(
+                "different-hash",
+                None,
+                Some("other"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(30),
+            ),
+            item(
+                "different-size",
+                None,
+                Some("same"),
+                Some(11),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(40),
+            ),
+            item(
+                "zero-a",
+                None,
+                Some("zero"),
+                Some(0),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(50),
+            ),
+            item(
+                "zero-b",
+                None,
+                Some("zero"),
+                Some(0),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(60),
+            ),
+            item(
+                "null-a",
+                None,
+                None,
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(70),
+            ),
+            item(
+                "null-b",
+                None,
+                None,
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(80),
+            ),
+            item(
+                "folder",
+                None,
+                Some("same"),
+                Some(10),
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                Some(90),
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].content_hash, "same");
+    assert_eq!(
+        result.groups[0]
+            .entries
+            .iter()
+            .map(|entry| entry.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["same-a", "same-b"]
+    );
+}
+
+#[test]
+fn dup_03_folder_scope_recursive() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "root",
+                None,
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "child",
+                Some("root"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "a",
+                Some("child"),
+                Some("h"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "b",
+                Some("root"),
+                Some("h"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+            item(
+                "outside",
+                None,
+                Some("h"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(3),
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("root".into()),
+                recursive: true,
+            }),
+        )
+        .unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].entries.len(), 2);
+    assert!(
+        result.groups[0]
+            .entries
+            .iter()
+            .all(|entry| entry.id.0 != "outside")
+    );
+    assert_eq!(
+        result.groups[0].entries[0].parent_path,
+        "root.bin / child.bin"
+    );
+}
+
+#[test]
+fn dup_03_category_and_min_size_filter() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "doc-a",
+                None,
+                Some("doc"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "doc-b",
+                None,
+                Some("doc"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+            item(
+                "img-a",
+                None,
+                Some("img"),
+                Some(100),
+                EntryKind::File,
+                EntryCategory::Image,
+                Some(3),
+            ),
+            item(
+                "img-b",
+                None,
+                Some("img"),
+                Some(100),
+                EntryKind::File,
+                EntryCategory::Image,
+                Some(4),
+            ),
+        ],
+    );
+    let mut filtered = query(DuplicateScope::All);
+    filtered.categories = vec![EntryCategory::Image];
+    filtered.min_size_bytes = 50;
+    let result = store.duplicates(ACCOUNT, &filtered).unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].content_hash, "img");
+    filtered.min_size_bytes = 101;
+    assert!(
+        store
+            .duplicates(ACCOUNT, &filtered)
+            .unwrap()
+            .groups
+            .is_empty()
+    );
+}
+
+#[test]
+fn dup_03_order_and_cursor_stable() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "z1",
+                None,
+                Some("z"),
+                Some(20),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "z2",
+                None,
+                Some("z"),
+                Some(20),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+            item(
+                "a1",
+                None,
+                Some("a"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(3),
+            ),
+            item(
+                "a2",
+                None,
+                Some("a"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                None,
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(
+        result
+            .groups
+            .iter()
+            .map(|group| group.content_hash.as_str())
+            .collect::<Vec<_>>(),
+        ["z", "a"]
+    );
+    assert_eq!(
+        result.groups[1]
+            .entries
+            .iter()
+            .map(|entry| entry.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["a1", "a2"]
+    );
+    assert_eq!(
+        result,
+        store
+            .duplicates(ACCOUNT, &query(DuplicateScope::All))
+            .unwrap()
+    );
+}
+
+#[test]
+fn dup_03_collection_counts_are_aggregated() {
+    let (dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "a",
+                None,
+                Some("h"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "b",
+                None,
+                Some("h"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+        ],
+    );
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute("INSERT INTO local_collection_items(account_scope,collection_id,entry_id,added_at) VALUES (?1,'c1','a',0),(?1,'c2','a',0)", params![ACCOUNT]).unwrap();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.groups[0].entries[0].in_collections, 2);
+}
+
+#[test]
+fn dup_05_generation_choice_during_rebuild() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "a",
+                None,
+                Some("active"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "b",
+                None,
+                Some("active"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+        ],
+    );
+    let building = store.begin_generation(ACCOUNT, 3).unwrap();
+    store
+        .insert_batch(
+            ACCOUNT,
+            building,
+            &[
+                item(
+                    "c",
+                    None,
+                    Some("building"),
+                    Some(10),
+                    EntryKind::File,
+                    EntryCategory::Doc,
+                    Some(3),
+                ),
+                item(
+                    "d",
+                    None,
+                    Some("building"),
+                    Some(10),
+                    EntryKind::File,
+                    EntryCategory::Doc,
+                    Some(4),
+                ),
+            ],
+        )
+        .unwrap();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.generation, Some(generation));
+    assert!(result.coverage.building);
+    assert_eq!(result.groups[0].content_hash, "active");
+}
+
+#[test]
+#[ignore = "synthetic 1M row duplicate-query performance budget"]
+fn dup_03_1m_rows_under_budget() {
+    let (dir, store, generation) = setup();
+    drop(store);
+    let path = dir.path().join("duplicates.sqlite3");
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    {
+        let mut insert = tx.prepare("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES (?1,?2,?3,NULL,?3,?3,'file','doc',1024,?4)").unwrap();
+        for index in 0..1_000_000u32 {
+            let hash = format!("hash-{:05}", index % 20_000);
+            insert
+                .execute(params![
+                    ACCOUNT,
+                    generation,
+                    format!("row-{index:07}"),
+                    hash
+                ])
+                .unwrap();
+        }
+    }
+    tx.commit().unwrap();
+    drop(conn);
+    let store = SqliteTransferStore::open(&path).unwrap();
+    let started = std::time::Instant::now();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    let elapsed = started.elapsed().as_millis();
+    assert_eq!(result.groups.len(), 20_000);
+    let conn = Connection::open(path).unwrap();
+    let mut plan = conn.prepare("EXPLAIN QUERY PLAN SELECT content_hash,size_bytes,COUNT(*) FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND content_hash IS NOT NULL AND size_bytes>0 GROUP BY content_hash,size_bytes").unwrap();
+    let details = plan
+        .query_map(params![ACCOUNT, generation], |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        details.contains("idx_search_entries_content_hash"),
+        "query plan did not use duplicate index: {details}"
+    );
+    assert!(
+        details.contains("COVERING INDEX idx_search_entries_content_hash"),
+        "duplicate aggregate should be covered by the hash index: {details}"
+    );
+    eprintln!("dup_03_1m_rows_under_budget plan: {details}");
+    let mut actual_plan = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN WITH duplicate_groups AS (
+           SELECT e.content_hash,e.size_bytes FROM search_index_entries e
+             INDEXED BY idx_search_entries_content_hash
+           WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='file'
+             AND e.content_hash IS NOT NULL AND e.size_bytes>0 AND e.size_bytes>=?3
+           GROUP BY e.content_hash,e.size_bytes HAVING COUNT(*)>1
+         ), membership_counts AS (
+           SELECT entry_id,COUNT(*) AS memberships FROM local_collection_items
+           WHERE account_scope=?1 GROUP BY entry_id
+         )
+         SELECT e.entry_id,e.parent_id,e.display_name,e.content_hash,e.size_bytes,
+                e.modified_at,e.created_at,e.starred,COALESCE(mc.memberships,0)
+         FROM duplicate_groups g
+         CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_content_hash_rows
+         LEFT JOIN membership_counts mc ON mc.entry_id=e.entry_id
+         WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='file'
+           AND e.content_hash=g.content_hash AND e.size_bytes=g.size_bytes",
+        )
+        .unwrap();
+    let actual_details = actual_plan
+        .query_map(params![ACCOUNT, generation, 1], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    eprintln!("dup_03_1m_rows_under_budget actual plan: {actual_details}");
+    assert!(elapsed <= 2_000, "query took {elapsed} ms");
+    eprintln!("dup_03_1m_rows_under_budget: {elapsed} ms");
+}

@@ -39,6 +39,7 @@ fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
         entry_kind: entry.kind,
         category: entry.category,
         size_bytes: entry.size_bytes,
+        content_hash: entry.content_hash.clone(),
         modified_at_ms: parse_rfc3339_utc_ms(entry.modified_at.as_deref()),
         created_at_ms: parse_rfc3339_utc_ms(entry.created_at.as_deref()),
         starred: entry.starred,
