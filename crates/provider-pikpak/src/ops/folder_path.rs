@@ -7,7 +7,7 @@ use mypikpak_domain::{
 };
 
 use crate::ops::client::{Client, filters, request};
-use crate::ops::upload_session::{FOLDER_CACHE_CAP, insert_bounded};
+use crate::ops::upload::session::{FOLDER_CACHE_CAP, insert_bounded};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{decode_entry, decode_file};
 

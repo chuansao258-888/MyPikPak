@@ -1,0 +1,355 @@
+use super::{
+    fit::{WindowFitInput, compute_fit_logical_size},
+    reveal::{RevealTrigger, ViewerReveal, WindowShower},
+    service::{
+        LANDSCAPE_SIZE, VIEWER_READY_FALLBACK, ViewerKind, ViewerReopenEvent, ViewerWindows,
+        WarmSlots, viewer_window_build_options,
+    },
+};
+use crate::{
+    ipc::{access, error::IpcError},
+    wiring::AppState,
+};
+use std::sync::{Arc, Mutex};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder,
+    webview::Color,
+};
+
+pub struct TauriViewerWindows<R: Runtime> {
+    app: AppHandle<R>,
+    warm: Mutex<WarmSlots>,
+    reveal: Arc<ViewerReveal>,
+}
+
+struct AppShower<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> WindowShower for AppShower<R> {
+    fn show_ready(&self, label: &str) {
+        show_and_focus(&self.app, label);
+    }
+
+    fn announce_open(&self, label: &str) {
+        // M8-R98b-2: this player window's open attempt was revealed (page
+        // paint per VWR-B17, first frame, open error or the fallback). Tell
+        // the workspace so the clicked list row can clear its spinner.
+        let Some(state) = self.app.try_state::<AppState>() else {
+            return;
+        };
+        let entry_id = state.playback.window_entry_id(label);
+        state.feedback_hub.emit_open_outcome(
+            &state.session,
+            label,
+            entry_id.as_deref(),
+            "revealed",
+        );
+    }
+}
+
+impl<R: Runtime> TauriViewerWindows<R> {
+    pub fn new(app: AppHandle<R>) -> Self {
+        let reveal_app = app.clone();
+        Self {
+            app,
+            warm: Mutex::default(),
+            reveal: Arc::new(ViewerReveal::new(
+                Arc::new(AppShower { app: reveal_app }),
+                VIEWER_READY_FALLBACK,
+            )),
+        }
+    }
+
+    fn schedule_fallback(&self, token: u64, label: &str) {
+        let reveal = self.reveal.clone();
+        let label = label.to_owned();
+        let fallback_after = self.reveal.fallback_after();
+        tauri::async_runtime::spawn(async move {
+            reveal.run_fallback(label, token, fallback_after).await;
+        });
+    }
+
+    /// Makes the attempt's token pending again if a concurrent close cancelled
+    /// it; `attempt == 0` means the impl does not pre-arm, so arm fresh here.
+    fn ensure_attempt(&self, label: &str, player: bool, attempt: u64) -> u64 {
+        if attempt == 0 {
+            let (token, _) = self.reveal.arm(label, player);
+            self.schedule_fallback(token, label);
+            return token;
+        }
+        if self.reveal.ensure_armed(label, player, attempt) {
+            self.schedule_fallback(attempt, label);
+        }
+        attempt
+    }
+
+    fn is_alive(&self, label: &str) -> bool {
+        let Some(window) = self.app.get_webview_window(label) else {
+            return false;
+        };
+        #[cfg(windows)]
+        {
+            window.hwnd().ok().is_some_and(|handle| unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(handle.0) != 0
+            })
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = window;
+            true
+        }
+    }
+}
+
+impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
+    fn create(
+        &self,
+        label: &str,
+        title: &str,
+        transparent: bool,
+        attempt: u64,
+    ) -> Result<(), IpcError> {
+        access::require_viewer_window(label)?;
+        let kind = if transparent {
+            ViewerKind::Player
+        } else {
+            ViewerKind::Media
+        };
+        {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.insert(label.to_owned(), kind);
+        }
+        // VWR-B17 / PV2-P02: this attempt's token must be pending from here on
+        // (the command armed before the core session started; a concurrent
+        // close may have cancelled it, so re-insert and reschedule if needed).
+        let attempt = self.ensure_attempt(label, transparent, attempt);
+        if let Some(existing) = self.app.get_webview_window(label) {
+            // Warm reuse: never hides; the reopened page paints the cover and
+            // answers with this attempt's token.
+            let _ = existing.set_title(title);
+            let _ = existing.unminimize();
+            let _ = existing.emit("viewer:reopen", ViewerReopenEvent { attempt });
+            return Ok(());
+        }
+        let options = viewer_window_build_options();
+        // VWR-B17: player windows get the `kind=player` hint so the page can
+        // paint the loading cover before bootstrap; both kinds get the
+        // attempt token echoed back in `playback_viewer_ready`.
+        let url = if transparent {
+            format!("viewer.html?kind=player&attempt={attempt}")
+        } else {
+            format!("viewer.html?attempt={attempt}")
+        };
+        WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App(url.into()))
+            .title(title)
+            .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
+            .center()
+            .prevent_overflow()
+            .decorations(false)
+            .transparent(transparent)
+            .background_color(Color(
+                options.background_rgba.0,
+                options.background_rgba.1,
+                options.background_rgba.2,
+                options.background_rgba.3,
+            ))
+            .visible(options.visible)
+            .build()
+            .map(|_| ())
+            .map_err(|_| {
+                self.reveal.cancel(label);
+                self.warm.lock().unwrap().active_kinds.remove(label);
+                IpcError::window_failed()
+            })
+    }
+
+    fn arm_reveal_for_open(&self, label: &str, player: bool) -> u64 {
+        let (token, _) = self.reveal.arm(label, player);
+        self.schedule_fallback(token, label);
+        token
+    }
+
+    fn reveal_on_first_frame(&self, label: &str) {
+        self.reveal.reveal(label, RevealTrigger::FirstFrame);
+    }
+
+    fn reveal_on_open_error(&self, label: &str) {
+        self.reveal.reveal(label, RevealTrigger::Error);
+    }
+
+    fn cancel_reveal(&self, label: &str) {
+        self.reveal.cancel(label);
+    }
+
+    fn take_warm(&self, kind: ViewerKind) -> Option<String> {
+        let candidate = {
+            let mut warm = self.warm.lock().unwrap();
+            warm.slot_mut(kind).take()
+        }?;
+        if self.is_alive(&candidate) {
+            Some(candidate)
+        } else {
+            self.warm.lock().unwrap().active_kinds.remove(&candidate);
+            None
+        }
+    }
+
+    fn hide_or_close(&self, label: &str) {
+        self.reveal.cancel(label);
+        let Some(window) = self.app.get_webview_window(label) else {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.remove(label);
+            return;
+        };
+        let should_hide = {
+            let mut warm = self.warm.lock().unwrap();
+            let kind = warm
+                .active_kinds
+                .get(label)
+                .copied()
+                .unwrap_or(ViewerKind::Media);
+            let slot = warm.slot_mut(kind);
+            if slot.is_none() || slot.as_deref() == Some(label) {
+                *slot = Some(label.to_owned());
+                true
+            } else {
+                warm.active_kinds.remove(label);
+                false
+            }
+        };
+        if should_hide {
+            let _ = window.emit("viewer:reset", ());
+            let _ = window.hide();
+        } else {
+            let _ = window.destroy();
+        }
+    }
+
+    fn exists(&self, label: &str) -> bool {
+        self.app.get_webview_window(label).is_some()
+    }
+
+    fn hwnd(&self, label: &str) -> Option<u64> {
+        #[cfg(windows)]
+        {
+            self.app
+                .get_webview_window(label)
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| h.0 as u64)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = label;
+            None
+        }
+    }
+
+    fn close(&self, label: &str) {
+        self.reveal.cancel(label);
+        {
+            let mut warm = self.warm.lock().unwrap();
+            warm.remove_warm(label);
+            warm.active_kinds.remove(label);
+        }
+        if let Some(window) = self.app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+
+    fn show_when_ready_attempt(&self, label: &str, attempt: u64) {
+        // VWR-B17: the page paint reveals every viewer kind — players show
+        // their loading cover — but only with this attempt's token (PV2-P02).
+        self.reveal.reveal_from_page(label, attempt);
+    }
+
+    fn destroy_all(&self) {
+        let labels: Vec<String> = {
+            let mut warm = self.warm.lock().unwrap();
+            let mut labels: Vec<String> = warm.active_kinds.keys().cloned().collect();
+            if let Some(label) = warm.warm_media.take()
+                && !labels.contains(&label)
+            {
+                labels.push(label);
+            }
+            if let Some(label) = warm.warm_player.take()
+                && !labels.contains(&label)
+            {
+                labels.push(label);
+            }
+            warm.active_kinds.clear();
+            labels
+        };
+        for label in &labels {
+            self.reveal.cancel(label);
+        }
+        for label in labels {
+            if let Some(window) = self.app.get_webview_window(&label) {
+                let _ = window.destroy();
+            }
+        }
+    }
+
+    fn resize(&self, label: &str, media_width: u32, media_height: u32) -> Option<(f64, f64)> {
+        if !access::is_valid_viewer_label(label) {
+            return None;
+        }
+        let window = self.app.get_webview_window(label)?;
+        let scale_factor = window.scale_factor().ok().unwrap_or(1.0);
+        let current = window.inner_size().ok()?;
+        let monitor = window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| window.primary_monitor().ok().flatten());
+        let (work_w, work_h) = monitor
+            .map(|m| {
+                let wa = m.work_area().size;
+                (wa.width, wa.height)
+            })
+            .unwrap_or((
+                (1920.0 * scale_factor) as u32,
+                (1080.0 * scale_factor) as u32,
+            ));
+        let (target_w, target_h) = compute_fit_logical_size(WindowFitInput {
+            current_physical_width: current.width,
+            current_physical_height: current.height,
+            scale_factor,
+            work_area_physical_width: work_w,
+            work_area_physical_height: work_h,
+            media_width,
+            media_height,
+        })?;
+        let _ = window.set_size(LogicalSize::new(target_w, target_h));
+        Some((target_w, target_h))
+    }
+
+    fn set_fullscreen(&self, label: &str, fullscreen: bool) -> Result<bool, IpcError> {
+        access::require_viewer_window(label)?;
+        let window = self
+            .app
+            .get_webview_window(label)
+            .ok_or_else(IpcError::window_failed)?;
+        let _ = window.set_fullscreen(fullscreen);
+        Ok(window.is_fullscreen().unwrap_or(false))
+    }
+
+    fn focus_workspace(&self) {
+        if let Some(workspace) = self.app.get_webview_window("workspace") {
+            let _ = workspace.unminimize();
+            let _ = workspace.show();
+            let _ = workspace.set_focus();
+        }
+    }
+}
+
+fn show_and_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    crate::wiring::playback_timeline_mark("window_shown");
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}

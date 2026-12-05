@@ -3,18 +3,12 @@ pub mod ports;
 pub mod repair;
 
 mod builder;
-mod builder_catchup;
-mod builder_pass;
 mod cache_bytes;
 mod drive_changes;
 mod facet_page;
 mod fold;
 mod history;
-mod local_cursor;
-mod local_detail;
-mod local_drive;
-mod local_facet;
-mod local_folder;
+mod local;
 mod query;
 mod recent_snapshot;
 mod service;
@@ -23,7 +17,7 @@ mod siblings;
 pub use drive_changes::DriveChange;
 pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
-pub use local_folder::FolderPreviewItem;
+pub use local::FolderPreviewItem;
 pub use ports::{
     ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
     GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry,

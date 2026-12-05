@@ -1,0 +1,341 @@
+use std::collections::{HashMap, VecDeque};
+
+use mypikpak_domain::{
+    drive::{DriveEntry, DriveListQuery, DrivePage, EntryCategory, EntryId, FolderStats},
+    drive_sort::sort_entries,
+    error::DomainError,
+    session::AccountScope,
+    time::format_rfc3339_utc_ms,
+};
+
+use crate::search::{
+    SearchService,
+    local::rows::{filter_entries, row_to_entry},
+    ports::{FolderCoverage, IndexPatch, IndexedEntry},
+};
+
+const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;
+const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000;
+const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
+const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPreviewItem {
+    pub entry_id: String,
+    pub category: EntryCategory,
+    pub modified_at: Option<String>,
+}
+
+struct FolderChain {
+    session: String,
+    account: AccountScope,
+    query: DriveListQuery,
+    generation: Option<i64>,
+    ids: Vec<String>,
+}
+
+#[derive(Default)]
+pub(in crate::search) struct FolderSnapshots {
+    next: u64,
+    chains: HashMap<u64, FolderChain>,
+    order: VecDeque<u64>,
+}
+
+impl SearchService {
+    pub fn local_folder_page_for_session(
+        &self,
+        expected_session_id: &str,
+        query: &DriveListQuery,
+    ) -> Result<DrivePage, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        let generation = self.selected_index_generation(&account);
+        let mut key = query.clone();
+        key.cursor = None;
+        if let Some(cursor) = &query.cursor {
+            let parts: Vec<_> = cursor.split(':').collect();
+            let (chain_id, offset) = match parts.as_slice() {
+                ["lf1", chain, offset] => (
+                    chain
+                        .parse::<u64>()
+                        .map_err(|_| DomainError::InvalidCursor)?,
+                    offset
+                        .parse::<usize>()
+                        .map_err(|_| DomainError::InvalidCursor)?,
+                ),
+                _ => return Err(DomainError::InvalidCursor),
+            };
+            let (ids, total) = {
+                let mut state = self.state.lock().unwrap();
+                let snapshots = &mut state.folder_chains;
+                let chain = snapshots
+                    .chains
+                    .get(&chain_id)
+                    .ok_or(DomainError::InvalidCursor)?;
+                if chain.session != expected_session_id
+                    || chain.account != account
+                    || chain.query != key
+                    || chain.generation != generation
+                    || offset >= chain.ids.len()
+                {
+                    return Err(DomainError::InvalidCursor);
+                }
+                let total = chain.ids.len();
+                let ids = chain.ids
+                    [offset..offset.saturating_add(LOCAL_FOLDER_NEXT_PAGE).min(total)]
+                    .to_vec();
+                snapshots.order.retain(|id| *id != chain_id);
+                snapshots.order.push_back(chain_id);
+                (ids, total)
+            };
+            let mut rows: HashMap<_, _> = self
+                .store_ref()?
+                .entries_by_ids(&account, &ids)?
+                .into_iter()
+                .map(|row| (row.entry_id.clone(), row))
+                .collect();
+            let items = ids
+                .iter()
+                .filter_map(|id| rows.remove(id))
+                .map(row_to_entry)
+                .collect();
+            let end = offset + ids.len();
+            return Ok(DrivePage {
+                items,
+                next_cursor: (end < total).then(|| format!("lf1:{chain_id}:{end}")),
+            });
+        }
+        let (_, _, mut items) = self.local_folder(&account, query)?;
+        if items.len() <= LOCAL_FOLDER_FIRST_PAGE {
+            return Ok(DrivePage {
+                items,
+                next_cursor: None,
+            });
+        }
+        let ids = items.iter().map(|item| item.id.0.clone()).collect();
+        let chain_id = {
+            let mut state = self.state.lock().unwrap();
+            let snapshots = &mut state.folder_chains;
+            snapshots.next += 1;
+            let id = snapshots.next;
+            snapshots.chains.insert(
+                id,
+                FolderChain {
+                    session: expected_session_id.to_owned(),
+                    account,
+                    query: key,
+                    generation,
+                    ids,
+                },
+            );
+            snapshots.order.push_back(id);
+            if snapshots.order.len() > 8
+                && let Some(oldest) = snapshots.order.pop_front()
+            {
+                snapshots.chains.remove(&oldest);
+            }
+            id
+        };
+        items.truncate(LOCAL_FOLDER_FIRST_PAGE);
+        Ok(DrivePage {
+            items,
+            next_cursor: Some(format!("lf1:{chain_id}:{LOCAL_FOLDER_FIRST_PAGE}")),
+        })
+    }
+
+    pub(crate) fn local_folder(
+        &self,
+        account: &AccountScope,
+        query: &DriveListQuery,
+    ) -> Result<(FolderCoverage, bool, Vec<DriveEntry>), DomainError> {
+        let store = self.store_ref()?;
+        let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
+        let coverage = store.folder_coverage(account, parent)?;
+        let rows = store.children(account, parent)?;
+        let has_indexed_children = !rows.is_empty();
+        let mut items = rows.into_iter().map(row_to_entry).collect();
+        filter_entries(&mut items, query.filter_category);
+        sort_entries(
+            &mut items,
+            query.sort_field,
+            query.sort_direction,
+            query.folders_first,
+        );
+        Ok((coverage, has_indexed_children, items))
+    }
+
+    pub(crate) async fn sleep_ms(&self, milliseconds: u32) {
+        self.clock.sleep(milliseconds).await;
+    }
+
+    pub(crate) fn reconcile_folder(
+        &self,
+        account: &AccountScope,
+        parent_id: Option<&EntryId>,
+        entries: &[DriveEntry],
+        epoch_before: u64,
+    ) -> Result<bool, DomainError> {
+        let _gate = self.mutation_gate.lock().unwrap();
+        {
+            let state = self.state.lock().unwrap();
+            if state.mutation_epoch != epoch_before || state.activations_in_flight != 0 {
+                return Ok(false);
+            }
+        }
+        let indexed = entries
+            .iter()
+            .map(|entry| IndexedEntry {
+                width: entry.width,
+                height: entry.height,
+                entry_id: entry.id.0.clone(),
+                parent_id: parent_id.map(|id| id.0.clone()),
+                display_name: entry.name.clone(),
+                folded_name: crate::search::fold_name(&entry.name),
+                entry_kind: entry.kind,
+                category: entry.category,
+                size_bytes: entry.size_bytes,
+                content_hash: entry.content_hash.clone(),
+                modified_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                    entry.modified_at.as_deref(),
+                ),
+                created_at_ms: mypikpak_domain::time::parse_rfc3339_utc_ms(
+                    entry.created_at.as_deref(),
+                ),
+                starred: entry.starred,
+                shared: None,
+                uploaded: None,
+            })
+            .collect();
+        self.apply_changes_under_gate(
+            account,
+            vec![IndexPatch::ReconcileParent {
+                parent_id: parent_id.map(|id| id.0.clone()),
+                entries: indexed,
+            }],
+            None,
+        )?;
+        self.store_ref()?.mark_folder_coverage(
+            account,
+            parent_id.map(|id| id.0.as_str()),
+            true,
+            Some(self.now_ms()),
+        )?;
+        let mut state = self.state.lock().unwrap();
+        if state.mutation_epoch != epoch_before.wrapping_add(2) || state.activations_in_flight != 0
+        {
+            return Ok(true);
+        }
+        if state.reconcile_cooldowns.len() >= 256 {
+            state.reconcile_cooldowns.clear();
+        }
+        state.reconcile_cooldowns.insert(
+            (account.clone(), parent_id.map(|id| id.0.clone())),
+            self.monotonic_ms(),
+        );
+        Ok(true)
+    }
+
+    pub(crate) fn mark_folder_covered(
+        &self,
+        account: &AccountScope,
+        parent_id: Option<&EntryId>,
+    ) -> Result<(), DomainError> {
+        self.store_ref()?.mark_folder_coverage(
+            account,
+            parent_id.map(|id| id.0.as_str()),
+            true,
+            Some(self.now_ms()),
+        )
+    }
+
+    pub(crate) async fn cached_folder_stats(
+        &self,
+        account: &AccountScope,
+        folder_id: &EntryId,
+    ) -> Result<Option<FolderStats>, DomainError> {
+        let epoch_before = self.state.lock().unwrap().mutation_epoch;
+        let Some(generation) = self.selected_index_generation(account) else {
+            return self.local_folder_stats(account, folder_id).await;
+        };
+        let key = (account.clone(), generation, folder_id.0.clone());
+        {
+            let state = self.state.lock().unwrap();
+            if state.mutation_epoch == epoch_before
+                && state.activations_in_flight == 0
+                && let Some(stats) = state.stats_cache.get(&key)
+            {
+                return Ok(Some(stats.clone()));
+            }
+        }
+        let result = self.local_folder_stats(account, folder_id).await?;
+        if let Some(stats) = &result {
+            let mut state = self.state.lock().unwrap();
+            if state.mutation_epoch == epoch_before && state.activations_in_flight == 0 {
+                if state.stats_cache.len() >= 256 {
+                    state.stats_cache.clear();
+                }
+                state.stats_cache.insert(key, stats.clone());
+            }
+        }
+        Ok(result)
+    }
+
+    pub(crate) async fn local_folder_stats(
+        &self,
+        account: &AccountScope,
+        folder_id: &EntryId,
+    ) -> Result<Option<FolderStats>, DomainError> {
+        let store = self.store_ref()?.clone();
+        let account = account.clone();
+        let folder_id = folder_id.0.clone();
+        tokio::task::spawn_blocking(move || {
+            store.folder_stats(
+                &account,
+                &folder_id,
+                DEFAULT_FOLDER_STATS_MAX_ROWS,
+                DEFAULT_FOLDER_STATS_TIMEOUT_MS,
+            )
+        })
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
+    }
+
+    /// Returns up to 3 media children per folder from the local index only
+    /// (zero network calls). Folders absent from the index or without media
+    /// children are omitted so callers fall back to the folder icon.
+    pub fn folder_previews(
+        &self,
+        expected_session_id: &str,
+        folder_ids: &[EntryId],
+    ) -> HashMap<String, Vec<FolderPreviewItem>> {
+        const MAX_PREVIEW_TILES: usize = 3;
+        let mut out = HashMap::new();
+        if folder_ids.is_empty() {
+            return out;
+        }
+        let Ok(account) =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, account| {
+                    Ok(account.to_owned())
+                })
+        else {
+            return out;
+        };
+        let Ok(store) = self.store_ref() else {
+            return out;
+        };
+        let folder_ids: Vec<String> = folder_ids.iter().map(|id| id.0.clone()).collect();
+        let Ok(rows) = store.preview_children(&account, &folder_ids, MAX_PREVIEW_TILES) else {
+            return out;
+        };
+        for (parent_id, row) in rows {
+            out.entry(parent_id)
+                .or_insert_with(Vec::new)
+                .push(FolderPreviewItem {
+                    entry_id: row.entry_id,
+                    category: row.category,
+                    modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+                });
+        }
+        out
+    }
+}

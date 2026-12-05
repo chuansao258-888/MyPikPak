@@ -546,6 +546,23 @@ async fn wait_for_calls(store: &CountingStore, expected: usize) {
     panic!("cache-byte background scan did not run");
 }
 
+/// The store call counter rises when the background scan starts reading; the
+/// memo is written a moment later. Wait for the memo itself (bounded).
+async fn wait_for_memo(
+    fx: &CountingFixture,
+    sid: &str,
+    ready: impl Fn(Option<u64>) -> bool,
+) -> u64 {
+    for _ in 0..200 {
+        let value = fx.service.cache_bytes(sid).unwrap();
+        if ready(value) {
+            return value.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("cache-byte memo was not stored");
+}
+
 async fn cached_fixture() -> (CountingFixture, String, u64) {
     let fx = CountingFixture::new();
     let sid = fx.login("acc-a").await;
@@ -633,7 +650,7 @@ async fn write_through_apply_invalidates_and_forces_one_recompute() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    let before = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let before = wait_for_memo(&fx, &sid, |value| value.is_some()).await;
     assert_eq!(fx.store.calls(), 1);
 
     let outcome = fx.service.apply_changes(
@@ -645,7 +662,7 @@ async fn write_through_apply_invalidates_and_forces_one_recompute() {
     // PERF-R5b serves the previous estimate until the debounced scan finishes.
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let after = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let after = wait_for_memo(&fx, &sid, |value| value != Some(before)).await;
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
 

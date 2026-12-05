@@ -13,7 +13,7 @@ use mypikpak_domain::{
 };
 
 use crate::ops::client::{Client, filters, request};
-use crate::ops::upload_session::{DOWNLOAD_HANDLE_CAP, insert_bounded};
+use crate::ops::upload::session::{DOWNLOAD_HANDLE_CAP, insert_bounded};
 use crate::transport::{
     ApiTransport, ContentBody, ContentTransport, HandleSource, SecretText, Sleeper, TokioSleeper,
 };
