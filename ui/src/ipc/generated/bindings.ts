@@ -27,7 +27,9 @@ export const commands = {
 	collectionListTree: (input: CollectionSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize[]>("collection_list_tree", { input }, options),
 	collectionCreate: (input: CollectionCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_create", { input }, options),
 	collectionRename: (input: CollectionRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_rename", { input }, options),
-	collectionDelete: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_delete", { input }, options),
+	collectionDelete: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<DeletedCollectionSnapshotDto_Serialize>("collection_delete", { input }, options),
+	collectionRestore: (input: CollectionRestoreInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_restore", { input }, options),
+	collectionDeletePreview: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionDeletePreviewDto>("collection_delete_preview", { input }, options),
 	collectionListItems: (input: CollectionIdInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionItemDto_Serialize[]>("collection_list_items", { input }, options),
 	collectionSetMemberships: (input: CollectionSetInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_set_memberships", { input }, options),
 	collectionRemoveItems: (input: CollectionRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_remove_items", { input }, options),
@@ -764,6 +766,11 @@ export type CollectionCreateInput_Serialize = {
 	name: string,
 };
 
+export type CollectionDeletePreviewDto = {
+	descendants: number,
+	distinctItems: number,
+};
+
 export type CollectionEntriesInput = {
 	expectedSessionId: string,
 	entryIds: string[],
@@ -825,6 +832,18 @@ export type CollectionRenameInput = {
 	name: string,
 };
 
+export type CollectionRestoreInput = CollectionRestoreInput_Serialize | CollectionRestoreInput_Deserialize;
+
+export type CollectionRestoreInput_Deserialize = {
+	expectedSessionId: string,
+	snapshot: DeletedCollectionSnapshotDto_Deserialize,
+};
+
+export type CollectionRestoreInput_Serialize = {
+	expectedSessionId: string,
+	snapshot: DeletedCollectionSnapshotDto_Serialize,
+};
+
 export type CollectionSessionInput = {
 	expectedSessionId: string,
 };
@@ -883,6 +902,44 @@ export type CustomProxyEndpoint_Serialize = {
 	host: string,
 	port: number,
 	username: string | null,
+};
+
+export type DeletedCollectionItemDto = {
+	collectionId: string,
+	entryId: string,
+	addedAt: number,
+};
+
+export type DeletedCollectionNodeDto = DeletedCollectionNodeDto_Serialize | DeletedCollectionNodeDto_Deserialize;
+
+export type DeletedCollectionNodeDto_Deserialize = {
+	id: string,
+	parentId?: string | null,
+	name: string,
+	createdAt: number,
+	updatedAt: number,
+};
+
+export type DeletedCollectionNodeDto_Serialize = {
+	id: string,
+	parentId: string | null,
+	name: string,
+	createdAt: number,
+	updatedAt: number,
+};
+
+export type DeletedCollectionSnapshotDto = DeletedCollectionSnapshotDto_Serialize | DeletedCollectionSnapshotDto_Deserialize;
+
+export type DeletedCollectionSnapshotDto_Deserialize = {
+	root: DeletedCollectionNodeDto_Deserialize,
+	descendants: DeletedCollectionNodeDto_Deserialize[],
+	items: DeletedCollectionItemDto[],
+};
+
+export type DeletedCollectionSnapshotDto_Serialize = {
+	root: DeletedCollectionNodeDto_Serialize,
+	descendants: DeletedCollectionNodeDto_Serialize[],
+	items: DeletedCollectionItemDto[],
 };
 
 export type DestinationDescriptorDto = {

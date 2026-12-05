@@ -16,6 +16,8 @@ fn main() {
             "collection_create",
             "collection_rename",
             "collection_delete",
+            "collection_restore",
+            "collection_delete_preview",
             "collection_list_items",
             "collection_set_memberships",
             "collection_remove_items",
