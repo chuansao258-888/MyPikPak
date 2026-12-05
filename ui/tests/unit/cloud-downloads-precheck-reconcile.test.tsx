@@ -49,6 +49,12 @@ function typeLines(text: string) {
   fireEvent.change(screen.getByRole("textbox", { name: "下载链接" }), { target: { value: text } });
 }
 
+it("UX-10 starts with a three-row textarea and a disabled empty-submit action", () => {
+  renderDialog(fakeCloud());
+  expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveAttribute("rows", "3");
+  expect(screen.getByRole("button", { name: "添加任务" })).toBeDisabled();
+});
+
 const checks = (...items: LineCheck[]): LineCheck[] => items;
 const check = (index: number, status: LineCheck["status"], kind: LineCheck["kind"] = null): LineCheck => ({
   index, status, kind, displayHint: "",
@@ -73,7 +79,7 @@ it("prechecks each line, keeps rejected rows and submits only submittable lines"
   const { onCreated, onOpenTasks } = renderDialog(port);
   const user = userEvent.setup();
   typeLines("https://example.com/a\nftp://invalid\nhttps://example.com/a\nmagnet:?xt=urn:btih:abc");
-  expect(await screen.findByText("可提交 2 行 · 重复 1 行 · 无效 1 行")).toBeVisible();
+  expect(await screen.findByText("已识别 2 个链接 · 重复 1 行 · 无效 1 行")).toBeVisible();
   await waitFor(() => expect(precheck).toHaveBeenLastCalledWith({
     expectedSessionId: sessionId,
     lines: [
@@ -87,7 +93,7 @@ it("prechecks each line, keeps rejected rows and submits only submittable lines"
   const list = screen.getByRole("list", { name: "下载链接" });
   expect(within(list).getByText("格式不支持")).toBeVisible();
   expect(within(list).getByText("重复链接")).toBeVisible();
-  const submit = screen.getByRole("button", { name: "提交 2 行" });
+  const submit = screen.getByRole("button", { name: "添加 2 个任务" });
   await user.click(submit);
   await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
   const payload = createTasks.mock.calls[0]![0] as Parameters<CloudPort["createTasks"]>[0];
@@ -128,8 +134,8 @@ it("keeps lost receipts as outcome_unknown and reconciles only by the original o
   const { onCreated } = renderDialog(port);
   const user = userEvent.setup();
   typeLines("magnet:?xt=urn:btih:lost");
-  expect(await screen.findByText("可提交 1 行")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "提交 1 行" }));
+  expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "添加 1 个任务" }));
   const results = await screen.findByRole("region", { name: "提交结果" });
   expect(within(results).getByText(/待核对/)).toBeVisible();
   expect(screen.getByText(/部分行结果未知，只能按原提交核对；不会自动重新提交。/)).toBeVisible();
@@ -176,8 +182,8 @@ it("reads the clipboard only on demand and adds torrent grants through the nativ
     lines: [],
     torrents: [{ index: 1, grantId: "torrent-1" }],
   }));
-  expect(await screen.findByText("可提交 2 行")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "提交 2 行" }));
+  expect(await screen.findByText("已识别 2 个链接")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "添加 2 个任务" }));
   await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
   const payload = createTasks.mock.calls[0]![0] as Parameters<CloudPort["createTasks"]>[0];
   expect(payload.lines.map((line) => ({ kind: line.kind, grantId: line.grantId }))).toEqual([

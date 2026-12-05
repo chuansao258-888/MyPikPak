@@ -15,13 +15,13 @@
   border-radius: inherit;
   background: var(--color-primary-bg);
   transform-origin: left;
-  transition: transform 400ms ease;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 .mp-progress--indeterminate .mp-progress-fill {
   width: 35%;
-  animation: mp-transfer-sweep 1.6s ease-in-out infinite alternate;
+  animation: mp-transfer-sweep 1.6s linear infinite alternate;
 }
-.mp-progress--exit { animation: mp-transfer-exit 200ms ease forwards; }
+.mp-progress--exit { animation: mp-transfer-exit var(--motion-duration-exit) var(--motion-ease-exit) forwards; }
 @keyframes mp-transfer-sweep { to { transform: translateX(185%); } }
 @keyframes mp-transfer-exit { to { opacity: 0; } }
 

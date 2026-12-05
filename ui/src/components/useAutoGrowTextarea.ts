@@ -1,8 +1,9 @@
 import { useLayoutEffect, type RefObject } from "react";
 
-const MAX_LINES = 6;
+const MIN_LINES = 3;
+const MAX_LINES = 8;
 
-/** Keeps a textarea between one and six rendered lines without a native resize grip. */
+/** Keeps a textarea between three and eight rendered lines without a native resize grip. */
 export function useAutoGrowTextarea(
   ref: RefObject<HTMLTextAreaElement | null>,
   value: string,
@@ -15,7 +16,7 @@ export function useAutoGrowTextarea(
     const lineHeight = Number.parseFloat(style.lineHeight) || 21;
     const verticalPadding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
     const verticalBorder = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth);
-    const minHeight = lineHeight + verticalPadding + verticalBorder;
+    const minHeight = lineHeight * MIN_LINES + verticalPadding + verticalBorder;
     const maxHeight = lineHeight * MAX_LINES + verticalPadding + verticalBorder;
 
     textarea.style.height = "auto";

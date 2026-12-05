@@ -30,7 +30,7 @@
 .mp-bubble-ring-fill {
   stroke: var(--color-accent);
   stroke-linecap: round;
-  transition: stroke-dashoffset 400ms var(--motion-ease-standard);
+  transition: stroke-dashoffset var(--motion-duration-slow) var(--motion-ease-standard);
 }
 
 .mp-bubble-badge {

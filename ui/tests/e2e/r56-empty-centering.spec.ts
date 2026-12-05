@@ -145,9 +145,9 @@ for (const viewport of viewports) {
     await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
     await page.getByRole("button", { name: "清空回收站", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "清空回收站" });
-    const submit = dialog.getByRole("button", { name: "清空", exact: true });
+    const submit = dialog.getByRole("button", { name: "清空回收站", exact: true });
     await submit.click();
-    await expect(dialog).toContainText("全部 8 项（含未加载分页）");
+    await expect(dialog).toContainText("全部 8 项（包括尚未显示的项目），此操作无法撤销。");
     await submit.click();
     await expect(page.getByRole("heading", { name: "回收站为空" })).toBeVisible();
     await settle(page);

@@ -18,8 +18,20 @@ test("SettingsModal matches 1440 geometry, supports keyboard nav, and applies li
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.round(box!.width)).toBe(1200);
-  expect(Math.round(box!.height)).toBe(484);
-  expect(Math.round(box!.y)).toBe(208);
+  expect(Math.round(box!.height)).toBe(720);
+  expect(Math.round(box!.y)).toBe(90);
+
+  const basicScroll = dialog.locator(".mp-settings-scroll");
+  const basicToggles = await dialog.getByRole("switch").evaluateAll((toggles) => {
+    const area = document.querySelector(".mp-settings-scroll")!.getBoundingClientRect();
+    return toggles.map((toggle) => {
+      const box = toggle.getBoundingClientRect();
+      return box.top >= area.top && box.bottom <= area.bottom;
+    });
+  });
+  expect(basicToggles.length).toBeGreaterThan(0);
+  expect(basicToggles.every(Boolean)).toBe(true);
+  await expect(basicScroll).toHaveJSProperty("scrollTop", 0);
 
   const navBox = await dialog.locator(".mp-settings-nav-col").boundingBox();
   expect(Math.round(navBox!.width)).toBe(208);
@@ -33,6 +45,17 @@ test("SettingsModal matches 1440 geometry, supports keyboard nav, and applies li
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(settingsBtn).toBeFocused();
+
+  await settingsBtn.click();
+  await page.setViewportSize({ width: 980, height: 700 });
+  const compactDialog = page.getByRole("dialog", { name: "设置" });
+  const compactBox = await compactDialog.boundingBox();
+  expect(compactBox).not.toBeNull();
+  expect(compactBox!.x).toBeGreaterThanOrEqual(0);
+  expect(compactBox!.y).toBeGreaterThanOrEqual(0);
+  expect(compactBox!.x + compactBox!.width).toBeLessThanOrEqual(980);
+  expect(compactBox!.y + compactBox!.height).toBeLessThanOrEqual(700);
+  expect(Math.round(compactBox!.height)).toBe(636);
 });
 
 test("SettingsModal handles write-fail rollback, os-denied, restart-required, and proxy failure", async ({ page }) => {

@@ -50,12 +50,12 @@ export const cloud = {
   removeRow: (name: string) => `移除 ${name}`,
   checking: "正在预检…",
   validSummary: (valid: number, duplicate: number, invalid: number) => {
-    const parts = [`可提交 ${valid} 行`];
+    const parts = [`已识别 ${valid} 个链接`];
     if (duplicate > 0) parts.push(`重复 ${duplicate} 行`);
     if (invalid > 0) parts.push(`无效 ${invalid} 行`);
     return parts.join(" · ");
   },
-  submit: (count: number) => `提交 ${count} 行`,
+  submit: (count: number) => count > 0 ? `添加 ${count} 个任务` : "添加任务",
   resultsTitle: "提交结果",
   outcomeConfirmed: "已创建",
   outcomeFailed: "失败",

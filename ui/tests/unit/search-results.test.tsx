@@ -490,7 +490,7 @@ describe("search results page (M7-AC-06)", () => {
     await user.dblClick(doc);
     await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "d1", expectedSessionId: "s1" }));
     expect(onOpenMedia).toHaveBeenCalledTimes(3);
-    await user.click(await screen.findByRole("button", { name: "关闭详细信息" }));
+    await user.click(await screen.findByRole("button", { name: "关闭" }));
 
     // Media details remain reachable through the existing selection details action.
     await user.click(video);
