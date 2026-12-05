@@ -7,6 +7,7 @@ import {
   InlineNotice,
 } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
+import { entryVisual } from "../../domain/entryVisual";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
 import { useHistory } from "./hooks/useHistory";
 import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
@@ -227,6 +228,7 @@ export function HistoryPage({
                 <div className="mp-list-panel mp-history-list-panel" role="list">
                   {group.entries.map((entry) => {
                     const isResumable = entry.status === "resumable";
+                    const visual = entryVisual("file", entry.category);
                     return (
                       <div
                         key={entry.entryId}
@@ -239,10 +241,10 @@ export function HistoryPage({
                       >
                         <div className="mp-file-row-name-cell">
                           <span
-                            className={`mp-type-tile mp-cat-${entry.category}`}
+                            className={`mp-type-tile mp-cat-${visual.tileClass}`}
                             aria-hidden="true"
                           >
-                            <Icon name={entry.category} size={18} />
+                            <Icon name={visual.icon} size={18} />
                           </span>
                           <span className="mp-file-row-name" title={entry.name}>
                             {entry.name}
@@ -287,6 +289,7 @@ export function HistoryPage({
                 <div className="mp-file-grid mp-history-grid" role="list">
                   {group.entries.map((entry) => {
                     const isResumable = entry.status === "resumable";
+                    const visual = entryVisual("file", entry.category);
                     return (
                       <article
                         key={entry.entryId}
@@ -297,7 +300,7 @@ export function HistoryPage({
                           !isResumable ? " mp-history-card--unavailable" : ""
                         }`}
                       >
-                        <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
+                        <div className={`mp-file-card-thumb mp-cat-${visual.tileClass}`}>
                           {entry.thumbnailUrl ? (
                             <img
                               src={entry.thumbnailUrl}
@@ -305,7 +308,7 @@ export function HistoryPage({
                               className="mp-history-card-thumb-img"
                             />
                           ) : (
-                            <Icon name={entry.category} size={24} />
+                            <Icon name={visual.icon} size={24} />
                           )}
                         </div>
                         <p className="mp-file-card-name" title={entry.name}>

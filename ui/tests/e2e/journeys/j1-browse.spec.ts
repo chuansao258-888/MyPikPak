@@ -22,6 +22,27 @@ async function installAnimateSpy(page: Page) {
   });
 }
 
+test("UX-01: browse navigation indicator overlaps its active item after resizing from 1440 to 980", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?scenario=large-folder&chrome=hidden&delayMs=0");
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  const nav = page.locator("nav.mp-nav-list");
+  await nav.getByRole("button", { name: "合集" }).click();
+  await page.setViewportSize({ width: 980, height: 700 });
+  const active = nav.locator('[aria-current="page"]');
+  const plate = nav.locator(".mp-nav-indicator");
+  await expect.poll(async () => active.evaluate((item) => {
+    const indicator = item.closest("nav.mp-nav-list")?.querySelector<HTMLElement>(".mp-nav-indicator");
+    if (!indicator) return false;
+    const itemBox = item.getBoundingClientRect();
+    const plateBox = indicator.getBoundingClientRect();
+    return plateBox.top < itemBox.bottom && plateBox.bottom > itemBox.top
+      && plateBox.left < itemBox.right && plateBox.right > itemBox.left;
+  })).toBe(true);
+  await expect(plate).toBeVisible();
+});
+
 const animateLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { __animateLog: string[] }).__animateLog);
 

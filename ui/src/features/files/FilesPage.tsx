@@ -238,10 +238,10 @@ export function FilesPage({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
-  // UI-R63-2 (extended 2026-11-30): no item count while the first page is still loading.
-  const listLoading = state.loadStatus === "loading";
+  // UX-12: counts require a completed directory result; errors and pending loads have none.
+  const hasDirectoryResult = state.loadStatus === "ready" || state.loadStatus === "empty";
   const rootSummary = facetList ? undefined
-    : isRoot ? (listLoading ? zhCN.files.rootLocation : `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}`) : undefined;
+    : isRoot ? (hasDirectoryResult ? `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}` : zhCN.files.rootLocation) : undefined;
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
@@ -293,7 +293,7 @@ export function FilesPage({
           />
         ) : undefined}
         breadcrumbs={state.breadcrumbs} rootSummary={rootSummary}
-        meta={facetList && !listLoading ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
+        meta={facetList && hasDirectoryResult ? zhCN.files.itemCountText(state.items.length) : undefined} viewMode={state.viewMode}
         selectedCount={state.selectedIds.length} allSelected={allSelected} totalLoadedCount={state.items.length}
         compactBreadcrumbs={isCompactViewport}
         labels={{

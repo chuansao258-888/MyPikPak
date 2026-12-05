@@ -22,7 +22,7 @@ import type {
 } from "./state/types";
 import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
-import type { CloudTaskKind } from "../../domain/cloud";
+import { entryVisual } from "../../domain/entryVisual";
 import { useCloudTasks } from "./hooks/useCloudTasks";
 
 const labels = zhCN.cloud;
@@ -43,8 +43,6 @@ export interface CloudTasksPageProps {
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: IconName) => void;
 }
-
-const kindIcon = (kind: CloudTaskKind): IconName => (kind === "torrent" ? "archive" : "other");
 
 export function CloudTasksPage({
   sessionId,
@@ -274,8 +272,8 @@ export function CloudTasksPage({
           {visible.slice(windowed.start, windowed.end).map((task) => (
             <div key={task.taskId} role="listitem" className="mp-cloud-task" data-state={task.state}
               data-task-id={task.taskId}>
-              <span className="mp-task-tile mp-tile-other" aria-hidden="true">
-                <Icon name={kindIcon(task.kind)} size={16} />
+              <span className={`mp-task-tile mp-tile-${entryVisual(task.kind).tileClass}`} aria-hidden="true">
+                <Icon name={entryVisual(task.kind).icon} size={16} />
               </span>
               <span className="mp-cloud-task-info">
                 <span className="mp-cloud-task-name" title={task.fileName}>{task.fileName}</span>

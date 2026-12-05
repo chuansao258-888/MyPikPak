@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
+import { entryVisual } from "../domain/entryVisual";
 
 export interface ListItemProps {
   label: string;
@@ -16,7 +17,8 @@ export interface ListItemProps {
  * Shared picker row (Figma 660:3839 List Item / Shared, 54 px row).
  * Single click selects, double click or trailing control drills in.
  */
-export function ListItem({ label, icon = "folder", disabled = false, selected = false, trailing, onClick, onOpen, onFocus }: ListItemProps) {
+export function ListItem({ label, icon, disabled = false, selected = false, trailing, onClick, onOpen, onFocus }: ListItemProps) {
+  const visual = entryVisual("folder");
   return (
     <div
       role="option"
@@ -41,8 +43,8 @@ export function ListItem({ label, icon = "folder", disabled = false, selected = 
         if (!disabled) onOpen?.();
       }}
     >
-      <span className="mp-type-tile mp-tile-folder" aria-hidden="true">
-        <Icon name={icon} size={18} />
+      <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
+        <Icon name={icon ?? visual.icon} size={18} />
       </span>
       <span className="mp-list-item-label" title={label}>{label}</span>
       {trailing}
