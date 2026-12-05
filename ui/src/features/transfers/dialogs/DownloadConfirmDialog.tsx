@@ -49,7 +49,12 @@ export function DownloadConfirmDialog({
   useEffect(() => {
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closing.current = false;
     openNativeDialogAnimated(node, closeButton.current);
+  }, [entries]);
+
+  useEffect(() => {
+    const node = dialog.current;
     return () => {
       node?.close?.();
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });

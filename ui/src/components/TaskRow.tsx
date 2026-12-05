@@ -76,8 +76,16 @@ export function TaskRow({
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name" title={name}>{name}</span>
-        {failureReason ? <span className="mp-task-failure" title={failureReason}>{failureReason}</span> : null}
-        <span className="mp-task-meta">{metaText}</span>
+        {/* UX-13a: the fixed 56 px (windowed) row fits two lines, so a failure reason
+            takes the meta line's place; size/direction stay in the tooltip and for screen readers. */}
+        {failureReason ? (
+          <>
+            <span className="mp-task-failure" title={`${failureReason}\n${metaText}`}>{failureReason}</span>
+            <span className="mp-task-meta mp-sr-only">{metaText}</span>
+          </>
+        ) : (
+          <span className="mp-task-meta">{metaText}</span>
+        )}
       </span>
       <span className="mp-task-trailing">{trailing}</span>
       {actions ? <span className="mp-task-actions">{actions}</span> : null}

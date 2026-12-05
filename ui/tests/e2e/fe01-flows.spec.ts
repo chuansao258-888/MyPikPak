@@ -162,7 +162,7 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
 
   // The short first page automatically brings the continuation into range.
   await expect(page.getByText("未同步元信息.bin")).toBeVisible();
-  await expect(page.getByText(/未知\s*·\s*未知/)).toBeVisible();
+  await expect(page.getByText(/未知\s*·\s*—/)).toBeVisible();
   await expect(page.getByText("已显示全部条目")).toHaveCount(0);
   await expect(page.locator("[aria-live=polite]").filter({ hasText: "已加载 16 项" })).toHaveCount(1);
 

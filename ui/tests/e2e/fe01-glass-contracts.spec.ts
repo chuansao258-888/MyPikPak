@@ -92,7 +92,7 @@ test("floor 0.5 switches only glass-tier ink and keeps each glass-el consumer re
 
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
-  const nativeDialog = page.locator(".mp-dialog-panel.mp-download-dialog");
+  const nativeDialog = page.locator("dialog.mp-dialog.mp-download-dialog");
   await expectGlassElInk(page, "native dialog", nativeDialog, nativeDialog.locator(".mp-download-caption"));
 });
 
@@ -118,7 +118,7 @@ test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) =
 
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
-  const dlDialog = page.locator(".mp-dialog-panel.mp-download-dialog");
+  const dlDialog = page.locator("dialog.mp-dialog.mp-download-dialog");
   await expect(dlDialog).toBeVisible({ timeout: 5000 });
   const dlStyle = await dlDialog.evaluate((el) => {
     const s = getComputedStyle(el);
@@ -134,8 +134,9 @@ test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) =
   await open(page, 1440, 900, "transfer-mixed");
   await signIn(page, 16);
   await page.getByRole("button", { name: "传输", exact: true }).click();
-  await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
-  const transferDelete = page.locator(".mp-dialog-panel.mp-delete-dialog");
+  await page.getByRole("button", { name: "更多操作 拍摄清单.pdf" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+  const transferDelete = page.locator("dialog.mp-dialog.mp-delete-dialog");
   await expect(transferDelete).toBeVisible({ timeout: 5000 });
   const transferDeleteStyle = await transferDelete.evaluate((el) => {
     const s = getComputedStyle(el);

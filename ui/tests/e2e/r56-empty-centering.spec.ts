@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { LOADING_COPY } from "../../src/domain/format";
 
 // UI-R56 item 12: a page-level state centres in the visible content area that is
 // left under the page header and the chip rows, raised by the 4% optical offset.
@@ -94,7 +95,7 @@ for (const viewport of viewports) {
     // on screen when the geometry is sampled.
     await open(page, viewport, "normal", 4_000);
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
-    await expect(page.getByRole("heading", { name: "正在读取目录" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: LOADING_COPY })).toBeVisible({ timeout: 20_000 });
     // UI-R63-2 (extended): no item count in the header while the folder is loading.
     await expect(page.locator(".mp-content-header")).not.toContainText("个项目");
     await settle(page);
@@ -113,15 +114,15 @@ for (const viewport of viewports) {
 
   test(`the search loading state centres in the visible area at ${tag}`, async ({ page }) => {
     // R63-3: the preview search query is held by the searchDelayMs knob, so the loading state
-    // (R63-2 copy) is still on screen when the geometry is sampled.
+    // shared MO-03 copy is still on screen when the geometry is sampled.
     await open(page, viewport, "m7a", 0, "&searchDelayMs=12000");
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
     await field.fill("海边");
     await field.press("Enter");
-    await expect(page.getByRole("heading", { name: "正在搜索" })).toBeVisible();
-    await expect(page.locator(".mp-search-results .mp-page-meta")).not.toContainText("个结果");
+    await expect(page.getByRole("heading", { name: LOADING_COPY })).toBeVisible();
+    await expect(page.locator(".mp-search-results .mp-content-header")).not.toContainText("个结果");
     await settle(page);
     await expectCenteredInRemainingArea(page, `搜索加载中 ${tag}`);
   });

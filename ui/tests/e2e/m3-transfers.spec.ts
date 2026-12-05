@@ -20,7 +20,7 @@ async function openEnqueuedDownload(page: Page) {
 
 async function openRemoveMenu(page: Page, row: Locator) {
   await row.hover();
-  await row.getByRole("button", { name: /删除/ }).click();
+  await row.getByRole("button", { name: /更多操作/ }).click();
   await page.getByRole("menuitem", { name: "删除", exact: true }).click();
 }
 

@@ -61,6 +61,8 @@
   border-radius: var(--radius-control);
 }
 
+.mp-toolbar-more.mp-icon-button { width: 40px; height: 40px; }
+
 @media (max-width: 1120px) {
   .mp-toolbar .mp-upload-trigger { display: none; }
 }

@@ -9,7 +9,7 @@ test("shares keeps rows, scroll position and hides controls from role queries wh
 
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
   const table = page.getByRole("table", { name: "分享列表" });
-  await expect(table.getByRole("button", { name: /海边日记/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: "海边日记.mp4 1 个文件", exact: true })).toBeVisible();
 
   const scroller = page.getByTestId("content-scroll");
   const scrolledTo = await scroller.evaluate((el) => {
@@ -27,7 +27,7 @@ test("shares keeps rows, scroll position and hides controls from role queries wh
 
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
   await expect(page.getByText("正在读取分享…")).toHaveCount(0);
-  await expect(table.getByRole("button", { name: /海边日记/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: "海边日记.mp4 1 个文件", exact: true })).toBeVisible();
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(scrolledTo);
 });
 

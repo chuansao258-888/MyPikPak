@@ -28,8 +28,8 @@ for (const mode of ["", "clipboard-failure"]) {
     if (mode) await box(success, 560, 412.6, 440, 244);
     else {
       await box(success, 560, 470.6, 440, 215);
-      await box(success.getByRole("button", { name: "复制链接", exact: true }), 40, 40, 906, 485);
-      await box(success.getByRole("button", { name: "复制密码" }), 40, 40, 906, 541);
+      await box(success.getByRole("button", { name: "复制链接", exact: true }), 32, 32, 914, 481);
+      await box(success.getByRole("button", { name: "复制密码" }), 32, 32, 914, 537);
       await box(success.locator("footer"), 557.4, 77, 441, 607);
     }
   });
@@ -41,7 +41,7 @@ test("share table, detail and revoke geometry", async ({ page }) => {
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间", "操作"]);
   await expect.poll(async () => Math.abs((await table.getByRole("row").nth(1).boundingBox())!.height - 56)).toBeLessThanOrEqual(2);
-  const row = table.getByRole("button", { name: /海边日记/ });
+  const row = table.getByRole("button", { name: "海边日记.mp4 1 个文件", exact: true });
   await row.click();
   await row.click();
   const detail = page.getByRole("dialog", { name: "分享详情" });

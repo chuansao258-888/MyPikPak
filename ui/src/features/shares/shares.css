@@ -127,9 +127,10 @@
 }
 
 /* Stage I surface ownership: share revoke action. */
-.mp-share-row-action { opacity: 0; pointer-events: none; }
+.mp-share-row-action { opacity: 0; }
 .mp-share-table tbody tr:hover .mp-share-row-action,
-.mp-share-table tbody tr:focus-within .mp-share-row-action { opacity: 1; pointer-events: auto; }
+.mp-share-table tbody tr:focus-within .mp-share-row-action,
+.mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: 14px; }
   .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }

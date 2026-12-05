@@ -45,7 +45,7 @@ test("download and removal dialogs keep native widths", async ({ page }) => {
   await page.getByRole("button", { name: "传输", exact: true }).click();
   const row = page.locator(".mp-task-row").filter({ hasText: "拍摄清单.pdf" });
   await row.hover();
-  await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
+  await row.getByRole("button", { name: "更多操作 拍摄清单.pdf" }).click();
   await page.getByRole("menuitem", { name: "删除", exact: true }).click();
   const remove = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(remove).toBeVisible();

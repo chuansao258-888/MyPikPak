@@ -28,7 +28,7 @@ test("custom-date password share and clipboard fallback reuse the created result
     .toEqual({ create: 1, copy: 1 });
   await success.getByRole("button", { name: "取消" }).click();
   await sharesNav(page).click();
-  await expect(page.getByRole("button", { name: /新建分享/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建分享 1 个文件", exact: true })).toBeVisible();
 });
 
 test("unknown creation is observed once and never resubmitted", async ({ page }) => {

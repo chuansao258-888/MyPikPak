@@ -318,12 +318,6 @@ export function FilesPage({
           }}
           onChangeViewMode={nav.handleChangeViewMode}
         />}
-        filters={canList ? <FilterChips ariaLabel="筛选类别">
-          {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
-            aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
-            {zhCN.files.filter[filter]}
-          </button>)}
-        </FilterChips> : null}
         rightSlot={state.selectedIds.length > 0 && state.items.length > 0 ? (
           <div className="mp-selection-header">
             <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
@@ -338,6 +332,12 @@ export function FilesPage({
         )}
       </PageHeader>
       <div className="mp-page-canvas">
+        {canList ? <FilterChips ariaLabel="筛选类别">
+          {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
+            aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
+            {zhCN.files.filter[filter]}
+          </button>)}
+        </FilterChips> : null}
         <div className="mp-file-region">
         <FilesBody
           active={active}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Checkbox, Dialog, Icon, InlineNotice } from "../../../components";
+import { Button, Checkbox, Icon, InlineNotice } from "../../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "../state/reducer";
@@ -41,7 +41,6 @@ export function TransferDeleteDialog({
   const [error, setError] = useState<TransferPortError | null>(null);
 
   useEffect(() => {
-    if (uploadOnly) return;
     const node = dialog.current;
     restoreTarget.current = originElement ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     openNativeDialogAnimated(node, closeButton.current);
@@ -87,10 +86,6 @@ export function TransferDeleteDialog({
   };
 
   const closeAfterSuccess = () => {
-    if (uploadOnly) {
-      onClose();
-      return;
-    }
     closing.current = true;
     closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
@@ -145,38 +140,45 @@ export function TransferDeleteDialog({
   };
 
   const single = tasks.length === 1 ? tasks[0] : null;
-  const title = mode === "cancel"
+  const title = uploadOnly ? zhCN.uploads.removeTitle : mode === "cancel"
     ? zhCN.transfers.cancelDialog.title
     : mode === "remove"
       ? zhCN.transfers.removeDialog.title
       : zhCN.transfers.removeDialog.mixedTitle;
-  const desc = mode === "cancel"
+  const desc = uploadOnly
+    ? `${zhCN.uploads.removeDescription} ${zhCN.uploads.removeSafety}`
+    : mode === "cancel"
     ? single
       ? zhCN.transfers.cancelDialog.descOne(single.name)
       : zhCN.transfers.cancelDialog.descMany(tasks.length)
     : mode === "remove"
       ? zhCN.transfers.removeDialog.desc
       : zhCN.transfers.removeDialog.mixedDesc(active.length, terminal.length);
-  const confirmLabel = mode === "cancel"
+  const confirmLabel = uploadOnly ? zhCN.uploads.remove : mode === "cancel"
     ? single ? zhCN.transfers.cancelDialog.confirmOne : zhCN.transfers.cancelDialog.confirmMany
     : canDeleteFiles && deleteFiles
       ? zhCN.transfers.removeDialog.removeAndFiles
       : zhCN.transfers.removeDialog.removeOnly;
-
-  if (uploadOnly) {
+  const renderDeleteFilesOption = () => {
+    if (uploadOnly) {
+      return null;
+    }
+    if (mode === "cancel") {
+      return null;
+    }
     return (
-      <Dialog open closeDisabled={busy} labelledBy="upload-remove-title"
-        title={<h2 id="upload-remove-title">{zhCN.uploads.removeTitle}</h2>}
-        description={<>{active.length > 0 ? <span>{zhCN.uploads.removeDescription} </span> : null}{zhCN.uploads.removeSafety}</>}
-        footer={<>
-          <Button variant="secondary" disabled={busy} data-dialog-cancel>{zhCN.uploads.keep}</Button>
-          <Button variant="secondary" disabled={busy} onClick={handleConfirm}>{zhCN.uploads.remove}</Button>
-        </>}
-        className="mp-upload-remove" originElement={originElement} onClose={onClose} dismissOnMask>
-        {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
-      </Dialog>
+      <>
+        <div className="mp-delete-divider" aria-hidden="true" />
+        <Checkbox
+          checked={canDeleteFiles && deleteFiles}
+          onChange={setDeleteFiles}
+          disabled={!canDeleteFiles}
+          label={zhCN.transfers.removeDialog.deleteFiles}
+          hint={canDeleteFiles ? undefined : zhCN.transfers.removeDialog.deleteFilesDisabledHint}
+        />
+      </>
     );
-  }
+  };
 
   return (
     <dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog" aria-labelledby="transfer-delete-title"
@@ -212,18 +214,7 @@ export function TransferDeleteDialog({
               </li>
             ))}
           </ul>
-          {mode !== "cancel" ? (
-            <>
-              <div className="mp-delete-divider" aria-hidden="true" />
-              <Checkbox
-                checked={canDeleteFiles && deleteFiles}
-                onChange={setDeleteFiles}
-                disabled={!canDeleteFiles}
-                label={zhCN.transfers.removeDialog.deleteFiles}
-                hint={canDeleteFiles ? undefined : zhCN.transfers.removeDialog.deleteFilesDisabledHint}
-              />
-            </>
-          ) : null}
+          {renderDeleteFilesOption()}
           {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
         </div>
         <footer className="mp-dialog-footer">

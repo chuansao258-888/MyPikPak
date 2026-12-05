@@ -1,7 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { createElement } from "react";
+import { expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { TransfersPage } from "../../src/features/transfers";
+import { port, snapshot, task } from "./transfer-fixture";
 
 const uiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const sourceRoot = path.join(uiRoot, "src");
@@ -39,19 +44,42 @@ it("ru_02_dialogs_single_close_button", () => {
   expect(dialogSource).toContain("restoreTarget.focus");
 });
 
-it("ux_06_no_always_visible_destructive_row_actions", () => {
+it("ux_06_no_always_visible_destructive_row_actions", async () => {
   const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
   const shareCss = readFileSync(path.join(sourceRoot, "features/shares/shares.css"), "utf8");
   const transfers = readFileSync(path.join(sourceRoot, "features/transfers/TransfersPage.tsx"), "utf8");
   const trash = readFileSync(path.join(sourceRoot, "features/trash/TrashPage.tsx"), "utf8");
   const cloud = readFileSync(path.join(sourceRoot, "features/cloud-downloads/CloudTasksPage.tsx"), "utf8");
-  expect(transferCss).toContain(".mp-task-icon-action { opacity: 0; pointer-events: none; }");
-  expect(shareCss).toContain(".mp-share-row-action { opacity: 0; pointer-events: none; }");
+  expect(transferCss).toContain(".mp-task-icon-action { opacity: 0; }");
+  expect(transferCss).not.toMatch(/\.mp-task-icon-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
+  expect(transferCss).toContain('.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }');
+  expect(shareCss).toContain(".mp-share-row-action { opacity: 0; }");
+  expect(shareCss).not.toMatch(/\.mp-share-row-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
+  expect(shareCss).toContain('.mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }');
   expect(transfers).toContain('role="menuitem"');
   expect(trash).toContain('role="menuitem"');
   expect(cloud).toContain('role="menuitem"');
   expect(transfers).not.toContain("mp-task-btn--danger");
   expect(shareCss).not.toContain("mp-share-destructive");
+
+  const transferPort = port();
+  vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+    onEvent({ kind: "snapshot", ...snapshot(0, task("completed")) });
+    return vi.fn();
+  });
+  const user = userEvent.setup();
+  render(createElement(TransfersPage, { sessionId: "session-1", transferPort,
+    onBackToFiles: vi.fn(), onSessionChanged: vi.fn() }));
+  await user.click(await screen.findByRole("button", { name: "已完成" }));
+  const row = (await screen.findByRole("option")) as HTMLElement;
+  row.focus();
+  await user.tab();
+  await user.tab();
+  const more = screen.getByRole("button", { name: "更多操作 fixture.bin" });
+  expect(more).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("menu", { name: "传输操作" })).toBeVisible();
+  cleanup();
 });
 
 it("ux_13_transfer_error_under_name", () => {

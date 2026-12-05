@@ -138,7 +138,7 @@ export function TransfersPage({
           </button>
         ) : null}
         <IconButton size="sm" className="mp-task-icon-action" disabled={busy}
-          label={`${upload ? uploadLabels.remove : zhCN.transfers.remove} ${task.name}`}
+          label={`${zhCN.files.more} ${task.name}`}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });

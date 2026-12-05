@@ -80,7 +80,7 @@ test("G2: shares table hides secondary columns at 980x700 without clipping 撤�
   await expect(revokeBtn).toBeVisible();
   const rects = await page.evaluate(() => {
     const wrapRect = document.querySelector<HTMLElement>(".mp-share-table-wrap")!.getBoundingClientRect();
-    const btnRect = document.querySelector<HTMLElement>(".mp-share-table .mp-share-destructive")!.getBoundingClientRect();
+    const btnRect = document.querySelector<HTMLElement>(".mp-share-table .mp-share-row-action")!.getBoundingClientRect();
     return { wrapLeft: wrapRect.left, wrapRight: wrapRect.right, btnLeft: btnRect.left, btnRight: btnRect.right };
   });
   expect(rects.btnLeft).toBeGreaterThanOrEqual(rects.wrapLeft - 1);
@@ -126,8 +126,9 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   // 5. transfer delete
   await signIn(page, "transfer-mixed");
   await page.getByRole("button", { name: "传输", exact: true }).click();
-  await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
-  const transferDelete = page.locator(".mp-dialog-panel.mp-delete-dialog");
+  await page.getByRole("button", { name: "更多操作 拍摄清单.pdf" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+  const transferDelete = page.locator("dialog.mp-dialog.mp-delete-dialog");
   await expect(transferDelete).toBeVisible();
   results.push({ name: "transfer-delete", metrics: await readDialogHeaderMetrics(transferDelete) });
 
