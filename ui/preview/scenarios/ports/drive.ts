@@ -1,0 +1,141 @@
+import type { DriveListInput, DriveListOutput, DrivePort, FolderDisplayMode } from "../../../src/features/files";
+import { directoryEntries, entryDetails } from "../../fixtures/drive";
+import { makeSyntheticSvgUrl } from "../viewer";
+import { createDriveFaultState, detailFaultAnswer, facetFaultAnswer, folderFaultAnswer, savePersistedDisplayModes } from "../driveFaults";
+import type { PreviewPortsOptions } from "./types";
+
+function wait(ms: number): Promise<void> { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+export function createSyntheticDrivePort(
+  options: PreviewPortsOptions, accountFor: (expectedSessionId: string) => string,
+  records: NonNullable<Parameters<typeof directoryEntries>[3]>, displayModes: Map<string, FolderDisplayMode[]>,
+  changeSubscribers: Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>,
+  driveSession: { current: string }, faultState: ReturnType<typeof createDriveFaultState>,
+  readDisplayModes: (key: string) => FolderDisplayMode[], baseDelay: number,
+): DrivePort {
+  const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
+  const pinsByAccount = new Map<string, import("../../../src/features/files/state/types").LocalPin[]>();
+  const drivePort: DrivePort = {
+    async listPins(input) { return [...(pinsByAccount.get(accountFor(input.expectedSessionId)) ?? [])]; },
+    async pinEntry(input) {
+      const account = accountFor(input.expectedSessionId);
+      pinsByAccount.set(account, [input.pin, ...(pinsByAccount.get(account) ?? []).filter((pin) => pin.entryId !== input.pin.entryId)]);
+    },
+    async unpinEntry(input) {
+      const account = accountFor(input.expectedSessionId);
+      pinsByAccount.set(account, (pinsByAccount.get(account) ?? []).filter((pin) => pin.entryId !== input.entryId));
+    },
+    async listDirectory(input: DriveListInput): Promise<DriveListOutput> {
+      driveSession.current = input.expectedSessionId;
+      await options.driveTest?.beforeList(input);
+      const delay =
+        options.scenario === "slow-travel-race" && input.parentId === "fixture-folder-travel"
+          ? 700
+          : baseDelay;
+
+      await wait(delay);
+
+      const account = accountFor(input.expectedSessionId);
+
+      const fault = folderFaultAnswer(options, faultState, input);
+      if (fault) return fault;
+      const entries = directoryEntries(account, input, Boolean(options.geometry), records);
+      if (!entries) throw notFound;
+      const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
+      const start = input.cursor ? Number(input.cursor) : 0;
+      const end = start + width;
+      const repeated = input.parentId === "fixture-folder-dup" && start > 0;
+      return {
+        items: entries.slice(start, end).map((entry) => ({ ...entry })),
+        nextCursor: repeated ? input.cursor! : end < entries.length ? String(end) : null,
+      };
+    },
+    async getEntry(input) {
+      options.driveTest?.gets.push({ entryId: input.entryId, localOnly: input.localOnly === true });
+      await wait(baseDelay);
+      const account = accountFor(input.expectedSessionId);
+      // COL-R10 preview: an index-miss entry the provider cannot confirm either way.
+      if (options.scenario === "col-r10" && input.entryId === "col-r10-unknown") {
+        throw { code: "network", messageKey: "drive.network_error", retry: "manual" };
+      }
+      const faultDetail = detailFaultAnswer(options, faultState, input.entryId);
+      if (faultDetail) return faultDetail;
+      const detail = entryDetails(account, input.entryId, records);
+      if (!detail) throw notFound;
+      return detail;
+    },
+    async requestThumbnailHandles(input) {
+      // A gradient per entry (stable hue from the id) so screenshots and the pixel
+      // gate show a realistic thumbnail instead of a stretched 1x1 pixel.
+      options.driveTest?.thumbnailCalls?.push(...input.entries);
+      const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+      return input.entries.map((item) => ({
+        entryId: item.entryId,
+        url: item.entryId === "thumb-fail" ? "invalid://broken" : makeSyntheticSvgUrl("", 320, 200, hueOf(item.entryId)),
+      }));
+    },
+    async cancelThumbnails() {
+      // No-op in preview mode.
+    },
+    async displayList(input) {
+      const account = accountFor(input.expectedSessionId);
+      return { entries: readDisplayModes(`${options.scenario}:${account}`) };
+    },
+    async displaySet(input) {
+      const account = accountFor(input.expectedSessionId);
+      const key = `${options.scenario}:${account}`;
+      const entries = readDisplayModes(key);
+      const isGlobal = input.folderKey === "global";
+      const prev = entries.find((e) => e.folderKey === input.folderKey);
+      const merged: FolderDisplayMode = {
+        folderKey: input.folderKey,
+        sortField: input.sortField ?? prev?.sortField ?? null,
+        sortDirection: input.sortDirection ?? prev?.sortDirection ?? null,
+        pinFoldersTop: input.pinFoldersTop ?? prev?.pinFoldersTop ?? null,
+        viewType: input.viewType ?? prev?.viewType ?? null,
+        orderSettingGlobal: isGlobal ? (input.orderSettingGlobal ?? prev?.orderSettingGlobal ?? false) : false,
+        viewSettingGlobal: isGlobal ? (input.viewSettingGlobal ?? prev?.viewSettingGlobal ?? false) : false,
+        updatedAtMs: Date.now(),
+      };
+      const next = entries.filter((e) => e.folderKey !== input.folderKey);
+      next.push(merged);
+      displayModes.set(key, next);
+      if (options.persistDisplayModes) savePersistedDisplayModes(key, next);
+      return merged;
+    },
+    subscribeChanges(input, onEvent) {
+      driveSession.current = input.expectedSessionId;
+      changeSubscribers.add(onEvent);
+      return () => changeSubscribers.delete(onEvent);
+    },
+  };
+  if (options.scenario === "m7a" || options.scenario === "m7b" || options.scenario === "brn" || options.facetFail || options.facetPaging === "contract") {
+    // M7a only: facet nav must stay hidden in every other golden scenario.
+    drivePort.listFacet = async (input) => {
+      await wait(baseDelay);
+      const account = accountFor(input.expectedSessionId);
+      const fault = facetFaultAnswer(options, faultState, input, records, account);
+      if (fault) return fault;
+      const rows = records.filter((record) => record.account === account);
+      const entries = rows
+        .filter((record) => (input.facet === "starred" ? record.entry.starred : true))
+        .filter((record) => {
+          switch (input.filterCategory ?? "all") {
+            case "folder": return record.entry.kind === "folder";
+            case "video": return record.entry.category === "video";
+            case "file": return record.entry.kind === "file";
+            default: return true;
+          }
+        })
+        .map((record) => record.entry)
+        .sort((a, b) => (b.modifiedAt ?? "").localeCompare(a.modifiedAt ?? ""));
+      const start = input.cursor ? Number(input.cursor) : 0;
+      const width = 8;
+      return {
+        items: entries.slice(start, start + width).map((entry) => ({ ...entry })),
+        nextCursor: start + width < entries.length ? String(start + width) : null,
+      };
+    };
+  }
+  return drivePort;
+}

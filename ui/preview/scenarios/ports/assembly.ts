@@ -1,0 +1,238 @@
+import type { PreviewPortsOptions } from "./types";
+import type { DrivePort, FolderDisplayMode } from "../../../src/features/files";
+import type { TransferPort } from "../../../src/features/transfers";
+import type { UploadPort } from "../../../src/features/uploads";
+import type { SessionPort, SessionStartCallbacks } from "../../../src/features/login";
+import { driveFixtures, duplicatePreviewDriveFixtures } from "../../fixtures/drive";
+import { loadPersistedDisplayModes, createDriveFaultState } from "../driveFaults";
+import { createSyntheticSessionPort } from "./session";
+import { createSyntheticDrivePort } from "./drive";
+import { syntheticUploads } from "./uploads";
+export type { PreviewPortsOptions, PreviewScenarioId } from "./types";
+
+import type { CloudPort } from "../../../src/features/cloud-downloads";
+import type { ArchivePort } from "../../../src/features/archive";
+import { createSyntheticTransferPort } from "../transfers";
+import type { TrashPort } from "../../../src/features/trash";
+import { attachSyntheticWrites } from "../writes";
+import { createSyntheticCloud } from "../cloud";
+import { createSyntheticArchive } from "../archive";
+import { createSyntheticSearch } from "../search";
+import type { SearchPort } from "../../../src/features/search";
+import { createSyntheticSettingsPort } from "../settings";
+import {
+  CLIP1_PREVIEW_SHARE_HIT,
+  CLIP2_PREVIEW_MAGNET_HIT,
+  MAG1_PREVIEW_PENDING_HIT,
+  createSyntheticClipboardPort,
+} from "../clipboard";
+import type { ClipboardPort } from "../../../src/features/clipboard";
+import type { SettingsPort } from "../../../src/features/settings";
+import { createSyntheticAccountPort, type PreviewAccountQuotaHandle } from "../account";
+import type { AccountPort } from "../../../src/features/account";
+import type { CollectionsPort } from "../../../src/domain/collections";
+import { createSyntheticCollections } from "../collections";
+import type { DuplicatesPort } from "../../../src/domain/duplicates";
+import { createSyntheticDuplicatesPort } from "../duplicates";
+import {
+} from "../driveFaults";
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function createSyntheticPorts(options: PreviewPortsOptions): {
+  sessionPort: SessionPort;
+  drivePort: DrivePort;
+  collectionsPort: CollectionsPort;
+  duplicatesPort?: DuplicatesPort;
+  transferPort: TransferPort;
+  canDownload: boolean;
+  uploadPort?: UploadPort;
+  trashPort?: TrashPort;
+  cloudPort?: CloudPort;
+  canCreateCloud: boolean;
+  canListCloud: boolean;
+  canReconcileCloud: boolean;
+  canRemoveCloud: boolean;
+  archivePort?: ArchivePort;
+  canArchive: boolean;
+  canExtractArchive: boolean;
+  searchPort?: SearchPort;
+  searchCalls?: { query: number; status: number; rebuild: number; cancel: number };
+  settingsPort?: SettingsPort;
+  accountPort?: AccountPort;
+  accountQuotaTest?: PreviewAccountQuotaHandle;
+  tarNameManagedByServer: boolean;
+  driveChangeTest?: { emitForRoot: () => void };
+} {
+  const sessionState = { attemptCounter: 0, activeTimers: new Map<string, number[]>(), authAttempts: 0, activeSessionId: null as string | null, attemptCallbacks: new Map<string, SessionStartCallbacks>(), phoneWrongCodeUsed: false };
+  const faultState = createDriveFaultState();
+  // Preview data is deliberately session-local. Product persistence belongs
+  // to the Rust display-mode store; preview must not mutate browser storage.
+  const displayModes = new Map<string, FolderDisplayMode[]>();
+  const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  if (options.scenario === "duplicates") records.push(...duplicatePreviewDriveFixtures);
+  if (options.scenario === "long-title") {
+    for (const row of records) {
+      if (row.entry.id === "fixture-folder-travel") row.entry.name = "旅行照片非常长的文件夹名称".repeat(18);
+    }
+  }
+  if (options.facetDrill) {
+    // BRW-B16 e2e: folders opened from the facet lists sit low in each list (old modifiedAt)
+    // so the facet must be scrolled to reach them; each has children.
+    records.push(
+      { account: "synthetic-a", parent: null, entry: { id: "brw16-starred-folder", name: "星标相册", kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: "2026-10-20T09:00:00+08:00", starred: true } },
+      { account: "synthetic-a", parent: "brw16-starred-folder", entry: { id: "brw16-star-child-1", name: "星空露营.jpg", kind: "file" as const, category: "image" as const, sizeBytes: 3_200_000, modifiedAt: "2026-10-19T09:00:00+08:00", starred: true } },
+      { account: "synthetic-a", parent: "brw16-starred-folder", entry: { id: "brw16-star-child-2", name: "相册说明.txt", kind: "file" as const, category: "doc" as const, sizeBytes: 2048, modifiedAt: "2026-10-18T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: null, entry: { id: "brw16-recent-folder", name: "夏日精选", kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: "2026-10-12T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: "brw16-recent-folder", entry: { id: "brw16-recent-child-1", name: "精选原片A.jpg", kind: "file" as const, category: "image" as const, sizeBytes: 4_096, modifiedAt: "2026-10-11T09:00:00+08:00", starred: false } },
+      { account: "synthetic-a", parent: "brw16-recent-folder", entry: { id: "brw16-recent-child-2", name: "精选备注.txt", kind: "file" as const, category: "doc" as const, sizeBytes: 1024, modifiedAt: "2026-10-10T09:00:00+08:00", starred: false } },
+    );
+    // Enough starred rows that the Starred list overflows the viewport with the folder low in it.
+    for (let i = 0; i < 20; i += 1) {
+      records.push({ account: "synthetic-a", parent: null, entry: {
+        id: `brw16-star-fill-${i}`, name: `星标补位-${String(i).padStart(2, "0")}.jpg`, kind: "file", category: "image",
+        sizeBytes: 4096, modifiedAt: `2026-11-${String(19 - (i % 18)).padStart(2, "0")}T09:00:00+08:00`, starred: true,
+      } });
+    }
+  }
+  const changeSubscribers = new Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>();
+  const driveSession = { current: "" };
+
+  const baseDelay = options.baseDelayMs ?? 60;
+
+  const sessionPort = createSyntheticSessionPort(options, sessionState, baseDelay);
+
+  function accountFor(expectedSessionId: string) {
+    if (expectedSessionId !== sessionState.activeSessionId) {
+      throw { code: "session_changed", messageKey: "session.changed", retry: "none" };
+    }
+    return sessionState.attemptCounter % 2 === 1 ? "synthetic-a" : "synthetic-b";
+  }
+
+  const readDisplayModes = (key: string): FolderDisplayMode[] => {
+    if (options.persistDisplayModes && !displayModes.has(key)) {
+      const persisted = loadPersistedDisplayModes(key);
+      if (persisted) displayModes.set(key, persisted);
+    }
+    return displayModes.get(key) ?? [];
+  };
+
+
+
+  const drivePort = createSyntheticDrivePort(options, accountFor, records, displayModes, changeSubscribers, driveSession, faultState, readDisplayModes, baseDelay);
+
+  const transferScenario = options.scenario === "m7b" && options.activeTransfers
+    ? "ui-active-transfers"
+    : options.scenario;
+  const { transferPort, canDownload } = createSyntheticTransferPort({
+    scenario: transferScenario,
+    baseDelayMs: options.baseDelayMs,
+    accountFor,
+  });
+
+  const uploadPreview = options.scenario.startsWith("m5a-");
+  const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
+  const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
+  const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
+  const duplicatesPreview = options.scenario === "duplicates";
+  const account = m7bPreview || duplicatesPreview
+    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
+    : undefined;
+  const brnPreview = options.scenario === "brn";
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview
+    ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change", {
+      delayMs: options.writeDelayMs,
+      fail: options.writeFailure,
+      shiftQuota: account?.quota.shiftUsedBytes,
+    })
+    : undefined;
+  const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
+  if (options.scenario === "col-r10") {
+    const listTree = collections.port.listTree.bind(collections.port);
+    let seeded = false;
+    collections.port.listTree = async (input) => {
+      if (!seeded) {
+        seeded = true;
+        const unknownCol = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "未知项目", parentId: null });
+        const missingCol = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "已删除项目", parentId: null });
+        const known = records.some((row) => row.account === accountFor(input.expectedSessionId) && row.entry.id === "fixture-doc-1") ? ["fixture-doc-1"] : [];
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-unknown"], addCollectionIds: [unknownCol.collectionId], removeCollectionIds: [] });
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-missing"], addCollectionIds: [missingCol.collectionId], removeCollectionIds: [] });
+      }
+      return listTree(input);
+    };
+  }
+  const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
+  if (trashPort?.moveToTrash) {
+    const move = trashPort.moveToTrash;
+    trashPort.moveToTrash = async (input) => { const result = await move(input); collections.purge(input.expectedSessionId, result.filter((item) => item.outcome === "succeeded").map((item) => item.entryId)); return result; };
+  }
+  if (trashPort && options.netSnapshots) {
+    const baseList = trashPort.list;
+    trashPort.loadSnapshot = async () => ({
+      items: [{
+        id: "preview-trash-snapshot", name: "快照文件.pdf", kind: "file", category: "doc",
+        sizeBytes: 1024, deletedAt: null, originalParentId: null,
+        originalPathLabel: "全部文件", retentionLabel: null,
+      }],
+      nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
+    });
+    trashPort.list = async (input) => {
+      if (options.netSnapshotDelayMs) await wait(options.netSnapshotDelayMs);
+      if (options.netSnapshotFail) {
+        throw { code: "network", messageKey: "drive.network_error", retry: "manual" };
+      }
+      return baseList(input);
+    };
+  }
+  const cloudPort = m5bPreview || m7bPreview
+    ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0, {
+        netSnapshots: options.netSnapshots,
+        netSnapshotFail: options.netSnapshotFail,
+        netSnapshotDelayMs: options.netSnapshotDelayMs,
+      }) : undefined;
+  const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
+    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "pending"
+    ? createSyntheticClipboardPort({
+      share: options.clipboardShare === "share" ? CLIP1_PREVIEW_SHARE_HIT : null,
+      magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT : null,
+      pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
+    })
+    : undefined;
+  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
+  const search = options.scenario === "m7a" || m7bPreview || brnPreview
+    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
+    : undefined;
+  const settingsPort = m7bPreview
+    ? createSyntheticSettingsPort(options.settingsMode)
+    : undefined;
+  const accountPort = account?.port;
+  const duplicatesPort = duplicatesPreview ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
+  return {
+    sessionPort, drivePort, collectionsPort: collections.port, duplicatesPort, transferPort, canDownload, trashPort,
+    ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
+    ...(settingsPort ? { settingsPort } : {}),
+    ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
+    tarNameManagedByServer: false,
+    ...(options.scenario === "drive-events" ? { driveChangeTest: { emitForRoot: () => {
+      const account = accountFor(driveSession.current);
+      records.push({ account, parent: null, entry: {
+        id: "drive-event-new", name: "事件新增文件.txt", kind: "file", category: "doc", sizeBytes: 128,
+        modifiedAt: "2026-11-28T01:00:00Z", starred: false,
+      } });
+      for (const send of changeSubscribers) send({ accountScope: account, parents: [null], facets: [] });
+    } } } : {}),
+    ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
+    ...(cloudPort ? { cloudPort } : {}),
+    ...(clipboardPort ? { clipboardPort } : {}),
+    canCreateCloud: Boolean(cloudPort),
+    canListCloud: Boolean(cloudPort),
+    canReconcileCloud: Boolean(cloudPort),
+    canRemoveCloud: Boolean(cloudPort),
+    ...(archivePort ? { archivePort } : {}),
+    canArchive: Boolean(archivePort),
+    canExtractArchive: Boolean(archivePort),
+  };
+}

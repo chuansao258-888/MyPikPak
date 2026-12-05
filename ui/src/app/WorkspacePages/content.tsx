@@ -1,0 +1,281 @@
+import { Suspense } from "react";
+import type { WorkspacePagesContentState } from "./props";
+import { CollectionsPage, HistoryPage, TrashPage } from "./pageLoads";
+import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../../components";
+import { ArchivePreviewPage } from "../../features/archive";
+import { CloudTasksPage } from "../../features/cloud-downloads";
+import { FilesPage } from "../../features/files";
+import { SharesPage } from "../../features/shares";
+import { DownloadConfirmDialog, TransfersPage, type TransferTask } from "../../features/transfers";
+import { UploadAdmissionNotice, type UploadMode } from "../../features/uploads";
+import type { DrivePortError } from "../../features/files";
+import { DuplicatesView } from "../../features/duplicates";
+import { BatchRenameDialog, ProgressView } from "../../features/batch-rename";
+import { zhCN } from "../../locales/zh-CN";
+
+export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
+  const { collectionsPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename } = props;
+  const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
+  const batchResults = batchRename.summary?.results ?? [];
+  const batchNoticeItems = batchResults.map((result) => ({ entryId: result.entryId, name: result.outcome === "succeeded" ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName : result.originalName, outcome: result.outcome }));
+  return (
+    <Suspense fallback={null}>
+      {activePage === "transfers" && queue ? (
+        <>
+          {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
+          {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
+          {queueKind === "upload" && upload.uploadAdmission && upload.uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
+            <UploadAdmissionNotice result={upload.uploadAdmission} onClose={() => upload.setUploadAdmission(null)} />
+          ) : null}
+          <TransfersPage
+            key={`${sessionId}:${queueKind}:${transferEpoch}`}
+            sessionId={sessionId}
+            transferPort={queue}
+            canDownload={canDownload}
+            canUpload={canUpload}
+            queueKind={queueKind}
+            initialFilter={transferFilter}
+            onQueueChange={(kind) => {
+              transfers.setTransferFilter(undefined);
+              transfers.setQueueKind(kind);
+            }}
+            onReselectUpload={canUpload ? (task: TransferTask) => void upload.pickUpload("files", task) : undefined}
+            onReconcileUpload={uploadPort?.reconcileUpload
+              ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: sessionId })
+              : undefined}
+            now={now}
+            onSessionChanged={onSessionChanged}
+            onBackToFiles={() => {
+              transfers.setTransferNotice(null);
+              onActivePageChange("files");
+            }}
+          />
+        </>
+      ) : (
+        <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
+          <FilesPage
+            onAddToCollections={openCollectionPicker}
+            recentCollections={collectionQuickAdd.recent}
+            onQuickAddToCollection={(entryIds, collectionId) => { void collectionQuickAdd.quickAdd(entryIds, collectionId); }}
+            collectionMemberships={collectionMemberships.badges}
+            onVisibleCollectionEntriesChange={collectionMemberships.onVisibleEntriesChange}
+            localPins={localPins}
+            active={inFilesGroup}
+            key={sessionId}
+            facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
+            backToSearch={activePage === "files" ? backToSearch : undefined}
+            displayModes={displayModes}
+            sessionId={sessionId}
+            drivePort={drivePort}
+            canList={canListDrive}
+            compactToolbar={inFilesGroup ? compactToolbar : null}
+            now={now}
+            rootResetSignal={filesNav.rootResetSignal}
+            onUpload={canUpload && !isRestoring ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
+            onSessionChanged={onSessionChanged}
+            onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+            onShare={sharePort?.create && !isRestoring ? onShare : undefined}
+            toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}
+            contentRevision={contentRevision}
+            moveToTrash={!isRestoring ? trashPort?.moveToTrash : undefined}
+            onTrashSucceeded={trashPort?.restore && !isRestoring ? onTrashSucceeded : undefined}
+            onUndoTrash={trashPort?.restore && !isRestoring ? onUndoTrash : undefined}
+            canUndoTrash={canUndoTrash}
+            onPublishFeedback={onPublishFeedback}
+            reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
+            onOpenArchive={archivePort && !isRestoring ? onOpenArchive : undefined}
+            onOpenMedia={onOpenMedia}
+            openingEntryIds={openingEntryIds}
+            hostActionRequest={hostActionRequest}
+            onHostActionConsumed={onHostActionConsumed}
+            navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[]; selectEntryId?: string } | null}
+            onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
+            tarTasks={cloud.visibleTarTasks}
+            createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud && !isRestoring ? cloudPort.createTarPack : undefined}
+            tarNameManagedByServer={tarNameManagedByServer}
+            getTarStatus={cloudPort?.getTarStatus}
+            onTarStatusResolved={(operationId, snapshot) => {
+              if (snapshot.operationId !== operationId) return;
+              cloud.setTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
+            }}
+            onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
+            onBatchRename={onBatchRename}
+            onFindDuplicates={duplicatesPort && !isRestoring ? onOpenDuplicates : undefined}
+          />
+        </div>
+      )}
+      {duplicatesPort && duplicatesScope ? <div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
+        <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => { if (entry.parentId) filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1)); }} />
+      </div> : null}
+      {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
+            <DownloadConfirmDialog
+              entries={downloadRequest.entries}
+              sessionId={sessionId}
+              transferPort={transferPort}
+              onClose={() => transfers.setDownloadRequest(null)}
+              onEnqueued={transfers.handleEnqueued}
+              onSessionChanged={onSessionChanged}
+            />
+          ) : null}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
+        trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} />}
+      {mountTrash && trashPort ? (
+        <div
+          key={`${sessionId}:trash`}
+          className="mp-trash-keepalive"
+          style={{
+            display: isTrashActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isTrashActive || undefined}
+          inert={!isTrashActive}
+        >
+          <TrashPage
+            sessionId={sessionId}
+            trashPort={trashPort}
+            canList={canListTrash}
+            active={isTrashActive}
+            refreshSignal={trashRevision}
+            listFolders={drivePort.listFolders}
+            now={now}
+            onSessionChanged={onSessionChanged}
+            onContentRevision={onContentRevision}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
+      ) : null}
+      {mountShares && sharePort?.list ? (
+        <div
+          key={`${sessionId}:shares`}
+          className="mp-shares-keepalive"
+          style={{
+            display: isSharesActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isSharesActive || undefined}
+          inert={!isSharesActive}
+        >
+          <SharesPage
+            sessionId={sessionId}
+            port={sharePort}
+            active={isSharesActive}
+            now={now}
+            contentRevision={contentRevision}
+            onSessionChanged={onSessionChanged}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
+      ) : null}
+      {activePage === "cloud" && cloudPort && canListCloud ? (
+        <CloudTasksPage
+          key={`${sessionId}:${cloud.cloudPageEpoch}`}
+          sessionId={sessionId}
+          port={cloudPort}
+          snapshot={cloud.cloudSnapshot.snapshot}
+          snapshotError={cloud.cloudSnapshot.snapshotError}
+          canCreate={canCreateCloud}
+          canRemove={canRemoveCloud}
+          canReconcile={canReconcileCloud}
+          initialFilter={cloud.cloudInitialFilter}
+          refreshToken={cloud.cloudRefreshToken}
+          onNewTask={cloud.openCloudCreate}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {activePage === "archive" && archiveRequest && archivePort ? (
+        <ArchivePreviewPage
+          key={`${sessionId}:${archiveRequest.fileId}`}
+          sessionId={sessionId}
+          archiveFileId={archiveRequest.fileId}
+          archiveName={archiveRequest.name}
+          port={archivePort}
+          canExtract={canExtractArchive}
+          listFolders={drivePort.listFolders}
+          onBack={onCloseArchive}
+          onOpenFolder={filesNav.handleOpenExtractFolder}
+          onSessionChanged={onSessionChanged}
+          onPublishFeedback={onPublishFeedback}
+        />
+      ) : null}
+      {mountHistory && historyPort ? (
+        <div
+          key={`${sessionId}:history`}
+          className="mp-history-keepalive"
+          style={{
+            display: isHistoryActive ? "flex" : "none",
+            flex: "1 1 auto",
+            minHeight: 0,
+            flexDirection: "column",
+          }}
+          aria-hidden={!isHistoryActive || undefined}
+          inert={!isHistoryActive}
+        >
+          <HistoryPage
+            sessionId={sessionId}
+            historyPort={historyPort}
+            thumbnailPort={drivePort}
+            active={isHistoryActive}
+            reloadToken={historyReloadToken}
+            now={now}
+            onPlayEntry={onPlayHistoryEntry}
+            onOpenContainingFolder={(entry) => {
+              if (!drivePort.getEntry) return; const input = { entryId: entry.entryId, expectedSessionId: sessionId };
+              void drivePort.getEntry({ ...input, localOnly: true }).catch(() => drivePort.getEntry!(input)).then((detail) => {
+                const parent = detail.locationPath.at(-1);
+                if (!parent?.id) {
+                  filesNav.setRootResetSignal((value) => value + 1);
+                  onActivePageChange("files");
+                  return;
+                }
+                filesNav.handleOpenExtractFolder(parent.id, parent.name);
+              }).catch((raw: unknown) => {
+                const error = raw as DrivePortError;
+                if (error.code === "session_changed") onSessionChanged(error, sessionId);
+                else onPublishFeedback(zhCN.history.openFolderFailed, "alert");
+              });
+            }}
+            onSessionChanged={onSessionChanged}
+            onPublishFeedback={onPublishFeedback}
+          />
+        </div>
+      ) : null}
+      <BatchRenameDialog controller={batchRename} port={batchRename.port} sessionId={sessionId} />
+      {batchRename.progress?.running && !batchRename.dialogOpen ? (
+        <div className="mp-batch-rename-status mp-glass">
+          <ProgressView progress={batchRename.progress} onStop={batchRename.stop} />
+        </div>
+      ) : null}
+      {batchRename.summary ? (
+        <>
+          <span className="mp-sr-only" role="status">
+            {batchRename.summary?.kind === "undo"
+              ? zhCN.batchRename.undoSummary(batchSucceeded, batchFailed)
+              : zhCN.batchRename.summary(batchSucceeded, batchFailed)}
+          </span>
+          <BatchResultNotice
+            results={batchNoticeItems}
+            groupSucceededLabel={batchRename.summary?.kind === "undo"
+              ? zhCN.batchRename.undoSucceededLabel
+              : zhCN.batchRename.renamedSucceededLabel}
+            groupFailedLabel={zhCN.batchRename.failedLabel}
+            groupUnknownLabel={zhCN.files.batchUnknownLabel}
+            retryFailedLabel={zhCN.batchRename.viewFailed}
+            reconcileLabel={zhCN.files.reconcileLabel}
+            closeLabel={zhCN.files.closeLabel}
+            action={batchRename.canUndo && batchSucceeded > 0
+              ? { label: zhCN.files.undoAction, onClick: batchRename.startUndo }
+              : null}
+            onRetryFailed={batchFailed > 0 ? () => batchRename.showFailed() : undefined}
+            onClose={batchRename.dismissSummary}
+          />
+        </>
+      ) : null}
+    </Suspense>
+  );
+}

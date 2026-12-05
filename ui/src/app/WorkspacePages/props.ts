@@ -1,0 +1,106 @@
+import type { IconName } from "../../components";
+import { type ArchivePort } from "../../features/archive";
+import { type CloudPort } from "../../features/cloud-downloads";
+import { type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../../features/files";
+import type { HistoryEntry, HistoryPort } from "../../features/history";
+import { type SharePort } from "../../features/shares";
+import { type TransferPort } from "../../features/transfers";
+import type { TrashPort } from "../../features/trash";
+import { type UploadPort } from "../../features/uploads";
+import type { useCloudFeed } from "../hooks/useCloudFeed";
+import type { useFilesNavigationRequest } from "../hooks/useFilesNavigationRequest";
+import type { useTransferHub } from "../hooks/useTransferHub";
+import type { useUploadFlow } from "../hooks/useUploadFlow";
+import type { AppRoute } from "../routes";
+import type { CollectionsPort } from "../../domain/collections";
+import type { BatchRenameController, BatchRenameOpenRequest } from "../../domain/batchRename";
+import type { DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
+
+export interface WorkspacePagesProps {
+  collectionsPort?: CollectionsPort;
+  duplicatesPort?: DuplicatesPort;
+  duplicatesScope: DuplicateScope | null;
+  onOpenDuplicates: (scope: DuplicateScope) => void;
+  onBackDuplicates: () => void;
+  /** COL-R09: the App-owned shared collections picker (single dialog owner). */
+  openCollectionPicker?: (entryIds: string[]) => void;
+  localPins?: ReturnType<typeof import("../../features/files").useLocalPins>;
+  activePage: AppRoute;
+  sessionId: string;
+  isRestoring?: boolean;
+  now?: () => Date;
+  drivePort: DrivePort;
+  canListDrive: boolean;
+  transferPort?: TransferPort;
+  canDownload: boolean;
+  canUpload: boolean;
+  uploadPort?: UploadPort;
+  trashPort?: TrashPort;
+  canListTrash: boolean;
+  sharePort?: SharePort;
+  cloudPort?: CloudPort;
+  canCreateCloud: boolean;
+  canListCloud: boolean;
+  canReconcileCloud: boolean;
+  canRemoveCloud: boolean;
+  tarNameManagedByServer: boolean;
+  archivePort?: ArchivePort;
+  canExtractArchive: boolean;
+  historyPort?: HistoryPort;
+  historyReloadToken?: number;
+  onPlayHistoryEntry?: (entry: HistoryEntry) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
+  onOpenCollectionEntry?: (entry: DriveEntry) => void;
+  onRevealCollectionEntry?: (entry: DriveEntry) => void;
+  accountLabel?: string;
+  /** M8-R98b-2: entries whose player open has not been revealed yet. */
+  openingEntryIds?: ReadonlySet<string>;
+  hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
+  onHostActionConsumed?: () => void;
+  compactToolbar: HTMLDivElement | null;
+  toolbarActionsHost: HTMLDivElement | null;
+  contentRevision: number;
+  trashRevision: number;
+  canUndoTrash: boolean;
+  archiveRequest: { fileId: string; name: string } | null;
+  transfers: ReturnType<typeof useTransferHub>;
+  cloud: ReturnType<typeof useCloudFeed>;
+  upload: ReturnType<typeof useUploadFlow>;
+  filesNav: ReturnType<typeof useFilesNavigationRequest>;
+  displayModes?: DriveDisplayModesController;
+  /** R59-E N2 / BRW-B17: set while the folder view was opened from the cached search results. */
+  backToSearch?: { originFolderId: string | null; onBack: () => void; onClear: () => void };
+  onActivePageChange: (page: AppRoute) => void;
+  onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
+  onContentRevision: () => void;
+  onPublishFeedback: (
+    message: string,
+    icon?: IconName,
+    action?: { label: string; onClick: () => void },
+    onDone?: () => void,
+  ) => void;
+  onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
+  onTrashSucceeded: (entryIds: string[], options: { toast: boolean }) => void;
+  onUndoTrash: () => Promise<TrashUndoResult>;
+  onOpenArchive: (entry: { id: string; name: string }) => void;
+  onCloseArchive: () => void;
+  /** BRN-01/BRN-06: App-owned batch rename executor plus its source entry callback. */
+  batchRename: BatchRenameController;
+  onBatchRename: (request: BatchRenameOpenRequest) => void;
+}
+
+export interface WorkspacePagesContentState {
+  props: WorkspacePagesProps;
+  collectionMemberships: ReturnType<typeof import("../hooks/useCollectionMemberships").useCollectionMemberships>;
+  collectionQuickAdd: ReturnType<typeof import("../hooks/useCollectionQuickAdd").useCollectionQuickAdd>;
+  inFilesGroup: boolean;
+  isSharesActive: boolean;
+  isHistoryActive: boolean;
+  isTrashActive: boolean;
+  mountShares: boolean;
+  mountHistory: boolean;
+  mountTrash: boolean;
+  batchSucceeded: number;
+  batchFailed: number;
+}
