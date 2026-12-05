@@ -1,5 +1,6 @@
-import { render, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { FilesPage, type DriveEntry } from "../../src/features/files";
 import { SearchContextMenu, type SearchContextMenuProps } from "../../src/features/search/components/SearchContextMenu";
 
 const fileOrder = ["打开", "详细信息", "加星标", "加入合集…", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
@@ -28,7 +29,7 @@ function expectMenu(menu: HTMLElement, labels: string[], separators: number) {
   expect(menu.querySelectorAll(":scope > [role=separator]")).toHaveLength(separators);
 }
 
-it("ux_05_context_menu_order preserves the grouped action order for files and folders", () => {
+it("ux_05_context_menu_order preserves the grouped action order for files and folders", async () => {
   for (const kind of ["file", "folder"] as const) {
     const hit = { id: kind, name: "项目", kind, category: kind === "folder" ? "folder" as const : "video" as const,
       sizeBytes: 1, modifiedAt: null, starred: false, parentId: null, locationLabel: "全部文件", matchedRanges: [] };
@@ -49,4 +50,17 @@ it("ux_05_context_menu_order preserves the grouped action order for files and fo
   expectMenu(multiMenu, multiOrder, 2);
   multiView.unmount();
   multiAnchor.remove();
+
+  const folder: DriveEntry = { id: "travel", name: "旅行照片", kind: "folder", category: "folder", sizeBytes: null,
+    modifiedAt: null, starred: false };
+  const onFindDuplicates = vi.fn();
+  render(<FilesPage sessionId="s1" rootResetSignal={0} onSessionChanged={vi.fn()}
+    drivePort={{ listDirectory: vi.fn(async () => ({ items: [folder], nextCursor: null })), getEntry: vi.fn(),
+      setStarred: vi.fn(), renameEntry: vi.fn(), listFolders: vi.fn(), moveEntries: vi.fn(), copyEntries: vi.fn() } as never}
+    onAddToCollections={vi.fn()} onDownload={vi.fn()} onShare={vi.fn()} onFindDuplicates={onFindDuplicates}
+    moveToTrash={vi.fn(async () => [])} />);
+  fireEvent.contextMenu(await screen.findByRole("option", { name: /旅行照片/ }), { clientX: 20, clientY: 20 });
+  const folderMenu = await screen.findByRole("menu", { name: "条目操作" });
+  expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入合集…", "重命名", "移动到", "复制到",
+    "下载到 PC", "分享", "在此文件夹中查重", "移到回收站"], 3);
 });

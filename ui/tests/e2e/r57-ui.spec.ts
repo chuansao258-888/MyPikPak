@@ -7,22 +7,24 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
-  // U5: select an item and verify selection capsule ("已选 1 项" + clear button) is inside main column with >= 16px inset
-  // and remains visible after scrolling down the list.
+  // U5: the selection bar stays fixed in the same place while the list scrolls.
   const firstOption = page.getByRole("option").first();
   await firstOption.click();
-  const capsule = page.locator(".mp-selection-header");
-  await expect(capsule).toBeVisible();
-  const clearBtn = capsule.getByRole("button");
+  const selectionBar = page.locator(".mp-selection-bar[data-open='true']");
+  await expect(selectionBar).toBeVisible();
+  await expect(selectionBar).toHaveCSS("position", "fixed");
+  await expect(selectionBar.getByText("已选 1 项")).toBeVisible();
+  const clearBtn = selectionBar.getByRole("button", { name: "取消选择" });
   await expect(clearBtn).toBeVisible();
 
   const mainColBox = await page.locator(".mp-main-col").boundingBox();
-  const capsuleBoxBefore = await capsule.boundingBox();
+  const selectionBarBoxBefore = await selectionBar.boundingBox();
   const clearBoxBefore = await clearBtn.boundingBox();
   expect(mainColBox).not.toBeNull();
-  expect(capsuleBoxBefore).not.toBeNull();
+  expect(selectionBarBoxBefore).not.toBeNull();
   expect(clearBoxBefore).not.toBeNull();
-  expect(capsuleBoxBefore!.x).toBeGreaterThanOrEqual(mainColBox!.x + 16 - 0.5);
+  expect(selectionBarBoxBefore!.x).toBeGreaterThanOrEqual(mainColBox!.x + 16 - 0.5);
+  expect(selectionBarBoxBefore!.x + selectionBarBoxBefore!.width).toBeLessThanOrEqual(mainColBox!.x + mainColBox!.width - 16 + 0.5);
   expect(clearBoxBefore!.x + clearBoxBefore!.width).toBeLessThanOrEqual(
     mainColBox!.x + mainColBox!.width - 16 + 0.5,
   );
@@ -31,11 +33,11 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
     node.scrollTop = 600;
     node.dispatchEvent(new Event("scroll"));
   });
-  await expect(capsule).toBeVisible();
-  const capsuleBoxAfter = await capsule.boundingBox();
-  expect(capsuleBoxAfter).not.toBeNull();
-  expect(capsuleBoxAfter!.y).toBeGreaterThanOrEqual(mainColBox!.y);
-  expect(capsuleBoxAfter!.y).toBeLessThan(200);
+  await expect(selectionBar).toBeVisible();
+  const selectionBarBoxAfter = await selectionBar.boundingBox();
+  expect(selectionBarBoxAfter).not.toBeNull();
+  expect(Math.abs(selectionBarBoxAfter!.x - selectionBarBoxBefore!.x)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(selectionBarBoxAfter!.y - selectionBarBoxBefore!.y)).toBeLessThanOrEqual(0.5);
 
   // U3: long folder title stays single-line with ellipsis + tooltip, breadcrumb directly below without reserved second-line gap.
   await page.getByRole("option", { name: /旅行照片/ }).dblclick();

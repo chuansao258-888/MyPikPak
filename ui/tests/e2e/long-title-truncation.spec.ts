@@ -6,9 +6,7 @@ const longName = "旅行照片非常长的文件夹名称".repeat(18);
 async function checkHeader(page: Page, row: Locator, screenshotWidth?: number) {
   const title = row.locator(".mp-page-title");
   const controls = row.locator(".mp-content-title-group > .mp-page-title ~ *");
-  const selection = row.locator(".mp-selection-header");
-  await expect(selection).toBeVisible();
-  await expect(selection).toHaveCSS("position", "fixed");
+  await expect(row.locator(".mp-selection-header")).toHaveCount(0);
   const original = await title.textContent();
   await title.evaluate((node) => { node.textContent = "短文件夹"; });
   const current = await controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
@@ -26,9 +24,11 @@ async function checkHeader(page: Page, row: Locator, screenshotWidth?: number) {
   await title.evaluate((node, name) => { node.textContent = name; }, longName);
   const dimensions = await title.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
   expect(dimensions.scroll).toBeGreaterThan(dimensions.client);
+  await expect(title).toHaveCSS("white-space", "nowrap");
+  await expect(title).toHaveCSS("text-overflow", "ellipsis");
+  await expect(row.locator(".mp-selection-header")).toHaveCount(0);
   const titleBox = await title.boundingBox();
   const rowBox = await row.boundingBox();
-  const selectionBox = await selection.boundingBox();
   const boxes = await controls.evaluateAll((nodes) => nodes.map((node) => {
     const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
   }));
@@ -36,7 +36,6 @@ async function checkHeader(page: Page, row: Locator, screenshotWidth?: number) {
   for (const box of boxes) {
     expect(box.x).toBeGreaterThanOrEqual(rowBox!.x - 1);
     expect(box.right).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
-    expect(box.right <= selectionBox!.x || box.x >= selectionBox!.x + selectionBox!.width || box.bottom <= selectionBox!.y || box.y >= selectionBox!.y + selectionBox!.height).toBe(true);
   }
   if (screenshotWidth) await page.screenshot({ path: `${shots}/title-${screenshotWidth}-after.png` });
   await title.evaluate((node, name) => { node.textContent = name; }, original);

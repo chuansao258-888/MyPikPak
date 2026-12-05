@@ -274,7 +274,8 @@ export function FilesPage({
   const contextFileActionCount = Number(Boolean(drivePort.renameEntry && state.selectedIds.length === 1))
     + Number(Boolean(openBatchRename && state.selectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
-    + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare));
+    + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
+    + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   const contextTrashAction = Boolean(moveToTrash);
   const contextGroups = [Number(contextOpenAction) + Number(contextDetailsAction), contextMiddleCount,
     contextFileActionCount, Number(contextTrashAction)].filter((count) => count > 0);
@@ -455,6 +456,9 @@ export function FilesPage({
             const target = state.items.find((entry) => entry.id === openContext.entry.id);
             if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target], openContext.anchor);
           }}><Icon name="share" size={16} />{zhCN.files.share}</button> : null}
+          {openContext.entry.kind === "folder" && onFindDuplicates ? <button type="button" role="menuitem" onClick={() => {
+            const id = openContext.entry.id; nav.setContext(null); onFindDuplicates({ kind: "folder", id, recursive: true });
+          }}><Icon name="search" size={16} />在此文件夹中查重</button> : null}
           {moveToTrash && contextFirstGroupCount + contextMiddleCount + contextFileActionCount > 0 ? <DriveMenuSeparator /> : null}
           {moveToTrash ? (
             <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirm(); }}>
