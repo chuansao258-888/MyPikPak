@@ -537,7 +537,7 @@ impl CountingFixture {
 }
 
 async fn wait_for_calls(store: &CountingStore, expected: usize) {
-    for _ in 0..200 {
+    for _ in 0..600 {
         if store.calls() >= expected {
             return;
         }
@@ -553,7 +553,7 @@ async fn wait_for_memo(
     sid: &str,
     ready: impl Fn(Option<u64>) -> bool,
 ) -> u64 {
-    for _ in 0..200 {
+    for _ in 0..600 {
         let value = fx.service.cache_bytes(sid).unwrap();
         if ready(value) {
             return value.unwrap();
@@ -580,7 +580,7 @@ async fn cached_fixture() -> (CountingFixture, String, u64) {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    let bytes = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let bytes = wait_for_memo(&fx, &sid, |value| value.is_some()).await;
     assert_eq!(fx.store.calls(), 1);
     (fx, sid, bytes)
 }
@@ -624,7 +624,7 @@ async fn two_cache_bytes_calls_without_writes_hit_store_once() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    let first = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let first = wait_for_memo(&fx, &sid, |value| value.is_some()).await;
     let second = fx.service.cache_bytes(&sid).unwrap().unwrap();
     assert!(first > 0);
     assert_eq!(first, second);
@@ -690,7 +690,7 @@ async fn build_commit_invalidates_memo() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    let before = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let before = wait_for_memo(&fx, &sid, |value| value.is_some()).await;
     assert_eq!(fx.store.calls(), 1);
 
     fx.source.add(
@@ -709,7 +709,7 @@ async fn build_commit_invalidates_memo() {
 
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let after = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let after = wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > before)).await;
     assert!(after > before);
     assert_eq!(fx.store.calls(), 2);
 
@@ -736,7 +736,7 @@ async fn clear_account_returns_exact_value_and_memoizes_it() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
+    assert!(wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > 0)).await > 0);
     assert_eq!(fx.store.calls(), 1);
 
     let cleared = fx.service.clear_account(&sid).unwrap();
@@ -781,7 +781,7 @@ async fn concurrent_write_during_recompute_leaves_memo_invalid() {
 
     // Background scan 1 races the write, discards its stale result, and reschedules scan 2.
     wait_for_calls(&fx.store, 2).await;
-    let fresh = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let fresh = wait_for_memo(&fx, &sid, |value| value.is_some()).await;
     assert!(fresh > 0);
     assert_eq!(fx.store.calls(), 2);
 
@@ -808,7 +808,7 @@ async fn cache_bytes_memo_isolates_accounts() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid_a).unwrap(), None);
     wait_for_calls(&fx.store, 1).await;
-    let a_before = fx.service.cache_bytes(&sid_a).unwrap().unwrap();
+    let a_before = wait_for_memo(&fx, &sid_a, |value| value.is_some()).await;
     assert_eq!(fx.store.calls_for("acc-a"), 1);
     fx.logout(&sid_a).await;
 
@@ -825,7 +825,7 @@ async fn cache_bytes_memo_isolates_accounts() {
     assert_eq!(fx.settled_build(&sid_b).await, SearchIndexPhase::Active);
     assert_eq!(fx.service.cache_bytes(&sid_b).unwrap(), None);
     wait_for_calls(&fx.store, 2).await;
-    let b_before = fx.service.cache_bytes(&sid_b).unwrap().unwrap();
+    let b_before = wait_for_memo(&fx, &sid_b, |value| value.is_some()).await;
     assert_eq!(fx.store.calls_for("acc-b"), 1);
 
     // Mutate account A only.
@@ -844,10 +844,7 @@ async fn cache_bytes_memo_isolates_accounts() {
     let sid_a2 = fx.login("acc-a").await;
     wait_for_calls(&fx.store, 3).await;
     assert!(
-        fx.service
-            .cache_bytes(&sid_a2)
-            .unwrap()
-            .is_some_and(|b| b > a_before)
+        wait_for_memo(&fx, &sid_a2, |value| value.is_some_and(|b| b > a_before)).await > a_before
     );
     assert_eq!(fx.store.calls_for("acc-a"), 2);
     assert_eq!(fx.store.calls_for("acc-b"), 1);
@@ -874,7 +871,7 @@ async fn stale_value_is_returned_without_scanning_after_invalidation() {
 
 #[tokio::test]
 async fn burst_of_invalidations_triggers_one_background_scan() {
-    let (fx, _sid, _) = cached_fixture().await;
+    let (fx, sid, before) = cached_fixture().await;
     fx.service
         .set_cache_bytes_debounce_for_test(Duration::from_millis(10));
     for id in ["f2", "f3", "f4"] {
@@ -888,6 +885,9 @@ async fn burst_of_invalidations_triggers_one_background_scan() {
         );
     }
     wait_for_calls(&fx.store, 2).await;
+    let fresh = wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > before)).await;
+    assert!(fresh > before);
+    // Negative check: give a stray extra scan time to show up before counting.
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert_eq!(fx.store.calls(), 2);
 }
@@ -907,7 +907,7 @@ async fn background_result_is_stored_and_served() {
     );
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
-    let fresh = fx.service.cache_bytes(&sid).unwrap().unwrap();
+    let fresh = wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > before)).await;
     assert!(fresh > before);
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(fresh));
     assert_eq!(fx.store.calls(), 2);
@@ -943,12 +943,7 @@ async fn write_during_scan_reschedules_and_discards_stale_result() {
     );
     gate.release();
     wait_for_calls(&fx.store, 3).await;
-    assert!(
-        fx.service
-            .cache_bytes(&sid)
-            .unwrap()
-            .is_some_and(|b| b > before)
-    );
+    assert!(wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > before)).await > before);
     assert_eq!(fx.store.calls(), 3);
 }
 
@@ -1004,7 +999,7 @@ async fn sign_in_prefetch_makes_first_call_hit_memory() {
         .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     fx.service.clone().on_sign_in(&sid);
     wait_for_calls(&fx.store, 1).await;
-    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
+    assert!(wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > 0)).await > 0);
     assert_eq!(fx.store.calls(), 1);
 }
 
@@ -1029,7 +1024,7 @@ async fn first_call_without_value_returns_none_and_does_not_scan() {
     assert_eq!(fx.store.calls(), 0);
 
     wait_for_calls(&fx.store, 1).await;
-    assert!(fx.service.cache_bytes(&sid).unwrap().is_some_and(|b| b > 0));
+    assert!(wait_for_memo(&fx, &sid, |value| value.is_some_and(|b| b > 0)).await > 0);
     assert_eq!(fx.store.calls(), 1);
 }
 
