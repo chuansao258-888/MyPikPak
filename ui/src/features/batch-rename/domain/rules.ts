@@ -33,7 +33,7 @@ export function defaultRule(id: string, kind: RenameRuleKind): RenameRule {
   switch (kind) {
     case "replace": return { id, kind, find: "", replacement: "", regex: false, caseSensitive: true };
     case "add": return { id, kind, position: "suffix", text: "" };
-    case "number": return { id, kind, template: "{n}", start: 1, step: 1 };
+    case "number": return { id, kind, template: "{name} {n}", start: 1, step: 1 };
     case "delete": return { id, kind, mode: "end", count: 3 };
     case "case": return { id, kind, mode: "lower" };
   }
@@ -43,7 +43,7 @@ export function ruleSummary(rule: RenameRule): string {
   switch (rule.kind) {
     case "replace": return `替换 ${rule.find || "…"} → ${rule.replacement}`;
     case "add": return rule.position === "prefix" ? `添加前缀 ${rule.text}` : `添加后缀 ${rule.text}`;
-    case "number": return `编号 ${rule.template} (${rule.start}/${rule.step})`;
+    case "number": return `编号 ${rule.template}，从 ${rule.start} 起，步长 ${rule.step}`;
     case "delete": return rule.mode === "brackets" ? "删除括号及内容"
       : rule.mode === "start" ? `删除前 ${rule.count} 字符` : `删除后 ${rule.count} 字符`;
     case "case": return rule.mode === "upper" ? "全大写" : rule.mode === "lower" ? "全小写" : "首字母大写";
@@ -74,7 +74,12 @@ export function evaluateRuleInputIssues(
   return issues;
 }
 
-export function applySynchronousRule(name: string, rule: RenameRule, index: number): string {
+export function applySynchronousRule(
+  name: string,
+  rule: RenameRule,
+  index: number,
+  originalBaseName = name,
+): string {
   switch (rule.kind) {
     case "replace": {
       if (rule.regex) return name;
@@ -86,10 +91,12 @@ export function applySynchronousRule(name: string, rule: RenameRule, index: numb
       return rule.position === "prefix" ? `${rule.text}${name}` : `${name}${rule.text}`;
     case "number": {
       const value = Number.isFinite(rule.start) ? rule.start + index * (Number.isFinite(rule.step) ? rule.step : 1) : index + 1;
-      const hasPlaceholder = /\{n(?::\d+)?\}/.test(rule.template);
+      const hasNumberPlaceholder = /\{n(?::\d+)?\}/.test(rule.template);
       const render = (width: number) => String(value).padStart(width, "0");
-      if (!hasPlaceholder) return `${name}${rule.template}${render(0)}`;
-      return rule.template.replace(/\{n(?::(\d+))?\}/g, (_, width: string | undefined) => render(width ? Number(width) : 0));
+      const hasNamePlaceholder = /\{name\}/.test(rule.template);
+      const template = rule.template.replace(/\{name\}/g, originalBaseName);
+      if (!hasNumberPlaceholder) return `${hasNamePlaceholder ? template : `${name}${template}`}${render(0)}`;
+      return template.replace(/\{n(?::(\d+))?\}/g, (_, width: string | undefined) => render(width ? Number(width) : 0));
     }
     case "delete": {
       if (rule.mode === "start") return name.slice(Math.max(0, rule.count));
@@ -127,7 +134,7 @@ export function applyRules(
   let value = base;
   for (const rule of rules) {
     if (invalidRuleIds.has(rule.id)) continue;
-    value = applySynchronousRule(value, rule, index);
+    value = applySynchronousRule(value, rule, index, base);
   }
   return { newName: keepExtension ? `${value}${extension}` : value, base: value, extension };
 }
