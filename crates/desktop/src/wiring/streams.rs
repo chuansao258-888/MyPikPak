@@ -138,10 +138,12 @@ mod tests {
         streams.replace("workspace", StreamKind::DriveChanges, 2, async {});
         // The forwarders run on Tauri's own runtime; observe cancellation
         // directly instead of polling a wall-clock budget under executor load.
-        tokio::time::timeout(std::time::Duration::from_secs(2), dropped_signal)
+        // Either outcome proves the old forwarder was dropped: Ok(()) if it had
+        // started (DropSignal fired), Err(RecvError) if it was aborted before its
+        // first poll (the captured sender dropped unsent). Only a timeout fails.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), dropped_signal)
             .await
-            .expect("previous window forwarder was not aborted")
-            .expect("drop signal sender was cancelled");
+            .expect("previous window forwarder was not aborted");
         assert!(streams.slots.lock().unwrap().len() <= 1);
     }
 }

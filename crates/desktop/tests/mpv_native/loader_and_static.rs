@@ -165,8 +165,19 @@ fn mpv_wid_is_viewer_window_hwnd_without_child_surface() {
     assert!(!manifest_dir.join("src/windows/video_surface.rs").exists());
     assert!(!manifest_dir.join("src/windows/mpv_surface.rs").exists());
 
-    let viewer_src =
-        fs::read_to_string(manifest_dir.join("src/windows/viewer/service.rs")).unwrap();
+    // SPLIT-3 (L-09) turned viewer.rs into the windows/viewer/ module folder:
+    // scan every file of the folder, so moving code between children keeps the check.
+    let mut viewer_files: Vec<_> = fs::read_dir(manifest_dir.join("src/windows/viewer"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .collect();
+    viewer_files.sort();
+    let viewer_src: String = viewer_files
+        .iter()
+        .map(|path| fs::read_to_string(path).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
     for forbidden in [
         "video_surface",
         "video_surfaces",
