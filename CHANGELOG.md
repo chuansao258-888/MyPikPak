@@ -6,6 +6,31 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Added
+
+- Duplicate finder (`DEDUP-1`): groups files with identical content from the local index (about 2 s for 1 M files), with a keep policy that never removes starred files or files in a collection; when two or more copies are protected you choose which to keep. Needs a one-time index rebuild (DB migration 0020).
+- Batch rename (`RENAME-1`): rename many files at once with a live preview, undo and retry of failed items.
+- Proxy for release builds (`PROXY-1`): system proxy, no proxy, HTTP or SOCKS5, configurable in Settings.
+- Collections hierarchy (`COL-2`): nested collections with drag to move, manual order, safe delete with undo, quick "Add to collection" from the context menu, membership badges and a collapsible collections sidebar.
+
+### Changed
+
+- Play history is one grouped list (Today / Yesterday / Last 7 days / Earlier) with thumbnails and filters.
+- Interface consistency pass (`UI-POLISH-1/2`): one shared page header, icon buttons with tooltips, one date format across lists and details, shared loading indicator, native download-confirm and delete-transfer dialogs, destructive confirmations use the outcome verb instead of a red button.
+- Selection bar shows the selected count and clear button in one place; context menus list Open first and use one icon style.
+- Row actions on Transfers and My shares appear on hover or keyboard focus; Delete and Revoke move into the row's "…" menu.
+- Faster history and folder first paint after start (read pool, keyset paging, persisted first page).
+
+### Fixed
+
+- Failed transfers show the reason under the name without clipping the row.
+- The navigation indicator follows window resizes; entry icons are consistent across pages.
+- Image viewer captions meet the 4.5:1 contrast minimum.
+
+### Removed
+
+- WebDAV and the Labs settings category.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
