@@ -393,7 +393,6 @@ pub enum SettingsCategory {
     Download,
     Notifications,
     Proxy,
-    Labs,
     Playback,
     About,
 }

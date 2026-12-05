@@ -36,7 +36,6 @@ impl From<AccountQuota> for AccountQuotaDto {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountIntegrationsDto {
-    pub webdav: Option<String>,
     pub mcp: Option<String>,
     pub third_party: Option<String>,
     pub access_tokens: Option<String>,
@@ -45,7 +44,6 @@ pub struct AccountIntegrationsDto {
 impl From<AccountIntegrations> for AccountIntegrationsDto {
     fn from(value: AccountIntegrations) -> Self {
         Self {
-            webdav: value.webdav,
             mcp: value.mcp,
             third_party: value.third_party,
             access_tokens: value.access_tokens,

@@ -40,7 +40,7 @@ const BASE_CAPS = {
 
 function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): SettingsSnapshotDto_Serialize {
   return {
-    categories: ["basic", "appearance", "transfer", "download", "notifications", "proxy", "labs", "playback", "about"],
+    categories: ["basic", "appearance", "transfer", "download", "notifications", "proxy", "playback", "about"],
     entries: [
       { key: "desktop.launch_at_login", value: { kind: "bool", value: true } },
       { key: "general.prevent_sleep", value: { kind: "bool", value: false } },

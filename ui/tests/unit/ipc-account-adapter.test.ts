@@ -22,7 +22,7 @@ describe("accountAdapter", () => {
       phoneMasked: "138****8888",
       emailMasked: "a***@b.com",
       facebookLabel: null,
-      integrations: { webdav: "只读可用", mcp: null, thirdParty: null, accessTokens: null },
+      integrations: { mcp: null, thirdParty: null, accessTokens: null },
       quota: {
         spaceUsedBytes: 100,
         spaceTotalBytes: 1000,

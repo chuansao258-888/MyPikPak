@@ -3,7 +3,6 @@ import { Button, Dialog, Icon, InlineNotice, type IconName } from "../../compone
 import { Avatar } from "../../components/Avatar";
 import { zhCN } from "../../locales/zh-CN";
 import { QuotaDialog } from "./dialogs/QuotaDialog";
-import { WebDavDialog } from "./dialogs/WebDavDialog";
 import type { AccountPort, AccountSummaryState } from "./state/types";
 
 export interface AccountDialogProps {
@@ -42,15 +41,12 @@ export function AccountDialog({
   onRequestLogout,
 }: AccountDialogProps) {
   const [quotaOpen, setQuotaOpen] = useState(false);
-  const [webdavOpen, setWebdavOpen] = useState(false);
   const quotaBtnRef = useRef<HTMLButtonElement | null>(null);
-  const webdavBtnRef = useRef<HTMLButtonElement | null>(null);
   // ACC-Q02: the dialog reads the app-level summary; opening it never re-reads by itself.
   const { summary, loading, error, reload } = summaryState;
 
   useEffect(() => {
     setQuotaOpen(false);
-    setWebdavOpen(false);
   }, [sessionId]);
 
   useEffect(() => {
@@ -125,23 +121,6 @@ export function AccountDialog({
                 ) : null}
                 <h3 className="mp-account-group-title">{t.integrationsHeading}</h3>
                 <div className="mp-account-rows">
-                  <button
-                    type="button"
-                    className="mp-account-status-row mp-account-status-row--interactive"
-                    onClick={(event) => {
-                      webdavBtnRef.current = event.currentTarget;
-                      setWebdavOpen(true);
-                    }}
-                  >
-                    <span className="mp-account-row-left">
-                      <Icon name="link" size={20} />
-                      <span className="mp-account-row-label">{t.webdavLabel}</span>
-                    </span>
-                    <span className="mp-account-row-right">
-                      <span className="mp-account-row-value">{summary?.integrations.webdav ?? fallback}</span>
-                      <Icon name="chevron-right" size={16} />
-                    </span>
-                  </button>
                   <StatusRow icon="settings" label={t.mcpLabel} value={summary?.integrations.mcp ?? fallback} />
                   <StatusRow icon="share" label={t.thirdPartyLabel} value={summary?.integrations.thirdParty ?? fallback} />
                   <StatusRow icon="key" label={t.accessTokensLabel} value={summary?.integrations.accessTokens ?? fallback} />
@@ -189,14 +168,6 @@ export function AccountDialog({
         />
       ) : null}
 
-      {webdavOpen ? (
-        <WebDavDialog
-          open
-          statusText={summary?.integrations.webdav ?? null}
-          originElement={webdavBtnRef.current}
-          onClose={() => setWebdavOpen(false)}
-        />
-      ) : null}
     </>
   );
 }

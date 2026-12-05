@@ -5,7 +5,6 @@ export type SettingsCategoryId =
   | "download"
   | "notifications"
   | "proxy"
-  | "labs"
   | "about";
 
 export type PreferenceKey =

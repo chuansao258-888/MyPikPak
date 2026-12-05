@@ -15,7 +15,6 @@ async fn account_reads_each_endpoint_once_in_order() {
         .unwrap();
     assert_eq!(summary.tier_label.as_deref(), Some("Premium"));
     assert_eq!(summary.facebook_label.as_deref(), Some("已绑定"));
-    assert!(summary.integrations.webdav.is_none());
     script.done();
 }
 
@@ -208,8 +207,7 @@ async fn account_unproven_fields_stay_none() {
     assert_eq!(summary.password_set, None);
     assert_eq!(summary.raw_phone, None);
     assert!(
-        summary.integrations.webdav.is_none()
-            && summary.integrations.mcp.is_none()
+        summary.integrations.mcp.is_none()
             && summary.integrations.third_party.is_none()
             && summary.integrations.access_tokens.is_none()
     );

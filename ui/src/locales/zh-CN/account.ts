@@ -15,7 +15,6 @@ export const account = {
   emailLabel: "邮箱",
   facebookLabel: "Facebook 账号",
   integrationsHeading: "已连接应用",
-  webdavLabel: "WebDAV",
   mcpLabel: "MCP",
   thirdPartyLabel: "第三方应用",
   accessTokensLabel: "个人访问令牌",
@@ -40,12 +39,5 @@ export const account = {
     trafficLabel: "高速传输流量",
     resetHint: "配额周期与刷新时间以账号服务为准。",
     unavailableHint: "当前无法获取配额详情，请稍后再试。",
-  },
-  webdavDialog: {
-    title: "WebDAV 访问说明",
-    closeLabel: "关闭",
-    statusLabel: "可用性",
-    readonlyLabel: "只读",
-    note: "当前仅支持在账号摘要中查看 WebDAV 状态与只读说明，不包含密码或令牌修改。",
   },
 } as const;

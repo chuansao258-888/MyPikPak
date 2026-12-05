@@ -183,14 +183,12 @@ export const commands = {
 export type AccountIntegrationsDto = AccountIntegrationsDto_Serialize | AccountIntegrationsDto_Deserialize;
 
 export type AccountIntegrationsDto_Deserialize = {
-	webdav?: string | null,
 	mcp?: string | null,
 	thirdParty?: string | null,
 	accessTokens?: string | null,
 };
 
 export type AccountIntegrationsDto_Serialize = {
-	webdav: string | null,
 	mcp: string | null,
 	thirdParty: string | null,
 	accessTokens: string | null,
@@ -413,7 +411,7 @@ export type CalendarDate = {
 export type CapabilityDescriptorDto = {
 	operationId: OperationId,
 	capabilityFamily: CapabilityFamily,
-	surface: Surface,
+	surface: string,
 	evidenceLevel: EvidenceLevel,
 	status: Status,
 	implementedInModule: Module,
@@ -2333,7 +2331,7 @@ export type SessionSubmitLoginCodeInput = {
 
 export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string; code: string };
 
-export type SettingsCategory = "basic" | "appearance" | "transfer" | "download" | "notifications" | "proxy" | "labs" | "playback" | "about";
+export type SettingsCategory = "basic" | "appearance" | "transfer" | "download" | "notifications" | "proxy" | "playback" | "about";
 
 export type SettingsEntryDto = SettingsEntryDto_Serialize | SettingsEntryDto_Deserialize;
 
@@ -2685,8 +2683,6 @@ export type StartedLoginDto = {
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
 export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa";
-
-export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
 
 export type SwitchVariantFellBackDto = {
 	occurred: boolean,

@@ -57,7 +57,6 @@ impl FakeAccountRemote {
             raw_email: Some(SecretText::new("synthetic@example.com")),
             facebook_label: Some("Synthetic FB".to_owned()),
             integrations: AccountIntegrations {
-                webdav: Some("只读".to_owned()),
                 mcp: Some("未连接".to_owned()),
                 third_party: Some("已授权 1 个".to_owned()),
                 access_tokens: Some("2 个有效".to_owned()),
@@ -79,7 +78,6 @@ impl FakeAccountRemote {
             raw_email: Some(SecretText::new("a@example.com")),
             facebook_label: None,
             integrations: AccountIntegrations {
-                webdav: Some("只读".to_owned()),
                 mcp: None,
                 third_party: None,
                 access_tokens: None,

@@ -39,7 +39,6 @@ pub fn categories(proxy_available: bool) -> Vec<SettingsCategory> {
     if proxy_available {
         list.push(SettingsCategory::Proxy);
     }
-    list.push(SettingsCategory::Labs);
     list.push(SettingsCategory::About);
     list
 }

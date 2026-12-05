@@ -15,7 +15,7 @@ function summaryWithStorage(usedBytes: number): AccountSecuritySummary {
     phoneMasked: "138****8888",
     emailMasked: "te***@example.com",
     facebookLabel: "已绑定",
-    integrations: { webdav: "只读可用", mcp: "已启用", thirdParty: "1 个已授权", accessTokens: "2 个有效令牌" },
+    integrations: { mcp: "已启用", thirdParty: "1 个已授权", accessTokens: "2 个有效令牌" },
     quota: { storage: { usedBytes, totalBytes: 1024 * GIB }, transfer: TRANSFER },
     summaryAvailable: true,
   };
