@@ -31,6 +31,7 @@ test("download and removal dialogs use their adopted shared widths", async ({ pa
   await page.getByRole("button", { name: "下载到 PC" }).click();
   const download = page.getByRole("dialog", { name: "下载到 PC" });
   await expect(download).toBeVisible();
+  await expect(download).toHaveCSS("transform", "none", { timeout: 5_000 });
   const check = async (element: typeof download, width: number, height?: number) => {
     const rect = (await element.boundingBox())!;
     expect(Math.abs(rect.width - width)).toBeLessThanOrEqual(2);
@@ -38,9 +39,12 @@ test("download and removal dialogs use their adopted shared widths", async ({ pa
   };
   await check(download, 520);
   await check(download.locator(".mp-download-thumb"), 128, 88);
-  await check(download.getByRole("button", { name: "关闭下载确认" }), 28, 28);
+  await check(download.getByRole("button", { name: "关闭" }), 32, 32);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
-  await check(page.getByRole("dialog", { name: "移除下载记录" }), 620);
+  const remove = page.getByRole("dialog", { name: "移除下载记录" });
+  await expect(remove).toBeVisible();
+  await expect(remove).toHaveCSS("transform", "none", { timeout: 5_000 });
+  await check(remove, 620);
 });

@@ -53,12 +53,16 @@ it("UI-R54 pending ignores the mask, while dirty nudges and Escape still closes"
   expect(dirty.onClose).toHaveBeenCalledOnce();
 });
 
-it("UI-R54 shared DriveDetails light-dismisses on an outside primary pointer pair", async () => {
+it("UI-R54 native DriveDetails closes only for an outside primary down/up pair", async () => {
+  const showModal = vi.fn();
+  (HTMLDialogElement.prototype as unknown as { showModal: typeof showModal }).showModal = showModal;
   const close = vi.fn();
   render(<DriveDetails result={null} now={() => new Date()} close={close} retry={vi.fn()} navigate={vi.fn()} />);
-  const mask = document.querySelector<HTMLElement>(".mp-dialog-mask")!;
-  fireEvent.pointerDown(mask, { button: 0 });
-  fireEvent.pointerUp(mask, { button: 0 });
+  const nativeDialog = document.querySelector<HTMLDialogElement>("[data-dialog=file-detail]")!;
+  const panel = document.querySelector<HTMLElement>(".mp-detail-content")!;
+  panel.getBoundingClientRect = () => new DOMRect(100, 100, 200, 200);
+  fireEvent.pointerDown(nativeDialog, { button: 0, clientX: 20, clientY: 20 });
+  fireEvent.pointerUp(nativeDialog, { button: 0, clientX: 20, clientY: 20 });
   await Promise.resolve();
   expect(close).toHaveBeenCalledOnce();
 });

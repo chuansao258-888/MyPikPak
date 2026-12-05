@@ -173,7 +173,8 @@
   object-fit: contain;
   transform: translate(-50%, -50%);
   opacity: 1;
-  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+  /* VWR-B04 requires an exact 120 ms cross-fade and image entrance. */
+  transition: opacity 120ms var(--motion-ease-standard);
 }
 
 .mp-viewer-image--preview-fading {
@@ -181,7 +182,7 @@
 }
 
 .mp-viewer-image--entering {
-  animation: mp-viewer-image-fade-in var(--motion-duration-fast) var(--motion-ease-standard) both;
+  animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;
 }
 
 @keyframes mp-viewer-image-fade-in {

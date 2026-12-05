@@ -98,10 +98,10 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   results.push({ name: "new-folder", metrics: await readDialogHeaderMetrics(newFolder) });
   await page.keyboard.press("Escape");
 
-  // 2. DriveDetails
+  // 2. DriveDetails (native dialog)
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const details = page.locator(".mp-dialog-panel.mp-dialog--details");
+  const details = page.locator("dialog[data-dialog='file-detail']");
   await expect(details).toBeVisible();
   results.push({ name: "drive-details", metrics: await readDialogHeaderMetrics(details) });
   await page.keyboard.press("Escape");
