@@ -57,6 +57,10 @@ describe("Settings proxy section", () => {
     fireEvent.click(screen.getByRole("button", { name: "测试并保存" }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已保存"));
+    // PX-UX-01: modes that skip the network test say "保存", custom modes "测试并保存".
+    fireEvent.click(screen.getByRole("radio", { name: /跟随系统代理/ }));
+    expect(screen.getByRole("button", { name: "保存" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "测试并保存" })).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("登录与验证窗口将在重启后使用新代理。");
     expect(passInput.value).toBe("");
     expect(document.body.innerHTML).not.toContain("s3cr3t");

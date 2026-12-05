@@ -157,6 +157,7 @@ export const settings = {
     passwordPlaceholder: "留空保持未设置或输入新密码",
     passwordSavedHint: "已保存凭据（留空表示不修改）",
     testAndSave: "测试并保存",
+    save: "保存",
     testing: "正在测试…",
     testFailed: (code: string, activeLabel: string) => `${({ proxy_unreachable: "无法连接代理服务器。", proxy_auth_failed: "代理认证失败。", proxy_timeout: "代理连接超时。", proxy_test_failed: "代理连接测试失败。" } as Record<string, string>)[code] ?? "代理连接测试失败。"}已保留当前生效配置（${activeLabel}）。`,
     invalidHostPort: "请填写有效的服务器地址与端口（1–65535）。",
