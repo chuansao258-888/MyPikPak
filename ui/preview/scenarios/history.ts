@@ -16,7 +16,8 @@ export type PreviewHistoryMode =
 export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPort {
   let viewMode: HistoryViewMode = mode === "history-grid" ? "grid" : "list";
   let savedFilter: HistoryFilter = "all";
-  let failUntilMs = mode === "history-error" ? -1 : 0;
+  let initialLoadErrorPending = mode === "history-error";
+  let initialLoadErrorBurstOpen = false;
   let epoch = 1;
   let tokenSeq = 0;
 
@@ -85,15 +86,16 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPor
 
   return {
     async list({ filter }) {
-      if (failUntilMs < 0) {
-        // Grace window handles React StrictMode synchronous double-mount in dev preview.
-        failUntilMs = Date.now() + 50;
+      if (initialLoadErrorPending) {
+        if (!initialLoadErrorBurstOpen) {
+          initialLoadErrorBurstOpen = true;
+          // Fail same-turn StrictMode mount reads, then let the rendered retry succeed.
+          queueMicrotask(() => {
+            initialLoadErrorPending = false;
+          });
+        }
         throw { code: "storage_failed", retry: "manual" };
       }
-      if (failUntilMs > 0 && Date.now() <= failUntilMs) {
-        throw { code: "storage_failed", retry: "manual" };
-      }
-      failUntilMs = 0;
       return {
         entries: filterEntries(filter),
         view: { viewMode, filter: savedFilter },
