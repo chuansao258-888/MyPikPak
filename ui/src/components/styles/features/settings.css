@@ -6,7 +6,21 @@
   padding: 0;
 }
 
-.mp-settings-header { padding: 0 24px; }
+/* UI-POLISH-1 review: keep the split-view header in ONE band — the shared Dialog header overlays the top
+   of both columns ("设置" over the nav column, close over the content header) instead of adding a full-width bar. */
+.mp-dialog-panel.mp-settings-dialog { position: relative; }
+.mp-settings-header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  padding: 0 24px;
+  border-bottom: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.mp-settings-header > * { pointer-events: auto; }
+.mp-settings-dialog .mp-settings-nav-col { padding-top: 60px; }
+.mp-settings-dialog .mp-settings-content-header { padding-right: 64px; }
 
 .mp-settings-layout {
   display: flex;

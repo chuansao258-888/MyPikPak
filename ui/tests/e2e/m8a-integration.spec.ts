@@ -18,8 +18,11 @@ test("history 打开/继续播放 calls playback_open port, and mediaResolve=0 h
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "播放历史" }).click();
-  await expect(page.getByRole("button", { name: "打开" })).toBeVisible();
-  await page.getByRole("button", { name: "打开" }).click();
+  // HIST-UX: every row also has 「打开所在文件夹 …」, so match the image row's own 「打开」 exactly.
+  const imageRow = page.locator('[data-entry-id="hist-3"]');
+  await imageRow.hover();
+  await expect(imageRow.getByRole("button", { name: "打开", exact: true })).toBeVisible();
+  await imageRow.getByRole("button", { name: "打开", exact: true }).click();
 
   const opens = await page.evaluate(() => window.previewPlaybackOpens);
   expect(opens).toEqual([{ entryId: "hist-3", expectedSessionId: "fixture-session-1" }]);
