@@ -38,20 +38,51 @@ pub fn build_webview2_browser_arguments(
     }
 }
 
+pub fn build_webview2_arguments_with_proxy(
+    existing: Option<&str>,
+    gpu: bool,
+    compat: bool,
+    proxy: &mypikpak_domain::settings::ProxyConfig,
+) -> Option<String> {
+    let mut parts = build_webview2_browser_arguments(existing, gpu, compat)
+        .into_iter()
+        .collect::<Vec<_>>();
+    use mypikpak_domain::settings::{ProxyMode, ProxyProtocol};
+    match proxy.mode {
+        ProxyMode::None => parts.push("--no-proxy-server".into()),
+        ProxyMode::System => {}
+        ProxyMode::Custom => {
+            if let Some(ep) = &proxy.custom
+                && ep.username.is_none()
+            {
+                let scheme = match ep.protocol {
+                    ProxyProtocol::Http => "http",
+                    ProxyProtocol::Socks5 => "socks5",
+                    ProxyProtocol::Https => return parts.first().cloned(),
+                };
+                parts.push(format!("--proxy-server={scheme}://{}:{}", ep.host, ep.port));
+            }
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
 /// Reads `desktop.gpu_acceleration` and `desktop.compat_rendering` strictly
 /// read-only before `tauri::Builder::default()` is constructed and applies
-/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Any read failure falls back to
-/// defaults `(true, false)`.
-pub fn apply_webview2_args() {
-    let db_path = crate::wiring::bootstrap_database_path();
-    let (gpu_acceleration, compat_rendering) = db_path
-        .as_deref()
-        .map(crate::wiring::read_boot_render_flags)
-        .unwrap_or((true, false));
+/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. The validated proxy value is also
+/// passed to the release assembly so both consumers use this boot snapshot.
+pub fn apply_webview2_args(
+    render_flags: (bool, bool),
+    proxy: &mypikpak_domain::settings::ProxyConfig,
+) {
+    let (gpu_acceleration, compat_rendering) = render_flags;
     let existing = std::env::var(WEBVIEW2_ARGS_ENV).ok();
-    if let Some(combined) =
-        build_webview2_browser_arguments(existing.as_deref(), gpu_acceleration, compat_rendering)
-    {
+    if let Some(combined) = build_webview2_arguments_with_proxy(
+        existing.as_deref(),
+        gpu_acceleration,
+        compat_rendering,
+        proxy,
+    ) {
         // Executed once at process startup before Tauri/WebView2 spawns worker threads.
         unsafe {
             std::env::set_var(WEBVIEW2_ARGS_ENV, combined);
@@ -61,7 +92,7 @@ pub fn apply_webview2_args() {
 
 #[cfg(test)]
 mod tests {
-    use super::build_webview2_browser_arguments;
+    use super::{build_webview2_arguments_with_proxy, build_webview2_browser_arguments};
 
     #[test]
     fn defaults_produce_no_new_flags() {
@@ -101,6 +132,48 @@ mod tests {
                 true
             ),
             Some("--disable-gpu --disable-direct-composition".to_owned())
+        );
+    }
+
+    #[test]
+    fn px_10_webview2_proxy_args_per_mode() {
+        use mypikpak_domain::settings::{
+            CustomProxyEndpoint, ProxyConfig, ProxyMode, ProxyProtocol,
+        };
+        let cfg = |mode, custom| ProxyConfig { mode, custom };
+        assert_eq!(
+            build_webview2_arguments_with_proxy(None, false, false, &cfg(ProxyMode::None, None))
+                .as_deref(),
+            Some("--disable-gpu --no-proxy-server")
+        );
+        assert_eq!(
+            build_webview2_arguments_with_proxy(None, true, false, &ProxyConfig::system()),
+            None
+        );
+        let ep = |username| CustomProxyEndpoint {
+            protocol: ProxyProtocol::Socks5,
+            host: "proxy.local".into(),
+            port: 1080,
+            username,
+        };
+        assert_eq!(
+            build_webview2_arguments_with_proxy(
+                Some("--disable-gpu"),
+                true,
+                false,
+                &cfg(ProxyMode::Custom, Some(ep(None)))
+            )
+            .as_deref(),
+            Some("--disable-gpu --proxy-server=socks5://proxy.local:1080")
+        );
+        assert_eq!(
+            build_webview2_arguments_with_proxy(
+                None,
+                true,
+                false,
+                &cfg(ProxyMode::Custom, Some(ep(Some("u".into()))))
+            ),
+            None
         );
     }
 }

@@ -49,6 +49,7 @@ pub(super) fn development_state<R: Runtime>(
     instance: String,
     data_dir: &Path,
     handle: &tauri::AppHandle<R>,
+    boot_proxy: mypikpak_domain::settings::ProxyConfig,
 ) -> Result<AppState, CatalogError> {
     // P02 debug gate: `MYPIKPAK_REAL_PORTS=1` assembles the real PikPak
     // provider over the LIVE-verified auth/transport path instead of the fake
@@ -61,9 +62,16 @@ pub(super) fn development_state<R: Runtime>(
     if std::env::var("MYPIKPAK_REAL_PORTS").as_deref() == Ok("1") {
         let identity =
             super::identity_source::resolve_identity(data_dir).map_err(|_| CatalogError)?;
-        let real =
-            super::pikpak_real::real_ports(handle, data_dir, identity).map_err(|_| CatalogError)?;
-        let host = super::setup::production_host_services(data_dir, handle);
+        let real = super::pikpak_real::real_ports(handle, data_dir, identity, boot_proxy.clone())
+            .map_err(|_| CatalogError)?;
+        let mut host = super::setup::production_host_services(data_dir, handle);
+        host.mpv_proxy_option = Some(real.mpv_proxy_option.clone());
+        super::proxy::install(
+            &mut host.settings,
+            real.planes,
+            real.drive_host,
+            real.mpv_proxy_option,
+        );
         return super::pikpak::build_pikpak_state(instance, host, real.ports);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
@@ -291,6 +299,7 @@ pub(super) fn development_state<R: Runtime>(
             grant_resolver: Some(resolver),
             allow_file_in_debug: true,
             controller_events: None,
+            proxy_option: None,
         }
     } else if scenario.starts_with("playback-") {
         let playback_scenario = match scenario.as_str() {
@@ -325,6 +334,7 @@ pub(super) fn development_state<R: Runtime>(
             external_launcher: Some(fake_playback),
             grant_resolver: None,
             allow_file_in_debug: false,
+            proxy_option: None,
         }
     } else {
         super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))

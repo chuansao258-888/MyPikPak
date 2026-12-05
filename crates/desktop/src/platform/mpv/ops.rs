@@ -68,7 +68,7 @@ impl MediaSessionController for MpvController {
                 self.sessions.lock().unwrap().iter().any(|((w, g), s)| {
                     w == &key.window_label.0 && *g != key.generation && !s.released
                 });
-            let (api, allow_file, ao_null, sink, k2, obs, reveal) = (
+            let (api, allow_file, ao_null, sink, k2, obs, reveal, proxy_option) = (
                 self.api.clone(),
                 self.allow_file_in_debug,
                 self.ao_null,
@@ -76,6 +76,7 @@ impl MediaSessionController for MpvController {
                 key.clone(),
                 self.pause_observer(),
                 self.reveal_hook.lock().unwrap().clone(),
+                self.proxy_option.read().unwrap().0.clone(),
             );
             let start_c = start.clone();
             let (player, fwd, track_state, mut temp_subs, _) =
@@ -92,6 +93,7 @@ impl MediaSessionController for MpvController {
                         has_older,
                         obs,
                         reveal,
+                        &proxy_option,
                     )
                 })
                 .await
@@ -328,13 +330,14 @@ impl MediaSessionController for MpvController {
             let (old_player, old_fwd, old_ts) = self.live_player(&key)?;
             let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
             let wid = (self.wid_lookup)(&key.window_label.0).ok_or(DomainError::InvalidInput)?;
-            let (api, allow_file, ao_null, sink, k2, obs) = (
+            let (api, allow_file, ao_null, sink, k2, obs, proxy_option) = (
                 self.api.clone(),
                 self.allow_file_in_debug,
                 self.ao_null,
                 self.event_sink.clone(),
                 key.clone(),
                 self.pause_observer(),
+                self.proxy_option.read().unwrap().0.clone(),
             );
             let start_paused = start.paused;
             let (cand, cand_fwd, cand_ts, mut new_subs, _) =
@@ -352,6 +355,7 @@ impl MediaSessionController for MpvController {
                         &old_fwd,
                         &old_ts,
                         obs,
+                        &proxy_option,
                     )
                 })
                 .await

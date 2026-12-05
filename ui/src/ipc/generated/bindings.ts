@@ -2304,7 +2304,7 @@ export type SessionSubmitLoginCodeInput = {
 	code: string,
 };
 
-export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string };
+export type SettingsApplyStatus = { status: "applied" } | { status: "saved_requires_restart" } | { status: "os_denied" } | { status: "storage_failed" } | { status: "runtime_apply_failed" } | { status: "proxy_test_failed"; activeLabel: string; code: string };
 
 export type SettingsCategory = "basic" | "appearance" | "transfer" | "download" | "notifications" | "proxy" | "labs" | "playback" | "about";
 

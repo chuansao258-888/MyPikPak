@@ -82,6 +82,7 @@ async fn proxy_save_order_and_failure_at_each_step_preserves_old_config_and_pass
         test_fail,
         SettingsApplyStatus::ProxyTestFailed {
             active_label: "socks5://127.0.0.1:1080".to_owned(),
+            code: "connection_refused".to_owned(),
         }
     );
     assert_eq!(
@@ -172,6 +173,67 @@ async fn proxy_save_order_and_failure_at_each_step_preserves_old_config_and_pass
             }),
         }))
     );
+}
+
+#[tokio::test]
+async fn px_13_none_and_system_save_without_network_test() {
+    let f = SettingsFixture::new(false);
+    let sid = f.login("synthetic-a").await;
+    for mode in [ProxyMode::None, ProxyMode::System] {
+        let before = f.proxy_tester.calls.load(Ordering::Relaxed);
+        let value = ProxyValue {
+            mode,
+            custom: None,
+            password: None,
+            clear_password: false,
+        };
+        assert_eq!(
+            with_timeout(f.service.update(
+                &sid,
+                PreferenceKey::NetworkProxy,
+                PreferenceValue::Proxy(value)
+            ))
+            .await
+            .unwrap(),
+            SettingsApplyStatus::Applied
+        );
+        assert_eq!(f.proxy_tester.calls.load(Ordering::Relaxed), before);
+    }
+}
+
+#[test]
+fn px_02_https_proxy_rejected() {
+    let config = ProxyConfig {
+        mode: ProxyMode::Custom,
+        custom: Some(CustomProxyEndpoint {
+            protocol: ProxyProtocol::Https,
+            host: "proxy.local".into(),
+            port: 443,
+            username: None,
+        }),
+    };
+    assert_eq!(
+        mypikpak_core::settings::registry::validate_proxy_config(&config),
+        Err(DomainError::InvalidInput)
+    );
+}
+
+#[test]
+fn px_08_no_password_in_label_logs_or_errors() {
+    let value = ProxyValue {
+        mode: ProxyMode::Custom,
+        custom: Some(CustomProxyEndpoint {
+            protocol: ProxyProtocol::Http,
+            host: "proxy.local".into(),
+            port: 8080,
+            username: Some("visible-user".into()),
+        }),
+        password: Some(SecretText::new("top-secret")),
+        clear_password: false,
+    };
+    assert_eq!(value.config().label(), "http://proxy.local:8080");
+    assert!(!format!("{value:?}").contains("top-secret"));
+    assert!(!format!("{:?}", DomainError::InvalidInput).contains("top-secret"));
 }
 
 #[tokio::test]

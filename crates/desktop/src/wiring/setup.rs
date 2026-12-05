@@ -13,6 +13,7 @@ use mypikpak_core::{
     settings::PreferenceStore,
     transfers::ports::{Clock, StorageError, TransferFileSystem, TransferStore},
 };
+use mypikpak_domain::settings::ProxyConfig;
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use tauri::{Manager, Runtime};
 
@@ -20,7 +21,7 @@ use tauri::{Manager, Runtime};
 use super::development::development_state;
 use super::{
     assemblies::{SearchAssembly, SearchClockAdapter, TransferAssembly, UploadPicker},
-    pikpak::{PikPakPorts, build_pikpak_state},
+    pikpak::build_pikpak_state,
     power::wire_power,
     settings::{SettingsAssembly, UnavailablePreferenceStore},
     state::AppState,
@@ -67,6 +68,8 @@ pub struct HostServices {
     pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn mypikpak_core::playback::SubtitlePicker>>,
     pub data_dir: Option<PathBuf>,
+    pub mpv_proxy_option:
+        Option<Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>>,
 }
 
 pub(super) type PersistedStores = (
@@ -203,6 +206,7 @@ pub fn production_host_services<R: Runtime>(
             ))),
             subtitle_picker: Some(subtitle_picker),
             data_dir: Some(data_dir.to_path_buf()),
+            mpv_proxy_option: None,
         }
     }
     #[cfg(not(windows))]
@@ -244,6 +248,7 @@ pub fn production_host_services<R: Runtime>(
             ))),
             subtitle_picker: None,
             data_dir: Some(data_dir.to_path_buf()),
+            mpv_proxy_option: None,
         }
     }
 }
@@ -252,11 +257,18 @@ pub fn production_state<R: Runtime>(
     instance: String,
     data_dir: &Path,
     handle: &tauri::AppHandle<R>,
-    ports: Option<PikPakPorts>,
+    ports: Option<super::pikpak_real::ReleasePorts>,
 ) -> Result<AppState, CatalogError> {
-    let host = production_host_services(data_dir, handle);
-    if let Some(ports) = ports {
-        return build_pikpak_state(instance, host, ports);
+    let mut host = production_host_services(data_dir, handle);
+    if let Some(release) = ports {
+        host.mpv_proxy_option = Some(release.mpv_proxy_option.clone());
+        super::proxy::install(
+            &mut host.settings,
+            release.planes,
+            release.drive_host,
+            release.mpv_proxy_option,
+        );
+        return build_pikpak_state(instance, host, release.ports);
     }
     #[cfg(windows)]
     {
@@ -311,7 +323,10 @@ pub fn production_state<R: Runtime>(
     }
 }
 
-pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn setup<R: Runtime>(
+    app: &mut tauri::App<R>,
+    boot_proxy: ProxyConfig,
+) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = data_dir(app)?;
     #[cfg(any(debug_assertions, feature = "dev-fake"))]
     let data_dir = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
@@ -329,9 +344,14 @@ pub fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::err
     // The real-PikPak debug assembly (MYPIKPAK_REAL_PORTS=1) is dispatched
     // inside development_state, so this stays a pure compile-time gate.
     #[cfg(any(debug_assertions, feature = "dev-fake"))]
-    let state = development_state(instance, &data_dir, &app.handle().clone())?;
+    let state = development_state(
+        instance,
+        &data_dir,
+        &app.handle().clone(),
+        boot_proxy.clone(),
+    )?;
     #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
-    let ports = super::pikpak_real::release_ports(app.handle(), &data_dir);
+    let ports = super::pikpak_real::release_ports(app.handle(), &data_dir, boot_proxy.clone());
     #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
     let state = production_state(instance, &data_dir, app.handle(), ports)?;
     let mut commits = state.session.observe_commits();
@@ -454,10 +474,6 @@ pub async fn prune_wallpapers(
         let wallpaper = wallpaper.clone();
         let _ = tokio::task::spawn_blocking(move || wallpaper.prune_unreferenced(&keep)).await;
     }
-}
-
-pub fn read_boot_render_flags(path: &Path) -> (bool, bool) {
-    mypikpak_storage_sqlite::read_boot_render_flags(path)
 }
 
 pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {

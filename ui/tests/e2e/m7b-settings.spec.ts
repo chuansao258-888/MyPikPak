@@ -54,8 +54,11 @@ test("SettingsModal handles write-fail rollback, os-denied, restart-required, an
   await signInM7b(page, "&settingsMode=proxy-fail");
   await page.getByRole("button", { name: "设置" }).click();
   await page.getByRole("button", { name: "代理" }).click();
+  await page.getByRole("radio", { name: /HTTP 代理/ }).click();
+  await page.getByLabel("服务器地址").fill("127.0.0.1");
+  await page.getByLabel("端口").fill("8080");
   await page.getByRole("button", { name: "测试并保存" }).click();
-  await expect(page.getByText(/代理连接测试失败，已保留当前生效配置/)).toBeVisible();
+  await expect(page.getByText(/无法连接代理服务器。已保留当前生效配置/)).toBeVisible();
 });
 
 function parseRgbaAlpha(color: string): number {

@@ -25,17 +25,18 @@ use std::ffi::c_void;
 use std::sync::Arc;
 
 /// Runs the dummy create/destroy on the CALLING (blocking) thread.
-pub fn run_dummy_player(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>) {
+pub fn run_dummy_player(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &str) {
     #[cfg(windows)]
-    run_windows(api);
+    run_windows(api, proxy_option);
     #[cfg(not(windows))]
     {
         let _ = api;
+        let _ = proxy_option;
     }
 }
 
 #[cfg(windows)]
-fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>) {
+fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &str) {
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::HINSTANCE;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -109,7 +110,9 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>) {
     let forward: Arc<dyn Fn(MpvDecodedEvent) + Send + Sync> = Arc::new(|_| {});
     // The blocking calls (create/initialize/terminate) belong on this
     // `spawn_blocking` thread (M8-R89), never on an async worker.
-    let player = Player::new(api, &fixed_options(false), wid, forward);
+    let mut options = fixed_options(false);
+    options.push(("http-proxy", proxy_option));
+    let player = Player::new(api, &options, wid, forward);
     if let Ok(player) = player {
         let until = Instant::now() + WARM_WINDOW;
         while Instant::now() < until {

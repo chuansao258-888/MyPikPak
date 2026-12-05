@@ -158,6 +158,7 @@ pub fn build_pikpak_state_with_catalog(
             grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
             allow_file_in_debug: false,
             controller_events: None,
+            proxy_option: host.mpv_proxy_option.clone(),
         },
         display_store: host.display_store,
         pin_store: host.pin_store,

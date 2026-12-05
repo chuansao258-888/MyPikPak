@@ -25,6 +25,18 @@ use super::{
 pub struct RealPorts {
     pub ports: PikPakPorts,
     pub auth: Arc<PikPakAuth>,
+    pub planes: Arc<mypikpak_provider_pikpak::transport::planes::Planes>,
+    pub drive_host: String,
+    pub mpv_proxy_option:
+        Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>,
+}
+
+pub struct ReleasePorts {
+    pub ports: PikPakPorts,
+    pub planes: Arc<mypikpak_provider_pikpak::transport::planes::Planes>,
+    pub drive_host: String,
+    pub mpv_proxy_option:
+        Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>,
 }
 
 #[derive(Debug)]
@@ -101,6 +113,11 @@ pub fn assemble_ports(
             post_logout: Some(post_logout),
         },
         auth,
+        planes: mypikpak_provider_pikpak::transport::planes::Planes::system(),
+        drive_host: String::new(),
+        mpv_proxy_option: Arc::new(std::sync::RwLock::new(
+            crate::platform::mpv::proxy_option::MpvProxyOption::default(),
+        )),
     }
 }
 
@@ -144,10 +161,36 @@ pub fn real_ports<R: Runtime>(
     handle: &AppHandle<R>,
     data_dir: &Path,
     identity: Identity,
+    config: mypikpak_domain::settings::ProxyConfig,
 ) -> Result<RealPorts, RealPortsError> {
+    let drive_host = identity.drive_host.clone();
     let identity = Arc::new(identity);
-    let http: Arc<dyn HttpPort> =
-        Arc::new(ReqwestHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    #[cfg(windows)]
+    let secret_read =
+        crate::platform::secrets::WindowsSecretStore::new().get_blocking("network.proxy.password");
+    #[cfg(windows)]
+    let password = match secret_read {
+        Ok(password) => password,
+        Err(_) => {
+            crate::platform::diag::record("proxy_boot_secret", "read_failed", 0);
+            None
+        }
+    };
+    #[cfg(not(windows))]
+    let password = None;
+    let rule = mypikpak_provider_pikpak::transport::proxy::ProxyRule::from_config(
+        &config,
+        password.as_ref(),
+    );
+    let planes = mypikpak_provider_pikpak::transport::planes::Planes::new(&rule)
+        .map_err(|_| RealPortsError::HttpUnavailable)?;
+    let mpv_proxy_option = Arc::new(std::sync::RwLock::new(
+        crate::platform::mpv::proxy_option::compute(&config, password.as_ref()),
+    ));
+    let http: Arc<dyn HttpPort> = Arc::new(ReqwestHttpPort::with_planes(
+        planes.clone(),
+        std::time::Duration::from_secs(20),
+    ));
     #[cfg(windows)]
     let credentials: Arc<dyn CredentialStore> = Arc::new(
         crate::platform::credentials::WindowsCredentialStore::new(data_dir.to_path_buf()),
@@ -158,13 +201,12 @@ pub fn real_ports<R: Runtime>(
     let browser: Arc<dyn LoginBrowser> = Arc::new(TauriLoginBrowser::new(handle.clone()));
     let challenge: Arc<dyn ChallengeSolver> = Arc::new(TauriChallengeSolver::new(handle.clone()));
     let content: Arc<dyn ContentTransport> =
-        Arc::new(HttpContentTransport::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+        Arc::new(HttpContentTransport::with_planes(planes.clone()));
     // PV-23: the real object plane is the Aliyun OSS V1 storage over its own
     // raw-byte port; it replaces the pre-real `UnavailableObjectStorage` stub.
-    let oss_http: Arc<dyn OssHttpPort> =
-        Arc::new(ReqwestOssHttpPort::new().map_err(|_| RealPortsError::HttpUnavailable)?);
+    let oss_http: Arc<dyn OssHttpPort> = Arc::new(ReqwestOssHttpPort::with_planes(planes.clone()));
     let objects: Arc<dyn ObjectStorage> = Arc::new(OssObjectStorage::new(oss_http));
-    let web_config = ReqwestWebConfigSource::new().map_err(|_| RealPortsError::HttpUnavailable)?;
+    let web_config = ReqwestWebConfigSource::with_planes(planes.clone());
     let real = assemble_ports(
         http,
         identity,
@@ -176,13 +218,28 @@ pub fn real_ports<R: Runtime>(
         Some(challenge),
     );
     real.auth.set_web_config(Arc::new(web_config));
-    Ok(real)
+    Ok(RealPorts {
+        ports: real.ports,
+        auth: real.auth,
+        planes,
+        drive_host,
+        mpv_proxy_option,
+    })
 }
 
 #[cfg_attr(debug_assertions, allow(dead_code))]
-pub fn release_ports<R: Runtime>(handle: &AppHandle<R>, data_dir: &Path) -> Option<PikPakPorts> {
+pub fn release_ports<R: Runtime>(
+    handle: &AppHandle<R>,
+    data_dir: &Path,
+    config: mypikpak_domain::settings::ProxyConfig,
+) -> Option<ReleasePorts> {
     let identity = super::identity_source::resolve_identity(data_dir).ok()?;
-    real_ports(handle, data_dir, identity)
+    real_ports(handle, data_dir, identity, config)
         .ok()
-        .map(|real| real.ports)
+        .map(|real| ReleasePorts {
+            ports: real.ports,
+            planes: real.planes,
+            drive_host: real.drive_host,
+            mpv_proxy_option: real.mpv_proxy_option,
+        })
 }

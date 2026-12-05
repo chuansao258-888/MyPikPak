@@ -46,6 +46,8 @@ pub struct PlaybackAssembly {
     /// when set it is pumped like the mpv stream.
     pub controller_events:
         Option<mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>>,
+    pub proxy_option:
+        Option<Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>>,
 }
 
 impl PlaybackAssembly {
@@ -68,6 +70,7 @@ impl PlaybackAssembly {
             grant_resolver: None,
             allow_file_in_debug: false,
             controller_events: None,
+            proxy_option: None,
         }
     }
 }
@@ -335,12 +338,18 @@ pub fn build_playback_services(
                     let vw = viewer_windows;
                     let wid_lookup: crate::platform::mpv::controller::WidLookup =
                         Arc::new(move |label| vw.hwnd(label));
-                    let ctrl = Arc::new(crate::platform::mpv::MpvController::new(
+                    let proxy_option = assembly.proxy_option.clone().unwrap_or_else(|| {
+                        Arc::new(std::sync::RwLock::new(
+                            crate::platform::mpv::proxy_option::MpvProxyOption::default(),
+                        ))
+                    });
+                    let ctrl = Arc::new(crate::platform::mpv::MpvController::new_with_proxy(
                         lib,
                         resolver,
                         wid_lookup,
                         assembly.allow_file_in_debug,
                         tx,
+                        proxy_option,
                     ));
                     // M8-R98-A: this open's first frame (or an open error)
                     // reveals the still-hidden player window. The hook is

@@ -72,6 +72,10 @@ mod windows_secrets {
         pub fn new() -> Self {
             Self
         }
+
+        pub fn get_blocking(&self, slot: &str) -> Result<Option<SecretText>, DomainError> {
+            read_slot(slot)
+        }
     }
 
     fn target_for(slot: &str) -> Result<Vec<u16>, DomainError> {

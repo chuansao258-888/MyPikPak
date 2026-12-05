@@ -289,8 +289,10 @@ pub(crate) fn build_player_sync(
     not_started_phase: PlaybackPhase,
     on_pause: Option<PauseObserver>,
     reveal: Option<LabelRevealNotify>,
+    proxy_option: &str,
 ) -> Result<BuiltPlayer, DomainError> {
     let mut options = fixed_options(allow_file_in_debug);
+    options.push(("http-proxy", proxy_option));
     if ao_null {
         options.push(("ao", "null"));
     }
@@ -341,6 +343,7 @@ pub(crate) fn start_and_wait_sync(
     wait_loaded: bool,
     on_pause: Option<PauseObserver>,
     reveal: Option<LabelRevealNotify>,
+    proxy_option: &str,
 ) -> Result<BuiltPlayer, DomainError> {
     let (p, fwd, ts, mut subs, rx) = build_player_sync(
         api,
@@ -357,6 +360,7 @@ pub(crate) fn start_and_wait_sync(
         PlaybackPhase::Loading,
         on_pause,
         reveal,
+        proxy_option,
     )?;
     if wait_loaded {
         let ready = rx
@@ -386,6 +390,7 @@ pub(crate) fn switch_candidate_sync(
     old_fwd: &AtomicBool,
     old_ts: &Mutex<EventTrackState>,
     on_pause: Option<PauseObserver>,
+    proxy_option: &str,
 ) -> Result<BuiltPlayer, DomainError> {
     let (cand, cand_fwd, cand_ts, mut subs, loaded_rx) = build_player_sync(
         api,
@@ -404,6 +409,7 @@ pub(crate) fn switch_candidate_sync(
         // The swap window is already revealed; a candidate restart must not
         // re-arm or re-reveal anything (M8-R98-A gate is one-shot per open).
         None,
+        proxy_option,
     )?;
     let ready = loaded_rx
         .recv_timeout(SWITCH_READY_TIMEOUT)

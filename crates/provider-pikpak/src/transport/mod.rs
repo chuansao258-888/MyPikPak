@@ -2,6 +2,8 @@ pub mod content_http;
 pub mod http;
 pub mod oss;
 pub mod oss_http;
+pub mod planes;
+pub mod proxy;
 pub mod tuning;
 pub mod unavailable;
 

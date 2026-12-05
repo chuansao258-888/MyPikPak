@@ -63,6 +63,7 @@ async fn build_development_like_app() -> (
             grant_resolver: None,
             allow_file_in_debug: true,
             controller_events: None,
+            proxy_option: None,
         },
     )
     .unwrap();
