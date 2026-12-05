@@ -103,10 +103,45 @@ pub async fn collection_delete<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: CollectionIdInput,
+) -> Result<DeletedCollectionSnapshotDto, IpcError> {
+    let svc = service(&window, &state, &input.expected_session_id)?;
+    tokio::task::spawn_blocking(
+        move || -> Result<DeletedCollectionSnapshotDto, DomainError> {
+            svc.delete(&input.expected_session_id, &input.collection_id)
+                .map(Into::into)
+        },
+    )
+    .await
+    .map_err(|_| error(DomainError::StorageFailed))?
+    .map_err(error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn collection_restore<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CollectionRestoreInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || -> Result<(), DomainError> {
-        svc.delete(&input.expected_session_id, &input.collection_id)
+    let snapshot = input.snapshot.into();
+    tokio::task::spawn_blocking(move || svc.restore(&input.expected_session_id, snapshot))
+        .await
+        .map_err(|_| error(DomainError::StorageFailed))?
+        .map_err(error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn collection_delete_preview<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CollectionIdInput,
+) -> Result<CollectionDeletePreviewDto, IpcError> {
+    let svc = service(&window, &state, &input.expected_session_id)?;
+    tokio::task::spawn_blocking(move || {
+        svc.delete_preview(&input.expected_session_id, &input.collection_id)
+            .map(Into::into)
     })
     .await
     .map_err(|_| error(DomainError::StorageFailed))?
