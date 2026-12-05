@@ -6,7 +6,7 @@ import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 export interface BatchNoticeItem {
   entryId: string;
   name: string;
-  outcome: "succeeded" | "failed" | "unknown";
+  outcome: "succeeded" | "failed" | "skipped" | "unknown";
   code?: string | null;
 }
 
@@ -14,6 +14,7 @@ export interface BatchResultNoticeProps {
   results: readonly BatchNoticeItem[];
   groupSucceededLabel: (count: number) => string;
   groupFailedLabel: (count: number) => string;
+  groupSkippedLabel?: (count: number) => string;
   groupUnknownLabel: (count: number) => string;
   retryFailedLabel: string;
   reconcileLabel: string;
@@ -34,6 +35,7 @@ export function BatchResultNotice({
   results,
   groupSucceededLabel,
   groupFailedLabel,
+  groupSkippedLabel = (count) => `跳过 ${count} 项`,
   groupUnknownLabel,
   retryFailedLabel,
   reconcileLabel,
@@ -48,6 +50,7 @@ export function BatchResultNotice({
   const closing = useRef(false);
   const succeeded = results.filter((item) => item.outcome === "succeeded");
   const failed = results.filter((item) => item.outcome === "failed");
+  const skipped = results.filter((item) => item.outcome === "skipped");
   const unknown = results.filter((item) => item.outcome === "unknown");
 
   useEffect(() => {
@@ -102,6 +105,7 @@ export function BatchResultNotice({
       <div className="mp-batch-groups">
         {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
         {group("error", failed, groupFailedLabel(failed.length), "error")}
+        {group("skipped", skipped, groupSkippedLabel(skipped.length), "unknown")}
         {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
       </div>
       <div className="mp-batch-result-actions">
@@ -111,7 +115,7 @@ export function BatchResultNotice({
             <span>{action.label}</span>
           </Button>
         ) : null}
-        {failed.length > 0 && onRetryFailed ? (
+        {failed.length + skipped.length > 0 && onRetryFailed ? (
           <Button variant="secondary" size="sm" onClick={() => onRetryFailed(failed)}>
             <Icon name="retry" size={14} />
             <span>{retryFailedLabel}</span>

@@ -74,6 +74,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "large-folder",
   "m7a",
   "m7b",
+  "brn",
   "quota-normal", "quota-near-full",
   "drive-events",
   "col-r10",

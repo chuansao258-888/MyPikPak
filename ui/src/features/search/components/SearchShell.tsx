@@ -7,6 +7,7 @@ import { SearchToolbarField } from "./SearchToolbarField";
 import { ShareCodeDialog } from "../dialogs/ShareCodeDialog";
 import { useSearchWorkspace } from "../hooks/useSearchWorkspace";
 import type { SearchPort, ShareResolveOutcome } from "../state/types";
+import type { BatchRenameOpenRequest } from "../../../domain/batchRename";
 
 interface SearchShellProps {
   activePage: string;
@@ -32,6 +33,8 @@ interface SearchShellProps {
   reconcileTrashMutation?: import("../../files").FilesPageProps["reconcileTrashMutation"];
   onPublishFeedback?: import("../../files").FilesPageProps["onPublishFeedback"];
   onContentRevision?: () => void;
+  /** BRN-01: App-owned batch rename entry shared with the Files page. */
+  onBatchRename?: (request: BatchRenameOpenRequest) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   now?: () => Date;
   displayModes?: DriveDisplayModesController;
@@ -69,6 +72,7 @@ export function SearchShell({
   reconcileTrashMutation,
   onPublishFeedback,
   onContentRevision,
+  onBatchRename,
   onSessionChanged,
   now,
   displayModes,
@@ -151,6 +155,7 @@ export function SearchShell({
           onChannelViewMode={workspace.setSearchViewMode}
           now={now}
           onSessionChanged={onSessionChanged}
+          onBatchRename={onBatchRename}
         />
       </div>
     ) : null}

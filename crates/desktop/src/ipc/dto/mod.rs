@@ -76,6 +76,7 @@ pub use player::{
 pub use search::{
     SearchCoverageDto, SearchHistoryRemoveInputDto, SearchHitDto, SearchIndexStatusDto,
     SearchKeywordsDto, SearchPageDto, SearchQueryInputDto, SearchSessionInputDto,
+    SearchSiblingNamesDto, SearchSiblingNamesInputDto,
 };
 pub use server_subtitle::{
     PlaybackLoadServerSubtitleInputDto, PlaybackServerSubtitlesResultDto, ServerSubtitleDto,

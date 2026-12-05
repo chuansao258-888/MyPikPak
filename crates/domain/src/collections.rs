@@ -22,3 +22,32 @@ pub struct CollectionMembership {
     pub entry_id: String,
     pub collection_ids: Vec<String>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletedCollectionNode {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletedCollectionItem {
+    pub collection_id: String,
+    pub entry_id: String,
+    pub added_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletedCollectionSnapshot {
+    pub root: DeletedCollectionNode,
+    pub descendants: Vec<DeletedCollectionNode>,
+    pub items: Vec<DeletedCollectionItem>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CollectionDeletePreview {
+    pub descendants: u64,
+    pub distinct_items: u64,
+}

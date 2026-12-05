@@ -28,6 +28,7 @@ export interface SearchContextMenuProps {
   onDetails(entryId: string, anchor: HTMLElement): void;
   onStar(): void;
   onRename(entry: DriveEntry, origin: HTMLElement): void;
+  onBatchRename?: () => void;
   onPicker(mode: "move" | "copy", origin: HTMLElement): void;
   onTrash(): void;
   onDismiss(): void;
@@ -51,7 +52,8 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
     selectedCount: selectedIds.length, drivePort, onShare: p.onShare, moveToTrash: p.moveToTrash,
   }) + Number(Boolean(p.onAddToCollections)) + Number(Boolean(p.onDownload))
     + Number(singleContextEntry && Boolean(p.onOpenLocation))
-    + Number(singleContextEntry && hit.kind !== "folder" && canOpenMediaEntry(hit, p.onOpenMedia));
+    + Number(singleContextEntry && hit.kind !== "folder" && canOpenMediaEntry(hit, p.onOpenMedia))
+    + Number(Boolean(p.onBatchRename) && selectedIds.length >= 2);
   const run = (action: () => void) => () => { p.onDismiss(); action(); };
   return (
     <DriveMenu className="mp-context-menu" label="条目操作" anchor={anchor}
@@ -100,6 +102,11 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
       {drivePort.renameEntry && selectedIds.length === 1 ? (
         <button type="button" role="menuitem" onClick={run(() => p.onRename(selectedEntries[0] ?? hitAsEntry, anchor))}>
           <Icon name="pencil" size={16} />{zhCN.files.rename}
+        </button>
+      ) : null}
+      {p.onBatchRename && selectedIds.length >= 2 ? (
+        <button type="button" role="menuitem" onClick={run(p.onBatchRename)}>
+          <Icon name="pencil" size={16} />{zhCN.files.batchRename}
         </button>
       ) : null}
       {drivePort.listFolders && drivePort.moveEntries ? (

@@ -15,6 +15,7 @@ export function createSearchAdapter(capabilities: CapabilitySnapshotDto) {
     rebuild: enabled("drive.list.children")
       ? (input) => callIpc(() => commands.searchRebuild(input)) : undefined,
     cancelRebuild: (input) => callIpc(() => commands.searchCancelRebuild(input)),
+    siblingNames: (input) => callIpc(() => commands.searchSiblingNames(input)),
   };
   return { searchPort };
 }

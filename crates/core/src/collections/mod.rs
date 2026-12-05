@@ -1,11 +1,14 @@
 use crate::session::SessionService;
 use mypikpak_domain::{
-    collections::{CollectionItem, CollectionMembership, CollectionNode},
+    collections::{
+        CollectionDeletePreview, CollectionItem, CollectionMembership, CollectionNode,
+        DeletedCollectionSnapshot,
+    },
     error::DomainError,
 };
 use std::sync::Arc;
 
-pub trait CollectionStore: Send + Sync {
+pub trait CollectionTreeStore: Send + Sync {
     fn list_tree(&self, account: &str) -> Result<Vec<CollectionNode>, DomainError>;
     fn create(
         &self,
@@ -21,7 +24,25 @@ pub trait CollectionStore: Send + Sync {
         name: &str,
         now_ms: i64,
     ) -> Result<CollectionNode, DomainError>;
-    fn delete(&self, account: &str, collection_id: &str) -> Result<(), DomainError>;
+}
+pub trait CollectionSnapshotStore: Send + Sync {
+    fn delete(
+        &self,
+        account: &str,
+        collection_id: &str,
+    ) -> Result<DeletedCollectionSnapshot, DomainError>;
+    fn restore(
+        &self,
+        account: &str,
+        snapshot: DeletedCollectionSnapshot,
+    ) -> Result<(), DomainError>;
+    fn delete_preview(
+        &self,
+        account: &str,
+        collection_id: &str,
+    ) -> Result<CollectionDeletePreview, DomainError>;
+}
+pub trait CollectionItemsStore: Send + Sync {
     fn list_items(
         &self,
         account: &str,
@@ -47,6 +68,14 @@ pub trait CollectionStore: Send + Sync {
         entry_ids: &[String],
     ) -> Result<Vec<CollectionMembership>, DomainError>;
     fn purge_entries(&self, account: &str, entry_ids: &[String]) -> Result<(), DomainError>;
+}
+pub trait CollectionStore:
+    CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore
+{
+}
+impl<T: CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore> CollectionStore
+    for T
+{
 }
 
 pub struct CollectionService {
@@ -91,10 +120,30 @@ impl CollectionService {
         &self,
         expected_session_id: &str,
         collection_id: &str,
-    ) -> Result<(), DomainError> {
+    ) -> Result<DeletedCollectionSnapshot, DomainError> {
         self.session
             .with_committed_account(expected_session_id, None, |_, account| {
                 self.store.delete(account, collection_id)
+            })
+    }
+    pub fn restore(
+        &self,
+        expected_session_id: &str,
+        snapshot: DeletedCollectionSnapshot,
+    ) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.store.restore(account, snapshot)
+            })
+    }
+    pub fn delete_preview(
+        &self,
+        expected_session_id: &str,
+        collection_id: &str,
+    ) -> Result<CollectionDeletePreview, DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.store.delete_preview(account, collection_id)
             })
     }
     pub fn list_items(

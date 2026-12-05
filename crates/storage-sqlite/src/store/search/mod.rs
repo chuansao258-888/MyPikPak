@@ -6,6 +6,7 @@ mod labels;
 mod patches;
 mod query;
 mod rows;
+mod siblings;
 mod sorted_page;
 mod store_impl;
 

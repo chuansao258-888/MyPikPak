@@ -79,6 +79,19 @@ export interface SearchPort {
   indexStatus(input: SearchSessionInput): Promise<SearchIndexStatus>;
   rebuild?(input: SearchSessionInput): Promise<SearchIndexStatus>;
   cancelRebuild(input: SearchSessionInput): Promise<SearchIndexStatus>;
+  /** BRN-05: read-only sibling names for batch rename conflict checks. */
+  siblingNames?(input: SearchSiblingNamesInput): Promise<SearchSiblingNamesEntry[]>;
+}
+
+export interface SearchSiblingNamesInput {
+  expectedSessionId: string;
+  entryIds: string[];
+}
+
+export interface SearchSiblingNamesEntry {
+  entryId: string;
+  parentId: string | null;
+  siblingNames: string[];
 }
 
 export interface SearchRequest {

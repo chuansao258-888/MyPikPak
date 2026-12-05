@@ -1,6 +1,9 @@
 use super::DriveEntryDto;
 use mypikpak_domain::{
-    collections::{CollectionItem, CollectionMembership, CollectionNode},
+    collections::{
+        CollectionDeletePreview, CollectionItem, CollectionMembership, CollectionNode,
+        DeletedCollectionItem, DeletedCollectionNode, DeletedCollectionSnapshot,
+    },
     error::DomainError,
 };
 use serde::{Deserialize, Serialize};
@@ -31,6 +34,112 @@ pub struct CollectionRenameInput {
 pub struct CollectionIdInput {
     pub expected_session_id: String,
     pub collection_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionRestoreInput {
+    pub expected_session_id: String,
+    pub snapshot: DeletedCollectionSnapshotDto,
+}
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeletedCollectionNodeDto {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    #[specta(type = Number)]
+    pub created_at: i64,
+    #[specta(type = Number)]
+    pub updated_at: i64,
+}
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeletedCollectionItemDto {
+    pub collection_id: String,
+    pub entry_id: String,
+    #[specta(type = Number)]
+    pub added_at: i64,
+}
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedCollectionSnapshotDto {
+    pub root: DeletedCollectionNodeDto,
+    pub descendants: Vec<DeletedCollectionNodeDto>,
+    pub items: Vec<DeletedCollectionItemDto>,
+}
+impl From<DeletedCollectionNode> for DeletedCollectionNodeDto {
+    fn from(v: DeletedCollectionNode) -> Self {
+        Self {
+            id: v.id,
+            parent_id: v.parent_id,
+            name: v.name,
+            created_at: v.created_at,
+            updated_at: v.updated_at,
+        }
+    }
+}
+impl From<DeletedCollectionNodeDto> for DeletedCollectionNode {
+    fn from(v: DeletedCollectionNodeDto) -> Self {
+        Self {
+            id: v.id,
+            parent_id: v.parent_id,
+            name: v.name,
+            created_at: v.created_at,
+            updated_at: v.updated_at,
+        }
+    }
+}
+impl From<DeletedCollectionItem> for DeletedCollectionItemDto {
+    fn from(v: DeletedCollectionItem) -> Self {
+        Self {
+            collection_id: v.collection_id,
+            entry_id: v.entry_id,
+            added_at: v.added_at,
+        }
+    }
+}
+impl From<DeletedCollectionItemDto> for DeletedCollectionItem {
+    fn from(v: DeletedCollectionItemDto) -> Self {
+        Self {
+            collection_id: v.collection_id,
+            entry_id: v.entry_id,
+            added_at: v.added_at,
+        }
+    }
+}
+impl From<DeletedCollectionSnapshot> for DeletedCollectionSnapshotDto {
+    fn from(v: DeletedCollectionSnapshot) -> Self {
+        Self {
+            root: v.root.into(),
+            descendants: v.descendants.into_iter().map(Into::into).collect(),
+            items: v.items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+impl From<DeletedCollectionSnapshotDto> for DeletedCollectionSnapshot {
+    fn from(v: DeletedCollectionSnapshotDto) -> Self {
+        Self {
+            root: v.root.into(),
+            descendants: v.descendants.into_iter().map(Into::into).collect(),
+            items: v.items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionDeletePreviewDto {
+    #[specta(type = Number)]
+    pub descendants: u64,
+    #[specta(type = Number)]
+    pub distinct_items: u64,
+}
+impl From<CollectionDeletePreview> for CollectionDeletePreviewDto {
+    fn from(v: CollectionDeletePreview) -> Self {
+        Self {
+            descendants: v.descendants,
+            distinct_items: v.distinct_items,
+        }
+    }
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

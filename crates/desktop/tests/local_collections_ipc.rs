@@ -190,6 +190,65 @@ fn col_1b_ipc_window_session_and_live_metadata_join() {
         );
     });
 }
+
+#[test]
+fn col_2_commands_registered() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _db) = app(&dir.path().join("commands.sqlite"));
+        let workspace = window(&app, "workspace");
+        let login = window(&app, "login");
+        let viewer = window(&app, "viewer");
+        let sid = drive_session(&workspace).await;
+        let root = invoke(
+            &workspace,
+            "collection_create",
+            json!({"input":{"expectedSessionId":sid,"parentId":null,"name":"root"}}),
+        )
+        .await
+        .unwrap();
+        let id = root["collectionId"].as_str().unwrap();
+        assert_eq!(
+            invoke(
+                &workspace,
+                "collection_delete_preview",
+                json!({"input":{"expectedSessionId":sid,"collectionId":id}})
+            )
+            .await
+            .unwrap(),
+            json!({"descendants":0,"distinctItems":0})
+        );
+        let snapshot = invoke(
+            &workspace,
+            "collection_delete",
+            json!({"input":{"expectedSessionId":sid,"collectionId":id}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(snapshot["root"]["id"], id);
+        invoke(
+            &workspace,
+            "collection_restore",
+            json!({"input":{"expectedSessionId":sid,"snapshot":snapshot}}),
+        )
+        .await
+        .unwrap();
+        let preview = json!({"input":{"expectedSessionId":sid,"collectionId":id}});
+        let restore = json!({"input":{"expectedSessionId":sid,"snapshot":{"root":{"id":"x","parentId":null,"name":"x","createdAt":1,"updatedAt":1},"descendants":[],"items":[]}}});
+        for denied in [&login, &viewer] {
+            assert!(
+                invoke(denied, "collection_delete_preview", preview.clone())
+                    .await
+                    .is_err()
+            );
+            assert!(
+                invoke(denied, "collection_restore", restore.clone())
+                    .await
+                    .is_err()
+            );
+        }
+    });
+}
 #[test]
 fn col_1f_trash_purges_memberships() {
     scenario(async {

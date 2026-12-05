@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useEffect, useState } from "react";
 import type { IconName } from "../components";
-import { InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
+import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../components";
 import { ArchivePreviewPage, type ArchivePort } from "../features/archive";
 import { CloudTasksPage, type CloudPort } from "../features/cloud-downloads";
 import { FilesPage, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../features/files";
@@ -15,6 +15,9 @@ import type { useTransferHub } from "./hooks/useTransferHub";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 import type { CollectionsPort } from "../domain/collections";
+import type { BatchRenameController, BatchRenameOpenRequest } from "../domain/batchRename";
+import { BatchRenameDialog, ProgressView } from "../features/batch-rename";
+import { zhCN } from "../locales/zh-CN";
 
 // PERF-R9-02: keep FilesPage eager for instant first paint; lazy-load secondary routes.
 const loadCollections = () => import("../features/collections");
@@ -90,6 +93,9 @@ export interface WorkspacePagesProps {
   onUndoTrash: () => Promise<TrashUndoResult>;
   onOpenArchive: (entry: { id: string; name: string }) => void;
   onCloseArchive: () => void;
+  /** BRN-01/BRN-06: App-owned batch rename executor plus its source entry callback. */
+  batchRename: BatchRenameController;
+  onBatchRename: (request: BatchRenameOpenRequest) => void;
 }
 
 export const WorkspacePages = memo(function WorkspacePages({
@@ -148,6 +154,8 @@ export const WorkspacePages = memo(function WorkspacePages({
   onUndoTrash,
   onOpenArchive,
   onCloseArchive,
+  batchRename,
+  onBatchRename,
 }: WorkspacePagesProps) {
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
@@ -179,6 +187,16 @@ export const WorkspacePages = memo(function WorkspacePages({
   const mountShares = Boolean(sharePort?.list) && (isSharesActive || sharesVisitedSession === sessionId);
   const mountHistory = Boolean(historyPort) && (isHistoryActive || historyVisitedSession === sessionId);
   const mountTrash = Boolean(trashPort) && canListTrash && (isTrashActive || trashVisitedSession === sessionId);
+  const batchResults = batchRename.summary?.results ?? [];
+  const batchSucceeded = batchResults.filter((result) => result.outcome === "succeeded").length;
+  const batchFailed = batchResults.filter((result) => result.outcome === "failed" || result.outcome === "skipped").length;
+  const batchNoticeItems = batchResults.map((result) => ({
+    entryId: result.entryId,
+    name: result.outcome === "succeeded"
+      ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName
+      : result.originalName,
+    outcome: result.outcome,
+  }));
 
   // PERF-R9-02: prefetch secondary chunks during idle time after first paint (skipped in test).
   useEffect(() => {
@@ -277,6 +295,7 @@ export const WorkspacePages = memo(function WorkspacePages({
               cloud.setTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
             }}
             onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
+            onBatchRename={onBatchRename}
           />
         </div>
       )}
@@ -290,9 +309,9 @@ export const WorkspacePages = memo(function WorkspacePages({
               onSessionChanged={onSessionChanged}
             />
           ) : null}
-      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
-        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} />}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} />}
       {mountTrash && trashPort ? (
         <div
           key={`${sessionId}:trash`}
@@ -401,6 +420,37 @@ export const WorkspacePages = memo(function WorkspacePages({
           />
         </div>
       ) : null}
+      <BatchRenameDialog controller={batchRename} port={batchRename.port} sessionId={sessionId} />
+      {batchRename.progress?.running && !batchRename.dialogOpen ? (
+        <div className="mp-batch-rename-status mp-glass">
+          <ProgressView progress={batchRename.progress} onStop={batchRename.stop} />
+        </div>
+      ) : null}
+      {batchRename.summary ? (
+        <>
+          <span className="mp-sr-only" role="status">
+            {batchRename.summary?.kind === "undo"
+              ? zhCN.batchRename.undoSummary(batchSucceeded, batchFailed)
+              : zhCN.batchRename.summary(batchSucceeded, batchFailed)}
+          </span>
+          <BatchResultNotice
+            results={batchNoticeItems}
+            groupSucceededLabel={batchRename.summary?.kind === "undo"
+              ? zhCN.batchRename.undoSucceededLabel
+              : zhCN.batchRename.renamedSucceededLabel}
+            groupFailedLabel={zhCN.batchRename.failedLabel}
+            groupUnknownLabel={zhCN.files.batchUnknownLabel}
+            retryFailedLabel={zhCN.batchRename.viewFailed}
+            reconcileLabel={zhCN.files.reconcileLabel}
+            closeLabel={zhCN.files.closeLabel}
+            action={batchRename.canUndo && batchSucceeded > 0
+              ? { label: zhCN.files.undoAction, onClick: batchRename.startUndo }
+              : null}
+            onRetryFailed={batchFailed > 0 ? () => batchRename.showFailed() : undefined}
+            onClose={batchRename.dismissSummary}
+          />
+        </>
+      ) : null}
     </Suspense>
   );
 }, areWorkspacePagesPropsEqual);
@@ -456,6 +506,18 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
     || prev.onUndoTrash !== next.onUndoTrash
     || prev.onOpenArchive !== next.onOpenArchive
     || prev.onCloseArchive !== next.onCloseArchive
+    || prev.onBatchRename !== next.onBatchRename
+  ) {
+    return false;
+  }
+  if (
+    prev.batchRename.port !== next.batchRename.port
+    || prev.batchRename.request !== next.batchRename.request
+    || prev.batchRename.dialogOpen !== next.batchRename.dialogOpen
+    || prev.batchRename.progress !== next.batchRename.progress
+    || prev.batchRename.summary !== next.batchRename.summary
+    || prev.batchRename.failedTargets !== next.batchRename.failedTargets
+    || prev.batchRename.canUndo !== next.batchRename.canUndo
   ) {
     return false;
   }

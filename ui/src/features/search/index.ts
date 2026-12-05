@@ -13,6 +13,8 @@ export type {
   SearchPageState,
   SearchPort,
   SearchQueryResult,
+  SearchSiblingNamesEntry,
+  SearchSiblingNamesInput,
 } from "./state/types";
 export {
   beginLoadMore,

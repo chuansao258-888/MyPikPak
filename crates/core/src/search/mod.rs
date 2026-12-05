@@ -14,6 +14,7 @@ mod local_drive;
 mod query;
 mod recent_snapshot;
 mod service;
+mod siblings;
 
 pub use drive_changes::DriveChange;
 pub use fold::{escape_like_pattern, fold_name};
@@ -23,7 +24,7 @@ pub use ports::{
     ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
     GenerationRecord, GenerationState, IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry,
     IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome, SearchClock, SearchFuture,
-    SearchIndexSource, SearchIndexStore, SearchRemote, is_known_epoch_ms,
+    SearchIndexSource, SearchIndexStore, SearchRemote, SiblingNames, is_known_epoch_ms,
 };
 pub use service::SearchService;
 

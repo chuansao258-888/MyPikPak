@@ -188,3 +188,40 @@ async fn batch_result_names_are_filled_from_captures() {
     assert_eq!(results[0].name, "报告.pdf");
     assert_eq!(results[1].name, "数据.csv");
 }
+
+#[tokio::test]
+async fn brn_05_retry_with_new_request_id_resends() {
+    // BRN-PR-05: a MutationUnknown request is never replayed under the same
+    // request id; a retry must use a fresh id so the remote is called again.
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.queue_rename(Err(MutationUnknown));
+    assert_eq!(
+        f.drive
+            .rename_entry(&id, "brn-retry-1", eid("a"), "新名字一.pdf".into())
+            .await,
+        Err(MutationUnknown)
+    );
+    assert_eq!(f.spy.write_count(), 1);
+
+    // Same id + params replay the recorded unknown outcome with zero new calls.
+    assert_eq!(
+        f.drive
+            .rename_entry(&id, "brn-retry-1", eid("a"), "新名字一.pdf".into())
+            .await,
+        Err(MutationUnknown)
+    );
+    assert_eq!(f.spy.write_count(), 1);
+
+    f.spy.queue_rename(Ok(RenameOutcome::Renamed(entry(
+        "新名字二.pdf",
+        EntryKind::File,
+    ))));
+    assert!(matches!(
+        f.drive
+            .rename_entry(&id, "brn-retry-2", eid("a"), "新名字二.pdf".into())
+            .await,
+        Ok(RenameOutcome::Renamed(_))
+    ));
+    assert_eq!(f.spy.write_count(), 2);
+}

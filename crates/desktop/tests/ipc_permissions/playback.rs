@@ -156,6 +156,14 @@ fn workspace_commands_reject_viewer() {
                 "workspace_feedback",
                 json!({ "input": { "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:1" }),
             ),
+            (
+                "collection_delete_preview",
+                json!({"input":{"expectedSessionId":session_id,"collectionId":"c"}}),
+            ),
+            (
+                "collection_restore",
+                json!({"input":{"expectedSessionId":session_id,"snapshot":{"root":{"id":"c","parentId":null,"name":"x","createdAt":1,"updatedAt":1},"descendants":[],"items":[]}}}),
+            ),
         ];
 
         for (cmd, body) in workspace_cmds {
@@ -262,6 +270,8 @@ fn capabilities_files_match_the_command_list() {
         "allow-workspace-feedback",
         "allow-drive-thumbnail-handles",
         "allow-drive-cancel-thumbnails",
+        "allow-collection-restore",
+        "allow-collection-delete-preview",
     ] {
         assert!(workspace_perms.contains(required), "missing {required}");
     }

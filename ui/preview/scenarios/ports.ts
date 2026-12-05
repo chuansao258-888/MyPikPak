@@ -74,6 +74,7 @@ export type PreviewScenarioId =
   | "large-folder"
   | "m7a"
   | "m7b"
+  | "brn"
   | "quota-normal"
   | "quota-near-full"
   | "viewer-image-ok"
@@ -483,7 +484,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return () => changeSubscribers.delete(onEvent);
     },
   };
-  if (options.scenario === "m7a" || options.scenario === "m7b" || options.facetFail || options.facetPaging === "contract") {
+  if (options.scenario === "m7a" || options.scenario === "m7b" || options.scenario === "brn" || options.facetFail || options.facetPaging === "contract") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
     drivePort.listFacet = async (input) => {
       await wait(baseDelay);
@@ -528,7 +529,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const account = m7bPreview
     ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
     : undefined;
-  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview
+  const brnPreview = options.scenario === "brn";
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change", {
       delayMs: options.writeDelayMs,
       fail: options.writeFailure,
@@ -589,7 +591,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
-  const search = options.scenario === "m7a" || m7bPreview
+  const search = options.scenario === "m7a" || m7bPreview || brnPreview
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
     : undefined;
   const settingsPort = m7bPreview

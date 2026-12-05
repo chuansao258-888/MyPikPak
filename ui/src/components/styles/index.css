@@ -15,6 +15,7 @@
 @import "./components/toast.css";
 @import "./features/clipboard.css";
 @import "./features/files.css";
+@import "./features/batch-rename.css";
 @import "./features/trash.css";
 @import "./features/transfers.css";
 @import "./components/progress.css";

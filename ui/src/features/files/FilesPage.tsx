@@ -23,7 +23,7 @@ import { useThumbnails } from "./hooks/useThumbnails";
 import { useBatchOperations, type TrashUndoResult } from "./hooks/useBatchOperations";
 import { useNameDialog } from "./hooks/useNameDialog";
 import { useTarPack } from "./hooks/useTarPack";
-import { beginDirectoryNavigation, facetTitle } from "./state/reducer";
+import { beginDirectoryNavigation, facetTitle, patchFilesEntry } from "./state/reducer";
 import { selectFilesEntry } from "./state/selection";
 import {
   areAllSelected, canOpenMediaEntry, getAvailableFilters, getContextItemCount, getFilesPageTitle,
@@ -31,6 +31,7 @@ import {
 } from "./state/selectors";
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
+import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
 import { runInterruptibleAnimation } from "../../components/motion";
 
@@ -85,6 +86,8 @@ export interface FilesPageProps {
   /** R59-E N2 / BRW-B17: the folder view was opened from the search results page; title-row back returns there only at originFolderId. */
   backToSearch?: { originFolderId: string | null; onBack: () => void; onClear: () => void };
   displayModes?: DriveDisplayModesController;
+  /** BRN-01/BRN-08: App-owned batch rename entry; the page keeps its own list in sync. */
+  onBatchRename?: (request: BatchRenameOpenRequest) => void;
 }
 
 export function FilesPage({
@@ -95,7 +98,7 @@ export function FilesPage({
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
-  facet = null, backToSearch, displayModes,
+  facet = null, backToSearch, displayModes, onBatchRename,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -158,6 +161,14 @@ export function FilesPage({
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
+  // BRN-08: per-success in-place name patch; App coalesces the one refresh.
+  const openBatchRename = useMemo(() => {
+    if (!onBatchRename || !drivePort.renameEntry) return undefined;
+    return () => onBatchRename({
+      entries: selectedEntries.map((entry) => ({ id: entry.id, name: entry.name, kind: entry.kind })),
+      onRenamed: (entryId, newName) => updateFiles((prev) => patchFilesEntry(prev, entryId, { name: newName })),
+    });
+  }, [onBatchRename, drivePort.renameEntry, selectedEntries, updateFiles]);
 
   const batchOps = useBatchOperations({
     sessionId, drivePort, stateRef, mountedRef, onSessionChangedRef, updateFiles,
@@ -346,6 +357,7 @@ export function FilesPage({
         onShare={onShare} onRunStar={batchOps.runStar} onRequestDetails={nav.requestDetails}
         onDownload={onDownload} onOpenTarDialog={tar.openTarDialog} onOpenPicker={batchOps.openPicker}
         onOpenRename={(entry, origin) => nameDlg.openNameDialog("rename", entry, origin)}
+        onBatchRename={openBatchRename}
         onOpenTrashConfirm={batchOps.openTrashConfirm}
       />
       <TarTaskPanel
@@ -391,6 +403,11 @@ export function FilesPage({
             <button type="button" role="menuitem" onClick={() => {
               nav.setContext(null); nameDlg.openNameDialog("rename", selectedEntries[0], openContext.anchor);
             }}><Icon name="pencil" size={16} />{zhCN.files.rename}</button>
+          ) : null}
+          {openBatchRename && state.selectedIds.length >= 2 ? (
+            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); openBatchRename(); }}>
+              <Icon name="pencil" size={16} />{zhCN.files.batchRename}
+            </button>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPicker("move", openContext.anchor); }}>

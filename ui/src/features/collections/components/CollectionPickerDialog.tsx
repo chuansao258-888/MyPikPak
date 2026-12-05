@@ -16,10 +16,12 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
   const [tree, setTree] = useState<CollectionNode[]>([]);
   const [initial, setInitial] = useState<Record<string, Choice>>({});
   const [changes, setChanges] = useState<Record<string, boolean>>({});
+  const [includedCounts, setIncludedCounts] = useState<Record<string, number>>({});
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -30,11 +32,13 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
     ]).then(([nodes, memberships]) => {
       if (!live) return;
       const choices: Record<string, Choice> = {};
+      const counts: Record<string, number> = {};
       for (const node of nodes) {
         const count = memberships.filter((entry) => entry.collectionIds.includes(node.collectionId)).length;
+        counts[node.collectionId] = count;
         choices[node.collectionId] = count === 0 ? "none" : count === entryIds.length ? "all" : "mixed";
       }
-      setTree(nodes); setInitial(choices); setPending(false);
+      setTree(nodes); setInitial(choices); setIncludedCounts(counts); setPending(false);
     }).catch(() => { if (live) { setError("无法加载合集，请重试"); setPending(false); } });
     return () => { live = false; };
   }, [port, sessionId, entryIds]);
@@ -53,8 +57,9 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
     if (!name.trim()) return;
     setPending(true); setError("");
     try {
-      const node = await port.create({ expectedSessionId: sessionId, parentId: null, name: name.trim() });
+      const node = await port.create({ expectedSessionId: sessionId, parentId: highlightedId, name: name.trim() });
       setTree((nodes) => [...nodes, node]); setInitial((old) => ({ ...old, [node.collectionId]: "none" }));
+      setIncludedCounts((old) => ({ ...old, [node.collectionId]: 0 }));
       setChanges((old) => ({ ...old, [node.collectionId]: true })); setName("");
     } catch { setError("新建失败，请重试"); } finally { setPending(false); }
   };
@@ -62,15 +67,19 @@ export function CollectionPickerDialog({ port, sessionId, entryIds, onClose, onS
     const value = changes[node.collectionId];
     const mixed = value === undefined && initial[node.collectionId] === "mixed";
     const checked = value ?? initial[node.collectionId] === "all";
+    const included = membershipsCount(node.collectionId);
     return <div key={node.collectionId}>
-      {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: 10 + depth * 20 }}>
+      {(!query || node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) && <label className="mp-collection-picker-row" style={{ paddingLeft: 10 + depth * 20 }} onFocus={() => setHighlightedId(node.collectionId)} onClick={() => setHighlightedId(node.collectionId)}>
         <input type="checkbox" checked={checked} ref={(element) => { if (element) element.indeterminate = mixed; }}
           onChange={(event) => setChanges((old) => ({ ...old, [node.collectionId]: event.target.checked }))} />
-        <Icon name="folder" size={15} /><span>{node.name}</span><span className="mp-collection-picker-count" aria-hidden="true">{node.itemCount}</span>
+        <Icon name="folder" size={15} /><span>{node.name}</span>{included > 0 && <span className="mp-collection-picker-count" aria-label={`已含 ${included}/${entryIds.length}`}>已含 {included}/{entryIds.length}</span>}
       </label>}
       {renderNodes(node.collectionId, depth + 1)}
     </div>;
   });
+  function membershipsCount(collectionId: string) {
+    return includedCounts[collectionId] ?? 0;
+  }
   return <Dialog open className="mp-collection-picker-dialog" labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="collection-picker-title">加入合集</h2></header>
     <div className="mp-dialog-body mp-collection-picker-body">
