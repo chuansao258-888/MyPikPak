@@ -135,7 +135,7 @@ it("UI-R56-12 routes every page state through the shared centering container", (
     "src/features/shares/SharesPage.tsx",
     "src/features/transfers/TransfersPage.tsx",
     "src/features/cloud-downloads/CloudTasksPage.tsx",
-    "src/features/search/components/SearchResultsPage.tsx",
+    "src/features/search/components/SearchResultsPage/page.tsx",
     "src/features/archive/ArchivePreviewPage.tsx",
   ]) {
     expect(source(page), page).toContain("mp-page");
