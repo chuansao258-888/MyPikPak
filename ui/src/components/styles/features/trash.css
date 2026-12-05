@@ -43,6 +43,7 @@
   color: var(--color-ink-secondary);
   margin-right: 0;
 }
+.mp-trash-header-tools .mp-trash-count:empty { display: none; }
 
 .mp-trash-refresh {
   display: grid;

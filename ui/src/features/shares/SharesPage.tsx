@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
-import { formatByteSize } from "../../domain/format";
+import { formatByteSize, formatListTime } from "../../domain/format";
+import { IconButton } from "../../components/IconButton";
 import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
@@ -21,11 +22,6 @@ const columns = [
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
 const statuses = { active: "有效", expired: "已过期", revoked: "已撤销" };
 const statistic = (value: number | null) => value ?? "—";
-const displayTime = (value: string | null) => {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("zh-CN") : "—";
-};
-
 interface Confirmation {
   record: ShareRecord;
   token: string | null;
@@ -168,11 +164,14 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         </span>
       </button>,
       statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
-      displayTime(record.createdAt),
+      formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
       <span className="mp-share-status-pill" data-status={record.status}>{statuses[record.status]}</span>,
-      formatByteSize(record.sizeBytes, "file", "—"), displayTime(record.modifiedAt),
-      canRevoke && record.status === "active" ? <button type="button" className="mp-share-destructive"
-        onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>撤销分享</button> : null,
+      formatByteSize(record.sizeBytes, "file", "—"),
+      formatListTime(record.modifiedAt ? Date.parse(record.modifiedAt) : null, (now?.() ?? new Date()).getTime()),
+      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
+        label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>
+        <Icon name="ellipsis" size={16} />
+      </IconButton> : null,
     ],
   }));
 
@@ -219,7 +218,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel disabled={pending}>取消</Button>
-        <Button variant="primary" className="mp-share-danger" disabled={pending}
+        <Button variant="secondary" disabled={pending}
           onClick={() => void revoke()}>{confirmation.token ? "确认撤销" : confirmation.reconfirm ? "重新确认" : "重试确认"}</Button>
       </footer>
     </Dialog> : null}

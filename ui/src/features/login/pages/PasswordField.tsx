@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Icon, Input } from "../../../components";
+import { Icon, IconButton, Input } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export function PasswordField({
@@ -29,17 +29,15 @@ export function PasswordField({
           autoComplete={autoComplete}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
-        <Button
-          variant="ghost"
+        <IconButton
           size="sm"
-          type="button"
           className="mp-login-pw-toggle"
-          aria-label={visible ? zhCN.login.hidePassword : zhCN.login.showPassword}
+          label={visible ? zhCN.login.hidePassword : zhCN.login.showPassword}
           aria-pressed={visible}
           onClick={() => setVisible((v) => !v)}
         >
           <Icon name={visible ? "eye-off" : "eye"} size={18} />
-        </Button>
+        </IconButton>
       </div>
     </div>
   );

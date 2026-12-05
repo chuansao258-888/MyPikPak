@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function signIn(page: Page, scenario = "normal") {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -18,6 +18,12 @@ async function openEnqueuedDownload(page: Page) {
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
 }
 
+async function openRemoveMenu(page: Page, row: Locator) {
+  await row.hover();
+  await row.getByRole("button", { name: /删除/ }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+}
+
 test("select, choose a destination, pause, resume, and remove the completed record", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page);
@@ -29,18 +35,20 @@ test("select, choose a destination, pause, resume, and remove the completed reco
   await expect(dialog.getByRole("status")).toHaveText("下载");
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+  await expect(dialog).toHaveCount(0);
   await trigger.click();
   await dialog.getByRole("button", { name: "更改" }).click();
   await expect(dialog.getByRole("status")).toHaveText("桌面");
   await dialog.getByRole("button", { name: "确认下载" }).click();
   await openEnqueuedDownload(page);
   const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
+  await row.hover();
   await row.getByRole("button", { name: /暂停/ }).click();
   await expect(row).toHaveAttribute("data-state", "paused");
   await row.getByRole("button", { name: /继续/ }).click();
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await expect(row).toHaveAttribute("data-state", "completed");
-  await row.getByRole("button", { name: /删除/ }).click();
+  await openRemoveMenu(page, row);
   const removal = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(removal.getByRole("checkbox")).not.toBeChecked();
   await removal.getByRole("button", { name: "仅移除记录" }).click();
@@ -58,7 +66,7 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await page.getByRole("button", { name: "确认下载" }).click();
   await openEnqueuedDownload(page);
   const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
-  await row.getByRole("button", { name: /删除/ }).click();
+  await openRemoveMenu(page, row);
   await page.getByRole("button", { name: "取消这项下载" }).click();
   await expect(page.getByText("暂无未完成下载")).toBeVisible();
   await page.getByRole("button", { name: "回到云盘" }).click();
@@ -67,9 +75,10 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await page.getByRole("button", { name: "确认下载" }).click();
   await openEnqueuedDownload(page);
   await page.getByRole("button", { name: "已完成", exact: true }).click();
+  await row.hover();
   await row.getByRole("button", { name: /在资源管理器中显示/ }).click();
   await expect(page.getByText(/已被移走或替换/)).toBeVisible();
-  await row.getByRole("button", { name: /删除/ }).click();
+  await openRemoveMenu(page, row);
   await page.getByRole("checkbox", { name: "同时删除本地文件" }).check();
   await page.getByRole("button", { name: "移除记录与文件" }).click();
   await expect(page.getByText(/以下本地文件已不存在/)).toBeVisible();

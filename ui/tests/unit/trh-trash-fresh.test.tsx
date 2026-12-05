@@ -23,7 +23,7 @@ it("TRH-B03 empty enabled whenever rows are visible", async () => {
     />,
   );
   await screen.findByRole("option", { name: /文档.pdf/ });
-  expect(screen.getByText("共 0 项")).toBeVisible();
+  expect(screen.getByText("0 个项目")).toBeVisible();
   expect(screen.getByRole("button", { name: "清空回收站" })).toBeEnabled();
 });
 

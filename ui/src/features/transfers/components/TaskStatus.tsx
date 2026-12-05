@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, ProgressBar } from "../../../components";
-import { resolveMessage, zhCN } from "../../../locales/zh-CN";
-import { formatCompletedAt } from "../state/format";
+import { formatListTime } from "../../../domain/format";
+import { zhCN } from "../../../locales/zh-CN";
 import { isActiveState } from "../state/types";
 import type { TransferTask } from "../state/types";
 
@@ -23,21 +23,13 @@ export function TaskStatus({ task, now }: { task: TransferTask; now: () => Date 
       <span className="mp-task-status">
         <span className="mp-task-status-text">
           <Icon name="check" size={14} className="mp-task-check" />
-          {zhCN.transfers.completedAt(formatCompletedAt(task.completedAt, now()))}
+          {formatListTime(task.completedAt ? Date.parse(task.completedAt) : null, now().getTime())}
         </span>
         {fadeOut ? <ProgressBar value={1} className="mp-progress--exit" /> : null}
       </span>
     );
   }
-  if (task.state === "failed") {
-    return (
-      <span className="mp-task-status">
-        <span className="mp-task-status-text mp-task-status-text--error">
-          {resolveMessage(task.error?.messageKey ?? "transfer.source_failed")}
-        </span>
-      </span>
-    );
-  }
+  if (task.state === "failed") return <span className="mp-task-status">{zhCN.transfers.state.failed}</span>;
   const fraction =
     task.totalBytes !== null && task.totalBytes > 0
       ? Math.min(1, task.transferredBytes / task.totalBytes)
@@ -51,9 +43,6 @@ export function TaskStatus({ task, now }: { task: TransferTask; now: () => Date 
         {stateLabel}
         {percent !== null && task.state !== "queued" ? ` ${percent}%` : ""}
       </span>
-      {task.state === "paused" && task.error ? (
-        <span className="mp-task-status-text">{resolveMessage(task.error.messageKey)}</span>
-      ) : null}
       <ProgressBar
         value={task.state === "queued" ? null : fraction}
         label={`${task.name} ${stateLabel}`}

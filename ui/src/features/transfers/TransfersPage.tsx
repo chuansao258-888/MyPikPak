@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, Icon, InlineNotice, PageHeader, SelectionCount, TaskRow } from "../../components";
+import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionCount, TaskRow } from "../../components";
+import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
@@ -61,6 +62,7 @@ export function TransfersPage({
   const uploadLabels = zhCN.uploads;
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
   const page = useRef<HTMLDivElement>(null);
 
   const {
@@ -96,57 +98,51 @@ export function TransfersPage({
     return (
       <>
         {isActiveState(task.state) ? (
-          <button type="button" className="mp-task-btn"
+          <IconButton size="sm" label={`${zhCN.transfers.pause} ${task.name}`} className="mp-task-icon-action"
             disabled={task.state === "pausing" || busy}
-            aria-label={`${zhCN.transfers.pause} ${task.name}`}
             onClick={() => runControl([task.transferId], "pause")}>
-            <Icon name="pause" size={14} />
-            <span>{zhCN.transfers.pause}</span>
-          </button>
+            <Icon name="pause" size={16} />
+          </IconButton>
         ) : null}
         {task.state === "paused" && canRun && !(upload && task.error?.code === "source_unreadable") ? (
-          <button type="button" className="mp-task-btn" disabled={busy}
-            aria-label={`${zhCN.transfers.resume} ${task.name}`}
+          <button type="button" className="mp-task-btn mp-task-btn--primary"
+            disabled={busy}
             onClick={() => runControl([task.transferId], "resume")}>
             <Icon name="play" size={14} />
             <span>{zhCN.transfers.resume}</span>
           </button>
         ) : null}
         {task.state === "failed" && canRun && (!upload || task.error?.retry === "manual") ? (
-          <button type="button" className="mp-task-btn" disabled={busy}
-            aria-label={`${zhCN.transfers.retry} ${task.name}`}
+          <button type="button" className="mp-task-btn mp-task-btn--primary" disabled={busy}
             onClick={() => runControl([task.transferId], "retry")}>
             <Icon name="retry" size={14} />
             <span>{zhCN.transfers.retry}</span>
           </button>
         ) : null}
         {upload && onReconcileUpload && task.error?.code === "outcome_unknown" ? (
-          <button type="button" className="mp-task-btn" disabled={busy}
-            aria-label={`${uploadLabels.reconcile} ${task.name}`} onClick={() => reconcile(task.transferId)}>
-            <Icon name="refresh" size={14} /><span>{uploadLabels.reconcile}</span>
-          </button>
+          <IconButton size="sm" className="mp-task-icon-action" disabled={busy}
+            label={`${uploadLabels.reconcile} ${task.name}`} onClick={() => reconcile(task.transferId)}>
+            <Icon name="refresh" size={14} />
+          </IconButton>
         ) : null}
         {upload && onReselectUpload && (task.error?.code === "source_changed"
           || (task.state === "paused" && task.error?.code === "source_unreadable")) ? (
-          <button type="button" className="mp-task-btn" disabled={busy}
-            aria-label={`${uploadLabels.reselect} ${task.name}`} onClick={() => onReselectUpload(task)}>
-            <span>{uploadLabels.reselect}</span>
-          </button>
+          <button type="button" className="mp-task-btn mp-task-btn--primary" disabled={busy}
+            onClick={() => onReselectUpload(task)}>{uploadLabels.reselect}</button>
         ) : null}
         {!upload && task.state === "completed" ? (
-          <button type="button" className="mp-task-btn mp-task-btn--reveal"
-            aria-label={`${zhCN.transfers.reveal} ${task.name}`}
+          <button type="button" className="mp-task-btn mp-task-btn--primary"
             onClick={() => handleReveal(task)}>
             <Icon name="folder-open" size={14} />
             <span>{zhCN.transfers.reveal}</span>
           </button>
         ) : null}
-        <button type="button" className="mp-task-btn mp-task-btn--danger" disabled={busy}
-          aria-label={`${upload ? uploadLabels.remove : zhCN.transfers.remove} ${task.name}`}
-          onClick={(event) => setDeleteSelection({ tasks: [task], origin: event.currentTarget })}>
-          <Icon name="trash" size={14} />
-          <span>{upload ? uploadLabels.remove : zhCN.transfers.remove}</span>
-        </button>
+        <IconButton size="sm" className="mp-task-icon-action" disabled={busy}
+          label={`${upload ? uploadLabels.remove : zhCN.transfers.remove} ${task.name}`}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+          }}><Icon name="ellipsis" size={16} /></IconButton>
       </>
     );
   };
@@ -168,14 +164,13 @@ export function TransfersPage({
           <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
             <div className="mp-selection-header">
               <SelectionCount count={state.selectedIds.length} text={zhCN.transfers.selectionCountText(state.selectedIds.length)} />
-              <button type="button" className="mp-selection-toggle mp-press"
-                aria-label={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
-                title={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
+              <IconButton size="sm" className="mp-selection-toggle mp-press"
+                label={zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
                 onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
                 <Icon name="minus-circle" size={20} />
-              </button>
+              </IconButton>
             </div>
-            <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
+            <Button variant="secondary" size="sm"
               onClick={(event) => setDeleteSelection({ tasks: selectedTasks, origin: event.currentTarget })}>
               <Icon name="trash" size={14} /><span>{upload ? uploadLabels.remove : zhCN.transfers.deleteSelected}</span>
             </Button>
@@ -265,6 +260,9 @@ export function TransfersPage({
               key={task.transferId}
               taskId={task.transferId}
               name={task.name}
+              failureReason={task.state === "failed"
+                ? resolveMessage(task.error?.messageKey ?? "transfer.source_failed")
+                : task.error ? resolveMessage(task.error.messageKey) : undefined}
               category={task.category}
               metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
               state={task.state}
@@ -278,6 +276,13 @@ export function TransfersPage({
           ))}
         </div>
       )}
+      {rowMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={rowMenu.anchor}
+        position={rowMenu.position} onClose={() => setRowMenu(null)}>
+        <button type="button" role="menuitem" onClick={() => {
+          setDeleteSelection({ tasks: [rowMenu.task], origin: rowMenu.anchor });
+          setRowMenu(null);
+        }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
+      </DriveMenu> : null}
       </div>
 
       {upload && canRun && retryCandidates.length > 0 ? (

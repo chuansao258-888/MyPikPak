@@ -304,7 +304,7 @@
   width: 208px;
   height: 208px;
   padding: 10px;
-  background: #ffffff;
+  background: var(--color-primary-fg);
   border-radius: 14px;
   border: 1px solid var(--surface-border-color);
   box-shadow: 0 0 0 1px var(--surface-hair-color);
@@ -370,7 +370,7 @@
 
 .mp-login-qr-scanned-icon {
   /* R12d-②: brighter than the text token, still 4.3:1 on white for a graphic. */
-  color: #1f8a4c;
+  color: var(--color-success);
   margin-bottom: 6px;
 }
 

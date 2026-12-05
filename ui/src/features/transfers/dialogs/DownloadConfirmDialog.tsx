@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice } from "../../../components";
+import { Button, Icon, InlineNotice } from "../../../components";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import type { DriveEntry } from "../../../domain/drive";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
@@ -30,6 +31,12 @@ export function DownloadConfirmDialog({
   onSessionChanged,
 }: DownloadConfirmDialogProps) {
   const mounted = useRef(true);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const restoreTarget = useRef<HTMLElement | null>(null);
+  const outsidePointerDown = useRef(false);
+  const closing = useRef(false);
   const requestId = useRef<string | null>(null);
   const [destination, setDestination] = useState<DestinationDescriptor | null>(null);
   const [preparing, setPreparing] = useState(true);
@@ -38,6 +45,22 @@ export function DownloadConfirmDialog({
   const [destError, setDestError] = useState<TransferPortError | null>(null);
   const [enqueueError, setEnqueueError] = useState<TransferPortError | null>(null);
   const [failures, setFailures] = useState<PartialFailure[] | null>(null);
+
+  useEffect(() => {
+    const node = dialog.current;
+    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openNativeDialogAnimated(node, closeButton.current);
+    return () => {
+      node?.close?.();
+      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const requestClose = () => {
+    if (busy || closing.current) return;
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -107,7 +130,8 @@ export function DownloadConfirmDialog({
         if (!mounted.current) return;
         setBusy(false);
         if (result.acceptedTransferIds.length > 0) {
-          onEnqueued(result);
+          closing.current = true;
+          closeNativeDialogAnimated(dialog.current, restoreTarget.current, () => onEnqueued(result));
           return;
         }
         setFailures(result.partialFailures);
@@ -135,16 +159,27 @@ export function DownloadConfirmDialog({
   const labels = zhCN.transfers.downloadDialog;
 
   return (
-    <Dialog open closeDisabled={busy} pending={busy} className="mp-download-dialog"
-      title={<h2 id="download-confirm-title">{labels.title}</h2>} labelledBy="download-confirm-title"
-      footer={<>
-        <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-        <Button variant="primary" disabled={!destination || busy || picking} onClick={handleConfirm}>
-          {busy ? labels.enqueueing : labels.confirm}
-        </Button>
-      </>} onClose={onClose}>
-      <div className="mp-dialog-surface mp-download-content">
-        <div className="mp-dialog-body mp-download-body">
+    <dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog" aria-labelledby="download-confirm-title"
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}
+      onPointerDown={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+      }}
+      onPointerUp={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        const outside = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+        if (outsidePointerDown.current && outside) requestClose();
+        outsidePointerDown.current = false;
+      }} onPointerCancel={() => { outsidePointerDown.current = false; }}>
+      <div ref={content} className="mp-dialog-surface">
+        <header className="mp-dialog-header mp-dialog-header--slots">
+          <h2 id="download-confirm-title">{labels.title}</h2>
+          <button ref={closeButton} type="button" aria-label="关闭" className="mp-detail-close" onClick={requestClose}>×</button>
+        </header>
+        <div className="mp-dialog-body">
           <div className="mp-download-summary">
             <span className={`mp-download-thumb mp-cat-${first?.category ?? "other"}`} aria-hidden="true">
               <Icon name={first?.category ?? "other"} size={40} />
@@ -179,7 +214,13 @@ export function DownloadConfirmDialog({
             ) : null}
           </div>
         </div>
+        <footer className="mp-dialog-footer">
+          <Button variant="secondary" disabled={busy} onClick={requestClose}>{labels.cancel}</Button>
+          <Button variant="primary" disabled={!destination || busy || picking} onClick={handleConfirm}>
+            {busy ? labels.enqueueing : labels.confirm}
+          </Button>
+        </footer>
       </div>
-    </Dialog>
+    </dialog>
   );
 }

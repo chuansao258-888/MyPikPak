@@ -162,8 +162,9 @@ it("removes only the local record with confirmation, hides removed controls, and
       onNewTask={vi.fn()} onSessionChanged={vi.fn()} />,
   );
   await user.click(screen.getByRole("button", { name: "已完成" }));
-  await user.click(within(screen.getByText("已完成.mp4").closest("[data-task-id]") as HTMLElement)
-    .getByRole("button", { name: "移除记录" }));
+  const completedRow = screen.getByText("已完成.mp4").closest("[data-task-id]") as HTMLElement;
+  await user.click(within(completedRow).getByRole("button", { name: "更多操作 已完成.mp4" }));
+  await user.click(await screen.findByRole("menuitem", { name: "移除记录" }));
   const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
   expect(within(dialog).getByText(/仅移除本地任务记录，不会删除云端文件，也不会停止云端下载。/)).toBeVisible();
   await user.click(within(dialog).getByRole("button", { name: "移除记录" }));

@@ -1,4 +1,5 @@
 import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
 
 export interface TrashHeaderToolsProps {
   countText: string;
@@ -24,10 +25,10 @@ export function TrashHeaderTools({
     <div className="mp-trash-header-tools">
       <div className="mp-trash-header-tools-group">
         <span className="mp-trash-count">{countText}</span>
-        <button type="button" className="mp-trash-refresh mp-press" aria-label={refreshLabel}
-          title={refreshLabel} onClick={onRefresh}>
+        <IconButton size="md" className="mp-trash-refresh mp-press" label={refreshLabel}
+          onClick={onRefresh}>
           <Icon name="refresh" size={16} />
-        </button>
+        </IconButton>
       </div>
       {onEmpty ? <>
         <span className="mp-trash-tools-separator" aria-hidden="true" />

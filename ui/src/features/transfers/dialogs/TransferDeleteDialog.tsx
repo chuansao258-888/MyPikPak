@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Dialog, Icon, InlineNotice } from "../../../components";
+import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "../state/reducer";
 import type { TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
@@ -27,11 +28,28 @@ export function TransferDeleteDialog({
   originElement,
 }: TransferDeleteDialogProps) {
   const mounted = useRef(true);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const restoreTarget = useRef<HTMLElement | null>(null);
+  const outsidePointerDown = useRef(false);
+  const closing = useRef(false);
   const cancelledActive = useRef(false);
   const uploadOnly = tasks.every((task) => task.queueKind === "upload");
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TransferPortError | null>(null);
+
+  useEffect(() => {
+    if (uploadOnly) return;
+    const node = dialog.current;
+    restoreTarget.current = originElement ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    openNativeDialogAnimated(node, closeButton.current);
+    return () => {
+      node?.close?.();
+      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
+    };
+  }, [uploadOnly]);
 
   const { active, terminal } = partitionByActivity(tasks);
   const mode = terminal.length === 0 ? "cancel" : active.length === 0 ? "remove" : "mixed";
@@ -68,6 +86,15 @@ export function TransferDeleteDialog({
     if (messages.length) onNotice("error", messages.join(" "));
   };
 
+  const closeAfterSuccess = () => {
+    if (uploadOnly) {
+      onClose();
+      return;
+    }
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
+  };
+
   const handleConfirm = () => {
     if (busy) return;
     setBusy(true);
@@ -92,11 +119,11 @@ export function TransferDeleteDialog({
       }).then((result) => {
         if (!mounted.current) return;
         reportRemove(result);
-        onClose();
+        closeAfterSuccess();
       });
     if (mode === "cancel") {
       void cancelActive().then((result) => {
-        if (result && mounted.current) onClose();
+        if (result && mounted.current) closeAfterSuccess();
       }, fail);
       return;
     }
@@ -109,6 +136,12 @@ export function TransferDeleteDialog({
       if (!mounted.current) return;
       return removeTerminal();
     }).catch(fail);
+  };
+
+  const requestNativeClose = () => {
+    if (busy || closing.current) return;
+    closing.current = true;
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
 
   const single = tasks.length === 1 ? tasks[0] : null;
@@ -146,17 +179,28 @@ export function TransferDeleteDialog({
   }
 
   return (
-    <Dialog open closeDisabled={busy} pending={busy} className="mp-delete-dialog"
-      title={<h2 id="transfer-delete-title">{title}</h2>}
-      description={<span className="mp-delete-desc">{desc}</span>}
-      labelledBy="transfer-delete-title"
-      footer={<>
-        <Button variant="secondary" disabled={busy} data-dialog-cancel>
-          {mode === "cancel" ? zhCN.transfers.cancelDialog.keep : zhCN.transfers.removeDialog.cancel}
-        </Button>
-        <Button variant="secondary" disabled={busy} onClick={handleConfirm}>{confirmLabel}</Button>
-      </>} onClose={onClose}>
-      <div className="mp-dialog-body mp-delete-body">
+    <dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog" aria-labelledby="transfer-delete-title"
+      onCancel={(event) => { event.preventDefault(); requestNativeClose(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestNativeClose(); } }}
+      onPointerDown={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+      }}
+      onPointerUp={(event) => {
+        const rect = content.current?.getBoundingClientRect();
+        const outside = event.button === 0 && Boolean(rect) &&
+          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
+        if (outsidePointerDown.current && outside) requestNativeClose();
+        outsidePointerDown.current = false;
+      }} onPointerCancel={() => { outsidePointerDown.current = false; }}>
+      <div ref={content} className="mp-dialog-surface">
+        <header className="mp-dialog-header mp-dialog-header--slots">
+          <h2 id="transfer-delete-title">{title}</h2>
+          <button ref={closeButton} type="button" aria-label="关闭" className="mp-detail-close" onClick={requestNativeClose}>×</button>
+        </header>
+        <div className="mp-dialog-body mp-delete-body">
+          <p className="mp-delete-desc">{desc}</p>
           <ul className="mp-delete-items">
             {tasks.map((task) => (
               <li key={task.transferId} className="mp-delete-item">
@@ -181,7 +225,14 @@ export function TransferDeleteDialog({
             </>
           ) : null}
           {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
+        </div>
+        <footer className="mp-dialog-footer">
+          <Button variant="secondary" disabled={busy} onClick={requestNativeClose}>
+            {mode === "cancel" ? zhCN.transfers.cancelDialog.keep : zhCN.transfers.removeDialog.cancel}
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={handleConfirm}>{confirmLabel}</Button>
+        </footer>
       </div>
-    </Dialog>
+    </dialog>
   );
 }

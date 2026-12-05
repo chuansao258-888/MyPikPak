@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-for (const width of [1440, 1024]) {
+for (const width of [1440, 980]) {
   test(`transfer row and status column at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -23,7 +23,7 @@ for (const width of [1440, 1024]) {
   });
 }
 
-test("download and removal dialogs use their adopted shared widths", async ({ page }) => {
+test("download and removal dialogs keep native widths", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=transfer-mixed&chrome=hidden&delayMs=0");
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
@@ -41,8 +41,12 @@ test("download and removal dialogs use their adopted shared widths", async ({ pa
   await check(download.locator(".mp-download-thumb"), 128, 88);
   await check(download.getByRole("button", { name: "关闭" }), 32, 32);
   await page.keyboard.press("Escape");
+  await expect(download).toHaveCount(0);
   await page.getByRole("button", { name: "传输", exact: true }).click();
+  const row = page.locator(".mp-task-row").filter({ hasText: "拍摄清单.pdf" });
+  await row.hover();
   await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
   const remove = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(remove).toBeVisible();
   await expect(remove).toHaveCSS("transform", "none", { timeout: 5_000 });

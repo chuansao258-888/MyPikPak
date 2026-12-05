@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, InlineNotice } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { LoginState } from "../state/types";
 
@@ -39,9 +39,9 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
   return (
     <>
       <div className="mp-login-subhead">
-        <Button variant="ghost" size="sm" className="mp-login-back" onClick={onBack} aria-label={zhCN.login.back}>
+        <IconButton size="sm" className="mp-login-back" onClick={onBack} label={zhCN.login.back}>
           <Icon name="chevron-left" size={18} />
-        </Button>
+        </IconButton>
         <h1 className="mp-login-title">{zhCN.login.qrTitle}</h1>
       </div>
       <p className="mp-login-subtitle">{zhCN.login.qrSubtitle}</p>

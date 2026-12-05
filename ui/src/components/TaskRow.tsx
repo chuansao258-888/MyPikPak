@@ -5,6 +5,7 @@ import type { EntryCategory } from "./FileCard";
 export interface TaskRowProps {
   taskId: string;
   name: string;
+  failureReason?: string;
   category: EntryCategory;
   metaText: string;
   state: string;
@@ -23,6 +24,7 @@ export interface TaskRowProps {
 export function TaskRow({
   taskId,
   name,
+  failureReason,
   category,
   metaText,
   state,
@@ -74,6 +76,7 @@ export function TaskRow({
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name" title={name}>{name}</span>
+        {failureReason ? <span className="mp-task-failure" title={failureReason}>{failureReason}</span> : null}
         <span className="mp-task-meta">{metaText}</span>
       </span>
       <span className="mp-task-trailing">{trailing}</span>

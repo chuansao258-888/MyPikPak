@@ -80,7 +80,7 @@ export function AccountDialog({
             onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}>
             {t.webManagementAction}
           </Button> : null}
-          <Button variant="secondary" className="mp-account-logout-btn" disabled={logoutPending}
+          <Button variant="secondary" disabled={logoutPending}
             onClick={(event) => onRequestLogout(event.currentTarget)}>{t.logoutAction}</Button>
         </>}
         footerClassName="mp-account-footer"
@@ -89,15 +89,14 @@ export function AccountDialog({
         onClose={onClose}
       >
         <div className="mp-account-body">
-          <section className="mp-account-col" aria-label={t.loginMethodsHeading}>
-            <div className="mp-account-profile-row">
-              <Avatar label={displayName} size={44} />
-              <div className="mp-account-profile-meta">
-                <div className="mp-account-name">{displayName}</div>
-                <span className="mp-account-badge">{tierText}</span>
-              </div>
+          <div className="mp-account-profile-row">
+            <Avatar label={displayName} size={44} />
+            <div className="mp-account-profile-meta">
+              <div className="mp-account-name">{displayName}</div>
+              <span className="mp-account-badge">{tierText}</span>
             </div>
-
+          </div>
+          <section className="mp-account-col" aria-label={t.loginMethodsHeading}>
             <h3 className="mp-account-group-title">{t.loginMethodsHeading}</h3>
             <div className="mp-account-rows">
               <StatusRow icon="lock" label={t.passwordLabel} value={passwordText} />

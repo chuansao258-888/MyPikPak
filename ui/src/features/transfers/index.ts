@@ -1,7 +1,7 @@
 export { DownloadConfirmDialog, type DownloadConfirmDialogProps } from "./dialogs/DownloadConfirmDialog";
 export { TransferDeleteDialog, type TransferDeleteDialogProps } from "./dialogs/TransferDeleteDialog";
 export { TransfersPage, type TransfersPageProps } from "./TransfersPage";
-export { formatBytes, formatCompletedAt } from "./state/format";
+export { formatBytes } from "./state/format";
 export {
   applyTransferEvent,
   applyTransferSnapshot,

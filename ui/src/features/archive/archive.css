@@ -81,7 +81,7 @@
 
 .mp-archive-extract-icon--completed {
   background: rgba(39, 132, 72, 0.12);
-  color: #278448;
+  color: var(--color-success);
 }
 
 .mp-archive-extract-icon--failed {
@@ -225,8 +225,8 @@
 .mp-archive-open {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 8px;

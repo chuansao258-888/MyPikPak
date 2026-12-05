@@ -20,8 +20,6 @@ it("ru_02_dialogs_single_close_button", () => {
     "features/archive/dialogs/ArchivePasswordDialog.tsx",
     "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
     "features/settings/SettingsModal.tsx",
-    "features/transfers/dialogs/DownloadConfirmDialog.tsx",
-    "features/transfers/dialogs/TransferDeleteDialog.tsx",
     "features/uploads/dialogs/UploadConfirmDialog.tsx",
   ];
   for (const relativePath of migratedDialogs) {
@@ -39,6 +37,49 @@ it("ru_02_dialogs_single_close_button", () => {
   expect(dialogSource).toContain('aria-label="关闭"');
   expect(dialogSource).toContain('event.key === "Escape"');
   expect(dialogSource).toContain("restoreTarget.focus");
+});
+
+it("ux_06_no_always_visible_destructive_row_actions", () => {
+  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  const shareCss = readFileSync(path.join(sourceRoot, "features/shares/shares.css"), "utf8");
+  const transfers = readFileSync(path.join(sourceRoot, "features/transfers/TransfersPage.tsx"), "utf8");
+  const trash = readFileSync(path.join(sourceRoot, "features/trash/TrashPage.tsx"), "utf8");
+  const cloud = readFileSync(path.join(sourceRoot, "features/cloud-downloads/CloudTasksPage.tsx"), "utf8");
+  expect(transferCss).toContain(".mp-task-icon-action { opacity: 0; pointer-events: none; }");
+  expect(shareCss).toContain(".mp-share-row-action { opacity: 0; pointer-events: none; }");
+  expect(transfers).toContain('role="menuitem"');
+  expect(trash).toContain('role="menuitem"');
+  expect(cloud).toContain('role="menuitem"');
+  expect(transfers).not.toContain("mp-task-btn--danger");
+  expect(shareCss).not.toContain("mp-share-destructive");
+});
+
+it("ux_13_transfer_error_under_name", () => {
+  const taskRow = readFileSync(path.join(sourceRoot, "components/TaskRow.tsx"), "utf8");
+  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  expect(taskRow).toMatch(/mp-task-info[\s\S]*mp-task-name[\s\S]*mp-task-failure[\s\S]*mp-task-meta/);
+  expect(transferCss).toMatch(/\.mp-task-failure\s*\{[^}]*color:\s*var\(--color-danger-text\)[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/s);
+});
+
+it("ux_19_logout_not_destructive_style", () => {
+  const account = readFileSync(path.join(sourceRoot, "features/account/AccountDialog.tsx"), "utf8");
+  const accountCss = readFileSync(path.join(sourceRoot, "components/styles/features/account.css"), "utf8");
+  expect(account).toMatch(/<Button variant="secondary" disabled=\{logoutPending\}/);
+  expect(account).not.toContain("mp-account-logout-btn");
+  expect(accountCss).not.toContain("mp-account-logout-btn");
+});
+
+it("ux_20_native_transfer_dialogs", () => {
+  const download = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/DownloadConfirmDialog.tsx"), "utf8");
+  const removal = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/TransferDeleteDialog.tsx"), "utf8");
+  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  expect(download).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog"');
+  expect(download).toContain('aria-label="关闭"');
+  expect(removal).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog"');
+  expect(removal).toContain('aria-label="关闭"');
+  expect(removal).toContain("if (uploadOnly) {");
+  expect(transferCss).toContain("width: min(520px, calc(100vw - 32px))");
+  expect(transferCss).toContain("width: min(620px, calc(100vw - 32px))");
 });
 
 it("mo_01_css_uses_motion_tokens", () => {

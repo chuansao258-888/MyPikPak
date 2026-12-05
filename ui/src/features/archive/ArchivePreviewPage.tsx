@@ -4,6 +4,7 @@ import {
   EmptyState,
   Icon,
   InlineNotice,
+  PageHeader,
   Toast,
   type FolderPickerDialogProps,
   type IconName,
@@ -95,11 +96,8 @@ export function ArchivePreviewPage({
 
   return (
     <div className="mp-archive-page mp-page">
-      <div className="mp-content-header">
-        <div className="mp-content-title-row">
-          <div className="mp-content-title-group">
-            <h1 className="mp-page-title" tabIndex={-1} title={meta.name}>{meta.name}</h1>
-            <div className="mp-transfers-actions" role="group" aria-label={labels.toolbarAria}>
+      <PageHeader title={meta.name} meta={labels.subtitle}
+        controls={<div className="mp-transfers-actions" role="group" aria-label={labels.toolbarAria}>
               <Button variant="secondary" size="sm" onClick={backToFiles}>
                 <Icon name="chevron-left" size={14} /><span>{labels.backToFiles}</span>
               </Button>
@@ -107,11 +105,7 @@ export function ArchivePreviewPage({
                 onClick={startConfirm}>
                 <Icon name="archive" size={14} /><span>{labels.extract}</span>
               </Button>
-            </div>
-          </div>
-        </div>
-        <div className="mp-breadcrumb-row">{labels.subtitle}</div>
-      </div>
+            </div>} />
 
       <ArchiveLocationRow
         segments={segments}

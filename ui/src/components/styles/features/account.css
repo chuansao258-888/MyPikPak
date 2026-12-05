@@ -19,7 +19,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
+  gap: 12px 28px;
   padding: 16px 24px;
   overflow-y: auto;
 }
@@ -31,11 +31,12 @@
 }
 
 .mp-account-profile-row {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  margin-bottom: 10px;
+  margin-bottom: 0;
   border-radius: 14px;
   background: var(--surface-card-bg);
 }
@@ -153,9 +154,7 @@
   border-top: 1px solid rgba(15, 23, 42, 0.1);
 }
 
-.mp-btn.mp-account-logout-btn {
-  color: var(--color-danger);
-}
+.mp-account-body { align-content: start; }
 
 .mp-dialog-panel.mp-account-subdialog {
   width: min(480px, calc(100vw - 32px));

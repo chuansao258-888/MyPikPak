@@ -32,7 +32,7 @@ it("only offers recovery appropriate to each upload row", async () => {
   const user = userEvent.setup();
   expect(screen.queryByRole("button", { name: /重试 (changed|unknown)/ })).toBeNull();
   expect(screen.getByText(/继续时会复核本地源并重新探测/)).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "重新选择此项 changed.bin" }));
+  await user.click(screen.getByRole("button", { name: "重新选择此项" }));
   expect(reselect).toHaveBeenCalledWith(rows[0]);
   await user.click(screen.getByRole("button", { name: "核对状态 unknown.bin" }));
   expect(reconcile).toHaveBeenCalledExactlyOnceWith("unknown.bin");

@@ -1,4 +1,4 @@
-import { Checkbox, Icon } from "../../../components";
+import { Checkbox, Icon, IconButton } from "../../../components";
 import { useWindowedList } from "../../../components/useWindowedList";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
@@ -50,10 +50,10 @@ export function ArchiveEntriesList({ entries, selected, navigate, toggleEntry }:
               </small>
             </button>
             {entry.isDirectory ? (
-              <button type="button" className="mp-archive-open mp-press" aria-label={labels.openDir(name)}
+              <IconButton size="sm" className="mp-archive-open mp-press" label={labels.openDir(name)}
                 onClick={() => navigate(entry.path)}>
                 <Icon name="chevron-right" size={16} />
-              </button>
+              </IconButton>
             ) : <span className="mp-archive-open-spacer" aria-hidden="true" />}
           </div>
         );

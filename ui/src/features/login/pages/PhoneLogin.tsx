@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, InlineNotice, Input } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, Input } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { LoginState } from "../state/types";
 import { PasswordField } from "./PasswordField";
@@ -80,9 +80,9 @@ export function PhoneLogin({
   return (
     <>
       <div className="mp-login-subhead">
-        <Button variant="ghost" size="sm" className="mp-login-back" onClick={onBack} aria-label={zhCN.login.back}>
+        <IconButton size="sm" className="mp-login-back" onClick={onBack} label={zhCN.login.back}>
           <Icon name="chevron-left" size={18} />
-        </Button>
+        </IconButton>
         <h1 className="mp-login-title">{zhCN.login.phoneTitle}</h1>
       </div>
       <p className="mp-login-subtitle">{zhCN.login.phoneSubtitle}</p>

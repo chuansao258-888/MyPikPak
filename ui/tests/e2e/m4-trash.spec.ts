@@ -20,7 +20,9 @@ test("grid, original restore, missing-parent reselect, and one permanent delete"
   await page.getByRole("dialog").getByRole("option", { name: /旅行照片/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "恢复到此处" }).click();
   await expect(row("海边日记")).toHaveCount(0);
-  await row("旧项目").getByRole("button", { name: /删除 旧项目/ }).click();
+  await row("旧项目").hover();
+  await row("旧项目").getByRole("button", { name: "更多操作 旧项目" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
   await page.getByRole("dialog", { name: "永久删除" }).getByRole("button", { name: "永久删除" }).click();
   await expect(row("旧项目")).toHaveCount(0);
 });

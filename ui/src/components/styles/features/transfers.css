@@ -29,10 +29,10 @@
   gap: 12px;
   height: 56px;
   padding: 0 12px;
-  border-top: 1px solid var(--mp-line, #526a8133);
+  border-top: 1px solid var(--surface-row-separator);
   border-top-color: var(--surface-row-separator);
 }
-.mp-task-row[aria-selected="true"] { background: #007aff1f; }
+.mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
 .mp-task-row:focus-visible { outline-offset: -3px; }
 .mp-task-tile {
   position: relative;
@@ -45,7 +45,14 @@
 .mp-task-info, .mp-download-summary-text {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 2px;
+}
+.mp-task-failure {
+  overflow: hidden;
+  color: var(--color-danger-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name {
   overflow: hidden;
@@ -56,13 +63,18 @@
 .mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }
 .mp-task-meta, .mp-download-meta { opacity: .75; }
 .mp-task-status { display: grid; gap: 8px; }
-.mp-task-status--error, .mp-task-status-text--error { color: #b52d29; }
-.mp-task-check { color: #278448; animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
+.mp-task-status--error, .mp-task-status-text--error { color: var(--color-danger-text); }
+.mp-task-check { color: var(--color-success); animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
 @keyframes mp-transfer-check {
   from { opacity: 0; transform: scale(.8); }
   to { opacity: 1; transform: scale(1); }
 }
-.mp-task-actions { justify-content: flex-end; }
+.mp-task-actions { justify-content: flex-end; pointer-events: none; }
+.mp-task-row:hover .mp-task-actions,
+.mp-task-row:focus-within .mp-task-actions { pointer-events: auto; }
+.mp-task-icon-action { opacity: 0; pointer-events: none; }
+.mp-task-row:hover .mp-task-icon-action,
+.mp-task-row:focus-within .mp-task-icon-action { opacity: 1; pointer-events: auto; }
 .mp-task-btn {
   display: inline-flex;
   align-items: center;
@@ -72,7 +84,7 @@
   padding: 0 9px;
   border: 0;
   border-radius: 16px;
-  background: #0066cc1f;
+  background: var(--color-accent-tint);
   color: var(--color-primary-bg);
   font: inherit;
   font-size: 12px;
@@ -83,10 +95,11 @@
 
 /* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations; this member must stay after .mp-task-btn. */
 .mp-task-btn--danger {
-  background: #cc33301f;
-  color: #b52d29;
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
 }
 
+.mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog,
 .mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
   height: auto;
   max-height: calc(100vh - 32px);
@@ -94,8 +107,18 @@
   border-radius: 20px;
   max-width: calc(100vw - 32px);
 }
-.mp-dialog-panel.mp-download-dialog { width: 520px; }
-.mp-dialog-panel.mp-delete-dialog { width: 620px; }
+.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: auto; }
+.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: auto; }
+.mp-dialog.mp-download-dialog .mp-dialog-body,
+.mp-dialog.mp-delete-dialog .mp-dialog-body { flex: 1 1 auto; overflow-y: auto; }
+.mp-dialog.mp-download-dialog,
+.mp-dialog.mp-delete-dialog {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border-color: var(--surface-border-color);
+  box-shadow: var(--surface-elevated-shadow);
+}
 .mp-download-summary {
   display: flex;
   padding: 0;
@@ -108,7 +131,7 @@
   place-items: center;
   height: 88px;
   border-radius: 16px;
-  background: #007aff1f;
+  background: var(--color-accent-tint);
 }
 .mp-download-name { font-size: 15px; font-weight: 500; }
 .mp-download-form { display: grid; gap: 10px; padding: 16px 0 0; }
@@ -119,16 +142,16 @@
   align-items: center;
   min-height: 42px;
   padding: 0 12px;
-  border: 1px solid #516a81;
+  border: 1px solid var(--surface-border-color);
   border-radius: 10px;
-  background: #ffffffb8;
+  background: var(--surface-card-bg);
   overflow-wrap: anywhere;
 }
 .mp-download-change {
   padding: 8px;
   border: 0;
   background: transparent;
-  color: #0066cc;
+  color: var(--color-accent-link);
 }
 .mp-delete-body { display: grid; gap: 12px; }
 .mp-delete-desc { margin: 0; font-size: 14px; }
@@ -140,7 +163,7 @@
   gap: 10px;
   min-height: 44px;
 }
-.mp-delete-divider { border-top: 1px solid #516a8133; }
+.mp-delete-divider { border-top: 1px solid var(--surface-row-separator); }
 
 @media (max-width: 1100px) {
   .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
@@ -187,6 +210,7 @@
   padding: 8px 10px 8px 14px;
   border-radius: 0;
 }
+.mp-upload-draft-list .mp-batch-item-remove.mp-icon-button { width: 28px; height: 28px; }
 
 .mp-upload-draft-list .mp-batch-item + .mp-batch-item {
   border-top: 1px solid rgba(15, 23, 42, 0.07);

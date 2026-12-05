@@ -407,6 +407,7 @@ export function FloatingBubble({
           className="mp-bubble-ball mp-press"
           style={{ left: MARGIN, bottom: MARGIN }}
           aria-label={labels.ariaLabel(activeTotal)}
+          title={labels.ariaLabel(activeTotal)}
           aria-expanded={open}
           aria-controls={open ? `mp-bubble-panel-${tab}` : undefined}
           onPointerDown={handlePointerDown}

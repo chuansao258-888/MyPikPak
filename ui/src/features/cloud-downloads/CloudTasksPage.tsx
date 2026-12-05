@@ -6,12 +6,14 @@ import {
   Dialog,
   EmptyState,
   Icon,
+  IconButton,
   InlineNotice,
   PageHeader,
   ProgressBar,
   Toast,
   type IconName,
 } from "../../components";
+import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type {
   CloudPort,
@@ -65,6 +67,7 @@ export function CloudTasksPage({
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
   const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
+  const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
   const [busyRemove, setBusyRemove] = useState(false);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);
@@ -300,17 +303,25 @@ export function CloudTasksPage({
                     onClick={(event) => onNewTask(event.currentTarget)}>{labels.resubmit}</Button>
                 ) : null}
                 {canRemove && !isCloudTaskActive(task.state) ? (
-                  <Button variant="secondary" size="sm" className="mp-btn--danger-tint"
-                    onClick={(event) => {
-                      setRemoveOrigin(event.currentTarget);
-                      setRemoveTarget(task);
-                    }}>{labels.removeRecord}</Button>
+                  <IconButton size="sm" label={`更多操作 ${task.fileName}`} onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setRemoveMenu({ task, anchor: event.currentTarget,
+                      position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+                  }}><Icon name="ellipsis" size={16} /></IconButton>
                 ) : null}
               </span>
             </div>
           ))}
         </div>
       )}
+      {removeMenu ? <DriveMenu className="mp-context-menu" label="云下载记录操作" anchor={removeMenu.anchor}
+        position={removeMenu.position} onClose={() => setRemoveMenu(null)}>
+        <button type="button" role="menuitem" onClick={() => {
+          setRemoveOrigin(removeMenu.anchor);
+          setRemoveTarget(removeMenu.task);
+          setRemoveMenu(null);
+        }}>{labels.removeRecord}</button>
+      </DriveMenu> : null}
 
       {status === "ready" && nextCursor !== null ? (
         <div className="mp-cloud-load-more">

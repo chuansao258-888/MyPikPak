@@ -23,8 +23,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(120% 120% at 30% 22%, #4d9dff 0%, #0071e3 55%, #0058b8 100%);
-  color: #ffffff;
+  background: radial-gradient(120% 120% at 30% 22%, var(--color-accent-hover) 0%, var(--color-accent-hover) 55%, var(--color-primary-hover) 100%);
+  color: var(--color-primary-fg);
   box-shadow: 0 10px 24px rgba(0, 84, 173, 0.32), 0 2px 6px rgba(0, 45, 95, 0.22);
   cursor: grab;
   touch-action: none;
@@ -58,7 +58,7 @@
   padding: 0 5px;
   border-radius: 10px;
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-primary-fg);
   font-size: 11px;
   line-height: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
@@ -154,11 +154,16 @@
 .mp-bubble-body {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 
 .mp-bubble-section {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   gap: 8px;
 }
 
@@ -209,7 +214,7 @@
 }
 
 .mp-bubble-dot[data-state="completed"] {
-  background: #278448;
+  background: var(--color-success);
 }
 
 .mp-bubble-recent-name {
@@ -313,16 +318,17 @@
 
 /* BUB-2b: a compact Apple checkbox on every row. */
 .mp-bubble-recent-row {
-  grid-template-columns: 18px 6px minmax(0, 1fr) auto;
+  grid-template-columns: 20px 6px minmax(0, 1fr) auto;
+  min-height: 28px;
 }
 
 .mp-bubble-recent-row:has(.mp-bubble-source) {
-  grid-template-columns: 18px 6px minmax(0, 1fr) auto auto;
+  grid-template-columns: 20px 6px minmax(0, 1fr) auto auto;
 }
 
 .mp-bubble-recent-row .mp-bubble-check {
-  width: 18px;
-  min-height: 18px;
+  width: 20px;
+  min-height: 20px;
   margin: 0;
   gap: 0;
   justify-content: center;
@@ -349,7 +355,7 @@
   border-radius: 5px;
   background: rgba(15, 23, 42, 0.06);
   color: var(--color-ink-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -416,7 +422,7 @@
 }
 
 .mp-bubble-confirm-note {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .mp-bubble-confirm-actions {

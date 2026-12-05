@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   BatchResultNotice,
   Button,
@@ -11,6 +11,8 @@ import {
   PageHeader,
   TrashHeaderTools,
 } from "../../components";
+import { DriveMenu } from "../../components/DriveMenu";
+import { IconButton } from "../../components/IconButton";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
@@ -23,6 +25,23 @@ import { TrashConfirmDialog } from "./dialogs/TrashConfirmDialog";
 import { TrashRepickDialog } from "./dialogs/TrashRepickDialog";
 
 const systemNow = () => new Date();
+
+function TrashRowActions({ item, canRestore, canDelete, onRestore, onDelete }: {
+  item: { id: string; name: string }; canRestore: boolean; canDelete: boolean;
+  onRestore: () => void; onDelete: (origin: HTMLElement) => void;
+}) {
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  return <>{canRestore ? <Button variant="secondary" size="sm" aria-label={`${zhCN.trash.restoreLabel} ${item.name}`}
+      onClick={onRestore}>{zhCN.trash.restoreLabel}</Button> : null}
+    {canDelete ? <IconButton size="sm" label={`更多操作 ${item.name}`} onClick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setMenu({ anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+    }}><Icon name="ellipsis" size={16} /></IconButton> : null}
+    {menu ? <DriveMenu className="mp-context-menu" label="回收站条目操作" anchor={menu.anchor}
+      position={menu.position} onClose={() => setMenu(null)}>
+      <button type="button" role="menuitem" onClick={() => { onDelete(menu.anchor); setMenu(null); }}>{zhCN.trash.deleteLabel}</button>
+    </DriveMenu> : null}</>;
+}
 
 export interface TrashPageProps {
   sessionId: string;
@@ -122,6 +141,7 @@ export function TrashPage({
     <div ref={page} className="mp-page">
       <PageHeader
         title={zhCN.trash.title}
+        meta={`${state.discoveredTotalCount} 个项目`}
         controls={<>
             <div
               className="mp-view-toggle mp-lit"
@@ -129,38 +149,37 @@ export function TrashPage({
               aria-label={`${zhCN.files.gridViewLabel} / ${zhCN.files.listViewLabel}`}
               onPointerMove={handleViewSwitchPointerMove}
             >
-              <button
-                type="button"
+              <IconButton
+                size="md"
+                label={zhCN.files.gridViewLabel}
                 className="mp-view-toggle-btn"
-                aria-label={zhCN.files.gridViewLabel}
                 aria-pressed={state.viewMode === "grid"}
                 onClick={() => handleChangeViewMode("grid")}
               >
                 <Icon name="grid" size={20} />
-              </button>
-              <button
-                type="button"
+              </IconButton>
+              <IconButton
+                size="md"
+                label={zhCN.files.listViewLabel}
                 className="mp-view-toggle-btn"
-                aria-label={zhCN.files.listViewLabel}
                 aria-pressed={state.viewMode === "list"}
                 onClick={() => handleChangeViewMode("list")}
               >
                 <Icon name="list" size={20} />
-              </button>
+              </IconButton>
             </div>
           </>}
         rightSlot={state.selectedIds.length > 0 && state.items.length > 0 ? (
             <div className="mp-selection-header">
               <SelectionCount count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)} />
-              <button type="button" className="mp-selection-toggle mp-press"
-                aria-label={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
-                title={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
+              <IconButton size="sm" className="mp-selection-toggle mp-press"
+                label={zhCN.files.toggleAllSelectionLabel(state.selectedIds.length === state.items.length && state.items.every((item) => state.selectedIds.includes(item.id)))}
                 onClick={handleToggleSelectAll}>
                 <Icon name="minus-circle" size={20} />
-              </button>
+              </IconButton>
             </div>
           ) : canList ? <TrashHeaderTools
-            countText={zhCN.trash.countText(state.discoveredTotalCount)} refreshLabel={zhCN.trash.refreshLabel}
+            countText="" refreshLabel={zhCN.trash.refreshLabel}
             emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
           /> : undefined}
@@ -229,26 +248,9 @@ export function TrashPage({
                   if (!item || state.viewMode !== "list") return null;
                   return (
                     <>
-                      {canRestore ? (
-                        <button
-                          type="button"
-                          className="mp-trash-inline-btn"
-                          aria-label={`${zhCN.trash.restoreLabel} ${item.name}`}
-                          onClick={() => runRestore([item.id], null)}
-                        >
-                          {zhCN.trash.restoreLabel}
-                        </button>
-                      ) : null}
-                      {canDelete ? (
-                        <button
-                          type="button"
-                          className="mp-trash-inline-btn mp-trash-inline-btn--danger"
-                          aria-label={`${zhCN.trash.deleteLabel} ${item.name}`}
-                          onClick={(event) => startPermanentDelete([item.id], event.currentTarget)}
-                        >
-                          {zhCN.trash.deleteLabel}
-                        </button>
-                      ) : null}
+                      <TrashRowActions item={item} canRestore={canRestore} canDelete={canDelete}
+                        onRestore={() => runRestore([item.id], null)}
+                        onDelete={(origin) => startPermanentDelete([item.id], origin)} />
                     </>
                   );
                 }}

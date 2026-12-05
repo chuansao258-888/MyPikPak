@@ -281,6 +281,9 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.mp-cloud-task-actions > .mp-icon-button { opacity: 0; pointer-events: none; }
+.mp-cloud-task:hover .mp-cloud-task-actions > .mp-icon-button,
+.mp-cloud-task:focus-within .mp-cloud-task-actions > .mp-icon-button { opacity: 1; pointer-events: auto; }
 
 .mp-cloud-pending {
   border-radius: 14px;

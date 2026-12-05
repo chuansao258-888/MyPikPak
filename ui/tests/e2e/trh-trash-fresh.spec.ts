@@ -7,7 +7,7 @@ test("TRH: entering trash after a move refreshes on its own; count fresh; 清空
   // 1. Open Trash while untouched and note the count.
   await trashNav(page).click();
   await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();
-  await expect(page.getByText("共 7 项")).toBeVisible();
+  await expect(page.getByText("7 个项目")).toBeVisible();
 
   // 2. Go to Files and move one item to trash.
   await page.getByRole("navigation").getByRole("button", { name: "全部文件" }).click();
@@ -21,7 +21,7 @@ test("TRH: entering trash after a move refreshes on its own; count fresh; 清空
   // count followed the move, and 清空回收站 is enabled.
   await trashNav(page).click();
   await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible();
-  await expect(page.getByText("共 8 项")).toBeVisible();
+  await expect(page.getByText("8 个项目")).toBeVisible();
   const emptyButton = page.getByRole("button", { name: "清空回收站", exact: true });
   await expect(emptyButton).toBeEnabled();
 

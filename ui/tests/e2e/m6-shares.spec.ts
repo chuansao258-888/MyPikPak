@@ -10,7 +10,8 @@ test("list uses provider counts, FE-D10, details edit and renewed revoke confirm
   await page.getByRole("button", { name: "已过期 2" }).click();
   await expect(table.getByRole("row")).toHaveCount(3);
   await page.getByRole("button", { name: "全部 5" }).click();
-  const name = table.getByRole("button", { name: /海边日记/ });
+  const name = table.getByRole("row").filter({ hasText: "海边日记.mp4" })
+    .getByRole("button", { name: /^海边日记/ });
   await name.click();
   await expect(name).toHaveAttribute("aria-pressed", "true");
   await name.click();

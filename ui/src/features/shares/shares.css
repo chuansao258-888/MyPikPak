@@ -65,8 +65,7 @@
 .mp-share-days button:not(:disabled):hover, .mp-share-days button[aria-pressed=true] { background: rgb(0 122 255 / 18%); }
 .mp-share-days button[data-today=true] { color: var(--color-accent-link); box-shadow: inset 0 0 0 1px var(--color-accent); }
 .mp-share-next-month-day { opacity: .35; }
-.mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; }
-.mp-share-value .mp-btn { width: 40px; min-width: 0; padding-inline: 0; }
+.mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 6px; }
 .mp-share-link { text-overflow: ellipsis; }
 .mp-share-page-header { min-height: 0; }
 .mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
@@ -111,7 +110,6 @@
 .mp-share-status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mp-share-status-pill[data-status=active] { color: var(--color-success); background: var(--color-success-tint); }
 .mp-share-status-pill[data-status=expired], .mp-share-status-pill[data-status=revoked] { color: var(--color-ink-secondary); background: rgb(64 84 98 / 8%); }
-.mp-btn.mp-share-danger { background: var(--color-danger); }
 .mp-share-tail { min-height: 1px; }
 .mp-share-back { padding-inline: 0; }
 .mp-external-save { width: 104px; height: 32px; white-space: nowrap; }
@@ -129,19 +127,9 @@
 }
 
 /* Stage I surface ownership: share revoke action. */
-.mp-shares-page .mp-share-destructive {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-danger-tint);
-  color: var(--color-danger-text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.mp-shares-page .mp-share-destructive:hover { background: rgba(255, 59, 48, 0.16); }
+.mp-share-row-action { opacity: 0; pointer-events: none; }
+.mp-share-table tbody tr:hover .mp-share-row-action,
+.mp-share-table tbody tr:focus-within .mp-share-row-action { opacity: 1; pointer-events: auto; }
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: 14px; }
   .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }

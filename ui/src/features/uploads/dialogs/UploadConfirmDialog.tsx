@@ -1,4 +1,4 @@
-import { BatchResultNotice, Button, Dialog, Icon, InlineNotice } from "../../../components";
+import { BatchResultNotice, Button, Dialog, Icon, IconButton, InlineNotice } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { UploadAdmission, UploadCandidate, UploadError, UploadMode, UploadTarget } from "../state/types";
@@ -56,10 +56,10 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
               <small>{[item.relativeDir, item.kind === "directory" ? labels.fileCount(item.fileCount) : null,
                 formatBytes(item.totalBytes)].filter(Boolean).join(" · ")}</small>
             </span>
-            <button type="button" className="mp-batch-item-remove mp-press" disabled={busy}
-              aria-label={labels.removeItem(item.displayName)} onClick={() => onRemove(item.sourceGrantId)}>
+            <IconButton size="sm" className="mp-batch-item-remove mp-press" disabled={busy}
+              label={labels.removeItem(item.displayName)} onClick={() => onRemove(item.sourceGrantId)}>
               <Icon name="x" size={16} />
-            </button>
+            </IconButton>
           </div>
         ))}
       </div>
