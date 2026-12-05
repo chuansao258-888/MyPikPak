@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon, PageHeader, type CollectionViewMode } from "../../../components";
+import { Icon, IconButton, PageHeader, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
 import { CollectionBreadcrumb } from "./CollectionBreadcrumb";
@@ -22,8 +22,8 @@ export function CollectionPageHeader({ tree, activeId, view, visibleCount, filte
       title={activeId ? <CollectionBreadcrumb tree={tree} activeId={activeId} onSelect={onSelect} /> : "全部合集"}
       meta={activeId ? `${visibleCount} 个项目` : "本地多级合集，不修改云盘目录结构"}
       controls={<div className="mp-view-toggle mp-lit">
-        <button type="button" className="mp-view-toggle-btn" aria-label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}><Icon name="grid" size={16} /></button>
-        <button type="button" className="mp-view-toggle-btn" aria-label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}><Icon name="list" size={16} /></button>
+        <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}><Icon name="grid" size={16} /></IconButton>
+        <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}><Icon name="list" size={16} /></IconButton>
       </div>} />
     {activeId && <div className="mp-collection-local-controls">
       <input aria-label="在合集中筛选" placeholder="筛选名称" value={filter} onChange={(event) => onFilter(event.target.value)} />

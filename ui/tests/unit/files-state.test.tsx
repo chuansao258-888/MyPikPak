@@ -343,7 +343,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     );
 
     expect(await screen.findByText("未知属性.bin")).toBeInTheDocument();
-    expect(screen.getByText(/未知\s*·\s*未知/)).toBeInTheDocument();
+    expect(screen.getByText(/未知\s*·\s*—/)).toBeInTheDocument();
 
     // Append fails -> keeps existing rows -> retry succeeds -> exhausted
     act(() => screen.getByRole("option", { name: /未知属性.bin/ }).focus());
@@ -366,9 +366,9 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     // Rapid switch: open dir-a (hangs), immediately open dir-b via breadcrumb/entry, then resolve dir-a late
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
     // R59-F C6: the placeholder only mounts after 200 ms without data.
-    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(screen.queryByText("正在加载…")).not.toBeInTheDocument();
     await sleep(260);
-    expect(screen.getByText("正在读取目录")).toBeInTheDocument();
+    expect(screen.getByText("正在加载…")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "全部文件" }));
     expect(await screen.findByText("目录B")).toBeInTheDocument();
 
@@ -464,9 +464,9 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     // Open 目录A (P1 hangs), immediately return to root 全部文件 via breadcrumb (P2 hangs)
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
     await sleep(260); // R59-F C6: placeholder mounts only after the 200 ms gate
-    expect(screen.getByText("正在读取目录")).toBeInTheDocument();
+    expect(screen.getByText("正在加载…")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "全部文件" }));
-    expect(screen.getByText("正在读取目录")).toBeInTheDocument();
+    expect(screen.getByText("正在加载…")).toBeInTheDocument();
 
     // Resolve newer root return P2 first, then stale dir-a P1 inside the same act tick before React flushes
     await act(async () => {
@@ -486,7 +486,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
       });
     });
 
-    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(screen.queryByText("正在加载…")).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: /目录A/ })).toBeInTheDocument();
     expect(screen.queryByText("迟到目录A样本.mp4")).not.toBeInTheDocument();
   });
@@ -507,7 +507,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     const options = await screen.findAllByRole("option", { name: /目录A/ });
     expect(options.length).toBeGreaterThan(0);
     // Same act tick as the first paint: within the 200 ms gate, so the notice never mounts...
-    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(screen.queryByText("正在加载…")).not.toBeInTheDocument();
     await sleep(260);
     // ...and it stays away; nothing inside the content container faded in either.
     expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
@@ -521,11 +521,11 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     render(<FilesPage sessionId="sess-c6-slow" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} />);
     expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
     await sleep(260);
-    expect(await screen.findByText("正在读取目录")).toBeInTheDocument();
+    expect(await screen.findByText("正在加载…")).toBeInTheDocument();
 
     await act(async () => { pending.resolve({ items: sampleRootPage1, nextCursor: null }); });
     expect(await screen.findByRole("option", { name: /目录A/ })).toBeInTheDocument();
-    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(screen.queryByText("正在加载…")).not.toBeInTheDocument();
   });
 
   it("rejects malformed or unsafe responses and keeps empty nonterminal pages pageable", () => {

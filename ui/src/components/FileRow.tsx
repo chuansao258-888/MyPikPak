@@ -79,7 +79,7 @@ export const FileRow = memo(function FileRow({
       aria-posinset={ariaPosInSet}
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
-      className={actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}
+      className={`${actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
       draggable={onDragStart ? true : undefined}
       onDragStart={onDragStart}
       onClick={handleClick}
@@ -93,7 +93,7 @@ export const FileRow = memo(function FileRow({
           {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
             <img
               ref={thumb.imgRef}
-              className={`mp-file-row-thumb-img${thumb.loaded ? " is-loaded" : ""}${thumb.cached ? " is-cached" : ""}`}
+              className={`mp-file-row-thumb-img${thumb.loaded ? " is-loaded mp-thumb-fade-in" : ""}${thumb.cached ? " is-cached" : ""}`}
               src={resolvedThumbUrl}
               alt=""
               loading="lazy"

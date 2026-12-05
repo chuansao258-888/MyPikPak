@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type RefObject } from "react";
-import { Icon, Input } from "../../../components";
+import { Icon, IconButton, Input } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface SearchToolbarFieldProps {
@@ -74,11 +74,11 @@ export function SearchToolbarField({
         onKeyDown={handleKeyDown}
       />
       {value ? (
-        <button type="button" className="mp-search-field-clear" aria-label={zhCN.search.clearLabel} title={zhCN.search.clearLabel}
+        <IconButton size="sm" label={zhCN.search.clearLabel} className="mp-search-field-clear"
           // SRC-B13: clearing never opens the overlay; focus returns only when it was already open.
           onClick={(event) => { event.stopPropagation(); onClear(); if (active) fieldRef.current?.focus(); }}>
           <Icon name="x" size={14} />
-        </button>
+        </IconButton>
       ) : null}
     </div>
   );

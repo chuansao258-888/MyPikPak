@@ -45,7 +45,7 @@ function makeFileEntry(overrides: Partial<DriveEntry> = {}): DriveEntry {
   };
 }
 
-it("renders folder loading placeholder and then official folder stats subtitle", () => {
+it("ux_09_folder_details_no_byte_size renders item count, metadata, and no folder bytes", () => {
   const initial = makeFolderEntry();
   const { rerender } = render(
     <DriveDetails
@@ -91,13 +91,17 @@ it("renders folder loading placeholder and then official folder stats subtitle",
     />,
   );
 
-  expect(screen.getByText("2.0 KB • 5 个文件")).toBeTruthy();
+  expect(screen.getByText("7 个项目")).toBeTruthy();
+  expect(screen.getByText("类型")).toBeTruthy();
+  expect(screen.getByText("创建时间")).toBeTruthy();
+  expect(screen.getByText("2026/11/01 16:15")).toBeTruthy();
+  expect(screen.queryByText("大小")).toBeNull();
   expect(screen.getByText("文件位置")).toBeTruthy();
   expect(screen.getByRole("button", { name: "相册" })).toBeTruthy();
   expect(screen.queryByText("添加来源")).toBeNull();
   expect(screen.queryByText("资源链接")).toBeNull();
   expect(screen.queryByText("未知")).toBeNull();
-  expect(screen.queryByText("—")).toBeNull();
+  expect(screen.queryByText("2.0 KB • 5 个文件")).toBeNull();
 });
 
 it("renders file layout with source rows, omits empty rows, navigates location, and copies link", async () => {
@@ -132,8 +136,9 @@ it("renders file layout with source rows, omits empty rows, navigates location, 
   );
 
   expect(document.querySelector(".mp-detail-thumb-img")?.getAttribute("src")).toBe("blob:file-thumb");
-  expect(screen.getByText(/1\.5 KB •/)).toBeTruthy();
-  expect(screen.queryByText("创建时间")).toBeNull();
+  expect(screen.getByText("1.5 KB")).toBeTruthy();
+  expect(screen.getByText("创建时间")).toBeTruthy();
+  expect(screen.getByText("大小")).toBeTruthy();
   expect(screen.getByText("修改时间")).toBeTruthy();
   expect(screen.getByText("添加来源")).toBeTruthy();
   expect(screen.getByText("cloud-download")).toBeTruthy();

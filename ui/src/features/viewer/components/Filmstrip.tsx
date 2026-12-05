@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { Icon } from "../../../components";
+import { Icon, IconButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import {
   computeFilmstripWindow,
@@ -382,15 +382,13 @@ export const Filmstrip = memo(function Filmstrip({
     >
       <div className="mp-viewer-filmstrip-header">
         <span className="mp-viewer-filmstrip-page">{pageText}</span>
-        <button
-          type="button"
+        <IconButton appearance="overlay" label={collapsed ? zhCN.viewer.expandFilmstrip : zhCN.viewer.collapseFilmstrip}
           className="mp-viewer-filmstrip-toggle"
-          aria-label={collapsed ? zhCN.viewer.expandFilmstrip : zhCN.viewer.collapseFilmstrip}
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
         >
           <Icon name={collapsed ? "chevron-up" : "chevron-down"} size={16} />
-        </button>
+        </IconButton>
       </div>
 
       {trackRow}

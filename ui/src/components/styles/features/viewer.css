@@ -3,8 +3,8 @@
 .mp-viewer-root {
   --v-glass-bg: rgba(20, 24, 32, 0.55);
   --v-glass-filter: blur(28px) saturate(1.4);
-  --v-glass-fg: #f4f6f9;
-  --v-glass-fg-muted: #c8d1dc;
+  --v-glass-fg: var(--color-primary-fg);
+  --v-glass-fg-muted: var(--color-ink-secondary);
   --v-glass-border: rgba(255, 255, 255, 0.16);
   --v-elevated-bg: rgba(246, 248, 251, 0.8);
   --v-elevated-filter: blur(44px) saturate(1.5);
@@ -14,7 +14,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   width: 100%;
   height: 100vh;
-  background: #141820;
+  background: var(--color-ink-strong);
   color: var(--v-glass-fg);
   overflow: hidden;
   user-select: none;
@@ -66,7 +66,7 @@
 .mp-viewer-window-btn:hover,
 .mp-viewer-window-btn:focus-visible { background: rgba(255, 255, 255, 0.14); }
 .mp-viewer-window-btn--close:hover,
-.mp-viewer-window-btn--close:focus-visible { background: #c42b1c; color: #fff; }
+.mp-viewer-window-btn--close:focus-visible { background: var(--color-danger); color: var(--color-primary-fg); }
 
 .mp-viewer-top-reveal {
   position: fixed;
@@ -81,7 +81,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: #17191d;
+  background: var(--color-ink-strong);
 }
 .mp-image-viewer-root > .mp-viewer-topbar {
   position: relative;
@@ -90,7 +90,7 @@
 .mp-image-viewer-root > .mp-viewer-stage {
   position: relative;
   border: 0;
-  background: #17191d;
+  background: var(--color-ink-strong);
 }
 .mp-image-viewer-root > .mp-viewer-filmstrip {
   position: relative;
@@ -138,7 +138,7 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: #141820;
+  background: var(--color-ink-strong);
 }
 
 .mp-viewer-canvas {
@@ -231,7 +231,7 @@
   border-radius: 18px;
   background: rgba(12, 16, 22, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  color: var(--color-primary-fg)fff;
   text-align: center;
 }
 
@@ -255,7 +255,7 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  color: var(--color-primary-fg)fff;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -266,7 +266,7 @@
 .mp-viewer-overlay-btn--primary {
   border-color: transparent;
   background: var(--color-primary-bg);
-  color: #ffffff;
+  color: var(--color-primary-fg)fff;
 }
 
 .mp-viewer-recovered-pill {
@@ -390,7 +390,7 @@
 .mp-text-reader-root {
   display: flex;
   flex-direction: column;
-  background: #17191d;
+  background: var(--color-ink-strong);
   user-select: text;
 }
 .mp-text-reader-toolbar {
@@ -411,7 +411,7 @@
 }
 .mp-text-reader-toolbar button[aria-pressed="true"] { background: rgba(0, 122, 255, 0.36); }
 .mp-text-reader-encoding { margin-left: auto; color: var(--v-glass-fg-muted); font-size: 12px; }
-.mp-text-reader-truncated { color: #ffd28a; font-size: 12px; }
+.mp-text-reader-truncated { color: var(--color-warning); font-size: 12px; }
 .mp-text-reader-stage { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 36px; }
 .mp-text-reader-stage pre { margin: 0; white-space: pre; font: 14px/1.65 var(--font-body); }
 .mp-text-reader-chunk { content-visibility: auto; contain-intrinsic-size: auto 320px; }
@@ -531,13 +531,13 @@
 /* Reduced transparency & forced colors */
 @media (prefers-reduced-transparency: reduce) {
   .mp-viewer-root {
-    --v-glass-bg: #1e2430; --v-glass-filter: none;
-    --v-elevated-bg: #f4f6f9; --v-elevated-filter: none;
+    --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none;
+    --v-elevated-bg: var(--surface-elevated-bg); --v-elevated-filter: none;
   }
 }
 :root[data-reduced-transparency="true"] .mp-viewer-root {
-  --v-glass-bg: #1e2430; --v-glass-filter: none;
-  --v-elevated-bg: #f4f6f9; --v-elevated-filter: none;
+  --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none;
+  --v-elevated-bg: var(--surface-elevated-bg); --v-elevated-filter: none;
 }
 @media (forced-colors: active) {
   .mp-viewer-root {
@@ -555,6 +555,6 @@
   .mp-viewer-image--entering { animation: none; }
 }
 :root[data-high-contrast="true"] .mp-viewer-root {
-  --v-glass-bg: #141820; --v-glass-filter: none; --v-glass-fg: #ffffff; --v-glass-fg-muted: #ffffff;
-  --v-glass-border: #ffffff; --v-elevated-bg: #ffffff; --v-elevated-filter: none;
+  --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none; --v-glass-fg: var(--color-primary-fg)fff; --v-glass-fg-muted: var(--color-primary-fg)fff;
+  --v-glass-border: var(--color-primary-fg)fff; --v-elevated-bg: var(--color-primary-fg)fff; --v-elevated-filter: none;
 }

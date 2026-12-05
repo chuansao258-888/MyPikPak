@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, InlineNotice, type BreadcrumbItem } from "../../components";
+import { Button, Icon, IconButton, InlineNotice, type BreadcrumbItem } from "../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../components/motion";
-import { formatByteSize } from "../../domain/format";
+import { formatByteSize, formatDetailTime, formatListTime } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
-import { formatEntryModified } from "./format";
 import type { DriveEntry, DriveEntryDetail, DrivePortError } from "./state/types";
 
 export type DetailResult = { data: DriveEntryDetail } | { error: DrivePortError };
-
-const twoDigits = (value: number) => String(value).padStart(2, "0");
-
-export function formatDetailDateTime(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return null;
-  const yyyy = String(parsed.getFullYear()).padStart(4, "0");
-  const mm = twoDigits(parsed.getMonth() + 1);
-  const dd = twoDigits(parsed.getDate());
-  const hh = twoDigits(parsed.getHours());
-  const min = twoDigits(parsed.getMinutes());
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
-}
 
 function buildSubtitle(
   entry: DriveEntry,
@@ -32,19 +17,17 @@ function buildSubtitle(
   if (entry.kind === "folder") {
     if (loading || !detail) return "统计中…";
     if (!detail.folderStats) return null;
-    const { totalSizeBytes, fileCount, partial } = detail.folderStats;
-    const sizeText = formatByteSize(totalSizeBytes, "file", "0 B");
-    const countText = partial ? `${fileCount}+ 个文件` : `${fileCount} 个文件`;
-    return partial ? `约 ${sizeText} • ${countText}` : `${sizeText} • ${countText}`;
+    const { folderCount, fileCount, partial } = detail.folderStats;
+    const count = folderCount + fileCount;
+    return `${partial ? "约 " : ""}${count}${partial ? "+" : ""} 个项目`;
   }
-  const parts: string[] = [];
-  if (entry.sizeBytes !== null) {
-    parts.push(formatByteSize(entry.sizeBytes, "file", ""));
+  if (loading && !detail) {
+    const parts: string[] = [];
+    if (entry.sizeBytes !== null) parts.push(formatByteSize(entry.sizeBytes, "file", ""));
+    if (entry.modifiedAt !== null) parts.push(formatListTime(Date.parse(entry.modifiedAt), now.getTime()));
+    return parts.length > 0 ? parts.join(" • ") : null;
   }
-  if (entry.modifiedAt !== null) {
-    parts.push(formatEntryModified(entry, now));
-  }
-  return parts.length > 0 ? parts.join(" • ") : null;
+  return null;
 }
 
 function resolveLocationTarget(locationPath: BreadcrumbItem[]): { label: string; path: BreadcrumbItem[] } | null {
@@ -85,18 +68,18 @@ export function DriveDetails({
   navigate: (path: BreadcrumbItem[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const outsidePointerDown = useRef(false);
   const closing = useRef(false);
   const restoreTarget = useRef<HTMLElement | null>(null);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [thumbLoaded, setThumbLoaded] = useState(false);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    openNativeDialogAnimated(node, closeButton.current);
+    openNativeDialogAnimated(node, node?.querySelector(".mp-detail-close") ?? null);
     return () => {
       node?.close?.();
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
@@ -105,6 +88,7 @@ export function DriveDetails({
 
   useEffect(() => {
     setThumbFailed(false);
+    setThumbLoaded(false);
   }, [thumbnailUrl, previewUrl]);
 
   const requestClose = () => {
@@ -138,8 +122,8 @@ export function DriveDetails({
   const loading = result === null;
   const subtitle = displayEntry ? buildSubtitle(displayEntry, data, loading, now()) : null;
   const locationTarget = data ? resolveLocationTarget(data.locationPath) : null;
-  const createdText = data ? formatDetailDateTime(data.createdAt) : null;
-  const modifiedText = data ? formatDetailDateTime(data.modifiedAt) : null;
+  const createdText = data?.createdAt ? formatDetailTime(Date.parse(data.createdAt)) : "—";
+  const modifiedText = data?.modifiedAt ? formatDetailTime(Date.parse(data.modifiedAt)) : "—";
   const addSource = data?.addSource?.trim() ? data.addSource.trim() : null;
   const sourceLink = data?.sourceLink?.trim() ? data.sourceLink.trim() : null;
 
@@ -170,7 +154,7 @@ export function DriveDetails({
       <div ref={content} className="mp-dialog-surface mp-detail-content">
         <header className="mp-dialog-header">
           <h2 id="drive-detail-title">{zhCN.files.details}</h2>
-          <button ref={closeButton} type="button" aria-label="关闭" className="mp-detail-close" onClick={requestClose}>×</button>
+          <IconButton label="关闭" className="mp-detail-close" onClick={requestClose}>×</IconButton>
         </header>
         <div className="mp-dialog-body">
           {!displayEntry && loading ? <p role="status">正在读取详细信息…</p> : null}
@@ -191,18 +175,20 @@ export function DriveDetails({
                     <Icon name="folder" size={44} />
                     {activeMediaUrl && !thumbFailed ? (
                       <img
-                        className="mp-detail-folder-preview"
+                        className={`mp-detail-folder-preview${thumbLoaded ? " mp-thumb-fade-in" : ""}`}
                         src={activeMediaUrl}
                         alt=""
+                        onLoad={() => setThumbLoaded(true)}
                         onError={() => setThumbFailed(true)}
                       />
                     ) : null}
                   </div>
                 ) : activeMediaUrl && !thumbFailed ? (
                   <img
-                    className="mp-detail-thumb-img"
+                    className={`mp-detail-thumb-img${thumbLoaded ? " mp-thumb-fade-in" : ""}`}
                     src={activeMediaUrl}
                     alt=""
+                    onLoad={() => setThumbLoaded(true)}
                     onError={() => setThumbFailed(true)}
                   />
                 ) : (
@@ -217,7 +203,7 @@ export function DriveDetails({
               ) : null}
             </div>
           ) : null}
-          {data ? (
+          {data && displayEntry ? (
             <dl className="mp-detail-meta">
               {locationTarget ? (
                 <>
@@ -236,6 +222,10 @@ export function DriveDetails({
                   </dd>
                 </>
               ) : null}
+              <>
+                <dt>类型</dt>
+                <dd>{displayEntry.kind === "folder" ? "文件夹" : "文件"}</dd>
+              </>
               {createdText ? (
                 <>
                   <dt>创建时间</dt>
@@ -248,6 +238,7 @@ export function DriveDetails({
                   <dd>{modifiedText}</dd>
                 </>
               ) : null}
+              {displayEntry.kind === "file" ? <><dt>大小</dt><dd>{formatByteSize(displayEntry.sizeBytes, "file", zhCN.unknownMeta)}</dd></> : null}
               {addSource ? (
                 <>
                   <dt>添加来源</dt>

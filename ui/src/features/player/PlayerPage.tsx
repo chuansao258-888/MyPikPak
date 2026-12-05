@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Icon, MediaStepButton } from "../../components";
+import { Icon, IconButton, MediaStepButton } from "../../components";
 import "../../components/styles/features/player.css";
 import { zhCN } from "../../locales/zh-CN";
 import {
@@ -309,21 +309,21 @@ export function PlayerPage({
         onPointerEnter={handleControlsPointerEnter}
         onPointerLeave={handleControlsPointerLeave}
         extraActions={
-          <button
-            ref={moreBtnRef}
-            type="button"
+          <IconButton
+            appearance="overlay"
+            label={zhCN.viewer.moreActions}
             className="mp-viewer-icon-btn"
-            aria-label={zhCN.viewer.moreActions}
             aria-haspopup="menu"
             aria-expanded={moreMenuOpen}
             tabIndex={hiddenTabIndex}
-            onClick={() => {
+            onClick={(event) => {
+              moreBtnRef.current = event.currentTarget;
               setActiveMenu(null);
               setMoreMenuOpen((prev) => !prev);
             }}
           >
             <Icon name="ellipsis" size={20} />
-          </button>
+          </IconButton>
         }
       />
 

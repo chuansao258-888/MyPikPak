@@ -9,6 +9,7 @@ import {
   type CollectionEntry,
 } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import { LOADING_COPY } from "../../../domain/format";
 import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import type { FilesState } from "../state/types";
 
@@ -82,7 +83,7 @@ export function FilesBody({
         {showLoadingNotice ? (
           <EmptyState
             icon="clock"
-            title={zhCN.files.loadingTitle}
+            title={LOADING_COPY}
             description={zhCN.files.loadingDesc}
           />
         ) : null}

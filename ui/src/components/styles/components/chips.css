@@ -8,6 +8,12 @@
   margin: 12px 0;
 }
 
+.mp-filter-chips--sm .mp-filter-chip {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 .mp-filter-chip,
 .mp-sort-trigger,
 .mp-toolbar-more {

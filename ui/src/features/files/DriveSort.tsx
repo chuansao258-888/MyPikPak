@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon } from "../../components";
+import { Icon, IconButton } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DriveMenu } from "./DriveMenu";
 import type { DriveQueryOptions, DriveSortDirection, DriveSortField } from "./state/types";
@@ -35,14 +35,15 @@ export function DriveSort({
   };
 
   return <>
-    <button type="button" className={compact ? "mp-toolbar-more mp-press" : "mp-sort-trigger mp-press"}
-      aria-label={compact ? zhCN.files.more : zhCN.files.sort} aria-haspopup="menu" aria-expanded={Boolean(menu)}
-      onClick={(event) => {
+    {compact ? <IconButton size="md" label={zhCN.files.more} className="mp-toolbar-more mp-press"
+      aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => {
         if (menu) close(true);
-        else setMenu({ anchor: event.currentTarget, level: compact ? "more" : "sort" });
-      }}>
-      {compact ? <Icon name="ellipsis" /> : <><span>{title}</span><Icon name="chevron-right" size={14} /></>}
-    </button>
+        else setMenu({ anchor: event.currentTarget, level: "more" });
+      }}><Icon name="ellipsis" /></IconButton> : <button type="button" className="mp-sort-trigger mp-press"
+      aria-label={zhCN.files.sort} aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => {
+        if (menu) close(true);
+        else setMenu({ anchor: event.currentTarget, level: "sort" });
+      }}><span>{title}</span><Icon name="chevron-right" size={14} /></button>}
     {menu && anchorBox ? (
       <DriveMenu className={menu.level === "sort" ? "mp-sort-popover" : "mp-more-popover"}
         anchor={menu.anchor}

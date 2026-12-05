@@ -181,18 +181,17 @@ export function FileList({
         if (entryLookup.has(id)) continue;
         const ghost = snapshot.node.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true");
-        if (labels.colAddedAt) ghost.classList.add("mp-collection-row-remove");
+        ghost.classList.add("mp-row-exit");
         Object.assign(ghost.style, {
           position: "fixed", pointerEvents: "none", margin: "0", zIndex: "1",
           left: `${snapshot.rect.left}px`, top: `${snapshot.rect.top}px`,
           width: `${snapshot.rect.width}px`, height: `${snapshot.rect.height}px`,
         });
         document.body.append(ghost);
-        if (!labels.colAddedAt) ghost.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" });
         const timer = window.setTimeout(() => {
           ghost.remove();
           exitTimersRef.current.delete(timer);
-        }, labels.colAddedAt ? 140 : 120);
+        }, 180);
         exitTimersRef.current.add(timer);
       }
       if (!firstContentPaintedRef.current && items.length > 0) {

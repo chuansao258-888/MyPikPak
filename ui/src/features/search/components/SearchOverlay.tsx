@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon } from "../../../components";
+import { Button, FilterChips, Icon, IconButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { SearchFilter } from "../state/types";
 
@@ -110,15 +110,13 @@ export function SearchOverlay({
                   <Icon name="clock" size={16} />
                   <span>{keyword}</span>
                 </button>
-                <button
+                <IconButton size="sm" label={`${zhCN.search.removeHistory} ${keyword}`}
                   type="button"
                   className="mp-search-history-remove"
-                  aria-label={`${zhCN.search.removeHistory} ${keyword}`}
-                  title={zhCN.search.removeHistory}
                   onClick={() => onRemoveHistory(keyword)}
                 >
                   <Icon name="x" size={14} />
-                </button>
+                </IconButton>
               </div>
             ))}
           </div>
@@ -127,7 +125,7 @@ export function SearchOverlay({
         )}
         <hr className="mp-search-divider" />
         <p className="mp-search-section-title">{zhCN.search.filterTitle}</p>
-        <div className="mp-search-chips" role="group" aria-label={zhCN.search.filterAriaLabel}>
+        <FilterChips size="sm" ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
           {chips.map((chip) => (
             <button
               type="button"
@@ -139,7 +137,7 @@ export function SearchOverlay({
               {zhCN.search.filters[chip]}
             </button>
           ))}
-        </div>
+        </FilterChips>
         {onOpenShareCode ? (
           <>
             <hr className="mp-search-divider" />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { Icon, MediaStepButton } from "../../components";
+import { Icon, IconButton, MediaStepButton } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
 import { ViewerClosedCard } from "./components/ViewerClosedCard";
@@ -286,17 +286,16 @@ export function ViewerPage({
         }}
         onPointerLeave={revealChrome}
         extraActions={
-          <button
-            ref={moreBtnRef}
-            type="button"
+          <IconButton
+            appearance="overlay"
+            label={zhCN.viewer.moreActions}
             className="mp-viewer-icon-btn"
-            aria-label={zhCN.viewer.moreActions}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={(event) => { moreBtnRef.current = event.currentTarget; setMenuOpen((prev) => !prev); }}
           >
             <Icon name="ellipsis" size={20} />
-          </button>
+          </IconButton>
         }
       />
 
@@ -419,14 +418,14 @@ export function ViewerPage({
       >
         <div className="mp-viewer-bottom-band-row1">
           <div className="mp-viewer-floating-toolbar" role="toolbar" aria-label={zhCN.viewer.imageToolbarLabel}>
-            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomOut}
+            <IconButton appearance="overlay" label={zhCN.viewer.zoomOut} className="mp-viewer-icon-btn"
               disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_out", ...dims })}>
               <span aria-hidden="true">−</span>
-            </button>
-            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.zoomIn}
+            </IconButton>
+            <IconButton appearance="overlay" label={zhCN.viewer.zoomIn} className="mp-viewer-icon-btn"
               disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_in", ...dims })}>
               <span aria-hidden="true">+</span>
-            </button>
+            </IconButton>
             <button
               type="button"
               className="mp-viewer-zoom-label"
@@ -445,20 +444,19 @@ export function ViewerPage({
             >
               {zhCN.viewer.fitWindow}
             </button>
-            <button
+            <IconButton appearance="overlay" label={zhCN.viewer.rotateRight}
               type="button"
               className="mp-viewer-rotate-btn"
-              aria-label={zhCN.viewer.rotateRight}
               disabled={!hasReadyImage}
               onClick={() => dispatchTransform({ type: "rotate_cw", ...getDims() })}
             >
               <Icon name="rotate-cw" size={18} />
-            </button>
-            <button type="button" className="mp-viewer-icon-btn" aria-label={zhCN.viewer.menuDownload}
+            </IconButton>
+            <IconButton appearance="overlay" label={zhCN.viewer.menuDownload} className="mp-viewer-icon-btn"
               disabled={mergedCapabilities?.download === false || downloading}
               onClick={() => void handleMoreSelect("download")}>
               <Icon name="download" size={18} />
-            </button>
+            </IconButton>
             <span className="mp-viewer-resolution">
               {hasReadyImage && image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
             </span>
@@ -466,15 +464,14 @@ export function ViewerPage({
 
           <div className="mp-viewer-bottom-counter">
             <span className="mp-viewer-filmstrip-page">{pageText}</span>
-            <button
+            <IconButton appearance="overlay" label={filmstripCollapsed ? zhCN.viewer.expandFilmstrip : zhCN.viewer.collapseFilmstrip}
               type="button"
               className="mp-viewer-filmstrip-toggle"
-              aria-label={filmstripCollapsed ? zhCN.viewer.expandFilmstrip : zhCN.viewer.collapseFilmstrip}
               aria-expanded={!filmstripCollapsed}
               onClick={() => setFilmstripCollapsed((c) => !c)}
             >
               <Icon name={filmstripCollapsed ? "chevron-up" : "chevron-down"} size={16} />
-            </button>
+            </IconButton>
           </div>
         </div>
 

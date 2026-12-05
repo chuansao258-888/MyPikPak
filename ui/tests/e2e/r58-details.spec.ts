@@ -14,7 +14,7 @@ test("R58-C DriveDetails renders official FileDetailInfo layout and navigates on
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".mp-detail-thumb")).toBeVisible();
   await expect(dialog.locator(".mp-detail-name")).toHaveText("旅行照片");
-  await expect(dialog.locator(".mp-detail-subtitle")).toContainText("个文件");
+  await expect(dialog.locator(".mp-detail-subtitle")).toHaveText("6 个项目");
   await expect(dialog.getByText("文件位置")).toBeVisible();
   await expect(dialog.getByText("未知")).toHaveCount(0);
 

@@ -4,6 +4,7 @@ import {
   EmptyState,
   FileList,
   Icon,
+  IconButton,
   PageHeader,
   SelectionActionBar,
   SelectionCount,
@@ -61,12 +62,11 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
         rightSlot={selection.length > 0 && items.length > 0 ? (
           <div className="mp-selection-header">
             <SelectionCount count={selection.length} text={zhCN.files.selectionCountText(selection.length)} />
-            <button type="button" className="mp-selection-toggle mp-press"
-              aria-label={zhCN.files.toggleAllSelectionLabel(selection.length === items.length)}
-              title={zhCN.files.toggleAllSelectionLabel(selection.length === items.length)}
+            <IconButton size="sm" label={zhCN.files.toggleAllSelectionLabel(selection.length === items.length)}
+              className="mp-selection-toggle mp-press"
               onClick={() => setSelectedIds(selection.length === items.length ? [] : entryIds)}>
               <Icon name="minus-circle" size={20} />
-            </button>
+            </IconButton>
           </div>
         ) : undefined}
       />

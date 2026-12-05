@@ -47,7 +47,7 @@ describe("HistoryPage keep-alive and silent refresh", () => {
     expect(await screen.findByText("快照历史.mp4")).toBeVisible();
     expect(port.snapshot).toHaveBeenCalledWith({ filter: "all", expectedSessionId: "sess-1" });
     expect(port.list).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+    expect(screen.queryByText("正在加载…")).not.toBeInTheDocument();
     await act(async () => refresh.resolve({ entries: [makeEntry("cached", "快照历史.mp4")] }));
   });
 
@@ -57,7 +57,7 @@ describe("HistoryPage keep-alive and silent refresh", () => {
     port.snapshot = vi.fn(async () => null);
     render(<HistoryPage sessionId="sess-1" historyPort={port} />);
 
-    expect(await screen.findByText("正在读取目录")).toBeVisible();
+    expect(await screen.findByText("正在加载…")).toBeVisible();
     expect(screen.queryByText("暂无播放历史")).not.toBeInTheDocument();
     await act(async () => refresh.resolve({ entries: [] }));
   });

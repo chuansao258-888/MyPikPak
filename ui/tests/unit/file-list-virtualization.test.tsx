@@ -54,7 +54,7 @@ describe("PERF-R1 FileList virtualization & memoization", () => {
     animate.mockClear();
     rerender(<FileList {...props} items={items.slice(0, 2)} />);
     expect(document.body.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    expect(animate.mock.calls.some((call) => (call[1] as KeyframeAnimationOptions)?.duration === 120)).toBe(true);
+    expect(document.body.querySelector('.mp-row-exit[aria-hidden="true"]')).not.toBeNull();
     document.documentElement.dataset.reducedMotion = "true";
     animate.mockClear();
     rerender(<FileList {...props} items={[...items, ...makeItems(1).map((item) => ({ ...item, id: "reduced-new" }))]} />);
