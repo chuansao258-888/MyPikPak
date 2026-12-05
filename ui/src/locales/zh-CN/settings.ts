@@ -43,7 +43,6 @@ export const settings = {
     download: "下载到 PC",
     notifications: "通知",
     proxy: "代理",
-    labs: "实验室功能",
     about: "关于与更新",
   },
   basic: {
@@ -161,13 +160,6 @@ export const settings = {
     testing: "正在测试…",
     testFailed: (code: string, activeLabel: string) => `${({ proxy_unreachable: "无法连接代理服务器。", proxy_auth_failed: "代理认证失败。", proxy_timeout: "代理连接超时。", proxy_test_failed: "代理连接测试失败。" } as Record<string, string>)[code] ?? "代理连接测试失败。"}已保留当前生效配置（${activeLabel}）。`,
     invalidHostPort: "请填写有效的服务器地址与端口（1–65535）。",
-  },
-  labs: {
-    sectionWebDav: "WebDAV 挂载",
-    webdavTitle: "WebDAV 访问",
-    webdavDesc: "通过标准 WebDAV 协议在系统文件管理器或第三方播放器中只读挂载云盘。",
-    webdavStatusLabel: "当前状态",
-    webdavReadonlyNote: "当前版本仅提供只读说明，WebDAV 服务端配置入口将在后续版本开放。",
   },
   about: {
     sectionVersion: "版本信息",

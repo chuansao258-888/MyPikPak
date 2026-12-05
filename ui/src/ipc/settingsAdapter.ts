@@ -64,7 +64,6 @@ function mapCategory(cat: IpcSettingsCategory): SettingsCategoryId | null {
     case "download":
     case "notifications":
     case "proxy":
-    case "labs":
     case "about":
       return cat;
     case "playback":

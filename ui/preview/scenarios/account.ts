@@ -35,7 +35,6 @@ export function createSyntheticAccountPort(
           emailMasked: null,
           facebookLabel: null,
           integrations: {
-            webdav: null,
             mcp: null,
             thirdParty: null,
             accessTokens: null,
@@ -53,7 +52,6 @@ export function createSyntheticAccountPort(
           emailMasked: "te***@example.com",
           facebookLabel: null,
           integrations: {
-            webdav: "只读可用",
             mcp: null,
             thirdParty: null,
             accessTokens: null,
@@ -76,7 +74,6 @@ export function createSyntheticAccountPort(
           emailMasked: null,
           facebookLabel: null,
           integrations: {
-            webdav: "只读可用",
             mcp: null,
             thirdParty: null,
             accessTokens: null,
@@ -94,7 +91,6 @@ export function createSyntheticAccountPort(
         emailMasked: "te***@example.com",
         facebookLabel: "已绑定",
         integrations: {
-          webdav: "只读可用",
           mcp: "已启用",
           thirdParty: "1 个已授权",
           accessTokens: "2 个有效令牌",

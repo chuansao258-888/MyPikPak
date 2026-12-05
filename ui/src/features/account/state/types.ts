@@ -11,7 +11,6 @@ export interface AccountQuotaSummary {
 }
 
 export interface AccountIntegrations {
-  webdav: string | null;
   mcp: string | null;
   thirdParty: string | null;
   accessTokens: string | null;

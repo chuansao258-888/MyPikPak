@@ -8,13 +8,12 @@ function Harness({ port }: { port: SettingsPort }) {
   return <SettingsModal open port={port} settings={settings} onClose={() => {}} />;
 }
 
-describe("Settings labs and about sections", () => {
-  it("M7b-R9 hides the labs category while WebDAV has no consumer", async () => {
+describe("Settings about section", () => {
+  it("m7b_r10_no_labs_category", async () => {
     const port = createSyntheticSettingsPort("default");
     render(<Harness port={port} />);
     expect(await screen.findByRole("button", { name: "关于与更新" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "实验室功能" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/仅提供只读说明/)).not.toBeInTheDocument();
   });
 
   it("hides checkUpdate button when unavailable and renders update result when available", async () => {

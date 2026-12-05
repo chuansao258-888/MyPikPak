@@ -7,7 +7,6 @@ import { AboutSection } from "./sections/AboutSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { BasicSection } from "./sections/BasicSection";
 import { DownloadSection } from "./sections/DownloadSection";
-import { LabsSection } from "./sections/LabsSection";
 import { NotificationsSection } from "./sections/NotificationsSection";
 import { ProxySection } from "./sections/ProxySection";
 import { TransferSection } from "./sections/TransferSection";
@@ -165,8 +164,6 @@ export function SettingsModal({
             onTestAndSave={settings.testAndSaveProxy}
           />
         );
-      case "labs":
-        return <LabsSection />;
       case "about":
         return (
           <AboutSection

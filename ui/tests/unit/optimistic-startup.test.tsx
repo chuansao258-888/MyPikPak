@@ -42,7 +42,7 @@ function createHarness() {
       phoneMasked: null,
       emailMasked: null,
       facebookLabel: null,
-      integrations: { webdav: false, mcp: false, thirdPartyApps: 0, personalAccessTokens: 0 },
+      integrations: { mcp: false, thirdPartyApps: 0, personalAccessTokens: 0 },
       quota: { storage: { usedBytes: 1024, totalBytes: 2048 }, cloudDownload: null, offlineSpace: null, traffic: null },
       summaryAvailable: true,
     }),

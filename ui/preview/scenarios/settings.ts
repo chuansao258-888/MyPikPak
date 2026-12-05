@@ -58,7 +58,7 @@ export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default
   return {
     async get(): Promise<SettingsSnapshot> {
       return {
-        categories: ["basic", "appearance", "transfer", "download", "notifications", "proxy", "labs", "about"],
+        categories: ["basic", "appearance", "transfer", "download", "notifications", "proxy", "about"],
         recoveredKeys: mode === "recovered" ? ["appearance.blur"] : [],
         summary: {
           values: { ...values },

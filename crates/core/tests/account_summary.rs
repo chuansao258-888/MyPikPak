@@ -34,7 +34,6 @@ impl AccountRemote for MemAccountRemote {
                     raw_email: Some(SecretText::new("alice@example.com")),
                     facebook_label: Some("FB-Secret-User".to_owned()),
                     integrations: AccountIntegrations {
-                        webdav: Some("只读".to_owned()),
                         mcp: Some("未连接".to_owned()),
                         third_party: Some("0".to_owned()),
                         access_tokens: Some("1".to_owned()),
@@ -160,7 +159,6 @@ async fn account_summary_masks_raw_secrets_redacts_debug_and_handles_partial_and
     assert_eq!(full.phone_masked.as_deref(), Some("***42"));
     assert_eq!(full.email_masked.as_deref(), Some("a***@example.com"));
     assert_eq!(full.facebook_label.as_deref(), Some("FB-Secret-User"));
-    assert_eq!(full.integrations.webdav.as_deref(), Some("只读"));
     assert_eq!(
         full.quota.as_ref().unwrap().transfer_quota_total_bytes,
         None
@@ -179,7 +177,6 @@ async fn account_summary_masks_raw_secrets_redacts_debug_and_handles_partial_and
         raw_email: Some(SecretText::new("张@example.com")),
         facebook_label: None,
         integrations: AccountIntegrations {
-            webdav: Some("只读".to_owned()),
             mcp: None,
             third_party: None,
             access_tokens: None,

@@ -12,7 +12,7 @@ function summaryWithUsage(usedBytes: number): AccountSecuritySummary {
     phoneMasked: null,
     emailMasked: null,
     facebookLabel: null,
-    integrations: { webdav: null, mcp: null, thirdParty: null, accessTokens: null },
+    integrations: { mcp: null, thirdParty: null, accessTokens: null },
     quota: { storage: { usedBytes, totalBytes: 1024 * 1024 ** 3 }, transfer: null },
     summaryAvailable: true,
   };

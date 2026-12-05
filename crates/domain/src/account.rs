@@ -15,7 +15,6 @@ pub struct AccountQuota {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountIntegrations {
-    pub webdav: Option<String>,
     pub mcp: Option<String>,
     pub third_party: Option<String>,
     pub access_tokens: Option<String>,

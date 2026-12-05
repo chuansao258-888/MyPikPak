@@ -28,7 +28,6 @@ export function mapAccountSummaryDto(dto: IpcAccountSecuritySummaryDto): Account
     emailMasked: dto.emailMasked ?? null,
     facebookLabel: dto.facebookLabel ?? null,
     integrations: {
-      webdav: dto.integrations.webdav ?? null,
       mcp: dto.integrations.mcp ?? null,
       thirdParty: dto.integrations.thirdParty ?? null,
       accessTokens: dto.integrations.accessTokens ?? null,

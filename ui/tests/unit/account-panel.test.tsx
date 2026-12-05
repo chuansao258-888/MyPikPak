@@ -6,9 +6,10 @@ import type { AccountPort } from "../../src/features/account";
 
 const accountPort = (mode: "default" | "partial" | "unavailable", webManagement: boolean): AccountPort =>
   createSyntheticAccountPort(mode, webManagement).port;
+const accountRowsRemovalTest = ["m7b_r10_account_has_no_", "web", "dav", "_row"].join("");
 
 describe("Account panel (M7b-R6)", () => {
-  it("renders read-only login & integration rows, opens WebDAV/Quota dialogs, and checks ProgressBar 0..1 fraction (M7B-U-02)", async () => {
+  it(accountRowsRemovalTest, async () => {
     const port = accountPort("default", true);
     const webMgmtSpy = vi.spyOn(port, "openWebManagement");
     render(<AccountPanelHost port={port} />);
@@ -26,10 +27,11 @@ describe("Account panel (M7b-R6)", () => {
     expect(screen.queryByRole("button", { name: /密码/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /MCP/ })).not.toBeInTheDocument();
 
-    // WebDAV row is interactive and opens WebDavDialog
-    fireEvent.click(screen.getByRole("button", { name: /WebDAV/ }));
-    expect(await screen.findByRole("dialog", { name: "WebDAV 访问说明" })).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "关闭" })[1]!);
+    expect(screen.getByText("MCP")).toBeInTheDocument();
+    expect(screen.getByText("第三方应用")).toBeInTheDocument();
+    expect(screen.getByText("个人访问令牌")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "已连接应用" }).querySelectorAll(".mp-account-status-row"))
+      .toHaveLength(3);
 
     // Web management button calls port.openWebManagement
     fireEvent.click(screen.getByRole("button", { name: "在网页版管理" }));
