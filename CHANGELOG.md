@@ -6,6 +6,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.3.0-beta.1] - 2026-12-06
+
 ### Added
 
 - Duplicate finder (`DEDUP-1`): groups files with identical content from the local index (about 2 s for 1 M files), with a keep policy that never removes starred files or files in a collection; when two or more copies are protected you choose which to keep. Needs a one-time index rebuild (DB migration 0020).
