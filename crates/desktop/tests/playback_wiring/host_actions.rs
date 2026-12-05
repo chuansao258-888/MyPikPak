@@ -208,6 +208,7 @@ fn host_actions_follow_capabilities() {
                     external_launcher: None,
                     grant_resolver: None,
                     allow_file_in_debug: false,
+                    proxy_option: None,
                 },
             )
             .unwrap();

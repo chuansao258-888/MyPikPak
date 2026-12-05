@@ -175,6 +175,9 @@ export function ProxySection({
         </>
       ) : null}
 
+      {needsServer && username.trim() ? <p role="note">{t.authenticatedWebViewNote}</p> : null}
+      <p role="note">{t.videoNote}</p>
+
       {validationError ? (
         <div className="mp-settings-top-notice">
           <InlineNotice tone="error" message={validationError} />
@@ -191,9 +194,7 @@ export function ProxySection({
           {busy ? t.testing : t.testAndSave}
         </Button>
         {proxyFeedback?.kind === "saved" ? (
-          <span className="mp-setting-status mp-setting-status--saved" role="status">
-            {proxyFeedback.message}
-          </span>
+          <span className="mp-setting-status mp-setting-status--saved" role="status">{proxyFeedback.message} {t.restartProxyNote}</span>
         ) : null}
       </div>
     </div>

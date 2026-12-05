@@ -103,7 +103,7 @@ export function resolveFailureFeedback(result: SettingsApplyStatus): KeyFeedback
   if (result.status === "proxy_test_failed") {
     return {
       kind: "proxy_test_failed",
-      message: zhCN.settings.proxy.testFailed(result.activeLabel),
+      message: zhCN.settings.proxy.testFailed(result.code ?? "proxy_test_failed", result.activeLabel),
     };
   }
   return { kind: "error", message: zhCN.settings.saveFailed };

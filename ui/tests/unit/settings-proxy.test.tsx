@@ -9,6 +9,38 @@ function Harness({ port }: { port: SettingsPort }) {
 }
 
 describe("Settings proxy section", () => {
+  it("px_09_socks_note_visible", async () => {
+    render(<Harness port={createSyntheticSettingsPort("default")} />);
+    fireEvent.click(await screen.findByRole("button", { name: "代理" }));
+    expect(screen.getByText(/视频播放仅支持 HTTP 代理；SOCKS5 与系统代理不作用于视频流/)).toBeInTheDocument();
+    expect(screen.getByText(/不支持 PAC 自动配置脚本/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /SOCKS5 代理/ }));
+    expect(screen.getByText(/视频播放仅支持 HTTP 代理；SOCKS5 与系统代理不作用于视频流/)).toBeInTheDocument();
+  });
+
+  it("px_09_error_code_messages", async () => {
+    const port = createSyntheticSettingsPort("default");
+    port.testProxy = async () => ({ ok: false, activeConfigLabel: "系统代理", code: "proxy_unreachable" });
+    const { rerender } = render(<Harness port={port} />);
+    fireEvent.click(await screen.findByRole("button", { name: "代理" }));
+    fireEvent.click(screen.getByRole("radio", { name: /HTTP 代理/ }));
+    fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
+    fireEvent.change(screen.getByLabelText("端口"), { target: { value: "8080" } });
+    fireEvent.click(await screen.findByRole("button", { name: "测试并保存" }));
+    expect(await screen.findByText(/无法连接代理服务器。已保留当前生效配置/)).toBeInTheDocument();
+
+    const saveFailure = createSyntheticSettingsPort("default");
+    saveFailure.testProxy = async () => ({ ok: true, label: "http://127.0.0.1:8080" });
+    saveFailure.update = async () => ({ status: "proxy_test_failed", activeLabel: "系统代理", code: "proxy_auth_failed" });
+    rerender(<Harness port={saveFailure} />);
+    fireEvent.click(await screen.findByRole("button", { name: "代理" }));
+    fireEvent.click(screen.getByRole("radio", { name: /HTTP 代理/ }));
+    fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
+    fireEvent.change(screen.getByLabelText("端口"), { target: { value: "8080" } });
+    fireEvent.click(await screen.findByRole("button", { name: "测试并保存" }));
+    expect(await screen.findByText(/代理认证失败。已保留当前生效配置/)).toBeInTheDocument();
+  });
+
   it("tests and saves proxy, clears password from DOM, and keeps active config on test failure", async () => {
     const okPort = createSyntheticSettingsPort("default");
     const updateSpy = vi.spyOn(okPort, "update");
@@ -18,11 +50,14 @@ describe("Settings proxy section", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /HTTP 代理/ }));
     fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
     fireEvent.change(screen.getByLabelText("端口"), { target: { value: "7890" } });
+    fireEvent.change(screen.getByLabelText("用户名（可选）"), { target: { value: "proxy-user" } });
+    expect(screen.getByText("登录与验证窗口不使用带认证的代理。")).toBeInTheDocument();
     const passInput = screen.getByLabelText("密码（可选）") as HTMLInputElement;
     fireEvent.change(passInput, { target: { value: "s3cr3t" } });
     fireEvent.click(screen.getByRole("button", { name: "测试并保存" }));
 
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已保存"));
+    expect(screen.getByRole("status")).toHaveTextContent("登录与验证窗口将在重启后使用新代理。");
     expect(passInput.value).toBe("");
     expect(document.body.innerHTML).not.toContain("s3cr3t");
     expect(updateSpy).toHaveBeenCalled();
@@ -31,8 +66,11 @@ describe("Settings proxy section", () => {
     const failUpdateSpy = vi.spyOn(failPort, "update");
     rerender(<Harness port={failPort} />);
     fireEvent.click(await screen.findByRole("button", { name: "代理" }));
+    fireEvent.click(screen.getByRole("radio", { name: /HTTP 代理/ }));
+    fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
+    fireEvent.change(screen.getByLabelText("端口"), { target: { value: "8080" } });
     fireEvent.click(await screen.findByRole("button", { name: "测试并保存" }));
-    await waitFor(() => expect(screen.getByText(/代理连接测试失败，已保留当前生效配置/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/无法连接代理服务器。已保留当前生效配置/)).toBeInTheDocument());
     expect(failUpdateSpy).not.toHaveBeenCalled();
   });
 });

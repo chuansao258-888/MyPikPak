@@ -177,7 +177,10 @@ pub async fn thumb_http_response_async(
 }
 
 pub fn run() {
-    bootstrap::apply_webview2_args();
+    let boot_preferences =
+        wiring::read_boot_preferences(wiring::bootstrap_database_path().as_deref());
+    let boot_proxy = boot_preferences.proxy.clone();
+    bootstrap::apply_webview2_args(boot_preferences.render_flags, &boot_proxy);
     let commands = ipc::export::builder();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -225,7 +228,7 @@ pub fn run() {
             });
         })
         .invoke_handler(commands.invoke_handler())
-        .setup(|app| {
+        .setup(move |app| {
             {
                 use tauri_plugin_notification::NotificationExt;
                 let handle = app.handle().clone();
@@ -233,7 +236,7 @@ pub fn run() {
                     wiring::NotificationBridge::focus_workspace(&handle);
                 });
             }
-            wiring::setup(app)
+            wiring::setup(app, boot_proxy.clone())
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Focused(true) if window.label() == "workspace" => {

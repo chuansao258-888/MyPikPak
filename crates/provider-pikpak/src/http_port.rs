@@ -74,7 +74,8 @@ impl<T: HttpPort + ?Sized> HttpPort for std::sync::Arc<T> {
 }
 
 pub struct ReqwestHttpPort {
-    client: reqwest::Client,
+    planes: std::sync::Arc<crate::transport::planes::Planes>,
+    timeout: std::time::Duration,
 }
 
 impl ReqwestHttpPort {
@@ -85,11 +86,16 @@ impl ReqwestHttpPort {
     /// Same port with an explicit per-request timeout, so the P01 probe can
     /// honor its manifest `request_timeout_seconds` without a second client.
     pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
-        let client = crate::transport::tuning::apply(reqwest::Client::builder())
-            .timeout(timeout)
-            .build()
-            .map_err(|_| TransportError)?;
-        Ok(Self { client })
+        Ok(Self {
+            planes: crate::transport::planes::Planes::system(),
+            timeout,
+        })
+    }
+    pub fn with_planes(
+        planes: std::sync::Arc<crate::transport::planes::Planes>,
+        timeout: std::time::Duration,
+    ) -> Self {
+        Self { planes, timeout }
     }
 }
 
@@ -98,7 +104,8 @@ impl HttpPort for ReqwestHttpPort {
         Box::pin(async move {
             let method = reqwest::Method::from_bytes(request.method.as_bytes())
                 .map_err(|_| TransportError)?;
-            let mut builder = self.client.request(method, &request.url);
+            let client = self.planes.client(crate::transport::planes::Plane::Json);
+            let mut builder = client.request(method, &request.url).timeout(self.timeout);
             for (name, value) in &request.headers {
                 let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
                     .map_err(|_| TransportError)?;

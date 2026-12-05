@@ -314,26 +314,28 @@ export function useSettings({
 
   const testAndSaveProxy = useCallback(
     async (draft: ProxyPreference, password: string): Promise<boolean> => {
-      if (!port?.testProxy || !sessionId) return false;
+      if (!port || !sessionId) return false;
       const expected = sessionId;
       const payload: ProxyPreference = password ? { ...draft, password } : { ...draft };
       setKeySaving("network.proxy", true);
       clearSavedTimer("network.proxy");
       try {
-        const testRes = await port.testProxy({ expectedSessionId: expected, proxy: payload });
-        if (activeSessionRef.current !== expected) return false;
-        if (!testRes.ok) {
-          setKeySaving("network.proxy", false);
-          setKeyFeedback("network.proxy", {
-            kind: "proxy_test_failed",
-            message: zhCN.settings.proxy.testFailed(testRes.activeConfigLabel),
-          });
-          return false;
+        let activeLabel = draft.activeLabel ?? (draft.mode === "none" ? "none" : "system");
+        if (draft.mode === "http" || draft.mode === "socks5") {
+          if (!port.testProxy) return false;
+          const testRes = await port.testProxy({ expectedSessionId: expected, proxy: payload });
+          if (activeSessionRef.current !== expected) return false;
+          if (!testRes.ok) {
+            setKeySaving("network.proxy", false);
+            setKeyFeedback("network.proxy", { kind: "proxy_test_failed", message: zhCN.settings.proxy.testFailed(testRes.code, testRes.activeConfigLabel) });
+            return false;
+          }
+          activeLabel = testRes.label;
         }
         const saveRes = await updatePreference("network.proxy", {
           ...payload,
           hasPassword: draft.clearPassword ? false : Boolean(password || draft.hasPassword),
-          activeLabel: testRes.label,
+          activeLabel,
         });
         return saveRes?.status === "applied" || saveRes?.status === "saved_requires_restart";
       } catch {

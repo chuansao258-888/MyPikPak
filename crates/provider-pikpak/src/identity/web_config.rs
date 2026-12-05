@@ -9,7 +9,7 @@ pub trait WebConfigSource: Send + Sync {
 }
 
 pub struct ReqwestWebConfigSource {
-    client: reqwest::Client,
+    planes: std::sync::Arc<crate::transport::planes::Planes>,
 }
 
 impl std::fmt::Debug for ReqwestWebConfigSource {
@@ -20,11 +20,12 @@ impl std::fmt::Debug for ReqwestWebConfigSource {
 
 impl ReqwestWebConfigSource {
     pub fn new() -> Result<Self, crate::transport::TransportError> {
-        let client = crate::transport::tuning::apply(reqwest::Client::builder())
-            .timeout(Duration::from_secs(10))
-            .build()
-            .map_err(|_| crate::transport::TransportError)?;
-        Ok(Self { client })
+        Ok(Self {
+            planes: crate::transport::planes::Planes::system(),
+        })
+    }
+    pub fn with_planes(planes: std::sync::Arc<crate::transport::planes::Planes>) -> Self {
+        Self { planes }
     }
 }
 
@@ -37,7 +38,10 @@ impl WebConfigSource for ReqwestWebConfigSource {
                     return None;
                 }
                 let origin = url.origin().ascii_serialization();
-                let response = self.client.get(url).send().await.ok()?;
+                let client = self
+                    .planes
+                    .client(crate::transport::planes::Plane::WebConfig);
+                let response = client.get(url).send().await.ok()?;
                 if !response.status().is_success() {
                     return None;
                 }
@@ -45,7 +49,9 @@ impl WebConfigSource for ReqwestWebConfigSource {
                 let paths = extract_script_paths(&html);
                 let mut chunks: Vec<_> = stream::iter(paths.into_iter().enumerate())
                     .map(|(index, path)| {
-                        let client = &self.client;
+                        let client = self
+                            .planes
+                            .client(crate::transport::planes::Plane::WebConfig);
                         let url = format!("{origin}{path}");
                         async move {
                             let response = client.get(url).send().await.ok()?;

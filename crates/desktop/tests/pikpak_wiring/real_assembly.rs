@@ -121,6 +121,7 @@ fn host() -> HostServices {
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,
+        mpv_proxy_option: None,
     }
 }
 

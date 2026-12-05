@@ -11,7 +11,7 @@ All settings and update commands are restricted to the `workspace` window and fe
 | `settings_clear_cache` | `{ expectedSessionId }` | `{ cleared, cacheBytes }` |
 | `desktop_check_update` | `{ expectedSessionId }` | `UpdateCheckResult` (`up_to_date`, `available`, or `unavailable`) |
 
-- `settings_update` returns `SettingsApplyStatus` as a normal response for `os_denied`, `saved_requires_restart`, `storage_failed`, `runtime_apply_failed`, and `proxy_test_failed`; unknown keys or out-of-range inputs return `invalid_input`.
+- `settings_update` returns `SettingsApplyStatus` as a normal response for `os_denied`, `saved_requires_restart`, `storage_failed`, `runtime_apply_failed`, and `proxy_test_failed`; `proxy_test_failed` is `{ status: "proxy_test_failed", activeLabel, code }`, with a stable proxy error code. Unknown keys or out-of-range inputs return `invalid_input`.
 - `settings_pick_wallpaper` accepts `png`, `jpg`, `jpeg`, and `webp` images up to 20 MB after magic-byte verification and returns an origin-mapped `previewUrl` (`http://mypikpak-wallpaper.localhost/<token>` on Windows, `mypikpak-wallpaper://localhost/<token>` on other platforms) without exposing filesystem paths; `settings_get` includes the same `previewUrl` on custom wallpaper entries and `summary.loginItemState` (`enabled`, `disabled`, or `unknown`).
 - `settings_test_proxy` tests connectivity without committing configuration or persisting passwords.
 - `settings_clear_cache` clears only the current account's search index generations and entries.

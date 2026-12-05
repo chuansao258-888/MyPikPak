@@ -2,6 +2,7 @@ pub mod auth;
 pub mod http_port;
 pub mod identity;
 pub mod ops;
+pub mod proxy_probe;
 pub mod redact;
 pub mod signing;
 pub mod transport;

@@ -5,7 +5,6 @@ use futures_util::{Stream, StreamExt};
 
 use crate::transport::{
     ContentBody, ContentBodyFuture, ContentResponse, ContentTransport, SecretText, TransportError,
-    tuning,
 };
 
 /// PERF-F18b: accumulate at least this much before handing a chunk up, so a
@@ -16,7 +15,7 @@ const MIN_CHUNK_BYTES: usize = 256 * 1024;
 /// PV-20/PV-28: direct-link byte plane. Deliberately carries no account
 /// headers and no captcha — a signed URL is the only credential it knows.
 pub struct HttpContentTransport {
-    client: reqwest::Client,
+    planes: std::sync::Arc<super::planes::Planes>,
 }
 
 impl std::fmt::Debug for HttpContentTransport {
@@ -32,12 +31,12 @@ impl HttpContentTransport {
         // TRF-D01: the 60 s read-idle bound still catches a server that accepts
         // the connection and never answers, and surfaces as the same
         // retryable transport failure any other dead read does.
-        let client = tuning::apply(reqwest::Client::builder())
-            .connect_timeout(std::time::Duration::from_secs(20))
-            .read_timeout(std::time::Duration::from_secs(60))
-            .build()
-            .map_err(|_| TransportError)?;
-        Ok(Self { client })
+        Ok(Self {
+            planes: super::planes::Planes::system(),
+        })
+    }
+    pub fn with_planes(planes: std::sync::Arc<super::planes::Planes>) -> Self {
+        Self { planes }
     }
 }
 
@@ -54,8 +53,8 @@ impl ContentTransport for HttpContentTransport {
                 .expose()
                 .parse::<reqwest::Url>()
                 .map_err(|_| TransportError)?;
-            let response = self
-                .client
+            let client = self.planes.client(super::planes::Plane::Content);
+            let response = client
                 .get(parsed)
                 .header("range", format!("bytes={offset}-{end}"))
                 .send()
