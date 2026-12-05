@@ -103,7 +103,7 @@ test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) =
   await settle(page);
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const detail = page.locator(".mp-dialog-panel.mp-dialog--details");
+  const detail = page.locator("dialog[data-dialog='file-detail']");
   await expect(detail).toBeVisible({ timeout: 5000 });
   const detailStyle = await detail.evaluate((el) => {
     const s = getComputedStyle(el);

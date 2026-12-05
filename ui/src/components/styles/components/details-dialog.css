@@ -1,19 +1,15 @@
 /* R58 details dialog (official FileDetailInfo layout): content-sized, scoped to this dialog only. */
-.mp-dialog-panel.mp-dialog--details {
+.mp-dialog.mp-dialog--details {
   width: min(460px, calc(100vw - 32px));
   height: auto;
   max-height: calc(100vh - 32px);
 }
 
-.mp-dialog-panel.mp-dialog--details.mp-glass {
-  background: var(--surface-glass-bg);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
-  border: var(--surface-border-width) solid var(--surface-border-color);
-  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+.mp-dialog.mp-dialog--details[open] {
+  height: fit-content;
 }
 
-.mp-dialog-panel.mp-dialog--details .mp-dialog-surface {
+.mp-dialog--details .mp-dialog-surface {
   min-height: 0;
   max-height: calc(100vh - 32px);
 }
