@@ -18,6 +18,9 @@ import type { CollectionsPort } from "../domain/collections";
 import type { BatchRenameController, BatchRenameOpenRequest } from "../domain/batchRename";
 import { BatchRenameDialog, ProgressView } from "../features/batch-rename";
 import { zhCN } from "../locales/zh-CN";
+import { useCollectionMemberships } from "./hooks/useCollectionMemberships";
+import { useCollectionQuickAdd } from "./hooks/useCollectionQuickAdd";
+import { useCollectionSidebarDrop } from "./hooks/useCollectionSidebarDrop";
 
 // PERF-R9-02: keep FilesPage eager for instant first paint; lazy-load secondary routes.
 const loadCollections = () => import("../features/collections");
@@ -157,6 +160,9 @@ export const WorkspacePages = memo(function WorkspacePages({
   batchRename,
   onBatchRename,
 }: WorkspacePagesProps) {
+  const collectionMemberships = useCollectionMemberships(collectionsPort, sessionId);
+  const collectionQuickAdd = useCollectionQuickAdd(collectionsPort, sessionId, accountLabel ?? sessionId, onPublishFeedback);
+  useCollectionSidebarDrop(openCollectionPicker);
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
@@ -255,6 +261,10 @@ export const WorkspacePages = memo(function WorkspacePages({
         <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
             onAddToCollections={openCollectionPicker}
+            recentCollections={collectionQuickAdd.recent}
+            onQuickAddToCollection={(entryIds, collectionId) => { void collectionQuickAdd.quickAdd(entryIds, collectionId); }}
+            collectionMemberships={collectionMemberships.badges}
+            onVisibleCollectionEntriesChange={collectionMemberships.onVisibleEntriesChange}
             localPins={localPins}
             active={inFilesGroup}
             key={sessionId}
@@ -461,6 +471,7 @@ function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: WorkspaceP
   if (
     prev.activePage !== next.activePage
     || prev.sessionId !== next.sessionId
+    || prev.accountLabel !== next.accountLabel
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort

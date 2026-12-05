@@ -8,6 +8,7 @@ import { ShareCodeDialog } from "../dialogs/ShareCodeDialog";
 import { useSearchWorkspace } from "../hooks/useSearchWorkspace";
 import type { SearchPort, ShareResolveOutcome } from "../state/types";
 import type { BatchRenameOpenRequest } from "../../../domain/batchRename";
+import type { CollectionEntry, CollectionMembershipBadge } from "../../../components";
 
 interface SearchShellProps {
   activePage: string;
@@ -26,6 +27,10 @@ interface SearchShellProps {
   onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
   /** COL-R09: App-owned collections picker shared with the Files page. */
   onAddToCollections?: (entryIds: string[]) => void;
+  recentCollections?: import("../../../components").RecentCollection[];
+  onQuickAddToCollection?: (entryIds: string[], collectionId: string) => void;
+  collectionMemberships?: ReadonlyMap<string, CollectionMembershipBadge>;
+  onVisibleCollectionEntriesChange?: (entries: readonly CollectionEntry[]) => void;
   moveToTrash?: import("../../files").FilesPageProps["moveToTrash"];
   onTrashSucceeded?: import("../../files").FilesPageProps["onTrashSucceeded"];
   onUndoTrash?: import("../../files").FilesPageProps["onUndoTrash"];
@@ -65,6 +70,10 @@ export function SearchShell({
   onDownload,
   onShare,
   onAddToCollections,
+  recentCollections,
+  onQuickAddToCollection,
+  collectionMemberships,
+  onVisibleCollectionEntriesChange,
   moveToTrash,
   onTrashSucceeded,
   onUndoTrash,
@@ -140,6 +149,10 @@ export function SearchShell({
           onDownload={canDownload ? onDownload : undefined}
           onShare={onShare}
           onAddToCollections={onAddToCollections}
+          recentCollections={recentCollections}
+          onQuickAddToCollection={onQuickAddToCollection}
+          collectionMemberships={collectionMemberships}
+          onVisibleCollectionEntriesChange={onVisibleCollectionEntriesChange}
           moveToTrash={moveToTrash}
           onTrashSucceeded={onTrashSucceeded}
           onUndoTrash={onUndoTrash}

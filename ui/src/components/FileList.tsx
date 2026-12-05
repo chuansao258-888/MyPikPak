@@ -53,6 +53,7 @@ export interface FileListProps {
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
+  collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
   /**
    * R59-F C6: the content arrived from the local answer within 200 ms, so the
@@ -79,6 +80,7 @@ export function FileList({
   onThumbnailError,
   openingIds,
   onVisibleEntriesChange,
+  collectionMemberships,
   onItemDragStart,
   suppressArrivalFade = false,
 }: FileListProps) {
@@ -179,17 +181,18 @@ export function FileList({
         if (entryLookup.has(id)) continue;
         const ghost = snapshot.node.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true");
+        if (labels.colAddedAt) ghost.classList.add("mp-collection-row-remove");
         Object.assign(ghost.style, {
           position: "fixed", pointerEvents: "none", margin: "0", zIndex: "1",
           left: `${snapshot.rect.left}px`, top: `${snapshot.rect.top}px`,
           width: `${snapshot.rect.width}px`, height: `${snapshot.rect.height}px`,
         });
         document.body.append(ghost);
-        ghost.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" });
+        if (!labels.colAddedAt) ghost.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" });
         const timer = window.setTimeout(() => {
           ghost.remove();
           exitTimersRef.current.delete(timer);
-        }, 120);
+        }, labels.colAddedAt ? 140 : 120);
         exitTimersRef.current.add(timer);
       }
       if (!firstContentPaintedRef.current && items.length > 0) {
@@ -379,7 +382,8 @@ export function FileList({
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
       >
-        {visibleItems.map((entry, offset) => {
+        {visibleItems.map((sourceEntry, offset) => {
+          const entry = collectionMemberships?.has(sourceEntry.id) ? { ...sourceEntry, collectionMembership: collectionMemberships.get(sourceEntry.id) } : sourceEntry;
           const primaryMeta = entry.kind === "folder" ? labels.folderKindLabel : entry.sizeLabel;
           const previewThumbs =
             entry.kind === "folder" && entry.previewChildren
@@ -438,7 +442,9 @@ export function FileList({
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
       >
-        {visibleItems.map((entry, offset) => (
+        {visibleItems.map((sourceEntry, offset) => {
+          const entry = collectionMemberships?.has(sourceEntry.id) ? { ...sourceEntry, collectionMembership: collectionMemberships.get(sourceEntry.id) } : sourceEntry;
+          return (
           <FileRow
             key={entry.id}
             entry={entry}
@@ -457,7 +463,8 @@ export function FileList({
             openingLabel={labels.openingLabel}
             onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
           />
-        ))}
+          );
+        })}
       </div>
     </div>
   );

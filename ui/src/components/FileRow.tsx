@@ -125,6 +125,7 @@ export const FileRow = memo(function FileRow({
           <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
             {entry.pinned ? <span className="mp-pin-mark mp-pin-mark--inline" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span> : null}
             {entry.starred ? <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span> : null}
+            {entry.collectionMembership ? <span className="mp-collection-membership" title={entry.collectionMembership.tooltip} aria-label={entry.collectionMembership.tooltip}><Icon name="collection" size={12} />{entry.collectionMembership.count}</span> : null}
           </span>
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>

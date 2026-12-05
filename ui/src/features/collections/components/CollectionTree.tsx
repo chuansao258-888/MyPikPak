@@ -8,6 +8,7 @@ import { CollectionTreeRow } from "./CollectionTreeRow";
 
 interface Props {
   tree: CollectionNode[]; activeId: string | null; expanded: string[]; createRootRequest: number;
+  width?: number; onCollapse?: () => void; countPulseId?: string | null;
   onSelect: (id: string) => void; onExpanded: (ids: string[]) => void;
   onCreate: (name: string, parentId: string | null) => Promise<CollectionNode>;
   onRename: (id: string, name: string) => Promise<unknown>; onDelete: (id: string) => Promise<unknown>;
@@ -17,7 +18,7 @@ interface Props {
 type Editing = { id: string | null; parentId: string | null; name: string; initialName: string };
 type Menu = { node: CollectionNode; anchor: HTMLElement; x: number; y: number };
 
-export function CollectionTree({ tree, activeId, expanded, createRootRequest, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
+export function CollectionTree({ tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editError, setEditError] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -84,20 +85,20 @@ export function CollectionTree({ tree, activeId, expanded, createRootRequest, on
         const anchor = target?.mode === "after" ? nextSibling : target?.mode === "child" ? null : node.collectionId;
         void moveAndFocus(result.payload.collectionId, newParent, anchor);
       };
-      return <CollectionTreeRow key={node.collectionId} node={node} depth={depth} active={activeId === node.collectionId} tabIndex={tabStopId === node.collectionId ? 0 : -1} onFocus={() => setFocusedId(node.collectionId)}
+      return <CollectionTreeRow key={node.collectionId} node={node} depth={depth} active={activeId === node.collectionId} countPulse={countPulseId === node.collectionId} tabIndex={tabStopId === node.collectionId ? 0 : -1} onFocus={() => setFocusedId(node.collectionId)}
         hasChildren={children} expanded={open} editing={isEditing} menuOpen={menu?.node.collectionId === node.collectionId} editInput={isEditing ? editInput() : undefined}
         onSelect={() => onSelect(node.collectionId)} onToggle={() => onExpanded(open ? expanded.filter((id) => id !== node.collectionId) : [...expanded, node.collectionId])}
         onMenu={(anchor) => openMenu(node, anchor)} onContextMenu={(event) => { event.preventDefault(); openMenu(node, event.currentTarget, event.clientX, event.clientY); }}
         onKeyDown={(event) => handleKey(node, children, open, event)} onDragStart={(event) => drag.start(event, { kind: "node", collectionId: node.collectionId })}
         onDragOver={(event) => drag.over(event, node.collectionId)} onDrop={drop} dropMode={drag.target?.id === node.collectionId ? drag.target.mode : undefined}>
-        {open && <div role="group">{render(node.collectionId, depth + 1)}</div>}
+        {open && <div role="group" className="mp-collection-tree-group">{render(node.collectionId, depth + 1)}</div>}
       </CollectionTreeRow>;
     });
     const creatingHere = editing?.id === null && editing.parentId === parentId && parentId !== null;
     return <>{rows}{creatingHere && <div className="mp-collection-inline-child" style={{ paddingLeft: 6 + (depth + 1) * 16 }}>{editInput()}</div>}</>;
   };
-  return <section aria-label="合集树" className="mp-collections-sidebar mp-glass-panel">
-    <div className="mp-collections-sidebar-head"><span>我的合集</span><Button variant="secondary" size="sm" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} /><span>新建合集</span></Button></div>
+  return <section id="mp-collection-tree-panel" aria-label="合集树" className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
+    <div className="mp-collections-sidebar-head"><span>我的合集</span><span className="mp-collections-sidebar-head-actions"><Button variant="secondary" size="sm" aria-label="新建合集" title="新建合集" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} /></Button>{onCollapse && <Button variant="ghost" size="sm" className="mp-collection-collapse-button" aria-label="收起合集树" aria-expanded="true" aria-controls="mp-collection-tree-panel" title="收起合集树" onClick={onCollapse}><Icon name="chevron-left" size={14} />收起</Button>}</span></div>
     <div role="tree" aria-label="合集树" onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
       {tree.length ? render(null, 0) : null}
       {editing && editing.id === null && editing.parentId === null && <div className="mp-collection-inline-new">{editInput()}</div>}

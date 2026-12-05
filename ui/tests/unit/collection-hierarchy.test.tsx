@@ -7,6 +7,10 @@ import { CollectionsPage } from "../../src/features/collections/CollectionsPage"
 import { filterCollectionEntries, sortCollectionEntries } from "../../src/features/collections/collectionItems";
 import type { CollectionNode, CollectionsPort } from "../../src/domain/collections";
 import type { DriveEntry } from "../../src/domain/drive";
+import { ChildCollectionStrip } from "../../src/features/collections/components/ChildCollectionStrip";
+import { CollectionOverview } from "../../src/features/collections/components/CollectionOverview";
+import { CollectionPickerDialog } from "../../src/features/collections/components/CollectionPickerDialog";
+import { createSidebarNavItems } from "../../src/app/routes";
 
 const root: CollectionNode = { collectionId: "root", parentId: null, name: "合集根", itemCount: 2, directItemCount: 1, createdAtMs: 1, updatedAtMs: 1 };
 const child: CollectionNode = { collectionId: "child", parentId: "root", name: "子合集", itemCount: 1, directItemCount: 1, createdAtMs: 2, updatedAtMs: 2 };
@@ -36,6 +40,29 @@ function pagePort(): CollectionsPort {
 }
 
 describe("COL-2.2 collection hierarchy", () => {
+  it("col_2h_indent_capped_at_level_4", () => {
+    const nodes = Array.from({ length: 6 }, (_, index): CollectionNode => ({ collectionId: `n${index}`, parentId: index ? `n${index - 1}` : null, name: `层级 ${index + 1}`, itemCount: index === 0 ? 1 : 0, directItemCount: 0, createdAtMs: index, updatedAtMs: index }));
+    render(<CollectionTree tree={nodes} activeId="n0" expanded={nodes.map((node) => node.collectionId)} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} />);
+    const rows = screen.getAllByRole("treeitem").map((item) => item.querySelector<HTMLElement>(".mp-collection-tree-row")!.style.paddingLeft);
+    expect(rows[3]).toBe(rows[4]); expect(rows[4]).toBe(rows[5]);
+    expect(screen.getByRole("treeitem", { name: "层级 2" }).querySelector('[data-icon="collection"]')).toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { name: "层级 2" })).not.toHaveTextContent("0");
+  });
+
+  it("col_2h_child_card_mosaic_max_3", () => {
+    const thumbnails = new Map([["child", ["a", "b", "c", "d"] as const]]);
+    render(<ChildCollectionStrip children={[child]} previews={thumbnails} onOpen={() => {}} />);
+    expect(screen.getByRole("region", { name: "子合集" }).querySelectorAll(".mp-collection-card-mosaic img")).toHaveLength(3);
+  });
+
+  it("col_2h_collection_icon_used_everywhere", async () => {
+    const port = pagePort();
+    render(<><CollectionTree tree={[root, child]} activeId="root" expanded={["root"]} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} /><CollectionBreadcrumb tree={[root, child]} activeId="child" onSelect={() => {}} /><CollectionOverview roots={[root]} allNodes={[root, child]} onOpen={() => {}} /><ChildCollectionStrip children={[child]} onOpen={() => {}} /><CollectionPickerDialog port={port} sessionId="icon" entryIds={[]} onClose={() => {}} /></>);
+    expect(document.querySelectorAll('[data-icon="collection"]').length).toBeGreaterThanOrEqual(5);
+    const navigation = createSidebarNavItems({ activePage: "collections", canListFacet: false, hasTransfers: false, transferBadge: 0, showTrash: false, canListShares: false, hasCollections: true, onFiles: vi.fn(), onTransfers: vi.fn(), onTrash: vi.fn(), onNavigate: vi.fn() });
+    expect(navigation.find((item) => item.id === "collections")?.icon).toBe("collection");
+  });
+
   it("col_2d_tree_aria_and_roving_tabindex", () => {
     treeView({ expanded: ["root"] });
     const tree = screen.getByRole("tree", { name: "合集树" });

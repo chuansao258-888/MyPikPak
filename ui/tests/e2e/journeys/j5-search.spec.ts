@@ -108,7 +108,7 @@ for (const vp of VIEWPORTS) {
     await expect(hit).toHaveAttribute("aria-selected", "true");
     await expect(second).toHaveAttribute("aria-selected", "true");
     await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toHaveCount(0);
-    await menu.getByRole("menuitem", { name: "加入合集…" }).click();
+    await menu.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
 
     // Create a new collection and commit membership via the app-owned picker.
     const dialog = page.getByRole("dialog", { name: "加入合集" });
@@ -120,6 +120,10 @@ for (const vp of VIEWPORTS) {
 
     // The collection and its member are visible on the collections page.
     await page.getByRole("button", { name: "合集", exact: true }).click();
+    if (vp.width <= 1024) {
+      const showTree = page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" });
+      await showTree.waitFor({ state: "visible" }); await showTree.click();
+    }
     const collection = page.locator(".mp-collections");
     await collection.getByRole("button", { name: "归类验证", exact: true }).click();
     await expect(collection.getByRole("option", { name: /海边日记/ })).toBeVisible();

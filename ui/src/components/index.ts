@@ -21,7 +21,7 @@ export {
 } from "./PinnedHeaderSlot";
 export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
-export { FileCard, type CollectionEntry, type EntryCategory, type FileCardProps } from "./FileCard";
+export { FileCard, type CollectionEntry, type CollectionMembershipBadge, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
 export { FileRow, type FileRowProps } from "./FileRow";
 export { FilterChips } from "./FilterChips";
@@ -33,6 +33,8 @@ export {
 } from "./FolderPickerDialog";
 export { FormField, type FormFieldProps } from "./FormField";
 export { Icon, type IconName, type IconProps } from "./Icon";
+export { CollectionRecentSubmenu, type RecentCollection } from "./CollectionRecentSubmenu";
+export { readRecentCollections, rememberRecentCollections, collectionRecentKey } from "./collectionRecent";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
 export { Input, type InputProps } from "./Input";
 export { ListItem, type ListItemProps } from "./ListItem";

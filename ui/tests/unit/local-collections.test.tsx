@@ -8,6 +8,10 @@ import { CollectionsPage } from "../../src/features/collections/CollectionsPage"
 import { CollectionPickerDialog } from "../../src/features/collections/components/CollectionPickerDialog";
 import { useCollections } from "../../src/features/collections/hooks/useCollections";
 import type { CollectionItem } from "../../src/domain/collections";
+import { useCollectionSidebar } from "../../src/features/collections/hooks/useCollectionSidebar";
+import { useCollectionMemberships } from "../../src/app/hooks/useCollectionMemberships";
+import { useCollectionQuickAdd } from "../../src/app/hooks/useCollectionQuickAdd";
+import { CollectionRecentSubmenu } from "../../src/components/CollectionRecentSubmenu";
 import { openDriveEntry, type OpenDriveEntryDeps } from "../../src/app/openDriveEntry";
 import type { DriveEntryDetail } from "../../src/features/files";
 import { createSyntheticCollections } from "../../preview/scenarios/collections";
@@ -46,6 +50,138 @@ it("col_2a_empty_delete_undo", async () => {
   await waitFor(() => expect(feedback).toHaveBeenCalledWith("已删除合集", "check", expect.objectContaining({ label: "撤销" }), expect.any(Function)));
   const action = feedback.mock.calls.at(-1)![2] as { onClick: () => void }; await act(async () => action.onClick());
   expect((await fake.port.listTree({ expectedSessionId: "s" })).map((item) => item.collectionId)).toContain(node.collectionId);
+});
+
+it("col_2h_sidebar_resize_clamps_200_400", () => {
+  const { result } = renderHook(() => useCollectionSidebar("account"));
+  act(() => result.current.resize(1000)); expect(result.current.width).toBe(400);
+  act(() => result.current.resize(-100)); expect(result.current.width).toBe(300);
+  act(() => result.current.resize(-1000)); expect(result.current.collapsed).toBe(true);
+});
+
+it("col_2h_width_persists_per_account", () => {
+  const first = renderHook(() => useCollectionSidebar("persist-account"));
+  act(() => first.result.current.resize(32)); first.unmount();
+  const second = renderHook(() => useCollectionSidebar("persist-account"));
+  expect(second.result.current.width).toBe(288);
+  second.unmount();
+  expect(renderHook(() => useCollectionSidebar("other-account")).result.current.width).toBe(256);
+});
+
+it("col_2h_drag_below_160_collapses", () => {
+  const { result } = renderHook(() => useCollectionSidebar("drag-account"));
+  act(() => result.current.resize(-120)); expect(result.current.width).toBe(256);
+  act(() => result.current.resize(-100)); expect(result.current.collapsed).toBe(true);
+});
+
+it("col_2h_double_click_resets_width", () => {
+  const { result } = renderHook(() => useCollectionSidebar("reset-account"));
+  act(() => result.current.resize(100)); expect(result.current.width).toBe(356);
+  act(() => result.current.resetWidth()); expect(result.current.width).toBe(256);
+});
+
+it("col_2h_collapse_persists_per_account", () => {
+  const first = renderHook(() => useCollectionSidebar("collapse-account"));
+  act(() => first.result.current.toggle()); expect(first.result.current.collapsed).toBe(true); first.unmount();
+  const second = renderHook(() => useCollectionSidebar("collapse-account")); expect(second.result.current.collapsed).toBe(true); second.unmount();
+});
+
+it("col_2h_drawer_below_1024", async () => {
+  const originalWidth = window.innerWidth; const originalMatchMedia = window.matchMedia;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 980 });
+  window.matchMedia = vi.fn(() => ({ matches: true, media: "(max-width: 1024px)", onchange: null, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn() }));
+  const { port } = await setup();
+  render(<CollectionsPage port={port} sessionId="drawer" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  expect(await screen.findByRole("button", { name: "显示合集树（Ctrl+Shift+B）" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" }));
+  expect(await screen.findByRole("tree", { name: "合集树" })).toBeVisible();
+  fireEvent.keyDown(document.querySelector(".mp-collections")!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("tree", { name: "合集树" })).toBeNull());
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth }); window.matchMedia = originalMatchMedia;
+});
+
+it("col_2h_breadcrumb_usable_when_collapsed", async () => {
+  const fake = createSyntheticCollections(() => "account", () => null); await fake.port.create({ expectedSessionId: "crumb", name: "面包屑" });
+  render(<CollectionsPage port={fake.port} sessionId="crumb" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "面包屑" }));
+  fireEvent.click(screen.getByRole("button", { name: "收起合集树" }));
+  expect(screen.getByRole("navigation", { name: "合集路径" })).toHaveTextContent("面包屑");
+  expect(screen.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" })).toBeVisible();
+});
+
+it("col_2h_toggle_is_button_not_hover", async () => {
+  const { port } = await setup(); render(<CollectionsPage port={port} sessionId="hover" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  const tree = await screen.findByRole("tree", { name: "合集树" });
+  fireEvent.mouseEnter(screen.getByText("我的合集").parentElement!);
+  expect(tree).toBeVisible();
+  expect(screen.getByRole("button", { name: "收起合集树" })).toBeVisible();
+});
+
+it("col_2h_shortcut_scoped_to_page", async () => {
+  const { port } = await setup(); render(<CollectionsPage port={port} sessionId="shortcut" drivePort={drivePort()} onPublishFeedback={() => {}} />);
+  const page = document.querySelector(".mp-collections")!; await screen.findByRole("tree", { name: "合集树" });
+  fireEvent.keyDown(page, { key: "b", ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(screen.queryByRole("tree", { name: "合集树" })).toBeNull());
+  fireEvent.keyDown(document.body, { key: "b", ctrlKey: true, shiftKey: true });
+  expect(screen.queryByRole("tree", { name: "合集树" })).toBeNull();
+});
+
+it("col_2f_recent_submenu", () => {
+  const recent = Array.from({ length: 7 }, (_, index) => ({ id: String(index), name: `合集 ${index}` })); const choose = vi.fn(); const picker = vi.fn();
+  render(<CollectionRecentSubmenu recent={recent} onChoose={choose} onChoosePicker={picker} />);
+  fireEvent.click(screen.getByRole("menuitem", { name: "加入合集" }));
+  expect(screen.getByRole("menu", { name: "最近使用的合集" }).querySelectorAll('[role="menuitem"]')).toHaveLength(6);
+  fireEvent.click(screen.getByRole("menuitem", { name: "合集 0" })); expect(choose).toHaveBeenCalledWith("0");
+});
+
+it("col_2f_quick_add_updates_membership_and_undoes", async () => {
+  const { port, a } = await setup(); const feedback = vi.fn();
+  const { result } = renderHook(() => useCollectionQuickAdd(port, "s", "quick-account", feedback));
+  await act(async () => { await result.current.quickAdd(["quick-entry"], a.collectionId); });
+  expect(await port.entryMemberships({ expectedSessionId: "s", entryIds: ["quick-entry"] })).toEqual([{ entryId: "quick-entry", collectionIds: [a.collectionId] }]);
+  expect(feedback).toHaveBeenCalledWith(`已加入 ${a.name} 等 1 个合集`, "check", expect.objectContaining({ label: "撤销" }));
+  const undo = feedback.mock.calls.at(-1)![2] as { onClick: () => void };
+  await act(async () => undo.onClick());
+  expect(await port.entryMemberships({ expectedSessionId: "s", entryIds: ["quick-entry"] })).toEqual([{ entryId: "quick-entry", collectionIds: [] }]);
+});
+
+it("col_2g_membership_badge_batched", async () => {
+  const { port, a, b } = await setup(); const memberships = vi.spyOn(port, "entryMemberships");
+  const { result } = renderHook(() => useCollectionMemberships(port, "s"));
+  act(() => result.current.onVisibleEntriesChange([{ id: doc.id, name: doc.name, kind: doc.kind, category: doc.category, sizeLabel: "1 B", modifiedLabel: "" }]));
+  await waitFor(() => expect(result.current.badges.get(doc.id)?.count).toBe(2));
+  expect(memberships).toHaveBeenCalledTimes(1); expect(memberships.mock.calls[0]![0].entryIds).toEqual([doc.id]);
+  expect(result.current.badges.get(doc.id)?.tooltip).toBe(`已在 2 个合集：${a.name}、${b.name}`);
+});
+
+it("col_2g_badge_tooltip_copy", async () => {
+  const { port, a, b } = await setup();
+  const { result } = renderHook(() => useCollectionMemberships(port, "s"));
+  act(() => result.current.onVisibleEntriesChange([{ id: doc.id, name: doc.name, kind: doc.kind, category: doc.category, sizeLabel: "1 B", modifiedLabel: "" }]));
+  await waitFor(() => expect(result.current.badges.get(doc.id)).toBeDefined());
+  expect(result.current.badges.get(doc.id)?.tooltip).toBe(`已在 2 个合集：${a.name}、${b.name}`);
+});
+
+it("col_2g_badges_never_gate_first_paint", async () => {
+  const { port } = await setup(); let release!: (value: { entryId: string; collectionIds: string[] }[]) => void;
+  vi.spyOn(port, "entryMemberships").mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+  const { result } = renderHook(() => useCollectionMemberships(port, "s"));
+  act(() => result.current.onVisibleEntriesChange([{ id: doc.id, name: doc.name, kind: doc.kind, category: doc.category, sizeLabel: "1 B", modifiedLabel: "" }]));
+  expect(result.current.badges.size).toBe(0);
+  await waitFor(() => expect(release).toBeTypeOf("function"));
+  await act(async () => { release([{ entryId: doc.id, collectionIds: [] }]); });
+});
+
+it("col_2g_stale_membership_result_dropped", async () => {
+  const { port, a, b } = await setup(); const resolvers: ((value: { entryId: string; collectionIds: string[] }[]) => void)[] = [];
+  vi.spyOn(port, "entryMemberships").mockImplementation(() => new Promise((resolve) => resolvers.push(resolve)));
+  const { result } = renderHook(() => useCollectionMemberships(port, "s"));
+  const entry = (id: string) => ({ id, name: id, kind: "file" as const, category: "doc" as const, sizeLabel: "1 B", modifiedLabel: "" });
+  act(() => result.current.onVisibleEntriesChange([entry("old")])); act(() => result.current.onVisibleEntriesChange([entry("new")]));
+  await waitFor(() => expect(resolvers).toHaveLength(2));
+  await act(async () => { resolvers[1]!([{ entryId: "new", collectionIds: [a.collectionId] }]); });
+  await act(async () => { resolvers[0]!([{ entryId: "old", collectionIds: [b.collectionId] }]); });
+  expect(result.current.badges.has("new")).toBe(true); expect(result.current.badges.has("old")).toBe(false);
 });
 
 it("col_2a_nonempty_delete_confirm_then_undo_restores_tree", async () => {

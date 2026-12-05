@@ -72,6 +72,10 @@ export interface SearchResultsPageProps {
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   /** COL-R09: App-owned collections picker, opened with the menu-scoped entry ids. */
   onAddToCollections?: (entryIds: string[]) => void;
+  recentCollections?: import("../../../components").RecentCollection[];
+  onQuickAddToCollection?: (entryIds: string[], collectionId: string) => void;
+  collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
+  onVisibleCollectionEntriesChange?: (entries: readonly CollectionEntry[]) => void;
   moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<import("../../files").BatchItemResult[]>;
   onTrashSucceeded?: (entryIds: string[], options: { toast: boolean }) => void;
   onUndoTrash?: () => Promise<TrashUndoResult>;
@@ -113,6 +117,10 @@ export function SearchResultsPage({
   onDownload,
   onShare,
   onAddToCollections,
+  recentCollections,
+  onQuickAddToCollection,
+  collectionMemberships,
+  onVisibleCollectionEntriesChange,
   moveToTrash,
   onTrashSucceeded,
   onUndoTrash,
@@ -150,6 +158,7 @@ export function SearchResultsPage({
   } | null>(null);
   const detailRequest = useRef(0);
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
+  const onVisibleSearchEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   useEffect(() => {
     mounted.current = true;
@@ -516,7 +525,9 @@ export function SearchResultsPage({
             thumbnailUrls={thumbnailUrls}
             onThumbnailError={onThumbnailError}
             openingIds={openingIds}
-            onVisibleEntriesChange={onVisibleEntriesChange}
+            collectionMemberships={collectionMemberships}
+            onVisibleEntriesChange={onVisibleSearchEntriesChange}
+            onItemDragStart={onAddToCollections ? (event, entryId) => { event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({ kind: "entries", entryIds: state.selectedIds.includes(entryId) ? state.selectedIds : [entryId] })); event.dataTransfer.effectAllowed = "copy"; } : undefined}
           />
           <div ref={tail} data-pagination-status={state.paginationStatus}>
             {state.paginationStatus === "loading_more" ? <p className="mp-loading-tail">{zhCN.files.loadingMore}</p> : null}
@@ -579,7 +590,7 @@ export function SearchResultsPage({
           target={contextMenu.openContext} hit={contextHit}
           drivePort={drivePort} selectedIds={state.selectedIds} selectedEntries={selectedEntries}
           allSelectedStarred={allSelectedStarred}
-          onAddToCollections={onAddToCollections} onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
+          onAddToCollections={onAddToCollections} recentCollections={recentCollections} onQuickAddToCollection={onQuickAddToCollection} onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
           onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
           onDetails={openDetails} onStar={selection.batchOps.runStar}
           onRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
