@@ -10,32 +10,28 @@ async function openHistory(page: Page, scenario: string, width = 1440, height = 
   await expect(page.getByRole("heading", { name: "播放历史", exact: true })).toBeVisible();
 }
 
-test("190 list, 190a grid, 191 clear confirmation, and 192 empty state", async ({ page }) => {
+test("HIST-UX grouped list, row actions, clear confirmation, and empty state at 1440", async ({ page }) => {
   await openHistory(page, "history-list");
 
-  const chipAll = await page.getByRole("button", { name: "全部", exact: true }).boundingBox();
-  const chipResumable = await page.getByRole("button", { name: "可续播", exact: true }).boundingBox();
-  const chipUnavailable = await page.getByRole("button", { name: "已失效", exact: true }).boundingBox();
-  expect(Math.round(chipAll!.height)).toBe(30);
-  expect(Math.round(chipResumable!.height)).toBe(30);
-  expect(Math.round(chipUnavailable!.height)).toBe(30);
+  await expect(page.locator(".mp-history-list-panel")).toHaveCount(1);
+  await expect(page.locator(".mp-history-group-title").first()).toBeVisible();
+  await expect(page.locator(".mp-history-thumb").first()).toHaveCSS("width", "88px");
+  await expect(page.locator(".mp-history-thumb").first()).toHaveCSS("height", "50px");
+  await expect(page.getByRole("button", { name: "全部", exact: true })).toHaveText("全部");
 
-  // MU-14 / M8-R27: image entry shows 打开 and no size text
-  await expect(page.getByRole("button", { name: "打开" })).toBeVisible();
-  // MU-26: 已失效 left edge aligns with time column (within 1 px)
-  const timeMetaBox = await page.locator(".mp-history-row-meta").nth(0).boundingBox();
-  const unavailableMetaBox = await page.locator(".mp-history-row-meta").nth(1).boundingBox();
-  expect(Math.abs(timeMetaBox!.x - unavailableMetaBox!.x)).toBeLessThanOrEqual(1);
+  // HIST-UX: action controls appear on hover and when the row contains keyboard focus.
+  const firstRow = page.locator(".mp-history-row").first();
+  await firstRow.hover();
+  await expect(firstRow.getByRole("button", { name: "继续播放" })).toBeVisible();
+  await expect(firstRow.getByRole("button", { name: /打开所在文件夹/ })).toBeVisible();
+  await firstRow.focus();
+  await expect(firstRow.locator(".mp-history-row-actions")).toHaveCSS("opacity", "1");
+
+  // MU-14 / M8-R27: image entry shows 打开 and no size text.
+  await expect(page.getByRole("button", { name: "打开", exact: true })).toBeVisible();
   await page.screenshot({ path: "dist/screenshots/history-list.png" });
 
-  // Switch to grid (190a)
-  await page.getByRole("button", { name: "网格视图" }).click();
-  await expect(page.locator(".mp-history-grid").first()).toBeVisible();
-  await page.screenshot({ path: "dist/screenshots/history-grid.png" });
-
-  // Switch back to list (190) and open 191 clear dialog
-  await page.getByRole("button", { name: "列表视图" }).click();
-  await page.getByRole("button", { name: "清除播放历史" }).click();
+  await page.getByRole("button", { name: "清除播放历史…" }).click();
   const dialog = page.getByRole("dialog", { name: "清除播放历史？" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/只清除此账号在本机的播放记录，不影响云盘文件。/)).toBeVisible();
@@ -47,11 +43,15 @@ test("190 list, 190a grid, 191 clear confirmation, and 192 empty state", async (
   await expect(page.getByText("播放过的视频和图片会出现在这里")).toBeVisible();
 });
 
-test("history error retry and 980x700 no horizontal overflow", async ({ page }) => {
+test("history error retry and HIST-UX layout at 980x700", async ({ page }) => {
   await openHistory(page, "history-error", 980, 700);
   await expect(page.getByText("无法读取播放历史，请重试。")).toBeVisible();
   await page.getByRole("button", { name: "重试" }).click();
   await expect(page.getByText("展览记录.mp4")).toBeVisible();
+  await expect(page.locator(".mp-history-list-panel")).toHaveCount(1);
+  await expect(page.locator(".mp-history-thumb").first()).toHaveCSS("width", "88px");
+  await expect(page.locator(".mp-history-thumb").first()).toHaveCSS("height", "50px");
+  await page.screenshot({ path: "dist/screenshots/history-list-980.png" });
 
   const overflow = await page.evaluate(() => {
     const doc = document.documentElement;
@@ -59,11 +59,4 @@ test("history error retry and 980x700 no horizontal overflow", async ({ page }) 
   });
   expect(overflow).toBe(false);
 
-  await page.getByRole("button", { name: "网格视图" }).click();
-  await expect(page.locator(".mp-history-grid").first()).toBeVisible();
-  const gridOverflow = await page.evaluate(() => {
-    const doc = document.documentElement;
-    return doc.scrollWidth > doc.clientWidth;
-  });
-  expect(gridOverflow).toBe(false);
 });

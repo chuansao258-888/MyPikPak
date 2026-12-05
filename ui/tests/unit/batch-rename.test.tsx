@@ -9,6 +9,24 @@ import { RegexEvaluationError } from "../../src/features/batch-rename/domain/reg
 import { FilesPage, type DrivePort } from "../../src/features/files";
 import { CollectionsPage } from "../../src/features/collections";
 import { SearchResultsPage, type SearchHit, type SearchPort } from "../../src/features/search";
+import { PreviewTable } from "../../src/features/batch-rename/components/PreviewTable";
+import { validateBatch } from "../../src/features/batch-rename/domain/validate";
+
+it("brn_ux_03_preview_row_style", () => {
+  const rows = validateBatch([
+    { entry: file("a", "a.txt"), originalName: "a.txt", newName: "a 1.txt" },
+    { entry: file("b", "b.txt"), originalName: "b.txt", newName: "b 2.txt" },
+  ], new Map([
+    ["a", { parentId: null, siblingNames: [] }],
+    ["b", { parentId: null, siblingNames: [] }],
+  ])).rows;
+  const { container } = render(<PreviewTable rows={rows} onMove={vi.fn()} onReorder={vi.fn()} />);
+  const tableRows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+  expect(tableRows).toHaveLength(2);
+  expect(getComputedStyle(tableRows[0]!).backgroundColor).toBe(getComputedStyle(tableRows[1]!).backgroundColor);
+  expect(tableRows[0]!.querySelector('[aria-label="上移一项"]')).toBeNull();
+  expect(tableRows[1]!.querySelector('[aria-label="上移一项"]')).toBeInTheDocument();
+});
 
 const file = (id: string, name: string): DriveEntry => ({
   id, name, kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false,

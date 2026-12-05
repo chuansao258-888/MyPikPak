@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HistoryPage,
@@ -10,6 +10,7 @@ import {
   type HistoryPort,
 } from "../../src/features/history";
 import { createSidebarNavItems } from "../../src/app/routes";
+import type { DrivePort } from "../../src/features/files";
 
 afterEach(cleanup);
 
@@ -146,10 +147,12 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
       }),
     });
 
+    const drivePort: DrivePort = { listDirectory: vi.fn(async () => ({ items: [], nextCursor: null })) };
     render(
       <HistoryPage
         sessionId="s-1"
         historyPort={port}
+        thumbnailPort={drivePort}
         now={() => new Date("2026-11-22T20:00:00+08:00")}
         onPublishFeedback={onPublishFeedback}
       />,
@@ -163,12 +166,12 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     expect(screen.getByRole("button", { name: "打开" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "继续播放" })).toBeInTheDocument();
 
-    // setView failure reverts viewMode and notifies.
-    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    // The redesigned history has one list view; filter preferences still persist.
+    fireEvent.click(screen.getByRole("button", { name: "已失效" }));
     await waitFor(() => {
       expect(onPublishFeedback).toHaveBeenCalledWith("视图偏好保存失败，已恢复原视图。", "alert");
     });
-    expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^可续播$/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("filters clear result by active filter (MU-17) and handles confirmation_invalidated", async () => {
@@ -207,6 +210,7 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
       <HistoryPage
         sessionId="s-1"
         historyPort={port}
+        thumbnailPort={{}}
         now={() => new Date("2026-11-22T20:00:00+08:00")}
       />,
     );
@@ -215,7 +219,7 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     fireEvent.click(screen.getByRole("button", { name: "可续播" }));
     await waitFor(() => expect(screen.queryByText("失效视频.mp4")).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "清除记录 可续播视频.mp4" }));
+    fireEvent.click(screen.getByRole("button", { name: "从历史中移除 可续播视频.mp4" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "确认清除" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
 
@@ -226,5 +230,61 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
 
     await waitFor(() => expect(screen.queryByText("失效视频.mp4")).not.toBeInTheDocument());
+  });
+
+  it("hist_ux_single_panel_groups", async () => {
+    const { port } = createTestHistoryPort();
+    render(<HistoryPage sessionId="s-1" historyPort={port}
+      thumbnailPort={{}}
+      onOpenContainingFolder={vi.fn()}
+      now={() => new Date("2026-11-22T20:00:00+08:00")} />);
+    await screen.findByText("可续播视频.mp4");
+    expect(document.querySelectorAll(".mp-history-list-panel")).toHaveLength(1);
+    expect(document.querySelectorAll(".mp-history-group-title")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "网格视图" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^全部$/ })).toHaveTextContent("全部");
+    expect(screen.getByRole("button", { name: /^可续播$/ })).toHaveTextContent("可续播");
+  });
+
+  it("hist_ux_row_actions_on_hover_and_focus", async () => {
+    const { port } = createTestHistoryPort();
+    render(<HistoryPage sessionId="s-1" historyPort={port}
+      thumbnailPort={{}} onOpenContainingFolder={vi.fn()} />);
+    await screen.findByText("可续播视频.mp4");
+    const row = document.querySelector('[data-entry-id="h-1"]')!;
+    expect(row).toHaveAttribute("tabindex", "0");
+    expect(row.querySelector(".mp-history-row-actions")).toBeInTheDocument();
+    expect(row.querySelector(".mp-history-open-folder-btn")).toBeInTheDocument();
+    fireEvent.focus(row);
+    expect(row).toHaveClass("mp-history-row");
+    expect(row.querySelector(".mp-history-row-actions")).toBeInTheDocument();
+  });
+
+  it("hist_ux_thumbnail_progress", async () => {
+    const { port } = createTestHistoryPort();
+    const requestThumbnailHandles = vi.fn(async () => [{ entryId: "h-1", url: "https://thumb.test/h-1" }]);
+    const drivePort: DrivePort = { listDirectory: vi.fn(async () => ({ items: [], nextCursor: null })), requestThumbnailHandles };
+    render(<HistoryPage sessionId="s-1" historyPort={port} thumbnailPort={drivePort} />);
+    await screen.findByText("可续播视频.mp4");
+    await waitFor(() => expect(requestThumbnailHandles).toHaveBeenCalledWith({
+      expectedSessionId: "s-1", entries: [{ entryId: "h-1", modifiedAt: null }, { entryId: "h-3", modifiedAt: null }],
+    }));
+    const thumb = document.querySelector('[data-entry-id="h-1"] .mp-history-thumb')!;
+    expect(thumb).toHaveClass("mp-history-thumb");
+    expect(thumb.querySelector(".mp-history-thumb-duration")).toHaveTextContent("5:00");
+    expect(thumb.querySelector(".mp-history-thumb-progress")).toHaveStyle({ width: "20%" });
+  });
+
+  it("hist_ux_unavailable_row", async () => {
+    const { port } = createTestHistoryPort();
+    render(<HistoryPage sessionId="s-1" historyPort={port}
+      thumbnailPort={{}} />);
+    await screen.findByText("失效视频.mp4");
+    const row = document.querySelector('[data-entry-id="h-2"]')!;
+    expect(row).toHaveClass("mp-history-row--unavailable");
+    expect(row.querySelector(".mp-history-unavailable-tag")).toHaveTextContent("已失效");
+    expect(row.querySelector(".mp-history-thumb")).toHaveClass("mp-history-thumb--unavailable");
+    expect(row.querySelector(".mp-history-thumb-duration")).toBeNull();
+    expect(within(row as HTMLElement).queryByRole("button", { name: "继续播放" })).not.toBeInTheDocument();
   });
 });

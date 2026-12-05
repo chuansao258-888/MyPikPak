@@ -47,8 +47,10 @@ export function PreviewTable({ rows, onMove, onReorder }: PreviewTableProps) {
                   <td role="gridcell" className="mp-batch-order-cell">
                     <span className="mp-batch-order">{index + 1}</span>
                     <span className="mp-batch-order-actions">
-                      <Button variant="ghost" size="sm" aria-label={t.moveItemUp} disabled={index === 0}
-                        onClick={() => onMove(row.entry.id, -1)}><Icon name="chevron-up" size={14} /></Button>
+                      {index > 0 ? (
+                        <Button variant="ghost" size="sm" aria-label={t.moveItemUp}
+                          onClick={() => onMove(row.entry.id, -1)}><Icon name="chevron-up" size={14} /></Button>
+                      ) : null}
                       <Button variant="ghost" size="sm" aria-label={t.moveItemDown} disabled={index === rows.length - 1}
                         onClick={() => onMove(row.entry.id, 1)}><Icon name="chevron-down" size={14} /></Button>
                     </span>
