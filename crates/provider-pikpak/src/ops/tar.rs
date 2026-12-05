@@ -16,7 +16,7 @@ use mypikpak_domain::{
 };
 use serde_json::json;
 
-use crate::ops::archive_decompress::ambiguous_as_unknown;
+use crate::ops::archive::decompress::ambiguous_as_unknown;
 use crate::ops::client::{Client, request};
 use crate::ops::operation_map::OPERATION_TASK_CAP;
 use crate::transport::{ApiTransport, Sleeper};

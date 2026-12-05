@@ -14,7 +14,8 @@ use mypikpak_domain::{
 
 use super::{
     SearchService,
-    local_drive::{encode_local_recent_cursor, row_to_entry},
+    local::cursor::encode_local_recent_cursor,
+    local::rows::row_to_entry,
     ports::{GenerationState, IndexedRow},
 };
 

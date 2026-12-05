@@ -165,7 +165,8 @@ fn mpv_wid_is_viewer_window_hwnd_without_child_surface() {
     assert!(!manifest_dir.join("src/windows/video_surface.rs").exists());
     assert!(!manifest_dir.join("src/windows/mpv_surface.rs").exists());
 
-    let viewer_src = fs::read_to_string(manifest_dir.join("src/windows/viewer.rs")).unwrap();
+    let viewer_src =
+        fs::read_to_string(manifest_dir.join("src/windows/viewer/service.rs")).unwrap();
     for forbidden in [
         "video_surface",
         "video_surfaces",
@@ -176,7 +177,7 @@ fn mpv_wid_is_viewer_window_hwnd_without_child_surface() {
     ] {
         assert!(
             !viewer_src.contains(forbidden),
-            "viewer.rs must not contain {forbidden}"
+            "viewer/service.rs must not contain {forbidden}"
         );
     }
     let hwnd_fn_start = viewer_src

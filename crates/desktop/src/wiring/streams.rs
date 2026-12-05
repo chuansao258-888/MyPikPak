@@ -119,37 +119,29 @@ impl WindowStreams {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    };
 
     #[tokio::test]
     async fn brw_b12_resubscribe_replaces_the_previous_window_forwarder() {
         let streams = WindowStreams::default();
-        let dropped = Arc::new(AtomicBool::new(false));
-        let old_dropped = Arc::clone(&dropped);
+        let (dropped, dropped_signal) = tokio::sync::oneshot::channel();
         streams.replace("workspace", StreamKind::DriveChanges, 1, async move {
-            struct DropFlag(Arc<AtomicBool>);
-            impl Drop for DropFlag {
+            struct DropSignal(Option<tokio::sync::oneshot::Sender<()>>);
+            impl Drop for DropSignal {
                 fn drop(&mut self) {
-                    self.0.store(true, Ordering::Relaxed);
+                    let _ = self.0.take().unwrap().send(());
                 }
             }
-            let _flag = DropFlag(old_dropped);
+            let _flag = DropSignal(Some(dropped));
             std::future::pending::<()>().await;
         });
         tokio::task::yield_now().await;
         streams.replace("workspace", StreamKind::DriveChanges, 2, async {});
-        // The forwarders run on Tauri's own runtime, so wait (bounded) for the
-        // abort to be processed there instead of assuming one local yield.
-        for _ in 0..200 {
-            if dropped.load(Ordering::Relaxed) {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-        assert!(dropped.load(Ordering::Relaxed));
+        // The forwarders run on Tauri's own runtime; observe cancellation
+        // directly instead of polling a wall-clock budget under executor load.
+        tokio::time::timeout(std::time::Duration::from_secs(2), dropped_signal)
+            .await
+            .expect("previous window forwarder was not aborted")
+            .expect("drop signal sender was cancelled");
         assert!(streams.slots.lock().unwrap().len() <= 1);
     }
 }

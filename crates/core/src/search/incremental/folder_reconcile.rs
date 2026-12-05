@@ -18,7 +18,7 @@ use mypikpak_domain::{
 
 use crate::{
     drive::DriveRemote,
-    search::{SearchService, local_drive::filter_entries},
+    search::{SearchService, local::rows::filter_entries},
 };
 
 use super::reconcile_scope::ScopeEpochs;
