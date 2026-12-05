@@ -19,10 +19,10 @@ it("refreshes seven-item confirmation after rejection and awaits new consent", a
   fireEvent.click(screen.getByRole("button", { name: "清空回收站" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText(/全部 7 项/)).toBeVisible();
-  fireEvent.click(dialog.getByRole("button", { name: "清空" }));
+  fireEvent.click(dialog.getByRole("button", { name: "清空回收站" }));
   expect(await screen.findByText(/全部 8 项/)).toBeVisible();
   expect(empty).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: "s", confirmationToken: "one" });
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "清空" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "清空回收站" }));
   expect(await screen.findByText("回收站为空")).toBeVisible();
   expect(empty).toHaveBeenLastCalledWith({ expectedSessionId: "s", confirmationToken: "two" });
 });

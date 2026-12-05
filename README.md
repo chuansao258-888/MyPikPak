@@ -20,14 +20,14 @@ Local index · Full-text search · Collections & Pins · Built-in player · No t
 
 ## Why MyPikPak
 
-MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, and media playback), and focuses on what the official Electron client does poorly or lacks:
+MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, media playback, batch rename, and system/HTTP/SOCKS5 proxy), and focuses on what the official Electron client does poorly or lacks:
 
 - **⚡ Local-first & built for huge libraries**
   Your drive is mirrored in SQLite. Folders, Recent and Starred open locally in ~14 ms, then reconcile in the background with a 30 s cooldown. For libraries with hundreds of thousands of files: covering preview indexes, viewport-lazy folder covers, local paging, virtualized lists, zero-rerender isolation during background transfers, and foreground QoS so index builds automatically yield to browsing.
 - **🔍 True full-text search (SQLite FTS5)**
   Answers 1–2 character queries in ~175 ms across ~1 million files and uses a trigram index for longer queries, with category filters. Interrupted index builds resume where they stopped instead of starting over.
 - **🗂️ Local multi-level collections & pins**
-  Organize files and folders into a multi-level local collections tree or pin favorites to the sidebar and top of each folder — pure local indexing with zero cloud writes, automatic rename/move/trash sync, and strict separation between removing from a collection (with undo) and deleting cloud files.
+  Organize files and folders into a multi-level local collections tree (drag to reorder or re-parent, keyboard-navigable tree, breadcrumbs, optional "include sub-collections" view) or pin favorites to the sidebar and top of each folder — pure local indexing with zero cloud writes, automatic rename/move/trash sync, deleting a collection can be undone, and removing from a collection is always separate from deleting cloud files.
 - **🖼️ Persistent thumbnail cache & snappier media**
   Thumbnails are cached on disk and in a 64 MiB memory LRU keyed by `(file, modified_at)` instead of re-downloading every time PikPak rotates signed URLs. Includes a `libmpv` hardware-decoded player (with 60 s streaming descriptor caching) and an image viewer with background `Image.decode()` pre-decoding.
 - **🧲 Non-intrusive desktop workflow**
@@ -79,7 +79,7 @@ MyPikPak/
 ├── crates/
 │   ├── domain/             # Shared domain models, errors and settings keys
 │   ├── core/               # Business services & port traits (no I/O: drive, search, transfers, cloud, playback, collections, pins, thumbnails, QoS)
-│   ├── storage-sqlite/     # SQLite migrations (0001–0014), FTS5 search index, covering preview index, local pins & collections
+│   ├── storage-sqlite/     # SQLite migrations (0001–0019), FTS5 search index, covering preview index, local pins & collections
 │   ├── provider-pikpak/    # PikPak HTTP/OSS protocol adapter
 │   ├── provider-fake/      # Offline deterministic provider for tests & debug builds (excluded from release builds)
 │   └── desktop/            # Tauri 2 host, typed IPC commands, window lifecycle, Windows Credential Manager, libmpv integration
@@ -89,7 +89,7 @@ MyPikPak/
 │   │   ├── assets/         # App icon and 5 built-in WebP wallpapers
 │   │   ├── components/     # Reusable Apple-inspired glass UI primitives & virtualization hooks
 │   │   ├── domain/         # Frontend domain types and formatters
-│   │   ├── features/       # Isolated feature modules (files, collections, search, transfers, cloud-downloads, floating-bubble, clipboard, shares, archive, trash, viewer, player, history, settings, account, login, uploads)
+│   │   ├── features/       # Isolated feature modules (files, collections, batch-rename, search, transfers, cloud-downloads, floating-bubble, clipboard, shares, archive, trash, viewer, player, history, settings, account, login, uploads)
 │   │   ├── ipc/            # Generated TypeScript IPC bindings and typed adapters
 │   │   └── locales/        # Localization strings (zh-CN)
 │   └── tests/              # Vitest unit suites (605 tests) and Playwright E2E specs

@@ -421,10 +421,27 @@ export const WorkspacePages = memo(function WorkspacePages({
           <HistoryPage
             sessionId={sessionId}
             historyPort={historyPort}
+            thumbnailPort={drivePort}
             active={isHistoryActive}
             reloadToken={historyReloadToken}
             now={now}
             onPlayEntry={onPlayHistoryEntry}
+            onOpenContainingFolder={(entry) => {
+              if (!drivePort.getEntry) return; const input = { entryId: entry.entryId, expectedSessionId: sessionId };
+              void drivePort.getEntry({ ...input, localOnly: true }).catch(() => drivePort.getEntry!(input)).then((detail) => {
+                const parent = detail.locationPath.at(-1);
+                if (!parent?.id) {
+                  filesNav.setRootResetSignal((value) => value + 1);
+                  onActivePageChange("files");
+                  return;
+                }
+                filesNav.handleOpenExtractFolder(parent.id, parent.name);
+              }).catch((raw: unknown) => {
+                const error = raw as DrivePortError;
+                if (error.code === "session_changed") onSessionChanged(error, sessionId);
+                else onPublishFeedback(zhCN.history.openFolderFailed, "alert");
+              });
+            }}
             onSessionChanged={onSessionChanged}
             onPublishFeedback={onPublishFeedback}
           />

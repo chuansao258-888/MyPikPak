@@ -41,6 +41,11 @@ Apply the latest explicit user decision, accepted plan and architecture decision
 ## Documentation and verification evidence
 
 - **DOC-01** Update applicable schema, architecture and workflow docs alongside behavior. Keep English and Chinese public README files paired. Keep tracked replay inputs in `specs/` or the test locations used by CI.
+- **DOC-02** One home per rule: behaviour rules live in the module contract (`docs/architecture/modules/**`) or interface spec (`specs/`); plans and reviews link to rule IDs instead of restating them. Rule IDs are never renumbered or reused; changes record date, reason and source; review-round rulings are folded into the owning contract before implementation.
+- **DOC-03** Typed documents in a predictable layout with an index per folder (`docs/README.md`): plans (temporary), architecture/contracts (current truth), specs (interfaces), archive. Run logs, prompts, screenshots and transcripts stay in `.local/`, not `docs/`.
+- **DOC-04** Every plan and contract starts with a dated status line (PLANNED, IN REVIEW, IMPLEMENTED (commit), VERIFIED-LIVE (evidence), DONE, CANCELLED, ARCHIVED). Every ruling records date, decider, the user's words when the user decided, and evidence by `path:line` or measurement.
+- **DOC-05** Lead with the current state; rules as tables (ID, MUST, test); about 600 lines per document at most; cite code by `path:line`; no logs or secrets; every relative link resolves.
+- **DOC-06** Archive, never silently delete: move outdated or finished documents to `docs/archive/` with an index row (date, reason, successor) and repoint inbound links; review the tree at each release.
 - **CHANGE-01** Remove superseded configuration and dead paths. Preserve unrelated user files and changes.
 - **CHANGE-02** Inspect branch and status before editing. Stage only reviewed files for accepted checkpoints. Keep reviews and fixes on the feature branch.
 - **EVID-01** Review decisions cite concrete code, tests or runtime results. Label design, captured behavior, synthetic fixtures and live verification clearly.

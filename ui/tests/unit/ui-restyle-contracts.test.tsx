@@ -158,7 +158,8 @@ it("STI-05 keeps restyle rules with their CSS owners", () => {
   expect(surfaces.match(/--surface-menu-bg:/g)).toHaveLength(1);
   expect(source("src/features/floating-bubble/floating-bubble.css")).toContain(".mp-bubble-anchor .mp-bubble-ball");
   expect(source("src/features/shares/shares.css")).toContain(".mp-shares-page .mp-share-destructive");
-  expect(source("src/features/login/LoginPage.css")).toContain("animation-duration: 4000ms");
+  expect(source("src/features/login/LoginPage.css")).not.toContain("4000ms");
+  expect(source(`${stylesDir}/features/login.css`)).toContain("animation: mp-login-toast-life var(--motion-duration-slow)");
 });
 
 it("B-1 ignores hidden open selection bars even when they precede the visible bar", () => {

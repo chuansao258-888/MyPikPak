@@ -2,14 +2,31 @@
 
 .mp-dialog-panel.mp-settings-dialog {
   width: min(1200px, calc(100vw - 32px));
-  height: min(484px, calc(100vh - 32px));
+  height: min(720px, calc(100vh - 120px));
   padding: 0;
 }
+
+/* UI-POLISH-1 review: keep the split-view header in ONE band — the shared Dialog header overlays the top
+   of both columns ("设置" over the nav column, close over the content header) instead of adding a full-width bar. */
+.mp-dialog-panel.mp-settings-dialog { position: relative; }
+.mp-settings-header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  padding: 0 24px;
+  border-bottom: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.mp-settings-header > * { pointer-events: auto; }
+.mp-settings-dialog .mp-settings-nav-col { padding-top: 60px; }
+.mp-settings-dialog .mp-settings-content-header { padding-right: 64px; }
 
 .mp-settings-layout {
   display: flex;
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  height: auto;
   min-height: 0;
 }
 
@@ -21,10 +38,6 @@
   padding: 18px 12px 16px;
   border-right: 1px solid rgba(15, 23, 42, 0.1);
   min-height: 0;
-}
-
-.mp-settings-nav-header {
-  padding: 0 8px 12px;
 }
 
 .mp-settings-title {
@@ -113,12 +126,9 @@
   color: var(--color-ink-strong);
 }
 
-.mp-settings-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
+
+@media (max-width: 1120px) {
+  .mp-dialog-panel.mp-settings-dialog { height: calc(100vh - 64px); }
 }
 
 .mp-settings-scroll {

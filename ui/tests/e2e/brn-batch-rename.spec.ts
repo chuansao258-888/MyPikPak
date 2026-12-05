@@ -28,6 +28,14 @@ for (const [width, height] of [[1440, 900], [980, 700]] as const) {
     // BRN-03: the default numbering template previews both rows.
     await dialog.getByRole("button", { name: "编号" }).click();
     await expect(dialog.getByRole("grid")).toBeVisible();
+    await expect(dialog.getByText("编号 {name} {n}，从 1 起，步长 1")).toBeVisible();
+    const numberedName = (name: string, index: number) => {
+      const dot = name.lastIndexOf(".");
+      return dot > 0 ? `${name.slice(0, dot)} ${index}${name.slice(dot)}` : `${name} ${index}`;
+    };
+    const previewRows = dialog.getByRole("grid").locator("tbody tr");
+    await expect(previewRows.nth(0).locator("td").nth(2)).toHaveText(numberedName(firstName, 1));
+    await expect(previewRows.nth(1).locator("td").nth(2)).toHaveText(numberedName(secondName, 2));
     await expect(dialog.getByText("可执行").first()).toBeVisible();
     const runButton = dialog.getByRole("button", { name: "重命名 2 项" });
     await expect(runButton).toBeEnabled();

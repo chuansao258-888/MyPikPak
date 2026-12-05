@@ -140,11 +140,6 @@
   width: 100%;
 }
 
-/* Login confirmation is the §9 non-interactive four-second exception. */
-.mp-login-toast {
-  animation-duration: 4000ms;
-}
-
 /* AUTH-2B multi-method login (UI-L1 / UI-L2 / UI-L3) */
 .mp-login-notice {
   width: 100%;

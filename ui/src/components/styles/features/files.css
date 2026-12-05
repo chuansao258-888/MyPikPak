@@ -188,7 +188,7 @@
 }
 
 .mp-files-loading-placeholder .mp-empty-region {
-  animation: mp-files-placeholder-reveal 120ms ease-out both;
+  animation: mp-files-placeholder-reveal var(--motion-duration-fast) var(--motion-ease-standard) both;
 }
 
 @keyframes mp-files-placeholder-reveal {
