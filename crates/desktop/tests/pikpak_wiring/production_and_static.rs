@@ -208,7 +208,7 @@ fn assembly_has_no_runtime_switch() {
     assert_eq!(prod_state_release_calls, 1);
 
     let pikpak = fs::read_to_string(src_dir.join("wiring/pikpak.rs")).unwrap();
-    let assembly = fs::read_to_string(src_dir.join("wiring/assembly.rs")).unwrap();
+    let assembly = fs::read_to_string(src_dir.join("wiring/assembly/mod.rs")).unwrap();
     let setup = fs::read_to_string(src_dir.join("wiring/setup.rs")).unwrap();
 
     for (name, src) in [("pikpak.rs", &pikpak), ("assembly.rs", &assembly)] {

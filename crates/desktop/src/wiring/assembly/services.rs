@@ -1,0 +1,275 @@
+use super::super::{
+    account::build_account_service,
+    assemblies::{CloudClockAdapter, TransferAssembly},
+    notifications::NotificationBridge,
+    search as search_wiring,
+    settings::{DesktopSettingsClock, build_settings_service},
+    state::AppState,
+    streams::WindowStreams,
+};
+use super::*;
+use crate::platform::{
+    notifications::WindowsNotificationPort,
+    pickers::{CloudGrants, DestinationRegistry},
+    upload_fs::NativeSources,
+};
+use mypikpak_core::{
+    capability::CatalogError,
+    cloud::CloudService,
+    drive::{DriveRemote, DriveService, FolderDisplayStore, InMemoryFolderDisplayStore},
+    search::SearchService,
+    session::{AuthRemote, CredentialStore, SessionService},
+    settings::SettingsClock,
+    share::ShareService,
+    thumbnails::{DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailService},
+    transfers::{TransferService, UploadAssembly},
+    trash::TrashService,
+};
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize},
+    },
+};
+
+/// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
+const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
+impl AppState {
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::wiring) fn with_all_services_with_catalog(
+        instance: String,
+        remote: Option<Arc<dyn AuthRemote>>,
+        store: Arc<dyn CredentialStore>,
+        login_enabled: bool,
+        drive: Option<Arc<dyn DriveRemote>>,
+        transfers: TransferAssembly,
+        services: ServiceAssemblies,
+        catalog: &str,
+    ) -> Result<Self, CatalogError> {
+        let GatedAssembly {
+            capability,
+            remote,
+            drive,
+            transfers,
+            services,
+        } = gate_services(login_enabled, remote, drive, transfers, services, catalog)?;
+        let ServiceAssemblies {
+            trash,
+            token_source,
+            share,
+            uploads,
+            cloud,
+            archive,
+            search,
+            page_snapshots,
+            settings: settings_assembly,
+            wallpaper_store,
+            account_remote,
+            mut playback,
+            display_store,
+            pin_store,
+            collection_store,
+            thumbnail_remote,
+            thumbnail_data_dir,
+            ..
+        } = services;
+        let display_store: Arc<dyn FolderDisplayStore> =
+            display_store.unwrap_or_else(|| Arc::new(InMemoryFolderDisplayStore::default()));
+        let viewer_windows =
+            super::super::playback::default_viewer_windows(playback.viewer_windows.take());
+        let session = Arc::new(SessionService::new(
+            instance,
+            capability.clone(),
+            remote,
+            store,
+        ));
+        let account = build_account_service(capability.clone(), session.clone(), account_remote);
+        let foreground_gate = Arc::new(mypikpak_core::drive::ForegroundActivityGate::default());
+        let search_store_for_playback = search.store.clone();
+        let duplicates_store = search.duplicates_store.clone();
+        let search_service = Arc::new(
+            SearchService::new(
+                capability.clone(),
+                session.clone(),
+                search.source,
+                search.store,
+                search.remote,
+                search.clock,
+            )
+            .with_display_store(display_store.clone())
+            .with_foreground_gate(foreground_gate.clone()),
+        );
+        let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
+        let duplicate_service = match (duplicates_store, drive.clone()) {
+            (Some(store), Some(remote)) => Some(Arc::new(
+                mypikpak_core::duplicates::DuplicatesService::new(session.clone(), store, remote),
+            )),
+            _ => None,
+        };
+        let drive_service = Arc::new(
+            DriveService::new(capability.clone(), session.clone(), drive)
+                .with_foreground_gate(foreground_gate.clone()),
+        );
+        let upload_sources = Arc::new(NativeSources::new(
+            uploads.as_ref().is_some_and(|upload| upload.source_change),
+        ));
+        let upload_assembly = uploads.as_ref().map(|upload| UploadAssembly {
+            drive: drive_service.clone(),
+            remote: upload.remote.clone(),
+            source: upload_sources.clone(),
+        });
+        let transfer = TransferService::with_uploads(
+            capability.clone(),
+            session.clone(),
+            transfers.remote,
+            transfers.store,
+            transfers.fs,
+            transfers.clock.clone(),
+            DOWNLOAD_RATE_BYTES_PER_SEC,
+            upload_assembly,
+        );
+        let cloud = CloudService::new(
+            capability.clone(),
+            session.clone(),
+            cloud,
+            archive,
+            transfers.ledger,
+            Arc::new(CloudClockAdapter(transfers.clock.clone())),
+        );
+        let cloud_grants = Arc::new(CloudGrants::new(transfers.clock.clone()));
+        let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
+        let token_source =
+            token_source.unwrap_or_else(|| Arc::new(crate::platform::token::confirmation_token));
+        let share_service = Arc::new(ShareService::new(
+            capability.clone(),
+            session.clone(),
+            drive_service.clone(),
+            share,
+            token_source.clone(),
+            Arc::new(crate::platform::clock::MonotonicClock::new()),
+        ));
+        let trash_service = TrashService::new(
+            capability.clone(),
+            session.clone(),
+            drive_service.clone(),
+            trash,
+            token_source.clone(),
+        );
+        let default_directory = transfers.default_directory;
+        let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
+        let clipboard_share_enabled = Arc::new(AtomicBool::new(true));
+        let notification_port = settings_assembly
+            .notifications
+            .clone()
+            .unwrap_or_else(|| Arc::new(WindowsNotificationPort::new()));
+        let notifications = Arc::new(NotificationBridge::new(notification_port));
+        let disk_cache = thumbnail_data_dir.map(|dir| {
+            Arc::new(crate::platform::thumbnail_cache::DiskThumbnailCache::new(
+                dir,
+                DEFAULT_THUMBNAIL_DISK_CAP_BYTES,
+            )) as Arc<dyn ThumbnailCacheStore>
+        });
+        let thumbnails = Arc::new(
+            ThumbnailService::new(
+                capability.clone(),
+                session.clone(),
+                thumbnail_remote,
+                disk_cache,
+            )
+            .with_foreground_gate(foreground_gate.clone()),
+        );
+        let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
+        let (playback, play_history, feedback_hub, mpv_controller) =
+            super::super::playback::build_playback_services(
+                capability.clone(),
+                session.clone(),
+                token_source,
+                viewer_windows.clone(),
+                playback,
+                Some(display_store.clone()),
+                search_store_for_playback,
+                thumbnails.clone(),
+                foreground_gate,
+                settings_assembly.store.clone(),
+                settings_clock.clone(),
+            );
+        let settings = build_settings_service(
+            capability.clone(),
+            session.clone(),
+            transfer.clone(),
+            search_service.clone(),
+            thumbnails.clone(),
+            destinations.clone(),
+            default_directory,
+            clipboard_magnet_enabled.clone(),
+            clipboard_share_enabled.clone(),
+            notifications.clone(),
+            settings_assembly,
+            settings_clock,
+        );
+        Ok(Self {
+            collections: collection_store.map(|store| {
+                Arc::new(mypikpak_core::collections::CollectionService::new(
+                    session.clone(),
+                    store,
+                ))
+            }),
+            pins: pin_store.map(|store| {
+                Arc::new(mypikpak_core::drive::LocalPinService::new(
+                    session.clone(),
+                    store,
+                ))
+            }),
+            drive: drive_service,
+            display_store,
+            search: search_service,
+            duplicates: duplicate_service,
+            page_snapshots,
+            trash: trash_service,
+            share: share_service,
+            clipboard_magnet_enabled,
+            clipboard_magnet_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(
+                mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
+            )),
+            clipboard_share_enabled,
+            clipboard_share_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(
+                mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
+            )),
+            clipboard_share_source: Mutex::new(None),
+            pending_external_magnets: Mutex::new(VecDeque::new()),
+            clipboard_fail_once: AtomicBool::new(false),
+            session,
+            account,
+            capability,
+            capability_reads: AtomicUsize::new(0),
+            streams: WindowStreams::default(),
+            transfer,
+            cloud,
+            cloud_grants,
+            destinations,
+            picker: transfers.picker,
+            settings,
+            notifications,
+            wallpaper_store,
+            upload_sources,
+            upload_picker: uploads.map(|upload| upload.picker),
+            close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),
+            playback,
+            play_history,
+            media_handles: Arc::new(super::super::media_handles::MediaHandleRegistry::default()),
+            thumbnails,
+            thumbnail_handles: Arc::new(
+                super::super::thumbnail_handles::ThumbnailHandleRegistry::default(),
+            ),
+            preview_images: None,
+            feedback_hub,
+            viewer_windows,
+            mpv_controller,
+            viewer_window_seq: Default::default(),
+            workspace_open_seq: Default::default(),
+            startup: Default::default(),
+            post_logout: None,
+        })
+    }
+}

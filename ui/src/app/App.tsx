@@ -1,90 +1,50 @@
 import { PinnedEntriesPage, useLocalPins } from "../features/files";
-import { openDriveEntry, type OpenDriveEntryDeps } from "./openDriveEntry";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, Toast } from "../components";
-import { LoginPage, type SessionPort } from "../features/login";
-import { type DriveEntry, type DrivePort, type LocalPin } from "../features/files";
-import type { TransferPort } from "../features/transfers";
-import { UploadMenu, type UploadPort } from "../features/uploads";
-import type { TrashPort } from "../features/trash";
-import { ExternalSharePage, type SharePort } from "../features/shares";
-import type { CloudPort } from "../features/cloud-downloads";
-import { isZipFileName, type ArchivePort } from "../features/archive";
+import type { DriveEntry } from "../features/files";
+import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
-import { SearchShell, type SearchPort } from "../features/search";
-import type { SettingsPort } from "../features/settings";
+import { SearchShell } from "../features/search";
 import {
   ClipboardMagnetDialog,
   ClipboardShareDialog,
-  useClipboardMagnetDetect,
-  useClipboardShareDetect,
-  useExternalMagnetHandoff,
-  type ClipboardPort,
 } from "../features/clipboard";
-import { shareCodeFromMatchedUrl, type ClipboardMagnetHit, type ClipboardShareHit } from "../domain/clipboard";
-import { useAccountSummary, type AccountPort, type AccountSummaryState } from "../features/account";
-import type { HistoryEntry, HistoryPort } from "../features/history";
-import { createSidebarNavItems, type AppRoute } from "./routes";
+import { useAccountSummary, type AccountSummaryState } from "../features/account";
+import type { HistoryEntry } from "../features/history";
+import type { AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
 import { useAppFeedback } from "./hooks/useAppFeedback";
 import { useTrashUndo } from "./hooks/useTrashUndo";
-import { useSessionLifecycle, type SessionControl } from "./hooks/useSessionLifecycle";
+import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
 import { useCloseGuard } from "./hooks/useCloseGuard";
 import { usePreferences } from "./hooks/usePreferences";
 import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
-import type { WindowClosePort } from "../domain/windowClose";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
 import { useBatchRename } from "./hooks/useBatchRename";
-import { WorkspacePages } from "./WorkspacePages"; import { useCollectionMemberships } from "./hooks/useCollectionMemberships"; import { useCollectionQuickAdd } from "./hooks/useCollectionQuickAdd";
+import { WorkspacePages } from "./WorkspacePages";
+import { useCollectionMemberships } from "./hooks/useCollectionMemberships";
+import { useCollectionQuickAdd } from "./hooks/useCollectionQuickAdd";
 import { CollectionPickerHost } from "./CollectionPickerHost";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
-import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
-import type { CollectionsPort } from "../domain/collections";
-import type { DuplicatesPort } from "../domain/duplicates";
 import { useDuplicatesFlow } from "./hooks/useDuplicatesFlow";
 import { StorageQuotaCard } from "./StorageQuotaCard";
-
-export interface AppProps {
-  sessionPort: SessionPort;
-  drivePort: DrivePort;
-  collectionsPort?: CollectionsPort;
-  duplicatesPort?: DuplicatesPort;
-  transferPort?: TransferPort;
-  canDownload?: boolean;
-  uploadPort?: UploadPort;
-  trashPort?: TrashPort;
-  sharePort?: SharePort;
-  cloudPort?: CloudPort;
-  canCreateCloud?: boolean;
-  canListCloud?: boolean;
-  canReconcileCloud?: boolean;
-  canRemoveCloud?: boolean;
-  archivePort?: ArchivePort;
-  canArchive?: boolean;
-  canExtractArchive?: boolean;
-  searchPort?: SearchPort;
-  now?: () => Date;
-  windowLabel?: string;
-  canListDrive?: boolean;
-  canListTrash?: boolean;
-  sessionControl?: SessionControl;
-  windowClosePort?: WindowClosePort;
-  settingsPort?: SettingsPort;
-  clipboardPort?: ClipboardPort;
-  accountPort?: AccountPort;
-  tarNameManagedByServer?: boolean;
-  historyPort?: HistoryPort;
-  workspacePlayback?: WorkspacePlaybackPort;
-  onPlayHistoryEntry?: (entry: HistoryEntry) => void;
-}
+import { useClipboardWorkflow } from "./hooks/useClipboardWorkflow";
+import { useWorkspaceEntryActions } from "./hooks/useWorkspaceEntryActions";
+import { useAppNavigationActions } from "./hooks/useAppNavigationActions";
+import { openDriveEntry } from "./openDriveEntry";
+import type { AppProps } from "./types";
+import { WorkspaceToolbarActions } from "./WorkspaceToolbarActions";
+import { useAppSidebarNavigation } from "./hooks/useAppSidebarNavigation";
+import { LoginWorkspace } from "./LoginWorkspace";
+export type { AppProps } from "./types";
 
 export function App({
   sessionPort, drivePort, transferPort, canDownload = false, uploadPort, trashPort, sharePort,
@@ -150,22 +110,6 @@ export function App({
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
   const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
-  // CLIP-1: window-focus share detection (throttled ≥2 s, preference-gated).
-  const [clipboardHit, setClipboardHit] = useState<ClipboardShareHit | null>(null);
-  const [shareCodePrefill, setShareCodePrefill] = useState<{ code: string; passcode: string | null } | null>(null);
-  useClipboardShareDetect({
-    enabled: prefs.clipboardShare && !isRestoring,
-    sessionId: sessionId ?? null,
-    readShare: clipboardPort?.readShare,
-    onFound: setClipboardHit,
-  });
-  const transferClipboardShare = useCallback(() => {
-    if (!clipboardHit) return;
-    const code = shareCodeFromMatchedUrl(clipboardHit.url);
-    setClipboardHit(null);
-    if (code) setShareCodePrefill({ code, passcode: clipboardHit.passcode });
-  }, [clipboardHit]);
-
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort: quotaAwareTrashPort,
     announceApp: feedback.announceApp, setContentRevision, clearAppToast: feedback.clearAppToast,
@@ -178,29 +122,14 @@ export function App({
     onCloudCompleted: notifyStorageChanged,
   });
 
-  // CLIP-2c: window-focus magnet detection (throttled ≥2 s, preference-gated).
-  const [magnetHit, setMagnetHit] = useState<ClipboardMagnetHit | null>(null);
-  useClipboardMagnetDetect({
-    enabled: prefs.clipboardMagnet && !isRestoring && canCreateCloud,
+  const clipboard = useClipboardWorkflow({
+    enabled: !isRestoring,
     sessionId: sessionId ?? null,
-    detectMagnet: clipboardPort?.detectMagnet,
-    onFound: setMagnetHit,
-  });
-  /** CLIP-3c: 「高级添加」hands the same grant to CloudCreateDialog. */
-  const openClipboardMagnetAdvanced = useCallback(() => {
-    if (!magnetHit) return;
-    setMagnetHit(null);
-    cloud.appendCloudGrant({ grantId: magnetHit.grantId, displayName: magnetHit.displayName });
-  }, [magnetHit, cloud]);
-
-  // MAG-1c: magnets handed over by the `magnet:` protocol go straight to the
-  // create dialog (opened, never auto-submitted).
-  useExternalMagnetHandoff({
-    enabled: !isRestoring && canCreateCloud,
-    sessionId: sessionId ?? null,
-    takePendingMagnet: clipboardPort?.takePendingMagnet,
-    subscribeExternalMagnet: clipboardPort?.subscribeExternalMagnet,
-    onHit: (hit) => cloud.appendCloudGrant({ grantId: hit.grantId, displayName: hit.displayName }),
+    clipboardPort,
+    clipboardShare: prefs.clipboardShare,
+    clipboardMagnet: prefs.clipboardMagnet,
+    canCreateCloud,
+    appendCloudGrant: cloud.appendCloudGrant,
   });
   const transfers = useTransferHub({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
@@ -209,7 +138,7 @@ export function App({
     onEnqueuedNotice: feedback.publishFeedback,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setClipboardHit(null); setMagnetHit(null); setShareCodePrefill(null); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); }, [sessionId]);
 
   const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
   const logoutGuard = useLogoutGuard({
@@ -242,46 +171,38 @@ export function App({
     onSessionChanged: sessionLife.handleSessionChanged,
     onContentChanged: () => setContentRevision((n) => n + 1),
   });
-
-  const handleTrashNav = useCallback(() => {
-    trash.clearTrashRestoreNotice();
-    setActivePage("trash");
-    setTrashRevision((n) => n + 1);
-  }, [trash]);
-  const handleBubbleOpenCreate = (origin: HTMLElement | null) => {
-    if (cloudPort && canCreateCloud) { cloud.openCloudCreate(origin); return; }
-    if (!cloud.openCloudTasks()) setActivePage("transfers");
-  };
-  const handleBubbleOpenFull = (tab: "cloud" | "upload" | "completed") => {
-    if (tab === "cloud") { if (!cloud.openCloudTasks()) setActivePage("transfers"); return; }
-    if (tab === "upload") {
-      if (canUpload && transferPort) transfers.setQueueKind("upload");
-      transfers.setTransferFilter("active"); transfers.setTransferEpoch((n) => n + 1); setActivePage("transfers"); return;
-    }
-    if (transferPort || cloudPort) transfers.openTransfersQueue("download", "active");
-  };
-  const handleBubbleOpenFailed = (kind: "cloud" | "upload" | "download") => {
-    if (kind === "cloud") { if (!cloud.openCloudTasks("failed")) setActivePage("transfers"); return; }
-    if ((kind === "upload" && (!canUpload || !transferPort)) || (kind === "download" && !transferPort)) return;
-    transfers.openTransfersQueue(kind, "failed");
-  };
-  const handleOpenArchive = useCallback((entry: { id: string; name: string }) => {
-    if (!archivePort || !isZipFileName(entry.name)) return;
-    setArchiveRequest({ fileId: entry.id, name: entry.name, returnPage: activePage === "archive" ? "files" : activePage });
-    setActivePage("archive");
-  }, [archivePort, activePage]);
-  const handleCloseArchive = useCallback(() => {
-    setArchiveRequest((current) => {
-      setActivePage(current?.returnPage ?? "files");
-      return null;
-    });
-  }, []);
-  const handleContentRevision = useCallback(() => setContentRevision((n) => n + 1), []);
-  const batchRename = useBatchRename({ sessionId: sessionId ?? null, drivePort, siblingNames: searchPort?.siblingNames, onContentRevision: handleContentRevision });
-  const handleShareEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null) => {
-    const currentSessionId = activeSessionIdRef.current;
-    if (currentSessionId) setShareRequest({ sessionId: currentSessionId, entries, origin });
-  }, [activeSessionIdRef]);
+  const entryActions = useWorkspaceEntryActions({
+    sessionId: sessionId ?? null,
+    drivePort,
+    activeSessionIdRef,
+    workspacePlayback,
+    openMediaEntry: mediaFeedback.openMediaEntry,
+    setFilesNavigate: filesNav.setFilesNavigate,
+    setFilesSearchOrigin,
+    setActivePage,
+    unpinEntries: localPins.unpinEntries,
+    publishFeedback: feedback.publishFeedback,
+  });
+  const appActions = useAppNavigationActions({
+    activePage,
+    setActivePage,
+    setTrashRevision,
+    clearTrashRestoreNotice: trash.clearTrashRestoreNotice,
+    archivePort,
+    setArchiveRequest,
+    setContentRevision,
+    activeSessionIdRef,
+    setShareRequest,
+    sessionId,
+    setCollectionPickerRequest,
+    cloud,
+    transfers,
+    canUpload,
+    canCreateCloud,
+    transferPort,
+    cloudPort,
+  });
+  const batchRename = useBatchRename({ sessionId: sessionId ?? null, drivePort, siblingNames: searchPort?.siblingNames, onContentRevision: appActions.handleContentRevision });
   const handlePlayHistoryEntry = useMemo(
     () => onPlayHistoryEntry ?? (workspacePlayback ? (entry: HistoryEntry) => { void mediaFeedback.openMediaEntry(entry.entryId, true, entry.category); } : undefined),
     [onPlayHistoryEntry, workspacePlayback, mediaFeedback.openMediaEntry],
@@ -290,32 +211,6 @@ export function App({
     () => (workspacePlayback ? (entry: { id: string; name: string; category: string }) => { void mediaFeedback.openMediaEntry(entry.id, false, entry.category); } : undefined),
     [workspacePlayback, mediaFeedback.openMediaEntry],
   );
-  const entryOpenDeps = useMemo<OpenDriveEntryDeps>(() => ({
-    sessionId: sessionId ?? null,
-    getEntry: drivePort.getEntry,
-    activeSessionIdRef,
-    canPlayMedia: Boolean(workspacePlayback),
-    openMediaEntry: mediaFeedback.openMediaEntry,
-    setFilesNavigate: filesNav.setFilesNavigate,
-    clearFilesSearchOrigin: () => setFilesSearchOrigin(null),
-    openFilesPage: () => setActivePage("files"),
-  }), [sessionId, drivePort, activeSessionIdRef, workspacePlayback, mediaFeedback.openMediaEntry, filesNav.setFilesNavigate]);
-  const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {
-    openDriveEntry(entryOpenDeps, { id: pin.entryId, kind: pin.entryKind, category: pin.category }, (code) => {
-      if (code === "drive_not_found" || code === "not_found") {
-        void localPins.unpinEntries([pin.entryId]);
-        feedback.publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
-      } else feedback.publishFeedback("无法打开固定的项目，请重试。", "alert");
-    });
-  }, [entryOpenDeps, localPins.unpinEntries, feedback.publishFeedback]);
-  const handleRevealCollectionEntry = useCallback((entry: DriveEntry) => {
-    openDriveEntry(entryOpenDeps, entry, () => feedback.publishFeedback("无法打开所在文件夹，请重试。", "alert"), true);
-  }, [entryOpenDeps, feedback.publishFeedback]);
-  const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
-    openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
-      feedback.publishFeedback(code === "drive_not_found" || code === "not_found" ? "该项目在云盘中已不存在。" : "无法打开，请重试。", "alert");
-    });
-  }, [entryOpenDeps, feedback.publishFeedback]);
   const backToSearch = useMemo(() => (
     filesSearchOrigin
       ? {
@@ -325,40 +220,29 @@ export function App({
         }
       : undefined
   ), [filesSearchOrigin]);
-  const openCollectionPicker = useCallback((entryIds: string[]) => {
-    if (sessionId) setCollectionPickerRequest({ sessionId, entryIds });
-  }, [sessionId]);
 
   const hasCloud = Boolean(cloudPort && (canCreateCloud || canListCloud));
   const showBubble = hasCloud || canUpload || Boolean(transferPort && canDownload);
+  const navItems = useAppSidebarNavigation({
+    activePage,
+    setActivePage,
+    setFilesSearchOrigin,
+    filesNav,
+    canListFacet: Boolean(drivePort.listFacet),
+    hasTransfers: Boolean(transferPort),
+    transferBadge: (transfers.queueSummary?.download?.activeCount ?? 0) + (transfers.queueSummary?.upload?.activeCount ?? 0),
+    showTrash: canListTrash && Boolean(trashPort),
+    canListShares: Boolean(sharePort?.list),
+    hasHistory: Boolean(historyPort),
+    hasCollections: Boolean(collectionsPort),
+    hasPins: Boolean(drivePort.listPins) && (localPins.pins.length > 0 || activePage === "pinned"),
+    onTransfers: transfers.handleTransfersNav,
+    onTrash: appActions.handleTrashNav,
+  });
 
   if (workspace && windowLabel === "workspace" && !session) return null;
   if (!session || !workspace) {
-    return (
-      <>
-        <LoginPage
-          key={`login:${sessionLife.loginNotice?.code ?? "clean"}`}
-          sessionPort={sessionPort}
-          initialNotice={sessionLife.loginNotice}
-          signedOutReason={sessionLife.signedOutReason}
-          onAuthenticated={sessionLife.handleAuthenticated}
-        />
-        {sessionControl && (sessionLife.logoutFailure || sessionLife.restoreFailed) ? (
-          <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 2 }}>
-            <InlineNotice
-              tone="error"
-              message={sessionLife.logoutFailure ? zhCN.logout.failure : zhCN.files.restoreSessionFailed}
-              action={sessionLife.logoutFailure ? (
-                <Button variant="secondary" disabled={sessionLife.retryingLogout}
-                  onClick={() => sessionLife.retryLogout(sessionLife.logoutFailure!.revision)}>
-                  {zhCN.logout.retryAction}
-                </Button>
-              ) : undefined}
-            />
-          </div>
-        ) : null}
-      </>
-    );
+    return <LoginWorkspace sessionPort={sessionPort} sessionControl={sessionControl} sessionLife={sessionLife} />;
   }
 
   return (
@@ -374,29 +258,7 @@ export function App({
       badgeDescription={zhCN.shell.activeCount}
       footerItems={accountPort ? undefined : prefs.sidebarFooterItems}
       storageQuota={accountPort ? <StorageQuotaCard summary={sidebarAccount.summary} accountLabel={session.accountLabel} restoringStatus={isRestoring ? restoringHint : undefined} onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined} onFindDuplicates={duplicatesPort ? () => duplicatesFlow.open({ kind: "all" }) : undefined} /> : undefined}
-      navItems={createSidebarNavItems({
-        activePage,
-        canListFacet: Boolean(drivePort.listFacet),
-        hasTransfers: Boolean(transferPort),
-        transferBadge: (transfers.queueSummary?.download?.activeCount ?? 0) + (transfers.queueSummary?.upload?.activeCount ?? 0),
-        showTrash: canListTrash && Boolean(trashPort),
-        canListShares: Boolean(sharePort?.list),
-        hasHistory: Boolean(historyPort),
-        hasCollections: Boolean(collectionsPort),
-        hasPins: Boolean(drivePort.listPins) && (localPins.pins.length > 0 || activePage === "pinned"),
-        onFiles: () => { setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
-        onTransfers: transfers.handleTransfersNav,
-        onTrash: handleTrashNav,
-        onNavigate: (page) => {
-          if (page === "recent" || page === "starred") {
-            setFilesSearchOrigin(null);
-            filesNav.handleFacetNav(page);
-            return;
-          }
-          setFilesSearchOrigin(null);
-          setActivePage(page);
-        },
-      })}
+      navItems={navItems}
       toolbarLeading={searchPort ? <div id="mp-search-toolbar-slot" /> : (
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
       )}
@@ -405,23 +267,12 @@ export function App({
           <div ref={setToolbarActionsHost} />
           <div className="mp-compact-sort-host" ref={setCompactToolbar} />
         </div>
-        {cloudPort && canCreateCloud ? (
-          <Button variant="secondary" className="mp-toolbar-action" disabled={isRestoring}
-            title={isRestoring ? restoringHint : undefined}
-            onClick={(event) => cloud.openCloudCreate(event.currentTarget)}>
-            <Icon name="download" size={20} />
-            <span>{zhCN.cloud.entry}</span>
-          </Button>
-        ) : null}
-        {canUpload ? <UploadMenu disabled={upload.uploadBusy || isRestoring} title={isRestoring ? restoringHint : undefined} onPick={(mode) => void upload.pickUpload(mode)} /> : null}
-        {!accountPort ? (
-          <Button variant="secondary" className="mp-toolbar-action" disabled={logoutGuard.logoutPending}
-            title={zhCN.shell.logoutAccount(session.accountLabel)}
-            onClick={(event) => logoutGuard.requestLogout(event.currentTarget)}>
-            <Icon name="logout" size={20} />
-            <span>{zhCN.shell.logout}</span>
-          </Button>
-        ) : null}
+        <WorkspaceToolbarActions
+          cloudEnabled={Boolean(cloudPort && canCreateCloud)} cloudDisabled={isRestoring} restoringHint={restoringHint}
+          onOpenCloudCreate={cloud.openCloudCreate} canUpload={canUpload} uploadBusy={upload.uploadBusy}
+          onPickUpload={(mode) => void upload.pickUpload(mode)} showLogout={!accountPort}
+          logoutPending={logoutGuard.logoutPending} accountLabel={session.accountLabel}
+          onLogout={(origin) => logoutGuard.requestLogout(origin)} />
       </>}
       transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
@@ -433,7 +284,7 @@ export function App({
         searchPort={searchPort}
         drivePort={drivePort}
         shareResolve={sharePort?.resolve}
-        clipboardSharePrefill={shareCodePrefill}
+        clipboardSharePrefill={clipboard.shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
         onOpenFolder={(folderId, folderName) => {
@@ -441,10 +292,10 @@ export function App({
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
-        onOpenLocation={drivePort.getEntry ? (hit) => openDriveEntry(entryOpenDeps, hit, () => {
+        onOpenLocation={drivePort.getEntry ? (hit) => openDriveEntry(entryActions.entryOpenDeps, hit, () => {
           feedback.publishFeedback("无法打开所在文件夹，请重试。", "alert");
         }, (folderId) => setFilesSearchOrigin({ folderId })) : undefined}
-        onShare={sharePort?.create && !isRestoring ? handleShareEntries : undefined}
+        onShare={sharePort?.create && !isRestoring ? appActions.handleShareEntries : undefined}
         moveToTrash={!isRestoring ? quotaAwareTrashPort?.moveToTrash : undefined}
         onTrashSucceeded={trashPort?.restore && !isRestoring ? trash.handleTrashSucceeded : undefined}
         onUndoTrash={trashPort?.restore && !isRestoring ? trash.handleUndoTrash : undefined}
@@ -455,7 +306,7 @@ export function App({
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
-        onAddToCollections={collectionsPort && !isRestoring ? openCollectionPicker : undefined} collectionMemberships={searchCollectionMemberships.badges} onVisibleCollectionEntriesChange={searchCollectionMemberships.onVisibleEntriesChange} recentCollections={searchCollectionQuickAdd.recent} onQuickAddToCollection={(ids, collectionId) => { void searchCollectionQuickAdd.quickAdd(ids, collectionId); }}
+        onAddToCollections={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined} collectionMemberships={searchCollectionMemberships.badges} onVisibleCollectionEntriesChange={searchCollectionMemberships.onVisibleEntriesChange} recentCollections={searchCollectionQuickAdd.recent} onQuickAddToCollection={(ids, collectionId) => { void searchCollectionQuickAdd.quickAdd(ids, collectionId); }}
         onBatchRename={batchRename.open}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
@@ -488,11 +339,11 @@ export function App({
             groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
             reconcileLabel={zhCN.files.reconcileLabel} closeLabel={zhCN.files.openTrashAction}
             onReconcile={trashPort?.reconcileMutation ? () => { void trash.reconcileTrashRestore(); } : undefined}
-            onClose={handleTrashNav} />
+            onClose={appActions.handleTrashNav} />
         ) : trash.trashRestoreNotice ? (
           <InlineNotice tone="error"
             message={trash.trashRestoreNotice.kind === "missing" ? zhCN.files.trashUndoMissingParent : zhCN.files.trashUndoFailed}
-            action={<Button variant="secondary" size="sm" onClick={handleTrashNav}>{zhCN.files.openTrashAction}</Button>} />
+            action={<Button variant="secondary" size="sm" onClick={appActions.handleTrashNav}>{zhCN.files.openTrashAction}</Button>} />
         ) : null}
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
@@ -501,7 +352,7 @@ export function App({
           duplicatesScope={duplicatesFlow.scope}
           onOpenDuplicates={duplicatesFlow.open}
           onBackDuplicates={duplicatesFlow.back}
-          openCollectionPicker={collectionsPort && !isRestoring ? openCollectionPicker : undefined}
+          openCollectionPicker={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
@@ -512,8 +363,8 @@ export function App({
           historyReloadToken={mediaFeedback.historyReloadToken}
           onPlayHistoryEntry={handlePlayHistoryEntry}
           onOpenMedia={handleOpenMedia}
-          onOpenCollectionEntry={handleOpenCollectionEntry}
-          onRevealCollectionEntry={handleRevealCollectionEntry}
+          onOpenCollectionEntry={entryActions.handleOpenCollectionEntry}
+          onRevealCollectionEntry={entryActions.handleRevealCollectionEntry}
           accountLabel={session.accountLabel}
           openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}
@@ -526,11 +377,11 @@ export function App({
           tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage}
           onSessionChanged={sessionLife.handleSessionChanged}
-          onContentRevision={handleContentRevision}
+          onContentRevision={appActions.handleContentRevision}
           onPublishFeedback={feedback.publishFeedback}
-          onShare={handleShareEntries}
+          onShare={appActions.handleShareEntries}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
-          onOpenArchive={handleOpenArchive} onCloseArchive={handleCloseArchive}
+          onOpenArchive={appActions.handleOpenArchive} onCloseArchive={appActions.handleCloseArchive}
           batchRename={batchRename} onBatchRename={batchRename.open}
         />
         {activePage === "pinned" ? (
@@ -538,7 +389,7 @@ export function App({
             key={session.sessionId}
             pins={localPins.pins}
             canUnpin={Boolean(drivePort.unpinEntry)}
-            onOpen={handleOpenPinnedEntry}
+            onOpen={entryActions.handleOpenPinnedEntry}
             onUnpin={(ids) => { void localPins.unpinEntries(ids); }}
           />
         ) : null}
@@ -573,25 +424,25 @@ export function App({
       ) : null}
       {/* CLIP-3a: one clipboard modal at a time, magnet first; a pending share
           hit shows once the magnet dialog is dismissed. */}
-      {magnetHit && cloudPort && canCreateCloud ? (
-        <ClipboardMagnetDialog hit={magnetHit} sessionId={session.sessionId} port={cloudPort}
+      {clipboard.magnetHit && cloudPort && canCreateCloud ? (
+        <ClipboardMagnetDialog hit={clipboard.magnetHit} sessionId={session.sessionId} port={cloudPort}
           target={cloud.cloudTarget} onTargetChange={cloud.setCloudTarget}
           listFolders={drivePort.listFolders}
-          onOpenAdvanced={openClipboardMagnetAdvanced}
-          onOpenTasks={() => { setMagnetHit(null); cloud.openCloudTasks("active"); }}
-          onClose={() => setMagnetHit(null)} />
-      ) : clipboardHit ? (
-        <ClipboardShareDialog hit={clipboardHit} sessionId={session.sessionId}
-          resolve={sharePort} onTransfer={transferClipboardShare}
-          onClose={() => setClipboardHit(null)} />
+          onOpenAdvanced={clipboard.openClipboardMagnetAdvanced}
+          onOpenTasks={() => { clipboard.setMagnetHit(null); cloud.openCloudTasks("active"); }}
+          onClose={() => clipboard.setMagnetHit(null)} />
+      ) : clipboard.clipboardHit ? (
+        <ClipboardShareDialog hit={clipboard.clipboardHit} sessionId={session.sessionId}
+          resolve={sharePort} onTransfer={clipboard.transferClipboardShare}
+          onClose={() => clipboard.setClipboardHit(null)} />
       ) : null}
       {showBubble ? (
         <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
           transferPort={transferPort} canRemoveCloud={canRemoveCloud}
           onChanged={() => setContentRevision((n) => n + 1)}
-          onOpenCreate={handleBubbleOpenCreate}
-          onOpenFull={handleBubbleOpenFull} onOpenFailed={handleBubbleOpenFailed} />
+          onOpenCreate={appActions.handleBubbleOpenCreate}
+          onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
     </AppShell>
   );

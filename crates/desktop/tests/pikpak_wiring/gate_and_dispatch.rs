@@ -328,7 +328,8 @@ fn every_wired_operation_uses_one_adapter_kind() {
         // Static check: assembly.rs must not hardcode AdapterKind::Fake or
         // AdapterKind::Real inside the wired-operation list.
         let assembly_src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/wiring/assembly.rs"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/wiring/assembly/capabilities.rs"),
         )
         .unwrap();
         let start = assembly_src.find("let mut wired = Vec::new();").unwrap();
