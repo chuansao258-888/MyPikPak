@@ -1,0 +1,214 @@
+use super::*;
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_get_tar_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TarStatusInputDto,
+) -> Result<TarTaskSnapshotDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let result = state
+            .cloud
+            .get_tar_status(&input.expected_session_id, &OperationId(input.operation_id))
+            .await?;
+        TarTaskSnapshotDto::try_from(result)
+    }
+    .await;
+    result.map_err(|error| IpcError::cloud(error, TAR_STATUS_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_pick_torrent<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudPickTorrentInput,
+) -> Result<TorrentPickDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        let Some(display_name) = state.pick_torrent_display(&window).await? else {
+            return Ok(TorrentPickDto {
+                cancelled: true,
+                grant_id: None,
+                display_name: None,
+            });
+        };
+        require_session(&state, &input.expected_session_id).await?;
+        let grant_id = state.issue_torrent_grant(
+            window.label(),
+            &input.expected_session_id,
+            display_name.clone(),
+        );
+        Ok(TorrentPickDto {
+            cancelled: false,
+            grant_id: Some(grant_id),
+            display_name: Some(display_name),
+        })
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, PICK_TORRENT_OPERATION));
+    state.diag_report(PICK_TORRENT_OPERATION, started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_read_clipboard_magnet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<ClipboardMagnetDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        let Some(hit) = state.clipboard_magnet_grant(window.label(), &input.expected_session_id)
+        else {
+            return Ok(ClipboardMagnetDto {
+                found: false,
+                grant_id: None,
+                display_hint: None,
+            });
+        };
+        Ok(ClipboardMagnetDto {
+            found: true,
+            grant_id: Some(hit.grant_id),
+            display_hint: Some(hit.display_name),
+        })
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CLIPBOARD_OPERATION));
+    state.diag_report(CLIPBOARD_OPERATION, started, &result);
+    result
+}
+
+/// CLIP-1: focus-triggered share-link detection. Reads clipboard text only
+/// while the `general.clipboard_share` preference is on and the focus throttle
+/// has elapsed; unmatched clipboard content never leaves this call and is
+/// never logged or persisted.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_read_clipboard_share<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardShareDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(SHARE_RESOLVE_OPERATION)?;
+        Ok(state
+            .clipboard_share_hit(now_ms())
+            .map(ClipboardShareDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CLIPBOARD_SHARE_OPERATION));
+    state.diag_report(CLIPBOARD_SHARE_OPERATION, started, &result);
+    result
+}
+
+/// CLIP-2b: focus-triggered magnet detection. Reads clipboard text only while
+/// the `general.clipboard_magnet` preference is on and this path's own focus
+/// throttle has elapsed. A hit leaves this call as a one-shot grant id plus a
+/// dedupe fingerprint and a display-safe name; the raw magnet text never
+/// crosses this IPC and is never logged or persisted.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_detect_clipboard_magnet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardMagnetHitDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        Ok(state
+            .clipboard_magnet_hit(window.label(), &input.expected_session_id, now_ms())
+            .map(ClipboardMagnetHitDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CLIPBOARD_DETECT_OPERATION));
+    state.diag_report(CLIPBOARD_DETECT_OPERATION, started, &result);
+    result
+}
+
+/// MAG-1c: hand one OS-launched `magnet:` link to the workspace as a one-shot
+/// grant. The queue is memory-only and the raw URI never crosses this IPC.
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_take_pending_magnet<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudClipboardInput,
+) -> Result<Option<ClipboardMagnetHitDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        Ok(state
+            .take_pending_magnet(window.label(), &input.expected_session_id)
+            .map(ClipboardMagnetHitDto::from))
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, TAKE_PENDING_OPERATION));
+    state.diag_report(TAKE_PENDING_OPERATION, started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_precheck_links<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudPrecheckInput,
+) -> Result<Vec<LineCheckDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        state.require_capability(CREATE_OPERATION)?;
+        if input.lines.len() + input.torrents.len() > MAX_PRECHECK_LINES {
+            return Err(DomainError::InvalidInput);
+        }
+        let lines: Vec<LinkInput> = input
+            .lines
+            .into_iter()
+            .map(|line| LinkInput {
+                index: line.index,
+                text: line.text,
+            })
+            .collect();
+        let mut torrents = Vec::with_capacity(input.torrents.len());
+        for torrent in input.torrents {
+            let display_name = state.resolve_torrent_grant(
+                &torrent.grant_id,
+                window.label(),
+                &input.expected_session_id,
+            )?;
+            torrents.push(TorrentInput {
+                index: torrent.index,
+                display_name,
+            });
+        }
+        let checks: Vec<LineCheckDto> = precheck_lines(&lines, &torrents)
+            .into_iter()
+            .map(LineCheckDto::from)
+            .collect();
+        Ok(checks)
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, PRECHECK_OPERATION));
+    state.diag_report(PRECHECK_OPERATION, started, &result);
+    result
+}

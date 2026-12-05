@@ -37,7 +37,7 @@ html.mp-player-transparent #root {
   border-top: 0;
 }
 .mp-player-surface { position: absolute; inset: 0; background: transparent; pointer-events: none; }
-.mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity 160ms var(--motion-ease-standard); }
+.mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-player-loading-cover--leaving { opacity: 0; }
 .mp-player-loading-cover--loading { background: #000; }
 /* M8-R96c: mid-play buffering keeps the video visible; only the indicator shows. */
@@ -52,7 +52,7 @@ html.mp-player-transparent #root {
 /* M-11: 200 ms fade out, 120 ms opacity-only in reduced motion */
 .mp-player-chrome,
 .mp-player-bottom-bar {
-  transition: opacity 200ms var(--motion-ease-standard);
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 .mp-player-chrome--hidden,
 .mp-player-bottom-bar--hidden {
@@ -395,20 +395,20 @@ html.mp-player-transparent #root {
 }
 @media (prefers-reduced-motion: reduce) {
   .mp-player-loading-cover { transition-duration: 0ms; }
-  .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s ease-in-out infinite; }
+  .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }
   .mp-player-chrome,
   .mp-player-bottom-bar {
-    transition-duration: 120ms;
+    transition-duration: var(--motion-duration-normal);
   }
   .mp-player-volume-slider-wrap { transition: none; }
 }
 :root[data-reduced-motion="true"] .mp-player-chrome,
 :root[data-reduced-motion="true"] .mp-player-bottom-bar {
-  transition-duration: 120ms;
+  transition-duration: var(--motion-duration-normal);
 }
 :root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
 :root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
-:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s ease-in-out infinite; }
+:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }
 @media (prefers-reduced-transparency: reduce) {
   .mp-player-popover,
   .mp-player-resume-pill {

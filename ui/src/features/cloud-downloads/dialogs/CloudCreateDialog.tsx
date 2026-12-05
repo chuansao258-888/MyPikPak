@@ -333,12 +333,18 @@ export function CloudCreateDialog({
 
   return (
     <>
-      <Dialog open closeDisabled={busy} pending={busy} dirty={text.length > 0 || grants.length > 0} labelledBy="cloud-create-title" className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
-        <header className="mp-dialog-header">
-          <h2 id="cloud-create-title">{labels.createDialogTitle}</h2>
-          <button type="button" className="mp-detail-close" aria-label={labels.close} disabled={busy}
-            data-dialog-cancel><Icon name="x" size={16} /></button>
-        </header>
+      <Dialog open closeDisabled={busy} pending={busy} dirty={text.length > 0 || grants.length > 0}
+        title={<h2 id="cloud-create-title">{labels.createDialogTitle}</h2>} labelledBy="cloud-create-title"
+        footer={admission ? <>
+          <Button variant="secondary" onClick={onClose}>{labels.done}</Button>
+          {confirmedCount > 0 ? <Button variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
+        </> : <>
+          <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
+          <Button variant="primary" disabled={busy || checking || submittable.length === 0} onClick={() => void submit()}>
+            {labels.submit(submittable.length)}
+          </Button>
+        </>}
+        className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
         <div className="mp-cloud-target">
           <Icon name="folder" size={20} />
           <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
@@ -353,7 +359,7 @@ export function CloudCreateDialog({
             className="mp-input mp-cloud-textarea"
             value={text}
             readOnly={locked}
-            rows={1}
+            rows={3}
             placeholder={labels.placeholder}
             disabled={busy}
             onChange={(event) => setText(event.currentTarget.value)}
@@ -434,21 +440,6 @@ export function CloudCreateDialog({
             {unknownCount > 0 ? <InlineNotice tone="warning" message={labels.unknownNotice} /> : null}
           </div>
         ) : null}
-        <footer className="mp-dialog-footer">
-          {admission ? (
-            <>
-              <Button variant="secondary" onClick={onClose}>{labels.done}</Button>
-              {confirmedCount > 0 ? <Button variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-              <Button variant="primary" disabled={busy || checking || submittable.length === 0} onClick={() => void submit()}>
-                {labels.submit(submittable.length)}
-              </Button>
-            </>
-          )}
-        </footer>
       </Dialog>
       {choosingTarget && listFolders ? (
         <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={sessionId}

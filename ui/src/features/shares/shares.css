@@ -38,7 +38,7 @@
 .mp-share-select option { color: CanvasText; background: Canvas; }
 .mp-share-toggle {
   width: 40px; height: 24px; border-radius: 999px; border: 0;
-  padding: 3px; background: rgb(127 127 127 / 40%); cursor: pointer; transition: background-color 120ms;
+  padding: 3px; background: rgb(127 127 127 / 40%); cursor: pointer; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-share-toggle::after { content: ""; display: block; height: 18px; width: 18px; border-radius: 100%; background: white; }
 .mp-share-toggle[aria-checked="true"] { background: var(--color-accent); }

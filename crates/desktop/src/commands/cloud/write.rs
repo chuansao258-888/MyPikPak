@@ -1,0 +1,172 @@
+use super::*;
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_create_tar_pack<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TarCreateInputDto,
+) -> Result<TarCreateResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let result = state
+            .cloud
+            .create_tar_pack(
+                &input.expected_session_id,
+                TarCreateInput {
+                    request_id: input.request_id,
+                    request: mypikpak_domain::cloud::TarPackRequest {
+                        entry_ids: input.entry_ids,
+                        origin_folder_id: input.origin_folder_id,
+                        file_name: input.file_name,
+                    },
+                },
+            )
+            .await?;
+        TarCreateResultDto::try_from(result)
+    }
+    .await;
+    result.map_err(|error| IpcError::cloud(error, TAR_CREATE_OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_create_tasks<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudCreateInput,
+) -> Result<Vec<CloudAdmissionDto>, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        if input.lines.len() > MAX_CLOUD_LINES {
+            return Err(DomainError::InvalidInput);
+        }
+        let mut indexes = HashMap::with_capacity(input.lines.len());
+        let mut lines = Vec::with_capacity(input.lines.len());
+        for line in input.lines {
+            let kind: CloudTaskKind = line.kind.into();
+            let (text, torrent_display_name) = match kind {
+                CloudTaskKind::Torrent => {
+                    let grant = line.grant_id.ok_or(DomainError::InvalidInput)?;
+                    if line.text.is_some() {
+                        return Err(DomainError::InvalidInput);
+                    }
+                    let display_name = state.resolve_torrent_grant(
+                        &grant,
+                        window.label(),
+                        &input.expected_session_id,
+                    )?;
+                    (None, Some(display_name))
+                }
+                CloudTaskKind::Magnet | CloudTaskKind::Url => {
+                    let text = match (line.text, line.grant_id) {
+                        (Some(text), None) => text,
+                        (None, Some(grant)) => state.resolve_magnet_grant(
+                            &grant,
+                            window.label(),
+                            &input.expected_session_id,
+                        )?,
+                        _ => return Err(DomainError::InvalidInput),
+                    };
+                    (Some(text), None)
+                }
+            };
+            indexes.insert(line.operation_id.clone(), line.index);
+            lines.push(CloudCreateLine {
+                index: line.index,
+                kind,
+                text,
+                torrent_display_name,
+                operation_id: OperationId(line.operation_id),
+            });
+        }
+        let admissions = state
+            .cloud
+            .create_tasks(
+                &input.expected_session_id,
+                CoreCloudCreateInput {
+                    request_id: input.request_id,
+                    target_folder_id: input.target_folder_id,
+                    lines,
+                },
+            )
+            .await?;
+        let account = session_account(&state, &input.expected_session_id).await?;
+        admissions
+            .into_iter()
+            .map(|admission| {
+                let index = indexes
+                    .get(&admission.operation_id.0)
+                    .copied()
+                    .ok_or(DomainError::InvalidInput)?;
+                // CLIP-3b: the signed link is exchanged for this window's
+                // `mypikpak-thumb://` handle before anything crosses IPC.
+                let thumbnail_preview_url = match admission.preview.thumbnail_url.as_ref() {
+                    Some(link) if !link.is_empty() => state
+                        .thumbnail_handles
+                        .insert_preview(
+                            window.label(),
+                            &input.expected_session_id,
+                            account.clone(),
+                            admission
+                                .task_id
+                                .as_ref()
+                                .map(|task| task.0.as_str())
+                                .unwrap_or_default(),
+                            link.clone(),
+                            ThumbnailCancelToken::default(),
+                        )
+                        .map(|handle| thumb_handle_url(&handle)),
+                    _ => None,
+                };
+                Ok(CloudAdmissionDto::new(
+                    index,
+                    admission,
+                    thumbnail_preview_url,
+                ))
+            })
+            .collect::<Result<Vec<_>, DomainError>>()
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, CREATE_OPERATION));
+    state.diag_report(CREATE_OPERATION, started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_reconcile_submission<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: CloudReconcileInput,
+) -> Result<CloudReconcileResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let operation = OperationId(input.operation_id);
+        let reconciled = state
+            .cloud
+            .reconcile_submission(&input.expected_session_id, &operation)
+            .await?;
+        let (outcome, task_id) = match reconciled.outcome {
+            ReconcileOutcome::Confirmed(task) => {
+                (CloudReconcileOutcomeDto::Confirmed, Some(task.0))
+            }
+            ReconcileOutcome::Failed => (CloudReconcileOutcomeDto::Failed, None),
+            ReconcileOutcome::Unknown => (CloudReconcileOutcomeDto::Unknown, None),
+        };
+        Ok(CloudReconcileResultDto {
+            operation_id: reconciled.operation_id.0,
+            outcome,
+            task_id,
+        })
+    }
+    .await
+    .map_err(|error| IpcError::cloud(error, RECONCILE_OPERATION));
+    state.diag_report(RECONCILE_OPERATION, started, &result);
+    result
+}

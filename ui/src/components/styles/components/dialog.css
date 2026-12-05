@@ -62,6 +62,34 @@
   justify-content: center;
 }
 
+.mp-dialog-header--slots {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 60px;
+  min-height: 60px;
+  padding: 0 20px;
+}
+
+.mp-dialog-heading { min-width: 0; }
+.mp-dialog-title { min-width: 0; }
+.mp-dialog-description {
+  flex: 0 0 auto;
+  padding: 12px 20px 0;
+  color: var(--color-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mp-dialog-header--slots .mp-detail-close {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
 .mp-dialog-header h2 {
   margin: 0;
   font-size: var(--font-size-title);
@@ -87,7 +115,7 @@
   width: min(620px, calc(100vw - 32px));
 }
 .mp-confirm-dialog--delete_selected { min-height: min(267px, calc(100vh - 32px)); }
-.mp-confirm-dialog--empty_all { min-height: min(232px, calc(100vh - 32px)); }
+.mp-confirm-dialog--empty_all { height: fit-content; min-height: 0; }
 
 .mp-name-dialog-create {
   width: min(480px, calc(100vw - 32px));

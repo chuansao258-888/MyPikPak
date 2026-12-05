@@ -27,12 +27,12 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   const hasEmpty = candidates.some((item) => item.emptyDirectoryCount > 0);
   return (
     <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title"
+      title={<h2 id="upload-confirm-title">{labels.confirmTitle}</h2>}
+      footer={<>
+        <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
+        <Button variant="primary" disabled={busy || files === 0} onClick={onConfirm}>{labels.start(files)}</Button>
+      </>}
       className="mp-upload-confirm" originElement={originElement} onClose={onClose} pending={busy} dirty={candidates.length > 0}>
-      <header className="mp-dialog-header">
-        <h2 id="upload-confirm-title">{labels.confirmTitle}</h2>
-        <button type="button" className="mp-detail-close" aria-label={labels.close}
-          disabled={busy} data-dialog-cancel><Icon name="x" size={16} /></button>
-      </header>
       <div className="mp-upload-target">
         <Icon name="folder" size={20} />
         <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
@@ -72,10 +72,6 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
           ))}
         </ul>
       ) : null}
-      <footer className="mp-dialog-footer">
-        <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-        <Button variant="primary" disabled={busy || files === 0} onClick={onConfirm}>{labels.start(files)}</Button>
-      </footer>
     </Dialog>
   );
 }

@@ -57,7 +57,7 @@ export function RuleEditor({ rule, issue, onChange }: RuleEditorProps) {
           <label className="mp-batch-field">
             <span>{t.templateLabel}</span>
             <Input value={rule.template} onChange={(event) => onChange({ template: event.target.value })}
-              placeholder="{n} / {n:2}" />
+              placeholder="{name} {n} / {n:2}" />
           </label>
           <div className="mp-batch-inline-fields">
             <label className="mp-batch-field">

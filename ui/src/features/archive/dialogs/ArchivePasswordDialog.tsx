@@ -1,4 +1,4 @@
-import { Button, Dialog, FormField, Icon } from "../../../components";
+import { Button, Dialog, FormField } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 const labels = zhCN.archive;
@@ -16,16 +16,12 @@ export function ArchivePasswordDialog({ passwordOpen, unlocking, passwordInput, 
 }) {
   return (
     <Dialog open={passwordOpen} labelledBy="archive-password-title" className="mp-archive-password"
+      title={<h2 id="archive-password-title">{labels.passwordTitle}</h2>}
       originElement={null} closeDisabled={unlocking} pending={unlocking} dirty={passwordInput.length > 0} onClose={() => {
         setPasswordOpen(false);
         setPasswordInput("");
         setPasswordError(null);
       }}>
-      <header className="mp-dialog-header">
-        <h2 id="archive-password-title">{labels.passwordTitle}</h2>
-        <button type="button" className="mp-detail-close" aria-label={labels.close}
-          data-dialog-cancel><Icon name="x" size={16} /></button>
-      </header>
       <div className="mp-dialog-body">
         <p>{labels.passwordHint}</p>
         <FormField label={labels.passwordLabel} type="password" value={passwordInput}
