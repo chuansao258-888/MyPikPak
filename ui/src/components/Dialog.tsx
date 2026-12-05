@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon";
 import { isReducedMotionActive, runInterruptibleAnimation, SPRING_GLASS_EASING } from "./motion";
 
 export interface DialogProps {
@@ -9,8 +10,13 @@ export interface DialogProps {
   pending?: boolean;
   /** The form has unsaved input: outside dismissal keeps the dialog open and nudges it. */
   dirty?: boolean;
+  title?: ReactNode;
+  description?: ReactNode;
+  footer?: ReactNode;
   labelledBy?: string;
   className?: string;
+  headerClassName?: string;
+  footerClassName?: string;
   /** @deprecated Dialogs light-dismiss by default; retained for compatibility with older callers. */
   dismissOnMask?: boolean;
   /**
@@ -76,11 +82,18 @@ export function Dialog({
   className = "",
   pending = false,
   dirty = false,
+  title,
+  description,
+  footer,
+  headerClassName = "",
+  footerClassName = "",
   dismissOnMask = true,
   originElement,
   onClose,
   children,
 }: DialogProps) {
+  const generatedTitleId = useId();
+  const generatedDescriptionId = useId();
   const maskRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const maskAnim = useRef<Animation | null>(null);
@@ -247,7 +260,8 @@ export function Dialog({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={labelledBy}
+        aria-labelledby={labelledBy ?? (title ? generatedTitleId : undefined)}
+        aria-describedby={description ? generatedDescriptionId : undefined}
         tabIndex={-1}
         className={`mp-dialog-panel mp-glass ${className}`.trim()}
         onKeyDown={handleKeyDown}
@@ -259,7 +273,20 @@ export function Dialog({
           }
         }}
       >
+        {title ? (
+          <header className={`mp-dialog-header mp-dialog-header--slots ${headerClassName}`.trim()}>
+            <div className="mp-dialog-heading">
+              <div id={labelledBy ? undefined : generatedTitleId} className="mp-dialog-title">{title}</div>
+            </div>
+            <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
+              onClick={requestClose}>
+              <Icon name="x" size={16} />
+            </button>
+          </header>
+        ) : null}
+        {description ? <div id={generatedDescriptionId} className="mp-dialog-description">{description}</div> : null}
         {children}
+        {footer ? <footer className={`mp-dialog-footer ${footerClassName}`.trim()}>{footer}</footer> : null}
       </div>
     </div>,
     document.body,

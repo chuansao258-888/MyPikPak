@@ -173,7 +173,7 @@
   object-fit: contain;
   transform: translate(-50%, -50%);
   opacity: 1;
-  transition: opacity 120ms var(--motion-ease-standard, ease);
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .mp-viewer-image--preview-fading {
@@ -181,7 +181,7 @@
 }
 
 .mp-viewer-image--entering {
-  animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard, ease) both;
+  animation: mp-viewer-image-fade-in var(--motion-duration-fast) var(--motion-ease-standard) both;
 }
 
 @keyframes mp-viewer-image-fade-in {
@@ -549,7 +549,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mp-viewer-topbar { transition-duration: 120ms; }
+  .mp-viewer-topbar { transition-duration: var(--motion-duration-normal); }
   .mp-viewer-image--preview { transition: none; }
   .mp-viewer-image--entering { animation: none; }
 }

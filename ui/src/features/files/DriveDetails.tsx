@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Button, Icon, InlineNotice, type BreadcrumbItem } from "../../components";
-import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../components/motion";
+import { useEffect, useState } from "react";
+import { Button, Dialog, Icon, InlineNotice, type BreadcrumbItem } from "../../components";
 import { formatByteSize } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatEntryModified } from "./format";
@@ -84,34 +82,14 @@ export function DriveDetails({
   retry: () => void;
   navigate: (path: BreadcrumbItem[]) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const outsidePointerDown = useRef(false);
-  const closing = useRef(false);
-  const restoreTarget = useRef<HTMLElement | null>(null);
   const [thumbFailed, setThumbFailed] = useState(false);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    const node = dialog.current;
-    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    openNativeDialogAnimated(node, closeButton.current);
-    return () => {
-      node?.close?.();
-      if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
-    };
-  }, []);
 
   useEffect(() => {
     setThumbFailed(false);
   }, [thumbnailUrl, previewUrl]);
 
-  const requestClose = () => {
-    if (closing.current) return;
-    closing.current = true;
-    closeNativeDialogAnimated(dialog.current, restoreTarget.current, close);
-  };
+  const requestClose = close;
 
   const notify = (message: string, icon: "check" | "alert") => {
     onNotify?.(message, icon);
@@ -145,33 +123,10 @@ export function DriveDetails({
 
   const activeMediaUrl = displayEntry?.kind === "folder" ? previewUrl : thumbnailUrl;
 
-  return createPortal(
-    <dialog
-      ref={dialog}
-      className="mp-dialog mp-dialog--details mp-glass"
-      data-dialog="file-detail"
-      aria-labelledby="drive-detail-title"
-      onCancel={(event) => { event.preventDefault(); requestClose(); }}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}
-      onPointerDown={(event) => {
-        const rect = content.current?.getBoundingClientRect();
-        outsidePointerDown.current = event.button === 0 && Boolean(rect) &&
-          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
-      }}
-      onPointerUp={(event) => {
-        const rect = content.current?.getBoundingClientRect();
-        const outside = event.button === 0 && Boolean(rect) &&
-          (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom);
-        if (outsidePointerDown.current && outside) requestClose();
-        outsidePointerDown.current = false;
-      }}
-      onPointerCancel={() => { outsidePointerDown.current = false; }}
-    >
-      <div ref={content} className="mp-dialog-surface mp-detail-content">
-        <header className="mp-dialog-header">
-          <h2 id="drive-detail-title">{zhCN.files.details}</h2>
-          <button ref={closeButton} type="button" aria-label="关闭详细信息" className="mp-detail-close" onClick={requestClose}>×</button>
-        </header>
+  return (
+    <Dialog open title={<h2 id="drive-detail-title">{zhCN.files.details}</h2>} labelledBy="drive-detail-title"
+      className="mp-dialog--details" onClose={requestClose}>
+      <div className="mp-dialog-surface mp-detail-content">
         <div className="mp-dialog-body">
           {!displayEntry && loading ? <p role="status">正在读取详细信息…</p> : null}
           {isError && result && "error" in result ? (
@@ -287,7 +242,6 @@ export function DriveDetails({
           {localStatus ? <p className="mp-detail-local-status" role="status">{localStatus}</p> : null}
         </div>
       </div>
-    </dialog>,
-    document.body,
+    </Dialog>
   );
 }

@@ -92,18 +92,18 @@ test("floor 0.5 switches only glass-tier ink and keeps each glass-el consumer re
 
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
-  const nativeDialog = page.locator("dialog[data-dialog='download-confirm']");
+  const nativeDialog = page.locator(".mp-dialog-panel.mp-download-dialog");
   await expectGlassElInk(page, "native dialog", nativeDialog, nativeDialog.locator(".mp-download-caption"));
 });
 
-// STI-11 (§2.4): per-instance native dialog computed triplet (fill, backdrop-filter, border)
-test("native dialog surfaces match their §2.4 tier triplet", async ({ page }) => {
+// STI-11 (§2.4): shared dialog surfaces match their tier triplet.
+test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) => {
   await open(page, 1440, 900, "normal");
   await signIn(page);
   await settle(page);
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const detail = page.locator("dialog[data-dialog='file-detail']");
+  const detail = page.locator(".mp-dialog-panel.mp-dialog--details");
   await expect(detail).toBeVisible({ timeout: 5000 });
   const detailStyle = await detail.evaluate((el) => {
     const s = getComputedStyle(el);
@@ -118,7 +118,7 @@ test("native dialog surfaces match their §2.4 tier triplet", async ({ page }) =
 
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "下载到 PC" }).click();
-  const dlDialog = page.locator("dialog[data-dialog='download-confirm']");
+  const dlDialog = page.locator(".mp-dialog-panel.mp-download-dialog");
   await expect(dlDialog).toBeVisible({ timeout: 5000 });
   const dlStyle = await dlDialog.evaluate((el) => {
     const s = getComputedStyle(el);
@@ -130,12 +130,12 @@ test("native dialog surfaces match their §2.4 tier triplet", async ({ page }) =
   expect(dlStyle.bw).toBe("1px");
   await page.keyboard.press("Escape");
 
-  // TransferDeleteDialog has a separate native <dialog> implementation from the download confirmation.
+  // TransferDeleteDialog and DownloadConfirmDialog share the common modal shell.
   await open(page, 1440, 900, "transfer-mixed");
   await signIn(page, 16);
   await page.getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
-  const transferDelete = page.locator("dialog[data-dialog='transfer-delete']");
+  const transferDelete = page.locator(".mp-dialog-panel.mp-delete-dialog");
   await expect(transferDelete).toBeVisible({ timeout: 5000 });
   const transferDeleteStyle = await transferDelete.evaluate((el) => {
     const s = getComputedStyle(el);

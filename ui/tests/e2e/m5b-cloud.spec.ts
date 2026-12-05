@@ -31,7 +31,7 @@ test("precheck, target selection, zero-write cancel and per-line admission", asy
     "https://example.com/a.bin",
     "not a link",
   ].join("\n"));
-  await expect(dialog.getByText("可提交 2 行 · 重复 1 行 · 无效 1 行", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("已识别 2 个链接 · 重复 1 行 · 无效 1 行", { exact: true })).toBeVisible();
   const rows = dialog.getByRole("list", { name: "下载链接" });
   await expect(rows.getByRole("listitem")).toHaveCount(4);
   await expect(rows.getByText("重复链接", { exact: false })).toBeVisible();
@@ -49,13 +49,13 @@ test("precheck, target selection, zero-write cancel and per-line admission", asy
   await page.getByRole("button", { name: "云下载", exact: true }).click();
   dialog = createDialog(page);
   await dialog.getByRole("textbox").fill("https://example.com/a.bin\nmagnet:?xt=urn:btih:abc");
-  await expect(dialog.getByText("可提交 2 行", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("已识别 2 个链接", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "更改", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "选择云下载位置" });
   await picker.getByRole("option", { name: "旅行照片", exact: true }).click();
   await picker.getByRole("button", { name: "下载到此处", exact: true }).click();
   await expect(dialog.getByText("云盘 / 旅行照片", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "提交 2 行", exact: true }).click();
+  await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
   const results = dialog.getByRole("region", { name: "提交结果" });
   await expect(results.getByRole("listitem")).toHaveCount(2);
   await expect(results.getByText(/已创建 · 任务 preview-cloud-1/)).toBeVisible();
@@ -71,8 +71,8 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await page.getByRole("button", { name: "云下载", exact: true }).click();
   const dialog = createDialog(page);
   await dialog.getByRole("textbox").fill("https://example.com/lost.bin\nhttps://example.com/reject.bin");
-  await expect(dialog.getByText("可提交 2 行", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "提交 2 行", exact: true }).click();
+  await expect(dialog.getByText("已识别 2 个链接", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
   const results = dialog.getByRole("region", { name: "提交结果" });
   await expect(results.getByText(/待核对/)).toBeVisible();
   await expect(results.getByText("失败 · 提交内容不符合云下载要求。", { exact: true })).toBeVisible();
@@ -90,8 +90,8 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await page.getByRole("button", { name: "新建云下载", exact: true }).click();
   const second = createDialog(page);
   await second.getByRole("textbox").fill("https://example.com/lost2.bin");
-  await expect(second.getByText("可提交 1 行", { exact: true })).toBeVisible();
-  await second.getByRole("button", { name: "提交 1 行", exact: true }).click();
+  await expect(second.getByText("已识别 1 个链接", { exact: true })).toBeVisible();
+  await second.getByRole("button", { name: "添加 1 个任务", exact: true }).click();
   await expect(second.getByRole("region", { name: "提交结果" }).getByText(/待核对/)).toBeVisible();
   await second.getByRole("button", { name: "完成", exact: true }).click();
   await expect(second).toHaveCount(0);

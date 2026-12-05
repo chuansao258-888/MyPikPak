@@ -30,10 +30,10 @@ test("empty binds seven items and requires a second decision after scope changes
   await trashNav(page).click();
   await page.getByRole("button", { name: "清空回收站", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "清空回收站" });
-  await expect(dialog).toContainText("全部 7 项（含未加载分页）");
-  const submit = dialog.getByRole("button", { name: "清空", exact: true });
+  await expect(dialog).toContainText("全部 7 项（包括尚未显示的项目），此操作无法撤销。");
+  const submit = dialog.getByRole("button", { name: "清空回收站", exact: true });
   await submit.click();
-  await expect(dialog).toContainText("全部 8 项（含未加载分页）");
+  await expect(dialog).toContainText("全部 8 项（包括尚未显示的项目），此操作无法撤销。");
   await submit.click();
   await expect(page.getByText("回收站为空", { exact: true })).toBeVisible();
 });

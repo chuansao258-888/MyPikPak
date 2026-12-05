@@ -89,7 +89,7 @@ a:focus-visible,
     rgba(255, 255, 255, 0) 70%
   );
   opacity: 0;
-  transition: opacity 180ms var(--motion-ease-standard);
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
   mix-blend-mode: soft-light;
   z-index: 1;
 }
@@ -108,7 +108,7 @@ a:focus-visible,
 
 .mp-press:active:not(:disabled) {
   transform: scale(var(--motion-press-scale));
-  transition-duration: 90ms;
+  transition-duration: var(--motion-duration-fast);
 }
 
 /* Buttons (DESIGN-UI-07 / DEC-097 / DEC-101) */

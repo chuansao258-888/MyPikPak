@@ -28,6 +28,6 @@ test("TRH: entering trash after a move refreshes on its own; count fresh; 清空
   // 4. Click it, confirm, and the trash settles in its empty state.
   await emptyButton.click();
   const dialog = page.getByRole("dialog", { name: "清空回收站" });
-  await dialog.getByRole("button", { name: "清空", exact: true }).click();
+  await dialog.getByRole("button", { name: "清空回收站", exact: true }).click();
   await expect(page.getByRole("heading", { name: "回收站为空" })).toBeVisible();
 });

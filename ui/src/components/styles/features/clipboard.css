@@ -82,7 +82,7 @@
   backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: rgba(255, 255, 255, 0.92);
-  transition: transform 220ms var(--motion-ease-standard), opacity 220ms var(--motion-ease-standard);
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .mp-clipboard-preview[data-phase="result"] .mp-clipboard-preview-glyph {

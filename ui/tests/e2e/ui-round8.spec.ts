@@ -98,10 +98,10 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   results.push({ name: "new-folder", metrics: await readDialogHeaderMetrics(newFolder) });
   await page.keyboard.press("Escape");
 
-  // 2. DriveDetails (native dialog)
+  // 2. DriveDetails
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const details = page.locator("dialog[data-dialog='file-detail']");
+  const details = page.locator(".mp-dialog-panel.mp-dialog--details");
   await expect(details).toBeVisible();
   results.push({ name: "drive-details", metrics: await readDialogHeaderMetrics(details) });
   await page.keyboard.press("Escape");
@@ -123,11 +123,11 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   await expect(logoutConfirm).toBeVisible();
   results.push({ name: "logout-confirm", metrics: await readDialogHeaderMetrics(logoutConfirm) });
 
-  // 5. transfer delete (native dialog)
+  // 5. transfer delete
   await signIn(page, "transfer-mixed");
   await page.getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
-  const transferDelete = page.locator("dialog[data-dialog='transfer-delete']");
+  const transferDelete = page.locator(".mp-dialog-panel.mp-delete-dialog");
   await expect(transferDelete).toBeVisible();
   results.push({ name: "transfer-delete", metrics: await readDialogHeaderMetrics(transferDelete) });
 

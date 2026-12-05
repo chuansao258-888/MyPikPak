@@ -30,12 +30,11 @@
 }
 
 .mp-selection-bar {
-  --selection-motion: cubic-bezier(.16, 1.15, .34, 1);
   clip-path: inset(0 40% round 28px);
   translate: 0 20px;
   opacity: 0;
   visibility: hidden;
-  transition: clip-path 150ms ease-in, translate 150ms ease-in, opacity 150ms ease-in, visibility 150ms;
+  transition: clip-path var(--motion-duration-exit) var(--motion-ease-standard), translate var(--motion-duration-exit) var(--motion-ease-standard), opacity var(--motion-duration-exit) var(--motion-ease-standard), visibility var(--motion-duration-exit) var(--motion-ease-standard);
 }
 
 .mp-selection-bar[data-open="true"] {
@@ -43,10 +42,10 @@
   translate: 0 0;
   opacity: 1;
   visibility: visible;
-  transition: clip-path 220ms var(--selection-motion), translate 220ms var(--selection-motion), opacity 180ms;
+  transition: clip-path var(--motion-duration-normal) var(--motion-ease-standard), translate var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
-.mp-selection-bar > button { opacity: 0; transition: opacity 110ms; }
+.mp-selection-bar > button { opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-selection-bar[data-open="true"] > button { opacity: 1; transition-delay: 40ms; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -54,14 +53,14 @@
   .mp-selection-bar[data-open="true"] {
     clip-path: none;
     translate: none;
-    transition: opacity 120ms, visibility 120ms;
+    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
   }
 }
 
 :root[data-reduced-motion="true"] .mp-selection-bar {
   clip-path: none;
   translate: none;
-  transition: opacity 120ms, visibility 120ms;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .mp-selection-caption {
@@ -71,7 +70,7 @@
 
 .mp-selection-count {
   display: inline-block;
-  animation: mp-selection-count-in 140ms ease-out both;
+  animation: mp-selection-count-in var(--motion-duration-fast) var(--motion-ease-standard) both;
 }
 
 @keyframes mp-selection-count-in {
