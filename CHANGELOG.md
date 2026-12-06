@@ -6,6 +6,33 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.5.0-beta.1] - 2026-12-06
+
+### Added
+
+- Import into a collection (`COL-4`): inside a collection, "Import…" opens a cloud-drive browser. Pick files and folders across several folders (a folder is added as one item); items already in the collection are marked. An empty collection offers "Import from cloud drive…".
+- Every action in the selection bar is also in the right-click menu of the same page (`UX-04-R2`).
+
+### Changed
+
+- Covers are landscape (16:9) on the poster wall, the work page and the collections overview. Wide images fill the frame; portrait, square and very wide images show in full over a blurred copy of themselves. Automatic covers now prefer landscape art (fanart, backdrop, stills).
+- The selection bar is back to icon-only buttons, with the "N selected" pill at the top right (`UX-04-R1`).
+- Long page titles are cut off at a fixed width, so the sort and view controls stop moving (`HDR-1`).
+- "Add to collection" in the context menu: line icon, no ellipsis on the submenu entry, opens on hover, and sits beside the menu instead of overlapping it.
+- Pinned and starred badges sit together at the top right of a card.
+- The settings dialog header is back to its earlier layout; the selection highlight has no white top edge; the "Free up space" entry on the account card is removed.
+- The sidebar and settings selection highlight slides again when you switch (it stopped animating in 0.3.0-beta.1).
+- "Loading next page…" no longer appears under lists.
+- Trash uses the same grid/list switch as other pages.
+
+### Fixed
+
+- Adding items to a collection from another page now shows up in Collections without reloading.
+- Deleting the last item in Trash shows "Trash is empty" at once.
+- From a folder opened in search results, "All files" returns to the root.
+- Switching quickly to Starred could flash a white circle at the top-left of the window.
+- Collection membership badges are looked up in one query per 500 items.
+
 ## [0.4.0-beta.1] - 2026-12-06
 
 ### Added
