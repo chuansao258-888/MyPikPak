@@ -10,6 +10,8 @@ use specta_typescript::Number;
 pub struct PlayHistoryListInputDto {
     pub filter: HistoryFilter,
     pub after: Option<HistoryCursorDto>,
+    #[serde(default)]
+    pub page_token: Option<String>,
     pub expected_session_id: String,
 }
 
@@ -49,6 +51,7 @@ impl From<mypikpak_domain::playback::HistoryCursor> for HistoryCursorDto {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntryDto {
+    pub event_id: String,
     pub entry_id: String,
     pub entry_name: String,
     pub category: MediaCategory,
@@ -59,11 +62,19 @@ pub struct HistoryEntryDto {
     pub status: HistoryStatus,
     #[specta(type = Number)]
     pub updated_at: i64,
+    #[specta(type = Number)]
+    pub play_seconds: u64,
+    #[specta(type = Number)]
+    pub play_duration: u64,
+    pub updated_time: String,
+    pub thumbnail: Option<String>,
+    pub available: bool,
 }
 
 impl From<HistoryEntry> for HistoryEntryDto {
     fn from(value: HistoryEntry) -> Self {
         Self {
+            event_id: String::new(),
             entry_id: value.entry_id.0,
             entry_name: value.entry_name,
             category: value.category,
@@ -71,6 +82,52 @@ impl From<HistoryEntry> for HistoryEntryDto {
             duration_ms: value.duration_ms,
             status: value.status,
             updated_at: value.updated_at,
+            play_seconds: value.position_ms / 1_000,
+            play_duration: value.duration_ms / 1_000,
+            updated_time: String::new(),
+            thumbnail: None,
+            available: value.status != HistoryStatus::Unavailable,
+        }
+    }
+}
+
+impl HistoryEntryDto {
+    pub fn from_server(value: mypikpak_domain::playback::ServerPlayEvent) -> Self {
+        let entry_id = value
+            .entry
+            .as_ref()
+            .map(|entry| entry.entry_id.0.clone())
+            .unwrap_or(value.file_id);
+        let entry_name = value
+            .entry
+            .as_ref()
+            .map(|entry| entry.entry_name.clone())
+            .unwrap_or_else(|| "文件不可用".into());
+        let category = value
+            .entry
+            .as_ref()
+            .map(|entry| entry.category)
+            .unwrap_or(MediaCategory::Video);
+        let updated_at = mypikpak_domain::time::parse_rfc3339_utc_ms(Some(&value.updated_time))
+            .unwrap_or_default();
+        Self {
+            event_id: value.event_id,
+            entry_id,
+            entry_name,
+            category,
+            position_ms: value.play_seconds.saturating_mul(1_000),
+            duration_ms: value.play_duration.saturating_mul(1_000),
+            status: if value.unavailable {
+                HistoryStatus::Unavailable
+            } else {
+                HistoryStatus::Resumable
+            },
+            updated_at,
+            play_seconds: value.play_seconds,
+            play_duration: value.play_duration,
+            updated_time: value.updated_time,
+            thumbnail: value.thumbnail,
+            available: !value.unavailable,
         }
     }
 }
@@ -80,6 +137,8 @@ impl From<HistoryEntry> for HistoryEntryDto {
 pub struct PlayHistoryListResultDto {
     pub entries: Vec<HistoryEntryDto>,
     pub next_cursor: Option<HistoryCursorDto>,
+    #[serde(default)]
+    pub next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Type)]
@@ -89,7 +148,7 @@ pub struct PlayHistoryIssueClearTokenInputDto {
     pub expected_session_id: String,
 }
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Clone, Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayHistoryClearTokenDto {
     pub token: String,
@@ -110,6 +169,8 @@ pub struct PlayHistoryClearInputDto {
 #[serde(rename_all = "camelCase")]
 pub struct PlayHistoryClearResultDto {
     pub entries: Vec<HistoryEntryDto>,
+    #[serde(default)]
+    pub next_page_token: Option<String>,
     #[specta(type = Number)]
     pub history_clear_epoch: u64,
 }

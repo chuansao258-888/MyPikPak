@@ -74,6 +74,7 @@ export function useHistory({
   const [error, setError] = useState<HistoryPortError | null>(null);
   const [confirm, setConfirm] = useState<ClearConfirmState | null>(null);
   const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
+  const [nextPageToken, setNextPageToken] = useState<HistoryListResult["nextPageToken"]>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [ownerSessionId, setOwnerSessionId] = useState(sessionId);
 
@@ -145,6 +146,7 @@ export function useHistory({
             setOwnerSessionId(reqSessionId);
             setEntries(snapshot.entries);
             setNextCursor(snapshot.nextCursor ?? null);
+            setNextPageToken(snapshot.nextPageToken ?? null);
             hasLoadedRef.current = true;
             setError(null);
             setLoadStatus("ready");
@@ -179,6 +181,7 @@ export function useHistory({
         setOwnerSessionId(reqSessionId);
         setEntries((prev) => reconcileHistoryEntries(prev, result.entries));
         setNextCursor(result.nextCursor ?? null);
+        setNextPageToken(result.nextPageToken ?? null);
         setError(null);
         setLoadStatus("ready");
       } catch (err) {
@@ -204,8 +207,9 @@ export function useHistory({
 
   const loadMore = useCallback(async () => {
     const cursor = nextCursor;
+    const pageToken = nextPageToken;
     const reqSessionId = activeSessionIdRef.current;
-    if (!cursor || loadingMoreRef.current || !activeRef.current) return;
+    if ((!cursor && !pageToken) || loadingMoreRef.current || !activeRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     const seq = listSeqRef.current;
@@ -213,6 +217,7 @@ export function useHistory({
       const result = await portRef.current.list({
         filter: filterRef.current,
         after: cursor,
+        pageToken,
         expectedSessionId: reqSessionId,
       });
       if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
@@ -223,6 +228,7 @@ export function useHistory({
         return [...byId.values()];
       });
       setNextCursor(result.nextCursor ?? null);
+      setNextPageToken(result.nextPageToken ?? null);
     } catch (err) {
       const parsed = normalizeHistoryError(err);
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
@@ -232,7 +238,7 @@ export function useHistory({
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [nextCursor]);
+  }, [nextCursor, nextPageToken]);
 
   useEffect(() => {
     listSeqRef.current += 1;
@@ -242,6 +248,7 @@ export function useHistory({
     setEntries([]);
     setOwnerSessionId(sessionId);
     setNextCursor(null);
+    setNextPageToken(null);
     setLoadingMore(false);
     loadingMoreRef.current = false;
     setFilter("all");
@@ -431,6 +438,7 @@ export function useHistory({
       if (scope.kind === "all") {
         setEntries([]);
         setNextCursor(null);
+        setNextPageToken(null);
       } else {
         setEntries((prev) => prev.filter((entry) => entry.entryId !== scope.entryId));
       }
@@ -490,7 +498,7 @@ export function useHistory({
     changeViewMode,
     retryLoad,
     loadMore,
-    hasMore: Boolean(nextCursor),
+    hasMore: Boolean(nextCursor || nextPageToken),
     loadingMore,
     openClearConfirm,
     cancelClearConfirm,

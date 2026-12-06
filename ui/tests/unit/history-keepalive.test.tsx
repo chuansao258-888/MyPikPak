@@ -38,6 +38,16 @@ function createPort(list: HistoryPort["list"]): HistoryPort {
 }
 
 describe("HistoryPage keep-alive and silent refresh", () => {
+  it("hs_05_first_paint_from_snapshot_then_revalidate", async () => {
+    const refresh = deferred<HistoryListResult>();
+    const port = createPort(vi.fn(() => refresh.promise));
+    port.snapshot = vi.fn(async () => ({ entries: [makeEntry("cached-hs05", "服务端快照.mp4")] }));
+    render(<HistoryPage sessionId="hs05-session" historyPort={port} />);
+    expect(await screen.findByText("服务端快照.mp4")).toBeVisible();
+    expect(port.list).toHaveBeenCalledTimes(1);
+    await act(async () => refresh.resolve({ entries: [makeEntry("cached-hs05", "服务端快照.mp4")] }));
+  });
+
   it("opt_u01_history_paints_snapshot_then_revalidates", async () => {
     const refresh = deferred<HistoryListResult>();
     const port = createPort(vi.fn(() => refresh.promise));

@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
 use mypikpak_domain::{
@@ -12,13 +12,16 @@ use mypikpak_domain::{
 };
 
 use super::clear::TokenRecord;
-use crate::playback::ports::{PlayHistoryStore, PlaybackClock};
+use super::report_throttle::ReportThrottle;
+use crate::playback::ports::{PlayHistoryRemote, PlayHistoryStore, PlaybackClock};
 use crate::session::SessionService;
 use crate::share::TokenSource;
 
 pub const PROGRESS_FLUSH_MS: i64 = 5_000;
 pub const POSITION_CHANGE_MIN_MS: u64 = 1_000;
 pub const NEAR_END_MS: u64 = 10_000;
+
+type AccountPlayCache = HashMap<String, HashMap<String, (u64, u64)>>;
 
 pub(super) struct SessionState {
     pub(super) account: String,
@@ -27,15 +30,20 @@ pub(super) struct SessionState {
     pub(super) entry_id: String,
     last_position: Option<u64>,
     last_flush_ms: Option<i64>,
+    pub(super) report_throttle: ReportThrottle,
+    pub(super) trailing_scheduled: bool,
 }
 
 pub struct HistoryService {
     pub(super) store: Arc<dyn PlayHistoryStore>,
+    pub(super) remote: Option<Arc<dyn PlayHistoryRemote>>,
     pub(super) clock: Arc<dyn PlaybackClock>,
     pub(super) token_source: TokenSource,
     pub(super) session: Arc<SessionService>,
     pub(super) sessions: Mutex<HashMap<SessionKey, SessionState>>,
+    pub(super) play_cache: Mutex<AccountPlayCache>,
     pub(super) tokens: Mutex<VecDeque<TokenRecord>>,
+    pub(super) clear_epoch: AtomicU64,
 }
 
 impl HistoryService {
@@ -47,12 +55,25 @@ impl HistoryService {
     ) -> Self {
         Self {
             store,
+            remote: None,
             clock,
             token_source,
             session,
             sessions: Mutex::new(HashMap::new()),
+            play_cache: Mutex::new(HashMap::new()),
             tokens: Mutex::new(VecDeque::new()),
+            clear_epoch: AtomicU64::new(0),
         }
+    }
+
+    pub fn with_remote(mut self, remote: Arc<dyn PlayHistoryRemote>) -> Self {
+        self.remote = Some(remote);
+        self
+    }
+
+    pub fn with_remote_opt(mut self, remote: Option<Arc<dyn PlayHistoryRemote>>) -> Self {
+        self.remote = remote;
+        self
     }
 
     pub(crate) fn now_ms(&self) -> i64 {
@@ -90,10 +111,13 @@ impl HistoryService {
         {
             return Err(DomainError::InvalidInput);
         }
-        let epoch = self
-            .store
-            .epoch(account)
-            .map_err(|_| DomainError::StorageFailed)?;
+        let epoch = if self.remote.is_some() {
+            0
+        } else {
+            self.store
+                .epoch(account)
+                .map_err(|_| DomainError::StorageFailed)?
+        };
         self.sessions.lock().unwrap().insert(
             key,
             SessionState {
@@ -103,6 +127,8 @@ impl HistoryService {
                 entry_id: entry_id.to_owned(),
                 last_position: None,
                 last_flush_ms: None,
+                report_throttle: ReportThrottle::default(),
+                trailing_scheduled: false,
             },
         );
         Ok(epoch)

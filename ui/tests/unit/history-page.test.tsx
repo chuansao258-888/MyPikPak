@@ -106,6 +106,20 @@ describe("History local date grouping (M8-R16)", () => {
 });
 
 describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
+  it("hs_06_progress_label_and_filters", async () => {
+    const list = vi.fn(async ({ filter }: { filter: "all" | "resumable" | "unavailable" }) => ({
+      entries: filter === "unavailable" ? [] : [{
+        entryId: "finished", name: "已播完.mp4", category: "video" as const, status: "resumable" as const,
+        updatedAt: "2026-11-22T10:00:00Z", positionMs: 99_000, durationMs: 100_000,
+      }],
+    }));
+    const port = createTestHistoryPort({ list });
+    render(<HistoryPage sessionId="s" historyPort={port.port} now={() => new Date("2026-11-22T12:00:00Z")} />);
+    expect(await screen.findByText(/已播完/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "已失效" }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "unavailable" })));
+  });
+
   it("hides sidebar entry when historyPort is absent and shows it when present", () => {
     const withoutHistory = createSidebarNavItems({
       activePage: "files",

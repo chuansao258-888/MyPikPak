@@ -195,6 +195,7 @@ fn host_actions_follow_capabilities() {
                 has_trash.then(|| Arc::new(FakeTrash::new(TrashScenario::Normal)) as _),
                 PlaybackAssembly {
                     remote: Some(fake_pb.clone()),
+                    history_remote: None,
                     film_source: Some(fake_pb.clone()),
                     controller: Some(fake_pb.clone()),
                     controller_events: Some(restart_rx),

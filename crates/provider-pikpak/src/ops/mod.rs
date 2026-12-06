@@ -6,6 +6,7 @@ pub mod download;
 pub mod drive_read;
 mod drive_thumbs;
 pub mod drive_write;
+pub mod events;
 pub mod folder_path;
 pub mod media_content;
 mod media_parallel;

@@ -110,7 +110,9 @@ impl PlaybackService {
         let mut do_reconnect = false;
         for (ev_key, outcome) in outcomes {
             match outcome {
-                EventOutcome::Flush(reason) => self.flush_progress(record, &ev_key, reason),
+                EventOutcome::Flush(reason) => {
+                    self.flush_progress_now(record, &ev_key, reason).await
+                }
                 EventOutcome::Reconnect if allow_reconnect => do_reconnect = true,
                 EventOutcome::Stale | EventOutcome::None | EventOutcome::Reconnect => {}
             }

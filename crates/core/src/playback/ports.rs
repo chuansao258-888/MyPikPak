@@ -3,11 +3,11 @@ use mypikpak_domain::{
     playback::{
         EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryCursor, HistoryEntry,
         HistoryFilter, HistoryPage, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
-        MediaVariant, PlaybackRate, PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant,
-        SubtitleFormat, TrackKind, ViewerHostAction,
+        MediaVariant, PlaybackRate, PlaybackState, ServerPlayPage, ServerSubtitleMatch, SessionKey,
+        StreamGrant, SubtitleFormat, TrackKind, ViewerHostAction,
     },
 };
-use std::{fmt, future::Future, pin::Pin};
+use std::{fmt, future::Future, pin::Pin, sync::Arc};
 
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
@@ -87,6 +87,22 @@ pub trait MediaContent: Send + Sync {
 
 pub type PinFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// Remote source and mutation surface for official TYPE_PLAY history events.
+pub trait PlayHistoryRemote: Send + Sync {
+    fn list_play<'a>(
+        &'a self,
+        page_token: Option<&'a str>,
+    ) -> PinFuture<'a, Result<ServerPlayPage, DomainError>>;
+    fn report_play<'a>(
+        &'a self,
+        file_id: &'a str,
+        duration_s: u64,
+        position_s: u64,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    fn delete_play<'a>(&'a self, ids: &'a [String]) -> PinFuture<'a, Result<(), DomainError>>;
+    fn clear_play<'a>(&'a self) -> PinFuture<'a, Result<(), DomainError>>;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayHistoryStoreError {
     Failed,
@@ -140,6 +156,9 @@ pub struct ResolvedOpen {
 }
 
 pub trait PlaybackRemote: Send + Sync {
+    fn history_remote(&self) -> Option<Arc<dyn PlayHistoryRemote>> {
+        None
+    }
     fn resolve<'a>(
         &'a self,
         account: &'a str,

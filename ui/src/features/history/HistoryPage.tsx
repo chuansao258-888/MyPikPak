@@ -148,7 +148,7 @@ export function HistoryPage({
       return zhCN.history.viewedLine(viewedAt);
     }
     const percent = Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100));
-    if (entry.positionMs >= entry.durationMs) {
+    if (entry.positionMs / entry.durationMs >= 0.99) {
       return zhCN.history.completedLine(viewedAt, formatDurationMs(entry.durationMs));
     }
     return zhCN.history.progressLine(
@@ -221,11 +221,11 @@ export function HistoryPage({
               <h2 className="mp-history-group-title">{group.label}</h2>
               {group.entries.map((entry) => {
                 const unavailable = entry.status === "unavailable";
-                const completed = !unavailable && entry.durationMs > 0 && entry.positionMs >= entry.durationMs;
+                const completed = !unavailable && entry.durationMs > 0 && entry.positionMs / entry.durationMs >= 0.99;
                 const percent = entry.durationMs > 0
                   ? Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100))
                   : 0;
-                const imageUrl = thumbnailUrls.get(entry.entryId);
+                const imageUrl = entry.thumbnailUrl || thumbnailUrls.get(entry.entryId);
                 return (
                   <div
                     key={entry.entryId}
@@ -304,7 +304,7 @@ export function HistoryPage({
         </div>
       ) : null}
 
-      {hasMore && entries.length > 0 ? (
+      {hasMore ? (
         <p className="mp-loading-tail" role="status">{loadingMore ? zhCN.files.loadingMore : ""}</p>
       ) : null}
 

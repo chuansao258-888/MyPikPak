@@ -27,9 +27,9 @@ export const history = {
   retryLoad: "重试",
   clearDialogTitle: "清除播放历史？",
   clearAllConfirmBody: (count: number) =>
-    `将清除全部 ${count} 条播放记录。只清除此账号在本机的播放记录，不影响云盘文件。`,
+    `将清除全部 ${count} 条播放记录。此操作会同步清除 PikPak 播放历史，不影响云盘文件。`,
   clearItemConfirmBody: (name: string) =>
-    `将清除「${name}」的播放记录。只清除此账号在本机的播放记录，不影响云盘文件。`,
+    `将清除「${name}」的播放记录。此操作会同步清除 PikPak 播放历史，不影响云盘文件。`,
   clearCancel: "取消",
   clearConfirm: "确认清除",
   clearSuccessAll: "已清除全部播放历史",
@@ -39,9 +39,9 @@ export const history = {
   viewSaveFailedNotice: "视图偏好保存失败，已恢复原视图。",
   progressWatched: (position: string, duration: string) => `${position} / ${duration}`,
   progressLine: (time: string, position: string, duration: string, percent: number) =>
-    `${time} · 看到 ${position} / ${duration} · ${percent}%`,
+    `${time} · 播放至 ${position} / ${duration} · ${percent}%`,
   viewedLine: (time: string) => `${time} 查看过`,
-  completedLine: (time: string, duration: string) => `${time} · 已看完 · ${duration}`,
+  completedLine: (time: string, _duration: string) => `${time} · 已播完`,
   unavailableLine: (time: string) => `${time} · 文件已删除或移动`,
   imageKindLabel: "图片",
   videoKindLabel: "视频",

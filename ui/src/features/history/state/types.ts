@@ -12,6 +12,7 @@ export type HistoryClearScope =
 
 export interface HistoryEntry {
   entryId: string;
+  eventId?: string;
   name: string;
   category: "video" | "image" | "audio";
   status: HistoryEntryStatus;
@@ -19,6 +20,9 @@ export interface HistoryEntry {
   positionMs: number;
   durationMs: number;
   thumbnailUrl?: string | null;
+  playSeconds?: number;
+  playDuration?: number;
+  available?: boolean;
 }
 
 export interface HistoryViewPreference {
@@ -29,6 +33,7 @@ export interface HistoryViewPreference {
 export interface HistoryListResult {
   entries: HistoryEntry[];
   nextCursor?: HistoryCursor | null;
+  nextPageToken?: string | null;
   view?: Partial<HistoryViewPreference>;
 }
 
@@ -52,6 +57,7 @@ export interface HistoryPort {
   list(input: {
     filter: HistoryFilter;
     after?: HistoryCursor | null;
+    pageToken?: string | null;
     expectedSessionId: string;
   }): Promise<HistoryListResult>;
   snapshot?(input: {

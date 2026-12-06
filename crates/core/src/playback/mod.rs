@@ -27,6 +27,7 @@ pub use diag_port::{NoopPlaybackDiag, PlaybackDiag};
 pub use events::TICK_THROTTLE_MS;
 pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
 pub use history::HistoryService;
+pub use history::report_throttle::{PlayProgress, PlayReport, REPORT_INTERVAL_MS, ReportThrottle};
 pub use history::{CLEAR_TOKEN_LIMIT, NEAR_END_MS, POSITION_CHANGE_MIN_MS, PROGRESS_FLUSH_MS};
 pub use image_cache::{IMAGE_BYTE_CACHE_MAX_BYTES, IMAGE_BYTE_CACHE_MAX_ENTRIES};
 pub use open::PLAYBACK_OPEN_TIMEOUT;
@@ -34,12 +35,23 @@ pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings,
     HostActionSink, IMAGE_MAX_BYTES, MediaBytes, MediaContent, MediaDescriptor,
     MediaSessionController, MediaStart, OpenedPlayback, PickedSubtitle, PinFuture,
-    PlayHistoryStore, PlayHistoryStoreError, PlaybackClock, PlaybackRemote, ResolvedOpen,
-    SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource, SiblingsPage,
-    SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult, TEXT_MAX_BYTES,
-    THUMB_MAX_BYTES, TextBytes, TextRead,
+    PlayHistoryRemote, PlayHistoryStore, PlayHistoryStoreError, PlaybackClock, PlaybackRemote,
+    ResolvedOpen, SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource,
+    SiblingsPage, SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult,
+    TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead,
 };
 pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{
     PlaybackService, STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
 };
+
+pub const HISTORY_LIST_OPERATION: &str = "playback.history.list";
+pub const HISTORY_REPORT_OPERATION: &str = "playback.history.report";
+pub const HISTORY_DELETE_OPERATION: &str = "playback.history.delete";
+pub const HISTORY_CLEAR_OPERATION: &str = "playback.history.clear";
+pub const HISTORY_OPERATIONS: [&str; 4] = [
+    HISTORY_LIST_OPERATION,
+    HISTORY_REPORT_OPERATION,
+    HISTORY_DELETE_OPERATION,
+    HISTORY_CLEAR_OPERATION,
+];

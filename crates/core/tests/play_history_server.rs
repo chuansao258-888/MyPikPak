@@ -1,0 +1,261 @@
+mod playback_common;
+
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use mypikpak_core::{
+    capability::{AdapterKind, CapabilityService},
+    playback::{
+        HistoryService, PlayHistoryRemote, PlaybackService, STREAM_REFRESH_OPERATION,
+        STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
+        ports::{PlayHistoryStore, PlaybackClock},
+    },
+    session::SessionService,
+};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{HistoryClearScope, MediaCategory, ServerPlayEvent, ServerPlayPage},
+};
+use playback_common::{Harness, counting_token_source, entry};
+
+#[derive(Default)]
+struct RemoteState {
+    events: Mutex<Vec<ServerPlayEvent>>,
+    calls: AtomicUsize,
+    report_calls: Mutex<Vec<(String, u64, u64)>>,
+}
+#[derive(Clone, Default)]
+struct Remote(Arc<RemoteState>);
+
+impl PlayHistoryRemote for Remote {
+    fn list_play<'a>(
+        &'a self,
+        token: Option<&'a str>,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<ServerPlayPage, DomainError>> {
+        self.0.calls.fetch_add(1, Ordering::Relaxed);
+        let events = self.0.events.lock().unwrap().clone();
+        let offset = token
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        Box::pin(async move {
+            Ok(ServerPlayPage {
+                events: events.into_iter().skip(offset).take(50).collect(),
+                next_page_token: None,
+            })
+        })
+    }
+    fn report_play<'a>(
+        &'a self,
+        file_id: &'a str,
+        duration_s: u64,
+        position_s: u64,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.0
+            .report_calls
+            .lock()
+            .unwrap()
+            .push((file_id.to_owned(), duration_s, position_s));
+        Box::pin(async { Ok(()) })
+    }
+    fn delete_play<'a>(
+        &'a self,
+        ids: &'a [String],
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.0
+            .events
+            .lock()
+            .unwrap()
+            .retain(|event| !ids.contains(&event.event_id));
+        Box::pin(async { Ok(()) })
+    }
+    fn clear_play<'a>(&'a self) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.0.events.lock().unwrap().clear();
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn event(id: &str, position: u64, duration: u64) -> ServerPlayEvent {
+    ServerPlayEvent {
+        event_id: format!("event-{id}"),
+        file_id: id.into(),
+        entry: Some(entry(id, MediaCategory::Video, Some("root"))),
+        play_seconds: position,
+        play_duration: duration,
+        updated_time: "2026-12-06T00:00:00Z".into(),
+        thumbnail: None,
+        unavailable: false,
+    }
+}
+
+async fn service(remote: Remote) -> (Harness, Arc<HistoryService>, PlaybackService) {
+    let harness = Harness::new().await;
+    let history = Arc::new(
+        HistoryService::new(
+            Arc::clone(&harness.store) as Arc<dyn PlayHistoryStore>,
+            Arc::clone(&harness.clock) as Arc<dyn PlaybackClock>,
+            counting_token_source(),
+            Arc::clone(&harness.session) as Arc<SessionService>,
+        )
+        .with_remote(Arc::new(remote)),
+    );
+    let capabilities = Arc::new(
+        CapabilityService::new(
+            include_str!("../../../specs/providers/pikpak/catalog.json"),
+            &[
+                (STREAM_RESOLVE_OPERATION, AdapterKind::Fake),
+                (STREAM_REFRESH_OPERATION, AdapterKind::Fake),
+                (SUBTITLE_FETCH_OPERATION, AdapterKind::Fake),
+            ],
+        )
+        .expect("catalog"),
+    );
+    let ports = Arc::clone(&harness.ports);
+    let playback = PlaybackService::new(
+        capabilities,
+        Arc::clone(&harness.session),
+        Arc::clone(&ports) as Arc<dyn mypikpak_core::playback::PlaybackRemote>,
+        Arc::clone(&ports) as Arc<dyn mypikpak_core::playback::FilmSource>,
+        Arc::clone(&ports) as Arc<dyn mypikpak_core::playback::MediaSessionController>,
+        Arc::clone(&history),
+        Arc::clone(&ports) as Arc<dyn mypikpak_core::playback::DefaultAppOpener>,
+        Arc::clone(&ports) as Arc<dyn mypikpak_core::playback::HostActionSink>,
+    );
+    (harness, history, playback)
+}
+
+async fn open(
+    playback: &PlaybackService,
+    harness: &Harness,
+) -> mypikpak_core::playback::OpenedPlayback {
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        playback.open(
+            &harness.session_id,
+            "viewer",
+            mypikpak_domain::drive::EntryId("v1".into()),
+        ),
+    )
+    .await
+    .expect("bounded open")
+    .expect("open")
+}
+
+#[tokio::test]
+async fn hs_03_resume_from_history_event_position() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().push(event("v1", 12, 120));
+    let (harness, _, playback) = service(remote).await;
+    assert_eq!(open(&playback, &harness).await.resume_from_ms, Some(12_000));
+}
+
+#[tokio::test]
+async fn hs_03_resume_from_files_uses_cached_server_position() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().push(event("v1", 31, 120));
+    let (harness, history, playback) = service(remote.clone()).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.list_server_page(&harness.session_id, None),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+    assert_eq!(open(&playback, &harness).await.resume_from_ms, Some(31_000));
+    assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn hs_03_cache_miss_reads_first_page_once() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().push(event("v1", 7, 120));
+    let (harness, _, playback) = service(remote.clone()).await;
+    assert_eq!(open(&playback, &harness).await.resume_from_ms, Some(7_000));
+    assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn hs_03_finished_restarts_from_zero() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().push(event("v1", 119, 120));
+    let (harness, _, playback) = service(remote).await;
+    assert_eq!(open(&playback, &harness).await.resume_from_ms, None);
+}
+
+#[tokio::test]
+async fn hs_07_local_history_not_written() {
+    let remote = Remote::default();
+    let (harness, history, playback) = service(remote.clone()).await;
+    let opened = open(&playback, &harness).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.report_server_progress(
+            &opened.key,
+            MediaCategory::Video,
+            10_000,
+            60_000,
+            mypikpak_domain::playback::ProgressReason::Pause,
+        ),
+    )
+    .await
+    .expect("bounded report");
+    assert_eq!(remote.0.report_calls.lock().unwrap().len(), 1);
+    assert!(harness.store.rows.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn hs_04_delete_selected_and_clear_all() {
+    let remote = Remote::default();
+    remote
+        .0
+        .events
+        .lock()
+        .unwrap()
+        .extend([event("v1", 3, 100), event("v2", 4, 100)]);
+    let (harness, history, _) = service(remote.clone()).await;
+    let (token, count) = tokio::time::timeout(
+        Duration::from_secs(5),
+        history.issue_server_clear_token(
+            &harness.session_id,
+            HistoryClearScope::Entry(mypikpak_domain::drive::EntryId("v1".into())),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(count, 1);
+    let (deleted, _) = tokio::time::timeout(
+        Duration::from_secs(5),
+        history.clear_server(
+            &harness.session_id,
+            HistoryClearScope::Entry(mypikpak_domain::drive::EntryId("v1".into())),
+            &token,
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(deleted, 1);
+    let (token, count) = tokio::time::timeout(
+        Duration::from_secs(5),
+        history.issue_server_clear_token(&harness.session_id, HistoryClearScope::All),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(count, 1);
+    let (deleted, _) = tokio::time::timeout(
+        Duration::from_secs(5),
+        history.clear_server(&harness.session_id, HistoryClearScope::All, &token),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(deleted, 1);
+    assert!(remote.0.events.lock().unwrap().is_empty());
+}

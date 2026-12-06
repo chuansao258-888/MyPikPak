@@ -146,6 +146,7 @@ pub fn build_pikpak_state_with_catalog(
         account_remote: Some(account),
         playback: PlaybackAssembly {
             remote: Some(playback.clone()),
+            history_remote: Some(playback.clone()),
             film_source: Some(playback.clone()),
             controller: None,
             media_content: Some(media_content),

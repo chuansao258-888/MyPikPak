@@ -20,12 +20,17 @@ export const HISTORY_FILTER_KEY = "history.filter" as const;
 function mapHistoryEntry(dto: HistoryEntryDto): HistoryEntry {
   return {
     entryId: dto.entryId,
+    eventId: dto.eventId,
     name: dto.entryName,
     category: dto.category === "text" ? "image" : dto.category,
     status: dto.status,
-    updatedAt: new Date(dto.updatedAt).toISOString(),
+    updatedAt: dto.updatedTime || new Date(dto.updatedAt).toISOString(),
     positionMs: dto.positionMs,
     durationMs: dto.durationMs,
+    thumbnailUrl: dto.thumbnail ?? null,
+    playSeconds: dto.playSeconds,
+    playDuration: dto.playDuration,
+    available: dto.available,
   };
 }
 
@@ -59,24 +64,26 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
   let lastView: HistoryViewPreference | null = null;
 
   const historyPort: HistoryPort = {
-    async list({ filter, after, expectedSessionId }) {
+    async list({ filter, after, pageToken, expectedSessionId }) {
       const res = await callIpc(() =>
         commands.playHistoryList({
           filter,
           ...(after ? { after } : {}),
+          ...(pageToken ? { pageToken } : {}),
           expectedSessionId,
         }),
       );
       return {
         entries: res.entries.map(mapHistoryEntry),
         nextCursor: res.nextCursor,
+        nextPageToken: res.nextPageToken,
       };
     },
     async snapshot({ filter, expectedSessionId }) {
       const res = await callIpc(() =>
         commands.playHistorySnapshot({ filter, expectedSessionId }),
       );
-      return res ? { entries: res.entries.map(mapHistoryEntry), nextCursor: res.nextCursor } : null;
+      return res ? { entries: res.entries.map(mapHistoryEntry), nextCursor: res.nextCursor, nextPageToken: res.nextPageToken } : null;
     },
     async issueClearToken({ scope, expectedSessionId }) {
       const res = await callIpc(() =>

@@ -415,13 +415,25 @@ impl PlaybackService {
         let key = record.key();
         let entry = record.current_entry();
         let (position_ms, duration_ms) = record.position_and_duration();
-        let _ = self.history.record_progress(
-            &key,
-            &entry,
-            position_ms,
-            duration_ms,
-            mypikpak_domain::playback::ProgressReason::Close,
-        );
+        if self.history.has_remote() {
+            self.history
+                .report_server_progress(
+                    &key,
+                    entry.category,
+                    position_ms,
+                    duration_ms,
+                    mypikpak_domain::playback::ProgressReason::Close,
+                )
+                .await;
+        } else {
+            let _ = self.history.record_progress(
+                &key,
+                &entry,
+                position_ms,
+                duration_ms,
+                mypikpak_domain::playback::ProgressReason::Close,
+            );
+        }
         self.history.end_session(&key);
         record.clear_subtitle_grants();
         record.clear_cached_grant();

@@ -56,6 +56,7 @@ fn external_list_is_empty_in_production() {
             Some(std::sync::Arc::new(FakeDrive::default())),
             PlaybackAssembly {
                 remote: Some(fake_pb.clone()),
+                history_remote: None,
                 film_source: Some(fake_pb.clone()),
                 controller: Some(fake_pb.clone()),
                 media_content: Some(fake_pb.clone()),

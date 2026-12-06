@@ -35,7 +35,8 @@ impl PlaybackService {
         if record.current_phase() == PlaybackPhase::Ended {
             record.set_phase(PlaybackPhase::Paused);
         }
-        self.flush_progress(&record, key, ProgressReason::Seek);
+        self.flush_progress_now(&record, key, ProgressReason::Seek)
+            .await;
         Ok(Self::snapshot(&record))
     }
 

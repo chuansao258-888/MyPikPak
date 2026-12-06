@@ -287,6 +287,7 @@ pub(super) fn development_state<R: Runtime>(
         ));
         super::playback::PlaybackAssembly {
             remote: Some(fake_playback.clone()),
+            history_remote: Some(fake_playback.clone()),
             film_source: Some(fake_playback.clone()),
             controller: None,
             media_content: Some(fake_playback.clone()),
@@ -322,6 +323,7 @@ pub(super) fn development_state<R: Runtime>(
         fake_playback.set_event_sink(restart_tx);
         super::playback::PlaybackAssembly {
             remote: Some(fake_playback.clone()),
+            history_remote: Some(fake_playback.clone()),
             film_source: Some(fake_playback.clone()),
             controller: Some(fake_playback.clone()),
             controller_events: Some(restart_rx),

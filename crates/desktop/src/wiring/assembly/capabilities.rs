@@ -9,7 +9,10 @@ use mypikpak_core::{
     account::SUMMARY_OPERATION,
     capability::{CapabilityService, CatalogError},
     drive::DriveRemote,
-    playback::{STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION},
+    playback::{
+        HISTORY_OPERATIONS, STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION,
+        SUBTITLE_FETCH_OPERATION,
+    },
     session::{AuthRemote, LOGIN_OPERATION},
     settings::UPDATE_OPERATION,
     share::SHARE_OPERATIONS,
@@ -77,6 +80,13 @@ pub(in crate::wiring) fn gate_services(
     if services.playback.remote.is_some() && services.playback.subtitle_fetcher.is_some() {
         wired.push((SUBTITLE_FETCH_OPERATION, adapter_kind));
     }
+    if services.playback.history_remote.is_some() {
+        wired.extend(
+            HISTORY_OPERATIONS
+                .iter()
+                .map(|&operation| (operation, adapter_kind)),
+        );
+    }
 
     let capability = Arc::new(CapabilityService::new(catalog, &wired)?);
     remote = gate_port(&capability, adapter_kind, remote, &[LOGIN_OPERATION]);
@@ -141,6 +151,12 @@ pub(in crate::wiring) fn gate_services(
             STREAM_REFRESH_OPERATION,
             SUBTITLE_FETCH_OPERATION,
         ],
+    );
+    services.playback.history_remote = gate_port(
+        &capability,
+        adapter_kind,
+        services.playback.history_remote,
+        &HISTORY_OPERATIONS,
     );
     services.playback.subtitle_fetcher = gate_port(
         &capability,

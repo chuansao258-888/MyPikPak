@@ -33,8 +33,10 @@ describe("historyAdapter", () => {
   it("wires list, issueClearToken, clear, and getView/setView via settingsGet/settingsUpdate", async () => {
     vi.spyOn(commands, "playHistoryList").mockResolvedValue({
       nextCursor: null,
+      nextPageToken: null,
       entries: [
         {
+          eventId: "event-1",
           entryId: "e-1",
           entryName: "样片.mp4",
           category: "video",
@@ -42,10 +44,15 @@ describe("historyAdapter", () => {
           updatedAt: Date.parse("2026-11-22T10:00:00Z"),
           positionMs: 5000,
           durationMs: 60000,
+          playSeconds: 5,
+          playDuration: 60,
+          updatedTime: "2026-11-22T10:00:00Z",
+          thumbnail: null,
+          available: true,
         },
       ],
     });
-    vi.spyOn(commands, "playHistorySnapshot").mockResolvedValue({ entries: [], nextCursor: null });
+    vi.spyOn(commands, "playHistorySnapshot").mockResolvedValue({ entries: [], nextCursor: null, nextPageToken: null });
     vi.spyOn(commands, "playHistoryIssueClearToken").mockResolvedValue({
       token: "tok-1",
       scope: "all",
@@ -53,6 +60,7 @@ describe("historyAdapter", () => {
     });
     vi.spyOn(commands, "playHistoryClear").mockResolvedValue({
       entries: [],
+      nextPageToken: null,
       historyClearEpoch: 2,
     });
     vi.spyOn(commands, "settingsGet").mockResolvedValue({
@@ -91,13 +99,14 @@ describe("historyAdapter", () => {
     expect(await historyPort!.snapshot!({ filter: "all", expectedSessionId: "s-1" })).toEqual({
       entries: [],
       nextCursor: null,
+      nextPageToken: null,
     });
 
     const tok = await historyPort!.issueClearToken({ scope: { kind: "all" }, expectedSessionId: "s-1" });
     expect(tok).toEqual({ token: "tok-1", affectedCount: 1, scope: { kind: "all" } });
 
     const cleared = await historyPort!.clear({ scope: { kind: "all" }, token: "tok-1", expectedSessionId: "s-1" });
-    expect(cleared).toEqual({ entries: [], historyClearEpoch: 2 });
+    expect(cleared).toEqual({ entries: [], nextPageToken: null, historyClearEpoch: 2 });
 
     const view = await historyPort!.getView!({ expectedSessionId: "s-1" });
     expect(view).toEqual({ viewMode: "grid", filter: "resumable" });

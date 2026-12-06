@@ -29,6 +29,7 @@ use crate::{
 
 pub struct PlaybackAssembly {
     pub remote: Option<Arc<dyn PlaybackRemote>>,
+    pub history_remote: Option<Arc<dyn mypikpak_core::playback::PlayHistoryRemote>>,
     pub film_source: Option<Arc<dyn FilmSource>>,
     pub controller: Option<Arc<dyn MediaSessionController>>,
     pub media_content: Option<Arc<dyn MediaContent>>,
@@ -57,6 +58,7 @@ impl PlaybackAssembly {
     ) -> Self {
         Self {
             remote: None,
+            history_remote: None,
             film_source: None,
             controller: None,
             media_content: None,
@@ -311,12 +313,10 @@ pub fn build_playback_services(
     let history_store = assembly
         .history_store
         .unwrap_or_else(|| Arc::new(UnavailablePlayHistoryStore));
-    let history = Arc::new(HistoryService::new(
-        history_store,
-        clock,
-        token_source,
-        session.clone(),
-    ));
+    let history = Arc::new(
+        HistoryService::new(history_store, clock, token_source, session.clone())
+            .with_remote_opt(assembly.history_remote.take()),
+    );
     let disabled = Arc::new(DisabledPlaybackPort);
     let host_sink: Arc<dyn HostActionSink> = assembly.host_sink.unwrap_or_else(|| {
         Arc::new(DesktopHostActionSink {

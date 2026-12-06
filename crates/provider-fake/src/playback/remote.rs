@@ -2,13 +2,13 @@ use std::{
     collections::HashSet,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
 use mypikpak_core::playback::{
     DefaultAppOpener, FilmSource, HostActionSink, MediaBytes, MediaContent, MediaStart,
-    PlaybackRemote, SubtitleSource, TextBytes,
+    PlayHistoryRemote, PlaybackRemote, SubtitleSource, TextBytes,
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
 use mypikpak_domain::{
@@ -16,8 +16,8 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{
         EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackEvent,
-        PlaybackEventKind, PlaybackPhase, PlaybackRate, ServerSubtitleMatch, SessionKey,
-        StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
+        PlaybackEventKind, PlaybackPhase, PlaybackRate, ServerPlayEvent, ServerPlayPage,
+        ServerSubtitleMatch, SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 
@@ -39,6 +39,8 @@ pub struct FakePlayback {
     pub counters: Arc<PlaybackCounters>,
     pub fixture: PlaybackFixture,
     pub history: Arc<FixtureHistory>,
+    play_events: Mutex<Vec<ServerPlayEvent>>,
+    next_play_event: AtomicU64,
     pub released_keys: Mutex<Vec<SessionKey>>,
     pub sink_calls: Mutex<Vec<(ViewerHostAction, EntryId, SessionKey)>>,
     pub started_with: Mutex<Vec<(SessionKey, MediaStart)>>,
@@ -117,6 +119,8 @@ impl FakePlayback {
             counters: Arc::new(PlaybackCounters::default()),
             fixture,
             history,
+            play_events: Mutex::new(Vec::new()),
+            next_play_event: AtomicU64::new(1),
             released_keys: Mutex::new(Vec::new()),
             sink_calls: Mutex::new(Vec::new()),
             started_with: Mutex::new(Vec::new()),
@@ -231,6 +235,91 @@ impl FakePlayback {
             .get(account)
             .and_then(|nodes| nodes.get(&entry.0))
             .and_then(node_to_media_entry)
+    }
+}
+
+impl PlayHistoryRemote for FakePlayback {
+    fn list_play<'a>(
+        &'a self,
+        page_token: Option<&'a str>,
+    ) -> PinFuture<'a, Result<ServerPlayPage, DomainError>> {
+        let offset = page_token
+            .and_then(|token| token.parse::<usize>().ok())
+            .unwrap_or(0);
+        let events = self.play_events.lock().unwrap().clone();
+        Box::pin(async move {
+            let page = events
+                .iter()
+                .skip(offset)
+                .take(50)
+                .cloned()
+                .collect::<Vec<_>>();
+            let next =
+                (offset + page.len() < events.len()).then(|| (offset + page.len()).to_string());
+            Ok(ServerPlayPage {
+                events: page,
+                next_page_token: next,
+            })
+        })
+    }
+
+    fn report_play<'a>(
+        &'a self,
+        file_id: &'a str,
+        duration_s: u64,
+        position_s: u64,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        let entry = self
+            .fixture
+            .entries
+            .iter()
+            .find(|entry| entry.entry_id.0 == file_id && entry.category == MediaCategory::Video)
+            .cloned();
+        let event_id = self
+            .next_play_event
+            .fetch_add(1, Ordering::Relaxed)
+            .to_string();
+        Box::pin(async move {
+            let entry = entry.ok_or(DomainError::DriveNotFound)?;
+            let mut events = self.play_events.lock().unwrap();
+            events.retain(|event| {
+                event
+                    .entry
+                    .as_ref()
+                    .is_none_or(|old| old.entry_id.0 != file_id)
+            });
+            events.insert(
+                0,
+                ServerPlayEvent {
+                    event_id,
+                    file_id: file_id.to_owned(),
+                    entry: Some(entry),
+                    play_seconds: position_s,
+                    play_duration: duration_s,
+                    updated_time: "synthetic".into(),
+                    thumbnail: None,
+                    unavailable: false,
+                },
+            );
+            Ok(())
+        })
+    }
+
+    fn delete_play<'a>(&'a self, ids: &'a [String]) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            self.play_events
+                .lock()
+                .unwrap()
+                .retain(|event| !ids.iter().any(|id| id == &event.event_id));
+            Ok(())
+        })
+    }
+
+    fn clear_play<'a>(&'a self) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            self.play_events.lock().unwrap().clear();
+            Ok(())
+        })
     }
 }
 

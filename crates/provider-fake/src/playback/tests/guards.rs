@@ -102,3 +102,46 @@ fn catalog_registers_media_operations_with_resolve_confirmed() {
         "the three media operations are registered and confirmed; only resolve is wired in this test"
     );
 }
+
+#[test]
+fn hs_08_catalog_registers_server_history_operations() {
+    let service = CapabilityService::new(
+        include_str!("../../../../../specs/providers/pikpak/catalog.json"),
+        &[],
+    )
+    .expect("catalog parses");
+    let expected = [
+        "playback.history.list",
+        "playback.history.report",
+        "playback.history.delete",
+        "playback.history.clear",
+    ];
+    for id in expected {
+        let operation = service
+            .snapshot()
+            .into_iter()
+            .find(|(operation, _)| operation.operation_id.0 == id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .0;
+        assert_eq!(
+            operation.capability_family,
+            mypikpak_domain::capability::CapabilityFamily::Media,
+            "{id}"
+        );
+        assert_eq!(
+            operation.evidence_level,
+            mypikpak_domain::capability::EvidenceLevel::LiveObserved,
+            "{id}"
+        );
+        assert_eq!(
+            operation.status,
+            mypikpak_domain::capability::Status::Confirmed,
+            "{id}"
+        );
+        assert_eq!(
+            operation.implemented_in_module,
+            mypikpak_domain::capability::Module::M8,
+            "{id}"
+        );
+    }
+}

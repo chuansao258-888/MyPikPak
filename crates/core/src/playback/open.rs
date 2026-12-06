@@ -10,16 +10,15 @@ use std::{
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, FilmQueue, HistoryFilter, MediaCategory, MediaVariant, PlaybackId, PlaybackPhase,
-        PlaybackRate, PlaybackState, SessionKey, StreamGrant, VariantLabel, WindowLabel,
+        EntryId, FilmQueue, MediaCategory, MediaVariant, PlaybackId, PlaybackPhase, PlaybackRate,
+        PlaybackState, SessionKey, StreamGrant, VariantLabel, WindowLabel,
     },
 };
 use tokio::sync::Notify;
 use tokio::time::Duration;
 
 use super::{
-    HistoryService, MediaStart, OpenedPlayback, PlaybackService, ResolvedOpen,
-    STREAM_RESOLVE_OPERATION, film,
+    MediaStart, OpenedPlayback, PlaybackService, ResolvedOpen, STREAM_RESOLVE_OPERATION, film,
     ports::MediaDescriptor,
     reopen_resolve::{before_deadline, provisional_start_error},
     service::uses_controller,
@@ -180,12 +179,18 @@ impl PlaybackService {
         );
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
-        let resume_from_ms = Self::resume_from_history(
-            &self.history,
-            expected_session_id,
-            &entry_id,
+        let resume_from_ms = if matches!(
             metadata.category,
-        );
+            MediaCategory::Video | MediaCategory::Audio
+        ) {
+            tokio::select! {
+                biased;
+                _ = &mut deadline => None,
+                result = self.history.resume_position_ms(expected_session_id, &entry_id.0) => result,
+            }
+        } else {
+            None
+        };
         let (volume, muted) = self.volume_preference.get();
         let make_start = |grant, variant_id| MediaStart {
             account: account.clone(),
@@ -340,12 +345,6 @@ impl PlaybackService {
         if !uses_controller(metadata.category) {
             record.set_phase(PlaybackPhase::Playing);
         }
-        let _ = self.history.record_open(
-            &key,
-            &metadata,
-            resume_from_ms.unwrap_or(0),
-            descriptor.duration_ms,
-        );
         drop(_command);
         if let Some(previous) = replaced {
             self.claim_and_release(&previous.record).await;
@@ -417,7 +416,7 @@ impl PlaybackService {
         entry_id: &EntryId,
         error: DomainError,
     ) -> DomainError {
-        if error == DomainError::DriveNotFound {
+        if error == DomainError::DriveNotFound && !self.history.has_remote() {
             let _ = self
                 .history
                 .mark_unavailable(expected_session_id, &entry_id.0);
@@ -493,23 +492,5 @@ impl PlaybackService {
             },
         );
         (key, record, replaced)
-    }
-
-    pub(super) fn resume_from_history(
-        history: &HistoryService,
-        expected_session_id: &str,
-        entry_id: &EntryId,
-        category: MediaCategory,
-    ) -> Option<u64> {
-        if matches!(category, MediaCategory::Image | MediaCategory::Text) {
-            return None;
-        }
-        history
-            .list(expected_session_id, HistoryFilter::Resumable)
-            .ok()?
-            .into_iter()
-            .find(|row| row.entry_id == *entry_id)
-            .map(|row| row.position_ms)
-            .filter(|position| *position > 0)
     }
 }

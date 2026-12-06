@@ -328,6 +328,27 @@ pub enum HistoryFilter {
     Unavailable,
 }
 
+/// One server-owned TYPE_PLAY event. Missing file metadata means the original
+/// item is no longer available, while absent progress fields decode as zero.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerPlayEvent {
+    pub event_id: String,
+    pub file_id: String,
+    pub entry: Option<MediaEntryRef>,
+    pub play_seconds: u64,
+    pub play_duration: u64,
+    pub updated_time: String,
+    pub thumbnail: Option<String>,
+    pub unavailable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerPlayPage {
+    pub events: Vec<ServerPlayEvent>,
+    pub next_page_token: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum HistoryClearScope {

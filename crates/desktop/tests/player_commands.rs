@@ -341,6 +341,7 @@ fn pick_subtitle_cancel_is_null() {
             Some(Arc::new(FakeDrive::default())),
             PlaybackAssembly {
                 remote: Some(fake_pb.clone()),
+                history_remote: None,
                 film_source: Some(fake_pb.clone()),
                 controller: Some(fake_pb.clone()),
                 controller_events: Some(restart_rx),

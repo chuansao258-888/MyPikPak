@@ -278,9 +278,38 @@ impl PlaybackService {
     ) {
         let entry = record.current_entry();
         let (position_ms, duration_ms) = record.position_and_duration();
-        let _ = self
-            .history
-            .record_progress(key, &entry, position_ms, duration_ms, reason);
+        if self.history.has_remote() {
+            let history = Arc::clone(&self.history);
+            let key = key.clone();
+            tokio::spawn(async move {
+                history
+                    .report_server_progress(&key, entry.category, position_ms, duration_ms, reason)
+                    .await;
+            });
+        } else {
+            let _ = self
+                .history
+                .record_progress(key, &entry, position_ms, duration_ms, reason);
+        }
+    }
+
+    pub(super) async fn flush_progress_now(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        reason: ProgressReason,
+    ) {
+        let entry = record.current_entry();
+        let (position_ms, duration_ms) = record.position_and_duration();
+        if self.history.has_remote() {
+            self.history
+                .report_server_progress(key, entry.category, position_ms, duration_ms, reason)
+                .await;
+        } else {
+            let _ = self
+                .history
+                .record_progress(key, &entry, position_ms, duration_ms, reason);
+        }
     }
 
     pub fn subtitle_grant_count(&self, window: &str) -> usize {

@@ -178,7 +178,7 @@ export const commands = {
 	playHistoryList: (input: PlayHistoryListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto_Serialize>("play_history_list", { input }, options),
 	playHistorySnapshot: (input: PlayHistorySnapshotInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto_Serialize | null>("play_history_snapshot", { input }, options),
 	playHistoryIssueClearToken: (input: PlayHistoryIssueClearTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearTokenDto>("play_history_issue_clear_token", { input }, options),
-	playHistoryClear: (input: PlayHistoryClearInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto>("play_history_clear", { input }, options),
+	playHistoryClear: (input: PlayHistoryClearInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto_Serialize>("play_history_clear", { input }, options),
 };
 
 /* Types */
@@ -1520,7 +1520,10 @@ export type HistoryCursorDto = {
 	entryId: string,
 };
 
-export type HistoryEntryDto = {
+export type HistoryEntryDto = HistoryEntryDto_Serialize | HistoryEntryDto_Deserialize;
+
+export type HistoryEntryDto_Deserialize = {
+	eventId: string,
 	entryId: string,
 	entryName: string,
 	category: MediaCategory,
@@ -1528,6 +1531,27 @@ export type HistoryEntryDto = {
 	durationMs: number,
 	status: HistoryStatus,
 	updatedAt: number,
+	playSeconds: number,
+	playDuration: number,
+	updatedTime: string,
+	thumbnail?: string | null,
+	available: boolean,
+};
+
+export type HistoryEntryDto_Serialize = {
+	eventId: string,
+	entryId: string,
+	entryName: string,
+	category: MediaCategory,
+	positionMs: number,
+	durationMs: number,
+	status: HistoryStatus,
+	updatedAt: number,
+	playSeconds: number,
+	playDuration: number,
+	updatedTime: string,
+	thumbnail: string | null,
+	available: boolean,
 };
 
 export type HistoryFilter = "all" | "resumable" | "unavailable";
@@ -1776,8 +1800,17 @@ export type PlayHistoryClearInputDto = {
 	expectedSessionId: string,
 };
 
-export type PlayHistoryClearResultDto = {
-	entries: HistoryEntryDto[],
+export type PlayHistoryClearResultDto = PlayHistoryClearResultDto_Serialize | PlayHistoryClearResultDto_Deserialize;
+
+export type PlayHistoryClearResultDto_Deserialize = {
+	entries: HistoryEntryDto_Deserialize[],
+	nextPageToken?: string | null,
+	historyClearEpoch: number,
+};
+
+export type PlayHistoryClearResultDto_Serialize = {
+	entries: HistoryEntryDto_Serialize[],
+	nextPageToken: string | null,
 	historyClearEpoch: number,
 };
 
@@ -1797,25 +1830,29 @@ export type PlayHistoryListInputDto = PlayHistoryListInputDto_Serialize | PlayHi
 export type PlayHistoryListInputDto_Deserialize = {
 	filter: HistoryFilter,
 	after?: HistoryCursorDto | null,
+	pageToken?: string | null,
 	expectedSessionId: string,
 };
 
 export type PlayHistoryListInputDto_Serialize = {
 	filter: HistoryFilter,
 	after: HistoryCursorDto | null,
+	pageToken: string | null,
 	expectedSessionId: string,
 };
 
 export type PlayHistoryListResultDto = PlayHistoryListResultDto_Serialize | PlayHistoryListResultDto_Deserialize;
 
 export type PlayHistoryListResultDto_Deserialize = {
-	entries: HistoryEntryDto[],
+	entries: HistoryEntryDto_Deserialize[],
 	nextCursor?: HistoryCursorDto | null,
+	nextPageToken?: string | null,
 };
 
 export type PlayHistoryListResultDto_Serialize = {
-	entries: HistoryEntryDto[],
+	entries: HistoryEntryDto_Serialize[],
 	nextCursor: HistoryCursorDto | null,
+	nextPageToken: string | null,
 };
 
 export type PlayHistorySnapshotInputDto = {

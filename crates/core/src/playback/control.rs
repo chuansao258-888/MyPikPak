@@ -86,7 +86,8 @@ impl PlaybackService {
                 self.still_owned(&record)
                     .map_err(DomainErrorKind::into_error)?;
                 record.set_phase(PlaybackPhase::Paused);
-                self.flush_progress(&record, key, ProgressReason::Pause);
+                self.flush_progress_now(&record, key, ProgressReason::Pause)
+                    .await;
                 Ok(Self::snapshot(&record))
             }
             PlaybackAction::Toggle => {
@@ -99,7 +100,8 @@ impl PlaybackService {
                     self.still_owned(&record)
                         .map_err(DomainErrorKind::into_error)?;
                     record.set_phase(PlaybackPhase::Paused);
-                    self.flush_progress(&record, key, ProgressReason::Pause);
+                    self.flush_progress_now(&record, key, ProgressReason::Pause)
+                        .await;
                 } else if phase == PlaybackPhase::Ended {
                     self.controller.seek(key, 0).await?;
                     self.still_owned(&record)
@@ -210,12 +212,19 @@ impl PlaybackService {
                 .unwrap()
                 .get(account, ctx.epoch, &next_entry.entry_id);
         let from_cache = cached.is_some();
-        let resume_from_ms = Self::resume_from_history(
-            &self.history,
-            ctx.expected_session_id,
-            &next_entry.entry_id,
+        let resume_from_ms = if matches!(
             next_entry.category,
-        );
+            mypikpak_domain::playback::MediaCategory::Video
+                | mypikpak_domain::playback::MediaCategory::Audio
+        ) {
+            tokio::select! {
+                biased;
+                _ = deadline.as_mut() => None,
+                result = self.history.resume_position_ms(ctx.expected_session_id, &next_entry.entry_id.0) => result,
+            }
+        } else {
+            None
+        };
         let mut resolved = self
             .resolve_reopen(
                 ctx,
@@ -279,17 +288,12 @@ impl PlaybackService {
         let was_live = record
             .controller_live
             .swap(uses_controller(next_entry.category), Ordering::AcqRel);
-        self.flush_progress(record, key, ProgressReason::Switch);
+        self.flush_progress_now(record, key, ProgressReason::Switch)
+            .await;
         self.history.end_session(key);
         let _ = self
             .history
             .begin_session(new_key.clone(), account, &next_entry.entry_id.0);
-        let _ = self.history.record_open(
-            &new_key,
-            next_entry,
-            resume_from_ms.unwrap_or(0),
-            descriptor.duration_ms,
-        );
         guard.disarm();
         self.commit_and_drain_pending(record, &new_key, true, |core| {
             let film = film::select_entry(&core.film, &next_entry.entry_id).unwrap_or(stepped);

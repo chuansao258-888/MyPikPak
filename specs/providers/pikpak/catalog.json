@@ -330,6 +330,38 @@
       "implementedInModule": "M8"
     },
     {
+      "operationId": "playback.history.list",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M8"
+    },
+    {
+      "operationId": "playback.history.report",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M8"
+    },
+    {
+      "operationId": "playback.history.delete",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M8"
+    },
+    {
+      "operationId": "playback.history.clear",
+      "capabilityFamily": "PK-MEDIA",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M8"
+    },
+    {
       "operationId": "desktop.update.check",
       "capabilityFamily": "PK-DESKTOP",
       "surface": "UNDECIDED",

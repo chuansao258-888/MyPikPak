@@ -50,6 +50,7 @@ async fn build_development_like_app() -> (
         Some(drive),
         PlaybackAssembly {
             remote: Some(fake_pb.clone()),
+            history_remote: None,
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             media_content: Some(fake_pb.clone()),
